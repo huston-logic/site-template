@@ -73,9 +73,35 @@ export const bookingWords = {
     nothingNow: "Nothing",
     people: (unit: Unit = PEOPLE) => `${unit.many.charAt(0).toUpperCase()}${unit.many.slice(1)}`,
     total: "Total",
+    gift: "Gift certificate",
     dueNow: "Due now",
     dueLater: "Due later",
     forItem: (name: string) => `For: ${name}`,
+  },
+  /** The gift certificate step, between the details and the summary (only while the site takes certificates). */
+  gift: {
+    label: "Gift certificate code",
+    help: "If you have a gift certificate, enter its code and I will take it off what is due.",
+    apply: "Apply",
+    remove: "Remove",
+    removed: "Gift certificate removed.",
+    applied: (ending: string) => `Gift certificate ending ${ending}`,
+    takesOff: (amount: string) => `Takes off ${amount}`,
+    takesOffNothing: "Nothing can come off this booking with it.",
+    left: (amount: string) => `${amount} left on it after this booking`,
+    leftNothing: "Nothing left on it after this booking",
+    changed: "The balance on that gift certificate changed. Please check the amounts, then confirm again.",
+    problems: {
+      blank: "Please enter the code from your gift certificate.",
+      format: "That is not a code. It has 12 letters and numbers.",
+      pending: "Press Apply to use this code, or clear the box to book without it.",
+      not_found: "I could not find that code. Please check it and try again.",
+      expired: "That gift certificate has expired.",
+      refunded: "That gift certificate cannot be used. Please get in touch.",
+      empty: "That gift certificate has nothing left on it.",
+      rate_limited: "Too many tries in a row. Please wait a minute and try again.",
+      unavailable: "I could not check that code just now. Please try again in a minute, or book without it.",
+    },
   },
   /** The one button. */
   payButton: (amount: string) => `Pay ${amount} now`,
@@ -83,6 +109,7 @@ export const bookingWords = {
   working: "One moment",
   payNote: "You pay on Stripe's secure page. I never see your card number.",
   noPayNote: "Nothing is charged online.",
+  coveredNote: "Nothing is charged to a card.",
   /** Back from Stripe without paying. */
   cancelled: "Nothing was charged. Your choices are kept.",
   /** Plain errors under the button. */

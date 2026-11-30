@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import { siteConfig } from "./site.config";
 import { bookingForBuild } from "./src/booking/config";
 import { isProductionBuild } from "./src/lib/build-target";
+import { redemptionForBuild } from "./src/gift-cards/redeem-config";
 import { paymentsForBuild } from "./src/payments/config";
 import { trackingForBuild } from "./src/tracking/config";
 
@@ -17,13 +18,17 @@ const giftCardAlias: Record<string, string> = giftCardsOn ? { "@/blocks/library/
 const bookingOn = bookingForBuild(siteConfig, process.env) !== null || !isProductionBuild(process.env, siteConfig.domain.productionBranch);
 const bookingAlias: Record<string, string> = bookingOn ? { "@/blocks/library/booking/flow-slot": "./src/blocks/library/booking/flow-slot-on.tsx" } : {};
 
+// The certificate step ships on the same terms: a build with redemption on, or any build that is not production.
+const redeemOn = redemptionForBuild(siteConfig, process.env) || !isProductionBuild(process.env, siteConfig.domain.productionBranch);
+const giftCodeAlias: Record<string, string> = redeemOn ? { "@/components/hl/booking/gift-code-slot": "./src/components/hl/booking/gift-code-slot-on.tsx" } : {};
+
 const nextConfig: NextConfig = {
   output: "export",
   images: { unoptimized: true },
   poweredByHeader: false,
   reactStrictMode: true,
   turbopack: {
-    resolveAlias: { ...tagsAlias, ...giftCardAlias, ...bookingAlias },
+    resolveAlias: { ...tagsAlias, ...giftCardAlias, ...bookingAlias, ...giftCodeAlias },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

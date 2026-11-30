@@ -123,7 +123,7 @@ export function BookingThanks({ backHref, ownerName }: { backHref: string; owner
       const { booked } = view.answer;
       if (booked === "booked") {
         heading = words.booked.heading;
-        lines = [words.booked.paid(summary.paidText), ...(summary.dueLaterText ? [summary.dueLaterText] : []), view.answer.emailed ? words.booked.emailed : words.booked.notEmailed];
+        lines = [summary.paidText ? words.booked.paid(summary.paidText) : words.booked.free, ...(summary.certificateText ? [summary.certificateText] : []), ...(summary.dueLaterText ? [summary.dueLaterText] : []), view.answer.emailed ? words.booked.emailed : words.booked.notEmailed];
       } else if (booked === "clash") {
         heading = words.clash.heading;
         lines = [words.clash.body(ownerName ?? words.clash.ownerFallback)];
@@ -140,7 +140,7 @@ export function BookingThanks({ backHref, ownerName }: { backHref: string; owner
       } else {
         summary = view.summary;
         heading = words.booked.heading;
-        lines = [words.booked.free, ...(summary.dueLaterText ? [summary.dueLaterText] : []), words.booked.emailed];
+        lines = [words.booked.free, ...(summary.certificateText ? [summary.certificateText] : []), ...(summary.dueLaterText ? [summary.dueLaterText] : []), words.booked.emailed];
       }
       break;
     case "notPaid":

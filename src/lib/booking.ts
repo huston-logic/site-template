@@ -8,6 +8,7 @@ import type { BookingSettings } from "../booking/schema.ts";
 import { liveServices } from "../booking/validate.ts";
 import type { BookingView } from "../blocks/types.ts";
 import { providers } from "../content/providers.ts";
+import { redemptionForBuild } from "../gift-cards/redeem-config.ts";
 import { paymentsForBuild } from "../payments/config.ts";
 import { telHref } from "../settings/business.ts";
 import { formById, viewProps } from "./forms.ts";
@@ -46,6 +47,7 @@ export function getBooking(): BookingView | null {
     timeZone: siteConfig.business.timeZone,
     form,
     giftCardLine: giftCards.selling && currency !== null ? line : null,
+    giftCodes: redemptionForBuild(siteConfig, process.env),
     contact: contactFor(business),
   };
 }
@@ -60,6 +62,8 @@ export function getShowcaseBooking(): BookingView | null {
     timeZone: "America/Chicago",
     form,
     giftCardLine: exampleBooking.giftCardLine,
+    // The showcase never ships in production, so CI's accessibility check can exercise the certificate step.
+    giftCodes: true,
     contact: contactFor(getSiteContent().business),
   };
 }

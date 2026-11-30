@@ -35,6 +35,8 @@ export type BookingView = {
   timeZone: string;
   form: PublicForm;
   giftCardLine: string | null;
+  /** Whether the booking step takes a gift certificate code (design G1): the setting is on and the build has payments and booking. */
+  giftCodes: boolean;
   contact: { href: string; email: string | null; phone: string | null };
 };
 

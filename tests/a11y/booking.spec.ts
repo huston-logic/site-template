@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import { FREE_SUMMARY_KEY, RESUME_KEY, type BookingSummary, type CheckoutRequest, type ConfirmAnswer, type TimesAnswer } from "../../src/booking/api";
+import { FREE_SUMMARY_KEY, GIFT_CERTIFICATE_PATH, RESUME_KEY, type BookingSummary, type CheckoutRequest, type ConfirmAnswer, type GiftCertificateAnswer, type TimesAnswer } from "../../src/booking/api";
 import { addDays, formatTime, localParts, zonedToUtc } from "../../src/booking/zone";
 import { bookingWords } from "../../src/content/booking";
 
@@ -68,14 +68,16 @@ function summaryFor(request: CheckoutRequest): BookingSummary {
     paidText: request.service === "workshop" ? "$112.50" : "",
     dueLaterText: request.service === "workshop" ? "$337.50 due later" : "",
     item: null,
+    certificateText: "",
   };
 }
 
-type Setup = { checkout?: { status: number; body: unknown }; confirm?: unknown };
+type Setup = { checkout?: { status: number; body: unknown }; confirm?: unknown; gift?: { status?: number; body: GiftCertificateAnswer | string } };
 
 async function setUp(page: Page, options: Setup = {}) {
   const sent: CheckoutRequest[] = [];
   const released: unknown[] = [];
+  const lookups: unknown[] = [];
   await page.route("https://challenges.cloudflare.com/**", (route: Route) => route.fulfill({ status: 200, contentType: "text/javascript", body: TURNSTILE_STUB }));
   await page.route("**/api/booking/times**", (route: Route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(timesAnswer(new URL(route.request().url()))) }));
   await page.route("**/api/booking/checkout", async (route: Route) => {
@@ -88,6 +90,11 @@ async function setUp(page: Page, options: Setup = {}) {
         : { ok: true, kind: "booked", summary: summaryFor(request) };
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
+  await page.route(`**${GIFT_CERTIFICATE_PATH}`, async (route: Route) => {
+    lookups.push(route.request().postDataJSON());
+    const gift = options.gift ?? { body: { ok: true, ending: "JKMN", balanceMinor: 10000, currency: "usd" } };
+    await route.fulfill({ status: gift.status ?? 200, contentType: "application/json", body: typeof gift.body === "string" ? gift.body : JSON.stringify(gift.body) });
+  });
   await page.route("**/api/booking/release", async (route: Route) => {
     released.push(route.request().postDataJSON());
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
@@ -95,7 +102,7 @@ async function setUp(page: Page, options: Setup = {}) {
   await page.route("**/api/booking/confirm**", (route: Route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(options.confirm ?? { status: "error" }) }));
   await page.route("**/catalog.json", (route: Route) => route.fulfill({ status: 404, body: "" }));
   await page.route("https://checkout.stripe.test/**", (route: Route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Stripe stand-in</title><p>Pay</p>" }));
-  return { sent, released };
+  return { sent, released, lookups };
 }
 
 async function recordEvents(page: Page): Promise<unknown[][]> {
@@ -348,6 +355,275 @@ test.describe("the block on the showcase", () => {
   });
 });
 
+// The gift certificate step (design G1, G4, G10 to G13). The showcase example has a workshop of $150 per person with a 25%
+// deposit; for three people that is $450, $112.50 now and $337.50 later. A free consultation has no price, so no field.
+const CODE = "ABCD-EFGH-JKMN";
+const GIFT_LABEL = words.gift.label;
+const gift = (balanceMinor: number): { body: GiftCertificateAnswer } => ({ body: { ok: true, ending: "JKMN", balanceMinor, currency: "usd" } });
+const codeField = (flow: Locator) => flow.getByLabel(GIFT_LABEL, { exact: true });
+// The paragraph that takes focus after Apply holds the three lines; the first is found by its text.
+const appliedMessage = (flow: Locator) => flow.getByText(words.gift.applied("JKMN"), { exact: true }).locator("xpath=..");
+
+async function apply(flow: Locator, text = CODE) {
+  await codeField(flow).fill(text);
+  await flow.getByRole("button", { name: words.gift.apply, exact: true }).click();
+}
+
+test.describe("a gift certificate at booking", () => {
+  test("a certificate that covers part: the amounts, the button and what is sent", async ({ page }) => {
+    const { sent, lookups } = await setUp(page, { gift: gift(10000), checkout: { status: 200, body: { ok: true, kind: "checkout", url: STRIPE, sessionId: "cs_test_abc123", releaseToken: "rt_test_1", dueNow: 12.5, currency: "usd" } } });
+    const events = await recordEvents(page);
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await expect(codeField(flow)).toBeVisible();
+    await expect(flow.getByText(words.gift.help)).toBeVisible();
+    await apply(flow);
+    expect(lookups).toEqual([{ code: CODE }]);
+    const applied = flow.getByText(words.gift.applied("JKMN"), { exact: true });
+    await expect(applied).toBeVisible();
+    await expect(flow.getByText(words.gift.takesOff("$100"))).toBeVisible();
+    await expect(flow.getByText(words.gift.leftNothing)).toBeVisible();
+    const summary = flow.getByRole("region", { name: words.summaryHeading });
+    await expect(summary.getByText("$450", { exact: true })).toBeVisible();
+    await expect(summary.getByText("−$100", { exact: true })).toBeVisible();
+    await expect(summary.getByText("$12.50", { exact: true })).toBeVisible();
+    await expect(summary.getByText("$337.50", { exact: true })).toBeVisible();
+    await flow.getByRole("button", { name: words.payButton("$12.50") }).click();
+    await page.waitForURL(STRIPE);
+    expect(sent[0]).toMatchObject({ giftCode: CODE, giftApplied: 10000 });
+    expect(events).toContainEqual(["begin_checkout", { value: 12.5, currency: "USD" }]);
+    expect(JSON.stringify(events)).not.toContain("JKMN");
+  });
+
+  test("a certificate that covers it all: nothing due, a confirm button, a free-style answer to the thank-you page", async ({ page }) => {
+    test.skip(!existsSync("out/booking/thanks.html"), "this build has no booking thank-you page");
+    const certificateText = "$450 from gift certificate ending JKMN, $50 left on it";
+    const body = { ok: true, kind: "booked", summary: { ...summaryFor({ service: "workshop", party: 3, starts: [1, 2] } as CheckoutRequest), paidText: "", dueLaterText: "", certificateText } };
+    const { sent } = await setUp(page, { gift: gift(50000), checkout: { status: 200, body } });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await apply(flow);
+    await expect(flow.getByText(words.gift.left("$50"))).toBeVisible();
+    const summary = flow.getByRole("region", { name: words.summaryHeading });
+    await expect(summary.getByText(words.summary.nothingNow, { exact: true })).toBeVisible();
+    await expect(summary.getByText(words.summary.dueLater)).toHaveCount(0);
+    await expect(flow.getByText(words.coveredNote)).toBeVisible();
+    await flow.getByRole("button", { name: words.confirmButton }).click();
+    await page.waitForURL(/\/booking\/thanks\?booked=1/);
+    expect(sent[0]).toMatchObject({ giftCode: CODE, giftApplied: 45000 });
+    await expect(page.getByRole("heading", { name: words.thanks.booked.heading })).toBeVisible();
+    await expect(page.getByText(certificateText)).toBeVisible();
+    await expect(page.getByText(/payment of/i)).toHaveCount(0);
+  });
+
+  test("lower case, spaces and a trailing line break are read as the code, in the lookup and at checkout", async ({ page }) => {
+    const { sent, lookups } = await setUp(page, { gift: gift(10000), checkout: { status: 200, body: { ok: true, kind: "checkout", url: STRIPE, sessionId: "cs_test_abc123", releaseToken: "rt_test_1", dueNow: 12.5, currency: "usd" } } });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await codeField(flow).fill("abcd efgh-jkmn\n");
+    await codeField(flow).press("Enter");
+    await expect(flow.getByText(words.gift.applied("JKMN"), { exact: true })).toBeVisible();
+    expect(lookups).toEqual([{ code: CODE }]);
+    await flow.getByRole("button", { name: words.payButton("$12.50") }).click();
+    await page.waitForURL(STRIPE);
+    expect(sent[0]?.giftCode).toBe(CODE);
+  });
+
+  const problems: [string, GiftCertificateAnswer, number][] = [
+    ["not_found", { ok: false, error: "not_found" }, 200],
+    ["expired", { ok: false, error: "expired" }, 200],
+    ["refunded", { ok: false, error: "refunded" }, 200],
+    ["empty", { ok: false, error: "empty" }, 200],
+    ["rate_limited", { ok: false, error: "rate_limited" }, 429],
+    ["unavailable", { ok: false, error: "unavailable" }, 502],
+  ];
+  for (const [name, body, status] of problems) {
+    test(`a ${name} code says so under the field and keeps focus there`, async ({ page }) => {
+      await setUp(page, { gift: { status, body } });
+      await page.goto("/blocks", { waitUntil: "networkidle" });
+      const flow = block(page);
+      await bookWorkshop(page, flow);
+      await fillDetails(flow);
+      await apply(flow);
+      const message = flow.getByText(words.gift.problems[name as keyof typeof words.gift.problems], { exact: true });
+      await expect(message).toBeVisible();
+      await expect(codeField(flow)).toBeFocused();
+      await expect(codeField(flow)).toHaveAttribute("aria-invalid", "true");
+      const described = (await codeField(flow).getAttribute("aria-describedby")) ?? "";
+      const errorId = await message.evaluate((el) => el.parentElement?.id ?? "");
+      expect(errorId).not.toBe("");
+      expect(described.split(" ")).toContain(errorId);
+      await expect(flow.getByRole("button", { name: words.payButton("$112.50") })).toBeVisible();
+    });
+  }
+
+  test("an answer that is not JSON, a blank field and a code of the wrong shape each get their own words", async ({ page }) => {
+    const { lookups } = await setUp(page, { gift: { status: 500, body: "<html>oops" } });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await apply(flow, "");
+    await expect(flow.getByText(words.gift.problems.blank)).toBeVisible();
+    await apply(flow, "12345");
+    await expect(flow.getByText(words.gift.problems.format)).toBeVisible();
+    expect(lookups).toHaveLength(0);
+    await apply(flow);
+    await expect(flow.getByText(words.gift.problems.unavailable)).toBeVisible();
+  });
+
+  test("the Worker's changed balance keeps the choices, shows the new amounts and asks again", async ({ page }) => {
+    const { sent } = await setUp(page, { gift: gift(10000), checkout: { status: 409, body: { ok: false, error: "gift_changed", balanceMinor: 5000 } } });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await apply(flow);
+    await flow.getByRole("button", { name: words.payButton("$12.50") }).click();
+    await expect(flow.getByText(words.gift.changed)).toBeVisible();
+    await expect(flow.getByText(words.gift.takesOff("$50"))).toBeVisible();
+    await expect(flow.getByRole("button", { name: words.payButton("$62.50") })).toBeVisible();
+    await expect(flow.getByLabel("Your name", { exact: true })).toHaveValue("Ada Lovelace");
+    expect(sent).toHaveLength(1);
+    await expect(flow.getByRole("button", { name: words.payButton("$62.50") })).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  test("a refused certificate comes off, says why under the field and takes focus", async ({ page }) => {
+    await setUp(page, { gift: gift(10000), checkout: { status: 409, body: { ok: false, error: "gift_refused", problem: "expired" } } });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await apply(flow);
+    await flow.getByRole("button", { name: words.payButton("$12.50") }).click();
+    await expect(flow.getByText(words.gift.problems.expired, { exact: true })).toBeVisible();
+    await expect(flow.getByText(words.gift.applied("JKMN"))).toHaveCount(0);
+    await expect(codeField(flow)).toBeFocused();
+    await expect(flow.getByRole("button", { name: words.payButton("$112.50") })).toBeVisible();
+  });
+
+  test("Remove takes it off, puts focus back in the field and restores the amounts", async ({ page }) => {
+    await setUp(page, { gift: gift(10000) });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await apply(flow);
+    await expect(appliedMessage(flow)).toBeFocused();
+    await flow.getByRole("button", { name: new RegExp(`^${words.gift.remove}`) }).click();
+    await expect(codeField(flow)).toBeFocused();
+    await expect(flow.getByText(words.gift.removed)).toBeVisible();
+    await expect(flow.getByRole("button", { name: words.payButton("$112.50") })).toBeVisible();
+    await expect(flow.getByRole("region", { name: words.summaryHeading }).getByText(words.summary.gift)).toHaveCount(0);
+  });
+
+  test("a code typed but not applied stops the booking, so nobody pays in full by forgetting Apply", async ({ page }) => {
+    const { sent } = await setUp(page, { gift: gift(10000), checkout: { status: 200, body: { ok: true, kind: "checkout", url: STRIPE, sessionId: "cs_test_abc123", releaseToken: "rt_test_1", dueNow: 112.5, currency: "USD" } } });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await codeField(flow).fill("abcd-efgh-jkmn");
+    await flow.getByRole("button", { name: words.payButton("$112.50") }).click();
+    await expect(flow.getByText(words.gift.problems.pending)).toBeVisible();
+    await expect(codeField(flow)).toBeFocused();
+    expect(sent).toEqual([]);
+    await codeField(flow).fill("");
+    await flow.getByRole("button", { name: words.payButton("$112.50") }).click();
+    await page.waitForURL(STRIPE);
+    expect(sent[0]).not.toHaveProperty("giftCode");
+  });
+
+  test("Enter in the field applies the code and never sends the booking", async ({ page }) => {
+    const { sent, lookups } = await setUp(page, { gift: gift(10000) });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await codeField(flow).fill(CODE);
+    await codeField(flow).press("Enter");
+    await expect(flow.getByText(words.gift.applied("JKMN"), { exact: true })).toBeVisible();
+    expect(lookups).toHaveLength(1);
+    expect(sent).toHaveLength(0);
+  });
+
+  test("keyboard only: field, Apply, then the applied message, Remove and the button", async ({ page }) => {
+    await setUp(page, { gift: gift(10000) });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await flow.getByLabel("Phone", { exact: false }).focus();
+    for (let step = 0; step < 4 && !(await codeField(flow).evaluate((el) => el === document.activeElement)); step += 1) await page.keyboard.press("Tab");
+    await expect(codeField(flow)).toBeFocused();
+    await page.keyboard.type(CODE);
+    await page.keyboard.press("Tab");
+    await expect(flow.getByRole("button", { name: words.gift.apply, exact: true })).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(appliedMessage(flow)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(flow.getByRole("button", { name: new RegExp(`^${words.gift.remove}`) })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(flow.getByRole("button", { name: words.payButton("$12.50") })).toBeFocused();
+  });
+
+  test("a different party size keeps the certificate and works the amounts out again", async ({ page }) => {
+    await setUp(page, { gift: gift(10000) });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await bookWorkshop(page, flow);
+    await fillDetails(flow);
+    await apply(flow);
+    await flow.getByRole("button", { name: words.partyIncrease() }).click();
+    await expect(flow.getByText(words.clearedByParty()).first()).toBeVisible();
+    await pickTime(session(flow, 1, 2));
+    await pickTime(session(flow, 2, 2));
+    await expect(flow.getByText(words.gift.applied("JKMN"), { exact: true })).toBeVisible();
+    // Four people: $600, $150 now, $450 later; $100 off the part due now.
+    await expect(flow.getByRole("button", { name: words.payButton("$50") })).toBeVisible();
+    await expect(flow.getByRole("region", { name: words.summaryHeading }).getByText("$450", { exact: true })).toBeVisible();
+  });
+
+  test("a service with no price has no certificate field", async ({ page }) => {
+    await setUp(page, { gift: gift(10000) });
+    await page.goto("/blocks", { waitUntil: "networkidle" });
+    const flow = block(page);
+    await chooseService(flow, "Consultation");
+    await pickTime(session(flow, 1, 1));
+    await fillDetails(flow);
+    await expect(flow.getByRole("button", { name: words.confirmButton })).toBeVisible();
+    await expect(flow.getByLabel(GIFT_LABEL)).toHaveCount(0);
+  });
+
+  for (const width of [390, 1440]) {
+    test(`axe is clean at ${width} wide: empty, error and applied`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await setUp(page, { gift: gift(10000) });
+      await page.goto("/blocks", { waitUntil: "networkidle" });
+      const flow = block(page);
+      await bookWorkshop(page, flow);
+      await fillDetails(flow);
+      await expectClean(page, `/blocks (certificate, empty, ${width})`, PANEL);
+      await apply(flow, "12345");
+      await expect(flow.getByText(words.gift.problems.format)).toBeVisible();
+      await expectClean(page, `/blocks (certificate, error, ${width})`, PANEL);
+      await apply(flow);
+      await expect(flow.getByText(words.gift.applied("JKMN"), { exact: true })).toBeVisible();
+      await expectClean(page, `/blocks (certificate, applied, ${width})`, PANEL);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      for (const box of await flow.getByRole("button", { name: new RegExp(`^${words.gift.remove}`) }).or(flow.getByRole("button", { name: words.gift.apply, exact: true })).or(codeField(flow)).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as { height: number }))) {
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+    });
+  }
+});
+
 test.describe("the thank-you page", () => {
   test.skip(!existsSync("out/booking/thanks.html"), "this build has no booking thank-you page");
   const summary: BookingSummary = {
@@ -362,6 +638,7 @@ test.describe("the thank-you page", () => {
     paidText: "$112.50",
     dueLaterText: "$337.50 due later",
     item: null,
+    certificateText: "",
   };
   const paid = (booked: "booked" | "clash" | "waiting"): ConfirmAnswer => ({ status: "paid", booked, summary, value: 112.5, currency: "USD", transactionId: "pi_test_1", emailed: true });
 
@@ -408,6 +685,25 @@ test.describe("the thank-you page", () => {
     await setUp(page);
     await page.goto("/booking/thanks", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { name: words.thanks.notPaid.heading })).toBeVisible();
+  });
+
+  test("a booking a certificate covered says what it paid and never says money was taken", async ({ page }) => {
+    const certificateText = "$450 from gift certificate ending JKMN, $50 left on it";
+    await setUp(page);
+    await page.addInitScript(([key, value]) => window.sessionStorage.setItem(key as string, value as string), [FREE_SUMMARY_KEY, JSON.stringify({ ...summary, paidText: "", dueLaterText: "", certificateText })]);
+    await page.goto("/booking/thanks?booked=1", { waitUntil: "networkidle" });
+    await expect(page.getByText(words.thanks.booked.free)).toBeVisible();
+    await expect(page.getByText(certificateText)).toBeVisible();
+    await expect(page.getByText(/payment of/i)).toHaveCount(0);
+    await expectClean(page, "/booking/thanks (covered by a certificate)");
+  });
+
+  test("a paid booking with a certificate shows its line beside the payment", async ({ page }) => {
+    const certificateText = "$100 from gift certificate ending JKMN, nothing left on it";
+    await setUp(page, { confirm: { ...paid("booked"), summary: { ...summary, paidText: "$12.50", certificateText } } });
+    await page.goto("/booking/thanks?session_id=cs_test_abc123", { waitUntil: "networkidle" });
+    await expect(page.getByText(words.thanks.booked.paid("$12.50"))).toBeVisible();
+    await expect(page.getByText(certificateText)).toBeVisible();
   });
 
   test("a free booking without its kept summary still says it is confirmed", async ({ page }) => {
