@@ -137,6 +137,40 @@ describe("validateCatalogLinks", () => {
     };
     has(links({ pricing: two, items: [item("ring", { options: ["metal", "size"] })] }), "only one group per piece");
   });
+  describe("amounts", () => {
+    const withAmounts = (amounts: PricingTable["amounts"]): PricingTable => ({ ...pricing(), exact: {}, amounts });
+    test("amounts are optional, and an older file without the key passes", () => {
+      const old: Record<string, unknown> = { ...pricing() };
+      delete old["amounts"];
+      assert.deepEqual(validatePricing(old), []);
+      assert.deepEqual(validatePricing({ ...pricing(), amounts: {} }), []);
+    });
+    test("amounts are whole amounts from 0 under slugs", () => {
+      assert.deepEqual(validatePricing({ ...pricing(), amounts: { ring: { metal: { a: 0, b: 504 } } } }), []);
+      has(validatePricing({ ...pricing(), amounts: { Ring: {} } }), "not a piece slug");
+      has(validatePricing({ ...pricing(), amounts: { ring: { metal: { b: 20.5 } } } }), '"amounts" "ring" "metal" "b" must be a whole amount');
+      has(validatePricing({ ...pricing(), amounts: { ring: { metal: { b: -1 } } } }), "whole amount");
+      has(validatePricing({ ...pricing(), amounts: { ring: { metal: { b: 10_000_001 } } } }), "whole amount");
+      has(validatePricing({ ...pricing(), amounts: { ring: 5 } }), '"amounts" "ring" must be an object');
+      has(validatePricing({ ...pricing(), amounts: [] }), '"amounts" must be an object');
+    });
+    test("amounts need a known item of any status, a group it uses and known choices", () => {
+      assert.deepEqual(links({ pricing: withAmounts({ ring: { metal: { a: 0, b: 5 } } }) }), []);
+      assert.deepEqual(links({ pricing: withAmounts({ ring: { metal: { a: 0, b: 5 } } }), items: [item("ring", {}, "archived")] }), []);
+      has(links({ pricing: withAmounts({ ring: { metal: { a: 0 } } }), items: [] }), '"amounts" has amounts for "ring", which is not a piece');
+      has(links({ pricing: withAmounts({ ring: { metal: { a: 0 } } }), items: [item("ring", { options: [] })] }), '"amounts" "ring" names the option group "metal", which src/content/collections/catalog/ring.json does not use');
+      has(links({ pricing: withAmounts({ ring: { nope: { a: 0 } } }) }), '"amounts" "ring" names the option group "nope"');
+      has(links({ pricing: withAmounts({ ring: { metal: { a: 0, zz: 1 } } }) }), '"amounts" "ring" "metal" names the choice "zz"');
+    });
+    test("a group may not have both exact prices and amounts for one piece", () => {
+      has(links({ pricing: { ...pricing(), amounts: { ring: { metal: { a: 0, b: 5 } } } } }), "two kinds of price for the same option");
+    });
+    test("a piece that is not archived needs an amount for the group's first choice", () => {
+      has(links({ pricing: withAmounts({ ring: { metal: { b: 5 } } }) }), 'no amount for "a", the first choice of "metal"');
+      has(links({ pricing: withAmounts({ ring: { metal: { b: 5 } } }), items: [item("ring", {}, "draft")] }), "the first choice");
+      assert.deepEqual(links({ pricing: withAmounts({ ring: { metal: { b: 5 } } }), items: [item("ring", {}, "archived")] }), []);
+    });
+  });
   test("a per-person item needs the table's fee", () => {
     has(links({ items: [item("ring", { perPerson: true })], pricing: { ...pricing(), perPerson: null } }), "has no per-person fee");
     assert.deepEqual(links({ items: [item("ring", { perPerson: true })] }), []);

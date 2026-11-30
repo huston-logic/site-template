@@ -401,6 +401,7 @@ const PRICING_FIELDS: Field = {
     },
     perPerson: { kind: "object", label: "Per-person fee", fields: { label: text("Label"), amount: text("Amount per person"), min: text("Fewest people"), max: text("Most people") } },
     exact: text("Exact prices"),
+    amounts: text("Added amounts"),
   },
 };
 

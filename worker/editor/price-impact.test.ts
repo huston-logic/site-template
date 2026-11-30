@@ -20,6 +20,7 @@ const table = (over: Partial<PricingTable> = {}): PricingTable => ({
   ],
   perPerson: null,
   exact: {},
+  amounts: {},
   ...over,
 });
 
@@ -77,4 +78,19 @@ test("a price on request stays on request", () => {
   const ask: ImpactItem = { slug: "x", name: "X", order: 1, item: { price: "ask", options: ["metal"] } };
   assert.equal(priceImpact(table(), scaled(5), [ask]).total, 0);
   assert.equal(rangeText(ask.item, table(), {}, "x"), "Price on request");
+});
+
+const withAmounts = (gold18: number): PricingTable => table({ amounts: { a: { metal: { "14k-gold": 0, "18k-gold": gold18 } } } });
+
+test("scaling a choice lists the pieces whose amount moved, under that choice", () => {
+  const impact = priceImpact(withAmounts(1000), withAmounts(1050), [ring("a"), ring("b")]);
+  assert.equal(impact.total, 1);
+  assert.deepEqual(impact.lines, [{ name: "Ring a", choice: "18k gold", was: "$2,000 to $2,200", now: "$2,050 to $2,250" }]);
+});
+
+test("a choice the piece has no amount for reads 'not offered', never 'Price on request'", () => {
+  const was = table({ amounts: { a: { metal: { "14k-gold": 0 } } } });
+  assert.equal(rangeText(ring("a").item, was, { options: { metal: "18k-gold" } }, "a"), "not offered");
+  const impact = priceImpact(was, withAmounts(1000), [ring("a")]);
+  assert.deepEqual(impact.lines, [{ name: "Ring a", choice: "18k gold", was: "not offered", now: "$2,000 to $2,200" }]);
 });
