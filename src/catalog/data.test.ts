@@ -56,7 +56,8 @@ describe("buildCatalogData", () => {
   });
 
   test("a table without amounts builds and parses", () => {
-    const { amounts: _gone, ...old } = pricing;
+    const old: PricingTable = { ...pricing };
+    delete old.amounts;
     const data = buildCatalogData({ items: [piece("live-ring", "live")], settings, pricing: old, pagePath: null });
     assert.deepEqual(data.pricing.amounts ?? {}, {});
     assert.ok(parseCatalogData(JSON.parse(JSON.stringify(data))));
