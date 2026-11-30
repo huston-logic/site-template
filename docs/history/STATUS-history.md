@@ -527,3 +527,20 @@ Process run, unattended, one PR (#41). Plan and rulings P1 to P10: `docs/superpo
 | Commits | 10 |
 | Time in checks | about 20 minutes (`check:fast` per commit, 2 full checks, 7 builds incl. the fixture, the catalog spec 4 times, `test:a11y` once, 1 Lighthouse CI run) |
 | Time waiting on CI | 0 (auto-merge queued) |
+
+## Last run (moved 2026-11-30): Per-piece amounts (2026-11-30)
+
+Process run, unattended, one PR (#42). Plan and rulings A1 to A9: `docs/superpowers/plans/2026-11-30-piece-amounts.md`
+(amends catalog R4 to R6, R13, R18, R20, R21). Opus planned, reviewed and fixed; one Sonnet agent built it; Haiku wrote docs.
+- Rulings worth a look: A3 (exact price and amounts on one piece: allowed in different groups, refused in the same one),
+  A5 (a piece with amounts for a group needs one for the group's first choice, or the content check refuses it), A6 (one
+  figure with amounts and no spread rounds to the nearest step, because the old rule shows 2,527 as "$2,520 to $2,530").
+- Not changed: a hidden-price ("ask") piece's amounts still reach `/catalog.json`, as its exact prices already did.
+- No new dependency. `npm run check` passes.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 23 minutes (12:14 to about 12:37, PR open, reviewed and fixed) |
+| Commits | 9 |
+| Time in checks | about 5 minutes (`check:fast` per commit, 2 full checks with builds; no local a11y or Lighthouse run) |
+| Time waiting on CI | 0 (auto-merge queued) |
