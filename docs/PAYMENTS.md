@@ -157,7 +157,7 @@ default, or the key is missing), nothing else changes:
 - checkout refuses the code fields as unknown;
 - a sale opens no account in Stripe;
 - the booking rows in the Sheet keep their 18 cells;
-- no new browser script is shipped.
+- the code field's script is not shipped (only its wording and a few lines inside the booking script that already ships with booking).
 
 `wrangler.jsonc` does not change, and no new secret is needed. The Stripe key needs two more permissions (see the table
 below). Turning the setting off later stops new codes being accepted. A booking that was already paid by certificate is

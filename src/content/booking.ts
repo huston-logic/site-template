@@ -81,7 +81,7 @@ export const bookingWords = {
   },
   /** The gift certificate step, between the details and the summary (only while the site takes certificates). */
   gift: {
-    label: "Gift certificate code",
+    label: "Gift certificate code (optional)",
     help: "If you have a gift certificate, enter its code and I will take it off what is due.",
     apply: "Apply",
     remove: "Remove",

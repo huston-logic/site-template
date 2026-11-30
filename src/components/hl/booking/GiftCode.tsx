@@ -121,7 +121,7 @@ export function GiftCode({ applied, split, money, problem, notice, focusCount, o
         <label htmlFor={`${id}-code`} className={labelClass}>
           {words.label}
         </label>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="grid gap-x-3 sm:grid-cols-[1fr_auto] sm:items-start">
           <input
             ref={input}
             id={`${id}-code`}
@@ -134,16 +134,19 @@ export function GiftCode({ applied, split, money, problem, notice, focusCount, o
             aria-invalid={problem ? "true" : undefined}
             aria-describedby={problem ? `${helpId} ${errorId}` : helpId}
             onKeyDown={onKeyDown}
-            className={`${inputClass} sm:flex-1`}
+            className={inputClass}
           />
-          <button type="button" aria-disabled={busy ? "true" : undefined} aria-busy={busy ? "true" : undefined} onClick={() => void apply()} className={`${buttonClass} sm:mt-2`}>
+          {/* Kept with the field on a phone, where the button drops below; the button comes back beside the field on wider screens. */}
+          <div className="sm:col-span-2">
+            <p id={helpId} className="mt-2 text-small text-ink-2">
+              {words.help}
+            </p>
+            <ErrorLine id={errorId} message={problem ? words.problems[problem] : undefined} />
+          </div>
+          <button type="button" aria-disabled={busy ? "true" : undefined} aria-busy={busy ? "true" : undefined} onClick={() => void apply()} className={`${buttonClass} mt-3 sm:col-start-2 sm:row-start-1 sm:mt-2`}>
             {busy ? words.checking : words.apply}
           </button>
         </div>
-        <p id={helpId} className="mt-2 text-small text-ink-2">
-          {words.help}
-        </p>
-        <ErrorLine id={errorId} message={problem ? words.problems[problem] : undefined} />
       </div>
       {status}
     </div>
