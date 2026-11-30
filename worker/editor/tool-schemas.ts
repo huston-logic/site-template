@@ -108,6 +108,7 @@ const operationSchemas: Record<string, unknown>[] = [
 
 const uploadId: Prop = { type: "string", pattern: "^[a-z0-9]{8}$", description: "An upload id from list_uploads." };
 const proposalId: Prop = { type: "string", pattern: "^[a-z0-9]{8}$", description: "The proposal id that propose_change returned." };
+const certificateCode: Prop = { type: "string", minLength: 1, maxLength: 60, description: "The gift certificate's code, as the owner or the customer gave it (letters and numbers, in groups of four)." };
 const changeNumber: Prop = { type: "integer", minimum: 1, description: "The change number that publish_change returned." };
 
 export const schemas = {
@@ -149,6 +150,19 @@ export const schemas = {
       owner_confirmation: { type: "string", minLength: 1, maxLength: 500, description: "The owner's own words saying yes to the change list." },
     },
     required: ["proposal_id", "owner_confirmation"],
+    additionalProperties: false,
+  },
+  getCertificate: { type: "object", properties: { code: certificateCode }, required: ["code"], additionalProperties: false },
+  useCertificate: {
+    type: "object",
+    properties: {
+      code: certificateCode,
+      amount: { type: "string", minLength: 1, maxLength: 20, description: 'How much to use: "all", or an amount such as 249.00.' },
+      balance_seen: { type: "string", minLength: 1, maxLength: 20, description: "The balance the owner was shown, exactly as get_gift_certificate gave it, such as 498.00. If it has changed, nothing is used." },
+      note: { type: "string", minLength: 1, maxLength: 100, description: "One line, at most 100 characters, saying what the use was for. It is kept in Stripe." },
+      owner_confirmation: { type: "string", minLength: 1, maxLength: 500, description: "The owner's own words saying yes to using this amount." },
+    },
+    required: ["code", "amount", "balance_seen", "note", "owner_confirmation"],
     additionalProperties: false,
   },
   change: { type: "object", properties: { change: changeNumber }, required: ["change"], additionalProperties: false },

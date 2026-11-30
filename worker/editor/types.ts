@@ -3,6 +3,7 @@ import type { AnyBlockDefinition } from "../../src/blocks/schema.ts";
 import type { FormSettings } from "../../src/forms/schema.ts";
 import type { PaymentCurrency } from "../../src/payments/config.ts";
 import type { UploadStore } from "../uploads/store.ts";
+import type { CertificateDesk } from "./certificates.ts";
 import type { GitHub } from "./github.ts";
 import type { ChangeView, ProposalView, UploadView } from "./views.ts";
 
@@ -36,6 +37,8 @@ export interface EditorDeps {
   paymentsCurrency?: PaymentCurrency | null;
   /** Whether the calendar is connected (`booking` in site.config.ts); missing means it follows site.config.ts. Booking can be turned on only while it is true. */
   calendarOn?: boolean;
+  /** Reads and uses gift certificates; absent when the site does not accept certificates at booking (or has no Stripe key). */
+  certificates?: CertificateDesk;
 }
 
 export interface Editor {
@@ -67,6 +70,10 @@ export interface Editor {
   viewUpload(id: string): Promise<ToolResult>;
   /** Removes an upload; refused while a waiting proposal uses it. */
   removeUpload(id: string): Promise<ToolResult>;
+  /** What is on a gift certificate: sold for, left, held, used, last day. A plain sentence when certificates are not accepted at booking. */
+  certificate(code: string): Promise<ToolResult>;
+  /** Uses some of a gift certificate by hand (the owner's yes is `confirmation`). Never called without the owner's words. */
+  useCertificate(input: { code: string; amount: string; balanceSeen: string; note: string; confirmation: string }, owner: Owner): Promise<ToolResult>;
   /** Adds an upload for the owner page; a refusal is plain text with isError (data null). */
   addUpload(bytes: Uint8Array, fileName: string): Promise<ToolResult<UploadView | null>>;
   /** Renames an upload for the owner page. */
