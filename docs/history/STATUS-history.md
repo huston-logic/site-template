@@ -509,3 +509,21 @@ wrote the contracts and integrated; Sonnet built seven parts in parallel worktre
 | Commits | 26 plus 6 merge commits |
 | Time in checks | about 30 minutes (`check:fast` per commit and in 9 worktrees, 3 full checks, 6 builds, 2 a11y runs, 2 fixture spec runs, 1 Lighthouse CI run, 2 pixel comparisons) |
 | Time waiting on CI | 0 (auto-merge queued) |
+
+## Record: Catalog photo views run (2026-11-27, moved from STATUS.md unchanged)
+
+Process run, unattended, one PR (#41). Plan and rulings P1 to P10: `docs/superpowers/plans/2026-11-27-photo-views.md`
+(amends catalog R8 and R12). Opus planned, reviewed and fixed; one Sonnet agent built it; Haiku wrote the docs.
+- Rulings worth a look: P2 (a lazy image with no box is never fetched; pinned in Chromium), P4 (native scrolling, no
+  touch handler), P7 (one photo: no larger view), P10 (phone thumbnails four across, for 44 px). No new dependency or CSP.
+- `npm run check` passes; `test:a11y` 189 passed (7 new photo tests); Lighthouse CI passes (8 pages), unchanged thresholds. 500-piece fixture builds
+  580 pages in 6.6 s; its gallery page is 50 KB gzipped (was 39 KB), and its second photos load nothing until used.
+- Reviews fixed: arrow keys dead until a Tab, modifier arrows swallowed, clipped focus ring, stale aim after a touch,
+  scrollbar shift, 37 px thumbnails at 320 px, larger-view controls off the page grid at 1440 (design critique).
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 45 minutes (21:00 to about 21:45, PR open, reviewed and fixed) |
+| Commits | 10 |
+| Time in checks | about 20 minutes (`check:fast` per commit, 2 full checks, 7 builds incl. the fixture, the catalog spec 4 times, `test:a11y` once, 1 Lighthouse CI run) |
+| Time waiting on CI | 0 (auto-merge queued) |

@@ -10,28 +10,26 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 - **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset
   "Protect main" active, "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #40, all merged except #3 (Dependabot, closed unmerged). #40 (booking) merged on 2026-11-27.
-- **Open:** #41, catalog photo views: auto-merge is queued but the required `a11y` check fails (the phone swipe test,
-  `tests/a11y/catalog.spec.ts:216`). #42, per-piece amounts (`feat/piece-amounts`), queued for auto-merge. Both edit
-  STATUS.md and the catalog docs, so the second to merge may need its docs conflicts resolved.
+- **Merged:** PRs #1 to #40 and #42, all merged except #3 (Dependabot, closed unmerged). #42 (per-piece amounts) merged on 2026-11-30.
+- **Open:** #41, catalog photo views (`feat/catalog-photo-views`), queued for auto-merge behind the required checks.
 - **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (owners change pages, photos,
   PDFs, posts, videos, episodes, testimonials, team, business details, brand, a notice and forms by chatting; editor and
   uploads off by default, mocks only; tags off until IDs are set); catalog and quotes (#37; `/blocks` shows a 60-piece
   example); fonts loading only the faces the design uses (#38: photo-led pages 89 to 92, every page pixel-identical).
-- **Payments and gift cards (#39, in `main`):** off by default (`payments: null`). Stripe hosted Checkout,
-  Worker-computed amounts, a PDF certificate by email, ledger row, owner email, owner tools. Mocked Stripe only.
-- **Per-piece amounts (#42):** `pricing.json` `amounts` add to a piece's base price, for any number of option groups.
-- **Booking (#40, in `main`):** off by default (`booking: null`; a production build ships none of it). Google Calendar is the one
-  record; services, sessions, deposits and hours by chat; holds, a lock, exactly-once confirmation. Mocked Google and
-  Stripe only (`docs/BOOKING.md`).
+- **Payments and gift cards (#39, in `main`):** off by default (`payments: null`). Mocked Stripe only (`docs/PAYMENTS.md`).
+- **Catalog photo views (#41):** a gallery card shows its second photo on hover or keyboard focus, loaded only then;
+  a piece's page swipes between photos and opens them larger. A one-photo piece is unchanged.
+- **Per-piece amounts (#42, in `main`):** `pricing.json` `amounts` add to a piece's base price, for any number of option groups.
+- **Booking (#40, in `main`):** off by default (`booking: null`). Mocked Google and Stripe only (`docs/BOOKING.md`).
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults.
 
 ## Needs Grant
 
 In order:
 
-1. #41 (catalog photo views) is stuck on a failing `a11y` check: its phone swipe test needs a fix. Check that #42 (per-piece
-   amounts) merged; "Needs your eyes": AGENTS.md (one phrase in the Catalog paragraph). Confirm A3, A5 and A6 (Last run).
+1. Check that #41 (catalog photo views) merged. "Needs your eyes": AGENTS.md (one line). Copy: the six new interface words
+   in `src/content/catalog.ts`. On a real phone, swipe a piece's photos and open the larger view once (emulated only).
+   From #42 (per-piece amounts, merged): AGENTS.md (one phrase in the Catalog paragraph); confirm A3, A5 and A6 (Last run).
    From #40 (booking, merged): "Needs your eyes": AGENTS.md (Booking paragraph, Worker imports,
    secrets, `BOOKING_FIXTURE`), README, package.json (test globs; no dependency). Copy: `src/content/booking.ts`,
    `booking-emails.ts`, event text in `worker/booking/events.ts`, `src/content/forms/booking.json`, `booking.json`'s and
@@ -127,6 +125,9 @@ In order:
 
 Earlier lines were copied to the master and moved to `docs/history/STATUS-history.md`.
 
+- Catalog visitors see a piece's other photos with almost no effort: the gallery card shows the second photo when
+  pointed at, and a piece's page swipes between photos and opens them larger. Photo order now matters to owners.
+- Not offered: pinch zoom, video on pieces, autoplay or a carousel on cards.
 - A catalog piece's estimate can now be a sum: the base price plus this piece's own amount for each chosen option (a
   jeweler's fee + metal + stones). Before, only one option per piece could carry its own price, and it replaced the base.
 
@@ -137,10 +138,8 @@ Process run, unattended, one PR (#42). Plan and rulings A1 to A9: `docs/superpow
 - Rulings worth a look: A3 (exact price and amounts on one piece: allowed in different groups, refused in the same one),
   A5 (a piece with amounts for a group needs one for the group's first choice, or the content check refuses it), A6 (one
   figure with amounts and no spread rounds to the nearest step, because the old rule shows 2,527 as "$2,520 to $2,530").
-- Reviews fixed: a hidden-price piece accepted a choice it is not offered in, the import refused a mapping with both
-  kinds for different pieces, a row with all amount cells blank was silent (now "Check these rows"), weak own-key tests.
 - Not changed: a hidden-price ("ask") piece's amounts still reach `/catalog.json`, as its exact prices already did.
-- No new dependency. No rendered change to the template's pages, so no screenshots. `npm run check` passes.
+- No new dependency. `npm run check` passes.
 
 | Measure | This run |
 |---|---|
