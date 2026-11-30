@@ -1,3 +1,4 @@
+import { unitFromText } from "../../src/booking/unit.ts";
 import { GIFT_CODE_ALPHABET } from "../../src/gift-cards/code.ts";
 import { PAYMENT_CURRENCIES, type PaymentCurrency } from "../../src/payments/config.ts";
 import type { Attribution, PipelineAttribution } from "../attribution.ts";
@@ -20,6 +21,8 @@ export interface Booking {
   serviceId: string;
   serviceName: string;
   party: number;
+  /** What the service counts, when the owner named it ("ring"); null counts people. */
+  unit: { one: string; many: string } | null;
   /** Unix milliseconds, one per session, with the same count of ends and event ids. */
   starts: number[];
   ends: number[];
@@ -47,6 +50,8 @@ export interface BookingInput {
   serviceId: string;
   serviceName: string;
   party: number;
+  /** A custom unit only; left out for people. */
+  unit?: { one: string; many: string } | null;
   starts: number[];
   ends: number[];
   eventIds: string[];
@@ -118,6 +123,7 @@ export function bookingMetadata(input: BookingInput, attribution: Attribution | 
     ...answerChunks(input.answers),
     ...sourceMetadata(attribution, receivedAtIso),
   };
+  if (input.unit) out["unit"] = `${input.unit.one}|${input.unit.many}`;
   if (input.phone) out["phone"] = cap(input.phone);
   if (input.item) {
     out["item"] = cap(input.item.slug);
@@ -178,6 +184,7 @@ export function parseBooking(metadata: Record<string, string>): Booking | null {
     serviceId,
     serviceName: metadata["service_name"] ?? serviceId,
     party,
+    unit: unitFromText(metadata["unit"]),
     starts,
     ends,
     eventIds,

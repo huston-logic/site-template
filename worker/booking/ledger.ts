@@ -1,3 +1,4 @@
+import { capitalised, countText } from "../../src/booking/unit.ts";
 import { formatLocalZoned } from "../../src/booking/zone.ts";
 import type { Delivery } from "../forms.ts";
 import { formatMoney } from "../payments/money.ts";
@@ -43,7 +44,7 @@ export function ledgerRow(deps: BookingDeps, booking: Booking, reference: string
     bookedAtIso,
     booking.serviceName,
     booking.starts.map((start) => formatLocalZoned(start, tz)).join("\n"),
-    String(booking.party),
+    booking.unit ? countText(booking.party, booking.unit) : String(booking.party),
     booking.name,
     booking.email,
     booking.phone,
@@ -69,7 +70,7 @@ function delivery(deps: BookingDeps, booking: Booking, reference: string, booked
     `Reference: ${booking.reference}`,
     `Service: ${booking.serviceName}`,
     ...booking.starts.map((start, index) => `Session ${index + 1} of ${booking.starts.length}: ${formatLocalZoned(start, tz)}`),
-    `Party: ${booking.party}`,
+    booking.unit ? `${capitalised(booking.unit.many)}: ${booking.party}` : `Party: ${booking.party}`,
     ...(booking.phone ? [`Phone: ${booking.phone}`] : []),
     `Paid: ${formatMoney(booking.dueNowMinor, booking.currency)}`,
     `Due later: ${formatMoney(booking.dueLaterMinor, booking.currency)}`,

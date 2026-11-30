@@ -7,6 +7,8 @@ export type SummaryData = {
   sessions: { heading: string; label: string }[];
   /** Shown only when the service takes more than one person. */
   people: string | null;
+  /** The row's label: "People", or what the service counts ("Rings"). */
+  peopleLabel: string;
   /** Money lines, already written. Null for a service with no price. */
   money: { total: string; dueNow: string; dueLater: string | null } | null;
   policy: string;
@@ -38,7 +40,7 @@ export function BookingSummary({ data, headingId }: { data: SummaryData; heading
         ))}
         {data.people ? (
           <div className="grid gap-x-4 py-2.5 sm:grid-cols-[9rem_1fr]">
-            <dt className="font-ui font-medium text-ink-2">{words.summary.people}</dt>
+            <dt className="font-ui font-medium text-ink-2">{data.peopleLabel}</dt>
             <dd>{data.people}</dd>
           </div>
         ) : null}

@@ -6,11 +6,15 @@
  * src/content/booking.json.
  */
 
+import { capitalised } from "../booking/unit.ts";
+
 export type Facts = {
   business: string;
   service: string;
   reference: string;
   party: number;
+  /** What the service counts, when the owner named it ("ring"); null or missing counts people. */
+  unit?: { one: string; many: string } | null;
   /** One line per session, like "Session 1 of 2: Tuesday, December 1, 2026, 9:00 AM". A single session has just the time. */
   sessions: string[];
   /** "Central Standard Time": every time in the email is in it. */
@@ -25,7 +29,7 @@ export type Facts = {
 export type Person = { name: string; email: string; phone: string };
 
 const sessionsBlock = (v: Facts): string => v.sessions.join("\n");
-const partyLine = (v: Facts): string[] => (v.party > 1 ? [`Party size: ${v.party}`] : []);
+const partyLine = (v: Facts): string[] => (v.party > 1 ? [v.unit ? `${capitalised(v.unit.many)}: ${v.party}` : `Party size: ${v.party}`] : []);
 const moneyLines = (v: Facts): string[] => [...(v.paid ? [`Paid now: ${v.paid}`] : []), ...(v.dueLater ? [`Still to pay: ${v.dueLater}`] : [])];
 const itemLine = (v: Facts): string[] => (v.item ? [`For: ${v.item}`] : []);
 

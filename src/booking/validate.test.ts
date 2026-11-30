@@ -217,3 +217,13 @@ test("liveServices and findService see live services only", () => {
   assert.equal(findService(settings, "workshop"), null);
   assert.equal(findService(settings, "missing"), null);
 });
+
+test("a service may name what it counts; a bad unit is explained", () => {
+  assert.deepEqual(problems(edit((d) => (d["services"][1]["unit"] = "ring"))), []);
+  assert.deepEqual(problems(edit((d) => Object.assign(d["services"][1], { unit: "child", unitPlural: "children" }))), []);
+  assert.deepEqual(problems(edit((d) => (d["services"][1]["unit"] = "person"))), []);
+  assert.ok(has(problems(edit((d) => (d["services"][1]["unit"] = "Ring"))), '"unit" must be 2 to 20 lower-case letters'));
+  assert.ok(has(problems(edit((d) => (d["services"][1]["unit"] = 5))), '"unit" must be text'));
+  assert.ok(has(problems(edit((d) => (d["services"][1]["unitPlural"] = "rings"))), '"unitPlural" needs a "unit"'));
+  assert.ok(has(problems(edit((d) => Object.assign(d["services"][1], { unit: "ring", unitPlural: "RINGS" }))), '"unitPlural" must be 2 to 20'));
+});

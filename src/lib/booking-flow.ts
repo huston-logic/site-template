@@ -3,6 +3,7 @@
 import type { BookedSession, BookingSummary, ConfirmAnswer } from "../booking/api.ts";
 import { bookingPrice } from "../booking/price.ts";
 import type { LocalDate, Service } from "../booking/schema.ts";
+import { unitWords } from "../booking/unit.ts";
 import { addDays } from "../booking/zone.ts";
 import { bookingWords as words } from "../content/booking.ts";
 
@@ -36,7 +37,8 @@ export function priceParts(service: Service, currency: string): { price: string;
   const { price, payment } = service;
   if (price === null) return { price: words.free, terms: "" };
   const amount = moneyText(price.amount * 100, currency);
-  const base = price.per === "person" ? words.price.perPerson(amount) : words.price.perBooking(amount);
+  const unit = unitWords(service);
+  const base = price.per === "person" ? words.price.perPerson(amount, unit) : words.price.perBooking(amount);
   if (payment.kind === "free") return { price: `${base}${words.price.paidOnTheDay}`, terms: "" };
   if (payment.kind === "full") return { price: base, terms: "" };
   const deposit = "percent" in payment ? words.price.percent(payment.percent) : moneyText(payment.amount * 100, currency);

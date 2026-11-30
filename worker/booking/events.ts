@@ -1,5 +1,6 @@
 import type { BookingSummary } from "../../src/booking/api.ts";
 import { HOLD_GRACE_MINUTES, type Interval } from "../../src/booking/schema.ts";
+import { capitalised, countText } from "../../src/booking/unit.ts";
 import { addDays, daysBetween, formatLocalZoned, localParts, startOfLocalDay, zoneName } from "../../src/booking/zone.ts";
 import { log } from "../env.ts";
 import { formatMoney } from "../payments/money.ts";
@@ -208,7 +209,7 @@ export function bookingDescription(booking: Booking, index: number, timeZone: st
   return [
     `Service: ${booking.serviceName}`,
     `Session ${index + 1} of ${booking.starts.length}: ${formatLocalZoned(booking.starts[index] as number, timeZone)}`,
-    `Party: ${booking.party}`,
+    booking.unit ? `${capitalised(booking.unit.many)}: ${booking.party}` : `Party: ${booking.party}`,
     `Name: ${escapeHtml(booking.name)}`,
     `Email: ${escapeHtml(booking.email)}`,
     ...(booking.phone ? [`Phone: ${escapeHtml(booking.phone)}`] : []),
@@ -223,7 +224,7 @@ export function bookingDescription(booking: Booking, index: number, timeZone: st
 }
 
 export function bookingSummaryLine(booking: Booking, index: number): string {
-  return `${booking.serviceName}: ${booking.name} (party of ${booking.party})${sessionPrefix(booking, index)}`;
+  return `${booking.serviceName}: ${booking.name} (${booking.unit ? countText(booking.party, booking.unit) : `party of ${booking.party}`})${sessionPrefix(booking, index)}`;
 }
 
 interface PropsInput {

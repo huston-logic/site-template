@@ -132,8 +132,8 @@ async function fillDetails(flow: Locator) {
 
 async function bookWorkshop(page: Page, flow: Locator) {
   await chooseService(flow, "Workshop");
-  await flow.getByRole("button", { name: words.partyIncrease }).click();
-  await flow.getByRole("button", { name: words.partyIncrease }).click();
+  await flow.getByRole("button", { name: words.partyIncrease() }).click();
+  await flow.getByRole("button", { name: words.partyIncrease() }).click();
   await expect(flow.locator("output")).toHaveText(words.partyOutput(3));
   await pickTime(session(flow, 1, 2));
   await expect(session(flow, 2, 2)).toBeVisible();
@@ -169,14 +169,14 @@ test.describe("the block on the showcase", () => {
     await page.goto("/blocks", { waitUntil: "networkidle" });
     const flow = block(page);
     await chooseService(flow, "Workshop");
-    await expect(flow.getByRole("button", { name: words.partyIncrease })).toBeVisible();
+    await expect(flow.getByRole("button", { name: words.partyIncrease() })).toBeVisible();
     await expect(session(flow, 1, 2)).toBeVisible();
     await expect(session(flow, 2, 2)).toHaveCount(0);
     await expect(flow.getByText(words.zone("Central Standard Time")).first()).toBeVisible();
     await expectClean(page, "/blocks (booking, first session)", PANEL);
 
-    await flow.getByRole("button", { name: words.partyIncrease }).click();
-    await flow.getByRole("button", { name: words.partyIncrease }).click();
+    await flow.getByRole("button", { name: words.partyIncrease() }).click();
+    await flow.getByRole("button", { name: words.partyIncrease() }).click();
     await expect(flow.locator("output")).toHaveText(words.partyOutput(3));
     // Weekends in the stub have no times: their day buttons are disabled and say so.
     const noTimes = session(flow, 1, 2).getByRole("button", { name: new RegExp(`, ${words.noTimesDay}$`) }).first();
@@ -226,7 +226,7 @@ test.describe("the block on the showcase", () => {
     await page.goto("/blocks", { waitUntil: "networkidle" });
     const flow = block(page);
     await chooseService(flow, "Consultation");
-    await expect(flow.getByRole("button", { name: words.partyIncrease })).toHaveCount(0);
+    await expect(flow.getByRole("button", { name: words.partyIncrease() })).toHaveCount(0);
     await pickTime(session(flow, 1, 1));
     await fillDetails(flow);
     await flow.getByRole("button", { name: words.confirmButton }).click();

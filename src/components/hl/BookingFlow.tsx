@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
 import { CHECKOUT_PATH, FREE_SUMMARY_KEY, RELEASE_PATH, RESUME_KEY, type CheckoutAnswer, type CheckoutRequest, type ReleaseRequest } from "@/booking/api";
+import { customUnit } from "@/booking/unit";
 import { findService } from "@/booking/validate";
 import { formatLocal } from "@/booking/zone";
 import type { BookingFlowProps } from "@/blocks/library/booking/flow-slot-props";
@@ -59,6 +60,7 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
   // Nothing is chosen in the first render (the static HTML's); a named or only service is selected right after.
   const [serviceId, setServiceId] = useState<string | null>(null);
   const service = serviceId === null ? null : findService(settings, serviceId);
+  const unit = service === null ? undefined : (customUnit(service) ?? undefined);
   const [party, setPartyState] = useState(1);
   const [starts, setStarts] = useState<number[]>([]);
   const [refresh, setRefresh] = useState<Record<number, number>>({});
@@ -183,8 +185,8 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
     setFocusIndex(null);
     setNotice(null);
     if (starts.length > 0) {
-      setCleared(words.clearedByParty);
-      say(words.clearedByParty);
+      setCleared(words.clearedByParty(unit));
+      say(words.clearedByParty(unit));
     } else setCleared(null);
   }
 
@@ -315,7 +317,8 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
       : {
           serviceName: service.name,
           sessions: starts.map((start, index) => ({ heading: count > 1 ? words.sessionHeading(index + 1, count) : words.summary.when, label: formatLocal(start, timeZone) })),
-          people: service.party.max > 1 ? words.partyOutput(party) : null,
+          people: service.party.max > 1 ? words.partyOutput(party, unit) : null,
+          peopleLabel: words.summary.people(unit),
           money:
             amounts === null
               ? null
@@ -342,7 +345,7 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
       <div className="space-y-8">
         <ServiceCards services={services} currency={currency ?? "usd"} selected={serviceId} onSelect={chooseService} />
 
-        {service !== null && service.party.max > 1 ? <PartyStepper min={service.party.min} max={service.party.max} value={party} onChange={setParty} /> : null}
+        {service !== null && service.party.max > 1 ? <PartyStepper min={service.party.min} max={service.party.max} value={party} unit={unit} onChange={setParty} /> : null}
         {cleared !== null ? <p className="rounded-card bg-tint p-3 text-label text-ink">{cleared}</p> : null}
 
         {service === null

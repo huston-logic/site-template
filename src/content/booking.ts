@@ -1,3 +1,7 @@
+/** What a service counts, from `unitWords` in src/booking/unit.ts. Left out, it counts people. */
+type Unit = { one: string; many: string };
+const PEOPLE: Unit = { one: "person", many: "people" };
+
 /**
  * Every visible word of the booking block and its thank-you page. Template wording in the owner's first-person voice, for
  * the owner to approve (it is listed in the PR). No client facts, no prices: a figure is passed in, already written by the
@@ -21,17 +25,17 @@ export const bookingWords = {
   },
   /** The price line of a service card. */
   price: {
-    perPerson: (amount: string) => `${amount} per person`,
+    perPerson: (amount: string, unit: Unit = PEOPLE) => `${amount} per ${unit.one}`,
     perBooking: (amount: string) => `${amount} for the booking`,
     deposit: (text: string) => `${text} deposit`,
     percent: (percent: number) => `${percent}%`,
     paidOnTheDay: ", paid on the day",
   },
-  partyLegend: "How many people?",
+  partyLegend: (unit: Unit = PEOPLE) => `How many ${unit.many}?`,
   partyHint: (min: number, max: number) => (min === max ? "" : `From ${min} to ${max}.`),
-  partyDecrease: "Fewer people",
-  partyIncrease: "More people",
-  partyOutput: (count: number) => `${count} ${count === 1 ? "person" : "people"}`,
+  partyDecrease: (unit: Unit = PEOPLE) => `Fewer ${unit.many}`,
+  partyIncrease: (unit: Unit = PEOPLE) => `More ${unit.many}`,
+  partyOutput: (count: number, unit: Unit = PEOPLE) => `${count} ${count === 1 ? unit.one : unit.many}`,
   /** A session's step. */
   singleSessionHeading: "Choose a time",
   sessionHeading: (index: number, count: number) => `Session ${index} of ${count}`,
@@ -57,7 +61,7 @@ export const bookingWords = {
   chosenAnnounce: (label: string, index: number, count: number) => (index < count ? `${label} chosen. Session ${index + 1} of ${count} is next.` : `${label} chosen. Your details come next.`),
   /** Said and shown when a change clears the times already chosen. */
   clearedByService: "Your times were cleared because the service changed.",
-  clearedByParty: "Your times were cleared because the party size changed.",
+  clearedByParty: (unit?: Unit) => (unit === undefined ? "Your times were cleared because the party size changed." : `Your times were cleared because the number of ${unit.many} changed.`),
   taken: "That time was just taken. Please choose another.",
   /** The details step. */
   detailsHeading: "Your details",
@@ -67,7 +71,7 @@ export const bookingWords = {
     service: "Service",
     when: "When",
     nothingNow: "Nothing",
-    people: "People",
+    people: (unit: Unit = PEOPLE) => `${unit.many.charAt(0).toUpperCase()}${unit.many.slice(1)}`,
     total: "Total",
     dueNow: "Due now",
     dueLater: "Due later",

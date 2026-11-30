@@ -4,6 +4,7 @@ import type { GiftCardDeps } from "../gift-cards/deps.ts";
 import { readMarks, writeMark } from "../payments/marks.ts";
 import type { PaymentProvider, PaymentSession } from "../payments/types.ts";
 import { formatMoney } from "../payments/money.ts";
+import { capitalised } from "../../src/booking/unit.ts";
 import { PAYMENT_CURRENCIES, type PaymentCurrency } from "../../src/payments/config.ts";
 import { parseBooking } from "./metadata.ts";
 
@@ -45,7 +46,7 @@ function alertText(session: PaymentSession): string {
     `Stripe payment: ${session.payment?.id ?? session.id}`,
   ];
   if (booking) {
-    if (booking.party > 0) lines.push(`Party: ${booking.party}`);
+    if (booking.party > 0) lines.push(booking.unit ? `${capitalised(booking.unit.many)}: ${booking.party}` : `Party: ${booking.party}`);
     if (booking.dueLaterMinor > 0) lines.push(`Still to pay: ${formatMoney(booking.dueLaterMinor, booking.currency)}`);
     if (booking.item) lines.push(`Catalog item: ${clip(booking.item.name)}`);
     for (const answer of booking.answers) lines.push(`${clip(answer.label, 100)}: ${clip(answer.text, 500)}`);

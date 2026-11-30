@@ -3,6 +3,7 @@ import { TURNSTILE_ACTION } from "../../src/booking/api.ts";
 import { bookingPrice } from "../../src/booking/price.ts";
 import { CHECKOUT_MINUTES, MAX_SESSIONS, type Service } from "../../src/booking/schema.ts";
 import { checkSelection } from "../../src/booking/slots.ts";
+import { countText, customUnit } from "../../src/booking/unit.ts";
 import { findService } from "../../src/booking/validate.ts";
 import { honeypot } from "../../src/content/contact-fields.ts";
 import { answerLines, emailOf, nameOf } from "../../src/forms/answers.ts";
@@ -137,7 +138,7 @@ async function underLock(ctx: Context, lease: Lease): Promise<Response | "free_w
     {
       currency: config.payments.currency,
       amountMinor: booking.dueNowMinor,
-      productName: `${booking.serviceName} booking (${booking.dueLaterMinor > 0 ? "deposit" : "full payment"})`,
+      productName: `${booking.serviceName} booking${booking.unit ? `, ${countText(booking.party, booking.unit)}` : ""} (${booking.dueLaterMinor > 0 ? "deposit" : "full payment"})`,
       customerEmail: booking.email,
       successUrl: `${url.origin}/booking/thanks?session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: ctx.cancelUrl,
@@ -271,6 +272,7 @@ export async function handleCheckout(request: Request, deps: BookingDeps): Promi
     serviceId: service.id,
     serviceName: service.name,
     party: shape.party,
+    unit: customUnit(service),
     starts: shape.starts,
     ends: shape.starts.map((start, index) => start + (service.sessions[index]?.minutes ?? 0) * 60_000),
     eventIds: shape.starts.map(() => newEventId()),

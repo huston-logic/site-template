@@ -48,6 +48,16 @@ describe("booking settings in the editor", () => {
     assert.match(documentSections(change(now), makeCtx(), registry).join("\n"), /\$80 per person/);
   });
 
+  test("a unit shows as what the service is counted in, per ring, and 2 rings (design G17)", () => {
+    const rings = booking.services.map((service) => ({ ...service, price: { amount: 80, per: "person" }, party: { min: 2, max: 2 }, payment: { kind: "full" }, unit: "ring" }));
+    const out = documentSections(change({ ...booking, services: rings }), makeCtx(), registry).join("\n");
+    assert.match(out, /Counted in: people → rings \(one is a "ring"\)/);
+    assert.match(out, /Party: 1 person → 2 rings/);
+    assert.match(out, /\$80 per ring/);
+    const same = documentSections(change({ ...booking, services: booking.services.map((service) => ({ ...service, unit: "person" })) }), makeCtx(), registry).join("\n");
+    assert.ok(!same.includes("Counted in"), same);
+  });
+
   test("a service that goes archived reads as archived, not as removed", () => {
     const services = booking.services.map((service) => ({ ...service, status: "archived" }));
     const out = documentSections(change({ ...booking, services }), makeCtx(), registry).join("\n");

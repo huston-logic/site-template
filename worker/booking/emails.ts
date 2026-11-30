@@ -36,6 +36,7 @@ export function facts(deps: BookingDeps, booking: Booking): Facts {
     service: booking.serviceName,
     reference: booking.reference,
     party: booking.party,
+    unit: booking.unit,
     sessions: booking.starts.map((start, index) => `${many ? `Session ${index + 1} of ${booking.starts.length}: ` : "When: "}${formatLocalZoned(start, tz)}`),
     zoneName: zoneName(tz, booking.starts[0] as number),
     paid: booking.dueNowMinor > 0 ? formatMoney(booking.dueNowMinor, booking.currency) : "",

@@ -14,6 +14,7 @@ import {
   MAX_SERVICES,
   MAX_SESSIONS,
   MAX_START_TIMES,
+  OPTIONAL_SERVICE_KEYS,
   MAX_WINDOWS_PER_DAY,
   NOTICE_HOURS_MAX,
   PAID_NEEDS_PAYMENTS_MESSAGE,
@@ -30,6 +31,7 @@ import {
   WEEKDAYS,
 } from "./schema.ts";
 import type { BookingSettings, Service } from "./schema.ts";
+import { unitProblem } from "./unit.ts";
 import { clockMinutes, isClockTime, isLocalDate } from "./zone.ts";
 
 const where = BOOKING_PATH;
@@ -123,11 +125,11 @@ function checkHours(value: Record<string, unknown>, label: string, whole: boolea
 
 function checkService(service: unknown, index: number, seen: Set<string>, out: string[]): void {
   const fallback = `service ${index + 1}`;
-  if (!isRecord(service)) return void out.push(`${where}: ${fallback} must have ${SERVICE_KEYS.filter((key) => key !== "hours").join(", ")} (and, if it has its own hours, "hours").`);
+  if (!isRecord(service)) return void out.push(`${where}: ${fallback} must have ${SERVICE_KEYS.filter((key) => !OPTIONAL_SERVICE_KEYS.includes(key)).join(", ")} (and, if it has its own hours, "hours").`);
   const id = service["id"];
   const label = typeof id === "string" && id !== "" ? `service "${id}"` : fallback;
   checkKeys(service, SERVICE_KEYS, label, out);
-  for (const key of SERVICE_KEYS) if (key !== "hours" && !(key in service)) out.push(`${where}: ${label}: "${key}" is missing.`);
+  for (const key of SERVICE_KEYS) if (!OPTIONAL_SERVICE_KEYS.includes(key) && !(key in service)) out.push(`${where}: ${label}: "${key}" is missing.`);
 
   if ("id" in service) {
     if (typeof id !== "string" || !SLUG_RE.test(id)) out.push(`${where}: ${label}: the id must be lowercase letters, numbers and single dashes (like "consultation").`);
@@ -231,6 +233,16 @@ function checkService(service: unknown, index: number, seen: Set<string>, out: s
         }
       } else out.push(`${where}: ${label}: payment "kind" must be "free", "full" or "deposit".`);
     }
+  }
+
+  if ("unit" in service) {
+    const problem = unitProblem(service["unit"], "unit");
+    if (problem) out.push(`${where}: ${label}: ${problem}`);
+  }
+  if ("unitPlural" in service) {
+    const problem = unitProblem(service["unitPlural"], "unitPlural");
+    if (problem) out.push(`${where}: ${label}: ${problem}`);
+    else if (!("unit" in service)) out.push(`${where}: ${label}: "unitPlural" needs a "unit" beside it (like "unit": "child", "unitPlural": "children").`);
   }
 
   if ("hours" in service) {
