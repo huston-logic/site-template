@@ -19,10 +19,12 @@ export function buildCatalogData(input: { items: readonly LoadedItem[]; settings
       status: item.status,
     };
   }
-  // Exact prices (and their slugs) of a draft or archived piece stay out of the public file: only visible pieces keep theirs.
+  // Exact prices and amounts (and their slugs) of a draft or archived piece stay out of the public file: only visible pieces keep theirs.
   const exact: PricingTable["exact"] = {};
   for (const [slug, prices] of Object.entries(input.pricing.exact)) if (Object.hasOwn(items, slug)) exact[slug] = prices;
-  return { version: 1, pagePath: input.pagePath, itemWord: { ...input.settings.itemWord }, pricing: { ...input.pricing, exact }, items };
+  const amounts: Required<PricingTable>["amounts"] = {};
+  for (const [slug, added] of Object.entries(input.pricing.amounts ?? {})) if (Object.hasOwn(items, slug)) amounts[slug] = added;
+  return { version: 1, pagePath: input.pagePath, itemWord: { ...input.settings.itemWord }, pricing: { ...input.pricing, exact, amounts }, items };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
