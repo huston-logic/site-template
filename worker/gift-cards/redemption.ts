@@ -73,6 +73,13 @@ const cap = (text: string, max: number): string => (text.length > max ? text.sli
 const kindOf = (entry: LedgerEntry): string => entry.metadata["kind"] ?? "";
 const sum = (entries: LedgerEntry[]): number => entries.reduce((total, entry) => total + entry.valueMinor, 0);
 
+/** Every entry, or a failure. An entry in another currency (a Dashboard adjustment) is a failure too: it must never be summed as ours. */
+async function entriesOf(ctx: LedgerContext, accountId: string): Promise<Outcome<LedgerEntry[]>> {
+  const listed = await ctx.ledger.entries(accountId);
+  if (listed.ok && listed.value.some((entry) => entry.currency !== ctx.currency)) return { ok: false, status: 200, code: "mixed_currency" };
+  return listed;
+}
+
 /** The take for a ref that has not been given back, if any. */
 function holdOf(entries: LedgerEntry[], ref: string): LedgerEntry | undefined {
   return entries.find((entry) => kindOf(entry) === "hold" && entry.metadata["ref"] === ref);
@@ -123,7 +130,7 @@ export async function openAccount(ctx: LedgerContext, input: OpenInput): Promise
     accountId = created.value.id;
   }
 
-  const listed = await ctx.ledger.entries(accountId);
+  const listed = await entriesOf(ctx, accountId);
   if (!listed.ok) return { ok: false };
   if (!listed.value.some((entry) => kindOf(entry) === "open")) {
     const credit = await ctx.ledger.post(accountId, { valueMinor: input.openingMinor, currency: input.currency, description: `Gift certificate ${input.code}: opening balance`, metadata: { kind: "open", payment: input.paymentId, face: String(input.faceMinor) } }, `gift-open-${hash}`);
@@ -213,7 +220,7 @@ function balanceOf(entries: LedgerEntry[]): Balance {
 }
 
 export async function readBalance(ctx: LedgerContext, accountId: string): Promise<Outcome<Balance>> {
-  const listed = await ctx.ledger.entries(accountId);
+  const listed = await entriesOf(ctx, accountId);
   return listed.ok ? { ok: true, value: balanceOf(listed.value) } : listed;
 }
 
@@ -232,7 +239,7 @@ async function undo(ctx: LedgerContext, accountId: string, entries: LedgerEntry[
  * take that is marked spent, which is final.
  */
 export async function giveBack(ctx: LedgerContext, accountId: string, ref: string): Promise<boolean> {
-  const listed = await ctx.ledger.entries(accountId);
+  const listed = await entriesOf(ctx, accountId);
   if (!listed.ok) return false;
   const hold = holdOf(listed.value, ref);
   if (!hold) return true;
@@ -243,7 +250,7 @@ export async function giveBack(ctx: LedgerContext, accountId: string, ref: strin
 
 /** Marks a take as spent: the booking it paid for is finished. Changes only the entry's note and metadata. False when there is no standing take of this ref. */
 export async function markSpent(ctx: LedgerContext, accountId: string, ref: string, description: string): Promise<boolean> {
-  const listed = await ctx.ledger.entries(accountId);
+  const listed = await entriesOf(ctx, accountId);
   if (!listed.ok) return false;
   const hold = holdOf(listed.value, ref);
   if (!hold || releaseOf(listed.value, hold.id)) return false;
@@ -270,7 +277,7 @@ export interface Take {
  */
 export async function takeValue(ctx: LedgerContext, account: Account, take: Take): Promise<{ ok: true; entryId: string; leftMinor: number } | { ok: false; reason: "insufficient" | "unavailable" }> {
   if (!Number.isSafeInteger(take.valueMinor) || take.valueMinor <= 0 || !take.ref) return { ok: false, reason: "unavailable" };
-  const before = await ctx.ledger.entries(account.accountId);
+  const before = await entriesOf(ctx, account.accountId);
   if (!before.ok) return { ok: false, reason: "unavailable" };
   const earlier = holdOf(before.value, take.ref);
   if (earlier) {
@@ -286,7 +293,7 @@ export async function takeValue(ctx: LedgerContext, account: Account, take: Take
     await giveBack(ctx, account.accountId, take.ref);
     return { ok: false, reason: "unavailable" };
   }
-  const after = await ctx.ledger.entries(account.accountId);
+  const after = await entriesOf(ctx, account.accountId);
   if (!after.ok) {
     await giveBack(ctx, account.accountId, take.ref);
     return { ok: false, reason: "unavailable" };
@@ -322,7 +329,7 @@ const SETTLE_AFTER_SECONDS = 15 * 60;
  * events exists gives it back, any exists marks it spent, and a calendar that cannot be asked leaves it. Best effort and silent.
  */
 export async function settleTakes(ctx: LedgerContext, accountId: string, hooks: SettleHooks): Promise<void> {
-  const listed = await ctx.ledger.entries(accountId);
+  const listed = await entriesOf(ctx, accountId);
   if (!listed.ok) return;
   const open = listed.value.filter((entry) => kindOf(entry) === "hold" && entry.metadata["state"] !== "spent" && !releaseOf(listed.value, entry.id)).slice(0, SETTLE_LIMIT);
   for (const hold of open) {
@@ -348,22 +355,24 @@ export async function settleTakes(ctx: LedgerContext, accountId: string, hooks: 
 /**
  * The owner uses some of a certificate by hand (a phone booking, G14). The owner states the balance they were shown; if it is
  * not the balance now, nothing happens, so repeating the same words never takes twice. The key names how many entries the ledger
- * held (it only ever grows), so two calls made at once are one use, while a later use that happens to see the same balance again
- * (a top-up in the Dashboard, a use that was given back) is a new one. Post-then-list as for a booking; a failure gives its own
- * take back.
+ * held (it only ever grows), so of two calls made at once Stripe accepts one: the other's body differs (each call writes its own
+ * random id) and is refused. A later use that happens to see the same balance again (a top-up in the Dashboard, a use that was
+ * given back) is a new one. Post-then-list as for a booking. A call undoes only the entry with its own id, so a refused or unlucky
+ * call can never give back a use the owner was told stands.
  */
-export async function useByHand(ctx: LedgerContext, account: Account, input: { valueMinor: number; balanceSeenMinor: number; note: string }): Promise<{ ok: true; leftMinor: number } | { ok: false; reason: "changed" | "insufficient" | "unavailable" }> {
+export async function useByHand(ctx: LedgerContext, account: Account, input: { valueMinor: number; balanceSeenMinor: number; note: string; /** Which owner, as an id that is not their email. */ by?: string }): Promise<{ ok: true; leftMinor: number } | { ok: false; reason: "changed" | "insufficient" | "unavailable" }> {
   if (!Number.isSafeInteger(input.valueMinor) || input.valueMinor <= 0) return { ok: false, reason: "unavailable" };
-  const before = await ctx.ledger.entries(account.accountId);
+  const before = await entriesOf(ctx, account.accountId);
   if (!before.ok) return { ok: false, reason: "unavailable" };
   const balance = sum(before.value);
   if (balance !== input.balanceSeenMinor) return { ok: false, reason: "changed" };
   if (balance < input.valueMinor) return { ok: false, reason: "insufficient" };
 
   const at = String(before.value.length);
-  const ours = (entries: LedgerEntry[]): LedgerEntry | undefined => entries.find((entry) => kindOf(entry) === "owner" && entry.metadata["at"] === at && entry.valueMinor === -input.valueMinor && !releaseOf(entries, entry.id));
+  const call = crypto.randomUUID();
+  const ours = (entries: LedgerEntry[]): LedgerEntry | undefined => entries.find((entry) => kindOf(entry) === "owner" && entry.metadata["call"] === call);
   const giveUp = async (reason: "insufficient" | "unavailable"): Promise<{ ok: false; reason: "insufficient" | "unavailable" }> => {
-    const listed = await ctx.ledger.entries(account.accountId);
+    const listed = await entriesOf(ctx, account.accountId);
     const mine = listed.ok ? ours(listed.value) : undefined;
     if (listed.ok && mine) await undo(ctx, account.accountId, listed.value, mine, `Used by hand, given back: ${cap(input.note, 200)}`, "");
     return { ok: false, reason };
@@ -371,11 +380,11 @@ export async function useByHand(ctx: LedgerContext, account: Account, input: { v
 
   const posted = await ctx.ledger.post(
     account.accountId,
-    { valueMinor: -input.valueMinor, currency: ctx.currency, description: `Used by hand: ${cap(input.note, 200)}`, metadata: { kind: "owner", at, note: cap(input.note, 200) } },
+    { valueMinor: -input.valueMinor, currency: ctx.currency, description: `Used by hand: ${cap(input.note, 200)}`, metadata: { kind: "owner", call, note: cap(input.note, 200), ...(input.by ? { by: input.by } : {}) } },
     `gift-owner-${account.accountId}-${at}-${input.valueMinor}`,
   );
   if (!posted.ok) return giveUp("unavailable");
-  const after = await ctx.ledger.entries(account.accountId);
+  const after = await entriesOf(ctx, account.accountId);
   if (!after.ok) return giveUp("unavailable");
   if (!after.value.some((entry) => entry.id === posted.value.id) || releaseOf(after.value, posted.value.id)) return giveUp("unavailable");
   if (sum(after.value) < 0) return giveUp("insufficient");

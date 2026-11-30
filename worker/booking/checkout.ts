@@ -7,6 +7,7 @@ import { countText, customUnit } from "../../src/booking/unit.ts";
 import { findService } from "../../src/booking/validate.ts";
 import { normalizeGiftCode } from "../../src/gift-cards/code.ts";
 import { CARD_MINIMUM, redeemSplit } from "../../src/gift-cards/redeem.ts";
+import { bookingEmails } from "../../src/content/booking-emails.ts";
 import { honeypot } from "../../src/content/contact-fields.ts";
 import { answerLines, emailOf, nameOf } from "../../src/forms/answers.ts";
 import { validateSubmission } from "../../src/forms/validate.ts";
@@ -128,7 +129,7 @@ export function newReleaseToken(random: (n: number) => Uint8Array = (n) => crypt
 }
 
 /** Stripe's one line. After a certificate the card pays only the rest, and the line says so, because the figure is not the price. */
-const lineName = (booking: Booking): string => `${booking.serviceName} booking${booking.unit ? `, ${countText(booking.party, booking.unit)}` : ""} (${booking.gift ? "the rest after your gift certificate" : laterMinor(booking) > 0 ? "deposit" : "full payment"})`;
+const lineName = (booking: Booking): string => `${booking.serviceName} booking${booking.unit ? `, ${countText(booking.party, booking.unit)}` : ""} (${booking.gift ? bookingEmails.restAfterCertificate : laterMinor(booking) > 0 ? "deposit" : "full payment"})`;
 
 /** The payment page for what the card pays (30 minutes, cards only). Stripe wants a page to stay open at least 30 minutes; one more minute covers the time this request takes. */
 async function createPage(ctx: Context, provider: PaymentProvider, currency: PaymentCurrency): Promise<{ ok: true; id: string; url: string; expiresAt: number } | { ok: false }> {
@@ -198,21 +199,22 @@ async function certificateUnderLock(ctx: Context, lease: Lease, certificate: Cer
     }
     const taken = await take({ events: booking.eventIds });
     if (!taken.ok) return refuse(taken.reason);
-    const undo = async (): Promise<Response> => {
-      // An event that may still exist keeps the take: giving the value back while a booking stands would let it be spent twice.
-      if (await removeEvents(deps, calendarId, booking.eventIds)) await returnTake();
+    const undo = async (unanswered: boolean): Promise<Response> => {
+      // An event that may still exist, or whose write never answered and may still land, keeps the take: giving the value back while
+      // a booking stands would let it be spent twice. Settling on the next read asks the calendar after 15 minutes.
+      if ((await removeEvents(deps, calendarId, booking.eventIds)) && !unanswered) await returnTake();
       else log("certificate_kept_for_settling");
       return reply({ ok: false, error: "unavailable" }, 502);
     };
     for (let index = 0; index < booking.starts.length; index++) {
       if (!hasTimeLeft(lease, deps.now())) {
         log("booking_lock_slow");
-        return undo();
+        return undo(false);
       }
       const result = await insertOrAdopt(deps, calendarId, bookingEvent(deps, booking, index));
       if (!result.ok) {
         log("booking_write_failed", { status: result.status });
-        return undo();
+        return undo(result.status === 0);
       }
       ctx.claims.push(sessionClaims[index] as Claim);
     }

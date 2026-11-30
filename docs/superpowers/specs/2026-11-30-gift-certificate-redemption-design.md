@@ -38,7 +38,9 @@ customer to a Checkout page, so nothing but this code and the owner moves it.
   `booking` (`check:config`). Off: no code field, the lookup route is 404, checkout refuses the code keys as unknown keys, a
   sale opens no account, rows keep 18 cells, the key needs no new permission, no new browser script. Release and
   confirmation of a certificate already in a session's metadata still work after it is turned off.
-- **G2 Account.** Opened after a sale is paid (a fulfilment step, mark `hl_account`), and by the backfill script.
+- **G2 Account.** Opened after a sale is paid (a fulfilment step, mark `hl_account`), and by the backfill script. Fulfilment opens only sales
+  stamped `redeem: 1` at checkout while the setting was on: an older sale may have been used by hand, and Stripe can deliver its notice
+  again at any time, so only the backfill opens it (found in the security review).
   Customer "Gift certificate <code>" (no email), opening credit (metadata `kind: open`), then the Product
   `hl-gift-<12 characters>` (inactive, metadata customer, face amount, currency, payment, site, mode, sold, expires). The
   Product is written last and its id is unique forever, so a code reaches exactly one account however often this runs. If the
@@ -50,15 +52,15 @@ customer to a Checkout page, so nothing but this code and the owner moves it.
   (`src/gift-cards/redeem.ts`, import-free, used by page and Worker) decides. If the card's share would be more than 0 and
   under Stripe's minimum (0.50; GBP 0.30), the certificate pays less so that the card pays exactly the minimum.
 - **G5 Never twice.** Three layers: (a) all checkouts run inside the booking lock; (b) a take is "post, then list": after
-  debiting, every transaction is listed again, and if the sum is below zero this take is given back and refused. Whoever
-  posts second always sees both, so two takes can never both stand, even with no lock. (c) every POST has an idempotency key
+  debiting, every transaction is listed again, and if the sum is below zero this take is given back and refused (no winner is picked by place: Stripe documents no order inside one second). Whoever
+  posts second always sees both, so two takes can never both stand, even with no lock. (c) every value POST has an idempotency key
   made from what it is for (`gift-hold-<booking ref>`, `gift-release-<transaction id>`), and a release first looks for an
   earlier release of the same take, because Stripe may forget keys after 24 hours. An unclear answer is a refusal.
 - **G6 Part paid by card.** Inside the lock: calendar check, balance, Stripe page for the rest (metadata `gift`), take (metadata
   `kind: hold`, `ref`, `session`), list check, calendar holds. Any failure: close the page, give the value back, remove holds.
   The page's address leaves the Worker only after the take stands, so a paid page always has its take.
 - **G7 Fully covered.** Inside the lock: calendar check, balance, take (`kind: hold`, `ref`, `events`), list check, calendar
-  bookings. Failure: give back, remove events. Then the take is marked `state: spent` and the free booking's row and emails go.
+  bookings. Failure: remove events, give back (a calendar write that never answered keeps the take until it is settled). Then the take is marked `state: spent` and the free booking's row and emails go.
 - **G8 Giving back.** A page that expired or was closed: Stripe's expired webhook, the release route, the cron, and, as the last
   net, **settling on read**: whenever a code is looked up (page, checkout, owner tool) each open take is judged. With a
   session: expired gives it back, complete marks it spent, open leaves it. Without one and older than 15 minutes: none of its
@@ -76,7 +78,7 @@ customer to a Checkout page, so nothing but this code and the owner moves it.
 - **G13 Tracking.** `begin_checkout` and `purchase` carry the card's share only (the certificate's sale was reported when sold). A fully
   covered booking reports `lead`, as a free one does.
 - **G14 Owner.** Two chat tools, `get_gift_certificate` and `use_gift_certificate` (needs the owner's words and the balance they were
-  shown; if it changed, it is refused, so a repeat never takes twice). Sites without the editor, and giving value back, use the
+  shown; if it changed, it is refused, so a repeat never takes twice; each call has its own id and undoes only its own entry). Sites without the editor, and giving value back, use the
   Stripe Dashboard (find the code under Customers, Adjust balance). docs/EDITING.md says both in plain words.
 - **G15 Backfill.** `scripts/backfill-gift-certificates.mjs`: lists paid gift card PaymentIntents of this site and mode, dry run unless
   `--write`. `--write` needs `--sheet <csv of the Gift cards tab>` (a Balance cell wins; Used without Balance is skipped and

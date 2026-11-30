@@ -5,6 +5,7 @@ import { copyCertificateUse } from "../gift-cards/sheet-copy.ts";
 import { json } from "../gift-cards/respond.ts";
 import { findAccount, giveBack, markSpent, readBalance, settleTakes, type Account, type Balance, type CodeProblem, type LedgerContext, type SettleHooks } from "../gift-cards/redemption.ts";
 import { paymentProvider } from "../payments/provider.ts";
+import { sessionState } from "../payments/session-state.ts";
 import type { PaymentProvider } from "../payments/types.ts";
 import { readBody } from "../read-body.ts";
 import type { BookingDeps } from "./deps.ts";
@@ -33,12 +34,7 @@ export function ledgerContext(deps: BookingDeps, provider: PaymentProvider): Led
  */
 export function settleHooks(deps: BookingDeps, provider: PaymentProvider): SettleHooks {
   return {
-    async session(id) {
-      const read = await provider.readSession(id);
-      if (!read.ok || read.value === null) return "unknown";
-      const { status } = read.value;
-      return status === "open" || status === "complete" || status === "expired" ? status : "unknown";
-    },
+    session: sessionState(provider),
     async eventsExist(ids) {
       const calendarId = writeCalendarId(deps);
       if (!calendarId) return null;

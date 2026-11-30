@@ -4,6 +4,7 @@ import { DEFAULT_FORM_SETTINGS } from "../../src/forms/schema.ts";
 import { todayIn } from "../../src/settings/notice.ts";
 import { log } from "../env.ts";
 import { pageValueFor, uploadRepoPath } from "../uploads/paths.ts";
+import { ownerKey } from "./owner-id.ts";
 import type { UploadRecord } from "../uploads/types.ts";
 import { formatSize, addedPlaceholders, buildChangeList, makeCtx, matchBlockIds } from "./change-list.ts";
 import { documentSections } from "./change-list-documents.ts";
@@ -787,8 +788,8 @@ export function createEditor(deps: EditorDeps): Editor {
       return deps.certificates ? deps.certificates.look(String(code)) : error(NO_CERTIFICATES);
     },
 
-    async useCertificate(input) {
-      return deps.certificates ? deps.certificates.spend(input) : error(NO_CERTIFICATES);
+    async useCertificate(input, owner) {
+      return deps.certificates ? deps.certificates.spend({ ...input, by: await ownerKey(owner.email) }) : error(NO_CERTIFICATES);
     },
 
     async addUpload(bytes, fileName) {

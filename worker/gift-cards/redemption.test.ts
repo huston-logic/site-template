@@ -353,6 +353,21 @@ describe("takeValue", () => {
     assert.ok(results.every((r) => r.ok));
     assert.equal(fake.balanceOf(accountId), FACE - 49800);
   });
+  test("a listing that does not show the take yet is refused, and settling gives the value back", async () => {
+    const { fake, ctx, account, accountId } = await opened();
+    const real = fake.entries.bind(fake);
+    fake.entries = async (id) => {
+      const listed = await real(id);
+      return listed.ok ? { ok: true, value: listed.value.filter((entry) => entry.metadata["kind"] !== "hold") } : listed;
+    };
+    assert.deepEqual(await takeValue(ctx, account, take("r1", 24900)), { ok: false, reason: "unavailable" });
+    fake.entries = real;
+    assert.equal(fake.balanceOf(accountId), FACE - 24900, "held, never free to spend twice");
+    await settleTakes(ctx, accountId, { session: async () => "expired", eventsExist: async () => false });
+    fake.clock += 3600;
+    await settleTakes({ ...ctx, now: () => fake.clock * 1000 }, accountId, { session: async () => "expired", eventsExist: async () => false });
+    assert.equal(fake.balanceOf(accountId), FACE);
+  });
   test("a take whose answer is lost is refused, and the value comes back at once", async () => {
     const { fake, ctx, account, accountId } = await opened();
     fake.dropAnswers(1);
@@ -550,6 +565,26 @@ describe("useByHand", () => {
     assert.ok((await useByHand(ctx, account, input)).ok);
     assert.deepEqual(await useByHand(ctx, account, input), { ok: false, reason: "changed" });
     assert.equal(fake.balanceOf(accountId), FACE - 10000);
+  });
+  test("two calls at once with the same amount and a different note: one use stands, and the refused call never undoes the other's", async () => {
+    const { fake, ctx, account, accountId } = await opened();
+    fake.gap = FakeStripeLedger.tick;
+    const results = await Promise.all(["Pat's phone booking", "phone booking, Pat"].map((note) => useByHand(ctx, account, { valueMinor: 10000, balanceSeenMinor: seen, note })));
+    fake.gap = async () => {};
+    assert.equal(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
+    assert.equal(fake.balanceOf(accountId), FACE - 10000);
+    assert.equal(fake.entriesOf(accountId).filter((e) => e.metadata["kind"] === "release").length, 0);
+  });
+  test("an entry in another currency makes the certificate unreadable, never a wrong sum", async () => {
+    const { fake, ctx, account, accountId } = await opened();
+    fake.dashboardEntry(accountId, 100, "eur");
+    assert.equal((await readBalance(ctx, accountId)).ok, false);
+    assert.deepEqual(await takeValue(ctx, account, take("r1", 100)), { ok: false, reason: "unavailable" });
+  });
+  test("the entry says which owner used it, by an id that is not their email", async () => {
+    const { fake, ctx, account, accountId } = await opened();
+    assert.ok((await useByHand(ctx, account, { valueMinor: 100, balanceSeenMinor: seen, note: "x", by: "0123456789abcdef" })).ok);
+    assert.equal(fake.entriesOf(accountId)[1]!.metadata["by"], "0123456789abcdef");
   });
   test("the same words twice at once take once", async () => {
     const { fake, ctx, account, accountId } = await opened();

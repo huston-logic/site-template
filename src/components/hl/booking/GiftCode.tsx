@@ -22,6 +22,7 @@ export function GiftCode({ applied, split, money, problem, notice, focusCount, o
   const message = useRef<HTMLParagraphElement>(null);
   const moveFocus = useRef<"message" | "input" | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failures, setFailures] = useState(0);
 
   // After Apply the applied message is read out; after Remove, or a refusal at checkout, the field is.
   useEffect(() => {
@@ -29,13 +30,18 @@ export function GiftCode({ applied, split, money, problem, notice, focusCount, o
     else if (moveFocus.current === "input") input.current?.focus();
     moveFocus.current = null;
   }, [applied]);
+  // Focus waits for the render that ties the problem to the field, so it is read with the field.
   useEffect(() => {
-    if (focusCount > 0) input.current?.focus();
-  }, [focusCount]);
+    if (focusCount > 0 || failures > 0) input.current?.focus();
+  }, [focusCount, failures]);
 
+  /** The problem is cleared first, so the same one twice in a row is still read out twice. */
   function fail(next: GiftProblem) {
-    onProblem(next);
-    input.current?.focus();
+    onProblem(null);
+    window.setTimeout(() => {
+      onProblem(next);
+      setFailures((count) => count + 1);
+    }, 60);
   }
 
   async function apply() {
@@ -44,6 +50,7 @@ export function GiftCode({ applied, split, money, problem, notice, focusCount, o
     if (text.trim() === "") return fail("blank");
     const code = normalizeGiftCode(text);
     if (code === null) return fail("format");
+    onProblem(null);
     setBusy(true);
     let answer: GiftCertificateAnswer | null = null;
     try {
@@ -73,8 +80,10 @@ export function GiftCode({ applied, split, money, problem, notice, focusCount, o
 
   const errorId = `${id}-error`;
   const helpId = `${id}-help`;
+  // One live region, outside both states below, so it is there before any message is and is never swapped for another.
   const status = (
     <div role="status">
+      {busy ? <span className="sr-only">{words.checking}</span> : null}
       {notice ? <p className="mt-3 rounded-card bg-tint p-3 text-label text-ink">{notice}</p> : null}
     </div>
   );
@@ -83,7 +92,7 @@ export function GiftCode({ applied, split, money, problem, notice, focusCount, o
     const left = Math.max(0, applied.balanceMinor - split.appliedMinor);
     return (
       <div>
-        <div className="flex flex-col gap-3 rounded-card border border-hairline p-4 sm:flex-row sm:items-start sm:justify-between">
+        <div key="applied" className="flex flex-col gap-3 rounded-card border border-hairline p-4 sm:flex-row sm:items-start sm:justify-between">
           <p ref={message} tabIndex={-1} className="space-y-1 text-list focus:outline-none">
             <span className="block font-ui font-bold">{words.applied(applied.ending)}</span>
             <span className="block text-ink-2">{split.appliedMinor > 0 ? words.takesOff(money(split.appliedMinor)) : words.takesOffNothing}</span>
@@ -108,32 +117,34 @@ export function GiftCode({ applied, split, money, problem, notice, focusCount, o
 
   return (
     <div>
-      <label htmlFor={`${id}-code`} className={labelClass}>
-        {words.label}
-      </label>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        <input
-          ref={input}
-          id={`${id}-code`}
-          name={GIFT_FIELD}
-          type="text"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          maxLength={40}
-          aria-invalid={problem ? "true" : undefined}
-          aria-describedby={problem ? `${helpId} ${errorId}` : helpId}
-          onKeyDown={onKeyDown}
-          className={`${inputClass} sm:flex-1`}
-        />
-        <button type="button" aria-disabled={busy ? "true" : undefined} aria-busy={busy ? "true" : undefined} onClick={() => void apply()} className={`${buttonClass} sm:mt-2`}>
-          {words.apply}
-        </button>
+      <div key="entry">
+        <label htmlFor={`${id}-code`} className={labelClass}>
+          {words.label}
+        </label>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+          <input
+            ref={input}
+            id={`${id}-code`}
+            name={GIFT_FIELD}
+            type="text"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={40}
+            aria-invalid={problem ? "true" : undefined}
+            aria-describedby={problem ? `${helpId} ${errorId}` : helpId}
+            onKeyDown={onKeyDown}
+            className={`${inputClass} sm:flex-1`}
+          />
+          <button type="button" aria-disabled={busy ? "true" : undefined} aria-busy={busy ? "true" : undefined} onClick={() => void apply()} className={`${buttonClass} sm:mt-2`}>
+            {busy ? words.checking : words.apply}
+          </button>
+        </div>
+        <p id={helpId} className="mt-2 text-small text-ink-2">
+          {words.help}
+        </p>
+        <ErrorLine id={errorId} message={problem ? words.problems[problem] : undefined} />
       </div>
-      <p id={helpId} className="mt-2 text-small text-ink-2">
-        {words.help}
-      </p>
-      <ErrorLine id={errorId} message={problem ? words.problems[problem] : undefined} />
       {status}
     </div>
   );

@@ -1056,6 +1056,17 @@ describe("redemption: the sale opens the certificate's account (gift certificate
     assert.equal(ledger.accounts.size, 1);
   });
 
+  test("a sale made before redemption was on never opens itself, however late its notice comes: only the backfill may, with a balance somebody checked", async () => {
+    const session = await buy(worker({ ...ON, giftCardRedemption: false }));
+    assert.equal(session.metadata["redeem"], undefined);
+    pay(session);
+    assert.equal((await deliver(worker(ON), session)).status, 200);
+    assert.equal((await deliver(worker(ON), session)).status, 200);
+    assert.equal(ledger.accounts.size, 0);
+    assert.equal(ledger.products.size, 0);
+    assert.equal(session.piMetadata["hl_account"], undefined);
+  });
+
   test("the account's last day is the certificate's own, in the business's zone, even when the zone puts it a day before UTC", async () => {
     clock = Date.UTC(2026, 10, 27, 3, 0, 0); // 21:00 on 26 November in Chicago
     const w = worker(ON, { ...SETTINGS, validForMonths: 12 });

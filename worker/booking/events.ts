@@ -1,4 +1,5 @@
 import type { BookingSummary } from "../../src/booking/api.ts";
+import { bookingEmails } from "../../src/content/booking-emails.ts";
 import { HOLD_GRACE_MINUTES, type Interval } from "../../src/booking/schema.ts";
 import { capitalised, countText } from "../../src/booking/unit.ts";
 import { addDays, daysBetween, formatLocalZoned, localParts, startOfLocalDay, zoneName } from "../../src/booking/zone.ts";
@@ -343,7 +344,7 @@ export async function deleteHolds(deps: BookingDeps, sessionId: string, eventIds
 /** "$249.00 from gift certificate ending JKMN, $249.00 left on it", or "" when no certificate paid. Only the last four characters of the code. */
 export function certificateText(booking: Booking): string {
   const { gift } = booking;
-  return gift ? `${formatMoney(gift.appliedMinor, booking.currency)} from gift certificate ending ${gift.code.slice(-4)}, ${formatMoney(gift.leftMinor, booking.currency)} left on it` : "";
+  return gift ? bookingEmails.certificateLine(formatMoney(gift.appliedMinor, booking.currency), gift.code.slice(-4), formatMoney(gift.leftMinor, booking.currency)) : "";
 }
 
 /** What the thank-you page and the visitor's email show. */

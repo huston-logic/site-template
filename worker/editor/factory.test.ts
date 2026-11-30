@@ -4,7 +4,8 @@ import type { WorkerConfig } from "../config.ts";
 import type { EditorEnv } from "../env.ts";
 import { createFakeR2 } from "../uploads/fake-r2.ts";
 import type { PaymentProvider } from "../payments/types.ts";
-import { buildEditor, sessionState } from "./factory.ts";
+import { sessionState } from "../payments/session-state.ts";
+import { buildEditor } from "./factory.ts";
 import { FakeAssets, FakeKv, testEditorConfig } from "./test-support.ts";
 
 const RS256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) } as const;

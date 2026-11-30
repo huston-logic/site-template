@@ -6,23 +6,12 @@ import type { EditorEnv } from "../env.ts";
 import { log } from "../env.ts";
 import { copyCertificateUse } from "../gift-cards/sheet-copy.ts";
 import { paymentProvider } from "../payments/provider.ts";
-import type { PaymentProvider } from "../payments/types.ts";
+import { sessionState } from "../payments/session-state.ts";
 import { createUploadStore } from "../uploads/store.ts";
 import { createCertificateDesk, type CertificateDesk } from "./certificates.ts";
 import { createGitHub } from "./github.ts";
 import { createEditor } from "./service.ts";
 import type { Editor } from "./types.ts";
-
-/** What Stripe says of a payment page, in the four words the ledger's settling uses. A page it cannot read, or that finished unpaid, is left alone. */
-export function sessionState(provider: PaymentProvider): (id: string) => Promise<"open" | "complete" | "expired" | "unknown"> {
-  return async (id) => {
-    const read = await provider.readSession(id);
-    if (!read.ok || read.value === null) return "unknown";
-    if (read.value.status === "expired") return "expired";
-    if (read.value.status === "complete") return read.value.paymentStatus === "paid" ? "complete" : "open";
-    return read.value.status === "open" ? "open" : "unknown";
-  };
-}
 
 /**
  * The certificate desk (docs/superpowers/specs/2026-11-30-gift-certificate-redemption-design.md, G14), or undefined. The editor runs only

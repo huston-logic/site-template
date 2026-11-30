@@ -199,7 +199,7 @@ test.describe("the block on the showcase", () => {
     await expect(flow.getByText("$112.50", { exact: true })).toBeVisible();
     await expect(flow.getByText("$337.50", { exact: true })).toBeVisible();
     await expect(flow.getByText(/not refunded if you cancel/)).toBeVisible();
-    await expect(flow.getByText(/Book as usual and show your certificate/)).toBeVisible();
+    await expect(flow.getByText(/Enter its code above and it comes off the total/)).toBeVisible();
     await expectClean(page, "/blocks (booking, summary)", PANEL);
 
     await flow.getByRole("button", { name: words.payButton("$112.50") }).click();
@@ -486,7 +486,7 @@ test.describe("a gift certificate at booking", () => {
     await fillDetails(flow);
     await apply(flow);
     await flow.getByRole("button", { name: words.payButton("$12.50") }).click();
-    await expect(flow.getByText(words.gift.changed)).toBeVisible();
+    await expect(flow.getByText(words.errors.giftChanged)).toBeVisible();
     await expect(flow.getByText(words.gift.takesOff("$50"))).toBeVisible();
     await expect(flow.getByRole("button", { name: words.payButton("$62.50") })).toBeVisible();
     await expect(flow.getByLabel("Your name", { exact: true })).toHaveValue("Ada Lovelace");
@@ -516,11 +516,16 @@ test.describe("a gift certificate at booking", () => {
     await fillDetails(flow);
     await apply(flow);
     await expect(appliedMessage(flow)).toBeFocused();
+    await expect(flow.getByText(words.gift.nowDue("$12.50"))).toHaveCount(1);
+    // The live region that will say "removed" is already there, and stays the same element, or a screen reader would miss it.
+    const region = page.locator(`${PANEL} form [role="status"]`).first();
+    await region.evaluate((element) => element.setAttribute("data-kept", "yes"));
     await flow.getByRole("button", { name: new RegExp(`^${words.gift.remove}`) }).click();
     await expect(codeField(flow)).toBeFocused();
-    await expect(flow.getByText(words.gift.removed)).toBeVisible();
+    await expect(page.locator(`${PANEL} [data-kept="yes"]`)).toContainText(words.gift.removed);
+    await expect(flow.getByText(words.gift.nowDue("$112.50"))).toHaveCount(1);
     await expect(flow.getByRole("button", { name: words.payButton("$112.50") })).toBeVisible();
-    await expect(flow.getByRole("region", { name: words.summaryHeading }).getByText(words.summary.gift)).toHaveCount(0);
+    await expect(flow.getByRole("region", { name: words.summaryHeading }).getByText(words.summary.gift, { exact: true })).toHaveCount(0);
   });
 
   test("a code typed but not applied stops the booking, so nobody pays in full by forgetting Apply", async ({ page }) => {
@@ -601,7 +606,7 @@ test.describe("a gift certificate at booking", () => {
     await expect(flow.getByLabel(GIFT_LABEL)).toHaveCount(0);
   });
 
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 1440]) {
     test(`axe is clean at ${width} wide: empty, error and applied`, async ({ page }) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await setUp(page, { gift: gift(10000) });

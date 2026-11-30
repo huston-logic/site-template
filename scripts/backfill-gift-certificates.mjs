@@ -3,7 +3,8 @@
 // Opens the Stripe ledger account of every gift certificate that was sold BEFORE redemption was switched on (gift certificate
 // redemption design, G15). A dry run is the default: it lists what it would open and writes nothing. `--write` opens them.
 //
-//   STRIPE_SECRET_KEY=rk_live_... npm run backfill:certificates -- --mode production --sheet gift-cards.csv
+//   read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY      (paste the key; nothing shows or is kept in the history)
+//   npm run backfill:certificates -- --mode production --sheet gift-cards.csv
 //
 // - The key is read from the environment variable STRIPE_SECRET_KEY only, never from an argument, and is never printed. It must be
 //   a live key for `--mode production` and a test key for `--mode preview`. It needs the Customers and Products write permissions
@@ -92,7 +93,7 @@ export function startingBalance(sale, sheet, currency) {
   const balance = parseMoney(row.balanceText, currency);
   if (balance === null) return { skip: "the sheet's Balance is not an amount" };
   if (balance > sale.amountMinor) return { skip: "the sheet's Balance is more than the certificate's amount" };
-  if (balance === 0) return { skip: "nothing left (the sheet's Balance is zero)" };
+  if (balance === 0) return { skip: "nothing left (the sheet's Balance is zero)", closed: true };
   return { openingMinor: balance };
 }
 
@@ -170,7 +171,6 @@ export async function run({ argv, env, fetch: fetcher, readFile, log, siteConfig
     }
 
     const sales = [];
-    const seen = new Set();
     let otherCount = 0;
     for (const intent of intents) {
       const metadata = isRecord(intent["metadata"]) ? Object.fromEntries(Object.entries(intent["metadata"]).filter(([, value]) => typeof value === "string")) : {};
@@ -184,6 +184,9 @@ export async function run({ argv, env, fetch: fetcher, readFile, log, siteConfig
     }
     sales.sort((a, b) => Number(a.intent["created"]) - Number(b.intent["created"]));
 
+    const codeCount = new Map();
+    for (const { sale } of sales) codeCount.set(sale.code, (codeCount.get(sale.code) ?? 0) + 1);
+
     const counts = { opened: 0, would: 0, already: 0, skipped: 0, failed: 0, openedMinor: 0 };
     log(`Gift certificate backfill (${args.write ? "write" : "dry run"}), ${args.mode}, ${site}`);
     for (const { sale, intent, id, metadata } of sales) {
@@ -193,11 +196,18 @@ export async function run({ argv, env, fetch: fetcher, readFile, log, siteConfig
         counts.skipped += 1;
         line(`skipped: ${reason}`);
       };
-      if (seen.has(sale.code)) {
-        skip("the same code is on more than one payment");
+      if (codeCount.get(sale.code) > 1) {
+        skip("the same code is on more than one payment; settle both by hand");
         continue;
       }
-      seen.add(sale.code);
+      if (metadata["hl_account"] === "none") {
+        skip("closed by an earlier run (its Balance was zero then)");
+        continue;
+      }
+      if (intent["amount_received"] !== sale.amountMinor || intent["currency"] !== sale.currency) {
+        skip("the payment did not take the certificate's amount; settle it by hand");
+        continue;
+      }
       const charge = intent["latest_charge"];
       if (!isRecord(charge) || typeof charge["amount_refunded"] !== "number") {
         counts.failed += 1;
@@ -213,11 +223,6 @@ export async function run({ argv, env, fetch: fetcher, readFile, log, siteConfig
         line("needs a balance source (--sheet or --assume-unused)");
         continue;
       }
-      const start = startingBalance(sale, sheet, currency);
-      if (start.skip) {
-        skip(start.skip);
-        continue;
-      }
       try {
         const found = await findAccountForOwner(ctx, sale.code);
         if (!found.ok && found.problem === "unavailable") throw new Error("lookup");
@@ -227,6 +232,16 @@ export async function run({ argv, env, fetch: fetcher, readFile, log, siteConfig
           if (args.write && metadata["hl_account"] !== found.account.accountId && !(await markPayment(key, id, { hl_account: found.account.accountId }))) {
             counts.failed += 1;
             line("failed: the payment's mark could not be written (safe to run again)");
+          }
+          continue;
+        }
+        const start = startingBalance(sale, sheet, currency);
+        if (start.skip) {
+          skip(start.skip);
+          // Nothing left: closed for good, so a later run with --assume-unused can never open it at full value.
+          if (start.closed && args.write && !(await markPayment(key, id, { hl_account: "none" }))) {
+            counts.failed += 1;
+            line("failed: the payment could not be closed (safe to run again)");
           }
           continue;
         }

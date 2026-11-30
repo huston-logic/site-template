@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { serverInstructions } from "./instructions.ts";
+import { ownerKey } from "./owner-id.ts";
 import { handleMcp, type McpContext } from "./mcp.ts";
 import { makeTestEditor, testEditorConfig } from "./test-support.ts";
 
@@ -94,7 +95,7 @@ test("the gift certificate tools reach the editor, and without a desk say plainl
   assert.equal(looked.json.result.content[0].text, "looked");
   const used = await callTool("use_gift_certificate", { code: "c", amount: "all", balance_seen: "5.00", note: "n", owner_confirmation: "yes please" }, context({ editor }));
   assert.equal(used.json.result.content[0].text, "used");
-  assert.deepEqual(calls, [["look", "abcd"], ["use", { code: "c", amount: "all", balanceSeen: "5.00", note: "n", confirmation: "yes please" }]]);
+  assert.deepEqual(calls, [["look", "abcd"], ["use", { code: "c", amount: "all", balanceSeen: "5.00", note: "n", confirmation: "yes please", by: await ownerKey(context({ editor }).email) }]]);
   const bad = await callTool("use_gift_certificate", { code: "c", amount: "all" }, context({ editor }));
   assert.equal(bad.json.result.isError, true);
   assert.match(bad.json.result.content[0].text, /"owner_confirmation" is required\./);

@@ -314,12 +314,13 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
         return;
       }
       case "gift_changed":
+        // Said beside the button the visitor is looking at; the amounts above it follow the new balance.
         setGift((previous) => (previous === null ? null : { ...previous, balanceMinor: body.balanceMinor }));
-        setGiftNotice(words.gift.changed);
-        resetTurnstile();
-        return setSending(false);
+        sayDue(gift === null ? null : { ...gift, balanceMinor: body.balanceMinor });
+        return fail("giftChanged");
       case "gift_refused":
         setGift(null);
+        sayDue(null);
         setGiftNotice(null);
         setGiftProblem(body.problem);
         setGiftFocus((count) => count + 1);
@@ -342,6 +343,12 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
   const giftOn = view.giftCodes && currency !== null && amounts !== null && amounts.totalMinor > 0;
   const split = giftOn && gift !== null ? giftSplit(amounts, gift.balanceMinor, currency) : null;
   const used = split !== null && split.appliedMinor > 0 ? split : null;
+  /** Reads out what is due now with this certificate (or none): the summary and the button change without being a live region. */
+  function sayDue(next: AppliedGift | null) {
+    const then = giftOn && next !== null ? giftSplit(amounts, next.balanceMinor, currency) : null;
+    const due = then !== null && then.appliedMinor > 0 ? then.cardMinor : (amounts?.dueNowMinor ?? 0);
+    say(words.gift.nowDue(due === 0 ? words.summary.nothingNow : money(due)));
+  }
   const dueNowMinor = used?.cardMinor ?? amounts?.dueNowMinor ?? 0;
   const summary: SummaryData | null =
     service === null || !complete
@@ -356,7 +363,7 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
               ? null
               : {
                   total: money(amounts.totalMinor),
-                  gift: used === null ? null : `\u2212${money(used.appliedMinor)}`,
+                  gift: used === null ? null : words.summary.giftAmount(money(used.appliedMinor)),
                   dueNow: dueNowMinor === 0 ? words.summary.nothingNow : money(dueNowMinor),
                   dueLater: (used?.laterMinor ?? amounts.dueLaterMinor) > 0 ? money(used?.laterMinor ?? amounts.dueLaterMinor) : null,
                 },
@@ -417,9 +424,11 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
                 onApply={(next) => {
                   setGift(next);
                   setGiftNotice(null);
+                  sayDue(next);
                 }}
                 onRemove={() => {
                   setGift(null);
+                  sayDue(null);
                   setGiftProblem(null);
                   setGiftNotice(words.gift.removed);
                 }}

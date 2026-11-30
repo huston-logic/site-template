@@ -62,6 +62,11 @@ function waitingSentence(v: Facts): string {
 }
 
 export const bookingEmails = {
+  /** On the thank-you page: what the certificate paid (the last four characters of its code) and what is left on it. */
+  certificateLine: (paid: string, ending: string, left: string): string => `${paid} from gift certificate ending ${ending}, ${left} left on it`,
+  /** In brackets on Stripe's line when a certificate paid part, because the figure is then not the price. */
+  restAfterCertificate: "the rest after your gift certificate",
+
   /** To the visitor when the calendar holds their time. The calendar file is attached. */
   visitor(v: Facts & { firstName: string; changeWording: string; policy: string }): { subject: string; text: string } {
     const lines = [

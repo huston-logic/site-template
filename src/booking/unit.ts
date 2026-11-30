@@ -9,7 +9,7 @@ export interface UnitFields {
 export interface UnitWords {
   one: string;
   many: string;
-  /** False for the default (people) and for a unit written as "person" with no plural of its own. */
+  /** False for the default (people) and for a unit written as "person" ("people"). */
   custom: boolean;
 }
 
@@ -28,7 +28,7 @@ export function pluralOf(word: string): string {
 
 export function unitWords(service: UnitFields): UnitWords {
   const unit = service.unit;
-  if (unit === undefined || (unit === "person" && service.unitPlural === undefined)) return { one: "person", many: "people", custom: false };
+  if (unit === undefined || (unit === "person" && (service.unitPlural === undefined || service.unitPlural === "people"))) return { one: "person", many: "people", custom: false };
   return { one: unit, many: service.unitPlural ?? pluralOf(unit), custom: true };
 }
 

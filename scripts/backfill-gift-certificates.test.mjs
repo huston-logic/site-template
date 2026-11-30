@@ -16,7 +16,7 @@ const giftCards = { validForMonths: null };
 function intent(index, extra = {}) {
   const { amount = 25000, site = "example-site", mode = "production", currency = "usd", status = "succeeded", refunded = 0, disputed = false, metadata = {}, id = `pi_${index}` } = extra;
   const sale = { code: extra.code ?? codes[index], amountMinor: amount, currency, buyerName: "Pat Buyer", buyerEmail: "pat@example.test", recipientName: "", recipientEmail: "", message: "", siteMode: mode, site };
-  return { id, status, created: CREATED + index, metadata: { ...saleMetadata(sale, null, "2026-06-15T17:00:00.000Z"), ...metadata }, latest_charge: { amount_refunded: refunded, disputed, created: CREATED + index } };
+  return { id, status, amount_received: extra.received ?? amount, currency: extra.paidCurrency ?? currency, created: CREATED + index, metadata: { ...saleMetadata(sale, null, "2026-06-15T17:00:00.000Z"), ...metadata }, latest_charge: { amount_refunded: refunded, disputed, created: CREATED + index } };
 }
 
 /** A Stripe on `fetch`: the payment list, payment marks, and the fake ledger for everything else. */
@@ -259,6 +259,24 @@ describe("--write", () => {
     assert.match(result.text, /Gift card sales of this site and mode: 3 \(other gift card payments, unpaid or in another mode, not listed: 4\)/);
   });
 
+  test("a code on two payments opens neither, and a payment that took another amount is refused", async () => {
+    const twice = [intent(0), intent(1, { code: codes[0] }), intent(2, { received: 100 }), intent(3, { paidCurrency: "cad" }), intent(4)];
+    const w = world(twice);
+    const result = await go(["--mode", "production", "--assume-unused", "--write"], { intents: twice, w });
+    assert.equal(w.fake.accounts.size, 1, "only the last one opened");
+    assert.equal(result.lines.filter((line) => /same code is on more than one payment/.test(line)).length, 2);
+    assert.equal(result.lines.filter((line) => /did not take the certificate's amount/.test(line)).length, 2);
+  });
+  test("a certificate with nothing left is closed for good: a later --assume-unused run cannot open it", async () => {
+    const intents = [intent(0)];
+    const w = world(intents);
+    const first = await go(["--mode", "production", "--sheet", "tab.csv", "--write"], { intents, w, sheet: `Code,Used,Balance\n${codes[0]},250,0` });
+    assert.match(first.lines.join("\n"), /nothing left/);
+    assert.equal(w.byId.get("pi_0").metadata.hl_account, "none");
+    const second = await go(["--mode", "production", "--assume-unused", "--write"], { intents, w });
+    assert.match(second.lines.join("\n"), /closed by an earlier run/);
+    assert.equal(w.fake.accounts.size, 0);
+  });
   test("it reads every page of payments", async () => {
     const intents = [0, 1, 2, 3, 4].map((index) => intent(index));
     const result = await go(["--mode", "production", "--assume-unused", "--write"], { intents, w: world(intents, { pageSize: 2 }) });

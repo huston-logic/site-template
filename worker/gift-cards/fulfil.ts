@@ -124,8 +124,8 @@ export async function fulfil(deps: GiftCardDeps, provider: PaymentProvider, sess
     await mark("hl_ledger", ledger);
   }
 
-  // 2b. The certificate's account in the ledger, only while redemption is on. Its last day is the certificate's own (one source, emails.ts).
-  if (config.giftCardRedemption && marks.hl_account === undefined) {
+  // 2b. The certificate's account in the ledger, only while redemption is on and only for a sale started while it was on (sale.ts). Its last day is the certificate's own (one source, emails.ts).
+  if (config.giftCardRedemption && sale.redeemable && marks.hl_account === undefined) {
     const opened = await openAccount(
       { ledger: provider.ledger, site: config.workerName, mode: deps.mode, currency: sale.currency, timeZone: config.timeZone, now: deps.now },
       { code: sale.code, faceMinor: sale.amountMinor, openingMinor: sale.amountMinor, currency: sale.currency, paymentId: payment.id, soldIso: soldAtIso, expires: validUntilIso(deps, issuedMs) },

@@ -113,6 +113,7 @@ class FakeCalendar implements CalendarClient {
   log: string[] = [];
   outage = false;
   failInsertFrom: number | null = null;
+  failInsertStatus = 500;
   failDelete = false;
   /** Runs at the start of every insert (a test uses it to break something at an exact moment). */
   beforeInsert: (() => void) | null = null;
@@ -155,7 +156,7 @@ class FakeCalendar implements CalendarClient {
     const failed = this.down<CalendarEvent>();
     if (failed) return failed;
     this.inserts += 1;
-    if (this.failInsertFrom !== null && this.inserts >= this.failInsertFrom) return { ok: false, status: 500, code: null };
+    if (this.failInsertFrom !== null && this.inserts >= this.failInsertFrom) return { ok: false, status: this.failInsertStatus, code: null };
     if (this.events.has(this.key(calendarId, event.id))) return { ok: false, status: 409, code: "duplicate" };
     const stored: Stored = { id: event.id, start: event.start, end: event.end, transparent: event.transparent, status: "confirmed", summary: event.summary, props: { ...event.props }, calendar: calendarId, description: event.description, createdAt: this.clock() };
     this.events.set(this.key(calendarId, event.id), stored);
@@ -1127,6 +1128,18 @@ describe("a take or a step that fails", () => {
     assert.equal(bookingsIn(REAL_CAL).length, 0);
     assert.equal(await available(accountId), 45_000);
     assert.equal(emails.length + rows.length + uses.length, 0);
+  });
+
+  test("a calendar write whose answer never came keeps the take until it is settled: the event may still land", async () => {
+    const accountId = await issue(CODE, 24_900);
+    calendar.failInsertFrom = 1;
+    calendar.failInsertStatus = 0;
+    assert.equal((await checkout(worker(), withGift([at(1)], 24_900))).status, 502);
+    assert.equal(await available(accountId), 0, "held, not given back yet");
+    assert.ok(logs.some((line) => line.includes("certificate_kept_for_settling")));
+    advance(20 * MINUTE);
+    await lookup(worker(), { code: CODE });
+    assert.equal(await available(accountId), 24_900, "no event ever landed, so it came back");
   });
 
   test("an event that may still exist keeps the take: the next read settles it from the calendar", async () => {

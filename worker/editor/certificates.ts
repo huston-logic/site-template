@@ -31,7 +31,7 @@ export interface CertificateDeskDeps {
 
 export interface CertificateDesk {
   look(code: string): Promise<ToolResult>;
-  spend(input: { code: string; amount: string; balanceSeen: string; note: string; confirmation: string }): Promise<ToolResult>;
+  spend(input: { code: string; amount: string; balanceSeen: string; note: string; confirmation: string; /** Which owner, as an id that is not their email (it goes on the ledger entry). */ by?: string }): Promise<ToolResult>;
 }
 
 const NOTE_MAX = 100;
@@ -133,7 +133,7 @@ export function createCertificateDesk(deps: CertificateDeskDeps): CertificateDes
       if (valueMinor <= 0) return fail(`Nothing is left on that certificate to use. ${NOT_CHANGED}`, { leftMinor: left });
       if (valueMinor > left) return fail(`Only ${money(left)} is left on that certificate, so I cannot use ${money(valueMinor)}. ${NOT_CHANGED}`, { leftMinor: left });
 
-      const used = await spendByHand(ctx, account, { valueMinor, balanceSeenMinor: seenMinor, note });
+      const used = await spendByHand(ctx, account, { valueMinor, balanceSeenMinor: seenMinor, note, ...(input.by ? { by: input.by } : {}) });
       if (!used.ok) {
         if (used.reason === "unavailable") return fail(UNCLEAR);
         if (used.reason === "changed") return fail(`The balance changed while I was working, so I did not use anything. Look the code up again. ${NOT_CHANGED}`);

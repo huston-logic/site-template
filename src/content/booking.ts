@@ -74,6 +74,7 @@ export const bookingWords = {
     people: (unit: Unit = PEOPLE) => `${unit.many.charAt(0).toUpperCase()}${unit.many.slice(1)}`,
     total: "Total",
     gift: "Gift certificate",
+    giftAmount: (amount: string) => `\u2212${amount}`,
     dueNow: "Due now",
     dueLater: "Due later",
     forItem: (name: string) => `For: ${name}`,
@@ -90,7 +91,9 @@ export const bookingWords = {
     takesOffNothing: "Nothing can come off this booking with it.",
     left: (amount: string) => `${amount} left on it after this booking`,
     leftNothing: "Nothing left on it after this booking",
-    changed: "The balance on that gift certificate changed. Please check the amounts, then confirm again.",
+    checking: "Checking",
+    /** Read out after the amounts change: a figure, or the summary's word for nothing. */
+    nowDue: (amount: string) => `Due now: ${amount}.`,
     problems: {
       blank: "Please enter the code from your gift certificate.",
       format: "That is not a code. It has 12 letters and numbers.",
@@ -119,6 +122,7 @@ export const bookingWords = {
     rateLimited: "Too many tries in a row. Please wait a minute and try again.",
     closed: "Booking is closed right now. Nothing was charged. Please get in touch.",
     verification: "Please complete the check above, then try again.",
+    giftChanged: "The balance on that gift certificate changed. Nothing was charged. Please check the amounts, then try again.",
     chooseTimes: "Please choose a time for every session.",
   },
   /** For a visitor without JavaScript. */
