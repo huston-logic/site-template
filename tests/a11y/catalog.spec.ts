@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { matchingPositions, selectedOf, type CardValues } from "../../src/blocks/catalog-filtering";
 import { exampleCatalog } from "../../src/catalog/example";
 import { cardPathFor } from "../../src/catalog/schema";
@@ -20,6 +20,21 @@ async function expectClean(page: Page, label: string, include?: string) {
   if (include) builder.include(include);
   const results = await builder.analyze();
   expect(results.violations, `Accessibility violations on ${label}: ${results.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`).join("; ")}`).toEqual([]);
+}
+
+/**
+ * A finger swiping left over 80 percent of the box. Real touch events, because CDP's Input.synthesizeScrollGesture sends a
+ * touch that never moves on CI's Linux Chromium (seen 2026-11-30: touchstart, then touchend, and no scroll).
+ */
+async function swipeLeft(cdp: CDPSession, box: { x: number; y: number; width: number; height: number }) {
+  const steps = 10;
+  const y = box.y + box.height / 2;
+  const from = box.x + box.width * 0.9;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from, y }] });
+  for (let step = 1; step <= steps; step++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from - (box.width * 0.8 * step) / steps, y }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
 async function open(page: Page) {
@@ -226,13 +241,7 @@ test.describe("photo views", () => {
     expect(box).not.toBeNull();
     const cdp = await page.context().newCDPSession(page);
     for (let step = 1; step < 4; step++) {
-      await cdp.send("Input.synthesizeScrollGesture", {
-        x: box!.x + box!.width / 2,
-        y: box!.y + box!.height / 2,
-        xDistance: -box!.width * 0.8,
-        gestureSourceType: "touch",
-        speed: 1200,
-      });
+      await swipeLeft(cdp, box!);
       await expect(thumbs.nth(step)).toHaveAttribute("aria-pressed", "true");
       await expect(strip.locator("img")).toHaveCount(step + 1);
       // The browser finishes the snap before the next swipe.
