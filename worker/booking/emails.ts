@@ -8,7 +8,7 @@ import type { PaymentSession } from "../payments/types.ts";
 import type { BookingDeps } from "./deps.ts";
 import { bookingIcs } from "./ics.ts";
 import { ledgerCells, ledgerRow, type LedgerStatus } from "./ledger.ts";
-import type { Booking } from "./metadata.ts";
+import { cardMinor, laterMinor, type Booking } from "./metadata.ts";
 import { PAYMENT_CURRENCIES, type PaymentCurrency } from "../../src/payments/config.ts";
 
 /**
@@ -39,9 +39,20 @@ export function facts(deps: BookingDeps, booking: Booking): Facts {
     unit: booking.unit,
     sessions: booking.starts.map((start, index) => `${many ? `Session ${index + 1} of ${booking.starts.length}: ` : "When: "}${formatLocalZoned(start, tz)}`),
     zoneName: zoneName(tz, booking.starts[0] as number),
-    paid: booking.dueNowMinor > 0 ? formatMoney(booking.dueNowMinor, booking.currency) : "",
-    dueLater: booking.dueLaterMinor > 0 ? formatMoney(booking.dueLaterMinor, booking.currency) : "",
+    paid: cardMinor(booking) > 0 ? formatMoney(cardMinor(booking), booking.currency) : "",
+    dueLater: laterMinor(booking) > 0 ? formatMoney(laterMinor(booking), booking.currency) : "",
     item: booking.item?.name ?? null,
+    ...(booking.gift
+      ? {
+          certificate: {
+            paid: formatMoney(booking.gift.appliedMinor, booking.currency),
+            ending: booking.gift.code.slice(-4),
+            code: booking.gift.code,
+            left: formatMoney(booking.gift.leftMinor, booking.currency),
+            card: cardMinor(booking) > 0 ? formatMoney(cardMinor(booking), booking.currency) : "",
+          },
+        }
+      : {}),
   };
 }
 
@@ -124,6 +135,11 @@ function takenText(session: PaymentSession): string {
 }
 
 export function mismatchEmail(deps: BookingDeps, siteEmail: string, booking: Booking, session: PaymentSession): OutgoingEmail {
-  const { subject, text } = bookingEmails.mismatch({ amount: takenText(session), payment: session.payment?.id ?? session.id, expected: formatMoney(booking.dueNowMinor, booking.currency) });
+  const { subject, text } = bookingEmails.mismatch({
+    amount: takenText(session),
+    payment: session.payment?.id ?? session.id,
+    expected: formatMoney(cardMinor(booking), booking.currency),
+    ...(booking.gift ? { certificate: { paid: formatMoney(booking.gift.appliedMinor, booking.currency), code: booking.gift.code } } : {}),
+  });
   return { from: fromSite(deps, siteEmail), to: siteEmail, replyTo: siteEmail, subject: ownerSubject(deps, subject), text };
 }

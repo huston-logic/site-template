@@ -167,8 +167,10 @@ export function readSummary(body: unknown): BookingSummary | null {
   const zoneName = shortText(body["zoneName"]);
   const paidText = shortText(body["paidText"], 40);
   const dueLaterText = shortText(body["dueLaterText"], 80);
+  // A summary from before gift certificates has none.
+  const certificateText = body["certificateText"] === undefined ? "" : shortText(body["certificateText"], 200);
   const party = body["party"];
-  if (reference === null || service === null || zoneName === null || paidText === null || dueLaterText === null || typeof party !== "number") return null;
+  if (reference === null || service === null || zoneName === null || paidText === null || dueLaterText === null || certificateText === null || typeof party !== "number") return null;
   const sessions: BookedSession[] = [];
   for (const entry of body["sessions"]) {
     if (!isRecord(entry)) return null;
@@ -177,7 +179,7 @@ export function readSummary(body: unknown): BookingSummary | null {
     sessions.push({ start: entry["start"], end: entry["end"], label });
   }
   const item = body["item"];
-  return { reference, service, party, sessions, zoneName, paidText, dueLaterText, item: typeof item === "string" ? item.slice(0, 300) : null };
+  return { reference, service, party, sessions, zoneName, paidText, dueLaterText, certificateText, item: typeof item === "string" ? item.slice(0, 300) : null };
 }
 
 /** The confirm route's answer as the page may use it, or null when it is not one. A "paid" answer must carry its summary and figures. */

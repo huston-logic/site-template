@@ -5,6 +5,10 @@ export const TIMES_PATH = "/api/booking/times";
 export const CHECKOUT_PATH = "/api/booking/checkout";
 export const RELEASE_PATH = "/api/booking/release";
 export const CONFIRM_PATH = "/api/booking/confirm";
+/** POST { code }: what a gift certificate can pay (only while `giftCardRedemption` is on; a 404 otherwise). */
+export const GIFT_CERTIFICATE_PATH = "/api/booking/gift-certificate";
+/** The certificate field's form name on the page: a code typed and not applied is found by it when the booking is sent. */
+export const GIFT_FIELD = "gift-certificate-code";
 /** The Turnstile action of every booking checkout, paid or free. */
 export const TURNSTILE_ACTION = "booking";
 /** Before leaving for Stripe the block keeps its choices and the session id here (sessionStorage), never in a URL. */
@@ -55,6 +59,9 @@ export interface CheckoutRequest {
   /** The block's page, for Stripe's cancel address. */
   returnPath: string;
   turnstileToken: string;
+  /** A gift certificate code the visitor applied, and what the page showed it paying (minor units, now and later together). Both or neither; the Worker uses its own figure and answers `gift_changed` when it differs. */
+  giftCode?: string;
+  giftApplied?: number;
   /** The honeypot (`honeypot.name` in src/content/contact-fields.ts), always empty from a person. */
   [honeypot: string]: unknown;
 }
@@ -77,8 +84,19 @@ export interface BookingSummary {
   paidText: string;
   /** "$337.50 due later", or "" when nothing is due later. */
   dueLaterText: string;
+  /** "" without a gift certificate; otherwise like "$249.00 from gift certificate ending JKMN, $249.00 left on it". Only the last four characters of the code. */
+  certificateText: string;
   item: string | null;
 }
+
+/** POST /api/booking/gift-certificate { code }. 404 while the setting is off. `ending` is the last four characters of the code, never more. */
+export interface GiftCertificateRequest {
+  code: string;
+}
+
+export type GiftCertificateAnswer =
+  | { ok: true; ending: string; balanceMinor: number; currency: string }
+  | { ok: false; error: "not_found" | "expired" | "refunded" | "empty" | "rate_limited" | "rejected" | "unavailable" };
 
 export type CheckoutAnswer =
   /** A paid booking: leave for `url`. `dueNow` is in whole currency units with cents (for begin_checkout). */
@@ -88,6 +106,10 @@ export type CheckoutAnswer =
   | { ok: false; error: "invalid"; fields: string[] }
   /** `index` is the session whose time just went to someone else. */
   | { ok: false; error: "taken"; index: number }
+  /** The certificate's balance is not what the page showed: nothing was charged or taken. The page shows the new balance and asks again. */
+  | { ok: false; error: "gift_changed"; balanceMinor: number }
+  /** The certificate cannot pay this booking: nothing was charged or taken. */
+  | { ok: false; error: "gift_refused"; problem: "not_found" | "expired" | "refunded" | "empty" }
   | { ok: false; error: "rejected" | "closed" | "rate_limited" | "failed" | "unavailable" | "payments_misconfigured" | "preview_calendar_missing" };
 
 /**

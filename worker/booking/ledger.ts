@@ -3,7 +3,7 @@ import { formatLocalZoned } from "../../src/booking/zone.ts";
 import type { Delivery } from "../forms.ts";
 import { formatMoney } from "../payments/money.ts";
 import type { BookingDeps } from "./deps.ts";
-import type { Booking } from "./metadata.ts";
+import { cardMinor, laterMinor, type Booking } from "./metadata.ts";
 
 /**
  * The ledger row of a booking (design R15): the owner's "Bookings" tab, or a Pipeline lead, chosen by `saveSubmission` from
@@ -31,6 +31,9 @@ export const LEDGER_HEADERS = [
   "Days to note",
   "Status",
   "Notes",
+  // Only a site with gift certificate redemption on, or a booking a certificate paid for, has these two (design G12).
+  "Paid by card",
+  "Paid by certificate",
 ] as const;
 
 const REFERENCE_COLUMN = 9;
@@ -38,9 +41,12 @@ const PIPELINE_MESSAGE_MAX = 5000;
 
 export type LedgerStatus = "Booked" | "Needs attention";
 
+/** H `Paid`: everything paid so far, by card and by certificate. */
+const paidMinor = (booking: Booking): number => cardMinor(booking) + (booking.gift?.appliedMinor ?? 0);
+
 export function ledgerRow(deps: BookingDeps, booking: Booking, reference: string, bookedAtIso: string, status: LedgerStatus): string[] {
   const tz = deps.config.timeZone;
-  return [
+  const row = [
     bookedAtIso,
     booking.serviceName,
     booking.starts.map((start) => formatLocalZoned(start, tz)).join("\n"),
@@ -48,14 +54,16 @@ export function ledgerRow(deps: BookingDeps, booking: Booking, reference: string
     booking.name,
     booking.email,
     booking.phone,
-    formatMoney(booking.dueNowMinor, booking.currency),
-    formatMoney(booking.dueLaterMinor, booking.currency),
+    formatMoney(paidMinor(booking), booking.currency),
+    formatMoney(laterMinor(booking), booking.currency),
     reference,
     booking.item?.name ?? "",
     ...booking.cells,
     status,
     booking.answers.map((answer) => `${answer.label}: ${answer.text}`).join("\n"),
   ];
+  if (!deps.config.giftCardRedemption && !booking.gift) return row;
+  return [...row, formatMoney(cardMinor(booking), booking.currency), booking.gift ? `${formatMoney(booking.gift.appliedMinor, booking.currency)} (${booking.gift.code})` : ""];
 }
 
 /** The row cell by cell, for the owner's email when it could not be saved. Empty cells are left out. */
@@ -72,8 +80,9 @@ function delivery(deps: BookingDeps, booking: Booking, reference: string, booked
     ...booking.starts.map((start, index) => `Session ${index + 1} of ${booking.starts.length}: ${formatLocalZoned(start, tz)}`),
     booking.unit ? `${capitalised(booking.unit.many)}: ${booking.party}` : `Party: ${booking.party}`,
     ...(booking.phone ? [`Phone: ${booking.phone}`] : []),
-    `Paid: ${formatMoney(booking.dueNowMinor, booking.currency)}`,
-    `Due later: ${formatMoney(booking.dueLaterMinor, booking.currency)}`,
+    `Paid: ${formatMoney(paidMinor(booking), booking.currency)}`,
+    `Due later: ${formatMoney(laterMinor(booking), booking.currency)}`,
+    ...(booking.gift ? [`Paid by gift certificate: ${formatMoney(booking.gift.appliedMinor, booking.currency)} (${booking.gift.code})`, `Paid by card: ${formatMoney(cardMinor(booking), booking.currency)}`] : []),
     ...(booking.item ? [`Catalog item: ${booking.item.name}`] : []),
     ...booking.answers.map((answer) => `${answer.label}: ${answer.text}`),
     `Status: ${status}`,

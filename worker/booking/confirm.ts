@@ -6,6 +6,7 @@ import { paymentProvider } from "../payments/provider.ts";
 import type { BookingDeps } from "./deps.ts";
 import { summaryOf } from "./events.ts";
 import { fulfil, judgeBooking } from "./fulfil.ts";
+import { cardMinor } from "./metadata.ts";
 
 /**
  * GET /api/booking/confirm?session_id=cs_...: what the thank-you page asks, like the gift card route. The session is read
@@ -74,7 +75,7 @@ export async function handleConfirm(request: Request, deps: BookingDeps): Promis
     emailed = result.emailed;
   }
   return reply(
-    { status: "paid", booked: calendar, summary: summaryOf(deps, booking), value: booking.dueNowMinor / 100, currency: booking.currency.toUpperCase(), transactionId: payment.id, emailed },
+    { status: "paid", booked: calendar, summary: summaryOf(deps, booking), value: cardMinor(booking) / 100, currency: booking.currency.toUpperCase(), transactionId: payment.id, emailed },
     200,
   );
 }

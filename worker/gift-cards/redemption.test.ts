@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import { FakeStripeLedger } from "../payments/fake-stripe-ledger.ts";
 import {
   findAccount,
+  findAccountForOwner,
   giveBack,
   markSpent,
   openAccount,
@@ -199,6 +200,40 @@ describe("findAccount", () => {
   });
 });
 
+describe("findAccountForOwner", () => {
+  test("a good code has no problem", async () => {
+    const { ctx } = await opened({ expires: "2027-11-30" });
+    const found = await findAccountForOwner(ctx, CODE);
+    assert.ok(found.ok);
+    assert.equal(found.problem, null);
+    assert.equal(found.account.faceMinor, FACE);
+  });
+  test("an expired code and a refunded or disputed sale still give the account, with the problem named", async () => {
+    const { ctx } = setup();
+    assert.ok((await openAccount(ctx, input({ expires: "2026-11-29" }))).ok);
+    const expired = await findAccountForOwner(ctx, CODE);
+    assert.ok(expired.ok);
+    assert.equal(expired.problem, "expired");
+    assert.equal(expired.account.faceMinor, FACE);
+    assert.deepEqual(await findAccount(ctx, CODE), { ok: false, problem: "expired" });
+    const second = await opened();
+    second.fake.setPayment(PAY, { refundedMinor: 1 });
+    const refunded = await findAccountForOwner(second.ctx, CODE);
+    assert.ok(refunded.ok);
+    assert.equal(refunded.problem, "refunded");
+    second.fake.setPayment(PAY, { disputed: true });
+    const disputed = await findAccountForOwner(second.ctx, CODE);
+    assert.ok(disputed.ok && disputed.problem === "refunded");
+  });
+  test("unknown, another site's and unreadable stay refused", async () => {
+    const { fake, ctx } = await opened();
+    assert.deepEqual(await findAccountForOwner(ctx, "ZZZZ-ZZZZ-ZZZZ"), { ok: false, problem: "not_found" });
+    assert.deepEqual(await findAccountForOwner({ ...ctx, site: "other-site" }, CODE), { ok: false, problem: "not_found" });
+    fake.failNext("readPayment");
+    assert.deepEqual(await findAccountForOwner(ctx, CODE), { ok: false, problem: "unavailable" });
+  });
+});
+
 describe("readBalance", () => {
   test("opening = available + held + spent, whatever has happened", async () => {
     const { fake, ctx, account, accountId } = await opened();
@@ -212,8 +247,14 @@ describe("readBalance", () => {
     fake.dashboardEntry(accountId, 100);
     const balance = await readBalance(ctx, accountId);
     assert.ok(balance.ok);
-    assert.deepEqual(balance.value, { availableMinor: FACE - 10000 - 5000 - 1000 - 300 + 100, heldMinor: 10000, spentMinor: 5000 + 1000 + 300 - 100, openingMinor: FACE });
+    assert.deepEqual(balance.value, { availableMinor: FACE - 10000 - 5000 - 1000 - 300 + 100, heldMinor: 10000, spentMinor: 5000 + 1000 + 300 - 100, openingMinor: FACE, faceMinor: FACE });
     assert.equal(balance.value.openingMinor, balance.value.availableMinor + balance.value.heldMinor + balance.value.spentMinor);
+  });
+  test("a certificate opened with part already used by hand still says what it was sold for", async () => {
+    const { ctx, accountId } = await opened({ faceMinor: FACE, openingMinor: 20000 });
+    const balance = await readBalance(ctx, accountId);
+    assert.ok(balance.ok);
+    assert.deepEqual([balance.value.openingMinor, balance.value.faceMinor, balance.value.availableMinor], [20000, FACE, 20000]);
   });
   test("a failed listing is a failure, not a zero", async () => {
     const { fake, ctx, accountId } = await opened();

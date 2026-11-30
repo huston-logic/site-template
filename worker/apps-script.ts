@@ -51,3 +51,26 @@ export async function appendRowViaAppsScript(webhookUrl: string | undefined, sec
   }
   return false;
 }
+
+/**
+ * Rewrites the Used and Balance cells (columns N and O) of the gift card row whose code is in column B (docs/apps-script/contact-sheet.gs):
+ * the Worker POSTs `{ secret, tab, use: { code, used, balance } }`. True only when the script answers `{"ok":true}`. An older script that
+ * does not know `use` answers `{"ok":false}`, which is a false here. Logs nothing: the caller logs one fixed name, never the code.
+ */
+export async function updateUseViaAppsScript(webhookUrl: string | undefined, secret: string | undefined, tab: string, use: { code: string; used: string; balance: string }): Promise<boolean> {
+  if (!webhookUrl || !secret || !isWebAppUrl(webhookUrl)) return false;
+  const body = JSON.stringify({ secret, tab, use });
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await fetch(webhookUrl, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (response.status === 200) {
+        const data = (await response.json().catch(() => null)) as { ok?: unknown } | null;
+        return data?.ok === true;
+      }
+      if (!retryable(response.status)) return false;
+    } catch {
+      // One more try, then the caller's single fixed log line.
+    }
+  }
+  return false;
+}

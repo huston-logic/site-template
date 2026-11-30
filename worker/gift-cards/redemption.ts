@@ -52,6 +52,8 @@ export interface Balance {
   spentMinor: number;
   /** What it opened with. `openingMinor = availableMinor + heldMinor + spentMinor`. */
   openingMinor: number;
+  /** What it was sold for (the open entry says). More than `openingMinor` when some was used by hand before its account was opened. */
+  faceMinor: number;
 }
 
 export type CodeProblem = "not_found" | "expired" | "refunded" | "unavailable";
@@ -124,7 +126,7 @@ export async function openAccount(ctx: LedgerContext, input: OpenInput): Promise
   const listed = await ctx.ledger.entries(accountId);
   if (!listed.ok) return { ok: false };
   if (!listed.value.some((entry) => kindOf(entry) === "open")) {
-    const credit = await ctx.ledger.post(accountId, { valueMinor: input.openingMinor, currency: input.currency, description: `Gift certificate ${input.code}: opening balance`, metadata: { kind: "open", payment: input.paymentId } }, `gift-open-${hash}`);
+    const credit = await ctx.ledger.post(accountId, { valueMinor: input.openingMinor, currency: input.currency, description: `Gift certificate ${input.code}: opening balance`, metadata: { kind: "open", payment: input.paymentId, face: String(input.faceMinor) } }, `gift-open-${hash}`);
     if (!credit.ok) return { ok: false };
   }
 
@@ -145,12 +147,13 @@ export async function openAccount(ctx: LedgerContext, input: OpenInput): Promise
 
 // ---- finding ------------------------------------------------------------------------------------------------------
 
+type Located = { ok: true; account: Account; problem: "expired" | "refunded" | null } | { ok: false; problem: "not_found" | "unavailable" };
+
 /**
- * The certificate a visitor's code names, or why not (G9). Another site's, another mode's and another currency's are "not_found",
- * so a code never says which. "refunded" covers a refund of any size and a dispute on the sale. Any call that fails, and a sale
- * the ledger cannot read, is "unavailable": a refusal, never a guess.
+ * The one lookup behind `findAccount` and `findAccountForOwner`. It finds the account and names what stops it working, if anything:
+ * an expired certificate is judged before the sale is read (as ever), then a sale refunded in any amount or disputed.
  */
-export async function findAccount(ctx: LedgerContext, code: string): Promise<{ ok: true; account: Account } | { ok: false; problem: CodeProblem }> {
+async function locate(ctx: LedgerContext, code: string): Promise<Located> {
   const index = await ctx.ledger.readIndex(productId(code));
   if (!index.ok) return { ok: false, problem: "unavailable" };
   if (!index.value) return { ok: false, problem: "not_found" };
@@ -161,11 +164,27 @@ export async function findAccount(ctx: LedgerContext, code: string): Promise<{ o
   const paymentId = md["payment"];
   if (!accountId || !paymentId || !Number.isSafeInteger(face) || face < 0) return { ok: false, problem: "unavailable" };
   const expires = md["expires"] && /^\d{4}-\d{2}-\d{2}$/.test(md["expires"]) ? md["expires"] : null;
-  if (expires && localParts(ctx.now(), ctx.timeZone).date > expires) return { ok: false, problem: "expired" };
+  const account: Account = { code, accountId, faceMinor: face, paymentId, expires };
+  if (expires && localParts(ctx.now(), ctx.timeZone).date > expires) return { ok: true, account, problem: "expired" };
   const payment = await ctx.ledger.readPayment(paymentId);
   if (!payment.ok || payment.value === null) return { ok: false, problem: "unavailable" };
-  if (payment.value.refundedMinor > 0 || payment.value.disputed) return { ok: false, problem: "refunded" };
-  return { ok: true, account: { code, accountId, faceMinor: face, paymentId, expires } };
+  return { ok: true, account, problem: payment.value.refundedMinor > 0 || payment.value.disputed ? "refunded" : null };
+}
+
+/**
+ * The certificate a visitor's code names, or why not (G9). Another site's, another mode's and another currency's are "not_found",
+ * so a code never says which. "refunded" covers a refund of any size and a dispute on the sale. Any call that fails, and a sale
+ * the ledger cannot read, is "unavailable": a refusal, never a guess.
+ */
+export async function findAccount(ctx: LedgerContext, code: string): Promise<{ ok: true; account: Account } | { ok: false; problem: CodeProblem }> {
+  const found = await locate(ctx, code);
+  if (!found.ok) return found;
+  return found.problem ? { ok: false, problem: found.problem } : { ok: true, account: found.account };
+}
+
+/** What the owner sees (G14): the account even when visitors are refused it, with the reason named, so the owner can still read it and settle it by hand. Nothing else differs from `findAccount`. */
+export function findAccountForOwner(ctx: LedgerContext, code: string): Promise<Located> {
+  return locate(ctx, code);
 }
 
 // ---- reading ------------------------------------------------------------------------------------------------------
@@ -175,17 +194,22 @@ function balanceOf(entries: LedgerEntry[]): Balance {
   const holdIds = new Set(entries.filter((entry) => kindOf(entry) === "hold").map((entry) => entry.id));
   const undone = new Set(entries.filter((entry) => kindOf(entry) === "release" && holdIds.has(entry.metadata["of"] ?? "")).map((entry) => entry.metadata["of"] ?? ""));
   let opening = 0;
+  let face = 0;
   let held = 0;
   let spent = 0;
   for (const entry of entries) {
     const kind = kindOf(entry);
-    if (kind === "open") opening += entry.valueMinor;
+    if (kind === "open") {
+      opening += entry.valueMinor;
+      const sold = Number(entry.metadata["face"]);
+      face += Number.isSafeInteger(sold) && sold >= entry.valueMinor ? sold : entry.valueMinor;
+    }
     else if (kind === "hold" && undone.has(entry.id)) continue;
     else if (kind === "release" && undone.has(entry.metadata["of"] ?? "")) continue;
     else if (kind === "hold" && entry.metadata["state"] !== "spent") held -= entry.valueMinor;
     else spent -= entry.valueMinor;
   }
-  return { availableMinor: sum(entries), heldMinor: held, spentMinor: spent, openingMinor: opening };
+  return { availableMinor: sum(entries), heldMinor: held, spentMinor: spent, openingMinor: opening, faceMinor: face };
 }
 
 export async function readBalance(ctx: LedgerContext, accountId: string): Promise<Outcome<Balance>> {

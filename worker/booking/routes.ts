@@ -1,4 +1,4 @@
-import { CHECKOUT_PATH, CONFIRM_PATH, RELEASE_PATH, TIMES_PATH } from "../../src/booking/api.ts";
+import { CHECKOUT_PATH, CONFIRM_PATH, GIFT_CERTIFICATE_PATH, RELEASE_PATH, TIMES_PATH } from "../../src/booking/api.ts";
 import { BOOKING_FORM_ID, type BookingSettings } from "../../src/booking/schema.ts";
 import bundledBooking from "../../src/content/booking.json" with { type: "json" };
 import { parseForm } from "../../src/forms/validate.ts";
@@ -8,6 +8,7 @@ import { formFiles, type Delivery } from "../forms.ts";
 import { json } from "../gift-cards/respond.ts";
 import type { PaymentProvider, PaymentSession } from "../payments/types.ts";
 import { googleCalendar } from "./calendar.ts";
+import { handleLookup, releaseCertificate } from "./certificate.ts";
 import { handleCheckout } from "./checkout.ts";
 import { handleConfirm } from "./confirm.ts";
 import type { BookingDeps, BookingOptions } from "./deps.ts";
@@ -25,13 +26,14 @@ import { handleTimes } from "./times.ts";
  *   POST /api/booking/checkout   the block starts a booking (checkout.ts)
  *   POST /api/booking/release    the visitor came back from Stripe without paying (release.ts)
  *   GET  /api/booking/confirm    the thank-you page asks what happened (confirm.ts)
+ *   POST /api/booking/gift-certificate  what a gift certificate can pay, only while `giftCardRedemption` is on (certificate.ts)
  * Stripe's signed webhook is the payments route (worker/gift-cards/routes.ts), which hands booking sessions to
  * `handleBookingEvent` below.
  */
 
 const bundled = bundledBooking as unknown as BookingSettings;
 
-export const isBookingPath = (pathname: string): boolean => pathname === TIMES_PATH || pathname === CHECKOUT_PATH || pathname === RELEASE_PATH || pathname === CONFIRM_PATH;
+export const isBookingPath = (pathname: string): boolean => pathname === TIMES_PATH || pathname === CHECKOUT_PATH || pathname === RELEASE_PATH || pathname === CONFIRM_PATH || pathname === GIFT_CERTIFICATE_PATH;
 
 export interface BuildInput {
   config: WorkerConfig;
@@ -75,6 +77,7 @@ export async function handleBookingRoute(pathname: string, request: Request, dep
   if (pathname === TIMES_PATH) return handleTimes(request, deps);
   if (pathname === CHECKOUT_PATH) return handleCheckout(request, deps);
   if (pathname === RELEASE_PATH) return handleRelease(request, deps);
+  if (pathname === GIFT_CERTIFICATE_PATH) return handleLookup(request, deps);
   return handleConfirm(request, deps);
 }
 
@@ -88,7 +91,10 @@ export async function handleBookingEvent(deps: BookingDeps, type: string, sessio
   if (type === "checkout.session.expired") {
     const booking = session.metadata["site"] === deps.config.workerName ? parseBooking(session.metadata) : null;
     if (!booking || booking.siteMode !== deps.mode || session.status !== "expired") return true;
-    return deleteHolds(deps, session.id, booking.eventIds);
+    // The holds always go. A certificate's value comes back with them; if that fails Stripe is asked to deliver again (the next try finds the holds gone and finishes the give-back).
+    const held = await deleteHolds(deps, session.id, booking.eventIds);
+    const back = await releaseCertificate(deps, provider, booking);
+    return held && back;
   }
   const judged = judgeBooking(deps, session);
   if (judged.kind === "ignore" || judged.kind === "not_paid") {

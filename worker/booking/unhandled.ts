@@ -6,7 +6,7 @@ import type { PaymentProvider, PaymentSession } from "../payments/types.ts";
 import { formatMoney } from "../payments/money.ts";
 import { capitalised } from "../../src/booking/unit.ts";
 import { PAYMENT_CURRENCIES, type PaymentCurrency } from "../../src/payments/config.ts";
-import { parseBooking } from "./metadata.ts";
+import { laterMinor, parseBooking } from "./metadata.ts";
 
 /**
  * A paid booking of this site and mode that arrives while booking cannot run (the setting is off, or the details form no
@@ -45,9 +45,12 @@ function alertText(session: PaymentSession): string {
     `Amount paid: ${paidText(session)}`,
     `Stripe payment: ${session.payment?.id ?? session.id}`,
   ];
+  // A certificate key that could not be read: the owner still gets everything it says, so nothing it paid is lost.
+  if (!booking && metadata["gift"] !== undefined) lines.push(`Gift certificate (as written, check it): ${clip(metadata["gift"], 200)}. Please put what it paid back on the certificate (Stripe Dashboard: Customers, find the code, Adjust balance), or refund it.`);
   if (booking) {
     if (booking.party > 0) lines.push(booking.unit ? `${capitalised(booking.unit.many)}: ${booking.party}` : `Party: ${booking.party}`);
-    if (booking.dueLaterMinor > 0) lines.push(`Still to pay: ${formatMoney(booking.dueLaterMinor, booking.currency)}`);
+    if (laterMinor(booking) > 0) lines.push(`Still to pay: ${formatMoney(laterMinor(booking), booking.currency)}`);
+    if (booking.gift) lines.push(`Gift certificate: ${formatMoney(booking.gift.appliedMinor, booking.currency)} paid with ${booking.gift.code}. Please put ${formatMoney(booking.gift.appliedMinor, booking.currency)} back on the certificate (Stripe Dashboard: Customers, find the code, Adjust balance), or refund it.`);
     if (booking.item) lines.push(`Catalog item: ${clip(booking.item.name)}`);
     for (const answer of booking.answers) lines.push(`${clip(answer.label, 100)}: ${clip(answer.text, 500)}`);
   }

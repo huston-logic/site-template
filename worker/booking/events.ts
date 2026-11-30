@@ -8,7 +8,7 @@ import type { BookingDeps } from "./deps.ts";
 import type { CalendarEvent, EventChanges, NewEvent } from "./calendar.ts";
 import type { Outcome } from "../payments/types.ts";
 import type { Claim } from "./lock.ts";
-import type { Booking } from "./metadata.ts";
+import { cardMinor, laterMinor, type Booking } from "./metadata.ts";
 
 /** The calendar side of booking: which calendars are read and written, busy time with live holds, and the events themselves (design R2, R8, R10, R19). */
 
@@ -213,8 +213,9 @@ export function bookingDescription(booking: Booking, index: number, timeZone: st
     `Name: ${escapeHtml(booking.name)}`,
     `Email: ${escapeHtml(booking.email)}`,
     ...(booking.phone ? [`Phone: ${escapeHtml(booking.phone)}`] : []),
-    `Paid online: ${moneyOrNone(booking, booking.dueNowMinor)}`,
-    `Due later: ${moneyOrNone(booking, booking.dueLaterMinor)}`,
+    `Paid online: ${moneyOrNone(booking, cardMinor(booking))}`,
+    `Due later: ${moneyOrNone(booking, laterMinor(booking))}`,
+    ...(booking.gift ? [`Paid by gift certificate: ${formatMoney(booking.gift.appliedMinor, booking.currency)} (${booking.gift.code})`, `Left on the certificate: ${formatMoney(booking.gift.leftMinor, booking.currency)}`] : []),
     ...(booking.item ? [`Catalog item: ${escapeHtml(booking.item.name)}`] : []),
     ...booking.answers.map((answer) => `${escapeHtml(answer.label)}: ${escapeHtml(answer.text)}`),
     `Reference: ${booking.reference}`,
@@ -339,6 +340,12 @@ export async function deleteHolds(deps: BookingDeps, sessionId: string, eventIds
   return all;
 }
 
+/** "$249.00 from gift certificate ending JKMN, $249.00 left on it", or "" when no certificate paid. Only the last four characters of the code. */
+export function certificateText(booking: Booking): string {
+  const { gift } = booking;
+  return gift ? `${formatMoney(gift.appliedMinor, booking.currency)} from gift certificate ending ${gift.code.slice(-4)}, ${formatMoney(gift.leftMinor, booking.currency)} left on it` : "";
+}
+
 /** What the thank-you page and the visitor's email show. */
 export function summaryOf(deps: BookingDeps, booking: Booking): BookingSummary {
   const tz = deps.config.timeZone;
@@ -348,8 +355,9 @@ export function summaryOf(deps: BookingDeps, booking: Booking): BookingSummary {
     party: booking.party,
     sessions: booking.starts.map((start, index) => ({ start, end: booking.ends[index] as number, label: formatLocalZoned(start, tz) })),
     zoneName: zoneName(tz, booking.starts[0] as number),
-    paidText: booking.dueNowMinor > 0 ? formatMoney(booking.dueNowMinor, booking.currency) : "",
-    dueLaterText: booking.dueLaterMinor > 0 ? `${formatMoney(booking.dueLaterMinor, booking.currency)} due later` : "",
+    paidText: cardMinor(booking) > 0 ? formatMoney(cardMinor(booking), booking.currency) : "",
+    dueLaterText: laterMinor(booking) > 0 ? `${formatMoney(laterMinor(booking), booking.currency)} due later` : "",
+    certificateText: certificateText(booking),
     item: booking.item?.name ?? null,
   };
 }

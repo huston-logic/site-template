@@ -14,6 +14,30 @@ export function formatMoney(minor: number, currency: PaymentCurrency): string {
   return `${minor < 0 ? "-" : ""}${SYMBOLS[currency]}${String(whole).replace(/\B(?=(\d{3})+$)/g, ",")}.${cents}`;
 }
 
+/** The largest whole amount `parseMoney` reads: far above any certificate, so the arithmetic stays exact. */
+const MAX_WHOLE = 10_000_000;
+
+/**
+ * Typed money as minor units, or null when it is not plain money: digits with optional grouping commas ("1,249"), at most two
+ * decimals, and an optional leading "$" or the currency's own symbol. No sign, exponent, words or stray text. "0" is 0; the caller
+ * decides whether zero is allowed.
+ */
+export function parseMoney(text: string, currency: PaymentCurrency): number | null {
+  if (typeof text !== "string") return null;
+  let rest = text.trim();
+  for (const symbol of [SYMBOLS[currency], "$"].sort((a, b) => b.length - a.length)) {
+    if (rest.startsWith(symbol)) {
+      rest = rest.slice(symbol.length).trim();
+      break;
+    }
+  }
+  const match = /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/.exec(rest);
+  if (!match) return null;
+  const whole = Number((match[1] ?? "").replaceAll(",", ""));
+  if (!Number.isSafeInteger(whole) || whole > MAX_WHOLE) return null;
+  return whole * MINOR_PER_UNIT + Number((match[2] ?? "").padEnd(2, "0") || 0);
+}
+
 /** For display where a whole amount reads better without cents (the certificate): 5000 is "$50", 5050 is "$50.50". */
 export function formatAmount(minor: number, currency: PaymentCurrency): string {
   const full = formatMoney(minor, currency);

@@ -97,3 +97,43 @@ export async function appendRow(keyJson: string | undefined, sheetId: string | u
 export function resetTokenCache(): void {
   resetGoogleTokenCache();
 }
+
+/**
+ * Rewrites the Used and Balance cells (columns N and O) of the gift card row whose code is in column B, as plain text (RAW).
+ * True only when the code was found and the cells were written. Logs nothing: the caller logs one fixed name, never the code.
+ */
+export async function updateUseRow(keyJson: string | undefined, sheetId: string | undefined, tab: string, use: { code: string; used: string; balance: string }): Promise<boolean> {
+  const account = keyJson ? parseServiceAccount(keyJson) : null;
+  if (!account || !sheetId) return false;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const token = await accessToken(keyJson);
+    if (!token) return false;
+    try {
+      const readUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(a1Range(tab, "B:B"))}?majorDimension=COLUMNS`;
+      const read = await fetch(readUrl, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!read.ok) {
+        if (read.status === 401) forgetGoogleToken(SHEETS_SCOPE);
+        if (!retryable(read.status) && read.status !== 401) return false;
+        continue;
+      }
+      const data = (await read.json().catch(() => null)) as { values?: unknown } | null;
+      const column = Array.isArray(data?.values) ? (data.values as unknown[])[0] : undefined;
+      const index = Array.isArray(column) ? column.findIndex((cell) => cell === use.code) : -1;
+      if (index < 0) return false;
+      const row = index + 1;
+      const writeUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(a1Range(tab, `N${row}:O${row}`))}?valueInputOption=RAW`;
+      const write = await fetch(writeUrl, {
+        method: "PUT",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ values: [[use.used, use.balance]] }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (write.ok) return true;
+      if (write.status === 401) forgetGoogleToken(SHEETS_SCOPE);
+      else if (!retryable(write.status)) return false;
+    } catch {
+      // One more try, then the caller's single fixed log line.
+    }
+  }
+  return false;
+}
