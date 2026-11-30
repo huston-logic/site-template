@@ -260,13 +260,14 @@ const amountMapping = { ...mapping, amounts: { "size/small": "Add small", "size/
 const amountSetup = (rows, table = pricing) => setup(rows, { header: AMOUNT_HEADER, map: amountMapping, table });
 const readTable = (t) => JSON.parse(readFileSync(join(t.root, "src/content/pricing.json"), "utf8"));
 
-test("mappingProblems checks the amounts keys and refuses one group used for both kinds", () => {
+test("mappingProblems checks the amounts keys, and a group may have both kinds of column", () => {
   const headers = AMOUNT_HEADER.split(",");
   assert.deepEqual(mappingProblems(amountMapping, headers, settings, pricing), []);
   const problems = mappingProblems({ ...amountMapping, amounts: { "size/huge": "Add small", "size/large": "Nope" } }, headers, settings, pricing).join("\n");
   assert.match(problems, /"amounts" key "size\/huge" must be a group and choice/);
   assert.match(problems, /"amounts" "size\/large" column is the column "Nope"/);
-  assert.match(mappingProblems({ ...amountMapping, amounts: { "metal/14k-gold": "Add small" } }, headers, settings, pricing).join("\n"), /group "metal" is used for both "exact" and "amounts"/);
+  const both = { ...amountMapping, amounts: { "metal/14k-gold": "Add small" } };
+  assert.deepEqual(mappingProblems(both, headers, settings, pricing), [], "pieces may differ: only one piece with both kinds for a group is refused");
   assert.match(mappingProblems({ ...amountMapping, amounts: [] }, headers, settings, pricing).join("\n"), /"amounts" must map/);
 });
 
@@ -333,6 +334,40 @@ test("--update with every amount cell blank clears the piece's amounts, and a ma
     writeFileSync(join(t.dir, "mapping.json"), JSON.stringify(amountMapping));
     assert.equal((await run(t.argv("--update", "--write"))).code, 0);
     assert.deepEqual(readTable(t).amounts, {}, "the amount columns are mapped and all blank");
+  } finally {
+    rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test("a row with an exact price and an amount for one group is skipped, whatever other rows use", async () => {
+  const t = setup(
+    [
+      "Both,both,A ring,1,,249,249,,,,metal,2100,0,,ring-1.jpg,A gold ring on a table,",
+      "Exact,exact-only,A ring,2,,249,249,,,,metal,2100,,,ring-1.jpg,A gold ring on a table,",
+      "Added,added-only,A ring,3,,249,249,,,,metal,,0,,ring-1.jpg,A gold ring on a table,",
+    ],
+    { header: AMOUNT_HEADER, map: { ...mapping, amounts: { "metal/14k-gold": "Add small" } } },
+  );
+  try {
+    const { text } = await run(t.argv());
+    assert.match(text, /line 2: both: .*two kinds of price for the same option/);
+    assert.match(text, /Would write: 2 pieces/);
+  } finally {
+    rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test("a row that lists a group with amount columns but leaves them all blank is pointed out, because the group's own rule then prices it", async () => {
+  const t = amountSetup([
+    "Blank,blank-ring,A ring,1,,249,249,,,,size,,,,ring-1.jpg,A gold ring on a table,",
+    "Zero,zero-ring,A ring,2,,249,249,,,,size,,0,,ring-1.jpg,A gold ring on a table,",
+    "Asked,ask-ring,A ring,3,,,,,,,size,,,,ring-1.jpg,A gold ring on a table,",
+  ]);
+  try {
+    const { text } = await run(t.argv());
+    assert.match(text, /Check these rows[\s\S]*line 2: blank-ring: it lists "size" but has no amount for it, so its estimate uses the group's own price effect/);
+    assert.doesNotMatch(text, /zero-ring|ask-ring/, "0 is an amount, and a price to ask about has no estimate");
+    assert.match(text, /Would write: 3 pieces/);
   } finally {
     rmSync(t.dir, { recursive: true, force: true });
   }

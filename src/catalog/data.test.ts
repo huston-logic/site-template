@@ -41,10 +41,11 @@ describe("buildCatalogData", () => {
     assert.ok(parseCatalogData(JSON.parse(text)), "the strict reader still accepts it");
   });
 
-  test("an archived item given by mistake is still left out, with its exact prices", () => {
+  test("an archived item given by mistake is still left out, with its exact prices and amounts", () => {
     const data = buildCatalogData({ items: [piece("live-ring", "live"), piece("archived-ring", "archived")], settings, pricing, pagePath: null });
     assert.deepEqual(Object.keys(data.items), ["live-ring"]);
     assert.deepEqual(Object.keys(data.pricing.exact), ["live-ring"]);
+    assert.deepEqual(Object.keys(data.pricing.amounts ?? {}), ["live-ring"]);
   });
 
   test("a preview build (drafts shown) keeps a draft piece and its exact prices, never an archived one's", () => {

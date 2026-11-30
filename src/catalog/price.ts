@@ -53,21 +53,18 @@ function ceilTo(value: number, step: number): number {
 
 /**
  * The estimate for a selection. The exact price a choice has (pricing.exact[slug][group][choice]) replaces the base price
- * and that group adds no rule; then subtotal = base x every multiply + every add; the per-person fee joins the total only
- * for an item with perPerson true; then the spread and the rounding step (low rounds down, high rounds up, never below 0).
+ * and that group adds no rule. A group the piece has amounts for (pricing.amounts[slug][group][choice]) adds the chosen
+ * choice's amount instead of its rule, and a chosen choice with no amount is refused, for a hidden price too. Total = base x
+ * every other multiply + every other add + the amounts + the per-person fee (only for an item with perPerson true); then the
+ * spread and the rounding step: low rounds down, high rounds up, never below 0. One figure with amounts and no spread rounds
+ * to the nearest step instead (plan 2026-11-30-piece-amounts, A6).
  */
 export function priceRange(item: PriceItem, pricing: PricingTable, selection: Selection, slug: string): Priced {
   const resolved = resolveSelection(item, pricing, selection);
   if (!resolved.ok) return resolved;
-  if (item.price === "ask") return { ok: true, result: { kind: "ask" } };
 
-  // Own keys only: a slug or id such as "constructor" must never reach a prototype's value.
-  const exacts: Record<string, Record<string, number>> = Object.hasOwn(pricing.exact, slug) ? (pricing.exact[slug] ?? {}) : {};
-  const exactGroups = resolved.choices.filter(({ group }) => Object.hasOwn(exacts, group.id));
-  if (exactGroups.length > 1) return fail("This piece has exact prices for more than one option group.");
   const added = amountsFor(pricing, slug);
   const addedGroups = resolved.choices.filter(({ group }) => Object.hasOwn(added, group.id));
-  if (exactGroups.some(({ group }) => Object.hasOwn(added, group.id))) return fail("This piece has two kinds of price for the same option.");
   let addedTotal = 0;
   for (const { group, choice } of addedGroups) {
     const row = added[group.id] ?? {};
@@ -75,6 +72,13 @@ export function priceRange(item: PriceItem, pricing: PricingTable, selection: Se
     if (amount === undefined) return fail("This piece has no price for one of the choices.");
     addedTotal = round2(addedTotal + amount);
   }
+  if (item.price === "ask") return { ok: true, result: { kind: "ask" } };
+
+  // Own keys only: a slug or id such as "constructor" must never reach a prototype's value.
+  const exacts: Record<string, Record<string, number>> = Object.hasOwn(pricing.exact, slug) ? (pricing.exact[slug] ?? {}) : {};
+  const exactGroups = resolved.choices.filter(({ group }) => Object.hasOwn(exacts, group.id));
+  if (exactGroups.length > 1) return fail("This piece has exact prices for more than one option group.");
+  if (exactGroups.some(({ group }) => Object.hasOwn(added, group.id))) return fail("This piece has two kinds of price for the same option.");
   let low = item.price.low;
   let high = item.price.high;
   const skip = new Set<string>(addedGroups.map(({ group }) => group.id));

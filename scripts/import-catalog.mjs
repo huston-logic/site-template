@@ -121,12 +121,6 @@ export function mappingProblems(mapping, headers, settings, pricing) {
       }
     }
   }
-  if (isRecord(mapping.exact) && isRecord(mapping.amounts)) {
-    const exactGroups = new Set(Object.keys(mapping.exact).map((key) => key.split("/")[0]));
-    for (const groupId of new Set(Object.keys(mapping.amounts).map((key) => key.split("/")[0]))) {
-      if (exactGroups.has(groupId)) out.push(`the mapping's group "${groupId}" is used for both "exact" and "amounts"; a group may have one kind of price for a piece.`);
-    }
-  }
   const photos = mapping.photos;
   if (photos === undefined) out.push('the mapping needs "photos": { "column", "alt" }.');
   else if (!isRecord(photos)) out.push('the mapping\'s "photos" must be { "column", "alt", "focus" }.');
@@ -260,6 +254,12 @@ export function readRow({ row, mapping, state, photosDir, addValues, slugTaken, 
     for (const groupId of Object.keys(exact)) if (Object.hasOwn(oldAmounts, groupId)) return fail(`it has exact prices and amounts for "${groupId}": two kinds of price for the same option`);
   }
 
+  // Not refused: some pieces may use the group's own rule. But a forgotten cell would price a piece too low, so the report says so.
+  const managed = new Set(Object.keys(mapping.amounts ?? {}).map((key) => key.split("/")[0]));
+  const notes = options
+    .filter((groupId) => price.value !== "ask" && managed.has(groupId) && !Object.hasOwn(amounts, groupId) && !Object.hasOwn(exact, groupId))
+    .map((groupId) => `it lists "${groupId}" but has no amount for it, so its estimate uses the group's own price effect`);
+
   const photoMap = mapping.photos;
   const names = (Array.isArray(photoMap.column) ? photoMap.column : [photoMap.column]).flatMap((col) => splitList(v[col] ?? ""));
   if (names.length === 0) return fail("no photo");
@@ -284,7 +284,7 @@ export function readRow({ row, mapping, state, photosDir, addValues, slugTaken, 
 
   return {
     ok: true,
-    entry: { line: row.line, slug, name, status, description: described, price: price.value, order, perPerson, filters, options, exact, managesExact: Object.keys(mapping.exact ?? {}).length > 0, amounts, managesAmounts: Object.keys(mapping.amounts ?? {}).length > 0, photos, focus, added: addedHere },
+    entry: { line: row.line, slug, name, status, description: described, price: price.value, order, perPerson, filters, options, exact, managesExact: Object.keys(mapping.exact ?? {}).length > 0, amounts, managesAmounts: Object.keys(mapping.amounts ?? {}).length > 0, photos, focus, added: addedHere, notes },
   };
 }
 
@@ -572,6 +572,11 @@ export async function main({ argv, makePhotos, out = console.log }) {
   skipped.sort((a, b) => a.line - b.line);
   out(`Catalog import (${args.write ? "write" : "dry run"}): ${csvPath}`);
   for (const { line, label, reason } of skipped) out(`  line ${line}: ${label === "" ? "(no name)" : label}: ${reason}`);
+  const noted = kept.filter((entry) => entry.notes.length > 0);
+  if (noted.length > 0) {
+    out("Check these rows (not skipped):");
+    for (const entry of noted) for (const note of entry.notes) out(`  line ${entry.line}: ${entry.slug}: ${note}`);
+  }
   if (judged.general.length > 0) {
     out("Other problems the content check reports for the site (not from one row):");
     for (const problem of judged.general.slice(0, 20)) out(`  - ${problem}`);
