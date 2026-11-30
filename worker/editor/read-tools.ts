@@ -8,7 +8,7 @@ import { SETTINGS_NAMES, type SettingsName } from "../../src/collections/site-va
 import { sortItems } from "../../src/collections/validate.ts";
 import { CONTACT_FORM_ID } from "../../src/forms/schema.ts";
 import { MAX_BLOCKS, MAX_HEADER_LINKS } from "../../src/blocks/validate.ts";
-import { catalogSettingsLines, exactLines, itemEstimate, pricingFrom, pricingLines } from "./catalog-read.ts";
+import { amountLines, catalogSettingsLines, exactLines, itemEstimate, pricingFrom, pricingLines } from "./catalog-read.ts";
 import { isObject, type Json } from "./json.ts";
 import type { Snapshot } from "./site-reader.ts";
 import type { ToolResult } from "./types.ts";
@@ -297,6 +297,7 @@ export function itemResult(kind: string, slug: string, snapshot: Snapshot): Tool
   const body = Array.isArray(item.body) ? item.body : null;
   const pricing = kind === "catalog" ? pricingFrom(snapshot.settings.get("pricing")) : null;
   const exact = kind === "catalog" ? exactLines(slug, pricing) : { lines: [], data: {} };
+  const added = kind === "catalog" ? amountLines(slug, pricing) : { lines: [], data: {} };
   const estimate = kind === "catalog" ? itemEstimate(item, pricing, slug) : null;
   const lines = [
     `Item ${key} (${String(item.status)}). ${NOT_INSTRUCTIONS}`,
@@ -305,8 +306,9 @@ export function itemResult(kind: string, slug: string, snapshot: Snapshot): Tool
     ...(body ? ["", ...body.map((_, i) => `Part ${i + 1}: /body/${i}`)] : []),
     ...(estimate !== null ? ["", `Estimate for the usual choices: ${estimate}`] : []),
     ...(exact.lines.length > 0 ? ["", ...exact.lines] : []),
+    ...(added.lines.length > 0 ? ["", ...added.lines] : []),
   ];
-  return { text: lines.join("\n"), data: { item, ...(body ? { parts: body.length } : {}), ...(kind === "catalog" ? { estimate, exactPrices: exact.data } : {}) } };
+  return { text: lines.join("\n"), data: { item, ...(body ? { parts: body.length } : {}), ...(kind === "catalog" ? { estimate, exactPrices: exact.data, addedAmounts: added.data } : {}) } };
 }
 
 export function settingsResult(name: string, snapshot: Snapshot): ToolResult {
@@ -363,7 +365,7 @@ export function collectionCatalog(): { lines: string[]; data: unknown[] } {
     if (def.kind === "posts") lines.push(`  ${BODY_PARTS_HELP}`);
     lines.push(`  Example: ${JSON.stringify(def.example[0]?.data ?? null)}`);
   }
-  lines.push("", "Settings: business (name, phone, email, address, hours, social links), brand (colors by role, curated fonts, logo), notice (one line shown on every page, with an optional last day), catalog (the word for a piece and its filters) and pricing (option groups, the per-person fee, the note and exact prices). Read them with get_settings.");
+  lines.push("", "Settings: business (name, phone, email, address, hours, social links), brand (colors by role, curated fonts, logo), notice (one line shown on every page, with an optional last day), catalog (the word for a piece and its filters) and pricing (option groups, the per-person fee, the note, exact prices and added amounts). Read them with get_settings.");
   return { lines, data };
 }
 

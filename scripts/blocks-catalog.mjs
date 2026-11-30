@@ -241,7 +241,7 @@ export function buildSettings() {
     },
     pricing: {
       file: "src/content/pricing.json",
-      description: "The pricing table every catalog estimate comes from: currency, rounding, option groups, an optional per-person fee and exact prices. Owners enter numbers only, never formulas.",
+      description: "The pricing table every catalog estimate comes from: currency, rounding, option groups, an optional per-person fee, exact prices and added amounts. Owners enter numbers only, never formulas.",
       fields: [
         { name: "currency", required: true, rule: `One of ${CURRENCIES.join(", ")}.` },
         { name: "rounding", required: true, rule: `The step shown prices round to: ${ROUNDING_STEPS.join(", ")}.` },
@@ -257,6 +257,11 @@ export function buildSettings() {
           name: "exact",
           required: true,
           rule: `Item slug, then option group id, then choice id, then a whole amount from 0 to ${PRICE_MAX}: an exact price that replaces the item's base price when that choice is picked. Only one group per item may have exact prices, and the item must use that group.`,
+        },
+        {
+          name: "amounts",
+          required: false,
+          rule: `Optional (no key means none). Item slug, then option group id, then choice id, then a whole amount from 0 to ${PRICE_MAX} that is added to the item's base price when that choice is picked; the group's own add or multiply is then not used for that item. A piece may have amounts for any number of its groups (an estimate is the base plus one amount per such group), must have an amount for every choice it sells and for the group's first choice (unless archived), and may not have both exact prices and amounts for one group.`,
         },
       ],
     },

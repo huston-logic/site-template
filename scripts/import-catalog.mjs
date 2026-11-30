@@ -3,7 +3,7 @@
 // Loads a catalog from a spreadsheet export (spec R20). Run by Huston Logic for a first load; the owner adds pieces by chat
 // afterwards. A dry run is the default: it prints what it would do and writes nothing. `--write` writes
 //   src/content/collections/catalog/<slug>.json   one file per piece (status draft unless the mapping says live)
-//   src/content/pricing.json                      the "exact" prices of the pieces that have them
+//   src/content/pricing.json                      the "exact" prices and the "amounts" of the pieces that have them
 //   src/content/catalog.json                      filter values that were missing (only with --add-values)
 //   public/images/catalog/<slug>-<n>.webp         each photo (1600 px at most, 450 KB at most) and -card.webp (720 by 900)
 // It refuses to overwrite a piece that already has a file unless `--update`. Every row is judged by the same validators the
@@ -26,6 +26,10 @@
 //                                                  id or label, ignoring capitals. An unknown value skips the row, unless --add-values
 //     "options": "Options",                   optional column of option group ids (or names) split on ";"
 //     "exact": { "metal/18k-gold": "Price 18k" },   "<group>/<choice>" -> column holding a whole price (blank = none)
+//     "amounts": { "size/large": "Add large" },     "<group>/<choice>" -> column holding a whole amount added to the base price
+//                                                  (blank = none, 0 = 0). A group may have exact prices or amounts for a piece, not
+//                                                  both; a piece that has amounts for a group needs one for its first choice
+//                                                  (unless archived); the row must list that option group
 //     "photos": { "column": "Photos", "alt": "Alt text", "focus": "Focus" }   file names split on ";" (the first is the cover);
 //                                                  alt texts split on ";" in the same order; "focus" is optional (center, top, bottom, left, right) for the cover
 //   }
@@ -48,7 +52,7 @@ import { unsupportedReason } from "./catalog-images.mjs";
 
 const ITEM_STATUSES = ["draft", "live", "archived"];
 const FOCUS = ["center", "top", "bottom", "left", "right"];
-const MAPPING_KEYS = ["name", "slug", "description", "order", "status", "defaultStatus", "price", "askWord", "perPerson", "filters", "options", "exact", "photos"];
+const MAPPING_KEYS = ["name", "slug", "description", "order", "status", "defaultStatus", "price", "askWord", "perPerson", "filters", "options", "exact", "amounts", "photos"];
 const itemPath = (slug) => `src/content/collections/catalog/${slug}.json`;
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const norm = (text) => String(text).trim().toLowerCase();
@@ -105,14 +109,15 @@ export function mappingProblems(mapping, headers, settings, pricing) {
       }
     }
   }
-  if (mapping.exact !== undefined) {
-    if (!isRecord(mapping.exact)) out.push('the mapping\'s "exact" must map "<group>/<choice>" to a column.');
+  for (const kind of ["exact", "amounts"]) {
+    if (mapping[kind] === undefined) continue;
+    if (!isRecord(mapping[kind])) out.push(`the mapping's "${kind}" must map "<group>/<choice>" to a column.`);
     else {
-      for (const [key, col] of Object.entries(mapping.exact)) {
+      for (const [key, col] of Object.entries(mapping[kind])) {
         const [groupId, choiceId, ...rest] = key.split("/");
         const group = pricing.groups.find((g) => g.id === groupId);
-        if (rest.length > 0 || group === undefined || !group.choices.some((c) => c.id === choiceId)) out.push(`the mapping's "exact" key "${key}" must be a group and choice in ${PRICING_PATH}, written group/choice.`);
-        column(col, `"exact" "${key}" column`);
+        if (rest.length > 0 || group === undefined || !group.choices.some((c) => c.id === choiceId)) out.push(`the mapping's "${kind}" key "${key}" must be a group and choice in ${PRICING_PATH}, written group/choice.`);
+        column(col, `"${kind}" "${key}" column`);
       }
     }
   }
@@ -227,6 +232,34 @@ export function readRow({ row, mapping, state, photosDir, addValues, slugTaken, 
   }
   for (const groupId of Object.keys(exact)) if (!options.includes(groupId)) return fail(`unknown option: it has an exact price for "${groupId}" but does not list that option group`);
 
+  const amounts = {};
+  for (const [key, col] of Object.entries(mapping.amounts ?? {})) {
+    const cell = v[col] ?? "";
+    if (cell === "") continue;
+    const amount = readAmount(cell);
+    if (amount.error) return fail(`the added amount for ${key} ${amount.error}`);
+    const [groupId, choiceId] = key.split("/");
+    (amounts[groupId] ??= {})[choiceId] = amount.value;
+  }
+  const oldExact = Object.hasOwn(state.pricing.exact, slug) ? state.pricing.exact[slug] : {};
+  const oldAmounts = Object.hasOwn(state.pricing.amounts ?? {}, slug) ? state.pricing.amounts[slug] : {};
+  for (const [groupId, row] of Object.entries(amounts)) {
+    if (!options.includes(groupId)) return fail(`unknown option: it has an amount for "${groupId}" but does not list that option group`);
+    const first = state.pricing.groups.find((g) => g.id === groupId)?.choices[0];
+    if (status !== "archived" && first !== undefined && !Object.hasOwn(row, first.id)) return fail(`it has no amount for "${first.id}", the first choice of "${groupId}", which the piece's card shows`);
+    // Exact prices this row does not replace stay in the table, so they count too.
+    if (Object.hasOwn(exact, groupId) || (Object.keys(mapping.exact ?? {}).length === 0 && Object.hasOwn(oldExact, groupId))) return fail(`it has exact prices and amounts for "${groupId}": two kinds of price for the same option`);
+  }
+  if (Object.keys(mapping.amounts ?? {}).length === 0) {
+    for (const groupId of Object.keys(exact)) if (Object.hasOwn(oldAmounts, groupId)) return fail(`it has exact prices and amounts for "${groupId}": two kinds of price for the same option`);
+  }
+
+  // Not refused: some pieces may use the group's own rule. But a forgotten cell would price a piece too low, so the report says so.
+  const managed = new Set(Object.keys(mapping.amounts ?? {}).map((key) => key.split("/")[0]));
+  const notes = options
+    .filter((groupId) => price.value !== "ask" && managed.has(groupId) && !Object.hasOwn(amounts, groupId) && !Object.hasOwn(exact, groupId))
+    .map((groupId) => `it lists "${groupId}" but has no amount for it, so its estimate uses the group's own price effect`);
+
   const photoMap = mapping.photos;
   const names = (Array.isArray(photoMap.column) ? photoMap.column : [photoMap.column]).flatMap((col) => splitList(v[col] ?? ""));
   if (names.length === 0) return fail("no photo");
@@ -251,7 +284,7 @@ export function readRow({ row, mapping, state, photosDir, addValues, slugTaken, 
 
   return {
     ok: true,
-    entry: { line: row.line, slug, name, status, description: described, price: price.value, order, perPerson, filters, options, exact, managesExact: Object.keys(mapping.exact ?? {}).length > 0, photos, focus, added: addedHere },
+    entry: { line: row.line, slug, name, status, description: described, price: price.value, order, perPerson, filters, options, exact, managesExact: Object.keys(mapping.exact ?? {}).length > 0, amounts, managesAmounts: Object.keys(mapping.amounts ?? {}).length > 0, photos, focus, added: addedHere, notes },
   };
 }
 
@@ -295,10 +328,11 @@ export function itemFileData(entry) {
   };
 }
 
-/** The settings and pricing with these entries applied (added filter values, exact prices). Pure: returns new objects. */
+/** The settings and pricing with these entries applied (added filter values, exact prices, amounts). Pure: returns new objects. */
 export function assemble(entries, settings, pricing) {
   const nextSettings = { ...settings, filters: settings.filters.map((filter) => ({ ...filter, values: [...filter.values] })) };
   const exact = Object.fromEntries(Object.entries(pricing.exact).map(([slug, groups]) => [slug, groups]));
+  const amounts = Object.fromEntries(Object.entries(pricing.amounts ?? {}));
   for (const entry of entries) {
     for (const [filterId, values] of Object.entries(entry.added)) {
       const filter = nextSettings.filters.find((f) => f.id === filterId);
@@ -307,8 +341,12 @@ export function assemble(entries, settings, pricing) {
     if (Object.keys(entry.exact).length > 0) exact[entry.slug] = entry.exact;
     // A row whose exact-price cells are now all blank clears that piece's old exact prices (only when the mapping manages them).
     else if (entry.managesExact) delete exact[entry.slug];
+    if (Object.keys(entry.amounts).length > 0) amounts[entry.slug] = entry.amounts;
+    else if (entry.managesAmounts) delete amounts[entry.slug];
   }
-  return { settings: nextSettings, pricing: { ...pricing, exact } };
+  // A file that had no "amounts" key keeps none unless a row adds amounts.
+  const keepKey = pricing.amounts !== undefined || Object.keys(amounts).length > 0;
+  return { settings: nextSettings, pricing: { ...pricing, exact, ...(keepKey ? { amounts } : {}) } };
 }
 
 function loadSiteParts(root) {
@@ -472,7 +510,7 @@ export async function main({ argv, makePhotos, out = console.log }) {
   }
   const site = loadSiteParts(root);
   const settingsOk = isRecord(site.catalog) && Array.isArray(site.catalog.filters);
-  const pricingOk = isRecord(site.pricing) && Array.isArray(site.pricing.groups) && isRecord(site.pricing.exact);
+  const pricingOk = isRecord(site.pricing) && Array.isArray(site.pricing.groups) && isRecord(site.pricing.exact) && (site.pricing.amounts === undefined || isRecord(site.pricing.amounts));
   if (!settingsOk || !pricingOk) {
     out(`Catalog import could not run: ${CATALOG_SETTINGS_PATH} and ${PRICING_PATH} must exist and be readable in ${root}.`);
     return 2;
@@ -527,13 +565,18 @@ export async function main({ argv, makePhotos, out = console.log }) {
         writeFileSync(join(root, "public", cardPathFor(`/images/catalog/${entry.slug}-${index + 1}.webp`)), card);
       });
     }
-    if (JSON.stringify(pricing.exact) !== JSON.stringify(site.pricing.exact)) writeJson(join(root, PRICING_PATH), pricing);
+    if (JSON.stringify(pricing.exact) !== JSON.stringify(site.pricing.exact) || JSON.stringify(pricing.amounts) !== JSON.stringify(site.pricing.amounts)) writeJson(join(root, PRICING_PATH), pricing);
     if (kept.some((entry) => Object.keys(entry.added).length > 0)) writeJson(join(root, CATALOG_SETTINGS_PATH), settings);
   }
 
   skipped.sort((a, b) => a.line - b.line);
   out(`Catalog import (${args.write ? "write" : "dry run"}): ${csvPath}`);
   for (const { line, label, reason } of skipped) out(`  line ${line}: ${label === "" ? "(no name)" : label}: ${reason}`);
+  const noted = kept.filter((entry) => entry.notes.length > 0);
+  if (noted.length > 0) {
+    out("Check these rows (not skipped):");
+    for (const entry of noted) for (const note of entry.notes) out(`  line ${entry.line}: ${entry.slug}: ${note}`);
+  }
   if (judged.general.length > 0) {
     out("Other problems the content check reports for the site (not from one row):");
     for (const problem of judged.general.slice(0, 20)) out(`  - ${problem}`);

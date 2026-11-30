@@ -549,7 +549,7 @@ function checkPercent(percent: unknown): number {
   return percent;
 }
 
-/** Raises or lowers one pricing choice, and every exact price for it, by a percent. */
+/** Raises or lowers one pricing choice, and every exact price and added amount for it, by a percent. */
 function applyScalePrice(raw: Json, settings: Map<string, Json>): void {
   const pricing = settings.get("pricing");
   if (!pricing || !Array.isArray(pricing.groups)) return refuse("the pricing table could not be read, so prices cannot be changed.");
@@ -575,15 +575,17 @@ function applyScalePrice(raw: Json, settings: Map<string, Json>): void {
     changed = next !== choice.multiply;
     choice.multiply = next;
   } else return refuse(`the choice ${id} has no price effect to scale.`);
-  if (isObject(pricing.exact)) {
-    for (const [slug, groupsOf] of Object.entries(pricing.exact)) {
-      const amounts = isObject(groupsOf) ? groupsOf[String(group.id)] : undefined;
-      if (!isObject(amounts) || typeof amounts[id] !== "number") continue;
-      const next = Math.round(amounts[id] * factor);
-      if (next < 0 || next > PRICE_MAX) return refuse(`${percent} percent would make the exact price for ${slug} with ${id} ${next}, and an exact price must be from 0 to ${PRICE_MAX}.`);
-      changed = changed || next !== amounts[id];
-      amounts[id] = next;
+  for (const [key, what] of [["exact", "exact price"], ["amounts", "added amount"]] as const) {
+    const table = pricing[key];
+    if (!isObject(table)) continue;
+    for (const [slug, groupsOf] of Object.entries(table)) {
+      const prices = isObject(groupsOf) ? groupsOf[String(group.id)] : undefined;
+      if (!isObject(prices) || typeof prices[id] !== "number") continue;
+      const next = Math.round(prices[id] * factor);
+      if (next < 0 || next > PRICE_MAX) return refuse(`${percent} percent would make the ${what} for ${slug} with ${id} ${next}, and ${key === "exact" ? "an exact price" : "an added amount"} must be from 0 to ${PRICE_MAX}.`);
+      changed = changed || next !== prices[id];
+      prices[id] = next;
     }
   }
-  if (!changed) return refuse(`${percent} percent changes nothing for ${id}: its price effect and exact prices come out the same.`);
+  if (!changed) return refuse(`${percent} percent changes nothing for ${id}: its price effect, exact prices and added amounts come out the same.`);
 }

@@ -3,36 +3,34 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-11-27.
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-11-30.
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset
   "Protect main" active, "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #40, all merged except #3 (Dependabot, closed unmerged). #40 (booking) merged on 2026-11-27.
+- **Merged:** PRs #1 to #40 and #42, all merged except #3 (Dependabot, closed unmerged). #42 (per-piece amounts) merged on 2026-11-30.
 - **Open:** #41, catalog photo views (`feat/catalog-photo-views`), queued for auto-merge behind the required checks.
 - **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (owners change pages, photos,
   PDFs, posts, videos, episodes, testimonials, team, business details, brand, a notice and forms by chatting; editor and
   uploads off by default, mocks only; tags off until IDs are set); catalog and quotes (#37; `/blocks` shows a 60-piece
   example); fonts loading only the faces the design uses (#38: photo-led pages 89 to 92, every page pixel-identical).
-- **Payments and gift cards (#39, in `main`):** off by default (`payments: null`). Stripe hosted Checkout,
-  Worker-computed amounts, a PDF certificate by email, ledger row, owner email, owner tools. Mocked Stripe only.
+- **Payments and gift cards (#39, in `main`):** off by default (`payments: null`). Mocked Stripe only (`docs/PAYMENTS.md`).
 - **Catalog photo views (#41):** a gallery card shows its second photo on hover or keyboard focus, loaded only then;
   a piece's page swipes between photos and opens them larger. A one-photo piece is unchanged.
-- **Booking (#40, in `main`):** off by default (`booking: null`; a production build ships none of it). Google Calendar is the one
-  record; services, sessions, deposits and hours by chat; holds, a lock, exactly-once confirmation. Mocked Google and
-  Stripe only (`docs/BOOKING.md`).
+- **Per-piece amounts (#42, in `main`):** `pricing.json` `amounts` add to a piece's base price, for any number of option groups.
+- **Booking (#40, in `main`):** off by default (`booking: null`). Mocked Google and Stripe only (`docs/BOOKING.md`).
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults.
 
 ## Needs Grant
 
 In order:
 
-1. Check that #41 (catalog photo views) merged (auto-merge queued). "Needs your eyes": AGENTS.md (one line naming the
-   photo strip and larger view). Copy: the six new interface words in `src/content/catalog.ts` ("Open photo 2 of 4
-   larger", "Photos of <name>", "Previous photo", "Next photo", "Close", "Photo 2 of 4"). On a real phone, swipe a
-   piece's photos and open the larger view once (emulated touch only). From #40 (merged): AGENTS.md (Booking paragraph, Worker imports,
+1. Check that #41 (catalog photo views) merged. "Needs your eyes": AGENTS.md (one line). Copy: the six new interface words
+   in `src/content/catalog.ts`. On a real phone, swipe a piece's photos and open the larger view once (emulated only).
+   From #42 (per-piece amounts, merged): AGENTS.md (one phrase in the Catalog paragraph); confirm A3, A5 and A6 (Last run).
+   From #40 (booking, merged): "Needs your eyes": AGENTS.md (Booking paragraph, Worker imports,
    secrets, `BOOKING_FIXTURE`), README, package.json (test globs; no dependency). Copy: `src/content/booking.ts`,
    `booking-emails.ts`, event text in `worker/booking/events.ts`, `src/content/forms/booking.json`, `booking.json`'s and
    (from #39) `gift-cards.json`'s placeholders, `gift-cards.ts`, `gift-card-emails.ts`, `gift-certificate.ts`.
@@ -130,21 +128,22 @@ Earlier lines were copied to the master and moved to `docs/history/STATUS-histor
 - Catalog visitors see a piece's other photos with almost no effort: the gallery card shows the second photo when
   pointed at, and a piece's page swipes between photos and opens them larger. Photo order now matters to owners.
 - Not offered: pinch zoom, video on pieces, autoplay or a carousel on cards.
+- A catalog piece's estimate can now be a sum: the base price plus this piece's own amount for each chosen option (a
+  jeweler's fee + metal + stones). Before, only one option per piece could carry its own price, and it replaced the base.
 
-## Last run: Catalog photo views (2026-11-27)
+## Last run: Per-piece amounts (2026-11-30)
 
-Process run, unattended, one PR (#41). Plan and rulings P1 to P10: `docs/superpowers/plans/2026-11-27-photo-views.md`
-(amends catalog R8 and R12). Opus planned, reviewed and fixed; one Sonnet agent built it; Haiku wrote the docs.
-- Rulings worth a look: P2 (a lazy image with no box is never fetched; pinned in Chromium), P4 (native scrolling, no
-  touch handler), P7 (one photo: no larger view), P10 (phone thumbnails four across, for 44 px). No new dependency or CSP.
-- `npm run check` passes; `test:a11y` 189 passed (7 new photo tests); Lighthouse CI passes (8 pages), unchanged thresholds. 500-piece fixture builds
-  580 pages in 6.6 s; its gallery page is 50 KB gzipped (was 39 KB), and its second photos load nothing until used.
-- Reviews fixed: arrow keys dead until a Tab, modifier arrows swallowed, clipped focus ring, stale aim after a touch,
-  scrollbar shift, 37 px thumbnails at 320 px, larger-view controls off the page grid at 1440 (design critique).
+Process run, unattended, one PR (#42). Plan and rulings A1 to A9: `docs/superpowers/plans/2026-11-30-piece-amounts.md`
+(amends catalog R4 to R6, R13, R18, R20, R21). Opus planned, reviewed and fixed; one Sonnet agent built it; Haiku wrote docs.
+- Rulings worth a look: A3 (exact price and amounts on one piece: allowed in different groups, refused in the same one),
+  A5 (a piece with amounts for a group needs one for the group's first choice, or the content check refuses it), A6 (one
+  figure with amounts and no spread rounds to the nearest step, because the old rule shows 2,527 as "$2,520 to $2,530").
+- Not changed: a hidden-price ("ask") piece's amounts still reach `/catalog.json`, as its exact prices already did.
+- No new dependency. `npm run check` passes.
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 45 minutes (21:00 to about 21:45, PR open, reviewed and fixed) |
-| Commits | 10 |
-| Time in checks | about 20 minutes (`check:fast` per commit, 2 full checks, 7 builds incl. the fixture, the catalog spec 4 times, `test:a11y` once, 1 Lighthouse CI run) |
+| Wall-clock time | about 23 minutes (12:14 to about 12:37, PR open, reviewed and fixed) |
+| Commits | 9 |
+| Time in checks | about 5 minutes (`check:fast` per commit, 2 full checks with builds; no local a11y or Lighthouse run) |
 | Time waiting on CI | 0 (auto-merge queued) |

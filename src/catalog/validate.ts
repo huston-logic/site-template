@@ -111,7 +111,7 @@ export function validatePricing(data: unknown): string[] {
   const where = PRICING_PATH;
   if (!isRecord(data)) return [`${where}: the file must be an object with "currency", "rounding", "spread", "note", "groups", "perPerson" and "exact".`];
   const out: string[] = [];
-  checkKeys(data, ["currency", "rounding", "spread", "note", "groups", "perPerson", "exact"], "a pricing", where, out);
+  checkKeys(data, ["currency", "rounding", "spread", "note", "groups", "perPerson", "exact", "amounts"], "a pricing", where, out);
   for (const key of ["currency", "rounding", "spread", "note", "groups", "perPerson", "exact"]) if (data[key] === undefined) out.push(`${where}: "${key}" is missing.`);
 
   if (data["currency"] !== undefined && !(CURRENCIES as readonly unknown[]).includes(data["currency"])) out.push(`${where}: "currency" must be one of ${CURRENCIES.join(", ")}.`);
@@ -171,29 +171,31 @@ export function validatePricing(data: unknown): string[] {
     }
   }
 
-  const exact = data["exact"];
-  if (exact !== undefined) {
-    if (!isRecord(exact)) out.push(`${where}: "exact" must be an object of item slugs.`);
-    else {
-      for (const [slug, groupsOf] of Object.entries(exact)) {
-        if (!SLUG.test(slug)) out.push(`${where}: "exact" has "${slug}", which is not a piece slug (lowercase words and digits joined by hyphens).`);
-        if (!isRecord(groupsOf)) {
-          out.push(`${where}: "exact" "${slug}" must be an object of option group ids.`);
-          continue;
-        }
-        for (const [groupId, choicesOf] of Object.entries(groupsOf)) {
-          if (!isRecord(choicesOf)) {
-            out.push(`${where}: "exact" "${slug}" "${groupId}" must be an object of choice ids.`);
-            continue;
-          }
-          for (const [choiceId, amount] of Object.entries(choicesOf)) {
-            if (!isWhole(amount, 0, PRICE_MAX)) out.push(`${where}: "exact" "${slug}" "${groupId}" "${choiceId}" must be a whole amount from 0 to ${PRICE_MAX}.`);
-          }
-        }
+  checkPriceMap(data["exact"], "exact", where, out);
+  checkPriceMap(data["amounts"], "amounts", where, out);
+  return out;
+}
+
+/** The shape shared by "exact" and "amounts": item slug to group id to choice id to a whole amount from 0 to PRICE_MAX. */
+function checkPriceMap(map: unknown, key: string, where: string, out: string[]): void {
+  if (map === undefined) return;
+  if (!isRecord(map)) return void out.push(`${where}: "${key}" must be an object of item slugs.`);
+  for (const [slug, groupsOf] of Object.entries(map)) {
+    if (!SLUG.test(slug)) out.push(`${where}: "${key}" has "${slug}", which is not a piece slug (lowercase words and digits joined by hyphens).`);
+    if (!isRecord(groupsOf)) {
+      out.push(`${where}: "${key}" "${slug}" must be an object of option group ids.`);
+      continue;
+    }
+    for (const [groupId, choicesOf] of Object.entries(groupsOf)) {
+      if (!isRecord(choicesOf)) {
+        out.push(`${where}: "${key}" "${slug}" "${groupId}" must be an object of choice ids.`);
+        continue;
+      }
+      for (const [choiceId, amount] of Object.entries(choicesOf)) {
+        if (!isWhole(amount, 0, PRICE_MAX)) out.push(`${where}: "${key}" "${slug}" "${groupId}" "${choiceId}" must be a whole amount from 0 to ${PRICE_MAX}.`);
       }
     }
   }
-  return out;
 }
 
 /** The part of an item file the cross-file rules read. */
@@ -259,6 +261,32 @@ export function validateCatalogLinks(input: { settings: CatalogSettings | null; 
       if (!used.includes(groupId)) out.push(`${PRICING_PATH}: "exact" "${slug}" names the option group "${groupId}", which ${itemFile(slug)} does not use.`);
       for (const choiceId of Object.keys(choicesOf)) {
         if (!group.choices.some((c) => c.id === choiceId)) out.push(`${PRICING_PATH}: "exact" "${slug}" "${groupId}" names the choice "${choiceId}", which is not in that group.`);
+      }
+    }
+  }
+  for (const [slug, groupsOf] of Object.entries(pricing.amounts ?? {})) {
+    const item = bySlug.get(slug);
+    if (item === undefined) {
+      out.push(`${PRICING_PATH}: "amounts" has amounts for "${slug}", which is not a piece in the catalog.`);
+      continue;
+    }
+    const used = optionsOf(item);
+    const exactOf = Object.hasOwn(pricing.exact, slug) ? (pricing.exact[slug] ?? {}) : {};
+    for (const [groupId, choicesOf] of Object.entries(groupsOf)) {
+      const group = pricing.groups.find((g) => g.id === groupId);
+      if (group === undefined) {
+        out.push(`${PRICING_PATH}: "amounts" "${slug}" names the option group "${groupId}", which is not in the table.`);
+        continue;
+      }
+      const usedHere = used.includes(groupId);
+      if (!usedHere) out.push(`${PRICING_PATH}: "amounts" "${slug}" names the option group "${groupId}", which ${itemFile(slug)} does not use.`);
+      for (const choiceId of Object.keys(choicesOf)) {
+        if (!group.choices.some((c) => c.id === choiceId)) out.push(`${PRICING_PATH}: "amounts" "${slug}" "${groupId}" names the choice "${choiceId}", which is not in that group.`);
+      }
+      if (Object.hasOwn(exactOf, groupId)) out.push(`${PRICING_PATH}: "${slug}" has both exact prices and amounts for the option group "${groupId}": two kinds of price for the same option. Keep one.`);
+      const first = group.choices[0];
+      if (usedHere && item.status !== "archived" && first !== undefined && !Object.hasOwn(choicesOf, first.id)) {
+        out.push(`${PRICING_PATH}: "amounts" "${slug}" has no amount for "${first.id}", the first choice of "${groupId}", which the piece's card shows. Add one.`);
       }
     }
   }

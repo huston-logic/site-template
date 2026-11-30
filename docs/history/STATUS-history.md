@@ -481,7 +481,9 @@ designed, built PR 1 and integrated; Sonnet built PR 2's parts in parallel workt
 | Time in checks | about 45 minutes (Lighthouse 4 x 10 fixture runs and 2 suites, 9 pixel comparisons, about 25 builds, a11y twice, tracking 3 times, `check:fast` per commit) |
 | Time waiting on CI | 0 (auto-merge queued on both) |
 
-## Record: For the master lines from the booking run (moved from STATUS.md unchanged, 2026-11-27)
+## Record: Booking run (2026-11-27, moved from STATUS.md unchanged)
+
+For the master:
 
 - Sites can take bookings: visitors pick a service, party size and a time for each session, and pay a deposit, the full
   price or nothing, with no phone call. Multi-session services (sessions days apart) are supported.
@@ -490,7 +492,7 @@ designed, built PR 1 and integrated; Sonnet built PR 2's parts in parallel workt
 - Owners change services, prices, deposits, hours, notice, closed dates and session rules by chat.
 - Not offered: classes with seats, visitor rescheduling or cancelling, reminders, staff or rooms, calendars other than Google.
 
-## Record: Booking (2026-11-27) run, moved from STATUS.md unchanged (2026-11-27)
+Last run:
 
 Process run, unattended, one PR (#40). Design: `docs/superpowers/specs/2026-11-27-booking-design.md` (R1 to R19). Opus designed,
 wrote the contracts and integrated; Sonnet built seven parts in parallel worktrees and two fix waves; Haiku wrote docs.
@@ -506,4 +508,22 @@ wrote the contracts and integrated; Sonnet built seven parts in parallel worktre
 | Wall-clock time | about 1 hour 10 minutes (19:21 to about 20:30, PR open, reviewed and fixed) |
 | Commits | 26 plus 6 merge commits |
 | Time in checks | about 30 minutes (`check:fast` per commit and in 9 worktrees, 3 full checks, 6 builds, 2 a11y runs, 2 fixture spec runs, 1 Lighthouse CI run, 2 pixel comparisons) |
+| Time waiting on CI | 0 (auto-merge queued) |
+
+## Record: Catalog photo views run (2026-11-27, moved from STATUS.md unchanged)
+
+Process run, unattended, one PR (#41). Plan and rulings P1 to P10: `docs/superpowers/plans/2026-11-27-photo-views.md`
+(amends catalog R8 and R12). Opus planned, reviewed and fixed; one Sonnet agent built it; Haiku wrote the docs.
+- Rulings worth a look: P2 (a lazy image with no box is never fetched; pinned in Chromium), P4 (native scrolling, no
+  touch handler), P7 (one photo: no larger view), P10 (phone thumbnails four across, for 44 px). No new dependency or CSP.
+- `npm run check` passes; `test:a11y` 189 passed (7 new photo tests); Lighthouse CI passes (8 pages), unchanged thresholds. 500-piece fixture builds
+  580 pages in 6.6 s; its gallery page is 50 KB gzipped (was 39 KB), and its second photos load nothing until used.
+- Reviews fixed: arrow keys dead until a Tab, modifier arrows swallowed, clipped focus ring, stale aim after a touch,
+  scrollbar shift, 37 px thumbnails at 320 px, larger-view controls off the page grid at 1440 (design critique).
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 45 minutes (21:00 to about 21:45, PR open, reviewed and fixed) |
+| Commits | 10 |
+| Time in checks | about 20 minutes (`check:fast` per commit, 2 full checks, 7 builds incl. the fixture, the catalog spec 4 times, `test:a11y` once, 1 Lighthouse CI run) |
 | Time waiting on CI | 0 (auto-merge queued) |
