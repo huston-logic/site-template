@@ -53,7 +53,9 @@ export function pricingLines(data: unknown): string[] {
   );
   const exact = Object.keys(pricing.exact).length;
   lines.push(`Exact prices: ${exact === 0 ? "none" : `${exact} ${exact === 1 ? "piece has" : "pieces have"} them (get_item shows a piece's)`}.`);
-  lines.push('To raise or lower one choice and its exact prices by a percent, use the scale_price operation (group, choice, percent from -50 to 100). Every price change is shown with the pieces it moves.');
+  const added = Object.keys(pricing.amounts ?? {}).length;
+  lines.push(`Added amounts: ${added === 0 ? "none" : `${added} ${added === 1 ? "piece has" : "pieces have"} them (they add to the base price; set under /amounts in the pricing settings; get_item shows a piece's)`}.`);
+  lines.push('To raise or lower one choice, its exact prices and its added amounts by a percent, use the scale_price operation (group, choice, percent from -50 to 100). Every price change is shown with the pieces it moves.');
   return lines;
 }
 
@@ -63,6 +65,22 @@ export function itemEstimate(item: Record<string, unknown>, pricing: PricingTabl
   const options = Array.isArray(item.options) ? (item.options as string[]) : [];
   const price = item.price as { low: number; high: number } | "ask";
   return formatRange(defaultRange({ price, options, perPerson: item.perPerson === true }, pricing, slug), pricing.currency, WORDS);
+}
+
+/** A catalog item's added amounts from the pricing table, one line per group and choice. */
+export function amountLines(slug: string, pricing: PricingTable | null): { lines: string[]; data: Record<string, Record<string, number>> } {
+  const all = pricing?.amounts ?? {};
+  const groups = Object.hasOwn(all, slug) ? all[slug] : undefined;
+  if (pricing === null || groups === undefined) return { lines: [], data: {} };
+  const lines: string[] = [];
+  for (const [groupId, choices] of Object.entries(groups)) {
+    const group = pricing.groups.find((candidate) => candidate.id === groupId);
+    for (const [choiceId, amount] of Object.entries(choices)) {
+      const label = group?.choices.find((choice) => choice.id === choiceId)?.label ?? choiceId;
+      lines.push(`  ${group?.name ?? groupId}, ${label}: adds ${formatMoney(amount, pricing.currency)} (set in the pricing table, not in the item)`);
+    }
+  }
+  return { lines: lines.length > 0 ? ["Added amounts (they add to the base price):", ...lines] : [], data: groups };
 }
 
 /** A catalog item's exact prices from the pricing table, one line per group and choice. */
