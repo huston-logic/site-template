@@ -70,6 +70,8 @@ export type PricingTable = {
   perPerson: PerPerson | null;
   /** Item slug to group id to choice id to a whole amount. */
   exact: Record<string, Record<string, Record<string, number>>>;
+  /** Item slug to group id to choice id to a whole amount added to the base price. Absent means none. */
+  amounts?: Record<string, Record<string, Record<string, number>>>;
 };
 
 export type CatalogItem = {

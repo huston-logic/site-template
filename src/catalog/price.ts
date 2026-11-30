@@ -65,9 +65,19 @@ export function priceRange(item: PriceItem, pricing: PricingTable, selection: Se
   const exacts: Record<string, Record<string, number>> = Object.hasOwn(pricing.exact, slug) ? (pricing.exact[slug] ?? {}) : {};
   const exactGroups = resolved.choices.filter(({ group }) => Object.hasOwn(exacts, group.id));
   if (exactGroups.length > 1) return fail("This piece has exact prices for more than one option group.");
+  const added = amountsFor(pricing, slug);
+  const addedGroups = resolved.choices.filter(({ group }) => Object.hasOwn(added, group.id));
+  if (exactGroups.some(({ group }) => Object.hasOwn(added, group.id))) return fail("This piece has two kinds of price for the same option.");
+  let addedTotal = 0;
+  for (const { group, choice } of addedGroups) {
+    const row = added[group.id] ?? {};
+    const amount = Object.hasOwn(row, choice.id) ? row[choice.id] : undefined;
+    if (amount === undefined) return fail("This piece has no price for one of the choices.");
+    addedTotal = round2(addedTotal + amount);
+  }
   let low = item.price.low;
   let high = item.price.high;
-  let skip: string | null = null;
+  const skip = new Set<string>(addedGroups.map(({ group }) => group.id));
   const hit = exactGroups[0];
   if (hit !== undefined) {
     const row = exacts[hit.group.id] ?? {};
@@ -75,24 +85,50 @@ export function priceRange(item: PriceItem, pricing: PricingTable, selection: Se
     if (amount !== undefined) {
       low = amount;
       high = amount;
-      skip = hit.group.id;
+      skip.add(hit.group.id);
     }
   }
   const apply = (start: number): number => {
     let value = start;
     for (const { group, choice } of resolved.choices) {
-      if (group.id !== skip && "multiply" in choice) value = round2(value * choice.multiply);
+      if (!skip.has(group.id) && "multiply" in choice) value = round2(value * choice.multiply);
     }
     for (const { group, choice } of resolved.choices) {
-      if (group.id !== skip && "add" in choice) value = round2(value + choice.add);
+      if (!skip.has(group.id) && "add" in choice) value = round2(value + choice.add);
     }
+    value = round2(value + addedTotal);
     if (resolved.people !== null && pricing.perPerson !== null) value = round2(value + pricing.perPerson.amount * resolved.people);
     return value;
   };
   const factor = pricing.spread / 100;
-  const shownLow = Math.max(0, floorTo(apply(low) * (1 - factor), pricing.rounding));
-  const shownHigh = Math.max(0, ceilTo(apply(high) * (1 + factor), pricing.rounding));
+  const rawLow = apply(low) * (1 - factor);
+  const rawHigh = apply(high) * (1 + factor);
+  const shownLow = Math.max(0, floorTo(rawLow, pricing.rounding));
+  const shownHigh = Math.max(0, ceilTo(rawHigh, pricing.rounding));
+  if (addedGroups.length > 0 && pricing.spread === 0 && low === high) {
+    const one = nearestTo(rawLow, pricing.rounding);
+    return { ok: true, result: { kind: "range", low: one, high: one } };
+  }
   return { ok: true, result: { kind: "range", low: shownLow, high: Math.max(shownLow, shownHigh) } };
+}
+
+/** The group's choices a visitor may pick for this piece: only those with an amount when the piece has amounts for the group. */
+export function offeredChoices(group: OptionGroup, pricing: PricingTable, slug: string): Choice[] {
+  const row = amountsFor(pricing, slug)[group.id];
+  if (!Object.hasOwn(amountsFor(pricing, slug), group.id) || row === undefined) return group.choices;
+  return group.choices.filter((choice) => Object.hasOwn(row, choice.id));
+}
+
+function amountsFor(pricing: PricingTable, slug: string): Record<string, Record<string, number>> {
+  const all = pricing.amounts ?? {};
+  return Object.hasOwn(all, slug) ? (all[slug] ?? {}) : {};
+}
+
+// One figure: the nearest step, halves up, and one step rather than 0 for a figure above 0.
+function nearestTo(value: number, step: number): number {
+  const v = round2(value);
+  if (v <= 0) return 0;
+  return Math.max(step, Math.floor(Math.round((v / step + 0.5) * 1e6) / 1e6) * step);
 }
 
 /** The range for the first choices and the smallest party (what a card shows). A refusal reads as "ask". */
