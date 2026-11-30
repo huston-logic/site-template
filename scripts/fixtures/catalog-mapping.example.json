@@ -11,5 +11,6 @@
   "filters": { "type": "Type", "glaze": "Glaze" },
   "options": "Options",
   "exact": { "metal/18k-gold": "Price 18k" },
+  "amounts": { "size/small": "Add small", "size/large": "Add large" },
   "photos": { "column": "Photos", "alt": "Alt text", "focus": "Focus" }
 }
