@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
-import { CHECKOUT_PATH, FREE_SUMMARY_KEY, RELEASE_PATH, RESUME_KEY, type CheckoutAnswer, type CheckoutRequest, type ReleaseRequest } from "@/booking/api";
+import { CHECKOUT_PATH, FREE_SUMMARY_KEY, GIFT_FIELD, RELEASE_PATH, RESUME_KEY, type CheckoutAnswer, type CheckoutRequest, type ReleaseRequest } from "@/booking/api";
+import { customUnit } from "@/booking/unit";
 import { findService } from "@/booking/validate";
 import { formatLocal } from "@/booking/zone";
 import type { BookingFlowProps } from "@/blocks/library/booking/flow-slot-props";
@@ -14,6 +15,8 @@ import { validateSubmission } from "@/forms/submission";
 import { amountsFor, clearResume, loadResume, moneyText, saveResume, type StorageLike } from "@/lib/booking-flow";
 import { track } from "@/tracking/track";
 import { BookingSummary, type SummaryData } from "./booking/BookingSummary";
+import { GiftCodeSlot, giftSplit } from "@/components/hl/booking/gift-code-slot";
+import type { AppliedGift, GiftProblem } from "./booking/gift-code-types";
 import { PartyStepper } from "./booking/PartyStepper";
 import { ServiceCards } from "./booking/ServiceCards";
 import { SessionPicker } from "./booking/SessionPicker";
@@ -59,6 +62,7 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
   // Nothing is chosen in the first render (the static HTML's); a named or only service is selected right after.
   const [serviceId, setServiceId] = useState<string | null>(null);
   const service = serviceId === null ? null : findService(settings, serviceId);
+  const unit = service === null ? undefined : (customUnit(service) ?? undefined);
   const [party, setPartyState] = useState(1);
   const [starts, setStarts] = useState<number[]>([]);
   const [refresh, setRefresh] = useState<Record<number, number>>({});
@@ -73,6 +77,11 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<SendError | null>(null);
   const [cancelled, setCancelled] = useState(false);
+  // A gift certificate lives in this state only (never storage, the address or an event). Without the slot nothing here is used.
+  const [gift, setGift] = useState<AppliedGift | null>(null);
+  const [giftProblem, setGiftProblem] = useState<GiftProblem | null>(null);
+  const [giftNotice, setGiftNotice] = useState<string | null>(null);
+  const [giftFocus, setGiftFocus] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const restored = useRef<Record<string, string | boolean> | null>(null);
   const { containerRef: turnstileRef, start: startTurnstile, getToken, reset: resetTurnstile, isConfigError: turnstileConfigError } = useTurnstile(providers.turnstileSiteKey, "booking");
@@ -183,8 +192,8 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
     setFocusIndex(null);
     setNotice(null);
     if (starts.length > 0) {
-      setCleared(words.clearedByParty);
-      say(words.clearedByParty);
+      setCleared(words.clearedByParty(unit));
+      say(words.clearedByParty(unit));
     } else setCleared(null);
   }
 
@@ -230,6 +239,13 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
     const trap = data.get(honeypot.name);
 
     setSendError(null);
+    // A code typed and not applied would be forgotten and the full price charged, so it stops here. With the slot off there is no such field.
+    const typed = data.get(GIFT_FIELD);
+    if (gift === null && typeof typed === "string" && typed.trim() !== "") {
+      setGiftNotice(null);
+      setGiftProblem("pending");
+      return setGiftFocus((count) => count + 1);
+    }
     const result = validateSubmission(form, answers);
     if (!result.ok) {
       showFieldErrors(result.fields);
@@ -250,6 +266,7 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
       starts,
       answers,
       ...(item === null ? {} : { item: item.slug }),
+      ...(used === null || gift === null ? {} : { giftCode: gift.code, giftApplied: used.appliedMinor }),
       returnPath: window.location.pathname,
       [honeypot.name]: typeof trap === "string" ? trap : "",
       turnstileToken: token,
@@ -296,6 +313,19 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
         setNotice({ index, text: words.taken });
         return;
       }
+      case "gift_changed":
+        // Said beside the button the visitor is looking at; the amounts above it follow the new balance.
+        setGift((previous) => (previous === null ? null : { ...previous, balanceMinor: body.balanceMinor }));
+        sayDue(gift === null ? null : { ...gift, balanceMinor: body.balanceMinor });
+        return fail("giftChanged");
+      case "gift_refused":
+        setGift(null);
+        sayDue(null);
+        setGiftNotice(null);
+        setGiftProblem(body.problem);
+        setGiftFocus((count) => count + 1);
+        resetTurnstile();
+        return setSending(false);
       case "rate_limited":
         return fail("rateLimited");
       case "closed":
@@ -309,26 +339,39 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
 
   const amounts = service === null ? null : amountsFor(service, party);
   const money = (minor: number) => moneyText(minor, currency ?? "usd");
+  // The certificate step shows for a priced booking only; the split follows the service and party live, and is sent only when it takes something off.
+  const giftOn = view.giftCodes && currency !== null && amounts !== null && amounts.totalMinor > 0;
+  const split = giftOn && gift !== null ? giftSplit(amounts, gift.balanceMinor, currency) : null;
+  const used = split !== null && split.appliedMinor > 0 ? split : null;
+  /** Reads out what is due now with this certificate (or none): the summary and the button change without being a live region. */
+  function sayDue(next: AppliedGift | null) {
+    const then = giftOn && next !== null ? giftSplit(amounts, next.balanceMinor, currency) : null;
+    const due = then !== null && then.appliedMinor > 0 ? then.cardMinor : (amounts?.dueNowMinor ?? 0);
+    say(words.gift.nowDue(due === 0 ? words.summary.nothingNow : money(due)));
+  }
+  const dueNowMinor = used?.cardMinor ?? amounts?.dueNowMinor ?? 0;
   const summary: SummaryData | null =
     service === null || !complete
       ? null
       : {
           serviceName: service.name,
           sessions: starts.map((start, index) => ({ heading: count > 1 ? words.sessionHeading(index + 1, count) : words.summary.when, label: formatLocal(start, timeZone) })),
-          people: service.party.max > 1 ? words.partyOutput(party) : null,
+          people: service.party.max > 1 ? words.partyOutput(party, unit) : null,
+          peopleLabel: words.summary.people(unit),
           money:
             amounts === null
               ? null
               : {
                   total: money(amounts.totalMinor),
-                  dueNow: amounts.dueNowMinor === 0 ? words.summary.nothingNow : money(amounts.dueNowMinor),
-                  dueLater: amounts.dueLaterMinor > 0 ? money(amounts.dueLaterMinor) : null,
+                  gift: used === null ? null : words.summary.giftAmount(money(used.appliedMinor)),
+                  dueNow: dueNowMinor === 0 ? words.summary.nothingNow : money(dueNowMinor),
+                  dueLater: (used?.laterMinor ?? amounts.dueLaterMinor) > 0 ? money(used?.laterMinor ?? amounts.dueLaterMinor) : null,
                 },
           policy: settings.policy,
           giftCardLine,
           itemName: item?.name ?? null,
         };
-  const payNow = amounts !== null && amounts.dueNowMinor > 0;
+  const payNow = dueNowMinor > 0;
   const shown = service === null ? 0 : Math.min(starts.length + 1, count);
 
   return (
@@ -342,7 +385,7 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
       <div className="space-y-8">
         <ServiceCards services={services} currency={currency ?? "usd"} selected={serviceId} onSelect={chooseService} />
 
-        {service !== null && service.party.max > 1 ? <PartyStepper min={service.party.min} max={service.party.max} value={party} onChange={setParty} /> : null}
+        {service !== null && service.party.max > 1 ? <PartyStepper min={service.party.min} max={service.party.max} value={party} unit={unit} onChange={setParty} /> : null}
         {cleared !== null ? <p className="rounded-card bg-tint p-3 text-label text-ink">{cleared}</p> : null}
 
         {service === null
@@ -370,12 +413,37 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
               <FieldView key={field.id} field={field} ids={idsFor(field)} label={labelFor(field, false)} error={errors[field.id]} rich={false} emptyChoice="" />
             ))}
             <Honeypot id={`${prefix}-fax`} />
+            {giftOn ? (
+              <GiftCodeSlot
+                applied={gift}
+                split={split}
+                money={money}
+                problem={giftProblem}
+                notice={giftNotice}
+                focusCount={giftFocus}
+                onApply={(next) => {
+                  setGift(next);
+                  setGiftNotice(null);
+                  sayDue(next);
+                }}
+                onRemove={() => {
+                  setGift(null);
+                  sayDue(null);
+                  setGiftProblem(null);
+                  setGiftNotice(words.gift.removed);
+                }}
+                onProblem={(next) => {
+                  setGiftProblem(next);
+                  if (next !== null) setGiftNotice(null);
+                }}
+              />
+            ) : null}
             <BookingSummary data={summary} headingId={`${prefix}-summary`} />
             <div>
               {/* Turnstile draws here only if Cloudflare needs the visitor to click. */}
               <div ref={turnstileRef} className="not-empty:mb-4" />
-              <SubmitButton label={sending ? words.working : payNow ? words.payButton(money(amounts?.dueNowMinor ?? 0)) : words.confirmButton} sending={sending} />
-              <p className="mt-4 text-small text-ink-2">{payNow ? words.payNote : words.noPayNote}</p>
+              <SubmitButton label={sending ? words.working : payNow ? words.payButton(money(dueNowMinor)) : words.confirmButton} sending={sending} />
+              <p className="mt-4 text-small text-ink-2">{payNow ? words.payNote : used === null ? words.noPayNote : words.coveredNote}</p>
             </div>
             <div role="status">
               {sendError ? (

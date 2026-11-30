@@ -31,6 +31,12 @@ export interface Sale {
   siteMode: string;
   /** The Worker name of the site that started this sale: two sites on one Stripe account never act on each other's sales. */
   site: string;
+  /**
+   * True only for a sale started while gift certificate redemption was on (metadata `redeem`). Such a sale opens its own account when
+   * it is paid. An older sale never does, however late or often its notice comes: some of it may have been used by hand, so only the
+   * backfill opens it, with a balance somebody checked.
+   */
+  redeemable: boolean;
 }
 
 export interface SaleInput {
@@ -44,6 +50,8 @@ export interface SaleInput {
   message: string;
   siteMode: string;
   site: string;
+  /** Left out or false, the metadata is exactly what it was before redemption. */
+  redeemable?: boolean;
 }
 
 const cap = (text: string, max = VALUE_MAX): string => (text.length > max ? text.slice(0, max) : text);
@@ -76,6 +84,7 @@ export function saleMetadata(sale: SaleInput, attribution: Attribution | null, r
     message: cap(sale.message),
     site_mode: sale.siteMode,
     site: sale.site,
+    ...(sale.redeemable ? { redeem: "1" } : {}),
     ...sourceMetadata(attribution, receivedAtIso),
   };
 }
@@ -135,5 +144,6 @@ export function parseSale(metadata: Record<string, string>): Sale | null {
     lead: parseLead(metadata),
     siteMode: metadata["site_mode"] ?? "",
     site: metadata["site"] ?? "",
+    redeemable: metadata["redeem"] === "1",
   };
 }

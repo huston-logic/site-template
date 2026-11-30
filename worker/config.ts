@@ -27,6 +27,8 @@ export interface WorkerSiteConfig extends AutoReplyConfig {
   payments?: PaymentsConfig | null;
   /** Optional so an older fixture still compiles; missing means booking is off. */
   booking?: BookingConfig | null;
+  /** Optional so an older fixture still compiles; missing means gift certificates cannot be spent at booking checkout. */
+  giftCardRedemption?: boolean;
   contact: {
     siteEmail: string | null;
     fromName: string;
@@ -125,6 +127,8 @@ export interface WorkerConfig {
   payments: PaymentsConfig | null;
   /** null means booking is off: every booking route answers 404 (booking design R1). */
   booking: BookingConfig | null;
+  /** The `giftCardRedemption` setting, and only while payments and booking are both on: false means no certificate is opened, looked up or taken (redemption design G1). */
+  giftCardRedemption: boolean;
   /** `business.timeZone`: every booking rule is local to it. */
   timeZone: string;
   editor: EditorConfig;
@@ -193,6 +197,7 @@ export function buildWorkerConfig(config: WorkerSiteConfig): WorkerConfig {
     forms: { ...DEFAULT_FORM_SETTINGS, ...(config.forms ?? {}) },
     payments: config.payments ? { ...config.payments } : null,
     booking: config.booking ? { calendarId: config.booking.calendarId, busyCalendarIds: [...config.booking.busyCalendarIds], previewCalendarId: config.booking.previewCalendarId ?? null } : null,
+    giftCardRedemption: config.giftCardRedemption === true && Boolean(config.payments) && Boolean(config.booking),
     timeZone: config.business.timeZone ?? "UTC",
     editor: buildEditorConfig(config),
   };

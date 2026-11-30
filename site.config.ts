@@ -173,6 +173,13 @@ export const siteConfig = {
    * Owner-only file: no chat tool can connect a calendar. After a change run `npm run sync:config`.
    */
   booking: null as null | { calendarId: string; busyCalendarIds: string[]; previewCalendarId: string | null },
+  /**
+   * Gift certificates spent at booking checkout (docs/PAYMENTS.md; design: docs/superpowers/specs/2026-11-30-gift-certificate-redemption-design.md,
+   * G1). false means nothing ships: no code field on the booking step, the lookup route answers 404, a sale opens no
+   * account and Bookings rows keep their 18 cells. true needs `payments` and `booking` (`npm run check:config`). Owner-only
+   * file: no chat tool can turn it on. It changes nothing in wrangler.jsonc.
+   */
+  giftCardRedemption: false as boolean,
   /** Published price text. Empty means none is published (not a launch blocker). */
   prices: { website: "" },
   /** Extra origins appended to the CSP in public/_headers. */

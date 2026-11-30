@@ -22,3 +22,15 @@ export function newGiftCode(random: (n: number) => Uint8Array = (n) => crypto.ge
 const CODE_RE = new RegExp(`^[${GIFT_CODE_ALPHABET}]{${GROUP}}-[${GIFT_CODE_ALPHABET}]{${GROUP}}-[${GIFT_CODE_ALPHABET}]{${GROUP}}$`);
 
 export const isGiftCode = (text: unknown): boolean => typeof text === "string" && CODE_RE.test(text);
+
+/**
+ * What a visitor typed or pasted, as the code it names, or null. Case, spaces, line breaks and any kind of dash are ignored
+ * ("abcd efgh-jkmn\n" is "ABCD-EFGH-JKMN"); every letter must still be one of the 30, so a mistyped character is a miss, never a guess.
+ */
+export function normalizeGiftCode(text: string): string | null {
+  if (typeof text !== "string") return null;
+  const letters = text.replace(/[\s\-‐-―−]/g, "").toUpperCase();
+  if (letters.length !== LENGTH) return null;
+  const code = `${letters.slice(0, GROUP)}-${letters.slice(GROUP, GROUP * 2)}-${letters.slice(GROUP * 2)}`;
+  return isGiftCode(code) ? code : null;
+}

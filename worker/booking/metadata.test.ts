@@ -68,3 +68,13 @@ test("anything malformed is not a booking", () => {
 test("a reference is BK- and eight characters that cannot be confused aloud", () => {
   for (let i = 0; i < 50; i++) assert.match(newBookingReference(), /^BK-[2-9A-HJKMNP-TV-Z]{8}$/);
 });
+
+test("a custom unit travels as `unit`; the default adds no key (design G17)", () => {
+  const plain = bookingMetadata(INPUT, null, "2026-11-27T12:00:00.000Z");
+  assert.equal("unit" in plain, false);
+  assert.equal(parseBooking(plain)?.unit, null);
+  const rings = bookingMetadata({ ...INPUT, unit: { one: "ring", many: "rings" } }, null, "2026-11-27T12:00:00.000Z");
+  assert.equal(rings["unit"], "ring|rings");
+  assert.deepEqual(parseBooking(rings)?.unit, { one: "ring", many: "rings" });
+  for (const bad of ["ring", "Ring|rings", "a|b|c", ""]) assert.equal(parseBooking({ ...rings, unit: bad })?.unit, null);
+});

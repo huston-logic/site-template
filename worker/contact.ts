@@ -1,3 +1,4 @@
+import { GIFT_CERTIFICATE_PATH } from "../src/booking/api.ts";
 import { QUOTE_FORM_ID } from "../src/catalog/schema.ts";
 import bundledGiftCards from "../src/content/gift-cards.json" with { type: "json" };
 import type { GiftCardSettings } from "../src/gift-cards/schema.ts";
@@ -291,6 +292,8 @@ export function createWorker(config: WorkerConfig, forms: FormSource = formFiles
       if (isBookingPath(url.pathname)) {
         // Off means nothing ships: a site without `booking` answers 404 on every booking route (booking design R1).
         if (!config.booking) return json(404, { error: "not_found" });
+        // The certificate lookup exists only while `giftCardRedemption` is on (redemption design G1): the same 404 as an off route.
+        if (url.pathname === GIFT_CERTIFICATE_PATH && !config.giftCardRedemption) return json(404, { error: "not_found" });
         const mode = resolveMode(env.SITE_ENV, url.hostname, config.workerName, config.previewHostSuffix);
         if (!mode) {
           log("config_invalid_mode");

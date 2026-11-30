@@ -24,12 +24,20 @@
  * Header row of the two gift card tabs (worker/gift-cards/ledger.ts). The code is in column B, and a row whose code is
  * already in column B of its tab is not added again, so a repeated payment notice never lists a sale twice:
  *   Sold (UTC) | Code | Amount | Buyer | Buyer email | Recipient | Message | Stripe payment | Came from | Campaign | Click ID | First seen (UTC) | Days to note | Used | Balance | Notes
- * Used, Balance and Notes stay empty for the owner to fill in.
+ * Used, Balance and Notes stay empty for the owner to fill in. On a site with gift certificate redemption on, the Worker also
+ * sends { secret, tab, use: { code, used, balance } } to a gift card tab after each use (worker/gift-cards/sheet-copy.ts): the
+ * script finds the row whose column B is the code and rewrites its Used (N) and Balance (O) cells as plain text. Stripe holds the
+ * real balance; these two cells are only a copy, and a code that is not in the tab changes nothing. A script without this
+ * message answers {"ok":false} to it, which the Worker only logs, so redeploy this file to keep the copy up to date.
  * Header row of the two bookings tabs (worker/booking/ledger.ts). The Stripe reference is in column J (the 10th column),
  * and a row whose reference is already in column J of its tab is not added again, so a repeated payment notice never lists
  * a booking twice:
  *   Booked (UTC) | Service | Sessions | Party size | Name | Email | Phone | Paid | Due later | Stripe reference | Catalog item | Came from | Campaign | Click ID | First seen (UTC) | Days to note | Status | Notes
  * The Worker writes Status ("Booked" or "Needs attention") and leaves Notes empty for the owner to fill in.
+ * On a site with gift certificate redemption on, a booking row has two more columns, S and T (20 in all), and so does any booking
+ * a gift certificate paid for. Add these two headers after Notes:
+ *   ... | Notes | Paid by card | Paid by certificate
+ * Paid (H) is everything paid so far, by card and by certificate; Paid by certificate is like "$249.00 (ABCD-EFGH-JKMN)", or empty.
  *
  * Deploy as: Web app, Execute as "Me", Who has access "Anyone". The secret is what keeps the URL private.
  * Every failure returns {"ok":false} with no details.
@@ -57,6 +65,26 @@ function doPost(e) {
     if (data.tab !== production && data.tab !== preview && data.tab !== forms && data.tab !== formsPreview && data.tab !== giftCards && data.tab !== giftCardsPreview && data.tab !== bookings && data.tab !== bookingsPreview) return reply(false);
     var isGiftCardTab = data.tab === giftCards || data.tab === giftCardsPreview;
     var isBookingsTab = data.tab === bookings || data.tab === bookingsPreview;
+
+    // A certificate's use (gift card tabs only): rewrite Used (N) and Balance (O) of the row whose column B is the code.
+    if (data.use !== undefined) {
+      if (!isGiftCardTab || !data.use || typeof data.use.code !== "string" || typeof data.use.used !== "string" || typeof data.use.balance !== "string") return reply(false);
+      if (data.use.code.length > 40 || data.use.used.length > 40 || data.use.balance.length > 40) return reply(false);
+      var useLock = LockService.getScriptLock();
+      useLock.waitLock(10000);
+      try {
+        var useSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(data.tab);
+        if (!useSheet) return reply(false);
+        var found = rowOfValue(useSheet, 2, data.use.code);
+        if (found < 1) return reply(false);
+        var cells = useSheet.getRange(found, 14, 1, 2);
+        cells.setNumberFormat("@");
+        cells.setValues([[data.use.used, data.use.balance]]);
+      } finally {
+        useLock.releaseLock();
+      }
+      return reply(true);
+    }
 
     var row = data.row;
     if (!Array.isArray(row) || row.length === 0 || row.length > MAX_COLUMNS) return reply(false);
@@ -93,6 +121,15 @@ function valueIsListed(sheet, column, value) {
   var values = sheet.getRange(1, column, last, 1).getValues();
   for (var i = 0; i < values.length; i++) if (String(values[i][0]) === value) return true;
   return false;
+}
+
+/** The row number (1 is the first row) whose value in the given column (1 is A) is `value`, or 0. Runs under the script lock. */
+function rowOfValue(sheet, column, value) {
+  var last = sheet.getLastRow();
+  if (last < 1 || !value) return 0;
+  var values = sheet.getRange(1, column, last, 1).getValues();
+  for (var i = 0; i < values.length; i++) if (String(values[i][0]) === value) return i + 1;
+  return 0;
 }
 
 /** Compares two strings without stopping at the first difference. */

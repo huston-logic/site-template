@@ -188,6 +188,7 @@ type Session = {
   pi: string;
   idempotencyKey: string;
   unit_amount: number;
+  productName?: string;
   currency: string;
   amount_total: number;
   status: "open" | "complete" | "expired";
@@ -263,6 +264,7 @@ async function stripe(url: string, init: RequestInit): Promise<Response> {
       pi: `pi_payment${seen}`,
       idempotencyKey: key,
       unit_amount: amount,
+      productName: form.get("line_items[0][price_data][product_data][name]") ?? "",
       currency: form.get("line_items[0][price_data][currency]") ?? "",
       amount_total: amount,
       status: "open",
@@ -1757,6 +1759,66 @@ describe("lock use", () => {
     calendar.patchEvent = realPatch;
     assert.equal((await deliver(w, session)).status, 200);
     assert.equal(session.piMetadata["hl_calendar"], "booked");
+  });
+});
+
+describe("a service that names its unit (design G17)", () => {
+  const RINGS: Service = { id: "rings", name: "Ring fitting", description: "Fitted rings.", status: "live", sessions: [{ minutes: 60 }], between: null, party: { min: 1, max: 6 }, price: { amount: 100, per: "person" }, payment: { kind: "deposit", percent: 50 }, unit: "ring" };
+  const FREE_RINGS: Service = { ...RINGS, id: "free-rings", name: "Ring look", price: null, payment: { kind: "free" } };
+  const settings: BookingSettings = { ...SETTINGS, services: [RINGS, FREE_RINGS, WORKSHOP] };
+
+  test("the Stripe line, the calendar, both emails, the Sheet cell and the alert say rings", async () => {
+    const w = worker(BASE, settings);
+    const start = local("2026-12-02", "10:00");
+    assert.equal((await checkout(w, baseBody([start], { service: "rings", party: 2 }))).status, 200);
+    const [session] = sessions;
+    assert.ok(session);
+    assert.equal(session.productName, "Ring fitting booking, 2 rings (deposit)");
+    assert.equal(session.unit_amount, 10_000);
+    assert.equal(session.metadata["unit"], "ring|rings");
+    pay(session);
+    assert.equal((await deliver(w, session)).status, 200);
+
+    const [event] = bookingsIn(REAL_CAL);
+    assert.equal(event?.summary, "Ring fitting: Ada Lovelace (2 rings)");
+    assert.ok(event?.description.split("\n").includes("Rings: 2"));
+    assert.ok(!event?.description.includes("Party:"));
+    const [buyer] = emailsOf("buyer");
+    assert.ok(buyer?.text.includes("Rings: 2") && !buyer.text.includes("Party size"));
+    const [owner] = emailsOf("owner");
+    assert.ok(owner?.text.includes("Rings: 2") && !owner.text.includes("Party size"));
+    assert.equal(rows[0]?.row[3], "2 rings");
+    assert.equal(rows[0]?.row.length, 18);
+
+    const off = worker({ ...BASE, booking: null });
+    sessions.length = 0;
+    const second = worker(BASE, settings);
+    assert.equal((await checkout(second, baseBody([local("2026-12-03", "10:00")], { service: "rings", party: 3 }))).status, 200);
+    const [again] = sessions;
+    assert.ok(again);
+    pay(again);
+    emails.length = 0;
+    assert.equal((await deliver(off, again)).status, 200);
+    assert.ok(emails[0]?.text.includes("Rings: 3") && !emails[0].text.includes("Party:"));
+  });
+
+  test("a Pipeline lead says Rings; a service with no unit still says Party", async () => {
+    const pipeline = { ...BASE, contact: { ...BASE.contact, destination: "pipeline" as const, pipelineUrl: PIPELINE_URL } };
+    const w = worker(pipeline, settings);
+    const body = (service: string, start: number) => baseBody([start], { service, party: 2, answers: { name: NAME, email: EMAIL, phone: PHONE } });
+    assert.equal((await checkout(w, body("free-rings", local("2026-12-02", "10:00")))).status, 200);
+    assert.ok(String(intakes[0]?.["message"]).split("\n").includes("Rings: 2"));
+    const [free] = bookingsIn(REAL_CAL);
+    assert.equal(free?.summary, "Ring look: Ada Lovelace (2 rings)");
+  });
+
+  test("without a unit nothing changes: party of 3, Party size, the same product line", async () => {
+    const w = worker(BASE, settings);
+    assert.equal((await checkout(w, baseBody([FIRST(), SECOND()]))).status, 200);
+    const [session] = sessions;
+    assert.ok(session);
+    assert.equal(session.productName, "Workshop booking (deposit)");
+    assert.ok(!("unit" in session.metadata));
   });
 });
 

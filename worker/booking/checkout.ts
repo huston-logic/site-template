@@ -3,24 +3,31 @@ import { TURNSTILE_ACTION } from "../../src/booking/api.ts";
 import { bookingPrice } from "../../src/booking/price.ts";
 import { CHECKOUT_MINUTES, MAX_SESSIONS, type Service } from "../../src/booking/schema.ts";
 import { checkSelection } from "../../src/booking/slots.ts";
+import { countText, customUnit } from "../../src/booking/unit.ts";
 import { findService } from "../../src/booking/validate.ts";
+import { normalizeGiftCode } from "../../src/gift-cards/code.ts";
+import { CARD_MINIMUM, redeemSplit } from "../../src/gift-cards/redeem.ts";
+import { bookingEmails } from "../../src/content/booking-emails.ts";
 import { honeypot } from "../../src/content/contact-fields.ts";
 import { answerLines, emailOf, nameOf } from "../../src/forms/answers.ts";
 import { validateSubmission } from "../../src/forms/validate.ts";
 import { readAttribution } from "../attribution.ts";
 import { log } from "../env.ts";
+import { giveBack, readBalance, takeValue, type Account } from "../gift-cards/redemption.ts";
 import { json } from "../gift-cards/respond.ts";
 import { paymentProvider } from "../payments/provider.ts";
+import type { PaymentCurrency } from "../../src/payments/config.ts";
 import type { PaymentProvider } from "../payments/types.ts";
 import { readBody } from "../read-body.ts";
 import { loadCatalogData } from "../quote.ts";
 import { verifyTurnstile } from "../turnstile.ts";
 import { newEventId } from "./calendar.ts";
+import { ledgerContext, prepareCertificate, spendCertificate } from "./certificate.ts";
 import type { BookingDeps } from "./deps.ts";
 import { bookingEvent, holdEvent, insertOrAdopt, loadBusyForBooking, removeEvents, summaryOf, writeCalendarId } from "./events.ts";
 import { finishFree } from "./fulfil.ts";
 import { hasTimeLeft, type Claim, type Lease } from "./lock.ts";
-import { bookingMetadata, newBookingReference, parseBooking, type Booking, type BookingInput } from "./metadata.ts";
+import { bookingMetadata, cardMinor, laterMinor, newBookingReference, parseBooking, type Booking, type BookingInput, type GiftUse } from "./metadata.ts";
 
 /**
  * POST /api/booking/checkout. The same layers, in the same order, as the gift card route (worker/gift-cards/checkout.ts):
@@ -32,6 +39,12 @@ import { bookingMetadata, newBookingReference, parseBooking, type Booking, type 
  *   - a free service: the sessions are written as bookings at once, then the ledger, the owner's note and the visitor's
  *     email. Answers `{ kind: "booked", summary }`. If the owner could neither be told nor have the row (R13) it answers 502
  *     `failed` and the calendar events stay: the time is booked, the visitor is asked to get in touch.
+ * A gift certificate (`giftCode`, `giftApplied`; only while `giftCardRedemption` is on, redemption design G4 to G10): the Worker
+ * reads the code's balance, works out its own split (`redeemSplit`) and answers 409 `gift_changed` when the page's figure is not
+ * its own. Inside the lock the balance is read again, the booking's metadata gets its `gift` before any payment page exists, and the
+ * value is taken ("post, then list") after the page and before the holds (card part), or before the bookings (fully covered).
+ * Any failure after the take gives it back; a booking written to the calendar whose rollback failed keeps the take, and settling on
+ * the next read decides from the calendar.
  */
 
 export const CHECKOUT_BODY_BYTES = 16_384;
@@ -40,11 +53,16 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TOKEN_KEY = "turnstileToken";
 const MAX_TOKEN_LENGTH = 2048;
 const KEYS = new Set<string>(["service", "party", "starts", "answers", "item", "returnPath", TOKEN_KEY, honeypot.name]);
+/** The two keys a certificate adds; unknown keys while the setting is off, like any other. */
+const GIFT_KEYS = ["giftCode", "giftApplied"];
+const MAX_GIFT_CODE_LENGTH = 100;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const reply = (body: CheckoutAnswer, status: number): Response => json(status, body);
 
-type Shape = { service: string; party: number; starts: number[]; answers: Record<string, unknown>; item: string | null; returnPath: string };
+/** What the page said about a certificate: the code as typed and the figure it showed. Both, or neither. */
+type GiftAsk = { code: string; applied: number };
+type Shape = { service: string; party: number; starts: number[]; answers: Record<string, unknown>; item: string | null; returnPath: string; gift: GiftAsk | null };
 
 /** The request's shape, or null when no person could have made it through the page. */
 function readShape(fields: Record<string, unknown>): Shape | null {
@@ -53,7 +71,13 @@ function readShape(fields: Record<string, unknown>): Shape | null {
   if (!Array.isArray(starts) || starts.length < 1 || starts.length > MAX_SESSIONS || !starts.every((start) => Number.isSafeInteger(start))) return null;
   if (!isRecord(answers) || typeof returnPath !== "string" || !RETURN_PATH.test(returnPath)) return null;
   if (item !== undefined && item !== null && typeof item !== "string") return null;
-  return { service, party, starts: starts as number[], answers, item: typeof item === "string" && SLUG.test(item) && item.length <= 100 ? item : null, returnPath };
+  const { giftCode, giftApplied } = fields;
+  let gift: GiftAsk | null = null;
+  if (giftCode !== undefined || giftApplied !== undefined) {
+    if (typeof giftCode !== "string" || giftCode.length === 0 || giftCode.length > MAX_GIFT_CODE_LENGTH || typeof giftApplied !== "number" || !Number.isSafeInteger(giftApplied) || giftApplied < 1) return null;
+    gift = { code: giftCode, applied: giftApplied };
+  }
+  return { service, party, starts: starts as number[], answers, item: typeof item === "string" && SLUG.test(item) && item.length <= 100 ? item : null, returnPath, gift };
 }
 
 /** The name, the email and the first phone field's answer; every other answer is a note. */
@@ -72,12 +96,24 @@ function splitAnswers(deps: BookingDeps, value: Record<string, string | boolean>
   };
 }
 
+/** A certificate that is to pay part or all of this booking, found and checked before the lock. */
+interface CertificateUse {
+  account: Account;
+  code: string;
+  /** What the page showed it paying; the Worker's own split inside the lock must agree. */
+  applied: number;
+}
+
 interface Context {
   deps: BookingDeps;
   service: Service;
   party: number;
+  /** Replaced inside the lock when a certificate pays, because its `gift` must be in the metadata before the payment page is created. */
   booking: Booking;
   metadata: Record<string, string>;
+  certificate: CertificateUse | null;
+  /** The same booking with its certificate written in, or null when that metadata cannot be read back. */
+  withGift: (gift: GiftUse) => { booking: Booking; metadata: Record<string, string> } | null;
   calendarId: string;
   provider: PaymentProvider | null;
   cancelUrl: string;
@@ -92,10 +128,132 @@ export function newReleaseToken(random: (n: number) => Uint8Array = (n) => crypt
   return Array.from(random(16), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Stripe's one line. After a certificate the card pays only the rest, and the line says so, because the figure is not the price. */
+const lineName = (booking: Booking): string => `${booking.serviceName} booking${booking.unit ? `, ${countText(booking.party, booking.unit)}` : ""} (${booking.gift ? bookingEmails.restAfterCertificate : laterMinor(booking) > 0 ? "deposit" : "full payment"})`;
+
+/** The payment page for what the card pays (30 minutes, cards only). Stripe wants a page to stay open at least 30 minutes; one more minute covers the time this request takes. */
+async function createPage(ctx: Context, provider: PaymentProvider, currency: PaymentCurrency): Promise<{ ok: true; id: string; url: string; expiresAt: number } | { ok: false }> {
+  const { deps, booking } = ctx;
+  const expiresAt = Math.floor(deps.now() / 1000) + CHECKOUT_MINUTES * 60 + 60;
+  const created = await provider.createCheckout(
+    {
+      currency,
+      amountMinor: cardMinor(booking),
+      productName: lineName(booking),
+      customerEmail: booking.email,
+      successUrl: `${deps.url.origin}/booking/thanks?session_id={CHECKOUT_SESSION_ID}`,
+      cancelUrl: ctx.cancelUrl,
+      metadata: ctx.metadata,
+      expiresAt,
+      cardOnly: true,
+    },
+    `book-checkout-${booking.reference}`,
+  );
+  if (!created.ok) {
+    log("checkout_failed", { status: created.status, ...(created.code ? { code: created.code } : {}) });
+    return { ok: false };
+  }
+  return { ok: true, id: created.value.id, url: created.value.url, expiresAt };
+}
+
+/**
+ * The booking a certificate pays for, inside the lock (G6, G7). The balance is read again and the Worker's own split must equal
+ * the page's figure. Card part: page, take (with the page), then holds; fully covered: take (with the events), then the bookings.
+ * The metadata is complete (with `gift`) before the page exists. Every failure after the take gives it back, except a covered
+ * booking whose events may still exist: that take is left, and settling on the next read decides from the calendar.
+ */
+async function certificateUnderLock(ctx: Context, lease: Lease, certificate: CertificateUse, sessionClaims: Claim[]): Promise<Response | "free_written"> {
+  const { deps, calendarId, provider } = ctx;
+  const { config } = deps;
+  if (!provider || !config.payments) return reply({ ok: false, error: "failed" }, 502);
+  const ledger = ledgerContext(deps, provider);
+  const { account } = certificate;
+  const fresh = await readBalance(ledger, account.accountId);
+  if (!fresh.ok) return reply({ ok: false, error: "unavailable" }, 502);
+  const split = redeemSplit({ dueNowMinor: ctx.booking.dueNowMinor, dueLaterMinor: ctx.booking.dueLaterMinor }, fresh.value.availableMinor, CARD_MINIMUM[config.payments.currency]);
+  if (split.appliedMinor !== certificate.applied) return reply({ ok: false, error: "gift_changed", balanceMinor: fresh.value.availableMinor }, 409);
+  const built = ctx.withGift({ code: certificate.code, appliedMinor: split.appliedMinor, leftMinor: fresh.value.availableMinor - split.appliedMinor, accountId: account.accountId });
+  if (!built) {
+    log("booking_metadata_invalid");
+    return reply({ ok: false, error: "failed" }, 502);
+  }
+  ctx.booking = built.booking;
+  ctx.metadata = built.metadata;
+  const { booking } = built;
+  const take = (where: { session: string } | { events: string[] }) => takeValue(ledger, account, { ref: booking.reference, valueMinor: split.appliedMinor, description: `Booking ${booking.reference}`, ...where });
+  const refuse = async (reason: "insufficient" | "unavailable"): Promise<Response> => {
+    if (reason === "unavailable") return reply({ ok: false, error: "unavailable" }, 502);
+    // Another booking took it first: nothing was taken here. The page asks again with the balance as it is now.
+    const again = await readBalance(ledger, account.accountId);
+    return reply({ ok: false, error: "gift_changed", balanceMinor: again.ok ? again.value.availableMinor : 0 }, 409);
+  };
+  const returnTake = async (): Promise<void> => {
+    if (!(await giveBack(ledger, account.accountId, booking.reference))) log("certificate_return_failed");
+  };
+
+  if (cardMinor(booking) === 0) {
+    // Fully covered: no payment page. The take names the events it is for, so settling can tell from the calendar if it is ever left.
+    if (!hasTimeLeft(lease, deps.now())) {
+      log("booking_lock_slow");
+      return reply({ ok: false, error: "unavailable" }, 502);
+    }
+    const taken = await take({ events: booking.eventIds });
+    if (!taken.ok) return refuse(taken.reason);
+    const undo = async (unanswered: boolean): Promise<Response> => {
+      // An event that may still exist, or whose write never answered and may still land, keeps the take: giving the value back while
+      // a booking stands would let it be spent twice. Settling on the next read asks the calendar after 15 minutes.
+      if ((await removeEvents(deps, calendarId, booking.eventIds)) && !unanswered) await returnTake();
+      else log("certificate_kept_for_settling");
+      return reply({ ok: false, error: "unavailable" }, 502);
+    };
+    for (let index = 0; index < booking.starts.length; index++) {
+      if (!hasTimeLeft(lease, deps.now())) {
+        log("booking_lock_slow");
+        return undo(false);
+      }
+      const result = await insertOrAdopt(deps, calendarId, bookingEvent(deps, booking, index));
+      if (!result.ok) {
+        log("booking_write_failed", { status: result.status });
+        return undo(result.status === 0);
+      }
+      ctx.claims.push(sessionClaims[index] as Claim);
+    }
+    return "free_written";
+  }
+
+  // Part by card: the payment page first (its metadata already names the certificate), then the take with the page, then the holds.
+  const page = await createPage(ctx, provider, config.payments.currency);
+  if (!page.ok) return reply({ ok: false, error: "unavailable" }, 502);
+  if (!hasTimeLeft(lease, deps.now())) {
+    log("booking_lock_slow");
+    await provider.expireSession(page.id);
+    return reply({ ok: false, error: "unavailable" }, 502);
+  }
+  const taken = await take({ session: page.id });
+  if (!taken.ok) {
+    await provider.expireSession(page.id);
+    return refuse(taken.reason);
+  }
+  for (let index = 0; index < booking.starts.length; index++) {
+    const timedOut = !hasTimeLeft(lease, deps.now());
+    const result = timedOut ? null : await insertOrAdopt(deps, calendarId, holdEvent(deps, booking, page.id, page.expiresAt, index));
+    if (result === null || !result.ok) {
+      await removeEvents(deps, calendarId, booking.eventIds);
+      await provider.expireSession(page.id);
+      await returnTake();
+      if (result === null) log("booking_lock_slow");
+      else log("hold_write_failed", { status: result.status });
+      return reply({ ok: false, error: "unavailable" }, 502);
+    }
+    ctx.claims.push(sessionClaims[index] as Claim);
+  }
+  return reply({ ok: true, kind: "checkout", url: page.url, sessionId: page.id, dueNow: cardMinor(booking) / 100, currency: booking.currency.toUpperCase(), releaseToken: ctx.releaseToken }, 200);
+}
+
 /** Everything that needs the lock: the fresh check, then the holds or the bookings. */
 async function underLock(ctx: Context, lease: Lease): Promise<Response | "free_written"> {
   const { deps, booking, service, calendarId } = ctx;
-  const { config, settings, url } = deps;
+  const { config, settings } = deps;
   const busy = await loadBusyForBooking(deps, booking, lease.claims);
   if (busy === null) return reply({ ok: false, error: "unavailable" }, 502);
   const fresh = checkSelection(settings, service, ctx.party, booking.starts, busy, deps.now(), config.timeZone);
@@ -109,6 +267,8 @@ async function underLock(ctx: Context, lease: Lease): Promise<Response | "free_w
     return reply({ ok: false, error: "unavailable" }, 502);
   }
   const sessionClaims: Claim[] = booking.starts.map((start, index) => ({ start, end: booking.ends[index] as number, ref: booking.eventIds[index] as string }));
+
+  if (ctx.certificate) return certificateUnderLock(ctx, lease, ctx.certificate, sessionClaims);
 
   if (booking.dueNowMinor === 0) {
     for (let index = 0; index < booking.starts.length; index++) {
@@ -131,27 +291,10 @@ async function underLock(ctx: Context, lease: Lease): Promise<Response | "free_w
   // Paid: the payment page first, so a hold is never written for a page that does not exist.
   const { provider } = ctx;
   if (!provider || !config.payments) return reply({ ok: false, error: "failed" }, 502);
-  // Stripe wants a page to stay open at least 30 minutes; one more minute covers the time this request takes.
-  const expiresAt = Math.floor(deps.now() / 1000) + CHECKOUT_MINUTES * 60 + 60;
-  const created = await provider.createCheckout(
-    {
-      currency: config.payments.currency,
-      amountMinor: booking.dueNowMinor,
-      productName: `${booking.serviceName} booking (${booking.dueLaterMinor > 0 ? "deposit" : "full payment"})`,
-      customerEmail: booking.email,
-      successUrl: `${url.origin}/booking/thanks?session_id={CHECKOUT_SESSION_ID}`,
-      cancelUrl: ctx.cancelUrl,
-      metadata: ctx.metadata,
-      expiresAt,
-      cardOnly: true,
-    },
-    `book-checkout-${booking.reference}`,
-  );
-  if (!created.ok) {
-    log("checkout_failed", { status: created.status, ...(created.code ? { code: created.code } : {}) });
-    return reply({ ok: false, error: "unavailable" }, 502);
-  }
-  const sessionId = created.value.id;
+  const created = await createPage(ctx, provider, config.payments.currency);
+  if (!created.ok) return reply({ ok: false, error: "unavailable" }, 502);
+  const expiresAt = created.expiresAt;
+  const sessionId = created.id;
   for (let index = 0; index < booking.starts.length; index++) {
     const timedOut = !hasTimeLeft(lease, deps.now());
     const result = timedOut ? null : await insertOrAdopt(deps, calendarId, holdEvent(deps, booking, sessionId, expiresAt, index));
@@ -164,7 +307,7 @@ async function underLock(ctx: Context, lease: Lease): Promise<Response | "free_w
     }
     ctx.claims.push(sessionClaims[index] as Claim);
   }
-  return reply({ ok: true, kind: "checkout", url: created.value.url, sessionId, dueNow: booking.dueNowMinor / 100, currency: booking.currency.toUpperCase(), releaseToken: ctx.releaseToken }, 200);
+  return reply({ ok: true, kind: "checkout", url: created.url, sessionId, dueNow: booking.dueNowMinor / 100, currency: booking.currency.toUpperCase(), releaseToken: ctx.releaseToken }, 200);
 }
 
 export async function handleCheckout(request: Request, deps: BookingDeps): Promise<Response> {
@@ -187,7 +330,8 @@ export async function handleCheckout(request: Request, deps: BookingDeps): Promi
   } catch {
     return reply({ ok: false, error: "rejected" }, 400);
   }
-  if (!isRecord(data) || Object.keys(data).some((key) => !KEYS.has(key))) return reply({ ok: false, error: "rejected" }, 400);
+  const allowed = config.giftCardRedemption ? new Set([...KEYS, ...GIFT_KEYS]) : KEYS;
+  if (!isRecord(data) || Object.keys(data).some((key) => !allowed.has(key))) return reply({ ok: false, error: "rejected" }, 400);
   const fields = data;
 
   const ip = request.headers.get("cf-connecting-ip");
@@ -256,6 +400,11 @@ export async function handleCheckout(request: Request, deps: BookingDeps): Promi
   const totalMinor = price?.totalMinor ?? 0;
   const dueNowMinor = price?.dueNowMinor ?? 0;
   const dueLaterMinor = price?.dueLaterMinor ?? 0;
+  // Development calls nothing outside, so a code is ignored there like everything else that needs Stripe.
+  const ask = mode === "development" ? null : shape.gift;
+  if (ask && totalMinor === 0) return reply({ ok: false, error: "gift_refused", problem: "empty" }, 409);
+  const giftCode = ask ? normalizeGiftCode(ask.code) : null;
+  if (ask && giftCode === null) return reply({ ok: false, error: "gift_refused", problem: "not_found" }, 409);
   if (dueNowMinor > 0 && !config.payments) {
     log("booking_refused", { reason: "payments_off" });
     return reply({ ok: false, error: "rejected" }, 400);
@@ -271,6 +420,7 @@ export async function handleCheckout(request: Request, deps: BookingDeps): Promi
     serviceId: service.id,
     serviceName: service.name,
     party: shape.party,
+    unit: customUnit(service),
     starts: shape.starts,
     ends: shape.starts.map((start, index) => start + (service.sessions[index]?.minutes ?? 0) * 60_000),
     eventIds: shape.starts.map(() => newEventId()),
@@ -308,14 +458,16 @@ export async function handleCheckout(request: Request, deps: BookingDeps): Promi
     return reply({ ok: false, error: "failed" }, 502);
   }
   let provider: PaymentProvider | null = null;
-  if (dueNowMinor > 0 && config.payments) {
+  // A certificate needs the provider even when nothing is due online (a service paid on the day, or one the certificate covers).
+  if ((dueNowMinor > 0 || ask) && config.payments) {
     const made = paymentProvider(config.payments, env, mode);
     if (!made.ok) {
       log("payments_misconfigured", { reason: made.reason });
       return reply({ ok: false, error: "payments_misconfigured" }, 502);
     }
-    // Nobody pays into a site that could not deliver: without the webhook secret no booking could be confirmed.
-    if (!env.STRIPE_WEBHOOK_SECRET) {
+    // Nobody pays into a site that could not deliver: without the webhook secret no booking could be confirmed. With a certificate
+    // the secret is needed only when a payment page is created, which is known once the split is.
+    if (!ask && !env.STRIPE_WEBHOOK_SECRET) {
       log("payments_misconfigured", { reason: "no_webhook_secret" });
       return reply({ ok: false, error: "payments_misconfigured" }, 502);
     }
@@ -340,12 +492,33 @@ export async function handleCheckout(request: Request, deps: BookingDeps): Promi
     log("booking_lock_missing");
     return reply({ ok: false, error: "failed" }, 502);
   }
+  // The certificate is found and its open takes settled before the lock, so the lock is held for the shortest time.
+  let certificate: CertificateUse | null = null;
+  if (ask && giftCode !== null) {
+    if (!provider) return reply({ ok: false, error: "failed" }, 502);
+    const prepared = await prepareCertificate(deps, provider, giftCode);
+    if (!prepared.ok) return prepared.problem === "unavailable" ? reply({ ok: false, error: "unavailable" }, 502) : reply({ ok: false, error: "gift_refused", problem: prepared.problem }, 409);
+    const split = redeemSplit({ dueNowMinor, dueLaterMinor }, prepared.balance.availableMinor, CARD_MINIMUM[currency]);
+    if (split.appliedMinor === 0) return reply({ ok: false, error: "gift_refused", problem: "empty" }, 409);
+    if (split.appliedMinor !== ask.applied) return reply({ ok: false, error: "gift_changed", balanceMinor: prepared.balance.availableMinor }, 409);
+    if (split.cardMinor > 0 && !env.STRIPE_WEBHOOK_SECRET) {
+      log("payments_misconfigured", { reason: "no_webhook_secret" });
+      return reply({ ok: false, error: "payments_misconfigured" }, 502);
+    }
+    certificate = { account: prepared.account, code: giftCode, applied: split.appliedMinor };
+  }
+
   const lease = await deps.lock.acquire();
   if (!lease) {
     log("booking_lock_busy");
     return reply({ ok: false, error: "unavailable" }, 502);
   }
-  const ctx: Context = { deps, service, party: shape.party, booking, metadata, calendarId, provider, cancelUrl, claims: [], releaseToken: input.releaseToken };
+  const withGift = (gift: GiftUse): { booking: Booking; metadata: Record<string, string> } | null => {
+    const written = bookingMetadata({ ...input, gift }, attribution, receivedAt);
+    const read = parseBooking(written);
+    return read ? { booking: read, metadata: written } : null;
+  };
+  const ctx: Context = { deps, service, party: shape.party, booking, metadata, certificate, withGift, calendarId, provider, cancelUrl, claims: [], releaseToken: input.releaseToken };
   let outcome: Response | "free_written";
   try {
     outcome = await underLock(ctx, lease);
@@ -359,10 +532,18 @@ export async function handleCheckout(request: Request, deps: BookingDeps): Promi
   }
   if (outcome !== "free_written") return outcome;
 
-  if (!(await finishFree(deps, siteEmail, booking))) {
+  // A booking a certificate covered has its metadata rebuilt inside the lock, so everything after it reads ctx.booking.
+  const written = ctx.booking;
+  if (ctx.certificate && provider) {
+    // The events are written, so the take is final. Only the mark can fail here, and settling on read finishes it.
+    if (!(await spendCertificate(deps, provider, written, `Booking ${written.reference}, written to the calendar`))) log("certificate_spend_failed");
+  }
+  if (!(await finishFree(deps, siteEmail, written))) {
     // The events stay on the calendar: the time is booked even though the owner could not be told.
     log("booking_free_not_recorded");
-    return reply({ ok: false, error: "failed" }, 502);
+    // With a certificate the value is spent and the time is on the owner's calendar with every detail, so "nothing was charged,
+    // try again" would be false and a second try would spend it twice over. The booking stands and the visitor is told so.
+    if (!ctx.certificate) return reply({ ok: false, error: "failed" }, 502);
   }
-  return reply({ ok: true, kind: "booked", summary: summaryOf(deps, booking) }, 200);
+  return reply({ ok: true, kind: "booked", summary: summaryOf(deps, written) }, 200);
 }

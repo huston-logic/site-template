@@ -1,8 +1,10 @@
 import { log } from "../env.ts";
 import { paymentProvider } from "../payments/provider.ts";
 import type { BookingDeps } from "./deps.ts";
+import { releaseCertificate } from "./certificate.ts";
 import { deleteHolds, writeCalendarId } from "./events.ts";
 import { fulfil, judgeBooking } from "./fulfil.ts";
+import { parseBooking } from "./metadata.ts";
 
 /**
  * The cron (every 15 minutes, booking design R10): holds whose checkout has closed are cleaned up, and a paid session the
@@ -49,6 +51,9 @@ export async function cleanupHolds(deps: BookingDeps): Promise<void> {
       const session = read.value;
       if (session === null || session.status === "expired") {
         await deleteHolds(deps, sessionId, eventIds);
+        // An expired page also gives back what a certificate paid of it. A session Stripe does not know carries no metadata to read it from.
+        const booking = session !== null && session.metadata["site"] === deps.config.workerName ? parseBooking(session.metadata) : null;
+        if (booking && booking.siteMode === deps.mode) await releaseCertificate(deps, made.provider, booking);
         handled += 1;
       } else if (session.status === "complete" && session.paymentStatus === "paid") {
         const judged = judgeBooking(deps, session);

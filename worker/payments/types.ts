@@ -39,6 +39,35 @@ export interface PaymentSession {
 export type Failure = { ok: false; status: number; code: string | null };
 export type Outcome<T> = { ok: true; value: T } | Failure;
 
+/** One line of a certificate account's ledger. `valueMinor` is positive when it ADDS money to the certificate and negative when it takes some away (the provider's own sign is converted in worker/payments/stripe-ledger.ts only). */
+export interface LedgerEntry {
+  id: string;
+  valueMinor: number;
+  currency: string;
+  /** Unix seconds. */
+  created: number;
+  metadata: Record<string, string>;
+}
+
+/**
+ * A running balance per account, kept by the provider (gift certificate redemption design, "the ledger"): the balance is
+ * always the sum of the entries, never a remembered figure. An `index` record, found by a name made from the code, points at
+ * the account. Every write takes a key so the provider drops an exact repeat.
+ */
+export interface ValueLedger {
+  /** `null` inside a successful outcome means no such index record. */
+  readIndex(id: string): Promise<Outcome<{ metadata: Record<string, string> } | null>>;
+  createIndex(id: string, name: string, metadata: Record<string, string>, key: string): Promise<Outcome<true>>;
+  createAccount(name: string, metadata: Record<string, string>, key: string): Promise<Outcome<{ id: string }>>;
+  /** Every entry, oldest first, across every page. A listing too long to read in full is a failure, never a partial answer. */
+  entries(accountId: string): Promise<Outcome<LedgerEntry[]>>;
+  post(accountId: string, entry: { valueMinor: number; currency: PaymentCurrency; description: string; metadata: Record<string, string> }, key: string): Promise<Outcome<{ id: string; balanceMinor: number }>>;
+  /** Changes only an entry's note and metadata (the amount of an entry never changes). True when the provider accepted it. */
+  annotate(accountId: string, entryId: string, description: string, metadata: Record<string, string>): Promise<boolean>;
+  /** A payment's refunds, dispute and metadata. `null` inside a successful outcome means no such payment. */
+  readPayment(id: string): Promise<Outcome<{ refundedMinor: number; disputed: boolean; metadata: Record<string, string> } | null>>;
+}
+
 export interface PaymentProvider {
   createCheckout(params: CheckoutParams, idempotencyKey: string): Promise<Outcome<{ id: string; url: string }>>;
   /** `null` inside a successful outcome means the provider has no such session. */
@@ -46,4 +75,6 @@ export interface PaymentProvider {
   writeMarks(paymentId: string, marks: Record<string, string>): Promise<boolean>;
   /** Closes an open payment page. True when it is closed or was no longer open; false when the provider could not be asked. Callers read the session again to learn its real state. */
   expireSession(sessionId: string): Promise<boolean>;
+  /** The certificate ledger. Used only while gift certificate redemption is on. */
+  ledger: ValueLedger;
 }

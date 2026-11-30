@@ -160,7 +160,7 @@ export async function handleCheckout(request: Request, deps: GiftCardDeps): Prom
   const attribution = readAttribution(request.headers.get("cookie"), Math.floor(received.getTime() / 1000));
   const code = newGiftCode();
   const metadata = saleMetadata(
-    { code, amountMinor: amount.minor, currency: payments.currency, buyerName: value.buyerName, buyerEmail: value.buyerEmail, recipientName: value.recipientName, recipientEmail: value.recipientEmail, message: value.message, siteMode: mode, site: config.workerName },
+    { code, amountMinor: amount.minor, currency: payments.currency, buyerName: value.buyerName, buyerEmail: value.buyerEmail, recipientName: value.recipientName, recipientEmail: value.recipientEmail, message: value.message, siteMode: mode, site: config.workerName, redeemable: config.giftCardRedemption },
     attribution,
     receivedAt,
   );

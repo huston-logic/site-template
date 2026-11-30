@@ -1,5 +1,6 @@
 import type { PaymentsConfig } from "../../src/payments/config.ts";
 import type { ContactEnv, Mode } from "../env.ts";
+import { createStripeLedger } from "./stripe-ledger.ts";
 import { createCheckoutSession, expireSession, getSession, markPayment } from "./stripe.ts";
 import type { PaymentProvider } from "./types.ts";
 import { verifyStripeSignature, type VerifyResult } from "./webhook.ts";
@@ -37,6 +38,7 @@ export function paymentProvider(config: PaymentsConfig, env: ContactEnv, mode: M
           readSession: (id) => getSession(key, id),
           writeMarks: (paymentId, marks) => markPayment(key, paymentId, marks),
           expireSession: (sessionId) => expireSession(key, sessionId),
+          ledger: createStripeLedger(key),
         },
       };
     }

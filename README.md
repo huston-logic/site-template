@@ -311,7 +311,7 @@ test walk, the go-live list and refunds are in [docs/PAYMENTS.md](docs/PAYMENTS.
 
 ## Booking
 
-A site can take bookings. Visitors pick a time, and the owner's Google Calendar is the one record of what is booked. Setup, the test walk and how it behaves are in [docs/BOOKING.md](docs/BOOKING.md). The owner's booking settings are in [docs/EDITING.md](docs/EDITING.md), "Booking". Booking is off unless `booking` is set in `site.config.ts`.
+A site can take bookings. Visitors pick a time, and the owner's Google Calendar is the one record of what is booked. Setup, the test walk and how it behaves are in [docs/BOOKING.md](docs/BOOKING.md). The owner's booking settings are in [docs/EDITING.md](docs/EDITING.md), "Booking". Booking is off unless `booking` is set in `site.config.ts`. A booking can be paid in part or in full with a gift certificate once `giftCardRedemption` is `true` there (off by default; see [docs/PAYMENTS.md](docs/PAYMENTS.md), "Gift certificates at booking").
 
 ## Deploy to Cloudflare Workers
 

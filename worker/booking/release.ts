@@ -3,6 +3,7 @@ import { json } from "../gift-cards/respond.ts";
 import { paymentProvider } from "../payments/provider.ts";
 import { readBody } from "../read-body.ts";
 import type { BookingDeps } from "./deps.ts";
+import { releaseCertificate } from "./certificate.ts";
 import { deleteHolds } from "./events.ts";
 import { parseBooking } from "./metadata.ts";
 
@@ -85,6 +86,10 @@ export async function handleRelease(request: Request, deps: BookingDeps): Promis
       if (again.ok && again.value) session = again.value;
     }
   }
-  if (session.status === "expired") await deleteHolds(deps, session.id, booking.eventIds);
+  if (session.status === "expired") {
+    await deleteHolds(deps, session.id, booking.eventIds);
+    // The value a certificate paid comes back with the page's holds; a failure is for the webhook and settling on read to finish.
+    await releaseCertificate(deps, made.provider, booking);
+  }
   return json(200, { ok: true });
 }

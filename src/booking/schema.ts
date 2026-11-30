@@ -78,6 +78,10 @@ export interface Service {
   price: Price | null;
   payment: Payment;
   hours?: HoursOverride;
+  /** What the service counts, lower case ("ring"). Missing means people. `per: "person"` stays the key for a per-unit price. */
+  unit?: string;
+  /** The plural when it is not regular ("child" -> "children"). Only with `unit`. */
+  unitPlural?: string;
 }
 
 export interface BookingSettings {
@@ -116,7 +120,9 @@ export interface Interval {
 
 export const SETTINGS_KEYS = ["taking", "policy", "changeWording", "giftCardLine", "hours", "services"] as const;
 export const HOURS_KEYS = ["weekly", "starts", "bufferMinutes", "noticeHours", "aheadDays", "closed"] as const;
-export const SERVICE_KEYS = ["id", "name", "description", "status", "sessions", "between", "party", "price", "payment", "hours"] as const;
+export const SERVICE_KEYS = ["id", "name", "description", "status", "sessions", "between", "party", "price", "payment", "hours", "unit", "unitPlural"] as const;
+/** Service keys a file may leave out. */
+export const OPTIONAL_SERVICE_KEYS: readonly string[] = ["hours", "unit", "unitPlural"];
 
 export const POLICY_MAX = 600;
 export const CHANGE_WORDING_MAX = 300;

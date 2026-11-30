@@ -8,7 +8,7 @@ export const exampleBooking: BookingSettings = {
   taking: true,
   policy: "Please arrive a few minutes early. A deposit is not refunded if you cancel less than 48 hours before your first session.",
   changeWording: "To change or cancel a booking, reply to your confirmation email at least 48 hours ahead.",
-  giftCardLine: "Have a gift card? Book as usual and show your certificate when you arrive.",
+  giftCardLine: "Have a gift certificate? Enter its code above and it comes off the total.",
   hours: {
     weekly: { mon: workday, tue: workday, wed: workday, thu: workday, fri: workday, sat: [], sun: [] },
     starts: { every: 30 },

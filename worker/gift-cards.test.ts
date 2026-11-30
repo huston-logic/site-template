@@ -10,6 +10,7 @@ import { buildWorkerConfig, type WorkerSiteConfig } from "./config.ts";
 import { createWorker } from "./contact.ts";
 import type { ContactEnv } from "./env.ts";
 import type { CertificateInput } from "./gift-cards/certificate-types.ts";
+import { FakeStripeLedger } from "./payments/fake-stripe-ledger.ts";
 import { signStripePayload } from "./payments/webhook.ts";
 
 const ORIGIN = "https://example.test";
@@ -84,6 +85,7 @@ let certificateFails = false;
 let madeCertificates: CertificateInput[] = [];
 let turnstileOk = true;
 let seen = 0;
+let ledger = new FakeStripeLedger();
 const realFetch = globalThis.fetch;
 const realLog = console.log;
 const realNow = Date.now;
@@ -118,6 +120,8 @@ async function stripe(url: string, init: RequestInit): Promise<Response> {
   const headers = init.headers as Record<string, string>;
   assert.match(headers["authorization"] ?? "", /^Bearer rk_(live|test)_/);
   assert.ok(headers["stripe-version"]);
+  const handled = ledger.handle(init.method ?? "GET", path, new URL(url).searchParams, new URLSearchParams(String(init.body ?? "")), headers);
+  if (handled) return handled;
   if (init.method === "POST" && path === "/checkout/sessions") {
     const form = new URLSearchParams(String(init.body));
     const key = headers["idempotency-key"] ?? "";
@@ -198,6 +202,7 @@ beforeEach(() => {
   madeCertificates = [];
   turnstileOk = true;
   seen = 0;
+  ledger = new FakeStripeLedger();
   Date.now = () => clock;
   console.log = (...args: unknown[]) => logs.push(args.join(" "));
   globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -1015,5 +1020,118 @@ describe("the thank-you page's confirm route", () => {
     assert.equal((await w.fetch(confirmRequest(session.id, { sameSite: false }), env())).status, 403);
     assert.equal((await w.fetch(new Request(`${ORIGIN}/api/gift-cards/confirm?session_id=${session.id}`), env())).status, 403);
     assert.equal((await w.fetch(confirmRequest(session.id), env({ CONTACT_RATE_LIMIT: { limit: async () => ({ success: false }) } }))).status, 429);
+  });
+});
+
+describe("redemption: the sale opens the certificate's account (gift certificate redemption design, G2)", () => {
+  const ON: WorkerSiteConfig = {
+    ...BASE,
+    business: { ...BASE.business, timeZone: "America/Chicago" },
+    booking: { calendarId: "bookings@calendar.example.test", busyCalendarIds: [], previewCalendarId: null },
+    giftCardRedemption: true,
+  };
+  const ledgerCalls = (): string[] => stripeCalls.filter((call) => /\/(customers|products)/.test(call));
+
+  test("on: one paid sale opens one account with the face amount, marks it, and a repeat delivery calls nothing more", async () => {
+    const w = worker(ON);
+    const session = await buy(w);
+    pay(session);
+    assert.equal((await deliver(w, session)).status, 200);
+    const code = session.metadata["code"] ?? "";
+    const product = ledger.products.get(`hl-gift-${code.replaceAll("-", "").toLowerCase()}`);
+    assert.ok(product, "the code is indexed");
+    assert.equal(product.metadata["payment"], session.pi);
+    assert.equal(product.metadata["face"], "5000");
+    assert.equal(product.metadata["site"], "example-site");
+    assert.equal(product.metadata["mode"], "production");
+    assert.equal(product.metadata["expires"], undefined);
+    const accountId = product.metadata["customer"] ?? "";
+    assert.equal(ledger.balanceOf(accountId), 5000);
+    assert.equal(session.piMetadata["hl_account"], accountId);
+    assert.equal(emailsOf("owner").length, 1);
+    const before = ledgerCalls().length;
+    assert.ok(before > 0);
+    assert.equal((await deliver(w, session)).status, 200);
+    assert.equal(ledgerCalls().length, before, "a marked sale calls the ledger no more");
+    assert.equal(ledger.accounts.size, 1);
+  });
+
+  test("a sale made before redemption was on never opens itself, however late its notice comes: only the backfill may, with a balance somebody checked", async () => {
+    const session = await buy(worker({ ...ON, giftCardRedemption: false }));
+    assert.equal(session.metadata["redeem"], undefined);
+    pay(session);
+    assert.equal((await deliver(worker(ON), session)).status, 200);
+    assert.equal((await deliver(worker(ON), session)).status, 200);
+    assert.equal(ledger.accounts.size, 0);
+    assert.equal(ledger.products.size, 0);
+    assert.equal(session.piMetadata["hl_account"], undefined);
+  });
+
+  test("the account's last day is the certificate's own, in the business's zone, even when the zone puts it a day before UTC", async () => {
+    clock = Date.UTC(2026, 10, 27, 3, 0, 0); // 21:00 on 26 November in Chicago
+    const w = worker(ON, { ...SETTINGS, validForMonths: 12 });
+    const session = await buy(w);
+    pay(session);
+    assert.equal((await deliver(w, session)).status, 200);
+    assert.equal(madeCertificates[0]?.validUntil, "November 26, 2027");
+    const product = [...ledger.products.values()][0];
+    assert.equal(product?.metadata["expires"], "2027-11-26");
+  });
+
+  test("the account cannot be opened: the run is not done so Stripe retries, everything else still went, and the retry opens it once", async () => {
+    const w = worker(ON);
+    const session = await buy(w);
+    pay(session);
+    ledger.failNext("createAccount", 2); // the client tries twice
+    assert.equal((await deliver(w, session)).status, 500);
+    assert.equal(emailsOf("buyer").length, 1, "the buyer already has the certificate");
+    assert.equal(rows.length, 1);
+    assert.equal(session.piMetadata["hl_account"], undefined);
+    assert.ok(logs.some((line) => line.includes("certificate_account_failed")));
+    assert.equal((await deliver(w, session)).status, 200);
+    assert.equal(emailsOf("buyer").length, 1);
+    assert.equal(emailsOf("owner").length, 1);
+    assert.equal(rows.length, 1);
+    assert.equal(ledger.accounts.size, 1);
+    assert.ok(session.piMetadata["hl_account"]);
+  });
+
+  test("the account opens even when the buyer's email failed (the sale is on record whatever happens next)", async () => {
+    const w = worker(ON);
+    const session = await buy(w);
+    pay(session);
+    resendFails = (key) => key.endsWith("-buyer");
+    assert.equal((await deliver(w, session)).status, 500);
+    assert.ok(session.piMetadata["hl_account"]);
+    assert.equal(ledger.accounts.size, 1);
+  });
+
+  test("a lost mark does not make a second account: the index is found again", async () => {
+    const w = worker(ON);
+    const session = await buy(w);
+    pay(session);
+    markFails = true;
+    await deliver(w, session);
+    assert.equal(session.piMetadata["hl_account"], undefined);
+    markFails = false;
+    assert.equal((await deliver(w, session)).status, 200);
+    assert.equal(ledger.accounts.size, 1);
+    assert.equal(ledger.products.size, 1);
+    assert.equal(session.piMetadata["hl_account"], [...ledger.accounts.keys()][0]);
+  });
+
+  test("off, missing, or on without booking: no Stripe call beyond today's, no account mark", async () => {
+    for (const site of [BASE, { ...BASE, giftCardRedemption: false }, { ...ON, giftCardRedemption: false }, { ...ON, booking: null }]) {
+      stripeCalls = [];
+      ledger = new FakeStripeLedger();
+      const w = worker(site);
+      const session = await buy(w);
+      pay(session);
+      assert.equal((await deliver(w, session)).status, 200);
+      assert.deepEqual(ledgerCalls(), []);
+      assert.equal(ledger.calls.length, 0);
+      assert.equal(session.piMetadata["hl_account"], undefined);
+      assert.deepEqual(Object.keys(session.piMetadata).filter((key) => key.startsWith("hl_")).sort(), ["hl_buyer", "hl_ledger", "hl_owner", "hl_recipient"]);
+    }
   });
 });

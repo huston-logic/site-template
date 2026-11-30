@@ -1,6 +1,7 @@
 // The change list's section for the booking settings, in the owner's words. Built from the real before and after values
 // (never from the operations): services are matched by id, so adding, changing or archiving one reads as that.
 import { WEEKDAYS } from "../../src/booking/schema.ts";
+import { unitWords, type UnitWords } from "../../src/booking/unit.ts";
 import { quote } from "./change-list.ts";
 import { isObject } from "./json.ts";
 import { deepEqual } from "./operations.ts";
@@ -71,15 +72,23 @@ const betweenText = (value: unknown): string => {
   return `each session ${String(value.minDays)} to ${String(value.maxDays)} days after the one before`;
 };
 
-const partyText = (value: unknown): string => {
+const partyText = (value: unknown, words: UnitWords): string => {
   const { min, max } = record(value);
-  return min === max ? plural(Number(min), "person", "people") : `${String(min)} to ${String(max)} people`;
+  return min === max ? plural(Number(min), words.one, words.many) : `${String(min)} to ${String(max)} ${words.many}`;
 };
 
-const priceText = (value: unknown, symbol: string): string => {
+const priceText = (value: unknown, symbol: string, words: UnitWords): string => {
   if (!isObject(value)) return "no price shown";
-  return `${symbol}${String(value.amount)}${value.per === "person" ? " per person" : " per booking"}`;
+  return `${symbol}${String(value.amount)}${value.per === "person" ? ` per ${words.one}` : " per booking"}`;
 };
+
+/** What a service counts, read from its file (a bad value counts people). */
+const unitOf = (service: Record<string, unknown>): UnitWords => {
+  const { unit, unitPlural } = service;
+  return unitWords({ ...(typeof unit === "string" ? { unit } : {}), ...(typeof unitPlural === "string" ? { unitPlural } : {}) });
+};
+
+const countedIn = (words: UnitWords): string => (words.custom ? `${words.many} (one is a ${quote(words.one)})` : "people");
 
 const paymentText = (value: unknown, symbol: string): string => {
   const payment = record(value);
@@ -93,8 +102,9 @@ function describeService(service: Record<string, unknown>, symbol: string): stri
     `Status: ${service.status === "archived" ? "archived" : "live"}`,
     `Sessions: ${sessionsText(service.sessions)}`,
     ...(list(service.sessions).length > 1 ? [`Between sessions: ${betweenText(service.between)}`] : []),
-    `Party: ${partyText(service.party)}`,
-    `Price: ${priceText(service.price, symbol)}`,
+    ...(unitOf(service).custom ? [`Counted in: ${countedIn(unitOf(service))}`] : []),
+    `Party: ${partyText(service.party, unitOf(service))}`,
+    `Price: ${priceText(service.price, symbol, unitOf(service))}`,
     `Payment: ${paymentText(service.payment, symbol)}`,
     `Description: ${quote(service.description)}`,
   ];
@@ -117,8 +127,10 @@ function serviceLines(old: Record<string, unknown> | undefined, now: Record<stri
   }
   if (!deepEqual(old.sessions, now.sessions)) lines.push(`Sessions: ${sessionsText(old.sessions)} → ${sessionsText(now.sessions)}`);
   if (!deepEqual(old.between, now.between)) lines.push(`Between sessions: ${betweenText(old.between)} → ${betweenText(now.between)}`);
-  if (!deepEqual(old.party, now.party)) lines.push(`Party: ${partyText(old.party)} → ${partyText(now.party)}`);
-  if (!deepEqual(old.price, now.price)) lines.push(`Price: ${priceText(old.price, symbol)} → ${priceText(now.price, symbol)}`);
+  const [was, will] = [unitOf(old), unitOf(now)];
+  if (was.one !== will.one || was.many !== will.many) lines.push(`Counted in: ${countedIn(was)} → ${countedIn(will)}`);
+  if (!deepEqual(old.party, now.party) || was.many !== will.many) lines.push(`Party: ${partyText(old.party, was)} → ${partyText(now.party, will)}`);
+  if (!deepEqual(old.price, now.price) || (was.one !== will.one && isObject(now.price) && now.price.per === "person")) lines.push(`Price: ${priceText(old.price, symbol, was)} → ${priceText(now.price, symbol, will)}`);
   if (!deepEqual(old.payment, now.payment)) lines.push(`Payment: ${paymentText(old.payment, symbol)} → ${paymentText(now.payment, symbol)}`);
   if (!deepEqual(old.hours, now.hours)) {
     lines.push("Its own hours:", ...(isObject(now.hours) ? hoursLines(record(old.hours), now.hours, "  ", true) : ["  now follow the site's hours"]));

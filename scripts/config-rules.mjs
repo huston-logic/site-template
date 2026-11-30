@@ -323,9 +323,20 @@ function bookingProblems(c) {
   return problems;
 }
 
+/** Problems with the `giftCardRedemption` setting. Missing or false is off; true needs payments (the certificates) and booking (where they are spent). */
+function redemptionProblems(c) {
+  const r = c.giftCardRedemption;
+  if (r === undefined || r === false) return [];
+  if (r !== true) return [`site.config.ts  giftCardRedemption must be true or false, not ${JSON.stringify(r)}`];
+  const problems = [];
+  if (!c.payments) problems.push("site.config.ts  giftCardRedemption is true, but payments is not set. Gift certificates are sold through payments, so turn payments on first (docs/PAYMENTS.md)");
+  if (!c.booking) problems.push("site.config.ts  giftCardRedemption is true, but booking is not set. A certificate is spent on a booking, so turn booking on first (docs/BOOKING.md)");
+  return problems;
+}
+
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...trackingProblems(c.tracking)];
+  return [...siteProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...trackingProblems(c.tracking)];
 }
 
 function siteProblems(c) {

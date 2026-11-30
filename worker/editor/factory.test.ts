@@ -3,6 +3,8 @@ import { test } from "node:test";
 import type { WorkerConfig } from "../config.ts";
 import type { EditorEnv } from "../env.ts";
 import { createFakeR2 } from "../uploads/fake-r2.ts";
+import type { PaymentProvider } from "../payments/types.ts";
+import { sessionState } from "../payments/session-state.ts";
 import { buildEditor } from "./factory.ts";
 import { FakeAssets, FakeKv, testEditorConfig } from "./test-support.ts";
 
@@ -57,4 +59,57 @@ test("uploads are built only when enabled and both bindings exist; missing bindi
   } finally {
     console.log = original;
   }
+});
+
+const LIVE_KEY = "rk_live_fakefakefake";
+
+function withFetch(handler: (url: string) => Response) {
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    urls.push(String(input));
+    return handler(String(input));
+  }) as typeof fetch;
+  return { urls, restore: () => void (globalThis.fetch = original) };
+}
+
+test("the certificate desk is built only with redemption on, payments set and a Stripe key of the live mode", async () => {
+  const on = { workerName: "example-site", editor: testEditorConfig(), giftCardRedemption: true, payments: { provider: "stripe", currency: "usd" }, timeZone: "UTC" } as unknown as WorkerConfig;
+  const notAccepted = /not accepted at booking\. Huston Logic sets that up\.$/;
+  const stripe = withFetch(() => Response.json({ error: { code: "resource_missing" } }, { status: 404 }));
+  try {
+    for (const [name, cfg, bindings] of [
+      ["no setting", config, { ...env, STRIPE_SECRET_KEY: LIVE_KEY }],
+      ["setting off", { ...on, giftCardRedemption: false } as unknown as WorkerConfig, { ...env, STRIPE_SECRET_KEY: LIVE_KEY }],
+      ["no payments", { ...on, payments: null } as unknown as WorkerConfig, { ...env, STRIPE_SECRET_KEY: LIVE_KEY }],
+      ["no key", on, env],
+      ["a test key in production", on, { ...env, STRIPE_SECRET_KEY: "rk_test_fakefakefake" }],
+    ] as const) {
+      const result = await buildEditor(cfg, bindings).certificate("ABCD-EFGH-JKMN");
+      assert.equal(result.isError, true, name);
+      assert.match(result.text, notAccepted, name);
+    }
+    assert.deepEqual(stripe.urls, [], "a site without the desk never calls Stripe");
+
+    const desk = buildEditor(on, { ...env, STRIPE_SECRET_KEY: LIVE_KEY });
+    const result = await desk.certificate("abcd-efgh-jkmn");
+    assert.equal(result.isError, true);
+    assert.match(result.text, /There is no gift certificate with that code/);
+    assert.deepEqual(stripe.urls, ["https://api.stripe.com/v1/products/hl-gift-abcdefghjkmn"]);
+    assert.equal((await desk.useCertificate({ code: "x", amount: "1", balanceSeen: "1", note: "n", confirmation: "y" }, { email: "owner@example.test" })).isError, true);
+  } finally {
+    stripe.restore();
+  }
+});
+
+test("a payment page is read as open, complete, expired or unknown, and an unpaid completion is left open", async () => {
+  const session = (status: string, paymentStatus: string) => ({ ok: true as const, value: { id: "cs_1", status, paymentStatus, amountTotal: 1, currency: "usd", created: 1, expiresAt: null, metadata: {}, payment: null } });
+  const state = async (read: unknown) => sessionState({ readSession: async () => read } as unknown as PaymentProvider)("cs_1");
+  assert.equal(await state(session("open", "unpaid")), "open");
+  assert.equal(await state(session("complete", "paid")), "complete");
+  assert.equal(await state(session("complete", "unpaid")), "open");
+  assert.equal(await state(session("expired", "unpaid")), "expired");
+  assert.equal(await state(session("weird", "unpaid")), "unknown");
+  assert.equal(await state({ ok: true, value: null }), "unknown");
+  assert.equal(await state({ ok: false, status: 500, code: null }), "unknown");
 });

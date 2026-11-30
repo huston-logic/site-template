@@ -9,14 +9,15 @@ import { alertEmail, mismatchEmail, ownerEmail, visitorEmail, waitingEmail } fro
 import { bookingChanges, isMarkedCheck, isOurBooking, liveClaims, loadBusy, writeCalendarId } from "./events.ts";
 import { saveLedger } from "./ledger.ts";
 import { hasTimeLeft, type Claim } from "./lock.ts";
-import { parseBooking, type Booking } from "./metadata.ts";
+import { spendCertificate } from "./certificate.ts";
+import { cardMinor, parseBooking, type Booking } from "./metadata.ts";
 
 /**
  * What a paid booking sets in motion (design R11, R12). Safe to run any number of times for one payment, from the webhook,
  * the thank-you page's repair or the cron: every step that succeeds writes a mark into the payment's metadata and a later run
  * skips it, and every email has a Resend idempotency key (`book-<payment>-<step>`).
  *
- * Order: calendar (inside the lock), ledger, then
+ * Order: calendar (inside the lock), the certificate's take (marked spent once the calendar's answer is final), ledger, then
  * - booked: the visitor's confirmation with the calendar file, then the owner's note;
  * - a clash (a hold is gone, or another event now covers the time): the surviving holds become "CHECK" bookings, the owner
  *   gets an alert with the whole booking and the visitor is told I will contact them. No confirmation, no ordinary note;
@@ -38,7 +39,9 @@ export function judgeBooking(deps: Pick<BookingDeps, "payments" | "mode" | "conf
   const booking = parseBooking(session.metadata);
   if (!booking || booking.siteMode !== deps.mode) return { kind: "ignore" };
   if (session.paymentStatus !== "paid") return { kind: "not_paid", pending: session.status === "complete" };
-  if (session.amountTotal !== booking.dueNowMinor || session.currency !== booking.currency || booking.currency !== deps.payments?.currency || session.payment === null || booking.dueNowMinor <= 0) return { kind: "mismatch", booking };
+  // The card pays what is left after the certificate; a booking the certificate covers has no payment page to judge.
+  const card = cardMinor(booking);
+  if (session.amountTotal !== card || session.currency !== booking.currency || booking.currency !== deps.payments?.currency || session.payment === null || card <= 0) return { kind: "mismatch", booking };
   return { kind: "paid", booking };
 }
 
@@ -156,6 +159,14 @@ export async function fulfil(deps: BookingDeps, provider: PaymentProvider, sessi
       calendar = settled;
       await mark("hl_calendar", settled);
     }
+  }
+
+  // 1b. A certificate that paid part of it: its take is final too once the calendar's answer is (a clash the owner settles by hand
+  // keeps the take; the alert says how to put it back). A failure here is logged and is not a failed run: the mark is written only on
+  // success so the next run tries again, and settling on read finishes it from the payment page's own state.
+  if (calendar !== null && booking.gift && marks.hl_gift === undefined) {
+    if (await spendCertificate(deps, provider, booking, `Booking ${booking.reference}, paid`)) await mark("hl_gift", "spent");
+    else log("certificate_spend_failed");
   }
 
   // 2. The ledger row, once the calendar's answer is final, so its status never has to change.
