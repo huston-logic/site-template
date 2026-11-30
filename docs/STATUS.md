@@ -3,23 +3,25 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-11-27.
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-11-30.
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset
   "Protect main" active, "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #39, all merged except #3 (Dependabot, closed unmerged). #39 (payments and gift cards) merged on
-  2026-11-27.
-- **Open:** #40, booking (`feat/booking`), queued for auto-merge behind the required checks.
+- **Merged:** PRs #1 to #40, all merged except #3 (Dependabot, closed unmerged). #40 (booking) merged on 2026-11-27.
+- **Open:** #41, catalog photo views: auto-merge is queued but the required `a11y` check fails (the phone swipe test,
+  `tests/a11y/catalog.spec.ts:216`). #42, per-piece amounts (`feat/piece-amounts`), queued for auto-merge. Both edit
+  STATUS.md and the catalog docs, so the second to merge may need its docs conflicts resolved.
 - **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (owners change pages, photos,
   PDFs, posts, videos, episodes, testimonials, team, business details, brand, a notice and forms by chatting; editor and
   uploads off by default, mocks only; tags off until IDs are set); catalog and quotes (#37; `/blocks` shows a 60-piece
   example); fonts loading only the faces the design uses (#38: photo-led pages 89 to 92, every page pixel-identical).
 - **Payments and gift cards (#39, in `main`):** off by default (`payments: null`). Stripe hosted Checkout,
   Worker-computed amounts, a PDF certificate by email, ledger row, owner email, owner tools. Mocked Stripe only.
-- **Booking (#40):** off by default (`booking: null`; a production build ships none of it). Google Calendar is the one
+- **Per-piece amounts (#42):** `pricing.json` `amounts` add to a piece's base price, for any number of option groups.
+- **Booking (#40, in `main`):** off by default (`booking: null`; a production build ships none of it). Google Calendar is the one
   record; services, sessions, deposits and hours by chat; holds, a lock, exactly-once confirmation. Mocked Google and
   Stripe only (`docs/BOOKING.md`).
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults.
@@ -28,7 +30,9 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 In order:
 
-1. Check that #40 (booking) merged (auto-merge queued). "Needs your eyes": AGENTS.md (Booking paragraph, Worker imports,
+1. #41 (catalog photo views) is stuck on a failing `a11y` check: its phone swipe test needs a fix. Check that #42 (per-piece
+   amounts) merged; "Needs your eyes": AGENTS.md (one phrase in the Catalog paragraph). Confirm A3, A5 and A6 (Last run).
+   From #40 (booking, merged): "Needs your eyes": AGENTS.md (Booking paragraph, Worker imports,
    secrets, `BOOKING_FIXTURE`), README, package.json (test globs; no dependency). Copy: `src/content/booking.ts`,
    `booking-emails.ts`, event text in `worker/booking/events.ts`, `src/content/forms/booking.json`, `booking.json`'s and
    (from #39) `gift-cards.json`'s placeholders, `gift-cards.ts`, `gift-card-emails.ts`, `gift-certificate.ts`.
@@ -123,27 +127,24 @@ In order:
 
 Earlier lines were copied to the master and moved to `docs/history/STATUS-history.md`.
 
-- Sites can take bookings: visitors pick a service, party size and a time for each session, and pay a deposit, the full
-  price or nothing, with no phone call. Multi-session services (sessions days apart) are supported.
-- The owner's own Google Calendar is the one record: busy times there are never offered, bookings land there, and
-  moving or deleting an event moves or frees the time. Refunds stay in Stripe.
-- Owners change services, prices, deposits, hours, notice, closed dates and session rules by chat.
-- Not offered: classes with seats, visitor rescheduling or cancelling, reminders, staff or rooms, calendars other than Google.
+- A catalog piece's estimate can now be a sum: the base price plus this piece's own amount for each chosen option (a
+  jeweler's fee + metal + stones). Before, only one option per piece could carry its own price, and it replaced the base.
 
-## Last run: Booking (2026-11-27)
+## Last run: Per-piece amounts (2026-11-30)
 
-Process run, unattended, one PR (#40). Design: `docs/superpowers/specs/2026-11-27-booking-design.md` (R1 to R19). Opus designed,
-wrote the contracts and integrated; Sonnet built seven parts in parallel worktrees and two fix waves; Haiku wrote docs.
-- `npm run check` passes (1,427 Worker and shared tests, 635 script tests); `test:a11y` 179 passed (incl. no-JavaScript), booking and gift card
-  specs on a fixture build 70 passed; Lighthouse CI passes, unchanged thresholds. Booking off: 18 of 18 page
-  screenshots identical to `main`, same `_headers` and sitemap, no booking script on any page (shared CSS 1.9 KB larger).
-- Reviews (all fixed): a clash a retry could call booked, an insert retry that orphaned an event, the times route open to
-  quota abuse, a missing time zone check, a paid booking ignored while booking is off, 38 px day buttons on phones.
-- New dependencies: none. New binding: the `BookingLock` Durable Object and a cron, only while `booking` is set.
+Process run, unattended, one PR (#42). Plan and rulings A1 to A9: `docs/superpowers/plans/2026-11-30-piece-amounts.md`
+(amends catalog R4 to R6, R13, R18, R20, R21). Opus planned, reviewed and fixed; one Sonnet agent built it; Haiku wrote docs.
+- Rulings worth a look: A3 (exact price and amounts on one piece: allowed in different groups, refused in the same one),
+  A5 (a piece with amounts for a group needs one for the group's first choice, or the content check refuses it), A6 (one
+  figure with amounts and no spread rounds to the nearest step, because the old rule shows 2,527 as "$2,520 to $2,530").
+- Reviews fixed: a hidden-price piece accepted a choice it is not offered in, the import refused a mapping with both
+  kinds for different pieces, a row with all amount cells blank was silent (now "Check these rows"), weak own-key tests.
+- Not changed: a hidden-price ("ask") piece's amounts still reach `/catalog.json`, as its exact prices already did.
+- No new dependency. No rendered change to the template's pages, so no screenshots. `npm run check` passes.
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 1 hour 10 minutes (19:21 to about 20:30, PR open, reviewed and fixed) |
-| Commits | 26 plus 6 merge commits |
-| Time in checks | about 30 minutes (`check:fast` per commit and in 9 worktrees, 3 full checks, 6 builds, 2 a11y runs, 2 fixture spec runs, 1 Lighthouse CI run, 2 pixel comparisons) |
+| Wall-clock time | about 23 minutes (12:14 to about 12:37, PR open, reviewed and fixed) |
+| Commits | 9 |
+| Time in checks | about 5 minutes (`check:fast` per commit, 2 full checks with builds; no local a11y or Lighthouse run) |
 | Time waiting on CI | 0 (auto-merge queued) |

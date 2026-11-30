@@ -23,7 +23,7 @@ piece has two kinds of price for the same option."). Cost if wrong: an owner mus
 `priceRange` refuses with "This piece has no price for one of the choices." The group's rule is never used instead. The
 quote builder offers only the choices with an amount (`offeredChoices` in `price.ts`), so a visitor cannot pick a refused
 one and is never shown "Price on request" for it. The Worker refuses a posted one (409, as any selection that no longer
-prices). Exact prices keep today's rule: a choice without one uses the base and the group's rule.
+prices). This holds for a hidden price ("ask") too (security review). Exact prices keep today's rule: a choice without one uses the base and the group's rule.
 
 **A5. The default choice needs an amount.** The content check refuses a piece that is not archived and has amounts for a
 group but none for the group's first choice, because that choice is what its card shows. Cost if wrong: a piece not sold
@@ -41,7 +41,9 @@ and of the browser's pricing, as for `exact`.
 
 **A8. Import.** The mapping takes `"amounts": { "metal/14k-gold": "Metal 14k" }`, the same form as `exact`: blank = none,
 0 = 0. A row with an amount for a group it does not list, or an A3 or A5 problem, is skipped with its line and reason.
-`--update` with all amount cells blank clears that piece's amounts, only when the mapping has amount columns.
+`--update` with all amount cells blank clears that piece's amounts, only when the mapping has amount columns. A row that
+lists a group with amount columns and fills none of them is imported but named under "Check these rows" (review): the
+group's own rule prices it, which a forgotten cell would make too low. Cost if wrong: a note nobody reads.
 
 **A9. Owner tools.** `scale_price` also scales every piece's amount for that choice (whole unit, 0 to `PRICE_MAX`). The
 change list's price impact runs unchanged through `priceRange`; a refused selection there reads "not offered", not

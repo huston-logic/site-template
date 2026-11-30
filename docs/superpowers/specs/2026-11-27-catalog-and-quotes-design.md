@@ -50,9 +50,12 @@ sentence names the items). Cost if wrong: an eighth filter is refused.
 ```json
 { "currency": "USD", "rounding": 10, "spread": 0, "note": "Prices are estimates. I confirm the final price after we talk.",
   "groups": [{ "id": "metal", "name": "Metal", "choices": [
-    { "id": "14k-gold", "label": "14k gold", "add": 0 }, { "id": "18k-gold", "label": "18k gold", "multiply": 1.25 } ] }],
+    { "id": "14k-gold", "label": "14k gold", "add": 0 }, { "id": "18k-gold", "label": "18k gold", "multiply": 1.25 } ] },
+    { "id": "stones", "name": "Stones", "choices": [
+    { "id": "natural", "label": "Natural", "add": 0 }, { "id": "lab-diamond", "label": "Lab-grown diamonds", "add": 0 } ] }],
   "perPerson": { "label": "Guests", "amount": 6, "min": 10, "max": 300 },
-  "exact": { "oval-halo-ring": { "metal": { "18k-gold": 2100, "platinum": 2600 } } } }
+  "exact": { "oval-halo-ring": { "metal": { "18k-gold": 2100, "platinum": 2600 } } },
+  "amounts": { "oval-halo-ring": { "stones": { "natural": 0, "lab-diamond": 504 } } } }
 ```
 `currency`: USD, CAD, GBP, EUR, AUD or NZD. `rounding`: 1, 5, 10, 25, 50, 100, 500 or 1000. `spread`: whole percent
 0 to 50. `note`: 1 to 160, plain text. `groups`: 0 to 6, each 2 to 12 choices; a choice has exactly one of `add`
@@ -61,12 +64,21 @@ sentence names the items). Cost if wrong: an eighth filter is refused.
 item slug to group id to choice id to a whole amount. Owners never write formulas or code: only these numbers.
 Cost if wrong: a price that depends on two groups together (a stone price that differs by metal) cannot be entered.
 
+**Amended 2026-11-30 (plan 2026-11-30-piece-amounts; rulings A1, A3, A5).** The pricing table gains one optional key,
+`amounts`: item slug to group id to choice id to a whole amount, the same shape and limit as `exact`. Older files have no
+`amounts` key and stay valid; the template ships `"amounts": {}`. A 0 is an amount. The example adds a `stones` group.
+On `oval-halo-ring`, `metal` takes its exact prices and `stones` takes its amounts. A piece may use both kinds, in
+different groups, never for the same group (the content check, the import and the price function refuse that). A piece
+with amounts for a group must have an amount for that group's first choice, because the card shows it.
+
 **R5. Exact prices live in the pricing table, under the item's slug,** not in the item file. A price sheet is a table
 of items by choices, so it is entered as written in one place, and "raise 18k gold by 5 percent" is one file however
 many items carry an 18k exact price (a change to 200 item files would break the 10-items-per-proposal cap). Only one
 group per item may carry exact prices; the content check refuses exact prices for an unknown item, a group the item
 does not use, or an unknown choice. Archived items keep theirs. The editor's `get_item` shows an item's exact prices
 beside it. Cost if wrong: the item file alone does not show every price it can have.
+**Amended 2026-11-30 (plan 2026-11-30-piece-amounts).** Per-piece amounts (`amounts`, R4) live in the pricing table under
+the item's slug, for the same reason as exact prices.
 
 **R6. One price function** (`src/catalog/price.ts`, import-free, used by the browser and the Worker):
 1. Resolve the selection: each of the item's groups takes the visitor's choice, else its first choice; people take the
@@ -80,6 +92,20 @@ beside it. Cost if wrong: the item file alone does not show every price it can h
    read "About $2,100"; otherwise "$1,200 to $1,800". Currency through `Intl.NumberFormat("en-US")`, no cents.
 The card in the grid shows the default selection (first choices, smallest party). Cost if wrong: a business that wants
 multipliers to apply to add-ons too gets lower figures for heavily optioned pieces; the formula is one place to change.
+
+**Amended 2026-11-30 (plan 2026-11-30-piece-amounts; rulings A2 to A6).** Steps 2 to 4 now read:
+2. Base: the item's `price` (`"ask"` returns `{ kind: "ask" }` and stops). If the item has an exact price for a chosen
+   choice, that figure replaces the base (low and high both) and that group adds no rule. A choice with no exact price
+   keeps today's rule: the base and the group's rule.
+3. Sum, in this order: base × every other chosen group's `multiply`; + every other chosen group's `add`; + each chosen
+   amount from `amounts`; + `perPerson.amount` × people (only for items with `perPerson: true`). For a group whose chosen
+   choice has an amount, that group's own `add` or `multiply` is not used. Multipliers never multiply an amount.
+   A chosen choice with no amount, in a group where the piece has amounts, is refused (for an "ask" piece too) with "This piece has no price for
+   one of the choices." The group's rule is never used instead.
+4. Shown: low × (1 − spread%) rounded down to `rounding`, high × (1 + spread%) rounded up, never below 0. When the piece
+   has amounts for a group it uses, the spread is 0 and both ends are equal, the one figure rounds to the nearest
+   `rounding` step, halves up, and never to 0 when it is above 0 (it takes one step). Every other estimate rounds as
+   before. Equal ends read "About $2,530"; otherwise "$1,200 to $1,800".
 
 ## Photos
 
@@ -156,6 +182,10 @@ thank-you, fires `lead` with form_id `quote`. The `quote-builder` block: `headin
 optional `item` (a catalog slug: preselected); without `item` the visitor first picks a piece from a select of every
 visible item. Variants `panel` (one centred panel) and `beside` (text left, builder right). Cost if wrong: the select
 grows long past a few hundred items (the gallery is the better door there).
+**Amended 2026-11-30 (plan 2026-11-30-piece-amounts; ruling A4).** Where a piece has amounts for a group, the builder
+offers only the choices with an amount for that piece (`offeredChoices` in `price.ts`), so a visitor cannot pick a
+refused choice and never sees "Price on request" for one. The Worker refuses a posted choice with no amount (409, as
+for any selection that no longer prices).
 
 ## The quote form and the Worker
 
@@ -209,6 +239,10 @@ $2,000 to $2,500 → $2,100 to $2,625` (the first changed selection of each item
 `get_item` shows the item with its exact prices; `get_settings` covers catalog and pricing. The instructions: never
 invent a price, a filter value or an item fact; prices come only from the owner's words; say "estimate", never
 "price" alone; "hide the price" sets `price` to `"ask"`.
+**Amended 2026-11-30 (plan 2026-11-30-piece-amounts; ruling A9).** `scale_price` also scales every amount for that choice
+(whole unit, 0 up to the limit `exact` uses), so one percent change covers the choice's amounts too. `get_item` lists a
+piece's added amounts, `get_settings` counts the pieces that have them, and the instructions say where they live
+(`pricing.json`, under `amounts`).
 
 **R19. Caps stay as they are.** A proposal touches at most 10 items, the site publishes at most 10 changes a day
 (`editor.dailyChangeLimit`) and takes at most 50 uploads a day. By chat that is at most 50 photos and 100 items a day,
@@ -227,12 +261,23 @@ are resized in headless Chrome (installed Google Chrome or Playwright's Chromium
 dependency): EXIF orientation applied, 1600 px WebP at most 450 KB, the 720 by 900 card, and the metadata cleaner run
 on both. Written items are `draft` unless the mapping says `live`. Cost if wrong: HEIC photos must be converted first
 (the report says so).
+**Amended 2026-11-30 (plan 2026-11-30-piece-amounts; ruling A8).** The mapping takes `amounts`, the same form as `exact`
+(`"amounts": { "stones/lab-diamond": "Stones lab" }`): a blank cell is no amount, and 0 is 0. `--write` writes them into
+`pricing.json`. A row with an amount for a group the piece does not list, or with an A3 or A5 problem, is skipped with
+its line and reason. `--update` with every amount cell blank clears that piece's amounts, only when the mapping has
+amount columns. A row that lists a group with amount columns and leaves them all blank is imported (the group's own rule
+prices it) and named under "Check these rows".
 
 ## Checks, showcase and docs
 
 **R21. Checks.** The content check adds: every item rule above; every live item has a cover with real alt text and its
 card file; filter values, groups and exact prices exist; low not above high; at most one catalog page; a live item
-needs a live catalog page; a live catalog page needs a live `quote` form. The scope check: item files, `catalog.json`,
+needs a live catalog page; a live catalog page needs a live `quote` form.
+**Amended 2026-11-30 (plan 2026-11-30-piece-amounts; rulings A1, A3, A5, A7).** The content check also refuses an
+`amounts` entry for an unknown item, a group the item does not use or an unknown choice; a piece that has both an exact
+price and an amount in the same group; and a piece that is not archived, with amounts for a group but none for that
+group's first choice. `validatePricing` checks the shape and whole amounts. Archived items keep theirs. A slug not
+visible in the build is left out of `/catalog.json` and of the browser's pricing, as for `exact`. The scope check: item files, `catalog.json`,
 `pricing.json` and `forms/quote.json` are tier 1 when they pass; card files follow the photo rules. The change report:
 an item maps to the catalog page and its own page; `catalog.json` and `pricing.json` map to the catalog page and the
 first three item pages. Each new block passes rule 16.

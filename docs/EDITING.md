@@ -173,14 +173,24 @@ A site sells from its catalog through three things: the `catalog` section (the g
 - **Hide the price.** Ask for it, for example "Hide the price on this piece". The piece then shows "Price on request" and no estimate.
 - **Archive and restore a piece.** For example, "Archive this piece". An archived piece leaves the gallery and the sitemap. Nothing is deleted, and you can ask for it back.
 - **Change the filters.** Add a filter, for example "Add a filter called Style with Vintage and Modern". Rename a filter or a value, or add a value. Renaming a label does not change its id, so links from ads keep working. A filter or value that a live piece uses cannot be removed. The change says which pieces use it.
-- **Change the pricing table.** The option groups (such as metal) and their choices, the per-person fee, the note under the prices and the rounding.
-- **Raise or lower one choice by a percent.** For example, "Raise 18k gold by 5 percent". This is one change. It also changes the exact prices for that choice, on every piece that has one.
+- **Change the pricing table.** The option groups (such as metal) and their choices, the per-person fee, the note under the prices and the rounding. The added amounts under each piece are in the same table (see "Prices that add up").
+- **Raise or lower one choice by a percent.** For example, "Raise 18k gold by 5 percent". This is one change. It also changes the exact prices for that choice, on every piece that has one, and the added amounts for that choice, on every piece that has one.
 
 The chat tools use the word "estimate", not "price", for what a visitor sees. Prices come only from your words. The AI never invents a price, a filter value or a fact about a piece. Each price on the site is a range, or "About" a figure, beside the word "Estimate" and the pricing note.
 
 ### What a price change shows
 
 A change to the pricing table lists every piece it changes before you say yes. The list starts with "This changes the price of N pieces". Then it shows up to 12 pieces. Each line gives the old and new estimate, for example `Oval halo ring, with 18k gold: $2,000 to $2,500 → $2,100 to $2,625`. The last line says "and M more" when there are more. Read the list. Say yes only if the figures are right.
+
+### Prices that add up
+
+A piece can have added amounts for the choices of any of its option groups. The estimate is the base price, plus one amount for each choice the visitor picks. For example, a ring with a base price of $249, 14k gold at $1,774 and lab-grown diamonds at $504 is $249 + $1,774 + $504 = $2,527. With rounding at 10 and a spread of 0, that estimate reads "About $2,530".
+
+- **Where they live.** In `src/content/pricing.json`, under `amounts`, by the piece's slug, then the group and the choice. You can set one by chat ("The oval ring is $1,774 more in 14k gold") or change them all with a percent ("Raise 18k gold by 5 percent"). The group's own price effect is not used for a piece that has amounts for that group.
+- **0 is an amount.** A choice with 0 adds nothing and is still offered.
+- **A choice with no amount is not offered.** When a piece has amounts for a group, a choice without one is left off that piece's quote builder. The first choice must have one, because the card shows it.
+- **Exact price or added amount.** An exact price replaces the base price for that choice. An added amount adds to the base price. A piece may use both, in different groups. The same group cannot have both on one piece. The import and the content check refuse it.
+- **Rounding.** When a piece has amounts and the spread is 0, the one figure rounds to the nearest step, halves up. So 2,527 shows "About $2,530", and 249 at a step of 10 shows "About $250".
 
 ### Limits
 
@@ -203,11 +213,14 @@ The template ships an empty catalog: no filters, no option groups and the defaul
      "filters": { "type": "Type" },
      "options": "Options",
      "exact": { "metal/18k-gold": "Price 18k" },
+     "amounts": { "stones/lab-diamond": "Stones lab" },
      "photos": { "column": "Photos", "alt": "Alt text", "focus": "Focus" }
    }
    ```
 
    `name` and `description` are required. The other keys are optional: `slug`, `order`, `status`, `defaultStatus` (`draft` or `live`), `askWord`, `perPerson`. A blank low price, or the word "ask", means "price on request". Filter values are split on `;`. Photo names are split on `;`, and the first is the cover. `scripts/fixtures/catalog-mapping.example.json` is a full example.
+
+   `amounts` works like `exact`. A blank cell means no amount, and 0 means 0. A piece must list the option group in its options column for every group its exact prices and amounts use. A row that breaks these rules is skipped, with its reason. A row that lists a group with amount columns but leaves them all blank is not skipped, because the group's own price effect may be meant. The report lists it under "Check these rows": a forgotten cell would price the piece too low.
 4. Dry run. Nothing is written:
 
    ```bash
@@ -221,7 +234,7 @@ The template ships an empty catalog: no filters, no option groups and the defaul
    npm run import:catalog -- <csv> <photos folder> <mapping.json> --write
    ```
 
-   It writes one file per piece, the photos and their card files, and the exact prices. Pieces are drafts unless the mapping says `live`. It does not overwrite a piece that already has a file, unless you add `--update`. Add `--add-values` to add filter values that are missing from `catalog.json`.
+   It writes one file per piece, the photos and their card files, and the exact prices and added amounts. Pieces are drafts unless the mapping says `live`. It does not overwrite a piece that already has a file, unless you add `--update`. Add `--add-values` to add filter values that are missing from `catalog.json`.
 6. Add the page that holds the `catalog` block, with its path (for example `/shop`) and a menu entry if wanted. A live catalog page needs a live quote form.
 7. Check the quote form in `src/content/forms/quote.json`: its questions, its button, its thank-you and its `reply` text (the subject and the closing lines of the visitor's estimate email).
 8. Run `npm run check`, then open a pull request. Merge it after the checks pass.
