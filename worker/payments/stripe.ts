@@ -28,7 +28,7 @@ export function encodeForm(params: { [key: string]: FormValue | undefined }): UR
   return out;
 }
 
-async function call(key: string, method: "GET" | "POST", path: string, body: URLSearchParams | null, idempotencyKey?: string): Promise<Outcome<Record<string, unknown>>> {
+export async function call(key: string, method: "GET" | "POST", path: string, body: URLSearchParams | null, idempotencyKey?: string): Promise<Outcome<Record<string, unknown>>> {
   const headers: Record<string, string> = { authorization: `Bearer ${key}`, "stripe-version": STRIPE_VERSION };
   if (body) headers["content-type"] = "application/x-www-form-urlencoded";
   if (method === "POST" && idempotencyKey) headers["idempotency-key"] = idempotencyKey;

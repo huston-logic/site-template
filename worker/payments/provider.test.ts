@@ -22,6 +22,12 @@ test("a test key is for previews only and a live key for production only", () =>
   assert.deepEqual(paymentProvider(CONFIG, {}, "production"), { ok: false, reason: "no_key" });
 });
 
+test("the provider carries the certificate ledger", () => {
+  const result = paymentProvider(CONFIG, { STRIPE_SECRET_KEY: "rk_test_a" }, "preview");
+  assert.ok(result.ok);
+  for (const name of ["readIndex", "createIndex", "createAccount", "entries", "post", "annotate", "readPayment"] as const) assert.equal(typeof result.provider.ledger[name], "function", name);
+});
+
 test("development never gets a provider", () => {
   assert.deepEqual(paymentProvider(CONFIG, { STRIPE_SECRET_KEY: "rk_test_a" }, "development"), { ok: false, reason: "development" });
 });

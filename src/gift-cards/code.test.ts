@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { GIFT_CODE_ALPHABET, isGiftCode, newGiftCode } from "./code.ts";
+import { GIFT_CODE_ALPHABET, isGiftCode, newGiftCode, normalizeGiftCode } from "./code.ts";
 
 describe("newGiftCode", () => {
   test("is XXXX-XXXX-XXXX from the alphabet, which has 30 characters and none that sound or look alike", () => {
@@ -54,5 +54,22 @@ describe("isGiftCode", () => {
     for (const bad of ["abcd-efgh-jkmn", "ABCD-EFGH-JKM", "ABCDEFGHJKMN", "ABCD-EFGH-JKM0", "ABCD-EFGH-JKMU", "ABCD-EFGH-JKMN\n", " ABCD-EFGH-JKMN", "", null, 5]) {
       assert.equal(isGiftCode(bad), false, String(bad));
     }
+  });
+});
+
+describe("normalizeGiftCode", () => {
+  test("turns what a visitor types or pastes into the code, or null", () => {
+    assert.equal(normalizeGiftCode("abcd efgh-jkmn\n"), "ABCD-EFGH-JKMN");
+    assert.equal(normalizeGiftCode("  ABCD-EFGH-JKMN  "), "ABCD-EFGH-JKMN");
+    assert.equal(normalizeGiftCode("abcdefghjkmn"), "ABCD-EFGH-JKMN");
+    assert.equal(normalizeGiftCode("ab cd\tef gh\r\njk mn"), "ABCD-EFGH-JKMN");
+    assert.equal(normalizeGiftCode("ABCD–EFGH—JKMN"), "ABCD-EFGH-JKMN");
+  });
+  test("is null for anything that is not a code", () => {
+    for (const bad of ["", "   ", "ABCD-EFGH", "ABCD-EFGH-JKMNP", "ABCD-EFGH-JKM0", "ABCD-EFGH-JKMU", "ABCD-EFGH-JKM!", "ABCD EFGH JKMN EXTRA"]) assert.equal(normalizeGiftCode(bad), null, bad);
+    assert.equal(normalizeGiftCode(5 as unknown as string), null);
+  });
+  test("what it returns always passes isGiftCode", () => {
+    for (let i = 0; i < 50; i++) assert.ok(isGiftCode(normalizeGiftCode(newGiftCode().toLowerCase().replaceAll("-", " "))));
   });
 });

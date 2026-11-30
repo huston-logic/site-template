@@ -1,3 +1,4 @@
+import { localParts } from "../../src/booking/zone.ts";
 import { giftCardEmails, type Facts } from "../../src/content/gift-card-emails.ts";
 import { autoReplyFirstName } from "../../src/lib/first-name.ts";
 import type { OutgoingEmail } from "../email.ts";
@@ -33,13 +34,30 @@ export function dateText(ms: number, timeZone: string): string {
   }
 }
 
-/** The day the card stops working, `validForMonths` after it was issued, or null when it does not expire. */
-export function validUntilText(deps: GiftCardDeps, issuedMs: number): string | null {
+/** The instant the card's last day is read from, `validForMonths` after it was issued, or null when it does not expire. The one source of both forms of the date below. */
+function validUntilMs(deps: GiftCardDeps, issuedMs: number): number | null {
   const months = deps.settings.validForMonths;
   if (months === null) return null;
   const date = new Date(issuedMs);
   date.setUTCMonth(date.getUTCMonth() + months);
-  return dateText(date.getTime(), deps.config.editor.timeZone);
+  return date.getTime();
+}
+
+/** The day the card stops working, `validForMonths` after it was issued, or null when it does not expire. */
+export function validUntilText(deps: GiftCardDeps, issuedMs: number): string | null {
+  const ms = validUntilMs(deps, issuedMs);
+  return ms === null ? null : dateText(ms, deps.config.editor.timeZone);
+}
+
+/** The same day as `validUntilText`, as YYYY-MM-DD in the business's zone (UTC if the zone is not one the runtime knows): what the ledger stores, so a certificate and the code behind it never disagree. */
+export function validUntilIso(deps: GiftCardDeps, issuedMs: number): string | null {
+  const ms = validUntilMs(deps, issuedMs);
+  if (ms === null) return null;
+  try {
+    return localParts(ms, deps.config.editor.timeZone).date;
+  } catch {
+    return localParts(ms, "UTC").date;
+  }
 }
 
 export function facts(deps: GiftCardDeps, sale: Sale, issuedMs: number): Facts {
