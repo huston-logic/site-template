@@ -102,7 +102,7 @@ const operationSchemas: Record<string, unknown>[] = [
     op: { const: "scale_price" },
     group: { type: "string", description: "An option group id from get_settings (pricing), such as metal." },
     choice: { type: "string", description: "A choice id in that group, such as 18k-gold." },
-    percent: { type: "number", minimum: -50, maximum: 100, multipleOf: 0.01, description: "Percent to raise (positive) or lower (negative) that choice and every exact price for it, such as 5. Only the owner's own figure; never a guess." },
+    percent: { type: "number", minimum: -50, maximum: 100, multipleOf: 0.01, description: "Percent to raise (positive) or lower (negative) that choice, every exact price for it and every added amount for it, such as 5. Only the owner's own figure; never a guess." },
   }),
 ];
 

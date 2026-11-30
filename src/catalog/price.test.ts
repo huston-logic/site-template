@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { defaultRange, formatMoney, formatRange, priceRange, resolveSelection } from "./price.ts";
+import { defaultRange, formatMoney, formatRange, offeredChoices, priceRange, resolveSelection } from "./price.ts";
 import type { PriceItem, PricingTable } from "./schema.ts";
 
 const table = (over: Partial<PricingTable> = {}): PricingTable => ({
@@ -14,6 +14,7 @@ const table = (over: Partial<PricingTable> = {}): PricingTable => ({
   ],
   perPerson: { label: "Guests", amount: 6, min: 10, max: 300 },
   exact: {},
+  amounts: {},
   ...over,
 });
 const item = (over: Partial<PriceItem> = {}): PriceItem => ({ price: { low: 1200, high: 1800 }, options: ["metal", "size"], perPerson: false, ...over });
@@ -147,5 +148,118 @@ describe("own keys only", () => {
   });
   test("an option named like a prototype property is refused", () => {
     refused(item(), table(), { options: { constructor: "14k" } });
+  });
+});
+
+describe("amounts that add to the base", () => {
+  const words = { about: "About", to: "to", onRequest: "Price on request" };
+  const jewel = table({
+    rounding: 10,
+    groups: [
+      { id: "metal", name: "Metal", choices: [{ id: "silver", label: "Silver", add: 0 }, { id: "gold", label: "14K gold", multiply: 3 }] },
+      { id: "stones", name: "Stones", choices: [{ id: "none", label: "None", add: 0 }, { id: "lab", label: "Lab-grown", add: 7 }] },
+      { id: "size", name: "Size", choices: [{ id: "small", label: "Small", multiply: 1 }, { id: "large", label: "Large", multiply: 2 }] },
+    ],
+    amounts: { ring: { metal: { silver: 0, gold: 1774 }, stones: { none: 0, lab: 504 } } },
+  });
+  const ring = item({ price: { low: 249, high: 249 }, options: ["metal", "stones"] });
+  const text = (it: PriceItem, pricing: PricingTable, selection: object, slug = "ring") => formatRange(range(it, pricing, selection, slug), "USD", words);
+  test("base plus the amount of each chosen choice, shown as one rounded figure", () => assert.equal(text(ring, jewel, { options: { metal: "gold", stones: "lab" } }), "About $2,530"));
+  test("an amount of 0 is an amount", () => assert.deepEqual(range(item({ price: { low: 249, high: 249 }, options: ["metal"] }), table({ amounts: { ring: { metal: { "14k": 5, "18k": 0, plat: 5 } } } }), { options: { metal: "18k" } }), { kind: "range", low: 249, high: 249 }));
+  test("one group with an amount, rounding 10 reads About $250", () => assert.equal(text(item({ price: { low: 249, high: 249 }, options: ["metal"] }), table({ rounding: 10, amounts: { ring: { metal: { "14k": 0, "18k": 9, plat: 9 } } } }), {}), "About $250"));
+  test("rounding 1 reads About $249", () => assert.equal(text(item({ price: { low: 249, high: 249 }, options: ["metal"] }), table({ rounding: 1, amounts: { ring: { metal: { "14k": 0, "18k": 9, plat: 9 } } } }), {}), "About $249"));
+  test("the group's own multiply is not used for that piece", () => assert.deepEqual(range(ring, jewel, { options: { metal: "gold", stones: "none" } }), { kind: "range", low: 2020, high: 2020 }));
+  test("another group's multiply and add still apply, multiplying the base not the amounts", () => {
+    const it = item({ price: { low: 100, high: 100 }, options: ["metal", "size"] });
+    const pricing = table({ rounding: 1, amounts: { ring: { metal: { "14k": 50, "18k": 70, plat: 90 } } } });
+    assert.deepEqual(range(it, pricing, { options: { metal: "18k", size: "large" } }), { kind: "range", low: 220, high: 220 });
+  });
+  test("the per-person fee comes after the amounts", () => {
+    const it = item({ price: { low: 100, high: 100 }, options: ["metal"], perPerson: true });
+    const pricing = table({ amounts: { ring: { metal: { "14k": 50, "18k": 70, plat: 90 } } } });
+    assert.deepEqual(range(it, pricing, { options: { metal: "18k" } }), { kind: "range", low: 100 + 70 + 60, high: 230 });
+  });
+  test("an exact price in one group and an amount in another add up", () => {
+    const pricing = table({ exact: { ring: { size: { large: 1000 } } }, amounts: { ring: { metal: { "14k": 0, "18k": 40, plat: 0 } } } });
+    assert.deepEqual(range(item(), pricing, { options: { metal: "18k", size: "large" } }), { kind: "range", low: 1040, high: 1040 });
+  });
+  test("the same group with both kinds is refused with the fixed sentence", () => {
+    const pricing = table({ exact: { ring: { metal: { "18k": 1 } } }, amounts: { ring: { metal: { "14k": 0, "18k": 40, plat: 0 } } } });
+    assert.equal(refused(item(), pricing, {}), "This piece has two kinds of price for the same option.");
+  });
+  test("a picked choice with no amount is refused with the fixed sentence", () => {
+    const pricing = table({ amounts: { ring: { metal: { "14k": 0 } } } });
+    assert.equal(refused(item(), pricing, { options: { metal: "plat" } }), "This piece has no price for one of the choices.");
+  });
+  test("the default selection is refused when its amount is missing, and defaultRange reads ask", () => {
+    const pricing = table({ amounts: { ring: { metal: { plat: 5 } } } });
+    assert.equal(refused(item(), pricing, {}), "This piece has no price for one of the choices.");
+    assert.deepEqual(defaultRange(item(), pricing, "ring"), { kind: "ask" });
+  });
+  test("amounts belong to their slug", () => assert.deepEqual(range(item(), table({ amounts: { ring: { metal: { "14k": 0, "18k": 40, plat: 0 } } } }), { options: { metal: "18k" } }, "other"), { kind: "range", low: 1500, high: 2250 }));
+  test("a slug that names a prototype property finds no amounts", () => assert.deepEqual(range(item(), table(), {}, "constructor"), { kind: "range", low: 1200, high: 1800 }));
+  test("a table without the amounts key still prices", () => {
+    const old = table();
+    delete (old as { amounts?: unknown }).amounts;
+    assert.deepEqual(range(item(), old, {}), { kind: "range", low: 1200, high: 1800 });
+  });
+  test("a low-high base keeps the range rounding", () => {
+    const it = item({ price: { low: 1234, high: 1766 }, options: ["metal"] });
+    const pricing = table({ rounding: 100, amounts: { ring: { metal: { "14k": 0, "18k": 0, plat: 0 } } } });
+    assert.deepEqual(range(it, pricing, {}), { kind: "range", low: 1200, high: 1800 });
+  });
+  test("a spread above 0 keeps the range rounding", () => {
+    const it = item({ price: { low: 1000, high: 1000 }, options: ["metal"] });
+    const pricing = table({ rounding: 10, spread: 10, amounts: { ring: { metal: { "14k": 0, "18k": 0, plat: 0 } } } });
+    assert.deepEqual(range(it, pricing, {}), { kind: "range", low: 900, high: 1100 });
+  });
+  test("one figure rounds to the nearest step, halves up", () => {
+    const mk = (n: number) => range(item({ price: { low: n, high: n }, options: ["metal"] }), table({ rounding: 10, amounts: { ring: { metal: { "14k": 0, "18k": 0, plat: 0 } } } }), {});
+    assert.deepEqual(mk(244), { kind: "range", low: 240, high: 240 });
+    assert.deepEqual(mk(245), { kind: "range", low: 250, high: 250 });
+  });
+  test("one figure above 0 never rounds to 0", () => assert.deepEqual(range(item({ price: { low: 3, high: 3 }, options: ["metal"] }), table({ rounding: 10, amounts: { ring: { metal: { "14k": 0, "18k": 0, plat: 0 } } } }), {}), { kind: "range", low: 10, high: 10 }));
+  test("a figure of 0 stays 0", () => assert.deepEqual(range(item({ price: { low: 0, high: 0 }, options: ["metal"] }), table({ rounding: 10, amounts: { ring: { metal: { "14k": 0, "18k": 0, plat: 0 } } } }), {}), { kind: "range", low: 0, high: 0 }));
+  test("exact prices keep the old rounding", () => assert.deepEqual(range(item(), table({ rounding: 10, exact: { ring: { metal: { "18k": 2527 } } } }), { options: { metal: "18k" } }), { kind: "range", low: 2520, high: 2530 }));
+  test("offeredChoices lists only the choices with an amount, or all without amounts", () => {
+    const pricing = table({ amounts: { ring: { metal: { "14k": 0, plat: 5 } } } });
+    const metal = pricing.groups[0]!;
+    assert.deepEqual(offeredChoices(metal, pricing, "ring").map((c) => c.id), ["14k", "plat"]);
+    assert.deepEqual(offeredChoices(metal, pricing, "other").map((c) => c.id), ["14k", "18k", "plat"]);
+    assert.deepEqual(offeredChoices(pricing.groups[1]!, pricing, "ring").map((c) => c.id), ["small", "large"]);
+    assert.deepEqual(offeredChoices(metal, pricing, "constructor").map((c) => c.id), ["14k", "18k", "plat"]);
+  });
+});
+
+describe("amounts on a piece whose price is hidden", () => {
+  const pricing = table({ amounts: { ring: { metal: { "14k": 0, "18k": 500 } } } });
+  test("a choice with an amount is still on request", () => assert.deepEqual(range(item({ price: "ask" }), pricing, { options: { metal: "18k" } }), { kind: "ask" }));
+  test("a choice the piece is not offered in is refused, as for any other piece", () => {
+    assert.equal(refused(item({ price: "ask" }), pricing, { options: { metal: "plat" } }), "This piece has no price for one of the choices.");
+  });
+});
+
+describe("amounts: own keys and order", () => {
+  const groups: PricingTable["groups"] = [
+    { id: "constructor", name: "Odd group", choices: [{ id: "x", label: "X", add: 7 }, { id: "constructor", label: "Odd choice", add: 9 }] },
+    { id: "metal", name: "Metal", choices: [{ id: "14k", label: "14k gold", add: 0 }, { id: "constructor", label: "Odd metal", add: 1 }] },
+  ];
+  const pricing = table({ groups, amounts: { ring: { metal: { "14k": 100 } } } });
+  const ring = item({ price: { low: 200, high: 200 }, options: ["constructor", "metal"] });
+  test("a group named like a prototype property has no amounts unless its own", () => {
+    assert.deepEqual(range(ring, pricing), { kind: "range", low: 307, high: 307 });
+    assert.deepEqual(offeredChoices(groups[0]!, pricing, "ring").map((c) => c.id), ["x", "constructor"]);
+  });
+  test("a choice named like a prototype property has no amount unless its own", () => {
+    assert.equal(refused(ring, pricing, { options: { metal: "constructor" } }), "This piece has no price for one of the choices.");
+    assert.deepEqual(offeredChoices(groups[1]!, pricing, "ring").map((c) => c.id), ["14k"]);
+  });
+  test("a slug named like a prototype property has no amounts, even for a group named like its property", () => {
+    const named = table({ groups: [{ id: "name", name: "Name", choices: [{ id: "a", label: "A", add: 5 }, { id: "b", label: "B", add: 6 }] }], amounts: {} });
+    assert.deepEqual(range(item({ price: { low: 200, high: 200 }, options: ["name"] }), named, {}, "constructor"), { kind: "range", low: 205, high: 205 });
+  });
+  test("base times multiply, then amount, then the fee: neither the amount nor the fee is multiplied", () => {
+    const t = table({ amounts: { ring: { metal: { "14k": 100 } } } });
+    assert.deepEqual(range(item({ price: { low: 200, high: 200 }, perPerson: true }), t, { options: { size: "large" }, people: 10 }), { kind: "range", low: 460, high: 460 });
   });
 });

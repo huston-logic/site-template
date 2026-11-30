@@ -399,3 +399,72 @@ test("scale_price on a choice that has an add of 0 and no exact prices changes n
   assert.match(text, /14k-gold/);
   assert.equal(t.github.pulls.length, 0);
 });
+
+// ---- amounts that add to the base price (plan 2026-11-30-piece-amounts, A9) ----
+
+const stackingAmounts = { "stacking-ring": { metal: { "14k-gold": 0, "18k-gold": 1000, platinum: 1500 } } };
+const withAmounts = (amounts: unknown, exact: unknown = pricing.exact) => ({ ...pricing, exact, amounts });
+
+test("scale_price also scales every piece's amount for that choice, and lists the piece", async () => {
+  const t = siteWithPricing(withAmounts(stackingAmounts));
+  const ai = aiApp(t);
+  const proposed = await propose(ai, "Raise 18k gold by 5 percent", [{ op: "scale_price", group: "metal", choice: "18k-gold", percent: 5 }]);
+  assert.ok(proposed.text.includes("Stacking ring, with 18k gold: $2,000 to $2,200 → $2,050 to $2,250"), proposed.text);
+  const { files: committed } = await publishAndMerge(t, ai, proposalId(proposed));
+  const table = JSON.parse(committed["src/content/pricing.json"]) as { amounts: typeof stackingAmounts };
+  assert.deepEqual(table.amounts, { "stacking-ring": { metal: { "14k-gold": 0, "18k-gold": 1050, platinum: 1500 } } });
+});
+
+test("scale_price refuses an amount that would pass its limit, in a plain sentence naming the piece", async () => {
+  const t = siteWithPricing(withAmounts({ "stacking-ring": { metal: { "14k-gold": 0, "18k-gold": 6_000_000 } } }));
+  const text = await refused(aiApp(t), [{ op: "scale_price", group: "metal", choice: "18k-gold", percent: 100 }]);
+  assert.match(text, /added amount for stacking-ring/);
+  assert.match(text, /12000000/);
+  assert.match(text, /from 0 to 10000000/);
+});
+
+test("a scale that moves only amounts is not refused as changing nothing, and one that moves nothing mentions amounts", async () => {
+  const onlyAmounts = siteWithPricing(withAmounts({ "stacking-ring": { metal: { "14k-gold": 100, "18k-gold": 1000 } } }));
+  assert.equal((await aiApp(onlyAmounts)("propose_change", { summary: "Raise 14k", operations: [{ op: "scale_price", group: "metal", choice: "14k-gold", percent: 10 }] })).isError, false);
+  const nothing = siteWithPricing(withAmounts({ "stacking-ring": { metal: { "14k-gold": 0, "18k-gold": 1000 } } }));
+  const text = await refused(aiApp(nothing), [{ op: "scale_price", group: "metal", choice: "14k-gold", percent: 10 }]);
+  assert.match(text, /changes nothing for 14k-gold: its price effect, exact prices and added amounts come out the same/);
+});
+
+test("an owner adds an amount with set on settings pricing, and the change list shows the estimate that moves", async () => {
+  const t = siteWithPricing(withAmounts({}));
+  const ai = aiApp(t);
+  const proposed = await propose(ai, "Price the stacking ring by metal", [setOn({ settings: "pricing" }, "/amounts/stacking-ring", { metal: { "14k-gold": 0, "18k-gold": 1000, platinum: 1500 } })]);
+  assert.ok(proposed.text.includes("This changes the price of 1 piece."), proposed.text);
+  assert.match(proposed.text, /Added amounts/, proposed.text);
+  assert.ok(proposed.text.includes("Stacking ring, with 18k gold: $1,250 to $1,500 → $2,000 to $2,200"), proposed.text);
+  const { files: committed } = await publishAndMerge(t, ai, proposalId(proposed));
+  assert.deepEqual((JSON.parse(committed["src/content/pricing.json"]) as { amounts: unknown }).amounts, stackingAmounts);
+});
+
+test("the content check refuses a bad amount before anything is proposed", async () => {
+  const t = siteWithPricing(withAmounts({}));
+  const bad = (value: unknown) => refused(aiApp(t), [setOn({ settings: "pricing" }, "/amounts/stacking-ring", value)]);
+  assert.match(await bad({ metal: { "14k-gold": -1, "18k-gold": 5, platinum: 5 } }), /whole amount from 0 to 10000000/);
+  assert.match(await bad({ metal: { "14k-gold": 1.5, "18k-gold": 5, platinum: 5 } }), /whole amount/);
+  assert.match(await bad({ metal: { "18k-gold": 5, platinum: 5 } }), /no amount for "14k-gold", the first choice of "metal"/);
+  assert.match(await bad({ metal: { "14k-gold": 0, diamond: 5 } }), /names the choice "diamond"/);
+  assert.match(await bad({ stone: { ruby: 5 } }), /names the option group "stone"/);
+  const both = siteWithPricing(withAmounts({}, { "stacking-ring": { metal: { "18k-gold": 1300 } } }));
+  assert.match(await refused(aiApp(both), [setOn({ settings: "pricing" }, "/amounts/stacking-ring", { metal: { "14k-gold": 0, "18k-gold": 5, platinum: 5 } })]), /two kinds of price for the same option/);
+  assert.equal(t.github.pulls.length, 0);
+});
+
+test("get_item lists a piece's amounts and get_settings counts the pieces that have them", async () => {
+  const t = siteWithPricing(withAmounts(stackingAmounts));
+  const ai = aiApp(t);
+  const item = await ai("get_item", { collection: "catalog", slug: "stacking-ring" });
+  assert.equal(item.isError, false, item.text);
+  assert.ok(item.text.includes("Added amounts (they add to the base price):"), item.text);
+  assert.ok(item.text.includes("Metal, 18k gold: adds $1,000 (set in the pricing table, not in the item)"), item.text);
+  assert.deepEqual((item.data as { addedAmounts: unknown }).addedAmounts, stackingAmounts["stacking-ring"]);
+  const table = await ai("get_settings", { name: "pricing" });
+  assert.ok(table.text.includes("Added amounts: 1 piece has them"), table.text);
+  const none = await aiApp(site())("get_settings", { name: "pricing" });
+  assert.ok(none.text.includes("Added amounts: none"), none.text);
+});

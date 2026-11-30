@@ -45,20 +45,20 @@ const mapping = {
 };
 const HEADER = "Name,Slug,Description,Order,Status,Low,High,Per person,Type,Glaze,Options,Price 18k,Photos,Alt,Focus";
 
-function setup(csvRows) {
+function setup(csvRows, { header = HEADER, map = mapping, table = pricing } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "import-catalog-"));
   const root = join(dir, "site");
   mkdirSync(join(root, "src"), { recursive: true });
   cpSync(join(repo, "src/content"), join(root, "src/content"), { recursive: true });
   cpSync(join(repo, "public"), join(root, "public"), { recursive: true });
   writeFileSync(join(root, "src/content/catalog.json"), `${JSON.stringify(settings, null, 2)}\n`);
-  writeFileSync(join(root, "src/content/pricing.json"), `${JSON.stringify(pricing, null, 2)}\n`);
+  writeFileSync(join(root, "src/content/pricing.json"), `${JSON.stringify(table, null, 2)}\n`);
   const photos = join(dir, "photos");
   mkdirSync(photos);
   for (const name of ["ring-1.jpg", "ring-2.jpg", "set.jpg"]) writeFileSync(join(photos, name), JPEG);
   writeFileSync(join(photos, "phone.heic"), HEIC);
-  writeFileSync(join(dir, "rows.csv"), `${HEADER}\n${csvRows.join("\n")}\n`);
-  writeFileSync(join(dir, "mapping.json"), JSON.stringify(mapping));
+  writeFileSync(join(dir, "rows.csv"), `${header}\n${csvRows.join("\n")}\n`);
+  writeFileSync(join(dir, "mapping.json"), JSON.stringify(map));
   return { dir, root, photos, argv: (...more) => [join(dir, "rows.csv"), photos, join(dir, "mapping.json"), "--root", root, ...more] };
 }
 
@@ -252,4 +252,135 @@ test("a mapping that names a column the CSV lacks stops the run", async () => {
 
 test("the CSV table helper is what the import reads", () => {
   assert.equal(parseCsvTable(`${HEADER}\nA`).rows.length, 1);
+});
+
+// Amounts that add to the base price (plan 2026-11-30-piece-amounts, A8). The amounts group is "size"; "exact" uses "metal".
+const AMOUNT_HEADER = "Name,Slug,Description,Order,Status,Low,High,Per person,Type,Glaze,Options,Price 18k,Add small,Add large,Photos,Alt,Focus";
+const amountMapping = { ...mapping, amounts: { "size/small": "Add small", "size/large": "Add large" } };
+const amountSetup = (rows, table = pricing) => setup(rows, { header: AMOUNT_HEADER, map: amountMapping, table });
+const readTable = (t) => JSON.parse(readFileSync(join(t.root, "src/content/pricing.json"), "utf8"));
+
+test("mappingProblems checks the amounts keys, and a group may have both kinds of column", () => {
+  const headers = AMOUNT_HEADER.split(",");
+  assert.deepEqual(mappingProblems(amountMapping, headers, settings, pricing), []);
+  const problems = mappingProblems({ ...amountMapping, amounts: { "size/huge": "Add small", "size/large": "Nope" } }, headers, settings, pricing).join("\n");
+  assert.match(problems, /"amounts" key "size\/huge" must be a group and choice/);
+  assert.match(problems, /"amounts" "size\/large" column is the column "Nope"/);
+  const both = { ...amountMapping, amounts: { "metal/14k-gold": "Add small" } };
+  assert.deepEqual(mappingProblems(both, headers, settings, pricing), [], "pieces may differ: only one piece with both kinds for a group is refused");
+  assert.match(mappingProblems({ ...amountMapping, amounts: [] }, headers, settings, pricing).join("\n"), /"amounts" must map/);
+});
+
+test("--write writes amounts: a blank cell is none and 0 is 0", async () => {
+  const t = amountSetup([
+    "Oval ring,oval-ring,A ring,1,live,249,249,,Rings,Ash,size,,0,504,ring-1.jpg,A gold ring on a table,",
+    "Plain,plain,A ring,2,,249,249,,,,size,,0,,ring-1.jpg,A gold ring on a table,",
+    "Bare,bare,A ring,3,,249,249,,,,,,,,ring-1.jpg,A gold ring on a table,",
+  ]);
+  try {
+    const { code, text } = await run(t.argv("--write"));
+    assert.equal(code, 0, text);
+    assert.deepEqual(readTable(t).amounts, { "oval-ring": { size: { small: 0, large: 504 } }, plain: { size: { small: 0 } } });
+    assert.deepEqual(readTable(t).exact, {});
+  } finally {
+    rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test("a row's amounts that break a rule are skipped with their line and reason", async () => {
+  const t = amountSetup([
+    "Unlisted,unlisted,A ring,1,,249,249,,,,,,0,5,ring-1.jpg,A gold ring on a table,",
+    "No default,no-default,A ring,2,,249,249,,,,size,,,5,ring-1.jpg,A gold ring on a table,",
+    "Bad number,bad-number,A ring,3,,249,249,,,,size,,0,12.5,ring-1.jpg,A gold ring on a table,",
+    "Both kinds,both-kinds,A ring,4,,249,249,,,,metal;size,100,0,5,ring-1.jpg,A gold ring on a table,",
+    "Archived,archived-ok,A ring,5,archived,249,249,,,,size,,,5,ring-1.jpg,A gold ring on a table,",
+  ]);
+  try {
+    const { text } = await run(t.argv());
+    assert.match(text, /line 2: unlisted: .*amount for "size" but does not list that option group/);
+    assert.match(text, /line 3: no-default: .*no amount for "small", the first choice of "size"/);
+    assert.match(text, /line 4: bad-number: the added amount for size\/large "12\.5" is not a whole number/);
+    assert.doesNotMatch(text, /both-kinds|archived-ok/, "different groups and an archived piece are allowed");
+    assert.match(text, /Would write: 2 pieces/);
+  } finally {
+    rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test("an exact price that survives --update in the same group as new amounts skips the row with its line", async () => {
+  const exactSize = { ...mapping, exact: { "size/large": "Price 18k" } };
+  const first = setup(["Oval ring,oval-ring,A ring,1,live,249,249,,Rings,Ash,size,2100,ring-1.jpg,A ring on a table,"], { map: exactSize });
+  try {
+    assert.equal((await run(first.argv("--write"))).code, 0);
+    writeFileSync(join(first.dir, "rows.csv"), `${AMOUNT_HEADER}\nOval ring,oval-ring,A ring,1,live,249,249,,Rings,Ash,size,,0,504,ring-1.jpg,A ring on a table,\n`);
+    writeFileSync(join(first.dir, "mapping.json"), JSON.stringify({ ...mapping, exact: undefined, amounts: amountMapping.amounts }));
+    const { text } = await run(first.argv("--update"));
+    assert.match(text, /line 2: oval-ring: .*two kinds of price for the same option/);
+    assert.match(text, /Would write: 0 pieces/);
+  } finally {
+    rmSync(first.dir, { recursive: true, force: true });
+  }
+});
+
+test("--update with every amount cell blank clears the piece's amounts, and a mapping without amount columns leaves them alone", async () => {
+  const t = amountSetup(["Oval ring,oval-ring,A ring,1,live,249,249,,Rings,Ash,size,,0,504,ring-1.jpg,A gold ring on a table,"]);
+  try {
+    assert.equal((await run(t.argv("--write"))).code, 0);
+    assert.deepEqual(readTable(t).amounts, { "oval-ring": { size: { small: 0, large: 504 } } });
+    writeFileSync(join(t.dir, "mapping.json"), JSON.stringify({ ...mapping, exact: undefined }));
+    writeFileSync(join(t.dir, "rows.csv"), `${AMOUNT_HEADER}\nOval ring,oval-ring,A ring,1,live,249,249,,Rings,Ash,size,,,,ring-1.jpg,A gold ring on a table,\n`);
+    assert.equal((await run(t.argv("--update", "--write"))).code, 0);
+    assert.deepEqual(readTable(t).amounts, { "oval-ring": { size: { small: 0, large: 504 } } }, "no amount columns, so nothing is managed");
+    writeFileSync(join(t.dir, "mapping.json"), JSON.stringify(amountMapping));
+    assert.equal((await run(t.argv("--update", "--write"))).code, 0);
+    assert.deepEqual(readTable(t).amounts, {}, "the amount columns are mapped and all blank");
+  } finally {
+    rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test("a row with an exact price and an amount for one group is skipped, whatever other rows use", async () => {
+  const t = setup(
+    [
+      "Both,both,A ring,1,,249,249,,,,metal,2100,0,,ring-1.jpg,A gold ring on a table,",
+      "Exact,exact-only,A ring,2,,249,249,,,,metal,2100,,,ring-1.jpg,A gold ring on a table,",
+      "Added,added-only,A ring,3,,249,249,,,,metal,,0,,ring-1.jpg,A gold ring on a table,",
+    ],
+    { header: AMOUNT_HEADER, map: { ...mapping, amounts: { "metal/14k-gold": "Add small" } } },
+  );
+  try {
+    const { text } = await run(t.argv());
+    assert.match(text, /line 2: both: .*two kinds of price for the same option/);
+    assert.match(text, /Would write: 2 pieces/);
+  } finally {
+    rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test("a row that lists a group with amount columns but leaves them all blank is pointed out, because the group's own rule then prices it", async () => {
+  const t = amountSetup([
+    "Blank,blank-ring,A ring,1,,249,249,,,,size,,,,ring-1.jpg,A gold ring on a table,",
+    "Zero,zero-ring,A ring,2,,249,249,,,,size,,0,,ring-1.jpg,A gold ring on a table,",
+    "Asked,ask-ring,A ring,3,,,,,,,size,,,,ring-1.jpg,A gold ring on a table,",
+  ]);
+  try {
+    const { text } = await run(t.argv());
+    assert.match(text, /Check these rows[\s\S]*line 2: blank-ring: it lists "size" but has no amount for it, so its estimate uses the group's own price effect/);
+    assert.doesNotMatch(text, /zero-ring|ask-ring/, "0 is an amount, and a price to ask about has no estimate");
+    assert.match(text, /Would write: 3 pieces/);
+  } finally {
+    rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test("a pricing file without the amounts key imports, and the key is not added when no row has amounts", async () => {
+  const t = setup(["Plain,plain,A ring,1,,249,249,,,,,,ring-1.jpg,A ring on a table,"]);
+  try {
+    const before = readFileSync(join(t.root, "src/content/pricing.json"), "utf8");
+    assert.equal(Object.hasOwn(JSON.parse(before), "amounts"), false);
+    assert.equal((await run(t.argv("--write"))).code, 0);
+    assert.equal(readFileSync(join(t.root, "src/content/pricing.json"), "utf8"), before);
+  } finally {
+    rmSync(t.dir, { recursive: true, force: true });
+  }
 });

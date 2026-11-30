@@ -340,7 +340,7 @@ The word for a catalog item and the filters visitors narrow the catalog by. Rena
 
 ### Pricing (`src/content/pricing.json`)
 
-The pricing table every catalog estimate comes from: currency, rounding, option groups, an optional per-person fee and exact prices. Owners enter numbers only, never formulas.
+The pricing table every catalog estimate comes from: currency, rounding, option groups, an optional per-person fee, exact prices and added amounts. Owners enter numbers only, never formulas.
 
 | Field | Required | Rule |
 | --- | --- | --- |
@@ -351,6 +351,7 @@ The pricing table every catalog estimate comes from: currency, rounding, option 
 | `groups` | yes | 0 to 6 option groups, each { "id", "name" (1 to 30 characters), "choices" }. A group has 2 to 12 choices, each { "id", "label" (1 to 40 characters) } and exactly one of "add" (a whole number from -100000 to 1000000) or "multiply" (0.1 to 10, at most 4 decimals). The first choice is the default. |
 | `perPerson` | yes | null, or { "label" (1 to 24 characters), "amount" (a whole number from 0 to 10000), "min", "max" (1 to 1000, min not above max) }. |
 | `exact` | yes | Item slug, then option group id, then choice id, then a whole amount from 0 to 10000000: an exact price that replaces the item's base price when that choice is picked. Only one group per item may have exact prices, and the item must use that group. |
+| `amounts` | no | Optional (no key means none). Item slug, then option group id, then choice id, then a whole amount from 0 to 10000000 that is added to the item's base price when that choice is picked; the group's own add or multiply is then not used for that item. A piece may have amounts for any number of its groups (an estimate is the base plus one amount per such group), must have an amount for every choice it sells and for the group's first choice (unless archived), and may not have both exact prices and amounts for one group. |
 
 ## Hero (`hero`)
 

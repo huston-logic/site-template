@@ -59,12 +59,15 @@ const pricing: PricingTable = {
   ],
   perPerson: { label: "Guests", amount: 6, min: 10, max: 300 },
   exact: {},
+  amounts: { "jewel-ring": { metal: { plain: 0, gilded: 1774 }, size: { small: 0, large: 504 } }, "partial-ring": { metal: { plain: 0 } } },
 };
 
 const item = (slug: string, data: Record<string, unknown>) => ({ kind: "catalog" as const, slug, status: "live" as const, data });
 const catalog: CatalogData = buildCatalogData({
   items: [
     item("oval-ring", { name: "Oval ring", price: { low: 1200, high: 1800 }, options: ["metal", "size"], perPerson: false }),
+    item("jewel-ring", { name: "Jewel ring", price: { low: 249, high: 249 }, options: ["metal", "size"], perPerson: false }),
+    item("partial-ring", { name: "Partial ring", price: { low: 249, high: 249 }, options: ["metal"], perPerson: false }),
     item("dinner-set", { name: "Dinner set", price: { low: 400, high: 600 }, options: ["metal"], perPerson: true }),
     item("custom-piece", { name: "Custom piece", price: "ask", options: ["metal"], perPerson: false }),
   ],
@@ -241,6 +244,19 @@ describe("a quote request", () => {
     assert.ok(estimateOf().text.trimEnd().endsWith("Example Co"));
   });
 
+  test("a piece with amounts in two groups: the Worker's sum is in the row and both emails", async () => {
+    const selection = { item: "jewel-ring", options: { metal: "gilded", size: "large" } };
+    const response = await sheetWorker.fetch(submit(withSelection(selection)), env());
+    assert.equal(response.status, 200);
+    assert.equal(estimateFor("jewel-ring", selection), "$2,270 to $2,780");
+    for (const text of [rowOf()[4] ?? "", notifyOf().text, estimateOf().text]) assert.ok(text.includes("Estimate: $2,270 to $2,780"), text);
+  });
+
+  test("the default selection of a piece with amounts is priced from the first choices", async () => {
+    await sheetWorker.fetch(submit(withSelection({ item: "jewel-ring" })), env());
+    assert.ok((rowOf()[4] ?? "").includes("Estimate: $220 to $280"));
+  });
+
   test("the visitor email holds no visitor input at all", async () => {
     await sheetWorker.fetch(submit(withSelection({ item: "oval-ring" }, { message: "SECRET-NOTE-FROM-VISITOR" })), env());
     const text = estimateOf().text;
@@ -290,6 +306,12 @@ describe("what the browser may not say", () => {
     });
   }
 
+  test("a posted figure beside a piece with amounts is refused and never used", async () => {
+    const response = await sheetWorker.fetch(submit(withSelection({ item: "jewel-ring", options: { metal: "gilded" } }, { estimate: "$1" })), env());
+    assert.equal(response.status, 400);
+    assert.equal(calls.length, 0);
+  });
+
   test("a price inside the selection is refused", async () => {
     const response = await sheetWorker.fetch(submit(withSelection({ item: "oval-ring", range: { low: 1, high: 2 } })), env());
     assert.equal(response.status, 400);
@@ -327,6 +349,8 @@ describe("what the browser may not say", () => {
     ["people above the maximum", { item: "dinner-set", people: 301 }],
     ["people that are not whole", { item: "dinner-set", people: 20.5 }],
   ];
+  const amountsRefused: [string, unknown][] = [["a choice that has no amount on a piece that has amounts", { item: "partial-ring", options: { metal: "gilded" } }]];
+  changed.push(...amountsRefused);
   for (const [label, selection] of changed) {
     test(`${label} is a 409 "changed" and nothing is saved or sent`, async () => {
       const response = await sheetWorker.fetch(submit(withSelection(selection)), env());

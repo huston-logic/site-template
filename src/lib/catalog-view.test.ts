@@ -33,4 +33,10 @@ describe("the pricing sent to the browser", () => {
     assert.deepEqual(Object.keys(pricingForItems(table, ["a", "b"]).exact), ["a", "b"]);
     assert.equal(pricingForItems(table, ["a"]).currency, pricing.currency);
   });
+  it("keeps amounts only for the named pieces, own keys only", () => {
+    const table = { ...pricing, amounts: { a: { g: { c: 1 } }, b: { g: { c: 2 } } } };
+    assert.deepEqual(pricingForItems(table, ["a"]).amounts, { a: { g: { c: 1 } } });
+    assert.deepEqual(pricingForItems(table, ["z", "constructor"]).amounts, {});
+    assert.deepEqual(pricingForItems(pricing, ["a"]).amounts, {});
+  });
 });

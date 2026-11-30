@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { formatRange, priceRange } from "@/catalog/price";
+import { formatRange, offeredChoices, priceRange } from "@/catalog/price";
 import type { PriceItem, PricingTable } from "@/catalog/schema";
 import { catalogWords } from "@/content/catalog";
 import { providers } from "@/content/providers";
@@ -92,10 +92,17 @@ export function QuoteBuilder({
       : item.options.flatMap((id) =>
           pricing.groups.filter((group) => group.id === id),
         );
+  // Only the choices the piece has an amount for are offered, and the first of them is the default.
+  const offered = Object.fromEntries(
+    groups.map((group) => [
+      group.id,
+      item === null ? group.choices : offeredChoices(group, pricing, item.slug),
+    ]),
+  );
   const options = Object.fromEntries(
     groups.map((group) => [
       group.id,
-      chosen[group.id] ?? group.choices[0]?.id ?? "",
+      chosen[group.id] ?? offered[group.id]?.[0]?.id ?? "",
     ]),
   );
   const priced =
@@ -179,7 +186,7 @@ export function QuoteBuilder({
                   {group.name}
                 </legend>
                 <div className="mt-3 flex flex-wrap gap-2.5">
-                  {group.choices.map((choice) => {
+                  {(offered[group.id] ?? []).map((choice) => {
                     const on = options[group.id] === choice.id;
                     return (
                       <label key={choice.id} className="relative">
@@ -316,7 +323,7 @@ export function QuoteBuilder({
             </p>
 
             <div className="mt-6">
-              {quote === null ? (
+              {quote === null || (priced !== null && !priced.ok) ? (
                 <TextLink href="/contact">
                   {catalogWords.askRoute(itemWord.singular)}
                 </TextLink>
