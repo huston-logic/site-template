@@ -321,6 +321,10 @@ When the chat uses a certificate, the Used and Balance cells for that code on th
 
 A change in the Dashboard does not update the Sheet. Change the Used and Balance cells yourself.
 
+**On a PayPal site** there is no Stripe Dashboard for this: your Sheet keeps the balance. To use value by hand, add a row on the
+"Gift card uses" tab with the code and the amount under Used. To give value back, put the amount under Given back. Do not change the
+Used or Balance cells on the Gift cards tab. Where these pages say Stripe, read PayPal for payments and refunds, and the Sheet for balances.
+
 **A booking paid by certificate is cancelled.** The site gives value back only for a booking that is not finished. For a
 booking that is finished, give the amount back in the Dashboard (Credit, with a note that names the booking), then write in
 the booking's Notes cell that it was cancelled. The chat cannot do this.

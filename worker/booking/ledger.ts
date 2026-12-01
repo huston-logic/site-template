@@ -67,8 +67,8 @@ export function ledgerRow(deps: BookingDeps, booking: Booking, reference: string
 }
 
 /** The row cell by cell, for the owner's email when it could not be saved. Empty cells are left out. */
-export function ledgerCells(row: string[]): { label: string; value: string }[] {
-  return row.flatMap((value, index) => (value === "" ? [] : [{ label: LEDGER_HEADERS[index] ?? `Column ${index + 1}`, value }]));
+export function ledgerCells(row: string[], payName = "Stripe"): { label: string; value: string }[] {
+  return row.flatMap((value, index) => (value === "" ? [] : [{ label: (LEDGER_HEADERS[index] ?? `Column ${index + 1}`).replace("Stripe", payName), value }]));
 }
 
 function delivery(deps: BookingDeps, booking: Booking, reference: string, bookedAtIso: string, status: LedgerStatus): Delivery {

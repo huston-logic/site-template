@@ -6,7 +6,7 @@ import type { PaymentProvider, PaymentSession } from "../payments/types.ts";
 import type { CalendarEvent } from "./calendar.ts";
 import type { BookingDeps } from "./deps.ts";
 import { alertEmail, mismatchEmail, ownerEmail, visitorEmail, waitingEmail } from "./emails.ts";
-import { bookingChanges, isMarkedCheck, isOurBooking, liveClaims, loadBusy, writeCalendarId } from "./events.ts";
+import { bookingChanges, isMarkedCheck, isOurBooking, liveClaims, loadBusy, payNameOf, writeCalendarId } from "./events.ts";
 import { saveLedger } from "./ledger.ts";
 import { hasTimeLeft, type Claim } from "./lock.ts";
 import { spendCertificate } from "./certificate.ts";
@@ -115,7 +115,7 @@ async function settleCalendar(deps: BookingDeps, booking: Booking): Promise<"boo
         log("booking_lock_slow");
         return "failed";
       }
-      const patched = await deps.calendar.patchEvent(calendarId, booking.eventIds[index] as string, bookingChanges(booking, index, clash, deps.config.timeZone));
+      const patched = await deps.calendar.patchEvent(calendarId, booking.eventIds[index] as string, bookingChanges(booking, index, clash, deps.config.timeZone, payNameOf(deps)));
       if (!patched.ok) return "failed";
       claims.push(claimOf(index));
     }
@@ -127,6 +127,24 @@ async function settleCalendar(deps: BookingDeps, booking: Booking): Promise<"boo
       log("booking_lock_release_failed");
     }
   }
+}
+
+/**
+ * Whether a checkout's holds still keep its times, asked right before a PayPal order is captured (PayPal design P7): every hold is
+ * there and still this checkout's, and nothing else now overlaps. Their time running out is judged by the order's own deadline, which
+ * closes it first (worker/payments/paypal-provider.ts). "unknown" when the calendar could not be read: nothing is captured on a guess.
+ */
+export async function holdsStand(deps: BookingDeps, booking: Booking, sessionId: string): Promise<"yes" | "no" | "unknown"> {
+  const calendarId = writeCalendarId(deps);
+  if (!calendarId) return "unknown";
+  for (const id of booking.eventIds) {
+    const found = await deps.calendar.getEvent(calendarId, id);
+    if (!found.ok) return "unknown";
+    const event = found.value;
+    if (event === null || event.status === "cancelled" || event.props["hl_kind"] !== "hold" || event.props["hl_session"] !== sessionId) return "no";
+  }
+  const clash = await sessionsClash(deps, booking, [], booking.starts.map((_, index) => index));
+  return clash === null ? "unknown" : clash ? "no" : "yes";
 }
 
 export async function fulfil(deps: BookingDeps, provider: PaymentProvider, session: PaymentSession, booking: Booking, options: { webhookMissing: boolean }): Promise<FulfilResult> {

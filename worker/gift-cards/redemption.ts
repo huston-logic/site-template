@@ -16,6 +16,7 @@ import type { LedgerEntry, Outcome, ValueLedger } from "../payments/types.ts";
  * - Every write has a key made from what it is for, and a give-back first looks for an earlier give-back of the same take,
  *   because Stripe forgets keys after 24 hours.
  * - A take is never edited into a give-back: a give-back is a new entry that names the take it undoes (`of`).
+ * - A ledger that is `atomic` (a PayPal site's Sheet) refuses an overspend inside the one call, so a take there is that call alone.
  * - Nothing here is logged except through the ledger client (fixed event names, status codes). No code, name or amount.
  */
 
@@ -277,6 +278,16 @@ export interface Take {
  */
 export async function takeValue(ctx: LedgerContext, account: Account, take: Take): Promise<{ ok: true; entryId: string; leftMinor: number } | { ok: false; reason: "insufficient" | "unavailable" }> {
   if (!Number.isSafeInteger(take.valueMinor) || take.valueMinor <= 0 || !take.ref) return { ok: false, reason: "unavailable" };
+  const metadata: Record<string, string> = { kind: "hold", ref: take.ref, ...(take.session ? { session: take.session } : {}), ...(take.events?.length ? { events: cap(take.events.join(","), 500) } : {}) };
+  const key = cap(`gift-hold-${take.ref}`, 250);
+  if (ctx.ledger.atomic) {
+    // The ledger adds up and writes in one locked step (the Sheet, PayPal design P9), so one call is the whole take.
+    const posted = await ctx.ledger.post(account.accountId, { valueMinor: -take.valueMinor, currency: ctx.currency, description: take.description, metadata }, key);
+    if (posted.ok) return { ok: true, entryId: posted.value.id, leftMinor: posted.value.balanceMinor };
+    if (posted.code === "insufficient") return { ok: false, reason: "insufficient" };
+    await giveBack(ctx, account.accountId, take.ref);
+    return { ok: false, reason: "unavailable" };
+  }
   const before = await entriesOf(ctx, account.accountId);
   if (!before.ok) return { ok: false, reason: "unavailable" };
   const earlier = holdOf(before.value, take.ref);
@@ -287,8 +298,7 @@ export async function takeValue(ctx: LedgerContext, account: Account, take: Take
   }
   if (sum(before.value) < take.valueMinor) return { ok: false, reason: "insufficient" };
 
-  const metadata: Record<string, string> = { kind: "hold", ref: take.ref, ...(take.session ? { session: take.session } : {}), ...(take.events?.length ? { events: cap(take.events.join(","), 500) } : {}) };
-  const posted = await ctx.ledger.post(account.accountId, { valueMinor: -take.valueMinor, currency: ctx.currency, description: take.description, metadata }, cap(`gift-hold-${take.ref}`, 250));
+  const posted = await ctx.ledger.post(account.accountId, { valueMinor: -take.valueMinor, currency: ctx.currency, description: take.description, metadata }, key);
   if (!posted.ok) {
     await giveBack(ctx, account.accountId, take.ref);
     return { ok: false, reason: "unavailable" };

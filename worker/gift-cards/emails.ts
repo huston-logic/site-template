@@ -1,5 +1,6 @@
 import { localParts } from "../../src/booking/zone.ts";
 import { giftCardEmails, type Facts } from "../../src/content/gift-card-emails.ts";
+import { payWords } from "../../src/payments/words.ts";
 import { autoReplyFirstName } from "../../src/lib/first-name.ts";
 import type { OutgoingEmail } from "../email.ts";
 import type { PaymentSession } from "../payments/types.ts";
@@ -60,6 +61,11 @@ export function validUntilIso(deps: GiftCardDeps, issuedMs: number): string | nu
   }
 }
 
+/** Column Q of a PayPal site's row, when its cards expire: the Sheet is the ledger there, so the row must carry the last day. Nothing on a Stripe site. */
+export function worksUntil(deps: GiftCardDeps, session: PaymentSession): string | null {
+  return deps.payments.provider === "paypal" ? validUntilIso(deps, session.created * 1000) : null;
+}
+
 export function facts(deps: GiftCardDeps, sale: Sale, issuedMs: number): Facts {
   return {
     business: deps.config.businessName,
@@ -98,7 +104,7 @@ export function recipientEmail(deps: GiftCardDeps, siteEmail: string, sale: Sale
 function ledgerBlock(deps: GiftCardDeps, sale: Sale, session: PaymentSession, state: string | undefined, soldAtIso: string): string[] {
   const where = deps.config.destination === "pipeline" ? "Pipeline app" : "Sheet";
   const known = state === "saved" || state === "skipped" ? state : "by-hand";
-  return giftCardEmails.ledgerLines(where, known, known === "by-hand" ? ledgerCells(ledgerRow(sale, session.payment?.id ?? "", soldAtIso)) : []);
+  return giftCardEmails.ledgerLines(where, known, known === "by-hand" ? ledgerCells(ledgerRow(sale, session.payment?.id ?? "", soldAtIso, worksUntil(deps, session)), payWords[deps.payments.provider].name) : []);
 }
 
 export function ownerEmail(
@@ -109,7 +115,7 @@ export function ownerEmail(
   soldAtIso: string,
   state: { buyerLate: boolean; recipient: "sent" | "not-sent" | "none"; ledger: string | undefined; webhookMissing: boolean },
 ): OutgoingEmail {
-  const recipientState = state.recipient === "sent" ? `sent to ${sale.recipientEmail}` : state.recipient === "none" ? "none (no email given)" : `NOT sent to ${sale.recipientEmail} - Stripe will try again; if it has not arrived, forward the buyer's copy`;
+  const recipientState = state.recipient === "sent" ? `sent to ${sale.recipientEmail}` : state.recipient === "none" ? "none (no email given)" : `NOT sent to ${sale.recipientEmail} - ${deps.payments.provider === "stripe" ? "Stripe" : "the site"} will try again; if it has not arrived, forward the buyer's copy`;
   const { subject, text } = giftCardEmails.owner({
     amount: formatMoney(sale.amountMinor, sale.currency),
     code: sale.code,
@@ -141,7 +147,7 @@ export function alertEmail(deps: GiftCardDeps, siteEmail: string, sale: Sale, se
     payment: session.payment?.id ?? "",
     attached: pdf !== null,
     ledger: ledger === undefined ? [] : ledgerBlock(deps, sale, session, ledger, soldAtIso),
-  });
+  }, payWords[deps.payments.provider]);
   return {
     from: fromSite(deps, siteEmail),
     to: siteEmail,
@@ -152,7 +158,7 @@ export function alertEmail(deps: GiftCardDeps, siteEmail: string, sale: Sale, se
   };
 }
 
-/** What Stripe took, written plainly even when its currency is not one the site supports. */
+/** What was taken, written plainly even when its currency is not one the site supports. */
 function takenText(session: PaymentSession): string {
   if (session.amountTotal === null) return "an unknown amount";
   const currency = session.currency ?? "";
@@ -161,6 +167,6 @@ function takenText(session: PaymentSession): string {
 
 /** The note to the owner for a paid session that does not match its sale. It carries no code and no certificate. */
 export function mismatchEmail(deps: GiftCardDeps, siteEmail: string, sale: Sale, session: PaymentSession): OutgoingEmail {
-  const { subject, text } = giftCardEmails.mismatch({ amount: takenText(session), payment: session.payment?.id ?? session.id, expected: formatMoney(sale.amountMinor, sale.currency) });
+  const { subject, text } = giftCardEmails.mismatch({ amount: takenText(session), payment: session.payment?.id ?? session.id, expected: formatMoney(sale.amountMinor, sale.currency) }, payWords[deps.payments.provider]);
   return { from: fromSite(deps, siteEmail), to: siteEmail, replyTo: siteEmail, subject: `${deps.mode === "production" ? "" : "[Preview] "}${subject}`, text };
 }

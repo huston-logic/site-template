@@ -6,6 +6,7 @@ import type { PaymentProvider, PaymentSession } from "../payments/types.ts";
 import { formatMoney } from "../payments/money.ts";
 import { capitalised } from "../../src/booking/unit.ts";
 import { PAYMENT_CURRENCIES, type PaymentCurrency } from "../../src/payments/config.ts";
+import { payWords, type PayWords } from "../../src/payments/words.ts";
 import { laterMinor, parseBooking } from "./metadata.ts";
 
 /**
@@ -29,12 +30,12 @@ function paidText(session: PaymentSession): string {
 }
 
 /** What to write to the owner: the booking as far as it can be read, and the raw safe fields either way. */
-function alertText(session: PaymentSession): string {
+function alertText(session: PaymentSession, pay: PayWords): string {
   const { metadata } = session;
   const booking = parseBooking(metadata);
   const lines = [
     "A visitor paid for a booking, but booking is switched off on the site (or its details form is not usable), so nothing was written to your calendar.",
-    "Please contact them yourself to arrange the time, or refund the payment in Stripe.",
+    `Please contact them yourself to arrange the time, or refund the payment in ${pay.name}.`,
     "",
     `Reference: ${clip(metadata["ref"], 40)}`,
     `Service: ${clip(booking?.serviceName ?? metadata["service_name"])}`,
@@ -43,14 +44,14 @@ function alertText(session: PaymentSession): string {
     `Email: ${clip(booking?.email ?? metadata["email"])}`,
     `Phone: ${clip(booking?.phone ?? metadata["phone"]) || "not given"}`,
     `Amount paid: ${paidText(session)}`,
-    `Stripe payment: ${session.payment?.id ?? session.id}`,
+    `${pay.name} payment: ${session.payment?.id ?? session.id}`,
   ];
   // A certificate key that could not be read: the owner still gets everything it says, so nothing it paid is lost.
-  if (!booking && metadata["gift"] !== undefined) lines.push(`Gift certificate (as written, check it): ${clip(metadata["gift"], 200)}. Please put what it paid back on the certificate (Stripe Dashboard: Customers, find the code, Adjust balance), or refund it.`);
+  if (!booking && metadata["gift"] !== undefined) lines.push(`Gift certificate (as written, check it): ${clip(metadata["gift"], 200)}. Please put what it paid back on the certificate (${pay.giveBackPlace}), or refund it.`);
   if (booking) {
     if (booking.party > 0) lines.push(booking.unit ? `${capitalised(booking.unit.many)}: ${booking.party}` : `Party: ${booking.party}`);
     if (laterMinor(booking) > 0) lines.push(`Still to pay: ${formatMoney(laterMinor(booking), booking.currency)}`);
-    if (booking.gift) lines.push(`Gift certificate: ${formatMoney(booking.gift.appliedMinor, booking.currency)} paid with ${booking.gift.code}. Please put ${formatMoney(booking.gift.appliedMinor, booking.currency)} back on the certificate (Stripe Dashboard: Customers, find the code, Adjust balance), or refund it.`);
+    if (booking.gift) lines.push(`Gift certificate: ${formatMoney(booking.gift.appliedMinor, booking.currency)} paid with ${booking.gift.code}. Please put ${formatMoney(booking.gift.appliedMinor, booking.currency)} back on the certificate (${pay.giveBackPlace}), or refund it.`);
     if (booking.item) lines.push(`Catalog item: ${clip(booking.item.name)}`);
     for (const answer of booking.answers) lines.push(`${clip(answer.label, 100)}: ${clip(answer.text, 500)}`);
   }
@@ -74,7 +75,7 @@ export async function alertUnhandledBooking(deps: Pick<GiftCardDeps, "config" | 
     return false;
   }
   const subject = `${mode === "production" ? "" : "[Preview] "}ACTION NEEDED: a paid booking could not be taken`;
-  const sent = await sendEmail(env.RESEND_API_KEY, { from: `${config.fromName} <${siteEmail}>`, to: siteEmail, replyTo: siteEmail, subject, text: alertText(session) }, `book-${payment?.id ?? session.id}-unhandled`, "booking_unhandled");
+  const sent = await sendEmail(env.RESEND_API_KEY, { from: `${config.fromName} <${siteEmail}>`, to: siteEmail, replyTo: siteEmail, subject, text: alertText(session, payWords[config.payments?.provider ?? "stripe"]) }, `book-${payment?.id ?? session.id}-unhandled`, "booking_unhandled");
   if (sent && payment && !(await writeMark(provider, payment.id, "hl_alert", "sent"))) log("mark_failed", { step: "hl_alert" });
   return sent;
 }

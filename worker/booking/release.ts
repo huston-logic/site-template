@@ -1,6 +1,7 @@
 import { log } from "../env.ts";
 import { json } from "../gift-cards/respond.ts";
 import { paymentProvider } from "../payments/provider.ts";
+import { SESSION_ID } from "../payments/session-id.ts";
 import { readBody } from "../read-body.ts";
 import type { BookingDeps } from "./deps.ts";
 import { releaseCertificate } from "./certificate.ts";
@@ -15,7 +16,6 @@ import { parseBooking } from "./metadata.ts";
  * Always `{ ok: true }` for a well-formed id, whatever was or was not there, so the route tells a stranger nothing.
  */
 
-const SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9]{1,200}$/;
 const TOKEN = /^[0-9a-f]{32}$/;
 const BODY_BYTES = 1024;
 
@@ -65,7 +65,7 @@ export async function handleRelease(request: Request, deps: BookingDeps): Promis
   if (typeof id !== "string" || !SESSION_ID.test(id) || typeof token !== "string" || !TOKEN.test(token)) return json(400, { ok: false });
   if (mode === "development" || !deps.payments) return json(200, { ok: true });
 
-  const made = paymentProvider(deps.payments, env, mode);
+  const made = paymentProvider(deps.payments, env, mode, deps.config);
   if (!made.ok) {
     log("payments_misconfigured", { reason: made.reason });
     return json(200, { ok: true });

@@ -110,7 +110,7 @@ export const bookingWords = {
   payButton: (amount: string) => `Pay ${amount} now`,
   confirmButton: "Confirm booking",
   working: "One moment",
-  payNote: "You pay on Stripe's secure page. I never see your card number.",
+  payNote: (service: string) => `You pay on ${service}'s secure page. I never see your card number.`,
   noPayNote: "Nothing is charged online.",
   coveredNote: "Nothing is charged to a card.",
   /** Back from Stripe without paying. */
@@ -156,6 +156,8 @@ export const bookingWords = {
     },
     waiting: { heading: "Your payment is in", body: "Your time is being confirmed. This page checks again on its own." },
     notPaid: { heading: "No payment found", body: "Nothing was charged. You can go back and choose your time again.", back: "Back to booking" },
+    /** PayPal sites: the hold ran out before the visitor was back, so the payment was never taken. */
+    lapsed: { heading: "That time is no longer held", body: "I could not keep it until your payment finished. Nothing was charged. Please choose a time again.", back: "Choose a time again" },
     error: { heading: "I could not check your booking", body: "If you paid, your payment is safe. Please get in touch and I will confirm it by hand." },
     freeMissing: { heading: "Thank you", body: "Your booking is confirmed. The details are in your inbox." },
     noScript: { heading: "Thank you", body: "If you booked, the details are in your inbox. If you do not see them soon, please get in touch." },

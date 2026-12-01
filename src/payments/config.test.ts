@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { siteConfig } from "../../site.config.ts";
 import { PAYMENT_CURRENCIES, paymentsForBuild } from "./config.ts";
 
-const site = (payments: { provider: "stripe"; currency: "usd" | "gbp" } | null) => ({ payments, domain: { url: "https://example.com", productionBranch: "main" } });
+const site = (payments: { provider: "stripe" | "paypal"; currency: "usd" | "gbp" } | null) => ({ payments, domain: { url: "https://example.com", productionBranch: "main" } });
 
 describe("paymentsForBuild", () => {
   test("null stays null on every build", () => {
@@ -15,6 +15,10 @@ describe("paymentsForBuild", () => {
     const set = { provider: "stripe", currency: "gbp" } as const;
     assert.deepEqual(paymentsForBuild(site(set), {}), set);
     assert.deepEqual(paymentsForBuild(site(set), { WORKERS_CI: "1", WORKERS_CI_BRANCH: "main" }), set);
+  });
+
+  test("a PayPal site is returned as it is", () => {
+    assert.deepEqual(paymentsForBuild(site({ provider: "paypal", currency: "usd" }), { WORKERS_CI: "1", WORKERS_CI_BRANCH: "main" }), { provider: "paypal", currency: "usd" });
   });
 
   test("PAYMENTS_FIXTURE=1 gives stripe and usd on a local build, over any configured value", () => {

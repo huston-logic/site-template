@@ -20,7 +20,7 @@ export const giftCardWords = {
   recipientEmailHint: "I send them a copy as soon as you have paid. Leave it empty to give the card yourself.",
   button: "Continue to payment",
   working: "One moment",
-  payNote: "You pay on Stripe's secure page. I never see your card number.",
+  payNote: (service: string) => `You pay on ${service}'s secure page. I never see your card number.`,
   /** Under the message box: "12 of 300". */
   messageCount: (used: number, max: number) => `${used} of ${max}`,
   /** For a visitor without JavaScript; the email, when there is one, follows. */
@@ -62,7 +62,7 @@ export const giftCardWords = {
     },
     checking: {
       heading: "Checking your payment",
-      body: "One moment while I confirm it with Stripe.",
+      body: (service: string) => `One moment while I confirm it with ${service}.`,
     },
     paid: {
       heading: "Thank you",

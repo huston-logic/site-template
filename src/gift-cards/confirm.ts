@@ -25,10 +25,10 @@ const SESSION_ID = /^[A-Za-z0-9_]{1,200}$/;
 /** True when `id` is shaped like a checkout session id. */
 export const isSessionId = (id: unknown): id is string => typeof id === "string" && SESSION_ID.test(id);
 
-/** The query string without `session_id`, other parameters kept ("" when none are left). */
+/** The query string without `session_id` and what PayPal adds beside it, other parameters kept ("" when none are left). */
 export function searchWithoutSessionId(search: string): string {
   const params = new URLSearchParams(search);
-  params.delete("session_id");
+  for (const name of ["session_id", "token", "PayerID", "ba_token"]) params.delete(name);
   const rest = params.toString();
   return rest === "" ? "" : `?${rest}`;
 }

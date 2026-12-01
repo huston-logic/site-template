@@ -1,9 +1,11 @@
 /**
  * The wording of the gift card emails (design R12). Plain text only, first person singular, template wording for the owner to
- * approve (listed in the PR). Import-free: the Worker bundles it. The only prices are the sale's own amount, passed in
+ * approve (listed in the PR). Imports only the payment company's words: the Worker bundles it. The only prices are the sale's own amount, passed in
  * already written by the code that knows the currency. Visitor text (names, the message) is passed in as values and appears
  * only as plain text. The owner's own words (how to redeem, the terms line) come from src/content/gift-cards.json.
  */
+
+import { payWords, type PayWords } from "../payments/words.ts";
 
 export type Facts = {
   business: string;
@@ -100,13 +102,13 @@ export const giftCardEmails = {
     payment: string;
     attached: boolean;
     ledger: string[];
-  }): { subject: string; text: string } {
+  }, pay: PayWords = payWords.stripe): { subject: string; text: string } {
     const lines = [
       `A gift card of ${v.amount} was paid for, but the email to the buyer did not go through.`,
       v.attached
         ? "The certificate is attached to this email. Forward it to the buyer if it has not arrived within the hour."
-        : "The certificate could not be made just now. Stripe will try again for up to three days; until then, contact the buyer and give them the code below.",
-      "Stripe keeps retrying for up to three days. If the buyer's email goes through on a retry, you will get a note saying so.",
+        : `The certificate could not be made just now. ${pay.retries}; until then, contact the buyer and give them the code below.`,
+      `${pay.retriesEmail} If the buyer's email goes through on a retry, you will get a note saying so.`,
       "",
       `Amount: ${v.amount}`,
       `Code: ${v.code}`,
@@ -119,11 +121,11 @@ export const giftCardEmails = {
     return { subject: `Action needed: gift card not delivered (${v.amount} from ${v.buyer})`, text: lines.join("\n") };
   },
 
-  /** A payment Stripe reports as paid that does not match what the Worker asked for. No certificate is issued. */
-  mismatch(v: { amount: string; payment: string; expected: string }): { subject: string; text: string } {
+  /** A payment the provider reports as paid that does not match what the Worker asked for. No certificate is issued. */
+  mismatch(v: { amount: string; payment: string; expected: string }, pay: PayWords = payWords.stripe): { subject: string; text: string } {
     const lines = [
       `A payment of ${v.amount} was taken for a gift card, but it does not match the sale the site started (${v.expected}), so no certificate was issued and nothing was sent to the buyer.`,
-      "You may need to refund it in Stripe, or contact the buyer if the payment was meant to go through.",
+      `You may need to refund it in ${pay.name}, or contact the buyer if the payment was meant to go through.`,
       "",
       `Payment: ${v.payment}`,
     ];

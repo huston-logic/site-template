@@ -15,7 +15,7 @@ import { GiftCardFormSlot } from "@/blocks/library/gift-card/form-slot";
  */
 export function GiftCardBlock({ content, variant, anchor, headingId, giftCards }: BlockProps<ContentOf<typeof giftCardDefinition.fields>>) {
   if (giftCards === undefined) return null;
-  const { settings, currency } = giftCards;
+  const { settings, currency, payName } = giftCards;
   const beside = variant === "beside";
   if (!settings.selling) {
     return (
@@ -59,7 +59,7 @@ export function GiftCardBlock({ content, variant, anchor, headingId, giftCards }
   );
   const form = (
     <>
-      <GiftCardFormSlot settings={settings} currency={currency} />
+      <GiftCardFormSlot settings={settings} currency={currency} payName={payName} />
       <noscript>
         <div className="rounded-panel bg-white p-6 shadow-card md:p-9">
           <p className="text-body">

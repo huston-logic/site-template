@@ -26,23 +26,25 @@ export const LEDGER_HEADERS = [
   "Used",
   "Balance",
   "Notes",
+  // Only a PayPal site whose cards expire has this one (PayPal design P11).
+  "Works until",
 ] as const;
 
 const CODE_COLUMN = 1;
 const PIPELINE_MESSAGE_MAX = 5000;
 
-export function ledgerRow(sale: Sale, paymentId: string, soldAtIso: string): string[] {
+export function ledgerRow(sale: Sale, paymentId: string, soldAtIso: string, until: string | null = null): string[] {
   const recipient = [sale.recipientName, sale.recipientEmail ? `<${sale.recipientEmail}>` : ""].filter(Boolean).join(" ");
-  return [soldAtIso, sale.code, formatMoney(sale.amountMinor, sale.currency), sale.buyerName, sale.buyerEmail, recipient, sale.message, paymentId, ...sale.cells, "", "", ""];
+  return [soldAtIso, sale.code, formatMoney(sale.amountMinor, sale.currency), sale.buyerName, sale.buyerEmail, recipient, sale.message, paymentId, ...sale.cells, "", "", "", ...(until ? [until] : [])];
 }
 
 /** The row cell by cell, for the owner's email when it could not be saved. Empty cells are left out. */
-export function ledgerCells(row: string[]): { label: string; value: string }[] {
-  return row.flatMap((value, index) => (value === "" ? [] : [{ label: LEDGER_HEADERS[index] ?? `Column ${index + 1}`, value }]));
+export function ledgerCells(row: string[], payName = "Stripe"): { label: string; value: string }[] {
+  return row.flatMap((value, index) => (value === "" ? [] : [{ label: (LEDGER_HEADERS[index] ?? `Column ${index + 1}`).replace("Stripe", payName), value }]));
 }
 
-function delivery(deps: GiftCardDeps, sale: Sale, paymentId: string, soldAtIso: string): Delivery {
-  const row = ledgerRow(sale, paymentId, soldAtIso);
+function delivery(deps: GiftCardDeps, sale: Sale, paymentId: string, soldAtIso: string, until: string | null): Delivery {
+  const row = ledgerRow(sale, paymentId, soldAtIso, until);
   const message = [
     "Gift card sold",
     `Code: ${sale.code}`,
@@ -61,7 +63,7 @@ function delivery(deps: GiftCardDeps, sale: Sale, paymentId: string, soldAtIso: 
 }
 
 /** "saved", "skipped" (a preview never posts to the real app) or "by-hand" (the owner adds the row; the mark stops a retry doing it twice). */
-export async function saveLedger(deps: GiftCardDeps, sale: Sale, paymentId: string, soldAtIso: string): Promise<"saved" | "by-hand" | "skipped"> {
-  const status = await deps.save(deps.mode, delivery(deps, sale, paymentId, soldAtIso));
+export async function saveLedger(deps: GiftCardDeps, sale: Sale, paymentId: string, soldAtIso: string, until: string | null = null): Promise<"saved" | "by-hand" | "skipped"> {
+  const status = await deps.save(deps.mode, delivery(deps, sale, paymentId, soldAtIso, until));
   return status === "saved" ? "saved" : status === "skipped" ? "skipped" : "by-hand";
 }

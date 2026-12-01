@@ -1,5 +1,6 @@
 import { log } from "../env.ts";
 import { paymentProvider } from "../payments/provider.ts";
+import { SESSION_ID } from "../payments/session-id.ts";
 import type { BookingDeps } from "./deps.ts";
 import { releaseCertificate } from "./certificate.ts";
 import { deleteHolds, writeCalendarId } from "./events.ts";
@@ -15,7 +16,6 @@ import { parseBooking } from "./metadata.ts";
  */
 
 const DAY_MS = 86_400_000;
-const SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9]{1,200}$/;
 /** Holds can sit this far beyond the booking horizon (a later session of a long service). */
 const BEYOND_HORIZON_DAYS = 400;
 
@@ -24,7 +24,7 @@ export async function cleanupHolds(deps: BookingDeps): Promise<void> {
   if (deps.mode !== "production" || !payments) return;
   const calendarId = writeCalendarId(deps);
   if (!calendarId) return;
-  const made = paymentProvider(payments, env, deps.mode);
+  const made = paymentProvider(payments, env, deps.mode, deps.config);
   if (!made.ok) {
     log("payments_misconfigured", { reason: made.reason });
     return;
@@ -45,6 +45,8 @@ export async function cleanupHolds(deps: BookingDeps): Promise<void> {
   }
   let handled = 0;
   for (const [sessionId, eventIds] of bySession) {
+    // A checkout started with the site's other provider (the setting was changed): this one cannot know how it ended.
+    if (sessionId.startsWith("pp_") !== (made.provider.capture !== undefined)) continue;
     try {
       const read = await made.provider.readSession(sessionId);
       if (!read.ok) continue;

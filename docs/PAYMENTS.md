@@ -1,6 +1,7 @@
 # Payments and gift cards
 
 This explains how a site takes payment, sells gift cards and takes paid bookings, and how Huston Logic sets it up for one site.
+Stripe is the default payment company. A site can use the client's own PayPal account instead: see "PayPal" near the end.
 The first product is gift cards. Booking is the second, and it uses the same base (see "Booking" below). Other products will
 use the same base later. A gift certificate can also pay for a booking, once the owner turns that on (see "Gift certificates
 at booking").
@@ -27,7 +28,7 @@ Terms used below:
 - With redemption on, a certificate can pay part or all of a booking, online. The site checks its balance and takes the value.
   See "Gift certificates at booking".
 - Refunds are done in Stripe, by hand. See "Refunds" below.
-- Not included, on any site: scheduled delivery, automatic refunds, tax, subscriptions and other payment providers.
+- Not included, on any site: scheduled delivery, automatic refunds, tax, subscriptions and payment companies other than Stripe and PayPal.
   Certificates can be used only for bookings, one code per booking.
 
 Payments are off by default. While `payments` in `site.config.ts` is `null`, nothing about payments is in the build:
@@ -475,6 +476,113 @@ The certificate log names are listed in [BOOKING.md](BOOKING.md), "Gift certific
 - Gift card expiry: the settings allow none, or 60 to 240 months (see [EDITING.md](EDITING.md), "Gift cards").
 - The site does not calculate tax.
 
+## PayPal
+
+A site can use the client's own PayPal account instead of Stripe. Pick one per site. Everything above describes Stripe; this section
+says what is different. The design and the PayPal pages it rests on: `docs/superpowers/specs/2026-11-30-paypal-provider-design.md`.
+
+**How it works.** The buyer pays on PayPal's own page (no PayPal script and no card field on the site). When they come back, the site takes
+the money once, then writes the Sheet row and sends the emails. If they never come back, nothing is charged. There is no webhook. The money
+goes straight to the client's PayPal account. Refunds are made by hand in PayPal.
+
+**The Google Sheet is the only database.** It needs `contact.destination: "sheet"` and `contact.sheetWriter: "apps-script"`. Two more tabs,
+each with a preview twin:
+
+- `PayPal orders`: one row per checkout. The site writes all of it; leave it alone. Names and emails of people who started to pay are in
+  its Details column. You may delete `closed`, `open` and `done`
+  rows older than two months. Never delete a `capturing` row.
+- `Gift card uses`: one row per use of a certificate. A certificate's balance is its Amount, minus Used, plus Given back.
+
+### Set up PayPal on one site (Huston Logic with the client, in this order)
+
+1. **Business account.** The client has a PayPal Business account, verified, with their bank linked. Live keys need one.
+2. **Cards without a PayPal account.** In the client's PayPal: Account Settings, Website payments, Website preferences, turn on "PayPal
+   account optional". PayPal decides for each buyer whether it offers the card form; steps 9 and 11 prove it on this account.
+3. **The REST app.** In the [PayPal Developer Dashboard](https://developer.paypal.com/dashboard/), signed in as the client: Apps &
+   Credentials, the **Sandbox** tab, make an app (type Merchant). Then the same on the **Live** tab. Each app shows a client ID and a secret.
+4. **The secrets.** `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`: live values for production, sandbox values for previews
+   ([SECRETS.md](SECRETS.md)). Production talks only to live PayPal and a preview only to the sandbox, so keys of the wrong kind are refused
+   (`payments_misconfigured`) and nothing is made or charged. The Sheet secrets must be set too.
+5. **The tabs.** Add these tabs to the client's Sheet, with these header rows in row 1. Leave every column plain text and at least 17 columns
+   wide on the gift card tabs.
+
+   `PayPal orders` and `PayPal orders preview`:
+
+   `Reference | PayPal order | Started (UTC) | State | Details | Steps`
+
+   `Gift card uses` and `Gift card uses preview`:
+
+   `When (UTC) | Code | Used | Given back | For | Entry | Details`
+
+   Also have `Gift cards` and `Gift cards preview` (step 6 of "Set up one site"), with a 17th header, `Works until`, and for a booking site
+   `Bookings` and `Bookings preview` with the two certificate columns (docs/BOOKING.md). Column H of Gift cards and J of Bookings hold the
+   PayPal order id; their headers may say PayPal. Anyone the Sheet is shared with can read the buyers' details on the orders tab.
+6. **The Apps Script.** Paste the new `docs/apps-script/contact-sheet.gs` over the old code, save, and deploy a **new version of the same web
+   app**, so the address does not change. Set `TAB_PAYPAL_ORDERS`, `TAB_PAYPAL_ORDERS_PREVIEW`, `TAB_GIFT_CARD_USES` and
+   `TAB_GIFT_CARD_USES_PREVIEW` only if the tabs have other names.
+7. **Certificates sold earlier.** Put each one on the `Gift cards` tab if it is not there: Sold (UTC), Code, Amount. For one that was partly
+   used, fill in Balance (what is left). For one that was refunded, start its Notes cell with "Refunded". Codes must have 12 characters of
+   the site's alphabet; a code of another shape cannot be typed on the booking page. No backfill is needed, and the Stripe backfill script is
+   not used. After this, write a use by hand as a row on `Gift card uses` (leave When, Entry and
+   Details empty or as you like), not in the Used or Balance cells.
+8. **Turn it on.** A site moving from Stripe: first stop selling and taking bookings for an hour, so no Stripe page is still open, and leave
+   Stripe's account and webhook alone until that hour is over. On a branch: `payments: { provider: "paypal", currency: "usd" }`, and `giftCardRedemption: true` if certificates pay for
+   bookings. Run `npm run sync:config` and `npx wrangler types worker/worker-configuration.d.ts`, commit, open the PR.
+9. **The sandbox walk** on the branch preview (below).
+10. **Merge.** Grant merges.
+11. **One real purchase** on the live site, as a guest, with a real card and no PayPal account. Then refund it in PayPal, write "Refunded" at
+    the start of its Notes cell, and check the code is refused.
+
+### The sandbox walk
+
+In the Developer Dashboard, Testing Tools, Sandbox Accounts: a Business account (the shop) and a Personal one (the buyer) are made for you.
+Turn on "PayPal account optional" in the sandbox Business account too. Dashboard, Testing Tools also makes test card numbers.
+
+1. Buy a gift card as the Personal account. Expect: the thank-you page, the certificate by email to the site's own address, one row on
+   `Gift cards preview`, and the row on `PayPal orders preview` says `done`.
+2. Reload the thank-you page twice. Expect: no new email, no new row, one payment in the sandbox Business account.
+3. Buy one **as a guest with a test card**. Expect: the card form opens without an account, and you come back to the thank-you page. If no
+   card form is offered, stop and check step 2 of the set-up.
+4. Start one, approve it, and close the tab before it comes back. Expect: no payment in the sandbox Business account.
+5. Start a booking and press cancel on PayPal's page. Expect: the hold leaves the test calendar and the row says `closed`.
+6. Start a booking, wait 32 minutes, then pay. Expect: "That time is no longer held", and no payment.
+7. Book a service. Expect: the calendar, both emails and `Bookings preview` as in docs/BOOKING.md, with the PayPal order id in column J.
+8. Apply a certificate to a booking in part, and to one in full. Expect: PayPal asks only for the rest; `Gift card uses preview` has a row
+   for each; the second look-up shows what is left.
+9. In two browsers, apply one certificate's whole value to two bookings and confirm both at once. Expect: one booking; the other is told the
+   balance changed.
+10. Refund the first purchase in the sandbox. Look its code up. Expect: refused. (This proves PayPal shows a refund on the order. If the code
+    still works, the Notes cell is the only stop, and write that in docs/STATUS.md.)
+11. Put the sandbox keys aside and set a wrong secret on the preview. Expect: checkout fails, and the log says `paypal_token_failed`.
+12. Make a payment fail: in the sandbox Business account, turn on Negative Testing, or use a declined test card. Expect: "No payment was
+    taken", the row `closed`, and a booking's time free again.
+
+### When something fails (PayPal)
+
+- **The money is taken and a step fails** (email, Sheet, calendar): the owner is told as on Stripe, and the timer tries again every 15
+  minutes for three days. The timer runs on production only.
+- **A payment is not finished a day later** (pending, or a step that keeps failing): the owner gets one email, "Action needed: a PayPal payment
+  is not finished". A pending payment is still delivered by itself, for up to 30 days, once PayPal completes it.
+- **PayPal does not answer at the capture:** the page says it could not check and asks again by itself. Nothing is taken twice.
+- **Where to look:** the row on `PayPal orders` (its State), PayPal's Activity page, and the Worker log names `paypal_failed`,
+  `paypal_token_failed`, `capture_refused`, `sheet_store_failed`, `booking_hold_lapsed`, `finish_payments`.
+
+### Refunds and certificates (PayPal)
+
+Refund in PayPal, by hand: find the payment in Activity (by buyer, date and amount). For a gift card's sale, also start its Notes cell with
+"Refunded". To give value back after a cancelled booking, add a row on `Gift card uses` with the code and the amount under Given back. To
+record a phone booking, ask the chat, or add a row with the code and the amount under Used.
+
+### Known limits (PayPal)
+
+- A dispute or chargeback does not stop a code by itself. When PayPal tells you of one on a gift card's sale, start its Notes cell with "Void".
+- Codes are refused when "Works until" is not YYYY-MM-DD as plain text.
+- Two sites must not share one Sheet's PayPal tabs.
+- A guest may have to press PayPal's "return to shop" link. Until they do, nothing is charged and they get nothing.
+- Each Sheet call takes about a second, so the pages that pay or look up a code are a few seconds slower than with Stripe.
+- A code whose cells cannot be read as money is refused, never guessed at.
+- PayPal may allow a payment to stay pending in rare cases; the page says so and the timer delivers when PayPal says it is complete.
+
 ## Adding another payment provider
 
 Products never call Stripe directly. They use a small provider interface (`worker/payments/types.ts`). The one place a
@@ -483,6 +591,6 @@ provider is chosen is `worker/payments/provider.ts`, marked "OTHER PROVIDER GOES
 - its name added to the payments setting in `src/payments/config.ts`, and to `scripts/config-rules.mjs` (its secret names);
 - its client next to `worker/payments/stripe.ts`;
 - a branch in `paymentProvider` and in `verifyPaymentWebhook`;
-- tests like `worker/payments/stripe.test.ts`.
+- tests like `worker/payments/stripe.test.ts` (or `worker/paypal.test.ts`, which runs the whole Worker against a mocked PayPal).
 
 Currencies must have two decimal places. A currency with none needs a change in `worker/payments/money.ts`.

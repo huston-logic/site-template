@@ -33,7 +33,16 @@ export interface PaymentSession {
   expiresAt: number | null;
   metadata: Record<string, string>;
   payment: { id: string; metadata: Record<string, string>; /** Unix seconds the money was taken, when the provider says. */ paidAt: number | null } | null;
+  /** PayPal only: the buyer has said yes on PayPal's page, so the Worker may capture. */
+  approved?: boolean;
 }
+
+/**
+ * What a capture came to (PayPal only). `captured`: the money is taken (or, rarely, pending); `first` is true for the one call that
+ * took the order from open. `declined`: PayPal said no, nothing is charged and the order is closed. `closed`: the order was closed first and is never
+ * charged. `unclear`: no clear answer, so ask again; a repeat never takes the money twice.
+ */
+export type CaptureResult = { kind: "captured"; session: PaymentSession; first: boolean } | { kind: "declined" | "closed" | "unclear" };
 
 /** A failed provider call. `status` is the HTTP status, or 0 when the provider could not be reached. `code` is the provider's fixed error code, safe to log. */
 export type Failure = { ok: false; status: number; code: string | null };
@@ -55,6 +64,8 @@ export interface LedgerEntry {
  * the account. Every write takes a key so the provider drops an exact repeat.
  */
 export interface ValueLedger {
+  /** True when `post` itself refuses an overspend in one locked step (failure code `insufficient`), so a take needs no second look. */
+  atomic?: boolean;
   /** `null` inside a successful outcome means no such index record. */
   readIndex(id: string): Promise<Outcome<{ metadata: Record<string, string> } | null>>;
   createIndex(id: string, name: string, metadata: Record<string, string>, key: string): Promise<Outcome<true>>;
@@ -75,6 +86,12 @@ export interface PaymentProvider {
   writeMarks(paymentId: string, marks: Record<string, string>): Promise<boolean>;
   /** Closes an open payment page. True when it is closed or was no longer open; false when the provider could not be asked. Callers read the session again to learn its real state. */
   expireSession(sessionId: string): Promise<boolean>;
+  /** PayPal only: takes an approved order's money when the visitor is back. A provider without it takes the money on its own page. */
+  capture?(session: PaymentSession): Promise<CaptureResult>;
+  /** PayPal only: payments that were being captured and whose steps are not all done, for the timer to finish. */
+  unfinished?(): Promise<string[]>;
+  /** PayPal only: every step of this payment has run. */
+  finish?(sessionId: string): Promise<void>;
   /** The certificate ledger. Used only while gift certificate redemption is on. */
   ledger: ValueLedger;
 }

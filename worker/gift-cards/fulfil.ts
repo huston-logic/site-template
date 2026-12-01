@@ -5,7 +5,7 @@ import { readMarks, writeMark, type MarkKey } from "../payments/marks.ts";
 import type { PaymentProvider, PaymentSession } from "../payments/types.ts";
 import type { CertificateInput } from "./certificate-types.ts";
 import type { GiftCardDeps } from "./deps.ts";
-import { alertEmail, buyerEmail, dateText, facts, mismatchEmail, ownerEmail, recipientEmail, validUntilIso } from "./emails.ts";
+import { alertEmail, buyerEmail, dateText, facts, mismatchEmail, ownerEmail, recipientEmail, validUntilIso, worksUntil } from "./emails.ts";
 import { saveLedger } from "./ledger.ts";
 import { openAccount } from "./redemption.ts";
 import { parseSale, type Sale } from "./sale.ts";
@@ -28,6 +28,8 @@ import { parseSale, type Sale } from "./sale.ts";
  * - A mark that cannot be written after its step succeeded is NOT a failure: the run answers done (logged as
  *   `payment_marks_failed`), because a retry after Resend's 24-hour idempotency window would send everything twice. The
  *   emails always report this run's own results (local variables); the marks only say what an earlier run did.
+ * On a PayPal site the same steps run when the visitor is back (confirm.ts) and, if they stop halfway, from the 15-minute timer
+ * (worker/payments/finish.ts), which tries again where this text says Stripe does.
  * - A paid session of this site that does not match its sale gets no certificate and no code: one alert to the owner.
  */
 
@@ -120,12 +122,15 @@ export async function fulfil(deps: GiftCardDeps, provider: PaymentProvider, sess
   // 2. The ledger row. Done now, even when the buyer's email failed, so the sale is on record whatever happens next.
   let ledger = marks.hl_ledger;
   if (ledger === undefined) {
-    ledger = await saveLedger(deps, sale, payment.id, soldAtIso);
-    await mark("hl_ledger", ledger);
+    ledger = await saveLedger(deps, sale, payment.id, soldAtIso, worksUntil(deps, session));
+    // On a PayPal site the row is the certificate's account, so an unsaved one is tried again (the script never adds a code twice).
+    if (ledger === "by-hand" && provider.ledger.atomic) stepFailed = true;
+    else await mark("hl_ledger", ledger);
   }
 
   // 2b. The certificate's account in the ledger, only while redemption is on and only for a sale started while it was on (sale.ts). Its last day is the certificate's own (one source, emails.ts).
-  if (config.giftCardRedemption && sale.redeemable && marks.hl_account === undefined) {
+  // On a PayPal site the row just saved IS the account, so there is nothing to open.
+  if (config.giftCardRedemption && sale.redeemable && marks.hl_account === undefined && !provider.ledger.atomic) {
     const opened = await openAccount(
       { ledger: provider.ledger, site: config.workerName, mode: deps.mode, currency: sale.currency, timeZone: config.timeZone, now: deps.now },
       { code: sale.code, faceMinor: sale.amountMinor, openingMinor: sale.amountMinor, currency: sale.currency, paymentId: payment.id, soldIso: soldAtIso, expires: validUntilIso(deps, issuedMs) },

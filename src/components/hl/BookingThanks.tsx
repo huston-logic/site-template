@@ -16,6 +16,7 @@ type View =
   | { kind: "paid"; answer: Extract<ConfirmAnswer, { status: "paid" }> }
   | { kind: "free"; summary: BookingSummary | null }
   | { kind: "notPaid" }
+  | { kind: "lapsed" }
   | { kind: "error" };
 
 const words = bookingWords.thanks;
@@ -92,7 +93,7 @@ export function BookingThanks({ backHref, ownerName }: { backHref: string; owner
       setView((previous) => {
         if (answer === null) return previous.kind === "paid" ? previous : { kind: "error" };
         if (answer.status === "paid") return { kind: "paid", answer };
-        return answer.status === "unpaid" ? { kind: "notPaid" } : answer.status === "pending" ? { kind: "checking" } : { kind: "error" };
+        return answer.status === "unpaid" ? { kind: "notPaid" } : answer.status === "lapsed" ? { kind: "lapsed" } : answer.status === "pending" ? { kind: "checking" } : { kind: "error" };
       });
       if (answer?.status === "paid" && !reported.current) {
         reported.current = true;
@@ -100,7 +101,7 @@ export function BookingThanks({ backHref, ownerName }: { backHref: string; owner
       }
       const next = RECHECK_AT_SECONDS[attempt];
       const settled = answer?.status === "paid" && answer.booked !== "waiting";
-      if (next !== undefined && answer?.status !== "unpaid" && !settled) {
+      if (next !== undefined && answer?.status !== "unpaid" && answer?.status !== "lapsed" && !settled) {
         const elapsed = attempt === 0 ? 0 : (RECHECK_AT_SECONDS[attempt - 1] ?? 0);
         timer = window.setTimeout(() => void ask(attempt + 1), (next - elapsed) * 1000);
       }
@@ -146,6 +147,11 @@ export function BookingThanks({ backHref, ownerName }: { backHref: string; owner
     case "notPaid":
       heading = words.notPaid.heading;
       lines = [words.notPaid.body];
+      back = true;
+      break;
+    case "lapsed":
+      heading = words.lapsed.heading;
+      lines = [words.lapsed.body];
       back = true;
       break;
     case "error":
@@ -201,7 +207,7 @@ export function BookingThanks({ backHref, ownerName }: { backHref: string; owner
               <p className="mt-3 text-small text-ink-2">{summary.zoneName}</p>
             </div>
           ) : null}
-          {back ? <TextLink href={backHref}>{words.notPaid.back}</TextLink> : null}
+          {back ? <TextLink href={backHref}>{view.kind === "lapsed" ? words.lapsed.back : words.notPaid.back}</TextLink> : null}
         </HeroContent>
       </div>
     </section>

@@ -22,7 +22,7 @@ export type CatalogView = {
 };
 
 /** What the gift card block needs: the owner's settings and the currency the build charges in. The showcase passes the example settings. */
-export type GiftCardView = { settings: GiftCardSettings; currency: PaymentCurrency };
+export type GiftCardView = { settings: GiftCardSettings; currency: PaymentCurrency; /** The payment company, as the note under the button names it. */ payName: string };
 
 /**
  * What the booking block needs: the owner's settings (live services only), the currency (null while payments are off), the
@@ -32,6 +32,8 @@ export type GiftCardView = { settings: GiftCardSettings; currency: PaymentCurren
 export type BookingView = {
   settings: BookingSettings;
   currency: PaymentCurrency | null;
+  /** The payment company, as the note under the button names it. */
+  payName: string;
   timeZone: string;
   form: PublicForm;
   giftCardLine: string | null;

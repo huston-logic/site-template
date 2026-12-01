@@ -23,6 +23,9 @@ export interface CertificateDeskDeps {
   currency: PaymentCurrency;
   timeZone: string;
   now: () => number;
+  /** Who keeps the balance and who took the payment, as the answers name them. Default: Stripe for both. */
+  keeper?: string;
+  seller?: string;
   /** What Stripe says of a payment page: used to settle takes that nobody gave back. */
   settleSession(id: string): Promise<"open" | "complete" | "expired" | "unknown">;
   /** Rewrites the Gift cards tab's Used and Balance cells for the code. Best effort: a failure is logged and ignored. */
@@ -39,8 +42,8 @@ const WORDS_MAX = 500;
 const NOT_CHANGED = "Nothing was changed.";
 const NOT_A_CODE = `That does not look like a gift certificate code. A code is 12 letters and numbers, like K7M2-QX9R-4WTD. ${NOT_CHANGED}`;
 const NOT_FOUND = `There is no gift certificate with that code on this site. Check the code and try again. ${NOT_CHANGED}`;
-const UNREADABLE = `Stripe did not answer clearly, so I could not read that certificate. ${NOT_CHANGED} Try again in a minute.`;
-const UNCLEAR = "Stripe did not answer clearly; look the code up before trying again. The use may or may not have been recorded.";
+const unreadable = (keeper: string): string => `${keeper} did not answer clearly, so I could not read that certificate. ${NOT_CHANGED} Try again in a minute.`;
+const unclear = (keeper: string): string => `${keeper} did not answer clearly; look the code up before trying again. The use may or may not have been recorded.`;
 
 const fail = (text: string, data: Record<string, unknown> = {}): ToolResult => ({ text, data, isError: true });
 const ending = (code: string): string => code.slice(-4);
@@ -56,12 +59,15 @@ function dayText(day: string): string {
 
 export function createCertificateDesk(deps: CertificateDeskDeps): CertificateDesk {
   const ctx: LedgerContext = { ledger: deps.ledger, site: deps.site, mode: deps.mode, currency: deps.currency, timeZone: deps.timeZone, now: deps.now };
+  const { keeper = "Stripe", seller = "Stripe" } = deps;
+  const UNREADABLE = unreadable(keeper);
+  const UNCLEAR = unclear(keeper);
   const money = (minor: number): string => formatMoney(minor, deps.currency);
   const hooks: SettleHooks = { session: (id) => deps.settleSession(id), eventsExist: async () => null };
 
   const problemText = (account: Account, problem: "expired" | "refunded" | null): string => {
     if (problem === "expired") return `It expired on ${dayText(account.expires ?? "1970-01-01")}, so visitors cannot use it at booking.`;
-    if (problem === "refunded") return "Its purchase was refunded or disputed in Stripe, so visitors cannot use it at booking.";
+    if (problem === "refunded") return `Its purchase was refunded or disputed in ${seller}, so visitors cannot use it at booking.`;
     return "";
   };
 

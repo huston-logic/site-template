@@ -2,21 +2,23 @@ import { log } from "../env.ts";
 import { paymentProvider } from "../payments/provider.ts";
 import { formatMoney } from "../payments/money.ts";
 import { readMarks } from "../payments/marks.ts";
+import { SESSION_ID } from "../payments/session-id.ts";
 import type { GiftCardDeps } from "./deps.ts";
 import { fulfil, judgeSession } from "./fulfil.ts";
 import { json } from "./respond.ts";
 
 /**
- * GET /api/gift-cards/confirm?session_id=cs_... (design R8): what the thank-you page asks. The session is read from Stripe
+ * GET /api/gift-cards/confirm?session_id=... (design R8): what the thank-you page asks. The session is read from Stripe
  * (never trusted from the URL) and answered as `{ status, value, currency, transactionId, delivered, amountText,
  * recipientCopy }`. `status` is "paid", "pending" (a slow payment method has not cleared), "unpaid" (the buyer did not pay) or
  * "error". `transactionId` is the payment id, never the gift card code. When the money is in but the certificate has not gone out
  * and the payment is over 90 seconds old (the webhook is late, or a slow payment method has only just cleared): the same
  * fulfilment runs here (the marks make that safe) and the owner's note says the thank-you page sent it.
+ * On a PayPal site this is also where the money is taken: an order the buyer approved is captured here, once, and the one call that
+ * took it goes straight on to the fulfilment (PayPal design P4 to P6).
  */
 
 export const REPAIR_AFTER_SECONDS = 90;
-const SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9]{1,200}$/;
 
 export async function handleConfirm(request: Request, deps: GiftCardDeps): Promise<Response> {
   const { env, mode, url } = deps;
@@ -41,17 +43,27 @@ export async function handleConfirm(request: Request, deps: GiftCardDeps): Promi
   const id = url.searchParams.get("session_id") ?? "";
   if (!SESSION_ID.test(id) || mode === "development") return json(404, { status: "error" });
 
-  const made = paymentProvider(deps.payments, env, mode);
+  const made = paymentProvider(deps.payments, env, mode, deps.config);
   if (!made.ok) {
     log("payments_misconfigured", { reason: made.reason });
     return json(502, { status: "error" });
   }
   const read = await made.provider.readSession(id);
   if (!read.ok) return json(502, { status: "error" });
-  const session = read.value;
+  let session = read.value;
   if (session === null) return json(404, { status: "error" });
 
-  const judged = judgeSession(deps, session);
+  let judged = judgeSession(deps, session);
+  let justTaken = false;
+  if (judged.kind === "not_paid" && made.provider.capture && session.status === "open" && session.approved) {
+    const taken = await made.provider.capture(session);
+    if (taken.kind === "unclear") return json(502, { status: "error" });
+    if (taken.kind === "captured") {
+      session = taken.session;
+      justTaken = taken.first;
+      judged = judgeSession(deps, session);
+    }
+  }
   if (judged.kind === "ignore") return json(404, { status: "error" });
   if (judged.kind === "mismatch") {
     log("payment_mismatch");
@@ -64,9 +76,12 @@ export async function handleConfirm(request: Request, deps: GiftCardDeps): Promi
   if (!payment) return json(409, { status: "error" });
   let delivered = readMarks(session).hl_buyer !== undefined;
   const takenAt = payment.paidAt ?? session.created;
-  if (!delivered && deps.now() / 1000 - takenAt > REPAIR_AFTER_SECONDS) {
-    log("webhook_repair");
-    delivered = (await fulfil(deps, made.provider, session, sale, { webhookMissing: true })).delivered;
+  if (!delivered && (justTaken || deps.now() / 1000 - takenAt > REPAIR_AFTER_SECONDS)) {
+    if (!justTaken) log("webhook_repair");
+    // PayPal has no webhook to miss, so its owner's note never says one was late.
+    const result = await fulfil(deps, made.provider, session, sale, { webhookMissing: !made.provider.capture });
+    delivered = result.delivered;
+    if (result.done) await made.provider.finish?.(session.id);
   }
   return json(200, {
     status: "paid",
