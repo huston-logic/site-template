@@ -123,7 +123,9 @@ export async function fulfil(deps: GiftCardDeps, provider: PaymentProvider, sess
   let ledger = marks.hl_ledger;
   if (ledger === undefined) {
     ledger = await saveLedger(deps, sale, payment.id, soldAtIso, worksUntil(deps, session));
-    await mark("hl_ledger", ledger);
+    // On a PayPal site the row is the certificate's account, so an unsaved one is tried again (the script never adds a code twice).
+    if (ledger === "by-hand" && provider.ledger.atomic) stepFailed = true;
+    else await mark("hl_ledger", ledger);
   }
 
   // 2b. The certificate's account in the ledger, only while redemption is on and only for a sale started while it was on (sale.ts). Its last day is the certificate's own (one source, emails.ts).

@@ -53,14 +53,16 @@ export function createSheetLedger({ keys, store, site, mode, currency }: SheetLe
       if (!read.ok) return read;
       const card = read.value;
       if (card === null) return { ok: true, value: null };
-      const until = /^\d{4}-\d{2}-\d{2}$/.test(card.until) ? card.until : null;
+      // A last day that cannot be read refuses the code, like any other cell: it must never mean "no last day".
+      if (card.until !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(card.until)) return fail("bad_until");
+      const { until } = card;
       return {
         ok: true,
         value: { metadata: { customer: accountOf(code), face: String(card.faceMinor), currency, payment: STOPPED.test(card.notes) ? STOPPED_PAYMENT : card.payment || "none", site, mode, ...(until ? { expires: until } : {}) } },
       };
     },
 
-    // A certificate's account is its row, written by the sale. When the row could not be saved these fail, the sale stays unfinished and the timer tries again.
+    // A certificate's account is its row, written by the sale, so there is never one to open (worker/gift-cards/fulfil.ts).
     async createIndex() {
       return fail("no_row");
     },
@@ -94,7 +96,8 @@ export function createSheetLedger({ keys, store, site, mode, currency }: SheetLe
       // A sale PayPal does not know (sold earlier, or written by the owner) is stopped by its Notes cell only.
       if (!ORDER_ID.test(id)) return answer(false);
       const read = await getOrder(keys, id);
-      if (!read.ok) return read;
+      // An order id PayPal calls malformed is not one of its orders (a word the owner typed): as for one it does not know.
+      if (!read.ok) return read.status === 400 || read.status === 422 ? answer(false) : read;
       return answer(read.value?.captures.some((capture) => capture.status === "REFUNDED" || capture.status === "PARTIALLY_REFUNDED") ?? false);
     },
   };

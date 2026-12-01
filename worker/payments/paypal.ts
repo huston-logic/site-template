@@ -73,7 +73,8 @@ async function accessToken(keys: PayPalKeys): Promise<Outcome<string>> {
   return last;
 }
 
-async function call(keys: PayPalKeys, method: "GET" | "POST", path: string, body: unknown, requestId?: string): Promise<Outcome<Record<string, unknown>>> {
+/** `once` sends a request that may move money a single time: only a refused token is tried again, because that request never ran. */
+async function call(keys: PayPalKeys, method: "GET" | "POST", path: string, body: unknown, requestId?: string, once = false): Promise<Outcome<Record<string, unknown>>> {
   let last: Outcome<Record<string, unknown>> = { ok: false, status: 0, code: null };
   for (let attempt = 1; attempt <= 2; attempt++) {
     const token = await accessToken(keys);
@@ -94,10 +95,11 @@ async function call(keys: PayPalKeys, method: "GET" | "POST", path: string, body
       log("paypal_failed", { status: response.status, attempt, ...(code ? { code } : {}) });
       last = { ok: false, status: response.status, code };
       if (response.status === 401) cached = null;
-      else if (!retryable(response.status)) return last;
+      else if (once || !retryable(response.status)) return last;
     } catch {
       log("paypal_unreachable", { attempt });
       last = { ok: false, status: 0, code: null };
+      if (once) return last;
     }
   }
   return last;
@@ -122,7 +124,8 @@ function toOrder(data: Record<string, unknown>): PayPalOrder | null {
   const captures = units.flatMap((unit) => list(isRecord(unit["payments"]) ? unit["payments"]["captures"] : null)).map((capture) => {
     const amount = isRecord(capture["amount"]) ? capture["amount"] : {};
     const raw = text(capture["status"]) ?? "";
-    const at = Date.parse(text(capture["create_time"]) ?? "");
+    // A payment that was pending is dated when it changed, not when it started.
+    const at = Date.parse(text(capture["update_time"]) ?? text(capture["create_time"]) ?? "");
     return {
       id: text(capture["id"]) ?? "",
       status: (STATUSES.has(raw) ? raw : "OTHER") as CaptureStatus,
@@ -200,7 +203,7 @@ export async function getOrder(keys: PayPalKeys, id: string): Promise<Outcome<Pa
 
 /** Takes the money. The request id is made from the order, so however often this is sent PayPal captures once. */
 export async function captureOrder(keys: PayPalKeys, id: string): Promise<Outcome<PayPalOrder>> {
-  const result = await call(keys, "POST", `/v2/checkout/orders/${encodeURIComponent(id)}/capture`, {}, `capture-${id}`);
+  const result = await call(keys, "POST", `/v2/checkout/orders/${encodeURIComponent(id)}/capture`, {}, `capture-${id}`, true);
   if (!result.ok) return result;
   const order = toOrder(result.value);
   return order ? { ok: true, value: order } : { ok: false, status: 200, code: "bad_order" };

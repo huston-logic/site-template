@@ -19,6 +19,7 @@ import {
 } from "@/gift-cards/form-check";
 import type { GiftCardFormProps } from "@/blocks/library/gift-card/form-slot-props";
 import type { PaymentCurrency } from "@/payments/config";
+import { cleanAddress } from "@/lib/clean-address";
 import { track } from "@/tracking/track";
 import { ErrorLine, Honeypot, inputClass, labelClass, SubmitButton } from "./form/controls";
 import { turnstileSiteKey, useTurnstile } from "./useTurnstile";
@@ -95,6 +96,7 @@ export function GiftCardForm({ settings, currency, payName }: GiftCardFormProps)
   // The page's first render is the static HTML's, so the restore waits one tick (a microtask) rather than setting state in the effect body.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("checkout") !== "cancelled") return;
+    cleanAddress();
     let gone = false;
     queueMicrotask(() => {
       if (gone) return;

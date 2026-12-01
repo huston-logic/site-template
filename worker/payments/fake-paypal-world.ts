@@ -117,8 +117,8 @@ export class FakePayPal {
   orders: FakeOrder[] = [];
   calls: string[] = [];
   captureRequestIds: string[] = [];
-  /** What the next capture does: "decline" is PayPal's 422, "lost" takes the money and loses the answer, "pending" leaves it pending, "down" is a 503. */
-  next: ("decline" | "lost" | "pending" | "down")[] = [];
+  /** What the next capture does: "decline" is PayPal's 422, "lost" takes the money and loses the answer, "pending" leaves it pending, "down" is a 503, "odd-refusal" is a 422 the code does not know, "odd-capture" a status it does not know, "already" a 422 ORDER_ALREADY_CAPTURED while the read still lags. */
+  next: ("decline" | "lost" | "pending" | "down" | "odd-refusal" | "odd-capture" | "already")[] = [];
   /** The only keys each host accepts. */
   keys: Record<string, string> = { "api-m.paypal.com": "live-id:live-secret", "api-m.sandbox.paypal.com": "sandbox-id:sandbox-secret" };
   private readonly clock: () => number;
@@ -197,9 +197,14 @@ export class FakePayPal {
     if (order.status !== "APPROVED") return problem("ORDER_NOT_APPROVED");
     const mood = this.next.shift();
     if (mood === "down") return json({ name: "INTERNAL_SERVER_ERROR" }, 503);
+    if (mood === "odd-refusal") return problem("SOMETHING_NEW");
+    if (mood === "already") {
+      order.status = "COMPLETED";
+      return problem("ORDER_ALREADY_CAPTURED");
+    }
     if (mood === "decline") return problem("INSTRUMENT_DECLINED");
     order.status = "COMPLETED";
-    order.captures.push({ id: `CAP${order.id}`, status: mood === "pending" ? "PENDING" : "COMPLETED", value: order.value, at: new Date(this.clock()).toISOString() });
+    order.captures.push({ id: `CAP${order.id}`, status: mood === "pending" ? "PENDING" : mood === "odd-capture" ? "IN_A_NEW_STATE" : "COMPLETED", value: order.value, at: new Date(this.clock()).toISOString() });
     if (mood === "lost") throw new Error("the answer was lost");
     return json(this.view(order), 201);
   }

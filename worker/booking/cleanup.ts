@@ -45,6 +45,8 @@ export async function cleanupHolds(deps: BookingDeps): Promise<void> {
   }
   let handled = 0;
   for (const [sessionId, eventIds] of bySession) {
+    // A checkout started with the site's other provider (the setting was changed): this one cannot know how it ended.
+    if (sessionId.startsWith("pp_") !== (made.provider.capture !== undefined)) continue;
     try {
       const read = await made.provider.readSession(sessionId);
       if (!read.ok) continue;

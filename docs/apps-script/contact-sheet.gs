@@ -238,7 +238,7 @@ function orderMessage(sheet, m) {
     var refs = [];
     var last = sheet.getLastRow();
     var rows = last < 2 ? [] : sheet.getRange(2, 1, last - 1, 4).getValues();
-    for (var i = rows.length - 1; i >= 0 && refs.length < 20; i--) if (String(rows[i][3]) === "capturing" && String(rows[i][2]) >= m.since) refs.push(String(rows[i][0]));
+    for (var i = rows.length - 1; i >= 0 && refs.length < 50; i--) if (String(rows[i][3]) === "capturing" && String(rows[i][2]) >= m.since) refs.push(String(rows[i][0]));
     return { ok: true, refs: refs };
   }
   return null;
@@ -257,7 +257,7 @@ function giftMessage(cards, usesSheet, m) {
   var i;
   if (m["do"] === "post") {
     if (card.unclear) return { ok: false, error: "unclear" };
-    if (!isText(m.entry, 250) || !m.entry || !isText(m.when, 40) || !isText(m.used, 20) || !isText(m.back, 20) || !isText(m.what, 500) || !isText(m.details, MAX_CELL_LENGTH)) return null;
+    if (!isText(m.entry, 250) || !/^gift-/.test(m.entry) || !isText(m.when, 40) || !isText(m.used, 20) || !isText(m.back, 20) || !isText(m.what, 500) || !isText(m.details, MAX_CELL_LENGTH)) return null;
     var used = m.used === "" ? 0 : toMinor(m.used);
     var back = m.back === "" ? 0 : toMinor(m.back);
     if (used === null || back === null || used + back <= 0) return null;
@@ -298,9 +298,9 @@ function giftMessage(cards, usesSheet, m) {
 function giftCard(cards, usesSheet, code) {
   var wanted = plainCode(code);
   var last = cards.getLastRow();
-  var rows = last < 2 || !wanted ? [] : cards.getRange(2, 1, last - 1, Math.min(17, cards.getMaxColumns())).getDisplayValues();
+  var rows = last < 2 || !wanted ? [] : cards.getRange(2, 1, last - 1, Math.min(17, cards.getMaxColumns())).getValues();
   var found = null;
-  for (var i = 0; i < rows.length && !found; i++) if (plainCode(rows[i][1]) === wanted) found = rows[i];
+  for (var i = 0; i < rows.length && !found; i++) if (plainCode(rows[i][1]) === wanted) found = rows[i].map(String);
   if (!found) return null;
 
   var face = toMinor(found[2]);
@@ -309,26 +309,29 @@ function giftCard(cards, usesSheet, code) {
   var sum = 0;
   var bySite = false;
   var usesLast = usesSheet.getLastRow();
-  var useRows = usesLast < 2 ? [] : usesSheet.getRange(2, 1, usesLast - 1, 7).getDisplayValues();
+  var useRows = usesLast < 2 ? [] : usesSheet.getRange(2, 1, usesLast - 1, 7).getValues();
   for (var j = 0; j < useRows.length; j++) {
-    var u = useRows[j];
+    var u = useRows[j].map(String);
     if (plainCode(u[1]) !== wanted) continue;
     var used = u[2].trim() === "" ? 0 : toMinor(u[2]);
     var back = u[3].trim() === "" ? 0 : toMinor(u[3]);
     if (used === null || back === null) unclear = true;
-    if (u[5]) bySite = true;
+    // Only the site names its entries like this; whatever an owner types in that cell is still their own row.
+    var own = /^(gift|earlier)-/.test(u[5]);
+    if (own) bySite = true;
     sum += (used || 0) - (back || 0);
-    uses.push({ row: j + 2, when: u[0], used: used || 0, back: back || 0, entry: u[5] || "row-" + (j + 2), details: u[6] || "{}" });
+    uses.push({ row: j + 2, when: u[0], used: used || 0, back: back || 0, entry: own ? u[5] : "row-" + (j + 2), details: own && u[6] ? u[6] : "{}" });
   }
 
   // Until the site has written a use, the owner's own cells count: Balance (O) is what was left, else Used (N) is what was gone.
+  // They say what happened before the uses tab, so any row on that tab comes off as well.
   var earlier = 0;
   if (!unclear && !bySite) {
     var usedCell = found[13].trim();
     var balanceCell = found[14].trim();
     var left = balanceCell !== "" ? toMinor(balanceCell) : usedCell !== "" ? (toMinor(usedCell) === null ? null : face - toMinor(usedCell)) : face;
     if (left === null || left < 0 || left > face) unclear = true;
-    else earlier = Math.max(0, face - sum - left);
+    else earlier = face - left;
   }
   return { code: found[1].trim(), sold: found[0], face: face || 0, payment: found[7].trim(), notes: found[15], until: (found[16] || "").trim(), earlier: earlier, uses: uses, balance: (face || 0) - sum - earlier, unclear: unclear };
 }

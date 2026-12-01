@@ -15,8 +15,8 @@ import type { CaptureResult, CheckoutParams, Outcome, PaymentProvider, PaymentSe
 const ORDER_SECONDS = 3 * 3600;
 /** A row left `capturing` is closed only this long after its deadline: no capture call is still running by then. */
 const CAPTURING_EXTRA_SECONDS = 15 * 60;
-/** A payment not finished within this is left for the owner, who was told at its first failure. */
-const UNFINISHED_DAYS = 3;
+/** How far back the timer looks: a pending payment can take weeks, and the owner is told after a day (worker/payments/finish.ts). */
+const UNFINISHED_DAYS = 30;
 
 interface Details {
   metadata: Record<string, string>;
@@ -46,6 +46,10 @@ export function newReference(random: (n: number) => Uint8Array = (n) => crypto.g
 const TAKEN = new Set(["COMPLETED", "PENDING", "REFUNDED", "PARTIALLY_REFUNDED"]);
 /** The capture that took (or is taking) the money, if any. */
 const taken = (order: PayPalOrder | null) => order?.captures.find((capture) => TAKEN.has(capture.status)) ?? null;
+/** True only when PayPal's own record says plainly that no money moved. Anything it words in a way this code does not know is not that. */
+const untaken = (order: PayPalOrder) => order.status !== "COMPLETED" && order.captures.every((capture) => capture.status === "DECLINED" || capture.status === "FAILED");
+/** PayPal's words for a capture that did not and will not happen. Any other refusal is unclear, and an unclear capture is never called off. */
+const REFUSALS = new Set(["INSTRUMENT_DECLINED", "ORDER_NOT_APPROVED", "PAYER_ACTION_REQUIRED", "ORDER_EXPIRED", "PAYMENT_DENIED"]);
 
 export interface PayPalOptions {
   keys: PayPalKeys;
@@ -88,7 +92,7 @@ export function createPayPalProvider({ keys, store, site, currency, now = Date.n
     return { ok: true, value: { row, details, order: found.value } };
   }
 
-  return {
+  const provider: PaymentProvider = {
     async createCheckout(params: CheckoutParams) {
       const reference = newReference();
       const created = await createOrder(keys, { reference, currency: params.currency, amountMinor: params.amountMinor, description: params.productName, returnUrl: params.successUrl.replace("{CHECKOUT_SESSION_ID}", reference), cancelUrl: params.cancelUrl });
@@ -109,7 +113,9 @@ export function createPayPalProvider({ keys, store, site, currency, now = Date.n
       if (taken(order) || row.state === "done") return { ok: true, value: toSession(row, details, order, "complete") };
       if (row.state === "closed") return { ok: true, value: toSession(row, details, order, "expired") };
       // Past its deadline the row is closed here, under the script lock, before anyone is told it is over: a capture that started first wins.
-      if (nowSeconds() > details.deadline + (row.state === "capturing" ? CAPTURING_EXTRA_SECONDS : 0)) {
+      // A row whose capture may have gone through is closed only on PayPal's plain word that it did not.
+      const over = row.state === "open" ? order === null || untaken(order) : order !== null && untaken(order);
+      if (over && nowSeconds() > details.deadline + (row.state === "capturing" ? CAPTURING_EXTRA_SECONDS : 0)) {
         const closed = await store.moveOrder(reference, [row.state], "closed");
         if (closed.ok && closed.value.moved) return { ok: true, value: toSession(row, details, order, "expired") };
       }
@@ -129,10 +135,14 @@ export function createPayPalProvider({ keys, store, site, currency, now = Date.n
       // Claimed under the script lock first: from here no cancel, deadline or timer can close the row under the capture.
       const claimed = await store.moveOrder(session.id, ["open", "capturing"], "capturing");
       if (!claimed.ok) return { kind: "unclear" };
-      if (!claimed.value.moved) return { kind: "closed" };
+      if (!claimed.value.moved) {
+        // Not ours to claim: another tab may have finished it all a moment ago, which must never read as "closed".
+        const again = await provider.readSession(session.id);
+        if (!again.ok || again.value === null) return { kind: "unclear" };
+        return again.value.status === "complete" ? { kind: "captured", session: again.value, first: false } : { kind: "closed" };
+      }
       const result = await captureOrder(keys, orderId);
-      // A lost answer, a busy PayPal, refused keys or the same request still running is not a refusal.
-      const refused = result.ok || (result.status >= 400 && result.status < 500 && ![401, 408, 409, 429].includes(result.status) && result.code !== "bad_credentials");
+      const refused = result.ok || (result.code !== null && REFUSALS.has(result.code));
       let order: PayPalOrder | null;
       if (result.ok) order = result.value;
       else {
@@ -142,7 +152,7 @@ export function createPayPalProvider({ keys, store, site, currency, now = Date.n
       }
       const capture = taken(order);
       if (capture) return { kind: "captured", session: { ...session, status: "complete", ...figures(capture), approved: false, payment: { ...session.payment, id: orderId, metadata: session.payment?.metadata ?? {}, paidAt: capture.at } }, first: claimed.value.was === "open" };
-      if (!refused) return { kind: "unclear" };
+      if (!refused || order === null || !untaken(order)) return { kind: "unclear" };
       // A refused order is over: closed, so it can never be charged later. A new try is a new checkout.
       const closed = await store.moveOrder(session.id, ["capturing"], "closed");
       log("capture_refused");
@@ -161,4 +171,5 @@ export function createPayPalProvider({ keys, store, site, currency, now = Date.n
 
     ledger: createSheetLedger({ keys, store, site, mode: keys.mode, currency }),
   };
+  return provider;
 }

@@ -13,6 +13,7 @@ import { providers } from "@/content/providers";
 import type { FormField } from "@/forms/schema";
 import { validateSubmission } from "@/forms/submission";
 import { amountsFor, clearResume, loadResume, moneyText, saveResume, type StorageLike } from "@/lib/booking-flow";
+import { cleanAddress } from "@/lib/clean-address";
 import { track } from "@/tracking/track";
 import { BookingSummary, type SummaryData } from "./booking/BookingSummary";
 import { GiftCodeSlot, giftSplit } from "@/components/hl/booking/gift-code-slot";
@@ -97,6 +98,7 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
       if (gone) return;
       const params = new URLSearchParams(window.location.search);
       if (params.get("checkout") === "cancelled") {
+        cleanAddress();
         const storage = browserStorage("session");
         const saved = loadResume(storage, RESUME_KEY);
         if (saved !== null && findService(settings, saved.service) !== null) {

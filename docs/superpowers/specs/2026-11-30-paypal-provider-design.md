@@ -47,14 +47,15 @@ client id from a sandbox one; how long an order can be read; whether refunds sho
 - **P4 Capture.** Only `GET /api/gift-cards/confirm` and `GET /api/booking/confirm` capture, when the visitor is back and PayPal says
   APPROVED. First the row moves `open` to `capturing` under the script lock (so a closed order can never be charged), then
   `POST /capture` with `PayPal-Request-Id: capture-<order id>`. Two guards against a double capture: that id and PayPal's own
-  `ORDER_ALREADY_CAPTURED`. A clear refusal (4xx, and the order shows no capture) closes the row; a new try is a new checkout. An unclear
-  answer stays `capturing` and is asked again with the same id.
+  `ORDER_ALREADY_CAPTURED`. The call is sent once per ask. Only PayPal's own plain words for "no" (such as `INSTRUMENT_DECLINED`), with an order that
+  shows no capture, close the row; a new try is a new checkout. Anything else stays `capturing` and is asked again with the same id.
 - **P5 Record.** The existing fulfilment runs unchanged: emails, Gift cards or Bookings row, calendar. Its marks go in the row's Steps cell
   and every email has its Resend key. When all is done the row says `done`. A reload or retry therefore does nothing twice: the marks skip
   done steps, the Gift cards tab refuses a code it holds, the Bookings tab an order id it holds.
 - **P6 No webhook.** Nothing is captured without the visitor, so no event is needed to know of a payment. The one gap is a Worker that stops
   between capture and the last step. Two things close it: the confirm request runs on after the tab closes (`waitUntil`), and the existing
-  15-minute timer finishes any `capturing` row PayPal says is paid, for three days. A gift-card-only PayPal site gets the timer too.
+  15-minute timer finishes any `capturing` row PayPal says is paid, trying for three days. One not finished after a day is told to the owner once
+  (a pending payment is watched for 30 days). A gift-card-only PayPal site gets the timer too.
 - **P7 Booking holds.** A hold lasts 31 minutes, as on Stripe, and the order's row is closed when it ends. Before capturing, the holds must all
   still exist and be this checkout's, and no other event may overlap. If not: the row is closed, the holds and any certificate value go back, and the page says the time is no
   longer held and nothing was charged (`status: "lapsed"`). If the calendar cannot be read, nothing is captured and the page asks again.
@@ -65,9 +66,9 @@ client id from a sandbox one; how long an order can be read; whether refunds sho
   lock that adds up, refuses if short, and writes the row; a repeat with the same key is the same row. Code lives in
   `worker/payments/sheet-ledger.ts` behind the same `ValueLedger` interface, so settling, give-backs and the owner's tools are shared.
   A take is one call (`atomic`), not "post, then list".
-- **P10 Certificates sold earlier** work with no backfill: every row on the Gift cards tab is an account, whoever took the money. On the
-  first use the script looks at the owner's own cells: a filled Balance is what was left; a filled Used is taken off; unreadable words refuse
-  the code rather than guess. It writes the difference as one "Used before" row, so the sum stays true. The code must have the site's shape
+- **P10 Certificates sold earlier** work with no backfill: every row on the Gift cards tab is an account, whoever took the money. Until the
+  site's first use the owner's own cells count: a filled Balance is what was left; a filled Used is taken off; rows the owner adds on the uses
+  tab come off as well; unreadable words refuse the code rather than guess. It writes the difference as one "Used before" row, so the sum stays true. The code must have the site's shape
   (12 characters). Owners record a phone use by chat or by adding a row to "Gift card uses".
 - **P11 Refunds** are by hand in PayPal. A code stops when its PayPal order shows a refund, or its Notes cell starts with "Refunded", "Void"
   or "Cancelled" (the sure way, and the only one for a sale PayPal does not know). "Works until" is a 17th cell (Q), only when cards expire.
@@ -86,7 +87,8 @@ client id from a sandbox one; how long an order can be read; whether refunds sho
 | Card declined at capture | Row closed, holds and certificate value go back; "No payment was taken"; a new checkout makes a new order |
 | Capture answer lost | Row stays `capturing`; the page or the timer asks PayPal and finishes |
 | Sheet down after capture | Marks fail (logged), emails still go once (Resend keys), the timer finishes |
-| Capture pending (rare) | Page says waiting; the timer delivers when PayPal says COMPLETED |
+| Capture pending (rare) | Page says waiting; the owner is told after a day; the timer delivers when PayPal says COMPLETED |
+| The Gift cards row cannot be saved | The owner is told at once; the timer adds it later (the script never adds a code twice) |
 | Two bookings spend one code at once | One script call wins; the other gets `gift_changed` |
 
 ## Not built

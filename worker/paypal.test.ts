@@ -288,7 +288,7 @@ describe("a gift card paid with PayPal", () => {
     const w = worker();
     await buyCard(w);
     paypal.approve();
-    paypal.next = ["down", "down"];
+    paypal.next = ["down"];
     assert.equal((await confirmCard(w)).status, 502);
     assert.equal(sheet.rows("PayPal orders")[0]?.[3], "capturing");
     assert.equal((await confirmCard(w)).body["status"], "paid");
@@ -315,6 +315,91 @@ describe("a gift card paid with PayPal", () => {
     assert.equal(emails.filter((email) => email.to === EMAIL).length, 1);
     assert.equal(sheet.rows("Gift cards").length, 1);
     assert.equal(sheet.rows("PayPal orders")[0]?.[3], "done");
+  });
+
+  test("only PayPal's plain no closes an order: an unknown refusal, or a capture it words in a new way, stays open to be asked again", async () => {
+    for (const odd of ["odd-refusal", "odd-capture", "already"] as const) {
+      sheet = new FakeSheet("webhook-test-secret", TABS);
+      const w = worker();
+      await buyCard(w);
+      const order = paypal.approve();
+      paypal.next = [odd];
+      assert.equal((await confirmCard(w)).status, 502, odd);
+      assert.equal(sheet.rows("PayPal orders")[0]?.[3], "capturing", odd);
+      clock += 5 * 60 * MINUTE;
+      if (odd !== "odd-refusal") {
+        // Long past its deadline it is still not called off, and the moment PayPal says COMPLETED it is delivered.
+        await runTimer(w);
+        assert.equal(sheet.rows("PayPal orders")[0]?.[3], "capturing", odd);
+        order.captures = [{ id: "CAPX", status: "COMPLETED", value: order.value, at: new Date(clock).toISOString() }];
+        clock += 15 * MINUTE;
+        await runTimer(w);
+        assert.equal(sheet.rows("Gift cards").length, 1, odd);
+      }
+      clock = START;
+    }
+  });
+
+  test("a capture is sent once per ask: a lost first answer is never followed by a retry that could read as a refusal", async () => {
+    const w = worker();
+    await buyCard(w);
+    paypal.approve();
+    paypal.next = ["down"];
+    await confirmCard(w);
+    assert.equal(paypal.captureRequestIds.length, 1);
+  });
+
+  test("a payment unfinished for a day is told to the owner once, and a pending one still delivers weeks later", async () => {
+    const w = worker();
+    await buyCard(w);
+    paypal.approve();
+    paypal.next = ["pending"];
+    await confirmCard(w);
+    clock += 12 * 60 * MINUTE;
+    await runTimer(w);
+    assert.equal(emails.length, 0);
+    clock += 13 * 60 * MINUTE;
+    await runTimer(w);
+    clock += 15 * MINUTE;
+    await runTimer(w);
+    assert.deepEqual(emails.map((email) => email.subject), ["Action needed: a PayPal payment is not finished"]);
+    assert.ok(emails[0]?.text.includes(paypal.orders[0]?.id ?? "?"));
+    clock += 10 * 24 * 60 * MINUTE;
+    Object.assign(paypal.orders[0]?.captures[0] as object, { status: "COMPLETED", at: new Date(clock).toISOString() });
+    clock += 15 * MINUTE;
+    await runTimer(w);
+    assert.equal(sheet.rows("Gift cards").length, 1);
+    assert.equal(sheet.rows("PayPal orders")[0]?.[3], "done");
+  });
+
+  test("a row that could not be saved is tried again, because it is the certificate's account", async () => {
+    const w = worker();
+    await buyCard(w);
+    paypal.approve();
+    const send = sheet.fetch.bind(sheet);
+    let refuse = true;
+    sheet.fetch = (init: RequestInit) => (refuse && String(init.body).includes('"row":') ? ok({ ok: false }) : send(init));
+    assert.equal((await confirmCard(w)).body["delivered"], true);
+    assert.ok(emails.some((email) => /NOT saved/.test(email.text)), "the owner is told at once");
+    refuse = false;
+    clock += 15 * MINUTE;
+    await runTimer(w);
+    assert.equal(sheet.rows("Gift cards").length, 1);
+    assert.equal(sheet.rows("PayPal orders")[0]?.[3], "done");
+    assert.equal(emails.filter((email) => email.to === EMAIL).length, 1);
+  });
+
+  test("another site's order on the same Sheet is left alone by the timer", async () => {
+    const other = worker({ ...SITE, domain: { ...SITE.domain, workerName: "other-site" } });
+    await buyCard(other);
+    paypal.approve();
+    resendDown = true;
+    await confirmCard(other);
+    resendDown = false;
+    clock += 15 * MINUTE;
+    await runTimer(worker());
+    assert.equal(sheet.rows("PayPal orders")[0]?.[3], "capturing");
+    assert.equal(emails.length, 0);
   });
 
   test("a pending capture delivers only when PayPal says it is complete", async () => {
@@ -509,6 +594,28 @@ describe("a booking paid with PayPal", () => {
     assert.equal(paypal.captureRequestIds.length, 0);
   });
 
+  test("another tab finished it all between this one's read and its claim: booked, never \"no longer held\"", async () => {
+    const w = worker();
+    await book(w, at(1));
+    paypal.approve();
+    const freeBusy = calendar.freeBusy.bind(calendar);
+    let raced = false;
+    calendar.freeBusy = async (ids, from, to) => {
+      const answer = await freeBusy(ids, from, to);
+      if (!raced) {
+        raced = true;
+        assert.equal((await confirmBooking(w)).body["booked"], "booked");
+      }
+      return answer;
+    };
+    const answer = await confirmBooking(w);
+    assert.ok(raced);
+    assert.deepEqual([answer.body["status"], answer.body["booked"]], ["paid", "booked"]);
+    assert.equal(paypal.taken, 1);
+    assert.equal(calendar.kind("booking").length, 1);
+    assert.equal(sheet.rows("Bookings").length, 1);
+  });
+
   test("a declined card gives the time back at once", async () => {
     const w = worker();
     await book(w, at(1));
@@ -528,6 +635,13 @@ describe("a booking paid with PayPal", () => {
     await runTimer(w);
     assert.equal(calendar.list.length, 0);
     assert.equal(sheet.rows("PayPal orders")[0]?.[3], "closed");
+  });
+
+  test("a hold left by the site's other provider is not touched: this one cannot know how it ended", async () => {
+    const w = worker();
+    await calendar.insertEvent(CAL, { id: "stripehold", start: at(1), end: at(1) + 60 * MINUTE, timeZone: TZ, summary: "Hold", description: "", transparent: true, props: { hl_kind: "hold", hl_site: "example-site", hl_mode: "production", hl_session: "cs_live_abc", hl_expires: String(START / 1000 - 600) } });
+    await runTimer(w);
+    assert.equal(calendar.list.length, 1);
   });
 
   test("the calendar fails after the money is taken: the owner is told, and the timer books it", async () => {
@@ -655,13 +769,29 @@ describe("gift codes at booking, with the Sheet as the ledger", () => {
     assert.equal((await lookup(w))["balanceMinor"], 42_550);
   });
 
+  test("a Balance or Used cell and the owner's own rows both count, whatever they type under Entry", async () => {
+    sheet.add("Gift cards", cardRow(CODE, "$500.00", { balance: "300" }));
+    const w = worker();
+    for (const [row, left] of [[["Dec 1", CODE, "$100", "", "Phone", "phone"], 20_000], [["Dec 2", CODE, "", "50"], 25_000], [["Dec 3", CODE, "250"], 0]] as const) {
+      sheet.add("Gift card uses", [...row]);
+      const answer = await lookup(w);
+      assert.equal(left === 0 ? answer["error"] : answer["balanceMinor"], left === 0 ? "empty" : left);
+    }
+    sheet.add("Gift cards", cardRow("PQRS-TVWX-YZ23", "$500.00", { used: "100" }));
+    sheet.add("Gift card uses", ["Dec 1", "PQRS-TVWX-YZ23", "100"]);
+    assert.ok((await book(w, at(1), { code: "PQRS-TVWX-YZ23", applied: 24_900 })).body.ok);
+    assert.equal((await lookup(w, "PQRS-TVWX-YZ23"))["balanceMinor"], 5_100, "500 less 100 before, 100 by hand and 249 online");
+  });
+
   test("a code is refused: unknown, unreadable cells, stopped in Notes, refunded in PayPal, past its day, empty", async () => {
     sheet.add("Gift cards", cardRow("AAAA-AAAA-AAAA", "fifty dollars"));
     sheet.add("Gift cards", cardRow("BBBB-BBBB-BBBB", "$50.00", { used: "some of it" }));
     sheet.add("Gift cards", cardRow("CCCC-CCCC-CCCC", "$50.00", { notes: "Refunded Dec 1" }));
     sheet.add("Gift cards", cardRow("DDDD-DDDD-DDDD", "$50.00", { until: "2026-11-01" }));
     sheet.add("Gift cards", cardRow("EEEE-EEEE-EEEE", "$50.00", { balance: "0" }));
+    sheet.add("Gift cards", cardRow("FFFF-FFFF-FFFF", "$50.00", { until: "11/1/2027" }));
     const w = worker();
+    assert.equal((await lookup(w, "FFFF-FFFF-FFFF"))["error"], "unavailable");
     for (const [code, error] of [[CODE, "not_found"], ["AAAA-AAAA-AAAA", "unavailable"], ["BBBB-BBBB-BBBB", "unavailable"], ["CCCC-CCCC-CCCC", "refunded"], ["DDDD-DDDD-DDDD", "expired"], ["EEEE-EEEE-EEEE", "empty"]] as const) assert.equal((await lookup(w, code))["error"], error, code);
     await buyCard(w);
     paypal.approve();
@@ -719,12 +849,13 @@ describe("the script's own guards", () => {
 
   test("an overspend, a reused entry name and a wrong amount are refused; the same entry again is the same use", () => {
     sheet.add("Gift cards", cardRow(CODE, "$50.00"));
-    assert.deepEqual(send(spendOf("one", "30.00")), { ok: true, balance: 2000 });
-    assert.deepEqual(send(spendOf("one", "30.00")), { ok: true, balance: 2000 });
-    assert.deepEqual(send(spendOf("one", "31.00")), { ok: false, error: "conflict" });
-    assert.deepEqual(send(spendOf("two", "20.01")), { ok: false, error: "insufficient" });
-    for (const bad of ["-5.00", "0", "", "=1+1", "1e3"]) assert.deepEqual(send(spendOf("three", bad)), { ok: false }, bad);
-    assert.deepEqual(send(spendOf("four", "20.00")), { ok: true, balance: 0 });
+    assert.deepEqual(send(spendOf("anything", "30.00")), { ok: false });
+    assert.deepEqual(send(spendOf("gift-one", "30.00")), { ok: true, balance: 2000 });
+    assert.deepEqual(send(spendOf("gift-one", "30.00")), { ok: true, balance: 2000 });
+    assert.deepEqual(send(spendOf("gift-one", "31.00")), { ok: false, error: "conflict" });
+    assert.deepEqual(send(spendOf("gift-two", "20.01")), { ok: false, error: "insufficient" });
+    for (const bad of ["-5.00", "0", "", "=1+1", "1e3"]) assert.deepEqual(send(spendOf("gift-three", bad)), { ok: false }, bad);
+    assert.deepEqual(send(spendOf("gift-four", "20.00")), { ok: true, balance: 0 });
     assert.equal(uses().length, 2);
   });
 
