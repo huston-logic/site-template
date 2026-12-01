@@ -136,7 +136,7 @@ beforeEach(() => {
   console.log = (...args: unknown[]) => logs.push(args.join(" "));
   globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input);
-    if (url.includes("paypal.com/")) return paypal.fetch(url, init);
+    if (Object.hasOwn(paypal.keys, new URL(url).hostname)) return paypal.fetch(url, init);
     if (url.startsWith("https://script.google.com/")) return sheet.fetch(init);
     if (url.includes("turnstile/v0/siteverify")) return ok({ success: true, hostname: new URL(currentBase).hostname, action: turnstileAction });
     if (url === "https://api.resend.com/emails") {
@@ -475,7 +475,7 @@ describe("keys and modes", () => {
   test("a preview uses the sandbox only, and the preview tabs", async () => {
     const response = await buyCard(worker(), env({ SITE_ENV: "preview", PAYPAL_CLIENT_ID: "sandbox-id", PAYPAL_CLIENT_SECRET: "sandbox-secret" }), PREVIEW);
     assert.equal(response.status, 200, await response.clone().text());
-    assert.ok(paypal.calls.every((call) => call.includes("api-m.sandbox.paypal.com")));
+    assert.ok(paypal.calls.every((call) => /^(?:GET|POST) api-m\.sandbox\.paypal\.com\//.test(call)));
     assert.equal(sheet.rows("PayPal orders preview").length, 1);
     assert.equal(sheet.rows("PayPal orders").length, 0);
   });
