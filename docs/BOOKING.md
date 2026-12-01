@@ -64,7 +64,7 @@ Setting `booking` to `{ calendarId, busyCalendarIds, previewCalendarId }` adds:
 
    Commit the result and open the pull request, as with payments. The same rule applies to `wrangler.jsonc` changes.
 
-7. **Stripe, only if the site takes payment.** Payments must already be set up (PAYMENTS.md, steps 1 to 5). In the Stripe webhook endpoint for `https://<site domain>/api/payments/stripe`, add the event `checkout.session.expired` next to the two gift card events. Do the same on the test-mode endpoint for previews. A free-only site skips this step.
+7. **Stripe, only if the site takes payment** (a PayPal site skips this step; see PAYMENTS.md, "PayPal"). Payments must already be set up (PAYMENTS.md, steps 1 to 5). In the Stripe webhook endpoint for `https://<site domain>/api/payments/stripe`, add the event `checkout.session.expired` next to the two gift card events. Do the same on the test-mode endpoint for previews. A free-only site skips this step.
 
 8. **Google Sheet sites only.** Add two tabs, `Bookings` and `Bookings preview`. Put this header row in row 1 of each tab, in this order:
 
@@ -105,6 +105,10 @@ Use test mode only. The preview must be built from a branch with `booking` set, 
   - If the calendar write fails, the owner gets an alert at once and the visitor is told they will be contacted. Stripe retries. If a retry works, the normal confirmation goes out with a note that the write was late.
   - The site never double-books silently, and never keeps a paid booking with no record.
 - **Changes.** Moving or deleting an event in Google Calendar moves or frees the time. The site reads the calendar again on its next check.
+
+- **PayPal sites.** PayPal's page does not close by itself, so the hold's own 31 minutes decide. The money is taken only when the visitor is
+  back and the holds still keep the times; otherwise nothing is charged and the page says the time is no longer held. A visitor who never
+  comes back loses the hold at the next 15-minute timer. There is no webhook. See PAYMENTS.md, "PayPal".
 
 ## 6. Known limits to confirm on the first real site
 

@@ -544,3 +544,34 @@ Process run, unattended, one PR (#42). Plan and rulings A1 to A9: `docs/superpow
 | Commits | 9 |
 | Time in checks | about 5 minutes (`check:fast` per commit, 2 full checks with builds; no local a11y or Lighthouse run) |
 | Time waiting on CI | 0 (auto-merge queued) |
+
+## Record: For the master lines from the photo views, per-piece amounts and certificates at booking runs (moved from STATUS.md unchanged, 2026-11-30)
+
+- Catalog visitors see a piece's other photos with almost no effort: the gallery card shows the second photo when
+  pointed at, and a piece's page swipes between photos and opens them larger. Photo order now matters to owners.
+- Not offered: pinch zoom, video on pieces, autoplay or a carousel on cards.
+- A customer can pay for a booking with a gift certificate code, in part or in full, and over several bookings. Off by default;
+  one setting per site, plus two more permissions on the client's Stripe key and a one-time backfill of certificates already sold.
+- A certificate's balance now lives in the client's own Stripe account. The Google Sheet becomes the readable copy.
+- The owner can look up a code's balance and mark some used by chat, or in Stripe. Giving value back is by hand in Stripe.
+- Not offered: paying for anything but a booking, or two certificates on one booking.
+- A booking service can be priced per something else than a person ("per ring").
+- A catalog piece's estimate can now be a sum: the base price plus this piece's own amount for each chosen option (a
+  jeweler's fee + metal + stones). Before, only one option per piece could carry its own price, and it replaced the base.
+
+## Record: Gift certificates redeemed at booking (2026-11-30) run, moved from STATUS.md unchanged (2026-11-30)
+
+Process run, unattended, one PR (#44). Design and rulings G1 to G17: `docs/superpowers/specs/2026-11-30-gift-certificate-redemption-design.md`.
+Opus designed, planned, reviewed and fixed; Sonnet built in five agents; Haiku wrote docs; three reviewers and a design critique at the end.
+- Rulings worth a look: G4 (the certificate pays what is due now first, then what is due later), G5 (two takes that race without
+  the lock may both be refused), G9 (any refund of the sale stops the code), G14 (no give-back by chat).
+- The security review found two real faults, both fixed with tests: an old sale's repeated notice could have opened a used
+  certificate at full value, and two owner calls at once could have undone each other.
+- Not done: a real Stripe call (mocks only, as asked). No new dependency. `npm run check` passes.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 1 hour (13:53 to about 14:55, PR open) |
+| Commits | 9 |
+| Time in checks | about 12 minutes (`check:fast` per commit, 1 full check, browser tests on two builds, Lighthouse once) |
+| Time waiting on CI | 0 (auto-merge queued) |
