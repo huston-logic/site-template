@@ -5,7 +5,7 @@ import { isHttpsOrigin } from "../worker/pipeline-url.ts"; // the same rule the 
 import { fontsModule } from "../src/brand/fonts.ts";
 import { FONTS_PATH, PALETTE_PATH } from "../src/brand/generated.ts";
 import { paletteCss } from "../src/brand/palette.ts";
-import { PAYMENT_CURRENCIES } from "../src/payments/config.ts";
+import { PAYMENT_CURRENCIES, PAYMENT_PROVIDERS } from "../src/payments/config.ts";
 import { trackingProblems } from "../src/tracking/config.ts";
 
 const DESTINATIONS = ["sheet", "pipeline"];
@@ -19,12 +19,13 @@ const PLACEHOLDER = /\[\[[^\]]*\]\]/;
 /**
  * Secret names for `secrets.required` in wrangler.jsonc. Always RESEND_API_KEY and TURNSTILE_SECRET_KEY; then
  * INTAKE_SECRET for the "pipeline" destination, or the Sheet writer's pair for "sheet" (a missing destination is "sheet").
- * A set `payments` (site.config.ts) appends the two Stripe secrets. A set `booking` appends the Google service-account key
+ * A set `payments` (site.config.ts) appends its provider's two secrets. A set `booking` appends the Google service-account key
  * (the calendar is read and written with it), once, even when the Sheet writer already needs it.
  */
 export function secretsFor(contact, payments = null, booking = null) {
   const contactSecrets = contactSecretsFor(contact);
-  const names = payments ? [...contactSecrets, "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"] : contactSecrets;
+  const paymentSecrets = payments?.provider === "paypal" ? ["PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET"] : ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"];
+  const names = payments ? [...contactSecrets, ...paymentSecrets] : contactSecrets;
   return booking && !names.includes("GOOGLE_SERVICE_ACCOUNT_KEY") ? [...names, "GOOGLE_SERVICE_ACCOUNT_KEY"] : names;
 }
 
@@ -218,6 +219,13 @@ export function wranglerText(c) {
   "triggers": { "crons": ["*/15 * * * *"] },
 `
     : "";
+  // A PayPal site uses no webhook, so without booking's timer it needs its own (docs/PAYMENTS.md, "PayPal").
+  const paypalTimer =
+    payments?.provider === "paypal" && !booking
+      ? `  // Every 15 minutes: finishes a paid sale whose steps stopped halfway.
+  "triggers": { "crons": ["*/15 * * * *"] },
+`
+      : "";
   const previewBooking = booking ? `,\n    "durable_objects": { "bindings": [{ "name": "BOOKING_LOCK", "class_name": "BookingLock" }] }` : "";
   const ratelimits = editor
     ? `[
@@ -242,7 +250,7 @@ export function wranglerText(c) {
   "secrets": {
     "required": [${secrets.map((name) => `"${name}"`).join(", ")}]
   },
-${kv}${uploadBindings}${paymentsImages}${bookingBindings}  "ratelimits": ${ratelimits},
+${kv}${uploadBindings}${paymentsImages}${bookingBindings}${paypalTimer}  "ratelimits": ${ratelimits},
   // Invocation logs would store request metadata; the Worker's own log lines hold no personal data.
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // Worker Previews (branch previews) do not inherit the settings above, so they are repeated here.
@@ -260,9 +268,18 @@ function paymentsProblems(c) {
   const p = c.payments;
   if (p === undefined || p === null) return [];
   const need = (path, message) => `site.config.ts  payments${path} ${message}`;
-  if (typeof p !== "object" || Array.isArray(p)) return [need("", `must be null or { provider: "stripe", currency }, not ${JSON.stringify(p)}`)];
+  if (typeof p !== "object" || Array.isArray(p)) return [need("", `must be null or { provider: "stripe" or "paypal", currency }, not ${JSON.stringify(p)}`)];
   const problems = [];
-  if (p.provider !== "stripe") problems.push(need(".provider", `must be "stripe", not ${JSON.stringify(p.provider)}`));
+  if (!PAYMENT_PROVIDERS.includes(p.provider)) problems.push(need(".provider", `must be ${PAYMENT_PROVIDERS.map((name) => `"${name}"`).join(" or ")}, not ${JSON.stringify(p.provider)}`));
+  if (p.provider === "paypal") {
+    // PayPal keeps no record of a sale's details, so the client's Sheet is its database, through the Apps Script (PayPal design P1, P2).
+    if ((c.contact?.destination ?? "sheet") !== "sheet" || c.contact?.sheetWriter !== "apps-script") {
+      problems.push(need(".provider", 'is "paypal", which needs contact.destination "sheet" and contact.sheetWriter "apps-script": the Google Sheet is its database'));
+    }
+    const tabs = Object.values(c.contact?.paypalTabs ?? {});
+    const every = [...tabs, ...Object.values(c.contact?.sheetTabs ?? {})];
+    if (tabs.some((tab) => typeof tab !== "string" || tab === "" || every.filter((other) => other === tab).length > 1)) problems.push("site.config.ts  contact.paypalTabs must be four tab names, each different from every other tab");
+  }
   if (!PAYMENT_CURRENCIES.includes(p.currency)) {
     problems.push(need(".currency", `must be one of ${PAYMENT_CURRENCIES.join(", ")} (lowercase, two-decimal currencies only), not ${JSON.stringify(p.currency)}`));
   }

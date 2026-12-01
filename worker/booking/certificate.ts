@@ -137,7 +137,7 @@ export async function handleLookup(request: Request, deps: BookingDeps): Promise
   const code = normalizeGiftCode(fields["code"]);
   if (code === null) return reply({ ok: false, error: "not_found" }, 200);
 
-  const made = paymentProvider(deps.payments, env, mode);
+  const made = paymentProvider(deps.payments, env, mode, deps.config);
   if (!made.ok) {
     log("payments_misconfigured", { reason: made.reason });
     return reply({ ok: false, error: "unavailable" }, 502);

@@ -8,6 +8,7 @@ import type { PaymentSession } from "../payments/types.ts";
 import type { BookingDeps } from "./deps.ts";
 import { bookingIcs } from "./ics.ts";
 import { ledgerCells, ledgerRow, type LedgerStatus } from "./ledger.ts";
+import { payWords, type PayWords } from "../../src/payments/words.ts";
 import { cardMinor, laterMinor, type Booking } from "./metadata.ts";
 import { PAYMENT_CURRENCIES, type PaymentCurrency } from "../../src/payments/config.ts";
 
@@ -27,6 +28,9 @@ function routed(deps: BookingDeps, siteEmail: string, person: string, subject: s
 const fromPerson = (deps: BookingDeps, siteEmail: string) => `${deps.config.replyFromName} <${siteEmail}>`;
 const fromSite = (deps: BookingDeps, siteEmail: string) => `${deps.config.fromName} <${siteEmail}>`;
 const ownerSubject = (deps: BookingDeps, subject: string) => `${deps.mode === "production" ? "" : "[Preview] "}${subject}`;
+
+/** The words of the site's payment company. A site that takes no payment has none to name, so it keeps the default. */
+const pay = (deps: BookingDeps): PayWords => payWords[deps.payments?.provider ?? "stripe"];
 
 export function facts(deps: BookingDeps, booking: Booking): Facts {
   const tz = deps.config.timeZone;
@@ -89,7 +93,7 @@ export function waitingEmail(deps: BookingDeps, siteEmail: string, booking: Book
 function ledgerBlock(deps: BookingDeps, booking: Booking, reference: string, state: string | undefined, bookedAtIso: string, status: LedgerStatus): string[] {
   const where = deps.config.destination === "pipeline" ? "Pipeline app" : "Sheet";
   const known = state === "saved" || state === "skipped" ? state : "by-hand";
-  return bookingEmails.ledgerLines(where, known, known === "by-hand" ? ledgerCells(ledgerRow(deps, booking, reference, bookedAtIso, status)) : []);
+  return bookingEmails.ledgerLines(where, known, known === "by-hand" ? ledgerCells(ledgerRow(deps, booking, reference, bookedAtIso, status), pay(deps).name) : []);
 }
 
 export function ownerEmail(
@@ -111,7 +115,7 @@ export function ownerEmail(
     late: state.late,
     repairedByThanksPage: state.repairedByThanksPage,
     mode: deps.mode === "production" ? null : deps.mode,
-  });
+  }, pay(deps));
   return { from: fromSite(deps, siteEmail), to: siteEmail, replyTo: booking.email, subject: ownerSubject(deps, subject), text };
 }
 
@@ -123,11 +127,11 @@ export function alertEmail(deps: BookingDeps, siteEmail: string, booking: Bookin
     payment: reference,
     why,
     ledger: ledger === undefined ? [] : ledgerBlock(deps, booking, reference, ledger, bookedAtIso, "Needs attention"),
-  });
+  }, pay(deps));
   return { from: fromSite(deps, siteEmail), to: siteEmail, replyTo: booking.email, subject: ownerSubject(deps, subject), text };
 }
 
-/** What Stripe took, written plainly even when its currency is not one the site supports. */
+/** What was taken, written plainly even when its currency is not one the site supports. */
 function takenText(session: PaymentSession): string {
   if (session.amountTotal === null) return "an unknown amount";
   const currency = session.currency ?? "";
@@ -140,6 +144,6 @@ export function mismatchEmail(deps: BookingDeps, siteEmail: string, booking: Boo
     payment: session.payment?.id ?? session.id,
     expected: formatMoney(cardMinor(booking), booking.currency),
     ...(booking.gift ? { certificate: { paid: formatMoney(booking.gift.appliedMinor, booking.currency), code: booking.gift.code } } : {}),
-  });
+  }, pay(deps));
   return { from: fromSite(deps, siteEmail), to: siteEmail, replyTo: siteEmail, subject: ownerSubject(deps, subject), text };
 }

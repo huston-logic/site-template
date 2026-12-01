@@ -53,6 +53,7 @@ test("a confirm answer is read only when it is whole", () => {
   assert.equal(readConfirm({ ...paid, booked: "maybe" }), null);
   assert.equal(readConfirm({ ...paid, summary: { ...summary, sessions: "x" } }), null);
   assert.deepEqual(readConfirm({ status: "pending" }), { status: "pending" });
+  assert.deepEqual(readConfirm({ status: "lapsed" }), { status: "lapsed" });
   assert.equal(readConfirm({ status: "weird" }), null);
   assert.equal(readConfirm(null), null);
 });

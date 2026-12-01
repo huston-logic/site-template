@@ -15,6 +15,13 @@ describe("sessionIdFrom", () => {
   });
 });
 
+describe("searchWithoutSessionId on a PayPal site", () => {
+  test("a PayPal reference is read, and what PayPal adds beside it leaves the address too", () => {
+    assert.equal(sessionIdFrom("?session_id=pp_0123456789abcdef0123456789abcdef&token=5O1"), "pp_0123456789abcdef0123456789abcdef");
+    assert.equal(searchWithoutSessionId("?session_id=pp_01&token=5O190127TN364715T&PayerID=ABC&ref=x"), "?ref=x");
+  });
+});
+
 describe("readConfirmation", () => {
   test("a paid answer is read, with the currency in capitals", () => {
     assert.deepEqual(readConfirmation(paid), { ...paid, currency: "USD" });

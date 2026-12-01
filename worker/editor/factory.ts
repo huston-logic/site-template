@@ -19,11 +19,11 @@ import type { Editor } from "./types.ts";
  * and the tools answer in a plain sentence without calling Stripe.
  */
 function certificateDesk(config: WorkerConfig, env: EditorEnv): CertificateDesk | undefined {
-  if (!config.giftCardRedemption || !config.payments || !env.STRIPE_SECRET_KEY) return undefined;
-  const found = paymentProvider(config.payments, env, "production");
+  if (!config.giftCardRedemption || !config.payments || (config.payments.provider === "stripe" && !env.STRIPE_SECRET_KEY)) return undefined;
+  const found = paymentProvider(config.payments, env, "production", config);
   if (!found.ok) return undefined;
   const { provider } = found;
-  const { currency } = config.payments;
+  const { currency, provider: payments } = config.payments;
   return createCertificateDesk({
     ledger: provider.ledger,
     site: config.workerName,
@@ -31,6 +31,7 @@ function certificateDesk(config: WorkerConfig, env: EditorEnv): CertificateDesk 
     currency,
     timeZone: config.timeZone,
     now: Date.now,
+    ...(payments === "paypal" ? { keeper: "The Google Sheet", seller: "PayPal" } : {}),
     settleSession: sessionState(provider),
     copy: (use) => copyCertificateUse(config, env, "production", { ...use, currency }),
   });

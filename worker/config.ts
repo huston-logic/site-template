@@ -39,6 +39,8 @@ export interface WorkerSiteConfig extends AutoReplyConfig {
     sheetWriter: SheetWriter;
     /** The form, gift card and booking tabs are optional so an older fixture still compiles; missing means "Forms", "Forms preview", "Gift cards", "Gift cards preview", "Bookings" and "Bookings preview". */
     sheetTabs: { production: string; preview: string; forms?: string; formsPreview?: string; giftCards?: string; giftCardsPreview?: string; bookings?: string; bookingsPreview?: string };
+    /** PayPal sites only. Optional so an older fixture still compiles; missing means the default names. */
+    paypalTabs?: { orders?: string; ordersPreview?: string; uses?: string; usesPreview?: string };
     /** Optional so a config without it means "sheet". */
     destination?: Destination;
     /** The Pipeline app copy's https origin. Only read when destination is "pipeline". */
@@ -116,6 +118,8 @@ export interface WorkerConfig {
   previewHostSuffix: string;
   sheetWriter: SheetWriter;
   sheetTabs: { production: string; preview: string; forms: string; formsPreview: string; giftCards: string; giftCardsPreview: string; bookings: string; bookingsPreview: string };
+  /** PayPal sites only: the Sheet tabs of PayPal orders and gift card uses. */
+  paypalTabs: { orders: string; ordersPreview: string; uses: string; usesPreview: string };
   destination: Destination;
   /** null when the destination is "sheet" or the owner has not set it. The Worker then saves nothing to the app. */
   pipelineUrl: string | null;
@@ -189,6 +193,12 @@ export function buildWorkerConfig(config: WorkerSiteConfig): WorkerConfig {
       giftCardsPreview: contact.sheetTabs.giftCardsPreview ?? "Gift cards preview",
       bookings: contact.sheetTabs.bookings ?? "Bookings",
       bookingsPreview: contact.sheetTabs.bookingsPreview ?? "Bookings preview",
+    },
+    paypalTabs: {
+      orders: contact.paypalTabs?.orders ?? "PayPal orders",
+      ordersPreview: contact.paypalTabs?.ordersPreview ?? "PayPal orders preview",
+      uses: contact.paypalTabs?.uses ?? "Gift card uses",
+      usesPreview: contact.paypalTabs?.usesPreview ?? "Gift card uses preview",
     },
     destination: contact.destination ?? "sheet",
     pipelineUrl: contact.pipelineUrl ?? null,

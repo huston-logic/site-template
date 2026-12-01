@@ -6,8 +6,12 @@ import { isProductionBuild } from "../lib/build-target.ts";
 export const PAYMENT_CURRENCIES = ["usd", "cad", "gbp", "eur", "aud", "nzd"] as const;
 export type PaymentCurrency = (typeof PAYMENT_CURRENCIES)[number];
 
+/** The payment companies a site can use. One per site; `worker/payments/provider.ts` chooses the client. */
+export const PAYMENT_PROVIDERS = ["stripe", "paypal"] as const;
+export type PaymentProviderName = (typeof PAYMENT_PROVIDERS)[number];
+
 export interface PaymentsConfig {
-  provider: "stripe";
+  provider: PaymentProviderName;
   currency: PaymentCurrency;
 }
 

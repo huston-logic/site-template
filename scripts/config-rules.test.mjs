@@ -102,6 +102,32 @@ describe("wranglerText: payments", () => {
   });
 });
 
+describe("PayPal", () => {
+  const paypal = { provider: "paypal", currency: "usd" };
+  const sheet = { destination: "sheet", sheetWriter: "apps-script" };
+  const site = (contact = {}) => ({ ...config({ ...sheet, ...contact }), payments: paypal });
+  test("it needs the Google Sheet through the Apps Script, which is its database", () => {
+    assert.deepEqual(configProblems(site()), []);
+    assert.match(configProblems(site({ sheetWriter: "service-account" })).join(" "), /"paypal", which needs contact\.destination "sheet"/);
+    assert.match(configProblems(site({ destination: "pipeline", pipelineUrl: "https://pipeline.example.test" })).join(" "), /"paypal", which needs/);
+  });
+  test("its four tabs must differ from each other and from every other tab", () => {
+    const paypalTabs = { orders: "PayPal orders", ordersPreview: "PayPal orders preview", uses: "Gift card uses", usesPreview: "Gift card uses preview" };
+    assert.deepEqual(configProblems(site({ paypalTabs })), []);
+    assert.match(configProblems(site({ paypalTabs: { ...paypalTabs, usesPreview: "Gift card uses" } })).join(" "), /paypalTabs must be four tab names/);
+    assert.match(configProblems(site({ paypalTabs: { ...paypalTabs, orders: "Submissions" }, sheetTabs: { production: "Submissions", preview: "Preview" } })).join(" "), /paypalTabs/);
+  });
+  test("wrangler.jsonc lists its two secrets, no Stripe one, and the timer once, with or without booking", () => {
+    const text = wranglerText(site());
+    assert.match(text, /"PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET"/);
+    assert.doesNotMatch(text, /STRIPE/);
+    assert.equal(JSON.parse(text.replace(/^\s*\/\/.*$/gm, "")).triggers.crons[0], "*/15 * * * *");
+    const booking = { calendarId: "a@calendar.example.test", busyCalendarIds: [], previewCalendarId: null };
+    assert.equal(wranglerText({ ...site(), booking }).match(/"crons"/g).length, 1);
+    assert.doesNotMatch(wranglerText({ ...config(), payments: { provider: "stripe", currency: "usd" } }), /crons|PAYPAL/);
+  });
+});
+
 describe("configProblems: destination", () => {
   test("a valid sheet config has no problems", () => {
     assert.deepEqual(configProblems(config()), []);

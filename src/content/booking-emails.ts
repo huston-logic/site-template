@@ -7,6 +7,7 @@
  */
 
 import { capitalised } from "../booking/unit.ts";
+import { payWords, type PayWords } from "../payments/words.ts";
 
 export type Facts = {
   business: string;
@@ -44,9 +45,8 @@ const itemLine = (v: Facts): string[] => (v.item ? [`For: ${v.item}`] : []);
 
 const detailsBlock = (v: Facts, reader: Reader): string => [`${v.service}`, sessionsBlock(v), ...partyLine(v), ...moneyLines(v, reader), ...itemLine(v), `Reference: ${v.reference}`].join("\n");
 
-/** What the owner does to put a certificate's value back when the booking cannot go ahead. Stripe holds the balance, so it is done there. */
-const putBack = (v: Facts): string =>
-  v.certificate ? `The gift certificate paid ${v.certificate.paid} of it. If the booking cannot go ahead, put ${v.certificate.paid} back on certificate ${v.certificate.code} (Stripe Dashboard: Customers, find the code, Adjust balance), or refund it.` : "";
+/** What the owner does to put a certificate's value back when the booking cannot go ahead, where its balance is kept. */
+const putBack = (v: Facts, pay: PayWords): string => (v.certificate ? `The gift certificate paid ${v.certificate.paid} of it. If the booking cannot go ahead, put ${v.certificate.paid} back on certificate ${v.certificate.code} (${pay.giveBackPlace}), or refund it.` : "");
 
 /** The visitor's first sentence: true for a card only, a card and a certificate, and a certificate only. */
 function paidSentence(v: Facts, ending: string): string {
@@ -97,7 +97,7 @@ export const bookingEmails = {
   },
 
   /** The note to the owner for every booking. `ledger` is one block of lines from `ledgerLines`. */
-  owner(v: Facts & Person & { notes: string[]; cameFrom: string; payment: string; visitorState: "sent" | "not-sent"; ledger: string[]; late: boolean; repairedByThanksPage: boolean; mode: string | null }): { subject: string; text: string } {
+  owner(v: Facts & Person & { notes: string[]; cameFrom: string; payment: string; visitorState: "sent" | "not-sent"; ledger: string[]; late: boolean; repairedByThanksPage: boolean; mode: string | null }, pay: PayWords = payWords.stripe): { subject: string; text: string } {
     const lines = [
       `New booking: ${v.service} for ${v.name || v.email}`,
       "",
@@ -115,15 +115,15 @@ export const bookingEmails = {
       ...(v.late ? ["", "This booking was written to the calendar late, after a first attempt failed. Check that the time is right."] : []),
       ...(v.repairedByThanksPage ? ["", "The payment service's notice never arrived, so the visitor's thank-you page finished this booking."] : []),
       "",
-      "To change it, move or delete the event in your calendar. Refunds are made in Stripe.",
-      ...(v.certificate ? [`The gift certificate's part does not come back by itself. To give it back, put ${v.certificate.paid} on certificate ${v.certificate.code} (Stripe Dashboard: Customers, find the code, Adjust balance).`] : []),
+      `To change it, move or delete the event in your calendar. Refunds are made in ${pay.name}.`,
+      ...(v.certificate ? [`The gift certificate's part does not come back by itself. To give it back, put ${v.certificate.paid} on certificate ${v.certificate.code} (${pay.giveBackPlace}).`] : []),
       ...(v.mode ? ["", `Mode: ${v.mode}`] : []),
     ];
     return { subject: `New booking: ${v.service} for ${v.name || v.email}`, text: lines.join("\n") };
   },
 
   /** The alert when someone has paid and the calendar does not hold their time. It carries the whole booking, so nothing is lost. */
-  alert(v: Facts & Person & { notes: string[]; payment: string; why: "clash" | "failed"; ledger: string[] }): { subject: string; text: string } {
+  alert(v: Facts & Person & { notes: string[]; payment: string; why: "clash" | "failed"; ledger: string[] }, pay: PayWords = payWords.stripe): { subject: string; text: string } {
     const reason =
       v.why === "clash"
         ? "Someone paid, but the time they chose is no longer free: another event is on the calendar then, or their hold was removed. The sessions I could still keep are on your calendar titled CHECK."
@@ -143,21 +143,21 @@ export const bookingEmails = {
       "They have been told you will contact them about their time.",
       ...v.ledger,
       "",
-      v.why === "clash" ? "What to do: write to them to agree a new time, then put it in your calendar. If it cannot work, refund the payment in Stripe." : "What to do: if this note is the last you hear of it, add the booking to your calendar yourself and write to them.",
-      ...(v.certificate ? ["", putBack(v)] : []),
+      v.why === "clash" ? `What to do: write to them to agree a new time, then put it in your calendar. If it cannot work, refund the payment in ${pay.name}.` : "What to do: if this note is the last you hear of it, add the booking to your calendar yourself and write to them.",
+      ...(v.certificate ? ["", putBack(v, pay)] : []),
     ];
     return { subject: `ACTION NEEDED: paid booking for ${v.name || v.email}`, text: lines.join("\n") };
   },
 
   /** Money was taken and the amount does not match what the Worker asked for: nothing is booked. */
-  mismatch(v: { amount: string; expected: string; payment: string; certificate?: { paid: string; code: string } | null }): { subject: string; text: string } {
+  mismatch(v: { amount: string; expected: string; payment: string; certificate?: { paid: string; code: string } | null }, pay: PayWords = payWords.stripe): { subject: string; text: string } {
     return {
       subject: "ACTION NEEDED: a booking payment did not match",
       text: [
         `A payment of ${v.amount} came in for a booking, but I expected ${v.expected}. I have not confirmed any time.`,
         `Payment: ${v.payment}`,
-        ...(v.certificate ? [`A gift certificate also paid ${v.certificate.paid} of this booking (code ${v.certificate.code}). I have not given it back. Put it back on the certificate (Stripe Dashboard: Customers, find the code, Adjust balance), or refund it.`] : []),
-        "Look at it in Stripe and write to the visitor.",
+        ...(v.certificate ? [`A gift certificate also paid ${v.certificate.paid} of this booking (code ${v.certificate.code}). I have not given it back. Put it back on the certificate (${pay.giveBackPlace}), or refund it.`] : []),
+        `Look at it in ${pay.name} and write to the visitor.`,
       ].join("\n\n"),
     };
   },

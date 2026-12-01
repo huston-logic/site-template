@@ -4,7 +4,7 @@ import { newGiftCode } from "../../src/gift-cards/code.ts";
 import { cleanLine, EMAIL_PATTERN } from "../../src/lib/contact-validation.ts";
 import { readAttribution } from "../attribution.ts";
 import { log } from "../env.ts";
-import { paymentProvider } from "../payments/provider.ts";
+import { deliveryProblem, paymentProvider } from "../payments/provider.ts";
 import { formatMoney } from "../payments/money.ts";
 import { readBody } from "../read-body.ts";
 import { verifyTurnstile } from "../turnstile.ts";
@@ -144,14 +144,15 @@ export async function handleCheckout(request: Request, deps: GiftCardDeps): Prom
     log("config_incomplete");
     return json(502, { ok: false, error: "failed" });
   }
-  const made = paymentProvider(payments, env, mode);
+  const made = paymentProvider(payments, env, mode, config);
   if (!made.ok) {
     log("payments_misconfigured", { reason: made.reason });
     return json(502, { ok: false, error: "payments_misconfigured" });
   }
-  // Nobody pays into a site that could not deliver: without the webhook secret or the email key no sale could be fulfilled.
-  if (!env.STRIPE_WEBHOOK_SECRET || !env.RESEND_API_KEY) {
-    log("payments_misconfigured", { reason: !env.STRIPE_WEBHOOK_SECRET ? "no_webhook_secret" : "no_email_key" });
+  // Nobody pays into a site that could not deliver: without the webhook secret (Stripe) or the email key no sale could be fulfilled.
+  const undeliverable = deliveryProblem(payments, env) ?? (env.RESEND_API_KEY ? null : "no_email_key");
+  if (undeliverable) {
+    log("payments_misconfigured", { reason: undeliverable });
     return json(502, { ok: false, error: "payments_misconfigured" });
   }
 
@@ -178,6 +179,8 @@ export async function handleCheckout(request: Request, deps: GiftCardDeps): Prom
   );
   if (!created.ok) {
     log("checkout_failed", { status: created.status, ...(created.code ? { code: created.code } : {}) });
+    // PayPal refused the keys, as it does for a sandbox key on the live site or the reverse (PayPal design P12).
+    if (created.code === "bad_credentials") return json(502, { ok: false, error: "payments_misconfigured" });
     return json(502, { ok: false, error: "unavailable" });
   }
   return json(200, { ok: true, url: created.value.url });

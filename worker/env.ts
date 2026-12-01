@@ -14,6 +14,9 @@ export interface ContactEnv {
   /** Payments only (`payments` in site.config.ts): a restricted Stripe key and the webhook's signing secret. */
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
+  /** Payments with PayPal only: the REST app's client id and secret (live in production, sandbox in previews). */
+  PAYPAL_CLIENT_ID?: string;
+  PAYPAL_CLIENT_SECRET?: string;
   CONTACT_RATE_LIMIT?: RateLimit;
   /** The site's own static assets: the quote form reads `/catalog.json` (its price source) through it. */
   ASSETS?: Fetcher;

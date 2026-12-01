@@ -15,7 +15,7 @@ import { readAttribution } from "../attribution.ts";
 import { log } from "../env.ts";
 import { giveBack, readBalance, takeValue, type Account } from "../gift-cards/redemption.ts";
 import { json } from "../gift-cards/respond.ts";
-import { paymentProvider } from "../payments/provider.ts";
+import { deliveryProblem, paymentProvider } from "../payments/provider.ts";
 import type { PaymentCurrency } from "../../src/payments/config.ts";
 import type { PaymentProvider } from "../payments/types.ts";
 import { readBody } from "../read-body.ts";
@@ -132,7 +132,7 @@ export function newReleaseToken(random: (n: number) => Uint8Array = (n) => crypt
 const lineName = (booking: Booking): string => `${booking.serviceName} booking${booking.unit ? `, ${countText(booking.party, booking.unit)}` : ""} (${booking.gift ? bookingEmails.restAfterCertificate : laterMinor(booking) > 0 ? "deposit" : "full payment"})`;
 
 /** The payment page for what the card pays (30 minutes, cards only). Stripe wants a page to stay open at least 30 minutes; one more minute covers the time this request takes. */
-async function createPage(ctx: Context, provider: PaymentProvider, currency: PaymentCurrency): Promise<{ ok: true; id: string; url: string; expiresAt: number } | { ok: false }> {
+async function createPage(ctx: Context, provider: PaymentProvider, currency: PaymentCurrency): Promise<{ ok: true; id: string; url: string; expiresAt: number } | { ok: false; misconfigured: boolean }> {
   const { deps, booking } = ctx;
   const expiresAt = Math.floor(deps.now() / 1000) + CHECKOUT_MINUTES * 60 + 60;
   const created = await provider.createCheckout(
@@ -151,10 +151,13 @@ async function createPage(ctx: Context, provider: PaymentProvider, currency: Pay
   );
   if (!created.ok) {
     log("checkout_failed", { status: created.status, ...(created.code ? { code: created.code } : {}) });
-    return { ok: false };
+    return { ok: false, misconfigured: created.code === "bad_credentials" };
   }
   return { ok: true, id: created.value.id, url: created.value.url, expiresAt };
 }
+
+/** No page: PayPal refused the keys (PayPal design P12), or the provider could not be reached. Nothing was made either way. */
+const noPage = (page: { misconfigured: boolean }): Response => reply({ ok: false, error: page.misconfigured ? "payments_misconfigured" : "unavailable" }, 502);
 
 /**
  * The booking a certificate pays for, inside the lock (G6, G7). The balance is read again and the Worker's own split must equal
@@ -223,7 +226,7 @@ async function certificateUnderLock(ctx: Context, lease: Lease, certificate: Cer
 
   // Part by card: the payment page first (its metadata already names the certificate), then the take with the page, then the holds.
   const page = await createPage(ctx, provider, config.payments.currency);
-  if (!page.ok) return reply({ ok: false, error: "unavailable" }, 502);
+  if (!page.ok) return noPage(page);
   if (!hasTimeLeft(lease, deps.now())) {
     log("booking_lock_slow");
     await provider.expireSession(page.id);
@@ -292,7 +295,7 @@ async function underLock(ctx: Context, lease: Lease): Promise<Response | "free_w
   const { provider } = ctx;
   if (!provider || !config.payments) return reply({ ok: false, error: "failed" }, 502);
   const created = await createPage(ctx, provider, config.payments.currency);
-  if (!created.ok) return reply({ ok: false, error: "unavailable" }, 502);
+  if (!created.ok) return noPage(created);
   const expiresAt = created.expiresAt;
   const sessionId = created.id;
   for (let index = 0; index < booking.starts.length; index++) {
@@ -460,14 +463,14 @@ export async function handleCheckout(request: Request, deps: BookingDeps): Promi
   let provider: PaymentProvider | null = null;
   // A certificate needs the provider even when nothing is due online (a service paid on the day, or one the certificate covers).
   if ((dueNowMinor > 0 || ask) && config.payments) {
-    const made = paymentProvider(config.payments, env, mode);
+    const made = paymentProvider(config.payments, env, mode, config);
     if (!made.ok) {
       log("payments_misconfigured", { reason: made.reason });
       return reply({ ok: false, error: "payments_misconfigured" }, 502);
     }
     // Nobody pays into a site that could not deliver: without the webhook secret no booking could be confirmed. With a certificate
     // the secret is needed only when a payment page is created, which is known once the split is.
-    if (!ask && !env.STRIPE_WEBHOOK_SECRET) {
+    if (!ask && deliveryProblem(config.payments, env)) {
       log("payments_misconfigured", { reason: "no_webhook_secret" });
       return reply({ ok: false, error: "payments_misconfigured" }, 502);
     }
@@ -501,7 +504,7 @@ export async function handleCheckout(request: Request, deps: BookingDeps): Promi
     const split = redeemSplit({ dueNowMinor, dueLaterMinor }, prepared.balance.availableMinor, CARD_MINIMUM[currency]);
     if (split.appliedMinor === 0) return reply({ ok: false, error: "gift_refused", problem: "empty" }, 409);
     if (split.appliedMinor !== ask.applied) return reply({ ok: false, error: "gift_changed", balanceMinor: prepared.balance.availableMinor }, 409);
-    if (split.cardMinor > 0 && !env.STRIPE_WEBHOOK_SECRET) {
+    if (split.cardMinor > 0 && config.payments && deliveryProblem(config.payments, env)) {
       log("payments_misconfigured", { reason: "no_webhook_secret" });
       return reply({ ok: false, error: "payments_misconfigured" }, 502);
     }

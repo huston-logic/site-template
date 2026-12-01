@@ -42,7 +42,7 @@ function viewFor(confirmation: Confirmation | null): View {
  * the card is not delivered it asks again at 30 and 100 seconds. The session id is read once, kept in sessionStorage and taken out of the address bar at once, because the Meta Pixel sends the full address. Without JavaScript the server page shows a plain message
  * instead. The live region announces each state as it changes.
  */
-export function GiftCardThanks({ backHref }: { backHref: string }) {
+export function GiftCardThanks({ backHref, payName }: { backHref: string; payName: string }) {
   const [view, setView] = useState<View>({ kind: "checking" });
   const [toRecipient, setToRecipient] = useState(false);
   const reported = useRef(false);
@@ -96,7 +96,7 @@ export function GiftCardThanks({ backHref }: { backHref: string }) {
   }, []);
 
   let heading: string = words.checking.heading;
-  let lines: string[] = [words.checking.body];
+  let lines: string[] = [words.checking.body(payName)];
   let back = false;
   switch (view.kind) {
     case "paid":

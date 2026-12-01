@@ -136,4 +136,5 @@ export type ConfirmAnswer =
       transactionId: string;
       emailed: boolean;
     }
-  | { status: "pending" | "unpaid" | "error" };
+  /** `lapsed` (PayPal only): the time is no longer held and nothing was charged. */
+  | { status: "pending" | "unpaid" | "lapsed" | "error" };

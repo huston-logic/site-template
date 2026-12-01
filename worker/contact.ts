@@ -1,3 +1,4 @@
+import type { PaymentsConfig } from "../src/payments/config.ts";
 import { GIFT_CERTIFICATE_PATH } from "../src/booking/api.ts";
 import { QUOTE_FORM_ID } from "../src/catalog/schema.ts";
 import bundledGiftCards from "../src/content/gift-cards.json" with { type: "json" };
@@ -11,8 +12,9 @@ import { workerConfig, type WorkerConfig } from "./config.ts";
 import { sendEmail } from "./email.ts";
 import { log, resolveMode, type ContactEnv, type Mode, type SaveStatus } from "./env.ts";
 import { findForm, formFiles, formSpec, TOKEN_KEY, type Delivery, type FormSource, type LazySpec, type SubmissionSpec } from "./forms.ts";
-import type { MakeCertificate } from "./gift-cards/deps.ts";
+import type { GiftCardDeps, MakeCertificate } from "./gift-cards/deps.ts";
 import { buildBookingDeps, handleBookingEvent, handleBookingRoute, isBookingPath } from "./booking/routes.ts";
+import { finishPayments } from "./payments/finish.ts";
 import { cleanupHolds } from "./booking/cleanup.ts";
 import type { BookingOptions } from "./booking/deps.ts";
 import { handlePaymentsRoute, isPaymentsPath } from "./gift-cards/routes.ts";
@@ -251,6 +253,12 @@ export interface WorkerOptions extends BookingOptions {
   now?: () => number;
 }
 
+/** On a PayPal site the visitor's own request takes the money and delivers, so it runs to its end even if they close the tab. */
+function runsOn(payments: PaymentsConfig | null, ctx: ExecutionContext | undefined, work: Promise<Response>): Promise<Response> {
+  if (payments?.provider === "paypal") ctx?.waitUntil(work.catch(() => undefined));
+  return work;
+}
+
 const bundledSettings: GiftCardSettings = bundledGiftCards;
 
 /**
@@ -260,8 +268,26 @@ const bundledSettings: GiftCardSettings = bundledGiftCards;
  * that uses its own "quote" fixture opts in with a third argument.
  */
 export function createWorker(config: WorkerConfig, forms: FormSource = formFiles, quoteExtras: boolean = forms === formFiles, options: WorkerOptions = {}) {
+  /** What the payments routes and a PayPal site's timer need, built once per request or run. */
+  const giftCardDeps = (payments: PaymentsConfig, env: ContactEnv, mode: Mode, url: URL): GiftCardDeps => {
+    const save = (saveMode: Mode, delivery: Delivery) => saveSubmission(config, env, saveMode, delivery);
+    // Booking's share of the webhook exists only while `booking` is on (booking design R1).
+    const bookingDeps = buildBookingDeps({ config, env, mode, url, options, save });
+    return {
+      config,
+      payments,
+      env,
+      mode,
+      url,
+      settings: options.giftCards ?? bundledSettings,
+      makeCertificate: options.makeCertificate ?? makeCertificate,
+      now: options.now ?? Date.now,
+      save,
+      ...(bookingDeps ? { booking: (type, session, provider) => handleBookingEvent(bookingDeps, type, session, provider) } : {}),
+    };
+  };
   return {
-    async fetch(request: Request, env: ContactEnv): Promise<Response> {
+    async fetch(request: Request, env: ContactEnv, ctx?: ExecutionContext): Promise<Response> {
       const url = new URL(request.url);
       if (url.pathname === "/api/visit") return handleVisit(request, url);
       if (isPaymentsPath(url.pathname)) {
@@ -273,21 +299,7 @@ export function createWorker(config: WorkerConfig, forms: FormSource = formFiles
           log("config_invalid_mode");
           return json(500, { ok: false, error: "failed" });
         }
-        const save = (saveMode: Mode, delivery: Delivery) => saveSubmission(config, env, saveMode, delivery);
-        // Booking's share of the webhook exists only while `booking` is on (booking design R1).
-        const bookingDeps = buildBookingDeps({ config, env, mode, url, options, save });
-        return handlePaymentsRoute(url.pathname, request, {
-          config,
-          payments,
-          env,
-          mode,
-          url,
-          settings: options.giftCards ?? bundledSettings,
-          makeCertificate: options.makeCertificate ?? makeCertificate,
-          now: options.now ?? Date.now,
-          save,
-          ...(bookingDeps ? { booking: (type, session, provider) => handleBookingEvent(bookingDeps, type, session, provider) } : {}),
-        });
+        return runsOn(payments, ctx, handlePaymentsRoute(url.pathname, request, giftCardDeps(payments, env, mode, url)));
       }
       if (isBookingPath(url.pathname)) {
         // Off means nothing ships: a site without `booking` answers 404 on every booking route (booking design R1).
@@ -301,7 +313,7 @@ export function createWorker(config: WorkerConfig, forms: FormSource = formFiles
         }
         const deps = buildBookingDeps({ config, env, mode, url, options, save: (saveMode, delivery) => saveSubmission(config, env, saveMode, delivery) });
         if (!deps) return json(500, { ok: false, error: "failed" });
-        return handleBookingRoute(url.pathname, request, deps);
+        return runsOn(config.payments, ctx, handleBookingRoute(url.pathname, request, deps));
       }
       const isContact = url.pathname === "/api/contact";
       const formId = url.pathname.startsWith(FORMS_PREFIX) ? url.pathname.slice(FORMS_PREFIX.length) : null;
@@ -330,14 +342,23 @@ export function createWorker(config: WorkerConfig, forms: FormSource = formFiles
       return formResponse ? formResponse(request) : handleSubmission(config, contactSpec(config), request, env, url);
     },
     /**
-     * The cron (every 15 minutes, only while `booking` and `payments` are on): removes the holds of closed checkouts and
-     * finishes a paid booking whose webhook never came. A cron has no host, so the mode comes from the site's own address.
+     * The cron (every 15 minutes, only while `booking` and `payments` are on, or on a PayPal site): removes the holds of closed checkouts
+     * and finishes a paid booking whose webhook never came; on a PayPal site it also finishes any sale whose steps stopped halfway.
+     * A cron has no host, so the mode comes from the site's own address.
      */
     async scheduled(_controller: ScheduledController, env: ContactEnv): Promise<void> {
-      if (!config.booking || !config.payments) return;
+      if (!config.payments || (!config.booking && config.payments.provider !== "paypal")) return;
       const url = new URL(config.editor.siteUrl);
       const mode = resolveMode(env.SITE_ENV, url.hostname, config.workerName, config.previewHostSuffix);
       if (mode !== "production") return;
+      if (config.payments.provider === "paypal") {
+        try {
+          await finishPayments(giftCardDeps(config.payments, env, mode, url));
+        } catch {
+          log("finish_payments_failed");
+        }
+      }
+      if (!config.booking) return;
       const deps = buildBookingDeps({ config, env, mode, url, options, save: (saveMode, delivery) => saveSubmission(config, env, saveMode, delivery) });
       if (!deps) return;
       try {

@@ -108,7 +108,7 @@ export default {
   },
   async fetch(request: Request, env: ProviderEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname.startsWith("/api/")) return contactWorker.fetch(request, env);
+    if (url.pathname.startsWith("/api/")) return contactWorker.fetch(request, env, ctx);
     if (!editorActive(workerConfig, env, url) || !isEditorPath(url.pathname)) return notFound();
     return handleEditor(request, env, ctx, url);
   },

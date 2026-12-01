@@ -3,6 +3,7 @@ import { bookingEmails } from "../../src/content/booking-emails.ts";
 import { HOLD_GRACE_MINUTES, type Interval } from "../../src/booking/schema.ts";
 import { capitalised, countText } from "../../src/booking/unit.ts";
 import { addDays, daysBetween, formatLocalZoned, localParts, startOfLocalDay, zoneName } from "../../src/booking/zone.ts";
+import { payWords } from "../../src/payments/words.ts";
 import { log } from "../env.ts";
 import { formatMoney } from "../payments/money.ts";
 import type { BookingDeps } from "./deps.ts";
@@ -206,7 +207,7 @@ const moneyOrNone = (booking: Booking, minor: number): string => (minor > 0 ? fo
 export const escapeHtml = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** The calendar entry's description: everything the owner needs to know about the booking, and how to change it. */
-export function bookingDescription(booking: Booking, index: number, timeZone: string): string {
+export function bookingDescription(booking: Booking, index: number, timeZone: string, payName = "Stripe"): string {
   return [
     `Service: ${booking.serviceName}`,
     `Session ${index + 1} of ${booking.starts.length}: ${formatLocalZoned(booking.starts[index] as number, timeZone)}`,
@@ -221,7 +222,7 @@ export function bookingDescription(booking: Booking, index: number, timeZone: st
     ...booking.answers.map((answer) => `${escapeHtml(answer.label)}: ${escapeHtml(answer.text)}`),
     `Reference: ${booking.reference}`,
     "",
-    "Booked through the website. Move or delete this event to change the booking; refunds are made in Stripe.",
+    `Booked through the website. Move or delete this event to change the booking; refunds are made in ${payName}.`,
   ].join("\n");
 }
 
@@ -256,6 +257,9 @@ export function holdEvent(deps: BookingDeps, booking: Booking, sessionId: string
   };
 }
 
+/** The payment company the owner refunds in, as the event names it. */
+export const payNameOf = (deps: BookingDeps): string => payWords[deps.payments?.provider ?? "stripe"].name;
+
 /** A booking written at once (a free service): opaque, so it blocks the time. */
 export function bookingEvent(deps: BookingDeps, booking: Booking, index: number): NewEvent {
   return {
@@ -264,17 +268,17 @@ export function bookingEvent(deps: BookingDeps, booking: Booking, index: number)
     end: booking.ends[index] as number,
     timeZone: deps.config.timeZone,
     summary: bookingSummaryLine(booking, index),
-    description: bookingDescription(booking, index, deps.config.timeZone),
+    description: bookingDescription(booking, index, deps.config.timeZone, payNameOf(deps)),
     transparent: false,
     props: { ...baseProps({ deps, booking, sessionId: null, index }), hl_kind: "booking" },
   };
 }
 
 /** What turns a hold into the booking (opaque, with the details). `check` titles it for the owner to look at (a clash). */
-export function bookingChanges(booking: Booking, index: number, check: boolean, timeZone: string): EventChanges {
+export function bookingChanges(booking: Booking, index: number, check: boolean, timeZone: string, payName?: string): EventChanges {
   return {
     summary: check ? `CHECK: ${booking.serviceName}: ${booking.name}${sessionPrefix(booking, index)}` : bookingSummaryLine(booking, index),
-    description: bookingDescription(booking, index, timeZone),
+    description: bookingDescription(booking, index, timeZone, payName),
     transparent: false,
     // The marker goes in the same patch as the title, so a clash can never be forgotten by a run that stops halfway.
     props: { hl_kind: "booking", ...(check ? { hl_check: "1" } : {}) },

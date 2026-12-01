@@ -159,7 +159,7 @@ export const schemas = {
       code: certificateCode,
       amount: { type: "string", minLength: 1, maxLength: 20, description: 'How much to use: "all", or an amount such as 249.00.' },
       balance_seen: { type: "string", minLength: 1, maxLength: 20, description: "The balance the owner was shown, exactly as get_gift_certificate gave it, such as 498.00. If it has changed, nothing is used." },
-      note: { type: "string", minLength: 1, maxLength: 100, description: "One line, at most 100 characters, saying what the use was for. It is kept in Stripe." },
+      note: { type: "string", minLength: 1, maxLength: 100, description: "One line, at most 100 characters, saying what the use was for. It is kept with the certificate's balance." },
       owner_confirmation: { type: "string", minLength: 1, maxLength: 500, description: "The owner's own words saying yes to using this amount." },
     },
     required: ["code", "amount", "balance_seen", "note", "owner_confirmation"],

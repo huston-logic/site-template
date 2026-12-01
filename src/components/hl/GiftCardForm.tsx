@@ -17,7 +17,7 @@ import {
   type GiftCardField,
   type GiftCardValues,
 } from "@/gift-cards/form-check";
-import type { GiftCardSettings } from "@/gift-cards/schema";
+import type { GiftCardFormProps } from "@/blocks/library/gift-card/form-slot-props";
 import type { PaymentCurrency } from "@/payments/config";
 import { track } from "@/tracking/track";
 import { ErrorLine, Honeypot, inputClass, labelClass, SubmitButton } from "./form/controls";
@@ -81,7 +81,7 @@ function Labeled({ id, label, hint, error, children, aside }: TextFieldProps) {
  * `begin_checkout` and leaves for Stripe's page. Coming back with `?checkout=cancelled` restores the fields and says
  * nothing was charged. No `action`, `method="post"`, so without JavaScript nothing is sent. Answers never go in a URL.
  */
-export function GiftCardForm({ settings, currency }: { settings: GiftCardSettings; currency: PaymentCurrency }) {
+export function GiftCardForm({ settings, currency, payName }: GiftCardFormProps) {
   const prefix = useId();
   const [values, setValues] = useState<GiftCardValues>(emptyValues);
   const [errors, setErrors] = useState<Errors>({});
@@ -334,7 +334,7 @@ export function GiftCardForm({ settings, currency }: { settings: GiftCardSetting
           {/* Turnstile draws here only if Cloudflare needs the visitor to click. */}
           <div ref={turnstileRef} className="not-empty:mb-4" />
           <SubmitButton label={sending ? words.working : words.button} sending={sending} />
-          <p className="mt-4 text-small text-ink-2">{words.payNote}</p>
+          <p className="mt-4 text-small text-ink-2">{words.payNote(payName)}</p>
         </div>
 
         <div role="status">{sendError ? <p className="text-label text-rust">{words.errors[sendError]}</p> : null}</div>

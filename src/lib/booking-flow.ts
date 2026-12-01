@@ -186,7 +186,7 @@ export function readSummary(body: unknown): BookingSummary | null {
 export function readConfirm(body: unknown): ConfirmAnswer | null {
   if (!isRecord(body)) return null;
   const status = body["status"];
-  if (status === "pending" || status === "unpaid" || status === "error") return { status };
+  if (status === "pending" || status === "unpaid" || status === "lapsed" || status === "error") return { status };
   if (status !== "paid") return null;
   const booked = body["booked"];
   const summary = readSummary(body["summary"]);

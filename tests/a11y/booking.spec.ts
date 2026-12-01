@@ -676,6 +676,7 @@ test.describe("the thank-you page", () => {
     for (const [confirm, heading] of [
       [paid("waiting"), words.thanks.waiting.heading],
       [{ status: "unpaid" }, words.thanks.notPaid.heading],
+      [{ status: "lapsed" }, words.thanks.lapsed.heading],
       [{ status: "error" }, words.thanks.error.heading],
     ] as const) {
       await setUp(page, { confirm });

@@ -55,7 +55,7 @@ async function pieceName(slug: string): Promise<string | null> {
  * one goes straight to the thank-you page. No `action`, `method="post"`, so without JavaScript nothing is sent.
  */
 export function BookingFlow({ view, service: startService }: BookingFlowProps) {
-  const { settings, currency, timeZone, form, giftCardLine, contact } = view;
+  const { settings, currency, timeZone, form, giftCardLine, contact, payName } = view;
   const services = settings.services;
   const prefix = useId();
   const router = useRouter();
@@ -443,7 +443,7 @@ export function BookingFlow({ view, service: startService }: BookingFlowProps) {
               {/* Turnstile draws here only if Cloudflare needs the visitor to click. */}
               <div ref={turnstileRef} className="not-empty:mb-4" />
               <SubmitButton label={sending ? words.working : payNow ? words.payButton(money(dueNowMinor)) : words.confirmButton} sending={sending} />
-              <p className="mt-4 text-small text-ink-2">{payNow ? words.payNote : used === null ? words.noPayNote : words.coveredNote}</p>
+              <p className="mt-4 text-small text-ink-2">{payNow ? words.payNote(payName) : used === null ? words.noPayNote : words.coveredNote}</p>
             </div>
             <div role="status">
               {sendError ? (

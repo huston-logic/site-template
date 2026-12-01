@@ -1,4 +1,5 @@
 import { log, retryable, TIMEOUT_MS } from "./env.ts";
+import type { Outcome } from "./payments/types.ts";
 import { safeCell } from "./sheets.ts";
 
 /**
@@ -50,6 +51,33 @@ export async function appendRowViaAppsScript(webhookUrl: string | undefined, sec
     }
   }
   return false;
+}
+
+/** A locked run in the script can wait for another one, so these calls get longer than an append. */
+const STORE_TIMEOUT_MS = 15_000;
+
+/**
+ * Sends one message of the PayPal site's records (worker/payments/sheet-store.ts) and returns the script's answer. The script's own
+ * word for a refusal (`{"ok":false,"error":"insufficient"}`) comes back as the failure code. Retried once on a rate limit, a server
+ * error, a network failure or an answer that is not JSON: every message is safe to send again. Logs nothing.
+ */
+export async function postToAppsScript(webhookUrl: string | undefined, secret: string | undefined, message: Record<string, unknown>): Promise<Outcome<Record<string, unknown>>> {
+  if (!webhookUrl || !secret || !isWebAppUrl(webhookUrl)) return { ok: false, status: 0, code: "no_sheet" };
+  const body = JSON.stringify({ secret, ...message });
+  let last: Outcome<Record<string, unknown>> = { ok: false, status: 0, code: null };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await fetch(webhookUrl, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(STORE_TIMEOUT_MS) });
+      const data = (response.status === 200 ? await response.json().catch(() => null) : null) as Record<string, unknown> | null;
+      if (data !== null && data["ok"] === true) return { ok: true, value: data };
+      const error = data?.["error"];
+      last = { ok: false, status: response.status, code: typeof error === "string" && /^[a-z_]{1,40}$/.test(error) ? error : data === null ? null : "refused" };
+      if (data !== null || (response.status !== 200 && !retryable(response.status))) return last;
+    } catch {
+      last = { ok: false, status: 0, code: null };
+    }
+  }
+  return last;
 }
 
 /**
