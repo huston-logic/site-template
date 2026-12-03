@@ -7,7 +7,7 @@ import { Text } from "@/components/ui/Text";
 import { catalogWords } from "@/content/catalog";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
-import { CatalogFilters } from "./CatalogFilters";
+import { CatalogFilters } from "@/components/hl/on-demand";
 import type { catalogDefinition } from "./definition";
 
 const COLUMNS = {

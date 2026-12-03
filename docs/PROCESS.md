@@ -131,6 +131,13 @@ what enforces it. `npm run check:process` fails if a rule has no "Why" or this f
 - **Decided:** Grant, 2026-11-25
 - **Enforced by:** `scripts/preview.test.mjs` (text files come back gzipped when asked and plain when not; images and fonts never re-compressed); the required `lighthouse` check.
 
+### 18. A run is finished only when its PRs are green on GitHub
+
+- **What:** A run (or a task in it) is finished only when every required GitHub check on each of its PRs is green: `check`, `a11y`, `lighthouse`, `dependency-review` and the CodeQL code scanning rule. A passing `npm run check` on this Mac is not enough. The run's summary names each PR and the state of its required checks.
+- **Why:** `npm run check` does not run the accessibility suite or Lighthouse, and CI runs on a slower machine than this Mac. In December 2026, on a site built from this template, `lighthouse` failed on `main` for two pages sitting just under the bar, and `a11y` failed on a PR whose suite had outgrown its 5 minute cap, while `npm run check` passed locally for both.
+- **Decided:** Grant, 2026-12-02
+- **Enforced by:** The "Protect main" ruleset's required checks (a PR cannot merge until they pass); the run's summary (convention).
+
 ## What still stops for Grant
 
 - Adding or upgrading a dependency. (In an autonomous run this item is replaced; see "Autonomous runs" in CLAUDE.md.)

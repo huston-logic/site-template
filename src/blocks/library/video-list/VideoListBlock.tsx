@@ -4,7 +4,7 @@ import { parseVideoUrl } from "@/blocks/embeds";
 import { itemText } from "@/blocks/list-format";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
-import { VideoFacade } from "../video/VideoFacade";
+import { VideoFacade } from "@/components/hl/on-demand";
 import type { videoListDefinition } from "./definition";
 
 const DEFAULT_COUNT = 12;
