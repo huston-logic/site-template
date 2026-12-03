@@ -3,7 +3,7 @@ import { Text } from "@/components/ui/Text";
 import { parseVideoUrl } from "@/blocks/embeds";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
-import { VideoFacade } from "../video/VideoFacade";
+import { VideoFacade } from "@/components/hl/on-demand";
 import type { videoGridDefinition } from "./definition";
 
 /** Two to six videos, each behind its own play button. */

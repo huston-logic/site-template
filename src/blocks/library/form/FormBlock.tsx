@@ -1,5 +1,5 @@
 import { Container } from "@/components/hl/Container";
-import { FormView } from "@/components/hl/FormView";
+import { FormView } from "@/components/hl/on-demand";
 import { Text } from "@/components/ui/Text";
 import { providers } from "@/content/providers";
 import { formById, viewProps } from "@/lib/forms";

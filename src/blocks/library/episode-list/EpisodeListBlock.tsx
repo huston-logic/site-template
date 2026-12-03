@@ -6,7 +6,7 @@ import { fillCopy, formatDate, itemText } from "@/blocks/list-format";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import { playerCopy } from "@/content/players";
-import { AudioFacade } from "./AudioFacade";
+import { AudioFacade } from "@/components/hl/on-demand";
 import type { episodeListDefinition } from "./definition";
 
 const DEFAULT_COUNT = 10;

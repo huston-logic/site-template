@@ -1,7 +1,7 @@
 import { catalogWords } from "@/content/catalog";
 import { itemView, pricingForItems } from "@/components/hl/catalog-data";
 import { Container } from "@/components/hl/Container";
-import { QuoteBuilder } from "@/components/hl/QuoteBuilder";
+import { QuoteBuilder } from "@/components/hl/on-demand";
 import { TextLink } from "@/components/hl/TextLink";
 import { Text } from "@/components/ui/Text";
 import type { BlockProps } from "@/blocks/types";
