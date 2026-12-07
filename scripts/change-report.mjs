@@ -37,7 +37,8 @@ export function routeForPageFile(path) {
   return rules.pageFile.test(path) ? pathForFile(path) : null;
 }
 
-export const slugForRoute = (route) => (route === "/" ? "home" : route.slice(1).replace(/\//g, "-"));
+/** The report folder for a route: "/" is "home"; a "/" inside is "--" (as in page file names), so "/a/b" and "/a-b" never share one. */
+export const slugForRoute = (route) => (route === "/" ? "home" : route.slice(1).replace(/\//g, "--"));
 
 const quoted = (text, spec) => text.includes(`"${spec}"`) || text.includes(`'${spec}'`);
 

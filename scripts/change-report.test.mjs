@@ -58,8 +58,10 @@ test("routeForPageFile and slugForRoute", () => {
   assert.equal(routeForPageFile("src/content/contact.ts"), null);
   assert.equal(routeForPageFile("src/app/(site)/page.tsx"), null);
   assert.equal(slugForRoute("/"), "home");
-  assert.equal(slugForRoute("/contact/thanks"), "contact-thanks");
+  assert.equal(slugForRoute("/contact/thanks"), "contact--thanks");
   assert.equal(slugForRoute("/about"), "about");
+  // A two-level page and a one-level page with a hyphen never share a report folder.
+  assert.notEqual(slugForRoute("/a/b"), slugForRoute("/a-b"));
 });
 
 test("findImporters finds alias, relative and image-path references", () => {
@@ -228,7 +230,7 @@ test("allPages lists every route, sorted, on both sides", () => {
   assert.deepEqual(allPages(["/b", "/", "/contact/thanks"]), [
     { route: "/", slug: "home", before: true, after: true, reason: "every page (--all)" },
     { route: "/b", slug: "b", before: true, after: true, reason: "every page (--all)" },
-    { route: "/contact/thanks", slug: "contact-thanks", before: true, after: true, reason: "every page (--all)" },
+    { route: "/contact/thanks", slug: "contact--thanks", before: true, after: true, reason: "every page (--all)" },
   ]);
 });
 
