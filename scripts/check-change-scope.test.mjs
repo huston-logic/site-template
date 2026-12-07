@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { siteConfig } from "../site.config.ts";
 import { rules, rulesFor } from "./change-scope-rules.mjs";
 import { brandFiles } from "./config-rules.mjs";
 import { ITEM_DIR } from "../src/collections/schema.ts";
@@ -1234,7 +1235,8 @@ test("real git: gatherChange reads items and settings at the head commit, and th
   assert.doesNotMatch(report, /business\.json/);
 });
 
-test("real git: a hand-edited palette.css is tier 3; one that matches brand.json passes the scope", () => {
+// On a fixed-brand site the palette and fonts are the site's own code and always tier 3 (tested above with rulesFor).
+test("real git: a hand-edited palette.css is tier 3; one that matches brand.json passes the scope", { skip: siteConfig.fixedBrand === true && "fixedBrand: the site's own palette" }, () => {
   const { code, report } = inRepo(({ write }) => {
     write("src/content/brand.json", `${JSON.stringify(brandJson, null, 2)}\n`);
     write("src/app/palette.css", generated["src/app/palette.css"].replace(brandJson.colors.green, "#000000"));

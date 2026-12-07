@@ -75,7 +75,11 @@ if (process.argv.includes("--check")) {
     console.error("\nRun `npm run sync:config` and commit the result.\n");
     process.exit(1);
   }
-  console.log("Config check passed: generated files match site.config.ts, src/content/brand.json and src/content/forms/.");
+  console.log(
+    c.fixedBrand === true
+      ? "Config check passed: generated files match site.config.ts and src/content/forms/; fixedBrand is on, so palette.css and fonts.ts are the site's own (palette.css has every --hl-* color)."
+      : "Config check passed: generated files match site.config.ts, src/content/brand.json and src/content/forms/.",
+  );
 } else {
   for (const [path, content] of Object.entries(generated)) {
     const file = join(root, path);
