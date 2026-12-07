@@ -591,3 +591,27 @@ docs; three reviewers at the end; the new page state checked at 1440 and 390.
 | Commits | 3 |
 | Time in checks | about 4 minutes (`check:fast` per commit, 1 full check, a few browser tests on a fixture build) |
 | Time waiting on CI | 0 (not waited) |
+
+## Record: For the master lines from the PayPal and required checks headroom runs (moved from STATUS.md unchanged, 2026-12-07)
+
+- A site can take payment through the client's own PayPal account instead of Stripe. One provider per site; Stripe is unchanged.
+- The buyer pays on PayPal's page, as a guest by card if PayPal offers it to them. If they do not come back, nothing is charged.
+- On a PayPal site the client's Google Sheet is the only database: orders, gift card sales and gift card uses.
+- A certificate sold earlier works at once on a PayPal site, whoever took the money, if it is a row on the Gift cards tab.
+- Not for sites on the Pipeline app. Refunds, disputes and giving value back are done by hand: in PayPal, and in a Sheet cell that stops or tops up the code.
+- A run is finished only when every required GitHub check on its PRs is green, not when the checks pass on the Mac.
+
+## Last run (moved 2026-12-07): Required checks headroom, from Jewelry Creation Studios (2026-12-02)
+
+Two required checks failed on huston-logic/jewelry-creation-studios; both causes are here too. No new dependency, `lighthouserc.cjs` unchanged.
+- `lighthouse`: every block page downloaded every block's client code. It now loads with `next/dynamic` (`src/components/hl/on-demand.tsx`, the
+  booking and gift card `-on` slots) only where rendered; item thumbnails wait for load (`usePageLoaded`). Client's photo pages: 0.89 to 0.93+.
+- `a11y`: no axe failure; Playwright's 5 minute cap cut off a 316-test run (here 278 tests, 4.3 minutes). Now 10, inside the job's 15.
+- `docs/PROCESS.md` rule 18: a run is finished only when every required GitHub check on its PRs is green.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 25 minutes (15:40 to about 16:05, PR open) |
+| Commits | 1 |
+| Time in checks | about 6 minutes (`check:fast`, 1 full check) |
+| Time waiting on CI | watched to green after the PR opened (rule 18) |

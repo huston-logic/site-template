@@ -18,12 +18,12 @@ Forms add no rate-limit id. Each form counts on the site's existing contact pair
 |---|---|---|---|---|
 | This template | 1001 | 1002 | 1003 | Only for the template itself. A site made from it must change them. |
 | Grant's site | 1001 | 1002 | none (editor off) | Taken. |
-| Dylan's site | 1001 | 1002 | none (editor off) | Taken. If it is in the same Cloudflare account as another site on 1001/1002, the two share counters. |
+| Dylan's site | 2201 | 2202 | 2203 (editor off) | Taken (its `site.config.ts`, read 2026-12-07). |
 | Pipeline app copies | picked at install | picked at install | | The Pipeline app picks its own ids when a copy is installed. Do not assign them here. |
 | (next new site) | 2001 | 2002 | 2003 | Next free ids. The contact form takes the first two, the editor the third. |
 
-Grant's site and Dylan's site were built before the register existed and both use 1001/1002. Once they run in the
-same Cloudflare account, move one of them to a new pair and update its row.
+Grant's site was built before the register existed and still uses the template's 1001/1002. Dylan's site moved to
+2201 to 2203. Before Grant's site shares a Cloudflare account with another site, give it a new pair and update its row.
 
 ## Upload storage and Images
 
