@@ -10,10 +10,12 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 - **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset
   "Protect main" active, "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #55, except #3 (Dependabot, closed unmerged), #43 (a closed proof PR) and the open ones below.
-- **Open:** this run's STATUS PR; #53 (search checks, another run); Dependabot #46 to #48. GitHub reports 3 Dependabot alerts on `main` (1 high).
+- **Merged:** PRs #1 to #56, except #3 (Dependabot, closed unmerged), #43 (a closed proof PR) and the open ones below. #50 is rule 19.
+- **Open:** this PR (#53, the search checks); Dependabot #46 to #48. GitHub reports 3 Dependabot alerts on `main` (1 high).
 - **Four improvements from Dylan's site (#51, #52, #54, #55, in `main`):** deterministic screenshots with `--all`; `contact.pagePath`;
   `fixedBrand`; two-level page addresses. Every default is unchanged: all 20 screens pixel-identical to `main` in each PR.
+- **Search basics (#50 in `main`, and this PR):** PROCESS rule 19; the content check and the editor refuse repeated titles and
+  descriptions and vague link text; `listings` and `staffedLocation` in `business.json`; `npm run check:search -- <domain>`.
 - **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (editor and uploads off by default, mocks
   only; tags off until IDs are set); catalog and quotes (#37), photo views (#41), per-piece amounts (#42); fonts loading only
   the faces used (#38). Off by default, mocks only: payments and gift cards (#39, Stripe; #45, PayPal), booking (#40),
@@ -22,21 +24,20 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 ## Needs Grant
 
-In order. First: merge this run's STATUS PR, then read "Needs your eyes" on #51, #52, #54, #55 and the owner words listed in #55.
+In order. First: read "Needs your eyes" on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
 
 0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site and to hustonlogic.com
    (ghuston/huston-tech-website), one PR each, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
    true` with his own `palette.css`, `fonts.ts` and `public/brand/` logo; his `services--*.json` port unchanged; his `Logo.tsx`, OG and theme color stay (B7).
+   Also port rule 19 (#50) and the search checks (#53). The content check may name repeated titles or "Learn more" buttons there: fix the copy with the
+   client, never the check. Set `listings` (`staffedLocation` only for a staffed storefront) in `business.json`, then run `npm run check:search -- <domain>`.
 
-1. PayPal for Jewelry Creation Studios, live by Friday 2026-12-04 (`docs/PAYMENTS.md`, "PayPal"; accounts and secrets, so yours and the client's):
-   a. Done: #45 merged and ported (huston-logic/jewelry-creation-studios#8, required checks green, yours to merge). Still to approve, copy:
-      the "time no longer held" words in `src/content/booking.ts`, `src/content/stuck-payment-email.ts`, `src/payments/words.ts`.
-   b. Client: a verified PayPal Business account, "PayPal account optional" on, sandbox and live REST apps.
-   c. Set `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`: sandbox for previews, live for production.
-   d. Client's Sheet: four new tabs, "Works until" on the gift card tabs, the new Apps Script version. Put earlier certificates on the Gift cards tab
-      (Balance filled in for part-used ones). Codes must be 12 characters of the site's alphabet, so check his old ones now.
-   e. Client's repo: `payments` and `giftCardRedemption`, PR, sandbox walk on its preview, merge. f. One real guest card purchase on the live site, refunded. Mocks could not prove: that a guest is offered the card form on his account and comes
-      back, that a refund shows on the order (walk step 10), and that the other mode's keys are refused (walk step 11).
+1. PayPal for Jewelry Creation Studios (`docs/PAYMENTS.md`, "PayPal"). The site went live with it on 2026-12-04 (huston-logic/jewelry-creation-studios#14).
+   a. Done: #45 merged and ported. Copy still to approve: the "time no longer held" words in `src/content/booking.ts`, `stuck-payment-email.ts`, `src/payments/words.ts`.
+   b, c, e. Done per the client repo's STATUS: the PayPal apps and secrets, `payments` and `giftCardRedemption` on. Five sandbox orders are on the Sheet's preview tab.
+   d. The tabs and the Apps Script version are done. Open: earlier certificates on the Gift cards tab, if he has any (Balance filled in; 12-character codes).
+   f. Open: one real guest card purchase on the live site, refunded (the Sheet's live tabs were empty on 2026-12-07). Mocks could not prove: that a guest is
+      offered the card form on his account and comes back, that a refund shows on the order (walk step 10), and that the other mode's keys are refused (step 11).
 2. #44 (merged) "Needs your eyes": AGENTS.md, README, package.json (one script). Copy to approve: the certificate wording in `src/content/booking.ts` and
    `booking-emails.ts`, the chat tools' sentences in `worker/editor/certificates.ts`. Before the first site turns it on (accounts, so yours):
    `docs/PAYMENTS.md`, "Set up redemption on one site" and "Test walk: gift certificates at booking". The walk must prove what mocks could not:
@@ -56,8 +57,8 @@ In order. First: merge this run's STATUS PR, then read "Needs your eyes" on #51,
    purchase with card 4242 4242 4242 4242.
 6. For each site that sells gift cards on the Google Sheet: add the tabs "Gift cards" and "Gift cards preview" with the header row in
    `docs/PAYMENTS.md`, paste the new `docs/apps-script/contact-sheet.gs` and deploy a new version.
-7. Pipeline app (separate repo): `/intake` has no idempotency key, so a same-second duplicate webhook could add a gift card or booking lead
-   twice; consider accepting the payment id as a key. Certificates draw the logo through the Images binding.
+7. Pipeline app (separate repo): `/intake` now takes a payment id as a key, so a repeated webhook makes one record (run 17). This template does not send it
+   yet: send `key`, `kind`, `value` and `details` from the payment and booking handlers and correct `docs/TRACKING.md` and `docs/PAYMENTS.md`. Its own run.
 8. First catalog site: `docs/EDITING.md`, "Catalog" (settings, import dry run then `--write`, a page with the `catalog` block), then one real
    quote on the preview (Sheet row, both emails); delete the test row.
 9. Watch item (design R7): about 1,600 pieces at 3 photos reaches Workers' default 20,000 asset files; each uploaded photo now takes 3 to 6
@@ -73,8 +74,7 @@ In order. First: merge this run's STATUS PR, then read "Needs your eyes" on #51,
    you and the client).
 12. On the first live site with tracking, confirm what local tests could not: GA4 DebugView and Meta Test events show the events, the console has
    no CSP error, and a Safari visitor back after 7+ days still shows the ad (ruling 2).
-13. Pipeline app (separate repo): confirm `/intake` treats the new `source` and `attribution` as outside text (a visitor can forge the cookie),
-   and decide whether to store `attribution`.
+13. Done in the Pipeline app (run 17): `/intake` stores `source` and `attribution` as outside text. Your call there: how long it is kept (its STATUS, 17a).
 14. Decide whether Google Ads should build remarketing lists. Off now: page views go to GA4 only, because a page view to Ads sets third-party
    cookies on every page (best practices fell to 73). Ruling 17 in `docs/superpowers/specs/2026-11-27-ad-tracking-design.md`.
 15. For each site that saves to the Google Sheet, before its owner adds a form: open the Sheet, add two tabs named "Forms" and "Forms preview",
@@ -87,13 +87,13 @@ In order. First: merge this run's STATUS PR, then read "Needs your eyes" on #51,
 17. For each client site, set the per-client values from the last run: `business.timeZone` in `site.config.ts`, the palette, fonts and logo in
    `src/content/brand.json`, the business details in `src/content/business.json`, then `npm run sync:config`. Remove or archive the template's
    example posts, videos, episodes, testimonials and team member the site does not use (the launch gate fails on their placeholders).
-18. Your working copy of `.github/workflows/ci.yml` still holds the uncommitted content and design check steps from an earlier run. Either commit
-   them on their own branch and PR, or do item 19, whose file already includes them.
-19. Decide the content fast lane: `docs/proposals/content-fast-lane.md` (its rule is now numbered 18). To adopt it: first change the "Protect
+18. `.github/workflows/ci.yml` in `main` has no content or design check steps, and the uncommitted steps from an earlier run are no longer in your
+   working copy (read on the Mac, 2026-12-07). Item 19's proposed file includes them.
+19. Decide the content fast lane: `docs/proposals/content-fast-lane.md` (it names its rule 18, but 18 and 19 are now taken: use 20). To adopt it: first change the "Protect
    main" ruleset to add `change-scope` as a required check, then on a new branch run `cp docs/proposals/content-fast-lane-files/ci.yml.proposed
    .github/workflows/ci.yml`, `cp docs/proposals/content-fast-lane-files/lighthouserc.cjs.proposed lighthouserc.cjs` and `cp
    docs/proposals/content-fast-lane-files/site.a11y.spec.ts.proposed tests/a11y/site.a11y.spec.ts`, then PR. Per CLAUDE.md a new required check
-   needs 5 clean runs and a deliberate-failure proof PR first. Then add rule 18 to PROCESS.md (text in the proposal). Forms add to the reasons:
+   needs 5 clean runs and a deliberate-failure proof PR first. Then add it to PROCESS.md (text in the proposal). Forms add to the reasons:
    the scope check's form rules block an editor change only once `change-scope` is required.
 20. Turn the editor on for the first site (accounts and secrets, so yours): `docs/EDITING.md`, "Set up the editor on one site", steps a to g.
    Brand changes by chat also need `editor.workersSubdomain` set.
@@ -110,7 +110,8 @@ In order. First: merge this run's STATUS PR, then read "Needs your eyes" on #51,
    to `"pipeline"`, `contact.pipelineUrl` and `contact.rateLimitIds`, `npm run sync:config`, merge, then send one test note and delete the test
    lead. Optional: teach the intake a form-name field (today the form's name is the first line of the message).
 27. Rehearse `docs/OFFBOARDING.md` once on a test site, then change its status line from "Not yet rehearsed".
-28. Grant's site still uses rate-limit ids 1001/1002; give it its own (`docs/HOSTING.md`, register corrected: Dylan's is 2201 to 2203).
+28. Done 2026-12-07: hustonlogic.com has its own rate-limit ids (2101 to 2103, its `site.config.ts`). The register in `docs/HOSTING.md` now lists it
+   and Jewelry Creation Studios (2001 to 2003); the next free ids are 2004 to 2006.
 29. Copy decision (yours): older client sites may still say "Websites are hosted on Cloudflare, in an account in your name". That is false under
    managed hosting.
 30. Decide whether CI's `check` job should also run `npm run check:process` (owner-only CI edit, like item 18).
@@ -122,29 +123,27 @@ In order. First: merge this run's STATUS PR, then read "Needs your eyes" on #51,
 
 ## For the master
 
-Earlier lines were copied to the master and moved to `docs/history/STATUS-history.md`.
+Earlier lines were copied to the master and moved to `docs/history/STATUS-history.md` (the four improvements: 2026-12-07).
 
-- Four things learned on Dylan's site are now in the template, so every new site gets them. A site that uses none looks exactly as before.
-- Screenshots of a site's pages now come out the same every time, so "this change moves nothing on screen" can be proven, not eyeballed.
-- A site's contact page can live at another address, such as /contact-us. Its thank-you page follows it.
-- A site whose look does not fit the standard brand settings can keep its own colors, fonts and logo. Its owner then cannot change
-  the brand by chat; everything else still works by chat.
-- On such a site, photos the owner uploads can also be used in the sections built just for that site.
-- Pages can sit one level under another, like /services/residential, never deeper. The menu stays one level.
+- A site build now waits for a search brief (each page's search phrase, customer questions, business facts, the build-time SEO rows). Claude never writes one.
+- Every page's title and description are written from its main search phrase, which now has its own line in the copy deck.
+- The site refuses two pages with the same title or description, and buttons or links that only say "Read more" or "Click here".
+- Search data now lists the business's social and directory pages. Address and hours go in only for a staffed storefront.
+- One command now checks a live site's search basics before launch. Search Console checks still need Grant.
 
-## Last run: Four improvements from Dylan's site (2026-12-07)
+## Last run: Search basics enforced by code (2026-12-07)
 
-Source: Dylan's `docs/STATUS.md`, read with `gh`. Rulings and plan: `docs/superpowers/specs/` and `plans/2026-12-07-template-four.md`. One PR
-each, merged with every required check green: #51 screenshots, #52 contact path, #54 fixed brand, #55 two-level. No new dependency.
-- Each PR: `report:changes -- --all` against a build of `main`, then `compare:screens`: all 20 screens identical, no tolerance.
-- Judgment calls: `pagePath` one word, thanks always `<pagePath>/thanks`, read from a generated module (importing `site.config.ts` shipped
-  the whole config to the browser); `fixedBrand` top-level, brand.json still checked; `<a>--<b>.json` (Dylan's names), no parent needed.
-- Reviews fixed: `/brand/*.svg` sandboxed; no undo back to a fixed brand; parent menu link `aria-current="true"`, not "page"; `/files/x`
-  and `/mcp`, `/owner`, `/oauth` refused as pages. HOSTING.md register corrected. Left as before: focus after the form sends.
+Process run, no new dependency. #50 (merged, green): PROCESS rule 19. PR 2 (`feat/search-checks`): the content check and
+the editor refuse repeated live page or post titles and descriptions and vague link text; `business.json` gains `listings`
+and `staffedLocation` (`sameAs`; a `LocalBusiness` address and hours); `npm run check:search -- <domain>` (D1 to D4); a
+search phrase line per page in `docs/website-plan.md`. Sonnet built it; one code and one security review, findings fixed.
+- Finishing pass (2026-12-07, a cloud session): `main` merged in after the four-improvements run, both runs' work kept. The CodeQL alert in
+  `scripts/check-search.test.mjs` (a route looked up by the request's address and called) is fixed in code: routes are read from a Map. `docs/HOSTING.md`'s
+  register corrected (item 28); Needs Grant 1, 7, 13, 18 and 28 brought up to date. Not run here: a11y and Lighthouse (CI runs them).
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 1 hour 20 minutes (08:23 to about 09:45, the STATUS PR's checks green) |
-| Commits | 17, plus 4 merges of `main` (5 PRs) |
-| Time in checks | about 40 minutes (`check:fast` per commit, 5 full checks, 5 `--all` screenshot gates), partly in subagents |
-| Time waiting on CI | about 30 minutes watched, mostly while the next PR was built |
+| Wall-clock time | about 35 minutes (08:23 to about 09:00, both PRs open) |
+| Commits | 1 (#50) and 7 (PR 2, with one merge of `main`); the finishing pass: 1 merge of `main` and 1 fix |
+| Time in checks | about 8 minutes (`check:fast` per commit, 2 full checks) |
+| Time waiting on CI | #50: about 10 minutes to green; PR 2: watched to green after it opened (rule 18) |

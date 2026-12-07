@@ -37,6 +37,25 @@ export const GENERIC_ALT_WORDS = [
   "placeholder",
 ];
 
+/** Link text that does not say where the link goes (compared lowercase, without trailing punctuation, arrows and »). */
+export const VAGUE_LINK_TEXT = [
+  "click here",
+  "click",
+  "here",
+  "read more",
+  "learn more",
+  "more",
+  "find out more",
+  "see more",
+  "view more",
+  "more info",
+  "more information",
+  "link",
+  "this link",
+  "this",
+  "go",
+];
+
 /** The shapes an image slot can have (width:height). Each image field names one; the picture is cropped to it. */
 export const IMAGE_SHAPES = ["3:2", "4:3", "4:5", "1:1", "16:9"] as const;
 export type ImageShape = (typeof IMAGE_SHAPES)[number];

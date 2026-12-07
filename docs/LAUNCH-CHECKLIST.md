@@ -67,10 +67,10 @@ Search steps not in this repo live in the Drive doc "10 Huston Logic: SEO and AI
 
 | # | Item | Owner | Done means (proof) |
 |---|---|---|---|
-| D1 | `robots.txt` allows crawling and points to the sitemap; no `X-Robots-Tag: noindex` header on production | Bot | Live `/robots.txt`; `curl -sI` of the homepage |
-| D2 | `sitemap.xml` lists every public page | Bot | Live `/sitemap.xml` matches the page list |
-| D3 | Canonical tag on every page | Bot | View-source spot check |
-| D4 | Structured data: `Organization` JSON-LD on the homepage only, generated from config (name, URL, logo, description, email only if the site already shows it, founder name and title only if the site already shows them). No address unless it's a real staffed location; no review/rating markup for own testimonials | Bot | validator.schema.org (Fetch URL) on the live homepage: 0 errors; view-source shows 1 `ld+json` |
+| D1 | `robots.txt` allows crawling and points to the sitemap; no `X-Robots-Tag: noindex` header on production | Bot | `npm run check:search -- <domain>`; live `/robots.txt` |
+| D2 | `sitemap.xml` lists every public page | Bot | `npm run check:search -- <domain>` (compares the sitemap with the page list when run in that site's own repo) |
+| D3 | Canonical tag on every page | Bot | `npm run check:search -- <domain>` |
+| D4 | Structured data: `Organization` JSON-LD on the homepage only, generated from config (name, URL, logo, description, email only if the site already shows it, founder name and title only if the site already shows them). `sameAs` lists the social and listing links (`social` and `listings` in `business.json`; set `listings` once the Google Business Profile, Bing Places or Yelp page exists). Address and opening hours only for a real staffed location: set `staffedLocation` to `true` in `business.json` (see D9), and the type becomes `LocalBusiness`. No review/rating markup for own testimonials | Bot | `npm run check:search -- <domain>`; validator.schema.org (Fetch URL) on the live homepage: 0 errors |
 | D5 | **Google Search Console**: Domain property, verified by DNS TXT; client is Owner, Grant is Full user. First check whether the client already has a property (Wix's SEO setup often creates one); if so keep it (it holds their history) and add Grant. The TXT record goes in the zone in Huston Logic's Cloudflare. If that zone is not live yet, add it at the old host; C6 copies it at cutover. Never delete an existing `google-site-verification` record (Workspace or Wix may use it) | C + G | "Ownership verified" |
 | D6 | Sitemap submitted in Search Console (after cutover), using the **full URL** | G | Status "Success" |
 | D7 | Homepage URL Inspection → Request indexing (after cutover), once | G | Request sent; date logged |
@@ -106,6 +106,11 @@ Search steps not in this repo live in the Drive doc "10 Huston Logic: SEO and AI
 ## 2. Exact clicks (proven on hustonlogic.com, Nov 17, 2026)
 
 "Client" steps are done on the call with the client signed in.
+
+**D1 to D4 check (any site, after the domain is live):**
+1. In the site's own repo, run `npm run check:search -- example.com` (the bare domain, or `https://example.com`). There it also compares the sitemap with the site's page list; in any other repo it says "not compared".
+2. It prints one `PASS` or `FAIL` line per item (D1 robots.txt and no noindex, D2 sitemap, D3 canonical tags, D4 structured data) with the reason, then `N passed, M failed`. Exit code 0 means all passed.
+3. Fix each `FAIL` at its cause and run it again. Paste the output into the proof note.
 
 **D4 check (any site):**
 1. `validator.schema.org` → **Fetch URL** tab → enter the homepage URL → **Run test**. Pass = 0 errors (warnings OK).

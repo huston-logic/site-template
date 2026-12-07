@@ -11,11 +11,32 @@ export type OrganizationJsonLdInput = {
   logoPath?: string | null;
   founderName?: string | null;
   founderJobTitle?: string | null;
+  /** Social and listing links, in the order to publish them. Only https:// links without a [[placeholder]] are kept. */
+  sameAs?: string[] | null;
+  /** Address lines of a staffed location. Pass only when customers can visit during the opening hours. */
+  address?: string[] | null;
+  /** Opening hours of a staffed location; used only together with a usable address. */
+  hours?: Partial<Record<Weekday, "closed" | { opens: string; closes: string }>> | null;
 };
+
+export type Weekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+
+const WEEK: readonly Weekday[] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const DAY_NAMES: Record<Weekday, string> = {
+  monday: "Monday",
+  tuesday: "Tuesday",
+  wednesday: "Wednesday",
+  thursday: "Thursday",
+  friday: "Friday",
+  saturday: "Saturday",
+  sunday: "Sunday",
+};
+
+export type OpeningHoursSpecification = { "@type": "OpeningHoursSpecification"; dayOfWeek: string[]; opens: string; closes: string };
 
 export type OrganizationJsonLd = {
   "@context": "https://schema.org";
-  "@type": "Organization";
+  "@type": "Organization" | "LocalBusiness";
   "@id": string;
   name: string;
   url: string;
@@ -23,7 +44,37 @@ export type OrganizationJsonLd = {
   description?: string;
   email?: string;
   founder?: { "@type": "Person"; name: string; jobTitle?: string };
+  sameAs?: string[];
+  address?: { "@type": "PostalAddress"; streetAddress: string };
+  openingHoursSpecification?: OpeningHoursSpecification[];
 };
+
+const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+/** Days with the same opening and closing times become one entry; closed days are left out. */
+function openingHours(hours: NonNullable<OrganizationJsonLdInput["hours"]>): OpeningHoursSpecification[] {
+  const groups = new Map<string, OpeningHoursSpecification>();
+  for (const day of WEEK) {
+    const value = hours[day];
+    if (typeof value !== "object" || value === null || !TIME_RE.test(value.opens) || !TIME_RE.test(value.closes)) continue;
+    const key = `${value.opens}-${value.closes}`;
+    const group = groups.get(key) ?? { "@type": "OpeningHoursSpecification", dayOfWeek: [], opens: value.opens, closes: value.closes };
+    group.dayOfWeek.push(DAY_NAMES[day]);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+function httpsLinks(links: unknown): string[] {
+  if (!Array.isArray(links)) return [];
+  const out: string[] = [];
+  for (const link of links) {
+    if (typeof link !== "string" || !usable(link)) continue;
+    const text = link.trim();
+    if (/^https:\/\/[^/\s]+/.test(text) && !out.includes(text)) out.push(text);
+  }
+  return out;
+}
 
 /** A value is usable when it is a non-empty string with no [[placeholder]] in it. */
 function usable(value: string | null | undefined): value is string {
@@ -54,6 +105,17 @@ export function buildOrganizationJsonLd(input: OrganizationJsonLdInput): Organiz
   if (usable(founderName)) {
     data.founder = { "@type": "Person", name: founderName.trim() };
     if (usable(founderJobTitle)) data.founder.jobTitle = founderJobTitle.trim();
+  }
+  const sameAs = httpsLinks(input.sameAs);
+  if (sameAs.length > 0) data.sameAs = sameAs;
+  // A line still holding a placeholder withholds the whole address: a partial address would send visitors to the wrong place.
+  const given = Array.isArray(input.address) ? input.address.filter((line): line is string => typeof line === "string" && line.trim() !== "") : [];
+  const lines = given.every(usable) ? given.map((line) => line.trim()) : [];
+  if (lines.length > 0) {
+    data["@type"] = "LocalBusiness";
+    data.address = { "@type": "PostalAddress", streetAddress: lines.join(", ") };
+    const hours = typeof input.hours === "object" && input.hours !== null ? openingHours(input.hours) : [];
+    if (hours.length > 0) data.openingHoursSpecification = hours;
   }
   return data;
 }

@@ -17,6 +17,12 @@ test("a notice with text, a link and an end date passes", () => {
   assert.deepEqual(validateNotice(notice, ctx), []);
 });
 
+test("the notice link's text must say where the link goes", () => {
+  const notice = (label: string) => validateNotice({ text: "We are closed December 24 to 26.", link: { label, href: "/contact" }, endsOn: null }, ctx);
+  assert.ok(notice("Learn more").some((m) => /^notice\.json: the notice link text "Learn more" does not say where the link goes\./.test(m)));
+  assert.deepEqual(notice("See our holiday hours"), []);
+});
+
 test("text: at most 120 characters, plain text only", () => {
   assert.ok(validateNotice({ text: "x".repeat(121), endsOn: null }, ctx).some((m) => /at most 120/.test(m)));
   assert.ok(validateNotice({ text: "<b>Closed</b>", endsOn: null }, ctx).some((m) => /HTML tag/.test(m)));

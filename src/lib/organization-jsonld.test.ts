@@ -112,6 +112,75 @@ describe("buildOrganizationJsonLd", () => {
   });
 });
 
+describe("sameAs", () => {
+  it("keeps https links in order, without placeholders, empties or repeats", () => {
+    const data = buildOrganizationJsonLd({
+      ...full,
+      sameAs: ["https://www.instagram.com/acme", "http://old.example/a", "[[Listing]]", "", "https://www.yelp.com/biz/acme", "https://www.instagram.com/acme", "/about", " https://www.bing.com/maps?cp=1 "],
+    });
+    assert.deepEqual(data?.sameAs, ["https://www.instagram.com/acme", "https://www.yelp.com/biz/acme", "https://www.bing.com/maps?cp=1"]);
+  });
+
+  it("leaves sameAs out when nothing usable is left, or when it is not a list", () => {
+    for (const sameAs of [[], ["http://a.example", "[[x]]"], null, undefined]) {
+      const data = buildOrganizationJsonLd({ ...full, sameAs });
+      assert.ok(data);
+      assert.equal("sameAs" in data, false);
+    }
+  });
+});
+
+describe("a staffed location", () => {
+  const hours = {
+    monday: { opens: "09:00", closes: "17:00" },
+    tuesday: { opens: "09:00", closes: "17:00" },
+    wednesday: { opens: "09:00", closes: "17:00" },
+    thursday: { opens: "09:00", closes: "17:00" },
+    friday: { opens: "09:00", closes: "15:00" },
+    saturday: "closed" as const,
+    sunday: "closed" as const,
+  };
+
+  it("becomes a LocalBusiness with an address and grouped opening hours", () => {
+    const data = buildOrganizationJsonLd({ ...full, address: ["12 Main Street", "Springfield"], hours });
+    assert.equal(data?.["@type"], "LocalBusiness");
+    assert.equal(data?.["@id"], "https://acme.example/#organization");
+    assert.deepEqual(data?.address, { "@type": "PostalAddress", streetAddress: "12 Main Street, Springfield" });
+    assert.deepEqual(data?.openingHoursSpecification, [
+      { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday"], opens: "09:00", closes: "17:00" },
+      { "@type": "OpeningHoursSpecification", dayOfWeek: ["Friday"], opens: "09:00", closes: "15:00" },
+    ]);
+  });
+
+  it("gives an address without hours when no hours are set", () => {
+    for (const noHours of [null, undefined, { monday: "closed" as const }]) {
+      const data = buildOrganizationJsonLd({ ...full, address: ["12 Main Street"], hours: noHours });
+      assert.equal(data?.["@type"], "LocalBusiness");
+      assert.equal(data && "openingHoursSpecification" in data, false);
+    }
+  });
+
+  it("stays a plain Organization when there is no usable address line, and hours alone are ignored", () => {
+    for (const address of [undefined, null, [], ["", "  "], ["[[Street address]]"]]) {
+      const data = buildOrganizationJsonLd({ ...full, address, hours });
+      assert.equal(data?.["@type"], "Organization");
+      assert.equal(data && "address" in data, false);
+      assert.equal(data && "openingHoursSpecification" in data, false);
+    }
+  });
+
+  it("publishes no address while any line is still a placeholder, so a partial address never goes out; blank lines are skipped", () => {
+    const partial = buildOrganizationJsonLd({ ...full, address: ["[[Suite]]", "12 Main Street"], hours });
+    assert.equal(partial?.["@type"], "Organization");
+    assert.equal(partial && "address" in partial, false);
+    assert.equal(buildOrganizationJsonLd({ ...full, address: ["12 Main Street", " ", "Springfield"] })?.address?.streetAddress, "12 Main Street, Springfield");
+  });
+
+  it("without the new fields the output is exactly what it was", () => {
+    assert.deepEqual(Object.keys(buildOrganizationJsonLd(full) ?? {}).sort(), ["@context", "@id", "@type", "description", "email", "founder", "logo", "name", "url"]);
+  });
+});
+
 describe("serializeJsonLd", () => {
   it("leaves no raw < in the output, so a value cannot close the script tag", () => {
     const data = buildOrganizationJsonLd({ ...full, name: "A</script><b>", description: "<img src=x onerror=alert(1)>" });

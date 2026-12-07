@@ -503,8 +503,8 @@ test("crafted file names and lines cannot forge output lines or break a code fen
 /** A small page that passes the content check: a hero first, a closing call to action last. */
 const pageData = (path, extra = {}) => ({
   path,
-  title: "A page title",
-  description: "A short description of the page for search results.",
+  title: `A page title for ${path}`,
+  description: `A short description of ${path} for search results.`,
   status: "live",
   blocks: [
     { type: "hero", content: { title: "A headline for the page", intro: "One sentence that says what the page is about." } },

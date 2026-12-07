@@ -117,7 +117,7 @@ const repo = { imageExists: (src) => src === "/images/a.jpg", fileExists: (href)
 
 const block = (type, content, extra = {}) => ({ type, content, ...extra });
 const heroBlock = () => block("hero", { title: "Welcome" });
-const page = (path, blocks, extra = {}) => ({ path, title: "A page", description: "What this page is about.", status: "live", blocks, ...extra });
+const page = (path, blocks, extra = {}) => ({ path, title: `Page ${path}`, description: `What ${path} is about.`, status: "live", blocks, ...extra });
 const home = (blocks = [heroBlock()]) => ({ file: "home.json", data: page("/", blocks) });
 const contact = () => ({ file: "contact.json", data: page("/contact", [heroBlock(), block("contact-form", { heading: "Hi" })]) });
 const check = (...pages) => validatePages([home(), contact(), ...pages], registry, repo);
@@ -193,42 +193,42 @@ test("HTML or markdown link in text", () => {
 
 test("javascript:, vbscript: and data: links", () => {
   for (const [href, word] of [["javascript:alert(1)", "javascript:"], ["JavaScript:alert(1)", "javascript:"], [" javascript:x", "javascript:"], ["vbscript:msgbox(1)", "vbscript:"], ["VBScript:x", "vbscript:"], ["data:text/html,hi", "data:"]]) {
-    const problems = checkHome([block("hero", { title: "Hi", action: { label: "Go", href } })]);
+    const problems = checkHome([block("hero", { title: "Hi", action: { label: "See our work", href } })]);
     assert.equal(problems.length, 1, href);
     assert.ok(problems[0].includes(word), `${href}: ${problems[0]}`);
   }
 });
 
 test("http: link", () => {
-  const problems = checkHome([block("hero", { title: "Hi", action: { label: "Go", href: "http://example.com" } })]);
+  const problems = checkHome([block("hero", { title: "Hi", action: { label: "See our work", href: "http://example.com" } })]);
   assert.match(problems[0], /is an http: link; use https/);
-  const relative = checkHome([block("hero", { title: "Hi", action: { label: "Go", href: "//evil.example/x" } })]);
+  const relative = checkHome([block("hero", { title: "Hi", action: { label: "See our work", href: "//evil.example/x" } })]);
   assert.match(relative[0], /starts with \/\//);
 });
 
 test("other link forms", () => {
   const ok = ["https://example.com/a?b=1", "mailto:hi@example.com", "tel:+1-555-0100", "/contact", "/", "/contact/thanks", "@booking"];
-  for (const href of ok) assert.deepEqual(checkHome([block("hero", { title: "Hi", action: { label: "Go", href } })]), [], href);
+  for (const href of ok) assert.deepEqual(checkHome([block("hero", { title: "Hi", action: { label: "See our work", href } })]), [], href);
   const bad = ["https://", "https://user:pw@example.com", "mailto:", "mailto:a b@example.com", "tel:abc", "tel:12", "about", "#top", "ftp://x.com", "/About", "/a/b", "https://exa mple.com"];
-  for (const href of bad) assert.equal(checkHome([block("hero", { title: "Hi", action: { label: "Go", href } })]).length, 1, href);
+  for (const href of bad) assert.equal(checkHome([block("hero", { title: "Hi", action: { label: "See our work", href } })]).length, 1, href);
 });
 
 test("internal link to missing page", () => {
-  const problems = checkHome([block("hero", { title: "Hi", action: { label: "Go", href: "/nowhere" } })]);
+  const problems = checkHome([block("hero", { title: "Hi", action: { label: "See our work", href: "/nowhere" } })]);
   assert.match(problems[0], /"\/nowhere" points to \/nowhere, which is not a page on this site/);
 });
 
 test("archived target", () => {
   const about = aboutWith([heroBlock()], {});
   about.data.status = "archived";
-  const problems = validatePages([home([block("hero", { title: "Hi", action: { label: "Go", href: "/about" } })]), contact(), about], registry, repo);
+  const problems = validatePages([home([block("hero", { title: "Hi", action: { label: "See our work", href: "/about" } })]), contact(), about], registry, repo);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /points to \/about, which is archived/);
 });
 
 test("missing anchor", () => {
   const about = aboutWith([heroBlock(), block("faq", { heading: "Q", items: [{ question: "Q", answer: "A" }] }, { anchor: "faq" })]);
-  const link = (href) => home([block("hero", { title: "Hi", action: { label: "Go", href } })]);
+  const link = (href) => home([block("hero", { title: "Hi", action: { label: "See our work", href } })]);
   assert.deepEqual(validatePages([link("/about#faq"), contact(), about], registry, repo), []);
   assert.deepEqual(validatePages([link("/contact#book"), contact(), about], registry, repo), []);
   const problems = validatePages([link("/about#story"), contact(), about], registry, repo);
@@ -271,7 +271,7 @@ test("hero not first", () => {
 });
 
 test("closing not last", () => {
-  const problems = checkHome([heroBlock(), block("closing-cta", { heading: "Go", action: { label: "Go", href: "@booking" } }), block("picture", { image: { src: "/images/a.jpg", alt: "The shop front" } })]);
+  const problems = checkHome([heroBlock(), block("closing-cta", { heading: "Go", action: { label: "See our work", href: "@booking" } }), block("picture", { image: { src: "/images/a.jpg", alt: "The shop front" } })]);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /block 2 \(closing-cta\): "closing-cta" closes a page, so it must be the last block; it is block 2 of 3/);
 });
@@ -430,6 +430,32 @@ test("menu rules", () => {
   assert.match(withMenu({ label: "A", order: 1, places: [] })[0], /at least one of/);
   assert.match(withMenu({ label: "A", order: 1, places: ["sidebar"] })[0], /not one of header, footer, legal/);
   assert.match(withMenu({ label: "A", order: 1, places: ["header"], colour: "red" })[0], /menu "colour" is not a menu field/);
+});
+
+test("two live pages may not share a title or a description; archived pages are ignored", () => {
+  const about = (extra) => ({ file: "about.json", data: page("/about", [heroBlock()], extra) });
+  const same = check(about({ title: "  page   / " }));
+  assert.deepEqual(same, ['about.json: the title "page   /" is the same as home.json\'s; every page needs its own title so search engines can tell the pages apart.']);
+  const description = check(about({ description: "WHAT / IS ABOUT." }));
+  assert.deepEqual(description, ['about.json: the description "WHAT / IS ABOUT." is the same as home.json\'s; every page needs its own description so search engines can tell the pages apart.']);
+  assert.deepEqual(check(about({ title: "Page /", status: "archived" })), []);
+});
+
+test("link text must say where the link goes", () => {
+  const vague = (text) => checkHome([block("hero", { title: "Hi", action: { label: text, href: "/contact" } })]);
+  for (const text of ["Click here", "Read more →", "  LEARN MORE. ", "here", "Go", "More info »", "→ Read more", "» Learn more ›"]) {
+    assert.match(vague(text).join("\n"), /the button text in "action" ".*" does not say where the link goes\. Name the page or action, such as "See our services"\./, text);
+  }
+  assert.deepEqual(vague("Read more about pricing"), []);
+
+  const article = defineBlock({ ...base, type: "article", title: "Article", description: "Text.", fields: { body: { kind: "body", label: "Body", maxParts: 200, maxChars: 40000 } }, placement: { position: "any", maxPerPage: 1, rhythm: "section" }, example: { body: [{ type: "paragraph", text: "Hi" }] } });
+  const body = (text) => validateContent(article, { body: [{ type: "paragraph", text: ["See ", { text, href: "/contact" }] }] }, "post.json", { repo, pages: null });
+  assert.match(body("click here")[0], /^post\.json: the link text in "body" part 1, "text" piece 2 "click here" does not say where the link goes\./);
+  assert.deepEqual(body("Read more about pricing"), []);
+
+  const menu = (label) => check(aboutWith([heroBlock()], { title: "About us", description: "Who I am.", menu: { label, order: 1, places: ["header"] } }));
+  assert.match(menu("Here")[0], /^about\.json: the menu label "Here" does not say where the link goes\./);
+  assert.deepEqual(menu("About"), []);
 });
 
 test("at most six header pages; archived menu entries are ignored", () => {

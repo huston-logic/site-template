@@ -100,7 +100,8 @@ Read `docs/PROCESS.md` first; it is the one home for how sites are built. There 
   `superpowers:executing-plans`; no implementer or reviewer per task. The plan's first step checks that `incoming/`
   holds the design reference, the copy deck and the search brief (`docs/PROCESS.md` rules 1 and 19); if one is
   missing, stop and say so, and never write the search brief yourself. The PR description lists every search brief
-  row ("During the build", B1 to B10) with its result.
+  row ("During the build", B1 to B10) with its result. Each page's SEO title and description are written from its
+  main search phrase (the "Main search phrase" line in the copy deck, `docs/website-plan.md`).
 - **Live-site change:** one PR per change, with all required checks. Client change requests use `change/` branches.
 - **Process run:** one PR per feature area.
 

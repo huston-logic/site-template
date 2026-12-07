@@ -52,7 +52,7 @@ function site(forms: Record<string, unknown> = {}, pages: Record<string, unknown
   return makeUploadsEditor({ github: seedSite(files) });
 }
 
-const page = (path: string, blocks: unknown[]) => ({ path, title: path, description: "A page.", status: "live", blocks });
+const page = (path: string, blocks: unknown[]) => ({ path, title: path, description: `A page at ${path}.`, status: "live", blocks });
 const homeWith = (id: string) =>
   page("/", [
     { type: "hero", content: { eyebrow: "Welcome", title: "Things done well", intro: "A short line about the shop." } },

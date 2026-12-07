@@ -615,3 +615,44 @@ Two required checks failed on huston-logic/jewelry-creation-studios; both causes
 | Commits | 1 |
 | Time in checks | about 6 minutes (`check:fast`, 1 full check) |
 | Time waiting on CI | watched to green after the PR opened (rule 18) |
+
+## Record: Current state lines condensed in STATUS.md (moved unchanged, 2026-12-07)
+
+- **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (owners change pages, photos,
+  PDFs, posts, videos, episodes, testimonials, team, business details, brand, a notice and forms by chatting; editor and
+  uploads off by default, mocks only; tags off until IDs are set); catalog and quotes (#37; `/blocks` shows a 60-piece
+  example); fonts loading only the faces the design uses (#38: photo-led pages 89 to 92, every page pixel-identical).
+- **Payments and gift cards (#39, in `main`):** off by default (`payments: null`). Mocked Stripe only (`docs/PAYMENTS.md`).
+- **Catalog photo views (#41, in `main`):** a gallery card shows its second photo on hover or keyboard focus, loaded only then;
+  a piece's page swipes between photos and opens them larger. A one-photo piece is unchanged.
+- **Per-piece amounts (#42, in `main`):** `pricing.json` `amounts` add to a piece's base price, for any number of option groups.
+- **Booking (#40, in `main`):** off by default (`booking: null`). Mocked Google and Stripe only (`docs/BOOKING.md`).
+- **Certificates at booking (#44, in `main`):** off by default (`giftCardRedemption: false`). Stripe holds the balance (one Customer per
+  code), the Sheet is the copy. Mocked Stripe only. Also in #44: a booking service can name its unit ("per ring").
+
+## Record: For the master lines from the four improvements run (moved from STATUS.md unchanged, 2026-12-07; copied to the master that day)
+
+- Four things learned on Dylan's site are now in the template, so every new site gets them. A site that uses none looks exactly as before.
+- Screenshots of a site's pages now come out the same every time, so "this change moves nothing on screen" can be proven, not eyeballed.
+- A site's contact page can live at another address, such as /contact-us. Its thank-you page follows it.
+- A site whose look does not fit the standard brand settings can keep its own colors, fonts and logo. Its owner then cannot change
+  the brand by chat; everything else still works by chat.
+- On such a site, photos the owner uploads can also be used in the sections built just for that site.
+- Pages can sit one level under another, like /services/residential, never deeper. The menu stays one level.
+
+## Last run (moved 2026-12-07): Four improvements from Dylan's site (2026-12-07)
+
+Source: Dylan's `docs/STATUS.md`, read with `gh`. Rulings and plan: `docs/superpowers/specs/` and `plans/2026-12-07-template-four.md`. One PR
+each, merged with every required check green: #51 screenshots, #52 contact path, #54 fixed brand, #55 two-level. No new dependency.
+- Each PR: `report:changes -- --all` against a build of `main`, then `compare:screens`: all 20 screens identical, no tolerance.
+- Judgment calls: `pagePath` one word, thanks always `<pagePath>/thanks`, read from a generated module (importing `site.config.ts` shipped
+  the whole config to the browser); `fixedBrand` top-level, brand.json still checked; `<a>--<b>.json` (Dylan's names), no parent needed.
+- Reviews fixed: `/brand/*.svg` sandboxed; no undo back to a fixed brand; parent menu link `aria-current="true"`, not "page"; `/files/x`
+  and `/mcp`, `/owner`, `/oauth` refused as pages. HOSTING.md register corrected. Left as before: focus after the form sends.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 1 hour 20 minutes (08:23 to about 09:45, the STATUS PR's checks green) |
+| Commits | 17, plus 4 merges of `main` (5 PRs) |
+| Time in checks | about 40 minutes (`check:fast` per commit, 5 full checks, 5 `--all` screenshot gates), partly in subagents |
+| Time waiting on CI | about 30 minutes watched, mostly while the next PR was built |

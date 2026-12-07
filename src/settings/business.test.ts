@@ -77,6 +77,32 @@ test("social: https only, known networks only, at most 8", () => {
   assert.equal(SOCIAL_NETWORKS.length, 8);
 });
 
+test("listings: up to six https links; anything else is refused", () => {
+  const listing = (n: number) => `https://listings.example/place-${n}`;
+  assert.deepEqual(validateBusiness({ ...good, listings: [listing(1), "https://www.google.com/maps/place/x"] }, ctx), []);
+  assert.deepEqual(validateBusiness({ ...good, listings: [] }, ctx), []);
+  assert.ok(validateBusiness({ ...good, listings: Array.from({ length: 7 }, (_, i) => listing(i)) }, ctx).some((m) => /at most 6/.test(m)));
+  for (const bad of ["http://listings.example/a", "/about", "mailto:a@b.co", "tel:5550142", "@booking", "javascript:alert(1)"]) {
+    assert.ok(validateBusiness({ ...good, listings: [bad] }, ctx).some((m) => /"listings" entry/.test(m) && /https:\/\//.test(m)), bad);
+  }
+  assert.ok(validateBusiness({ ...good, listings: "https://a.example" }, ctx).some((m) => /"listings"/.test(m)));
+});
+
+test("staffedLocation: true or false; true needs a real address, every line of it", () => {
+  assert.deepEqual(validateBusiness({ ...good, staffedLocation: true }, ctx), []);
+  assert.deepEqual(validateBusiness({ ...good, staffedLocation: false, address: [] }, ctx), []);
+  assert.deepEqual(validateBusiness({ ...good, staffedLocation: false, address: ["[[Street address]]", "Springfield"] }, ctx), []);
+  assert.ok(validateBusiness({ ...good, staffedLocation: "yes" }, ctx).some((m) => /staffedLocation/.test(m)));
+  for (const address of [[], ["[[Street address]]"], ["[[Street address]]", "Springfield"]]) {
+    assert.ok(validateBusiness({ ...good, staffedLocation: true, address }, ctx).some((m) => /staffedLocation/.test(m) && /address/.test(m)), JSON.stringify(address));
+  }
+});
+
+test("the shipped business.json has the two new keys, off", () => {
+  assert.deepEqual((seed as { listings?: unknown }).listings, []);
+  assert.equal((seed as { staffedLocation?: unknown }).staffedLocation, false);
+});
+
 test("hours: null is fine; each day needs opens and closes in HH:MM, or closed", () => {
   assert.deepEqual(validateBusiness({ ...good, hours: null }, ctx), []);
   assert.ok(validateBusiness({ ...good, hours: { ...week, monday: "open" } }, ctx).some((m) => /monday/.test(m)));

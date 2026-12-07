@@ -27,10 +27,14 @@ export type BusinessData = {
   hours: Hours | null;
   hoursNote?: string;
   social: { network: SocialNetwork; url: string }[];
+  /** https:// links to the business's listings (Google Business Profile, Yelp, Bing Places). */
+  listings?: string[];
+  /** True only when customers can visit the address during the opening hours with someone there. */
+  staffedLocation?: boolean;
 };
 
 const WHERE = "business.json";
-const KEYS = ["name", "phone", "email", "address", "hours", "hoursNote", "social"];
+const KEYS = ["name", "phone", "email", "address", "hours", "hoursNote", "social", "listings", "staffedLocation"];
 const PLACEHOLDER = /\[\[[^\]]+\]\]/;
 const PHONE_CHARS = /^[0-9 +()\-.]+$/;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
@@ -49,6 +53,9 @@ export const BUSINESS_LABELS = {
   hoursNote: "Hours note",
   social: "Social links",
   socialLink: "Social link",
+  listings: "Listing links",
+  listing: "Listing link",
+  staffedLocation: "Staffed location",
   network: "Network",
   url: "Address",
 } as const;
@@ -57,6 +64,8 @@ const TEXT_FIELDS: Fields = {
   name: { kind: "text", label: BUSINESS_LABELS.name, max: 80 },
   address: { kind: "list", label: BUSINESS_LABELS.address, min: 0, max: 4, of: { kind: "text", label: BUSINESS_LABELS.addressLine, max: 80 } },
   hoursNote: { kind: "text", label: BUSINESS_LABELS.hoursNote, max: 120, required: false },
+  listings: { kind: "list", label: BUSINESS_LABELS.listings, min: 0, max: 6, of: { kind: "text", label: BUSINESS_LABELS.listing, max: 300 }, required: false },
+  staffedLocation: { kind: "boolean", label: BUSINESS_LABELS.staffedLocation, required: false },
   social: {
     kind: "list",
     label: BUSINESS_LABELS.social,
@@ -84,6 +93,16 @@ function hostMatches(url: string, hosts: readonly string[]): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
     return hosts.some((h) => host === h || host.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}
+
+function isHttpsAddress(value: string): boolean {
+  if (/[\s\u0000-\u001f]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname !== "" && url.username === "" && url.password === "";
   } catch {
     return false;
   }
@@ -141,7 +160,7 @@ export function validateBusiness(data: unknown, ctx: Context): string[] {
   }
 
   const text: Record<string, unknown> = {};
-  for (const key of ["name", "address", "hoursNote", "social"]) if (data[key] !== undefined) text[key] = data[key];
+  for (const key of ["name", "address", "hoursNote", "social", "listings", "staffedLocation"]) if (data[key] !== undefined) text[key] = data[key];
   out.push(...checkFields(TEXT_FIELDS, text, WHERE, ctx));
 
   if (Array.isArray(data["social"])) {
@@ -154,6 +173,22 @@ export function validateBusiness(data: unknown, ctx: Context): string[] {
         out.push(`${WHERE}: "social" entry ${index + 1}: "${url}" is not a ${network.label} address. The ${network.label} link must be an https:// address on ${network.hosts.join(" or ")}.`);
       }
     });
+  }
+
+  if (Array.isArray(data["listings"])) {
+    data["listings"].forEach((entry: unknown, index) => {
+      if (typeof entry !== "string" || PLACEHOLDER.test(entry)) return;
+      if (!isHttpsAddress(entry)) out.push(`${WHERE}: "listings" entry ${index + 1}: "${entry.slice(0, 60)}" is not an https:// address. ${BUSINESS_LABELS.listings} must start with https://, like https://www.yelp.com/biz/your-business.`);
+    });
+  }
+
+  if (data["staffedLocation"] === true) {
+    const address = (Array.isArray(data["address"]) ? data["address"] : []).filter((line) => typeof line !== "string" || line.trim() !== "");
+    if (address.length === 0) {
+      out.push(`${WHERE}: "staffedLocation" is true, but ${BUSINESS_LABELS.address.toLowerCase()} has no real address. Add the street address, or set ${BUSINESS_LABELS.staffedLocation.toLowerCase()} to false.`);
+    } else if (address.some((line) => typeof line === "string" && PLACEHOLDER.test(line))) {
+      out.push(`${WHERE}: "staffedLocation" is true, but ${BUSINESS_LABELS.address.toLowerCase()} still has a [[placeholder]], so the address is not real yet. Fill in every address line, or set ${BUSINESS_LABELS.staffedLocation.toLowerCase()} to false.`);
+    }
   }
 
   if (data["hours"] !== undefined) out.push(...hoursProblems(data["hours"]));
