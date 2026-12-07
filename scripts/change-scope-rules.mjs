@@ -146,6 +146,9 @@ export function rulesFor(config) {
   if (config?.fixedBrand !== true) return rules;
   return {
     ...rules,
+    fixedBrand: true,
+    /** Where a fixed brand's own logo file lives; read at head so the content check finds it. */
+    brandFileDir: "public/brand/",
     ownerFiles: FIXED_BRAND_OWNER_FILES,
     ownerFileReason: "the brand (colors, fonts and logo) is fixed on this site and set by Huston Logic",
   };

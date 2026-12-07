@@ -256,6 +256,11 @@ To set one up:
 5. Run `npm run sync:config`. It no longer writes or compares `palette.css` and `fonts.ts`; it checks that both exist and
    that the palette has every `--hl-*` color.
 
+With a fixed brand the contrast rules on `brand.json` do not judge the real palette, so Huston Logic checks the contrast of
+every text and focus pair in the hand-written `palette.css` before launch (the `a11y` CI job's axe scan, plus a manual look at
+the focus ring and at text on dark sections), and keeps `brand.json`'s colors equal to the palette's where the roles match,
+so the existing rules stay meaningful.
+
 What changes: the site editor refuses every brand change by chat (colors, fonts, logo) with one message and never writes
 `brand.json`, `palette.css` or `fonts.ts`, and the change scope makes those three files tier 3 (Huston Logic's). With
 `fixedBrand` false (the default) nothing changes.

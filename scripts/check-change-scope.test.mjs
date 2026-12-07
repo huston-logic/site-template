@@ -1253,7 +1253,29 @@ test("real git: a hand-edited palette.css is tier 3; one that matches brand.json
   assert.match(ok.report, /Brand change/);
 });
 
-// ---- forms (Forms and downloads, task 5) --------------------------------------------------------------------------------
+test("real git, fixedBrand: a /brand/ logo that is committed at head passes the content check; a missing one is named", () => {
+  const fixedRules = rulesFor({ fixedBrand: true });
+  const logo = { src: "/brand/logo.svg", alt: "Example Co: a blue house outline above the name", width: 480, height: 160 };
+  const run = (withFile) => {
+    const { dir, git } = makeRepo(({ write }) => {
+      write("src/content/brand.json", `${JSON.stringify({ ...brandJson, logo }, null, 2)}\n`);
+      if (withFile) write("public/brand/logo.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>\n");
+      write("src/content/pages/about.json", pageText("/about", { menu: { label: "About us", order: 20, places: ["header"] } }));
+    });
+    try {
+      const change = gatherChange({ base: "main", head: "HEAD", git, rules: fixedRules });
+      return evaluateChange(change, fixedRules);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const ok = run(true);
+  assert.deepEqual(ok.contentProblems.filter((p) => /logo/.test(p)), [], ok.contentProblems.join("\n"));
+  const bad = run(false);
+  assert.ok(bad.contentProblems.some((p) => /the logo "\/brand\/logo\.svg" is not a file in public\/brand\//.test(p)), bad.contentProblems.join("\n"));
+});
+
+// ---- forms (Forms and downloads, task 5)--------------------------------------------------------------------------------
 
 const withForms = (files, ids = ["contact", "quote"], extra = {}) =>
   evaluateChange({ files, site: { items: [], brand: brandJson, settingsErrors: {}, forms: ids.map((id) => ({ id, data: {} })) }, pages: [], ...extra }, rules, () => [], () => []);

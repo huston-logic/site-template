@@ -33,4 +33,7 @@ For smaller copies (a phone-sized file, say), list them in `src/site-blocks/phot
 photo's address, give each copy its `src`, `width` and `height`, and `photoFile` returns them as `small` and `phone`. A
 photo with no entry has none, so use the photo itself.
 
+Every photo drawn with `photoFile` still needs real alt text. It comes from the page file or item (the block's image field
+holds it), never from text written inline in JSX; use `alt=""` only when the photo is purely decorative.
+
 A block's image field takes an upload like any image field: `/images/uploads/<id>.webp` passes the content check.
