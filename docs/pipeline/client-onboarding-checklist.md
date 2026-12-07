@@ -255,6 +255,7 @@ The secret names depend on the destination:
 - [ ] Confirm `robots.txt` allows all and nothing noindexes the apex (only `*.workers.dev` and
       `*.pages.dev` hosts carry `X-Robots-Tag: noindex` from `_headers`; only `/contact/thanks` and the
       404 are page-level noindex).
+- Search steps not in this repo live in the Drive doc "10 Huston Logic: SEO and AI SEO Process".
 
 ## 12. Handoff to the client
 
