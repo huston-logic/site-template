@@ -131,7 +131,7 @@ export const rules = {
     [/^src\/lib\//, "site code"],
     [/^src\/content\/(site|providers|auto-reply|contact-fields|contact)\.ts$/, "site wiring, not copy"],
     [/^src\/content\/collections\//, "not an item file: an item is src/content/collections/<kind>/<slug>.json, with a known kind and a slug of lowercase words joined by hyphens, directly in that folder"],
-    [/^src\/content\/pages\//, "not a page file: a page is src/content/pages/<name>.json, lowercase words joined by hyphens, directly in that folder"],
+    [/^src\/content\/pages\//, "not a page file: a page is src/content/pages/<name>.json, lowercase words joined by hyphens, directly in that folder; a page one level under another is <first>--<second>.json (one -- only, for /first/second)"],
     [/./, "not on the client-change allow-list"],
   ],
 };

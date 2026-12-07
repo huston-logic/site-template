@@ -14,7 +14,7 @@ export type MenuPlace = (typeof MENU_PLACES)[number];
 export { CONTACT_PATH, THANKS_PATH };
 
 /** Paths a page may not take: routes the site already owns. */
-export const RESERVED_PATHS: readonly string[] = ["/blocks", "/api", THANKS_PATH, "/gift-cards/thanks", "/booking/thanks", "/og.png", "/icon.svg", "/sitemap.xml", "/robots.txt", "/404", "/index", "/_not-found", "/_next"];
+export const RESERVED_PATHS: readonly string[] = ["/blocks", "/api", THANKS_PATH, "/gift-cards/thanks", "/booking/thanks", "/og.png", "/icon.svg", "/sitemap.xml", "/robots.txt", "/404", "/index", "/_not-found", "/_next", "/mcp", "/owner", "/oauth"];
 /** Pages that must exist and be live: the booking fallback and the form live on the contact page. */
 export const REQUIRED_LIVE: readonly string[] = ["/", CONTACT_PATH];
 /** The site's booking link (the scheduler, else the contact page's #book). */

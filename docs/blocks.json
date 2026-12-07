@@ -168,7 +168,10 @@
       "/404",
       "/index",
       "/_not-found",
-      "/_next"
+      "/_next",
+      "/mcp",
+      "/owner",
+      "/oauth"
     ],
     "requiredLivePages": [
       "/",

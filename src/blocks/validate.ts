@@ -686,14 +686,18 @@ function checkBlocks(file: string, path: string, blocks: unknown, defs: Map<stri
   }
 }
 
-/** Why a two-level path is refused: its first segment already owns the addresses under it. null when the path is fine. */
-function firstSegmentProblem(path: string, catalogPaths: ReadonlySet<string>): string | null {
+/**
+ * Why a two-level path is refused: its first segment already owns the addresses under it. null when the path is fine. An
+ * archived page is not built, so it never meets the catalog's pieces and is judged against the catalog only once it is live
+ * again (page files are never deleted, so it must not fail the check while it waits).
+ */
+function firstSegmentProblem(path: string, catalogPaths: ReadonlySet<string>, live: boolean): string | null {
   const [first, second] = path.slice(1).split("/");
   if (second === undefined || first === undefined) return null;
   const owner = `/${first}`;
   if (RESERVED_FIRST_SEGMENTS.includes(first)) return `starts with ${owner}, which the site reserves; choose another first word`;
   if (owner === BLOG_PATH) return `starts with ${owner}, where the posts live; put the page elsewhere`;
-  if (catalogPaths.has(owner)) return `starts with ${owner}, the catalog page, whose pieces live under it; put the page elsewhere`;
+  if (live && catalogPaths.has(owner)) return `starts with ${owner}, the catalog page, whose pieces live under it; put the page elsewhere`;
   return null;
 }
 
@@ -746,7 +750,7 @@ export function validatePages(
       if (typeof data["path"] !== "string") out.push(`${file}: "path" must be text.`);
       else if (RESERVED_PATHS.includes(path)) out.push(`${file}: the path "${path}" is reserved by the site; choose another.`);
       else if (!PAGE_PATH_RE.test(path)) out.push(`${file}: the path "${path}" must be /, one lowercase word like /about, or two like /services/residential (letters, numbers and hyphens; never deeper).`);
-      else if (firstSegmentProblem(path, catalogPaths) !== null) out.push(`${file}: the path "${path}" ${firstSegmentProblem(path, catalogPaths)}.`);
+      else if (firstSegmentProblem(path, catalogPaths, data["status"] === "live") !== null) out.push(`${file}: the path "${path}" ${firstSegmentProblem(path, catalogPaths, data["status"] === "live")}.`);
       else {
         if (pathForFile(file) !== path) out.push(`${file}: the file name must match the path. The path "${path}" belongs in ${fileForPath(path)}.`);
         const other = fileByPath.get(path);

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { defineBlock, fileForPath, GENERIC_ALT_WORDS, IMAGE_FOCUS, PAGE_PATH_RE } from "../src/blocks/schema.ts";
+import { defineBlock, fileForPath, GENERIC_ALT_WORDS, IMAGE_FOCUS, PAGE_PATH_RE, RESERVED_FIRST_SEGMENTS } from "../src/blocks/schema.ts";
+import { BLOG_PATH } from "../src/lib/blog.ts";
 import { embedOrigins, embedUrl, parseVideoUrl, videoProviders, watchUrl } from "../src/blocks/embeds.ts";
 import { validateContent, validatePages, validateRegistry } from "../src/blocks/validate.ts";
 import { thanksPageLinks } from "../src/lib/thanks-links.ts";
@@ -320,8 +321,9 @@ test("two-level page files and paths", () => {
   assert.equal(fileForPath("/services/residential"), "services--residential.json");
   for (const path of ["/", "/about", "/services/residential"]) assert.equal(pathForFile(fileForPath(path)), path);
   assert.equal(PAGE_PATH_RE.test("/services/residential"), true);
-  for (const bad of ["/a/b/c", "/Services/x", "/a//b", "/a-/b", "/a/b/"]) assert.equal(PAGE_PATH_RE.test(bad), false, bad);
-  for (const name of ["services--a--b.json", "Services--x.json", "a---b.json", "--a.json", "a--.json"]) {
+  // A segment never holds "--": that is what keeps a--b.json meaning /a/b and nothing else.
+  for (const bad of ["/a/b/c", "/Services/x", "/a//b", "/a-/b", "/a/b/", "/a--b", "/-a", "/a-", "/a/-b", "/a/b-", "/a/b--c"]) assert.equal(PAGE_PATH_RE.test(bad), false, bad);
+  for (const name of ["services--a--b.json", "Services--x.json", "a---b.json", "--a.json", "a--.json", "a--b---c.json"]) {
     assert.equal(PAGE_PATH_RE.test(pathForFile(name)), false, name);
     assert.equal(rules.pageFile.test(`src/content/pages/${name}`), false, name);
   }
@@ -356,6 +358,31 @@ test("a first segment that already owns its addresses is refused", () => {
   assert.ok(check(shop, piece).some((p) => p.includes("shop--x.json") && /catalog/.test(p)), "catalog page");
   const thanks = check({ file: "contact--thanks.json", data: page("/contact/thanks", [heroBlock()]) });
   assert.ok(thanks.some((p) => p.includes("reserved")), thanks.join("\n"));
+});
+
+test("an archived page under the catalog page waits without failing; live again, it is refused", () => {
+  const shop = { file: "shop.json", data: page("/shop", [heroBlock(), block("catalog", {})]) };
+  const archived = { file: "shop--x.json", data: page("/shop/x", [heroBlock()], { status: "archived" }) };
+  assert.ok(!check(shop, archived).some((p) => p.includes("shop--x.json")), check(shop, archived).join("\n"));
+  const live = { file: "shop--x.json", data: page("/shop/x", [heroBlock()]) };
+  assert.ok(check(shop, live).some((p) => p.includes("shop--x.json") && /catalog/.test(p)));
+});
+
+test("the editor's one-word addresses are reserved like their two-word ones", () => {
+  for (const word of ["mcp", "owner", "oauth"]) {
+    const problems = check({ file: `${word}.json`, data: page(`/${word}`, [heroBlock()]) });
+    assert.deepEqual(problems, [`${word}.json: the path "/${word}" is reserved by the site; choose another.`]);
+  }
+});
+
+test("every route folder of the site owns its first word, so no two-level page can land beside it", () => {
+  const folders = readdirSync(new URL("../src/app/(site)/", import.meta.url), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("["))
+    .map((entry) => entry.name);
+  assert.ok(folders.length > 0);
+  for (const folder of folders) {
+    assert.ok(RESERVED_FIRST_SEGMENTS.includes(folder) || `/${folder}` === BLOG_PATH, `src/app/(site)/${folder} is not in RESERVED_FIRST_SEGMENTS`);
+  }
 });
 
 test("a link to a live two-level page passes, to an archived or missing one does not", () => {
