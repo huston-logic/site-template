@@ -12,42 +12,32 @@ import { getCatalog } from "@/lib/catalog";
 import { getItem } from "@/lib/collections";
 import { getPage, getPages } from "@/lib/pages";
 import { pageMetadata } from "@/lib/metadata";
+import { staticParams, targetFor } from "@/lib/path-target";
+import type { Target } from "@/lib/path-target";
 
 type Props = { params: Promise<{ path: string[] }> };
 
 // Only the live pages in src/content/pages and the visible items of the catalog page are built; any other address is the
-// 404. One segment is a page (/blog has its own route, src/app/(site)/blog); two segments are a catalog item, when the
-// first is the catalog page. The thank-you page (`<contact.pagePath>/thanks`, site.config.ts) is built here too, so the contact
-// page's address is one setting. A catch-all always has addresses (the required contact page), which a nested route would not
-// on a site without a catalog.
+// 404. One segment is a page (/blog has its own route, src/app/(site)/blog). Two segments are a catalog item when the first is
+// the catalog page, otherwise a two-level page (`services--residential.json` is /services/residential). The thank-you page
+// (`<contact.pagePath>/thanks`, site.config.ts) is built here too, so the contact page's address is one setting. A catch-all
+// always has addresses (the required contact page), which a nested route would not on a site without a catalog.
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  const pages = getPages()
-    .filter((page) => page.path !== "/" && page.path !== BLOG_PATH)
-    .map((page) => ({ path: [page.path.slice(1)] }));
   const { pagePath, items } = getCatalog();
-  const itemParams = pagePath === null || pagePath === "/" ? [] : items.map((item) => ({ path: [pagePath.slice(1), item.slug] }));
-  return [...pages, ...itemParams, { path: THANKS_PATH.slice(1).split("/") }];
+  return staticParams({ pagePaths: getPages().map((page) => page.path), blogPath: BLOG_PATH, catalogPagePath: pagePath, itemSlugs: items.map((item) => item.slug), thanksPath: THANKS_PATH });
 }
 
-type Target = { kind: "page"; path: string } | { kind: "item"; pagePath: string; slug: string } | { kind: "thanks" };
-
 /** What an address names: the thank-you page, a page, an item of the catalog page, or nothing. */
-function targetFor(path: string[]): Target | undefined {
-  if (`/${path.join("/")}` === THANKS_PATH) return { kind: "thanks" };
-  if (path.length === 1) return { kind: "page", path: `/${path[0]}` };
-  if (path.length === 2) {
-    const { pagePath } = getCatalog();
-    if (pagePath !== null && pagePath === `/${path[0]}`) return { kind: "item", pagePath, slug: path[1] as string };
-  }
-  return undefined;
+function resolveAddress(path: string[]): Target | undefined {
+  return targetFor(path, { thanksPath: THANKS_PATH, catalogPagePath: getCatalog().pagePath });
 }
 
 const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const target = targetFor((await params).path);
+  const target = resolveAddress((await params).path);
   if (target === undefined) return {};
   if (target.kind === "thanks") return pageMetadata({ title: thanks.title, description: thanks.description, path: THANKS_PATH, noindex: true });
   if (target.kind === "page") {
@@ -63,7 +53,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /** A page (the blocks of its file in src/content/pages), a catalog item (its own page) or the thank-you page. */
 export default async function PathPage({ params }: Props) {
-  const target = targetFor((await params).path);
+  const target = resolveAddress((await params).path);
   if (target === undefined) notFound();
   if (target.kind === "thanks") return <ThanksView />;
   if (target.kind === "item") {

@@ -34,7 +34,8 @@ Ask for any of these in plain words.
 - **Offer a PDF to download**, such as a price sheet. Works today. Upload the PDF on your owner page, then ask your AI
   app for a button or a link to it.
 - **Add, remove or reorder sections** on a page, using the sections listed below. Works today.
-- **Add a new page** made from those sections. Works today.
+- **Add a new page** made from those sections. Works today. A page can also sit under another, such as "a page under
+  Services" at `/services/residential`. It goes no deeper, and it cannot go under your blog or your catalog page.
 - **Add a page to the menu.** The menu has a header, a footer and a legal line. Works today.
 - **Archive a page.** An archived page leaves the site and the menu. Nothing is deleted, and you can ask for the page
   back at any time. Works today.

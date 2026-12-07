@@ -21,7 +21,7 @@ export interface InputSchema {
 
 export const noArguments: InputSchema = { type: "object", properties: {}, required: [], additionalProperties: false };
 
-const pagePath = { type: "string", description: 'A page path such as "/hours".' };
+const pagePath = { type: "string", description: 'A page path such as "/hours", or "/services/residential" for a page under Services.' };
 const itemKey = { type: "string", description: 'An item as "<collection>/<slug>", such as "posts/new-inspection-service".' };
 const settingsName = { enum: ["business", "brand", "notice", "catalog", "pricing", "gift-cards", "booking"], description: "One of the settings files." };
 const collectionName = { enum: ["posts", "videos", "episodes", "testimonials", "team", "catalog"], description: "One of the collections." };

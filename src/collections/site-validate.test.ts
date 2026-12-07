@@ -32,7 +32,7 @@ const postIndex: AnyBlockDefinition = { ...base, type: "post-index", placement: 
 const registry = [base, postIndex];
 
 const page = (path: string, extra: unknown[] = [], status = "live") => ({
-  file: path === "/" ? "home.json" : `${path.slice(1)}.json`,
+  file: path === "/" ? "home.json" : `${path.slice(1).replace("/", "--")}.json`,
   data: { path, title: "t", description: "d", status, blocks: [{ type: "first", content: { heading: "x" } }, ...extra] },
 });
 const index = { type: "post-index", content: { heading: "x" } };
@@ -137,6 +137,9 @@ describe("catalog rules", () => {
   it("refuses the gallery on /, /blog and /contact", () => {
     has(run(site({ pages: [page("/", [gallery]), page("/contact")], forms: [quoteForm()] })), "cannot be on /");
     has(run(site({ pages: [page("/"), page("/contact", [gallery])], forms: [quoteForm()] })), "cannot be on /contact");
+  });
+  it("keeps the gallery on a one-segment page, so a piece is never three deep", () => {
+    has(run(site({ pages: [page("/"), page("/contact"), page("/shop/all", [gallery])], forms: [quoteForm()] })), "the catalog block cannot be on /shop/all");
   });
   it("allows one live catalog page", () => {
     has(run(site({ pages: [page("/"), page("/contact"), page("/catalog", [gallery]), page("/shop", [gallery])], forms: [quoteForm()] })), "both hold a catalog block");

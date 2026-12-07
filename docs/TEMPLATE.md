@@ -144,6 +144,12 @@ unchanged (PR 3 swaps in placeholders; PR 4 did it for the Worker's values). Wha
   what the booking button falls back to; `check:config` requires it to start with `<pagePath>#`. Every `/contact` link
   in code reads `CONTACT_PATH` or `THANKS_PATH` from `src/blocks/schema.ts` (client code from `src/blocks/contact-path.generated.ts`, which `npm run sync:config` writes from the setting). Owner-only: the page file must be
   `src/content/pages/<name>.json` for the new address, and a live site needs a `public/_redirects` line from the old one.
+- A page can sit one level under another address: `src/content/pages/services--residential.json` holds the path
+  `/services/residential` (the `/` in the path is `--` in the file name). A segment is lowercase letters, digits and single
+  hyphens, and a path is never deeper than two. The parent page (`/services`) need not exist. The first word may not be
+  `/blog`, the catalog page, `/booking`, `/gift-cards`, `/blocks`, `/api` or an editor address (`/mcp`, `/owner`, `/oauth`),
+  because those own the addresses under them. The catalog block and the blog stay on one-word pages. The menu stays flat:
+  a two-level page is listed like any other. Nothing changes for a site with no two-level page.
 - Held in the config but **not yet read** by anything:
   `brand.wordmark/full/headshot`, `prices.website`. `Marks.tsx`/`AboutTeaser.tsx` (PR 3) will take the brand files.
 - Read by the Worker since PR 4 (`worker/config.ts`): `business.name`, `owner.name/role`, `domain.url`, `workerName`,

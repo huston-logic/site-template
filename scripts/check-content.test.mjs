@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { defineBlock, GENERIC_ALT_WORDS, IMAGE_FOCUS } from "../src/blocks/schema.ts";
+import { defineBlock, fileForPath, GENERIC_ALT_WORDS, IMAGE_FOCUS, PAGE_PATH_RE, RESERVED_FIRST_SEGMENTS } from "../src/blocks/schema.ts";
+import { BLOG_PATH } from "../src/lib/blog.ts";
 import { embedOrigins, embedUrl, parseVideoUrl, videoProviders, watchUrl } from "../src/blocks/embeds.ts";
 import { validateContent, validatePages, validateRegistry } from "../src/blocks/validate.ts";
 import { thanksPageLinks } from "../src/lib/thanks-links.ts";
@@ -314,6 +315,85 @@ test("file name must match path", () => {
   assert.equal(pathForFile("about.json"), "/about");
 });
 
+test("two-level page files and paths", () => {
+  assert.equal(pathForFile("services--residential.json"), "/services/residential");
+  assert.equal(pathForFile("src/content/pages/services--residential.json"), "/services/residential");
+  assert.equal(fileForPath("/services/residential"), "services--residential.json");
+  for (const path of ["/", "/about", "/services/residential"]) assert.equal(pathForFile(fileForPath(path)), path);
+  assert.equal(PAGE_PATH_RE.test("/services/residential"), true);
+  // A segment never holds "--": that is what keeps a--b.json meaning /a/b and nothing else.
+  for (const bad of ["/a/b/c", "/Services/x", "/a//b", "/a-/b", "/a/b/", "/a--b", "/-a", "/a-", "/a/-b", "/a/b-", "/a/b--c"]) assert.equal(PAGE_PATH_RE.test(bad), false, bad);
+  for (const name of ["services--a--b.json", "Services--x.json", "a---b.json", "--a.json", "a--.json", "a--b---c.json"]) {
+    assert.equal(PAGE_PATH_RE.test(pathForFile(name)), false, name);
+    assert.equal(rules.pageFile.test(`src/content/pages/${name}`), false, name);
+  }
+  assert.equal(rules.pageFile.test("src/content/pages/services--residential.json"), true);
+});
+
+test("a two-level page passes, and its parent need not exist", () => {
+  const child = { file: "services--residential.json", data: page("/services/residential", [heroBlock()]) };
+  assert.deepEqual(check(child), []);
+  const archivedParent = { file: "services.json", data: page("/services", [heroBlock()], { status: "archived" }) };
+  assert.deepEqual(check(archivedParent, child), []);
+});
+
+test("a two-level page needs the right file name", () => {
+  const problems = check({ file: "services.json", data: page("/services/residential", [heroBlock()]) });
+  assert.deepEqual(problems, ['services.json: the file name must match the path. The path "/services/residential" belongs in services--residential.json.']);
+});
+
+test("a path is never three levels deep", () => {
+  const problems = check({ file: "a--b--c.json", data: page("/a/b/c", [heroBlock()]) });
+  assert.match(problems[0], /"\/a\/b\/c".*never deeper/);
+});
+
+test("a first segment that already owns its addresses is refused", () => {
+  for (const [first, why] of [["blog", /posts/], ["blocks", /reserves/], ["api", /reserves/], ["mcp", /reserves/], ["owner", /reserves/], ["oauth", /reserves/], ["booking", /reserves/], ["gift-cards", /reserves/], ["files", /reserves/], ["images", /reserves/], ["brand", /reserves/]]) {
+    const problems = check({ file: `${first}--x.json`, data: page(`/${first}/x`, [heroBlock()]) });
+    assert.equal(problems.length, 1, `${first}: ${problems.join("\n")}`);
+    assert.match(problems[0], why);
+  }
+  const shop = { file: "shop.json", data: page("/shop", [heroBlock(), block("catalog", {})]) };
+  const piece = { file: "shop--x.json", data: page("/shop/x", [heroBlock()]) };
+  assert.ok(check(shop, piece).some((p) => p.includes("shop--x.json") && /catalog/.test(p)), "catalog page");
+  const thanks = check({ file: "contact--thanks.json", data: page("/contact/thanks", [heroBlock()]) });
+  assert.ok(thanks.some((p) => p.includes("reserved")), thanks.join("\n"));
+});
+
+test("an archived page under the catalog page waits without failing; live again, it is refused", () => {
+  const shop = { file: "shop.json", data: page("/shop", [heroBlock(), block("catalog", {})]) };
+  const archived = { file: "shop--x.json", data: page("/shop/x", [heroBlock()], { status: "archived" }) };
+  assert.ok(!check(shop, archived).some((p) => p.includes("shop--x.json")), check(shop, archived).join("\n"));
+  const live = { file: "shop--x.json", data: page("/shop/x", [heroBlock()]) };
+  assert.ok(check(shop, live).some((p) => p.includes("shop--x.json") && /catalog/.test(p)));
+});
+
+test("the editor's one-word addresses are reserved like their two-word ones", () => {
+  for (const word of ["mcp", "owner", "oauth"]) {
+    const problems = check({ file: `${word}.json`, data: page(`/${word}`, [heroBlock()]) });
+    assert.deepEqual(problems, [`${word}.json: the path "/${word}" is reserved by the site; choose another.`]);
+  }
+});
+
+test("every route folder of the site owns its first word, so no two-level page can land beside it", () => {
+  const folders = readdirSync(new URL("../src/app/(site)/", import.meta.url), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("["))
+    .map((entry) => entry.name);
+  assert.ok(folders.length > 0);
+  for (const folder of folders) {
+    assert.ok(RESERVED_FIRST_SEGMENTS.includes(folder) || `/${folder}` === BLOG_PATH, `src/app/(site)/${folder} is not in RESERVED_FIRST_SEGMENTS`);
+  }
+});
+
+test("a link to a live two-level page passes, to an archived or missing one does not", () => {
+  const child = { file: "services--residential.json", data: page("/services/residential", [heroBlock()]) };
+  const linker = (href) => aboutWith([heroBlock(), block("closing-cta", { heading: "Go", action: { label: "See", href } })]);
+  assert.deepEqual(check(child, linker("/services/residential")), []);
+  assert.match(check(linker("/services/residential")).join("\n"), /not a page on this site/);
+  const archived = { file: "services--residential.json", data: page("/services/residential", [heroBlock()], { status: "archived" }) };
+  assert.match(check(archived, linker("/services/residential")).join("\n"), /archived/);
+});
+
 test("required pages live", () => {
   const missing = validatePages([home()], registry, repo);
   assert.deepEqual(missing, ["The page /contact is missing; add contact.json. The site needs it."]);
@@ -336,8 +416,8 @@ test("page rules: path, title, description, status, blocks", () => {
   assert.match(bad({ status: "draft" })[0], /"status" must be "live" or "archived"/);
   assert.match(bad({ blocks: [] })[0], /needs at least 1/);
   assert.match(bad({ blocks: Array.from({ length: 21 }, heroBlock) }).join("\n"), /takes at most 20/);
-  assert.match(bad({ path: "/About" }, "About.json")[0], /must be \/ or one lowercase word/);
-  assert.match(bad({ path: "/a/b" }, "a.json", "/a/b")[0], /must be \/ or one lowercase word/);
+  assert.match(bad({ path: "/About" }, "About.json")[0], /must be \/, one lowercase word/);
+  assert.match(bad({ path: "/a/b/c" }, "a--b--c.json", "/a/b/c")[0], /never deeper/);
   assert.match(bad({ title: "Hi <script>" })[0], /"title" contains an HTML tag/);
 });
 
