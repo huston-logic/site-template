@@ -63,6 +63,8 @@ Where items run: A1–A8 and D5 on the onboarding call. C7, D6–D8 and the D9 w
 
 ### D. Search and discovery
 
+Search steps not in this repo live in the Drive doc "10 Huston Logic: SEO and AI SEO Process".
+
 | # | Item | Owner | Done means (proof) |
 |---|---|---|---|
 | D1 | `robots.txt` allows crawling and points to the sitemap; no `X-Robots-Tag: noindex` header on production | Bot | `npm run check:search -- <domain>`; live `/robots.txt` |
