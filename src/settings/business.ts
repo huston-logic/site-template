@@ -108,7 +108,7 @@ function isHttpsAddress(value: string): boolean {
   }
 }
 
-const minutes =(time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 function hoursProblems(hours: unknown): string[] {
   if (hours === null) return [];

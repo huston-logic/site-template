@@ -112,7 +112,7 @@ function vagueLinkProblem(text: string, what: string): string | null {
   return `${what} "${text.trim()}" does not say where the link goes. Name the page or action, such as "See our services".`;
 }
 
-const LINK_HELP ="Use /page, /page#anchor, https://..., mailto:, tel:, @booking or a PDF like /files/price-sheet-k3x9q2mz.pdf.";
+const LINK_HELP = "Use /page, /page#anchor, https://..., mailto:, tel:, @booking or a PDF like /files/price-sheet-k3x9q2mz.pdf.";
 
 /** Why a link is not allowed, or null. */
 function linkProblem(href: string, ctx: Context): string | null {

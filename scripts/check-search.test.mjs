@@ -1,6 +1,9 @@
 // Tests for scripts/check-search.mjs. A local node:http server on 127.0.0.1 plays the site; nothing touches the network.
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { canonicalLinks, checkSearch, jsonLdScripts, main, noindexReasons, normalizeUrl, parseRobots, parseSitemap, parseTarget } from "./check-search.mjs";
 
@@ -90,6 +93,8 @@ test("D2: sitemap missing, empty, off the origin, or different from the page lis
   const message = failing(different, "D2")[0];
   assert.match(message, /the sitemap is missing \/contact/);
   assert.match(message, /lists \/old, which this site does not have/);
+  const malformed = await run((site, origin) => (site["/sitemap.xml"] = () => ({ body: `<urlset><url><loc>${origin()}/</loc></url><url><loc>http://[broken</loc></url></urlset>` })));
+  assert.match(failing(malformed, "D2")[0], /1 listed address is not on .*http:\/\/\[broken/);
 });
 
 test("D2: without a page list the sitemap is not compared, and a trailing slash does not matter", async () => {
@@ -199,6 +204,16 @@ test("main: without src/lib/routes.ts the sitemap is not compared", async () => 
     assert.equal(code, 0);
     assert.match(out[1], /not compared/);
   });
+});
+
+test("main: a route list that cannot be read stops the check instead of skipping the comparison", async () => {
+  const root = mkdtempSync(join(tmpdir(), "check-search-"));
+  mkdirSync(join(root, "src/lib"), { recursive: true });
+  writeFileSync(join(root, "src/lib/routes.ts"), "export const somethingElse = [];\n");
+  const errors = [];
+  const code = await main(["example.com"], { log: () => assert.fail("no output"), error: (t) => errors.push(t), root, options: { fetchImpl: () => assert.fail("no request") } });
+  assert.equal(code, 1);
+  assert.match(errors[0], /Cannot read this site's page list \(src\/lib\/routes\.ts\): .*no indexableRoutes list/);
 });
 
 test("parseTarget: a domain, an https or http origin; anything else is null", () => {

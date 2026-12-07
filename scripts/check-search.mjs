@@ -186,7 +186,13 @@ async function checkSitemap(origin, get, expectedRoutes) {
   const locs = parseSitemap(sitemap.text);
   if (locs.length === 0) return { result: line(false, "D2", "/sitemap.xml lists no pages (no <loc> entries)"), urls: [] };
   const problems = [];
-  const offSite = locs.filter((loc) => new URL(loc, origin).origin !== origin);
+  const offSite = locs.filter((loc) => {
+    try {
+      return new URL(loc, origin).origin !== origin;
+    } catch {
+      return true;
+    }
+  });
   if (offSite.length > 0) problems.push(`${offSite.length} listed ${offSite.length === 1 ? "address is" : "addresses are"} not on ${origin}: ${named(offSite)}`);
   const urls = [...new Set(locs.filter((loc) => !offSite.includes(loc)).map((loc) => normalizeUrl(loc, origin)).filter((url) => url !== null))];
   let compared = "not compared (no src/lib/routes.ts here)";
@@ -273,16 +279,16 @@ export async function checkSearch(origin, options = {}) {
   return { lines: results.map((r) => r.text), passed, failed: results.length - passed };
 }
 
-/** The route list of the repo in `root`, or null when there is none (the check runs on any site, in or out of a repo). */
+/**
+ * The route list of the repo in `root`, or null when there is none (the check runs on any site, in or out of a repo).
+ * A route file that exists but cannot be read throws: a silent "not compared" would pass D2 without checking it.
+ */
 export async function loadExpectedRoutes(root) {
   const file = join(root, "src/lib/routes.ts");
   if (!existsSync(file)) return null;
-  try {
-    const { indexableRoutes } = await import(pathToFileURL(file).href);
-    return Array.isArray(indexableRoutes) ? indexableRoutes : null;
-  } catch {
-    return null;
-  }
+  const { indexableRoutes } = await import(pathToFileURL(file).href);
+  if (!Array.isArray(indexableRoutes)) throw new Error("src/lib/routes.ts has no indexableRoutes list");
+  return indexableRoutes;
 }
 
 /** The command-line part. Returns the exit code; io is injectable for tests. */
@@ -293,7 +299,13 @@ export async function main(argv, { log = console.log, error = console.error, opt
     error(input === undefined || extra.length > 0 ? USAGE : `"${input}" is not a domain or an address. ${USAGE}`);
     return 2;
   }
-  const expectedRoutes = options.expectedRoutes !== undefined ? options.expectedRoutes : await loadExpectedRoutes(root);
+  let expectedRoutes;
+  try {
+    expectedRoutes = options.expectedRoutes !== undefined ? options.expectedRoutes : await loadExpectedRoutes(root);
+  } catch (err) {
+    error(`Cannot read this site's page list (src/lib/routes.ts): ${err?.message ?? err}`);
+    return 1;
+  }
   const { lines, passed, failed } = await checkSearch(origin, { ...options, expectedRoutes });
   for (const text of lines) log(text);
   log(`${passed} passed, ${failed} failed`);
