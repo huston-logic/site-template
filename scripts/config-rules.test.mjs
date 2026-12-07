@@ -2,7 +2,7 @@
 // secret names each form destination needs. Fixture configs only; nothing reads the real site.config.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { configProblems, secretsFor, wranglerText, EDITOR_PATHS } from "./config-rules.mjs";
+import { CONTACT_PATH_FILE, configProblems, contactPathSource, driftedFiles, secretsFor, wranglerText, EDITOR_PATHS } from "./config-rules.mjs";
 
 /** A configured site: a real Worker name, its own ids, the default Sheet destination. */
 function config(contact = {}, domain = {}) {
@@ -50,6 +50,48 @@ describe("secretsFor: payments", () => {
   });
   test("payments null or missing lists no Stripe secret", () => {
     for (const payments of [null, undefined]) assert.ok(!secretsFor({ destination: "sheet", sheetWriter: "apps-script" }, payments).some((name) => name.startsWith("STRIPE")));
+  });
+});
+
+describe("configProblems: contact.pagePath", () => {
+  test("a missing pagePath is /contact; the default and a one-word hyphenated address pass", () => {
+    assert.deepEqual(configProblems(config()), []);
+    assert.deepEqual(configProblems(config({ pagePath: "/contact", bookingFallbackPath: "/contact#book" })), []);
+    assert.deepEqual(configProblems(config({ pagePath: "/contact-us", bookingFallbackPath: "/contact-us#book" })), []);
+    assert.deepEqual(configProblems(config({ pagePath: "/contact-us", bookingFallbackPath: "/contact-us#talk" })), []);
+  });
+  test("a bad address gives one problem naming contact.pagePath", () => {
+    for (const pagePath of ["/", "contact", "/Contact", "/a/b", "/blocks", "/api", "/blog", "/booking", "/gift-cards", "/mcp", "/owner", "/oauth", "/contact-", "/-contact", "/con--tact", "/contact/", 5]) {
+      const problems = configProblems(config({ pagePath }));
+      assert.equal(problems.length, 1, `${JSON.stringify(pagePath)}: ${problems.join(" | ")}`);
+      assert.match(problems[0], /contact\.pagePath/);
+    }
+  });
+  test("bookingFallbackPath must start with <pagePath>#", () => {
+    const problems = configProblems(config({ pagePath: "/contact-us", bookingFallbackPath: "/contact#book" }));
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /contact\.bookingFallbackPath/);
+    assert.equal(configProblems(config({ bookingFallbackPath: "/contact-us#book" })).length, 1);
+    assert.equal(configProblems(config({ bookingFallbackPath: "/contact" })).length, 1);
+    assert.equal(configProblems(config({ pagePath: "/contact-us", bookingFallbackPath: "/contact-us" })).length, 1);
+  });
+});
+
+describe("the generated contact path module", () => {
+  test("is the committed file for the real site.config.ts, and a changed pagePath is reported as drift", async () => {
+    const { readFileSync } = await import("node:fs");
+    const committed = readFileSync(new URL(`../${CONTACT_PATH_FILE}`, import.meta.url), "utf8");
+    const { siteConfig } = await import("../site.config.ts");
+    assert.equal(contactPathSource(siteConfig.contact.pagePath), committed);
+    assert.equal(driftedFiles({ [CONTACT_PATH_FILE]: contactPathSource("/contact") }, () => committed).length, 0);
+    const drifted = driftedFiles({ [CONTACT_PATH_FILE]: contactPathSource("/contact-us") }, () => committed);
+    assert.equal(drifted.length, 1);
+    assert.match(drifted[0], /contact-path\.generated\.ts/);
+  });
+  test("holds only the two constants, nothing from site.config.ts", () => {
+    const text = contactPathSource("/contact-us");
+    assert.match(text, /CONTACT_PATH: string = "\/contact-us"/);
+    assert.ok(!/import/.test(text));
   });
 });
 

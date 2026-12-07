@@ -3,6 +3,7 @@ import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { matchingPositions, selectedOf, type CardValues } from "../../src/blocks/catalog-filtering";
 import { exampleCatalog } from "../../src/catalog/example";
 import { cardPathFor } from "../../src/catalog/schema";
+import { CONTACT_PATH } from "../../src/blocks/schema";
 import { catalogWords } from "../../src/content/catalog";
 import { exampleItemRoute, showcaseItemRoutes } from "../../src/lib/routes";
 
@@ -331,14 +332,14 @@ test.describe("without JavaScript", () => {
     const block = page.locator(BLOCK);
     await expect(block.locator("[data-card]")).toHaveCount(total);
     await expect(block.locator("[data-card]:visible")).toHaveCount(total);
-    await expect(block.getByRole("link", { name: catalogWords.askRoute("piece") })).toHaveAttribute("href", "/contact");
+    await expect(block.getByRole("link", { name: catalogWords.askRoute("piece") })).toHaveAttribute("href", CONTACT_PATH);
     // Playwright's text matching skips <noscript>, so the words are looked for in the page itself.
     expect(await page.content()).toContain(catalogWords.noScript);
   });
 
   test("a piece's page shows its default estimate and the contact link", async ({ page }) => {
     await page.goto(exampleItemRoute, { waitUntil: "load" });
-    await expect(page.locator('noscript a[href="/contact"]')).toBeVisible();
+    await expect(page.locator(`noscript a[href="${CONTACT_PATH}"]`)).toBeVisible();
     expect(await page.content()).toContain(catalogWords.quote.noScript);
   });
 });

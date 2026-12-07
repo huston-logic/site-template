@@ -33,11 +33,14 @@ Grant's (Needs Grant), not this run's: no client repo is touched.
 ## 2. A configurable contact path
 
 - **C1.** One setting, `contact.pagePath`, default `"/contact"`. It is one segment (`/` and lowercase words joined by
-  hyphens), never `/` or a reserved path. The thanks page is always `<pagePath>/thanks`. The existing
+  hyphens), never `/`, a reserved path, `/blog`, `/booking`, `/gift-cards` (their folders own the addresses below them) or
+  an address the site editor's Worker answers (`/mcp`, `/owner`, `/oauth`). The thanks page is always `<pagePath>/thanks`. The existing
   `contact.bookingFallbackPath` must be `<pagePath>#book` or start with `<pagePath>#` (check:config), and is now what the
   booking button falls back to (it was a copy of the same text in `src/content/site.ts`).
-- **C2.** One place in code: `CONTACT_PATH` and `THANKS_PATH` in `src/blocks/schema.ts`, read from the import-free
-  `site.config.ts`, so the build, the scripts and the Worker share them. Everything that wrote `/contact` or
+- **C2.** One place in code: `CONTACT_PATH` and `THANKS_PATH` in `src/blocks/contact-path.generated.ts`, which
+  `npm run sync:config` writes from `contact.pagePath` (`check:config` fails on drift), re-exported by `src/blocks/schema.ts`.
+  Generated rather than imported from `site.config.ts`, because client components need the path and importing the config
+  object would ship all of it (owner emails, ids) to the browser (found in review). Everything that wrote `/contact` or
   `/contact/thanks` reads them: `REQUIRED_LIVE`, `RESERVED_PATHS`, the link check, `noindexRoutes`, the catalog's forbidden
   paths, the booking fallback, `ContactForm`'s move to the thanks page, the links in the catalog, quote, gift card and form
   blocks, the block examples and the example post, and the accessibility tests.

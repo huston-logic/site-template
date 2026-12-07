@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { CONTACT_PATH } from "@/blocks/contact-path.generated";
 import { Text } from "@/components/ui/Text";
 import { honeypot } from "@/content/contact-fields";
 import { formWords } from "@/content/forms";
@@ -272,7 +273,7 @@ export function NoScriptNote({ email }: { email: string | null }) {
         ) : (
           <>
             {before}
-            <Link href="/contact" className="underline">
+            <Link href={CONTACT_PATH} className="underline">
               contact page
             </Link>
             {after}

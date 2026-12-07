@@ -1,3 +1,4 @@
+import { CONTACT_PATH } from "@/blocks/contact-path.generated";
 import { Container } from "@/components/hl/Container";
 import { TextLink } from "@/components/hl/TextLink";
 import { Text } from "@/components/ui/Text";
@@ -27,7 +28,7 @@ export function GiftCardBlock({ content, variant, anchor, headingId, giftCards }
             </h2>
             <p className="mt-3 max-w-narrow text-body">{giftCardWords.closedBody}</p>
             <div className="mt-2">
-              <TextLink href="/contact">{giftCardWords.contactLink}</TextLink>
+              <TextLink href={CONTACT_PATH}>{giftCardWords.contactLink}</TextLink>
             </div>
           </div>
         </Container>

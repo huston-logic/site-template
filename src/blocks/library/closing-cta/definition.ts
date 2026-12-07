@@ -1,4 +1,4 @@
-import { defineBlock } from "../../schema.ts";
+import { CONTACT_PATH, defineBlock } from "../../schema.ts";
 
 export const closingCtaDefinition = defineBlock({
   type: "closing-cta",
@@ -17,7 +17,7 @@ export const closingCtaDefinition = defineBlock({
   example: {
     heading: "A short heading that invites the next step",
     body: "One or two plain sentences that say what happens next.",
-    action: { label: "A label that says what the button does", href: "/contact" },
+    action: { label: "A label that says what the button does", href: CONTACT_PATH },
     note: "A small reassuring line",
   },
 });

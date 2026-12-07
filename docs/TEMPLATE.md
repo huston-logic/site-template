@@ -139,8 +139,12 @@ unchanged (PR 3 swaps in placeholders; PR 4 did it for the Worker's values). Wha
   `npm run check` and in `build:launch`.
 - `npm run check:placeholders` (so `build:launch`) also reads `site.config.ts`: it fails on any `[[...]]` in it and on
   any empty required value, naming the key. `legalName`, `prices.website`, `csp.extra*` and `analytics` are optional.
-- Held in the config but **not yet read** by anything: `contact.bookingFallbackPath` (the Worker no longer needs it: it
-  refuses to send while `schedulerUrl` is `null`; the page code still uses its own `/contact#book`),
+- The contact page's address is `contact.pagePath` (default `"/contact"`; one segment, lowercase words and hyphens).
+  The thanks page is always `<pagePath>/thanks`, built by the catch-all route, and `contact.bookingFallbackPath` is
+  what the booking button falls back to; `check:config` requires it to start with `<pagePath>#`. Every `/contact` link
+  in code reads `CONTACT_PATH` or `THANKS_PATH` from `src/blocks/schema.ts` (client code from `src/blocks/contact-path.generated.ts`, which `npm run sync:config` writes from the setting). Owner-only: the page file must be
+  `src/content/pages/<name>.json` for the new address, and a live site needs a `public/_redirects` line from the old one.
+- Held in the config but **not yet read** by anything:
   `brand.wordmark/full/headshot`, `prices.website`. `Marks.tsx`/`AboutTeaser.tsx` (PR 3) will take the brand files.
 - Read by the Worker since PR 4 (`worker/config.ts`): `business.name`, `owner.name/role`, `domain.url`, `workerName`,
   `previewHostSuffix`, `contact.siteEmail`, `fromName`, `replyFromName`, `schedulerUrl`, `sheetWriter`, `sheetTabs`, and
@@ -169,7 +173,8 @@ export const siteConfig = {
     fromName: "",           // display name for the notification
     replyFromName: "",      // display name for the automatic reply
     schedulerUrl: "",       // also feeds CSP frame-src if it is an embed
-    bookingFallbackPath: "/contact#book",
+    pagePath: "/contact",   // the contact page's address; the thanks page is <pagePath>/thanks
+    bookingFallbackPath: "/contact#book",   // must start with <pagePath>#
     linkedInUrl: null as string | null,
     turnstileSiteKey: "",
     sheetTabs: { production: "Submissions", preview: "Preview" },

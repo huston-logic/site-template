@@ -2,6 +2,7 @@
 // each form destination needs. Pure functions over a config object, so they have tests (config-rules.test.mjs).
 // Names only, never values (docs/SECRETS.md).
 import { isHttpsOrigin } from "../worker/pipeline-url.ts"; // the same rule the Worker applies before it sends the secret
+import { RESERVED_PATHS } from "../src/blocks/schema.ts";
 import { fontsModule } from "../src/brand/fonts.ts";
 import { FONTS_PATH, PALETTE_PATH } from "../src/brand/generated.ts";
 import { PALETTE_VARIABLES, paletteCss } from "../src/brand/palette.ts";
@@ -358,9 +359,34 @@ function fixedBrandProblems(c) {
   return [`site.config.ts  fixedBrand must be true or false, not ${JSON.stringify(f)}`];
 }
 
+/**
+ * Problems with the contact page's address (`contact.pagePath`, default "/contact") and the booking fallback that points at
+ * it. One segment: lowercase words joined by single hyphens; never "/" or an address the site already owns (the same list
+ * the content check uses, `RESERVED_PATHS`).
+ */
+/** Routes that own every address under them (the blog, and the booking and gift card thank-you pages), so `<pagePath>/thanks` could not be built there. */
+const FOLDER_OWNED_PATHS = ["/blog", "/booking", "/gift-cards"];
+
+function contactPathProblems(c) {
+  const contact = c.contact ?? {};
+  const pagePath = contact.pagePath ?? "/contact";
+  const problems = [];
+  const bad = (why) => problems.push(`site.config.ts  contact.pagePath must be one address like "/contact" or "/contact-us" (lowercase words joined by hyphens), ${why}, not ${JSON.stringify(pagePath)}`);
+  if (typeof pagePath !== "string" || !/^\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(pagePath)) bad("with one segment and no trailing slash");
+  else if (RESERVED_PATHS.includes(pagePath)) bad("and not an address the site already uses");
+  else if (FOLDER_OWNED_PATHS.includes(pagePath) || EDITOR_PATHS.some((p) => p.split("/")[1] === pagePath.slice(1))) bad("and not an address another part of the site owns");
+  else {
+    const fallback = contact.bookingFallbackPath;
+    if (fallback !== undefined && (typeof fallback !== "string" || !fallback.startsWith(`${pagePath}#`))) {
+      problems.push(`site.config.ts  contact.bookingFallbackPath must start with "${pagePath}#" (the contact page's section), not ${JSON.stringify(fallback)}`);
+    }
+  }
+  return problems;
+}
+
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...fixedBrandProblems(c), ...trackingProblems(c.tracking)];
+  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...fixedBrandProblems(c), ...trackingProblems(c.tracking)];
 }
 
 function siteProblems(c) {
@@ -461,6 +487,17 @@ export function fixedBrandFileProblems(read) {
   }
   if (read(FONTS_PATH) === null) problems.push(`  - ${FONTS_PATH} is missing. With fixedBrand true the site's own code holds it and it must export fontVariables`);
   return problems;
+}
+
+/** The generated module that holds the contact page's address, so client code never imports the whole site.config.ts. */
+export const CONTACT_PATH_FILE = "src/blocks/contact-path.generated.ts";
+
+/** Its text for a site.config.ts `contact.pagePath` (missing means "/contact"). */
+export function contactPathSource(pagePath = "/contact") {
+  return `// Generated from site.config.ts contact.pagePath by npm run sync:config; do not edit.
+export const CONTACT_PATH: string = ${JSON.stringify(pagePath)};
+export const THANKS_PATH: string = \`\${CONTACT_PATH}/thanks\`;
+`;
 }
 
 /** First differing lines of two texts, for a drift report. */
