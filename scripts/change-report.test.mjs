@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { rules } from "./change-scope-rules.mjs";
 import { evaluateChange, formatReport } from "./check-change-scope.mjs";
-import { affectedPages, buildReportMarkdown, catalogOrderFromTexts, collectionBlockTypes, extractOptions, findImporters, formForFile, itemForFile, itemInfoFromTexts, pageInfoFromTexts, routeForPageFile, slugForRoute } from "./change-report.mjs";
+import { BROWSER_ARGS, affectedPages, allPages, buildReportMarkdown, catalogOrderFromTexts, collectionBlockTypes, extractOptions, findImporters, formForFile, itemForFile, itemInfoFromTexts, pageInfoFromTexts, routeForPageFile, slugForRoute } from "./change-report.mjs";
 import { registry } from "../src/blocks/definitions.ts";
 
 const allRoutes = ["/", "/services", "/about", "/contact", "/privacy", "/contact/thanks", "/blocks"];
@@ -58,8 +58,10 @@ test("routeForPageFile and slugForRoute", () => {
   assert.equal(routeForPageFile("src/content/contact.ts"), null);
   assert.equal(routeForPageFile("src/app/(site)/page.tsx"), null);
   assert.equal(slugForRoute("/"), "home");
-  assert.equal(slugForRoute("/contact/thanks"), "contact-thanks");
+  assert.equal(slugForRoute("/contact/thanks"), "contact--thanks");
   assert.equal(slugForRoute("/about"), "about");
+  // A two-level page and a one-level page with a hyphen never share a report folder.
+  assert.notEqual(slugForRoute("/a/b"), slugForRoute("/a-b"));
 });
 
 test("findImporters finds alias, relative and image-path references", () => {
@@ -204,11 +206,32 @@ test("every page carries its slug and the reason it was picked", () => {
 
 test("extractOptions splits the report's own options from the scope check's", () => {
   assert.deepEqual(extractOptions(["--base", "main", "--base-out", "/tmp/b", "--out", "r", "--head-out", "o", "--ci"]), {
-    options: { baseOut: "/tmp/b", out: "r", headOut: "o" },
+    options: { baseOut: "/tmp/b", out: "r", headOut: "o", all: false },
     rest: ["--base", "main", "--ci"],
   });
-  assert.deepEqual(extractOptions([]), { options: { baseOut: undefined, out: "change-report", headOut: "out" }, rest: [] });
+  assert.deepEqual(extractOptions([]), { options: { baseOut: undefined, out: "change-report", headOut: "out", all: false }, rest: [] });
   assert.match(extractOptions(["--out"]).error, /--out/);
+});
+
+test("extractOptions reads --all as a flag with no value", () => {
+  assert.equal(extractOptions(["--all"]).options.all, true);
+  assert.equal(extractOptions([]).options.all, false);
+  const combined = extractOptions(["--all", "--base-out", "x"]);
+  assert.equal(combined.options.all, true);
+  assert.equal(combined.options.baseOut, "x");
+  assert.deepEqual(combined.rest, []);
+});
+
+test("BROWSER_ARGS render in software so two shots of one build are identical", () => {
+  assert.deepEqual(BROWSER_ARGS, ["--disable-gpu", "--disable-gpu-rasterization", "--disable-partial-raster"]);
+});
+
+test("allPages lists every route, sorted, on both sides", () => {
+  assert.deepEqual(allPages(["/b", "/", "/contact/thanks"]), [
+    { route: "/", slug: "home", before: true, after: true, reason: "every page (--all)" },
+    { route: "/b", slug: "b", before: true, after: true, reason: "every page (--all)" },
+    { route: "/contact/thanks", slug: "contact--thanks", before: true, after: true, reason: "every page (--all)" },
+  ]);
 });
 
 test("the markdown report lists the scope result and a before and after for each page", () => {
