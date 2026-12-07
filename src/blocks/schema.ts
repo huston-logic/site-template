@@ -222,8 +222,12 @@ export const PAGE_PATH_RE = /^(?:\/|\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-
 /** A page file in the repo: `src/content/pages/<name>.json`, where a two-level page is `<a>--<b>.json`. Capture group 1 is the name. The one copy the change scope and the editor share. */
 export const PAGE_FILE_RE = /^src\/content\/pages\/([a-z0-9]+(?:-[a-z0-9]+)*(?:--[a-z0-9]+(?:-[a-z0-9]+)*)?)\.json$/;
 
-/** First segments whose addresses belong to code, so no two-level page may start with one (`/blog` and the catalog page are checked in validate). */
-export const RESERVED_FIRST_SEGMENTS: readonly string[] = ["blocks", "api", "_next", "mcp", "owner", "oauth", "booking", "gift-cards"];
+/**
+ * First segments whose addresses belong to code or to served files, so no two-level page may start with one (`/blog` and
+ * the catalog page are checked in validate). `files`, `images` and `brand` are folders of `public/` with their own headers
+ * in `public/_headers` (`/files/*` always downloads), which a page under them would get.
+ */
+export const RESERVED_FIRST_SEGMENTS: readonly string[] = ["blocks", "api", "_next", "mcp", "owner", "oauth", "booking", "gift-cards", "files", "images", "brand"];
 
 /**
  * The path a page file holds: `home.json` is `/`, `about.json` is `/about`, `services--residential.json` is

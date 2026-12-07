@@ -379,8 +379,9 @@
       var(--hl-silver-2);
   }
 
-  /* §7.1 the current page's link keeps its underline drawn. */
-  [aria-current="page"] .hl-u {
+  /* §7.1 the current page's link keeps its underline drawn; so does the section a page sits under (aria-current="true"). */
+  [aria-current="page"] .hl-u,
+  [aria-current="true"] .hl-u {
     background-position: left 100%;
     background-size: 100% 1.5px;
   }

@@ -686,10 +686,6 @@ function checkBlocks(file: string, path: string, blocks: unknown, defs: Map<stri
   }
 }
 
-/**
- * Judges a whole set of page files. Unreadable files are reported by name. Problems come back as plain sentences, in file
- * order; an empty list means the content is good.
- */
 /** Why a two-level path is refused: its first segment already owns the addresses under it. null when the path is fine. */
 function firstSegmentProblem(path: string, catalogPaths: ReadonlySet<string>): string | null {
   const [first, second] = path.slice(1).split("/");
@@ -701,6 +697,10 @@ function firstSegmentProblem(path: string, catalogPaths: ReadonlySet<string>): s
   return null;
 }
 
+/**
+ * Judges a whole set of page files. Unreadable files are reported by name. Problems come back as plain sentences, in file
+ * order; an empty list means the content is good.
+ */
 export function validatePages(
   files: readonly PageFile[],
   registry: readonly AnyBlockDefinition[],

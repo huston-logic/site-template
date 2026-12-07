@@ -7,10 +7,15 @@ import { HlLink } from "@/components/hl/HlLink";
 import { menuLabel } from "@/content/nav";
 import type { MenuItem } from "@/lib/pages";
 
-/** A hash link points at a section, not a page, so it is never the current page. */
-function isCurrent(pathname: string, href: string) {
-  if (href.includes("#")) return false;
-  return pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+/**
+ * "page" when the link is the page being read; "true" when the page sits under it (a post under /blog, a catalog piece,
+ * /services/residential under /services), so a screen reader never calls the parent "current page". A hash link points
+ * at a section, not a page, so it is never current.
+ */
+function currentFor(pathname: string, href: string): "page" | "true" | undefined {
+  if (href.includes("#")) return undefined;
+  if (pathname === href) return "page";
+  return href !== "/" && pathname.startsWith(`${href}/`) ? "true" : undefined;
 }
 
 const desktopLink = "inline-flex min-h-11 items-center font-ui text-nav font-medium text-ink";
@@ -43,7 +48,7 @@ export function HeaderNav({ items }: { items: readonly MenuItem[] }) {
           <HlLink
             key={item.href}
             href={item.href}
-            aria-current={isCurrent(pathname, item.href) ? "page" : undefined}
+            aria-current={currentFor(pathname, item.href)}
             className={desktopLink}
           >
             <ArrowLabel>{item.label}</ArrowLabel>
@@ -75,7 +80,7 @@ export function HeaderNav({ items }: { items: readonly MenuItem[] }) {
                 {index > 0 ? <div aria-hidden="true" className="hl-divider-h" /> : null}
                 <HlLink
                   href={item.href}
-                  aria-current={isCurrent(pathname, item.href) ? "page" : undefined}
+                  aria-current={currentFor(pathname, item.href)}
                   className={mobileLink}
                   onClick={() => setOpen(false)}
                 >

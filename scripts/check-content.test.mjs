@@ -346,7 +346,7 @@ test("a path is never three levels deep", () => {
 });
 
 test("a first segment that already owns its addresses is refused", () => {
-  for (const [first, why] of [["blog", /posts/], ["blocks", /reserves/], ["api", /reserves/], ["mcp", /reserves/], ["owner", /reserves/], ["oauth", /reserves/]]) {
+  for (const [first, why] of [["blog", /posts/], ["blocks", /reserves/], ["api", /reserves/], ["mcp", /reserves/], ["owner", /reserves/], ["oauth", /reserves/], ["booking", /reserves/], ["gift-cards", /reserves/], ["files", /reserves/], ["images", /reserves/], ["brand", /reserves/]]) {
     const problems = check({ file: `${first}--x.json`, data: page(`/${first}/x`, [heroBlock()]) });
     assert.equal(problems.length, 1, `${first}: ${problems.join("\n")}`);
     assert.match(problems[0], why);

@@ -39,8 +39,8 @@ Then copy the `out/` folder to a folder outside the repo, for example `~/Desktop
 branch. Copy these, as they are:
 
 - the whole `src/blocks/` folder
-- `src/lib/page-files.ts`, `src/lib/pages.ts` and `src/lib/routes.ts`
-- `src/app/(site)/[slug]/page.tsx` and the new `src/app/(site)/page.tsx`
+- `src/lib/page-files.ts`, `src/lib/pages.ts`, `src/lib/routes.ts` and `src/lib/path-target.ts`
+- `src/app/(site)/[...path]/page.tsx` (pages, catalog pieces and the thanks page) and the new `src/app/(site)/page.tsx`
 - `src/app/(site)/blocks/page.tsx` (the showcase)
 - `scripts/check-content.mjs`, `scripts/check-design.mjs`, `scripts/design-rules.mjs`, `scripts/compare-screenshots.mjs`,
   `scripts/blocks-catalog.mjs`, and their `*.test.mjs` files
