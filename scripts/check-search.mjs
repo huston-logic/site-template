@@ -11,6 +11,8 @@ export const TIMEOUT_MS = 15_000;
 export const CONCURRENCY = 4;
 export const USAGE = "Usage: npm run check:search -- <domain>   (for example: npm run check:search -- example.com)";
 const MAX_NAMED = 8;
+/** A page or sitemap bigger than this is reported, not parsed. */
+export const MAX_BODY_CHARS = 5_000_000;
 
 /** The origin to test for "example.com" or an http(s) address, or null. Any path on the address is ignored. */
 export function parseTarget(input) {
@@ -26,8 +28,15 @@ export function parseTarget(input) {
   }
 }
 
+/** The text without the slashes it ends with (a loop, not a regex, so a long run of slashes costs linear time). */
+function trimEndSlashes(text) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "/") end -= 1;
+  return text.slice(0, end);
+}
+
 /** A path without its trailing slash, except "/" itself. */
-export const normalizePath = (path) => (path.length > 1 ? path.replace(/\/+$/, "") || "/" : path);
+export const normalizePath = (path) => (path.length > 1 ? trimEndSlashes(path) || "/" : path);
 
 /** The address with the trailing slash ignored (except on the home page), or null when it is not an address. */
 export function normalizeUrl(href, base) {
@@ -43,7 +52,7 @@ const decode = (text) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replac
 
 /** Every <loc> address in a sitemap. */
 export function parseSitemap(xml) {
-  return [...xml.matchAll(/<loc>\s*([^<]*?)\s*<\/loc>/gi)].map((match) => decode(match[1])).filter((loc) => loc !== "");
+  return [...xml.matchAll(/<loc>([^<]*)<\/loc>/gi)].map((match) => decode(match[1].trim())).filter((loc) => loc !== "");
 }
 
 /** What robots.txt says: the sitemap lines, and whether the `User-agent: *` group disallows the whole site. */
@@ -102,9 +111,29 @@ export function canonicalLinks(html) {
   });
 }
 
-/** The text of every application/ld+json script on a page. */
+/**
+ * The text of every application/ld+json script on a page. A plain string scan, not a regex: this reads data the site
+ * serves, it never filters HTML, and a scan stays linear on any input.
+ */
 export function jsonLdScripts(html) {
-  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].flatMap((match) => ((attributes(`<script ${match[1]}>`).type ?? "").toLowerCase() === "application/ld+json" ? [match[2]] : []));
+  const lower = html.toLowerCase();
+  const out = [];
+  let at = 0;
+  for (;;) {
+    const open = lower.indexOf("<script", at);
+    if (open < 0) break;
+    const tagEnd = lower.indexOf(">", open);
+    if (tagEnd < 0) break;
+    const close = lower.indexOf("</script", tagEnd);
+    const bodyEnd = close < 0 ? html.length : close;
+    const after = lower[open + "<script".length];
+    if (after === undefined || /[\s>/]/.test(after)) {
+      if ((attributes(html.slice(open, tagEnd + 1)).type ?? "").toLowerCase() === "application/ld+json") out.push(html.slice(tagEnd + 1, bodyEnd));
+    }
+    if (close < 0) break;
+    at = close + "</script".length;
+  }
+  return out;
 }
 
 const typesOf = (node) => (Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]]);
@@ -150,6 +179,7 @@ function pageFetcher({ fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
             const res = await fetchImpl(url, { redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
             const text = res.status >= 300 && res.status < 400 ? "" : await res.text();
             if (res.status >= 300 && res.status < 400) await res.body?.cancel();
+            if (text.length > MAX_BODY_CHARS) return { url, error: `the response is larger than ${MAX_BODY_CHARS / 1_000_000} MB` };
             return { url, status: res.status, headers: res.headers, text };
           } catch (err) {
             const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
@@ -180,7 +210,7 @@ async function checkRobots(origin, get) {
   return problems.length === 0 ? line(true, "D1", "robots.txt is open to crawlers, names the sitemap, and the home page is not noindex") : line(false, "D1", problems.join("; "));
 }
 
-async function checkSitemap(origin, get, expectedRoutes) {
+async function checkSitemap(origin, get, expectedRoutes, notCompared = "not compared (no src/lib/routes.ts here)") {
   const sitemap = await get(`${origin}/sitemap.xml`);
   if (sitemap.error !== undefined || sitemap.status !== 200) return { result: line(false, "D2", `/sitemap.xml ${whyNot200(sitemap)}`), urls: [] };
   const locs = parseSitemap(sitemap.text);
@@ -195,7 +225,7 @@ async function checkSitemap(origin, get, expectedRoutes) {
   });
   if (offSite.length > 0) problems.push(`${offSite.length} listed ${offSite.length === 1 ? "address is" : "addresses are"} not on ${origin}: ${named(offSite)}`);
   const urls = [...new Set(locs.filter((loc) => !offSite.includes(loc)).map((loc) => normalizeUrl(loc, origin)).filter((url) => url !== null))];
-  let compared = "not compared (no src/lib/routes.ts here)";
+  let compared = notCompared;
   if (Array.isArray(expectedRoutes)) {
     const listed = new Set(urls.map((url) => new URL(url).pathname));
     const expected = new Set(expectedRoutes.map(normalizePath));
@@ -242,7 +272,7 @@ async function checkStructuredData(origin, urls, get) {
       if (node === undefined) problems.push('the home page\'s structured data is not an "Organization" or "LocalBusiness"');
       else {
         if (typeof node.name !== "string" || node.name.trim() === "") problems.push("the home page's structured data has no name");
-        if (typeof node.url !== "string" || node.url.replace(/\/+$/, "") !== origin) problems.push(`the home page's structured data url is ${JSON.stringify(node.url ?? null)}, not ${origin}`);
+        if (typeof node.url !== "string" || trimEndSlashes(node.url) !== origin) problems.push(`the home page's structured data url is ${JSON.stringify(node.url ?? null)}, not ${origin}`);
       }
       if (hasRatingOrReview(data)) problems.push("the home page's structured data has a rating or review (aggregateRating or review)");
     }
@@ -267,11 +297,14 @@ async function checkStructuredData(origin, urls, get) {
   return problems.length === 0 ? line(true, "D4", `the home page has one Organization script for ${origin}; no other page repeats it and nothing has a rating or review`) : line(false, "D4", problems.join("; "));
 }
 
-/** Runs D1 to D4 against an origin. Returns { lines, passed, failed }. options: fetchImpl, timeoutMs, concurrency, expectedRoutes (an array, or null for "not compared"). */
+/**
+ * Runs D1 to D4 against an origin. Returns { lines, passed, failed }. options: fetchImpl, timeoutMs, concurrency,
+ * expectedRoutes (an array, or null for "not compared") and notCompared (the reason shown when it is null).
+ */
 export async function checkSearch(origin, options = {}) {
   const get = pageFetcher(options);
   const d1 = await checkRobots(origin, get);
-  const { result: d2, urls } = await checkSitemap(origin, get, options.expectedRoutes ?? null);
+  const { result: d2, urls } = await checkSitemap(origin, get, options.expectedRoutes ?? null, options.notCompared);
   const d3 = await checkCanonicals(urls, get, options.concurrency ?? CONCURRENCY);
   const d4 = await checkStructuredData(origin, urls, get);
   const results = [d1, d2, d3, d4];
@@ -279,16 +312,32 @@ export async function checkSearch(origin, options = {}) {
   return { lines: results.map((r) => r.text), passed, failed: results.length - passed };
 }
 
+const bareHost = (host) => host.toLowerCase().replace(/^www\./, "");
+
 /**
- * The route list of the repo in `root`, or null when there is none (the check runs on any site, in or out of a repo).
- * A route file that exists but cannot be read throws: a silent "not compared" would pass D2 without checking it.
+ * The page list to compare the sitemap with: `{ routes, notCompared }`. Only the repo in `root` that is this domain's
+ * site (its `domain.url` in site.config.ts names the same host, with or without www) gives routes; any other repo, or
+ * none, gives null and the reason. A route file that exists but cannot be read throws: a silent "not compared" would
+ * pass D2 without checking it.
  */
-export async function loadExpectedRoutes(root) {
+export async function loadExpectedRoutes(root, origin) {
   const file = join(root, "src/lib/routes.ts");
-  if (!existsSync(file)) return null;
+  const config = join(root, "site.config.ts");
+  if (!existsSync(file) || !existsSync(config)) return { routes: null, notCompared: "not compared (no src/lib/routes.ts here)" };
+  const { siteConfig } = await import(pathToFileURL(config).href);
+  const siteUrl = siteConfig?.domain?.url;
+  let siteHost = null;
+  try {
+    siteHost = typeof siteUrl === "string" ? new URL(siteUrl).hostname : null;
+  } catch {
+    siteHost = null;
+  }
+  if (siteHost === null || bareHost(siteHost) !== bareHost(new URL(origin).hostname)) {
+    return { routes: null, notCompared: `not compared (this repo is the site for ${siteHost ?? "no domain yet"}; run it in ${new URL(origin).hostname}'s repo to compare)` };
+  }
   const { indexableRoutes } = await import(pathToFileURL(file).href);
   if (!Array.isArray(indexableRoutes)) throw new Error("src/lib/routes.ts has no indexableRoutes list");
-  return indexableRoutes;
+  return { routes: indexableRoutes, notCompared: undefined };
 }
 
 /** The command-line part. Returns the exit code; io is injectable for tests. */
@@ -299,14 +348,14 @@ export async function main(argv, { log = console.log, error = console.error, opt
     error(input === undefined || extra.length > 0 ? USAGE : `"${input}" is not a domain or an address. ${USAGE}`);
     return 2;
   }
-  let expectedRoutes;
+  let list;
   try {
-    expectedRoutes = options.expectedRoutes !== undefined ? options.expectedRoutes : await loadExpectedRoutes(root);
+    list = options.expectedRoutes !== undefined ? { routes: options.expectedRoutes, notCompared: options.notCompared } : await loadExpectedRoutes(root, origin);
   } catch (err) {
     error(`Cannot read this site's page list (src/lib/routes.ts): ${err?.message ?? err}`);
     return 1;
   }
-  const { lines, passed, failed } = await checkSearch(origin, { ...options, expectedRoutes });
+  const { lines, passed, failed } = await checkSearch(origin, { ...options, expectedRoutes: list.routes, notCompared: list.notCompared });
   for (const text of lines) log(text);
   log(`${passed} passed, ${failed} failed`);
   return failed > 0 ? 1 : 0;

@@ -108,7 +108,9 @@ export function buildOrganizationJsonLd(input: OrganizationJsonLdInput): Organiz
   }
   const sameAs = httpsLinks(input.sameAs);
   if (sameAs.length > 0) data.sameAs = sameAs;
-  const lines = Array.isArray(input.address) ? input.address.filter((line): line is string => typeof line === "string" && usable(line)).map((line) => line.trim()) : [];
+  // A line still holding a placeholder withholds the whole address: a partial address would send visitors to the wrong place.
+  const given = Array.isArray(input.address) ? input.address.filter((line): line is string => typeof line === "string" && line.trim() !== "") : [];
+  const lines = given.every(usable) ? given.map((line) => line.trim()) : [];
   if (lines.length > 0) {
     data["@type"] = "LocalBusiness";
     data.address = { "@type": "PostalAddress", streetAddress: lines.join(", ") };

@@ -105,9 +105,17 @@ function altProblem(text: string): string | null {
   return null;
 }
 
+// Spaces, punctuation and arrows that link text may start or end with ("→ Read more", "Learn more »").
+const LINK_TEXT_TRIM = new Set([..." \t\n.,;:!?…→←»«›‹><–—-"]);
+
 /** Why link text is too vague to say where the link goes, or null. `what` names it for the message, such as "the button text". */
-function vagueLinkProblem(text: string, what: string): string | null {
-  const plain = text.trim().toLowerCase().replace(/[\s.,;:!?…→←»›>–—-]+$/u, "");
+export function vagueLinkProblem(text: string, what: string): string | null {
+  const chars = [...text.toLowerCase()];
+  let start = 0;
+  let end = chars.length;
+  while (start < end && LINK_TEXT_TRIM.has(chars[start] as string)) start += 1;
+  while (end > start && LINK_TEXT_TRIM.has(chars[end - 1] as string)) end -= 1;
+  const plain = chars.slice(start, end).join("").replace(/\s+/g, " ");
   if (!VAGUE_LINK_TEXT.includes(plain)) return null;
   return `${what} "${text.trim()}" does not say where the link goes. Name the page or action, such as "See our services".`;
 }

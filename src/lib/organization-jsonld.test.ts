@@ -169,9 +169,11 @@ describe("a staffed location", () => {
     }
   });
 
-  it("drops placeholder lines but keeps the real ones", () => {
-    const data = buildOrganizationJsonLd({ ...full, address: ["[[Suite]]", "12 Main Street"] });
-    assert.equal(data?.address?.streetAddress, "12 Main Street");
+  it("publishes no address while any line is still a placeholder, so a partial address never goes out; blank lines are skipped", () => {
+    const partial = buildOrganizationJsonLd({ ...full, address: ["[[Suite]]", "12 Main Street"], hours });
+    assert.equal(partial?.["@type"], "Organization");
+    assert.equal(partial && "address" in partial, false);
+    assert.equal(buildOrganizationJsonLd({ ...full, address: ["12 Main Street", " ", "Springfield"] })?.address?.streetAddress, "12 Main Street, Springfield");
   });
 
   it("without the new fields the output is exactly what it was", () => {

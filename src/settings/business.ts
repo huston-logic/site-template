@@ -183,9 +183,11 @@ export function validateBusiness(data: unknown, ctx: Context): string[] {
   }
 
   if (data["staffedLocation"] === true) {
-    const address = Array.isArray(data["address"]) ? data["address"] : [];
-    if (!address.some((line) => typeof line === "string" && line.trim() !== "" && !PLACEHOLDER.test(line))) {
+    const address = (Array.isArray(data["address"]) ? data["address"] : []).filter((line) => typeof line !== "string" || line.trim() !== "");
+    if (address.length === 0) {
       out.push(`${WHERE}: "staffedLocation" is true, but ${BUSINESS_LABELS.address.toLowerCase()} has no real address. Add the street address, or set ${BUSINESS_LABELS.staffedLocation.toLowerCase()} to false.`);
+    } else if (address.some((line) => typeof line === "string" && PLACEHOLDER.test(line))) {
+      out.push(`${WHERE}: "staffedLocation" is true, but ${BUSINESS_LABELS.address.toLowerCase()} still has a [[placeholder]], so the address is not real yet. Fill in every address line, or set ${BUSINESS_LABELS.staffedLocation.toLowerCase()} to false.`);
     }
   }
 

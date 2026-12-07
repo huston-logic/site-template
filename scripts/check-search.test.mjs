@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { canonicalLinks, checkSearch, jsonLdScripts, main, noindexReasons, normalizeUrl, parseRobots, parseSitemap, parseTarget } from "./check-search.mjs";
+import { MAX_BODY_CHARS, canonicalLinks, checkSearch, jsonLdScripts, main, noindexReasons, normalizeUrl, parseRobots, parseSitemap, parseTarget } from "./check-search.mjs";
 
 const org = (origin, extra = {}) => ({ "@context": "https://schema.org", "@type": "Organization", "@id": `${origin}/#organization`, name: "Acme Studio", url: origin, ...extra });
 const html = ({ canonical, head = "", body = "", ld }) =>
@@ -206,10 +206,42 @@ test("main: without src/lib/routes.ts the sitemap is not compared", async () => 
   });
 });
 
-test("main: a route list that cannot be read stops the check instead of skipping the comparison", async () => {
+/** A throwaway repo with a site.config.ts for `siteUrl` and a src/lib/routes.ts holding `routesSource`. */
+function fakeRepo(siteUrl, routesSource) {
   const root = mkdtempSync(join(tmpdir(), "check-search-"));
   mkdirSync(join(root, "src/lib"), { recursive: true });
-  writeFileSync(join(root, "src/lib/routes.ts"), "export const somethingElse = [];\n");
+  writeFileSync(join(root, "site.config.ts"), `export const siteConfig = { domain: { url: ${JSON.stringify(siteUrl)} } };\n`);
+  writeFileSync(join(root, "src/lib/routes.ts"), routesSource);
+  return root;
+}
+
+test("main: the sitemap is compared only with the page list of this domain's own repo", async () => {
+  await withSite(undefined, async ({ origin }) => {
+    const own = [];
+    const ownRoot = fakeRepo("http://127.0.0.1", 'export const indexableRoutes = ["/", "/about", "/contact", "/new-page"];\n');
+    assert.equal(await main([origin], { log: (t) => own.push(t), error: () => {}, root: ownRoot }), 1);
+    assert.match(own[1], /^FAIL D2 the sitemap is missing \/new-page/);
+    const other = [];
+    const otherRoot = fakeRepo("https://another-client.example", 'throw new Error("must not be loaded");\n');
+    assert.equal(await main([origin], { log: (t) => other.push(t), error: () => {}, root: otherRoot }), 0);
+    assert.match(other[1], /^PASS D2 .*not compared \(this repo is the site for another-client\.example; run it in 127\.0\.0\.1's repo to compare\)/);
+  });
+});
+
+test("main: www and the bare domain are the same site", async () => {
+  const root = fakeRepo("https://www.example.com", "export const somethingElse = [];\n");
+  const errors = [];
+  assert.equal(await main(["example.com"], { log: () => assert.fail("no output"), error: (t) => errors.push(t), root, options: { fetchImpl: () => assert.fail("no request") } }), 1);
+  assert.match(errors[0], /no indexableRoutes list/);
+});
+
+test("a response over the size cap is reported, not parsed", async () => {
+  const result = await run((site) => (site["/sitemap.xml"] = () => ({ body: "x".repeat(MAX_BODY_CHARS + 1) })));
+  assert.match(failing(result, "D2")[0], /\/sitemap\.xml could not be fetched \(the response is larger than 5 MB\)/);
+});
+
+test("main: a route list that cannot be read stops the check instead of skipping the comparison", async () => {
+  const root = fakeRepo("https://example.com", "export const somethingElse = [];\n");
   const errors = [];
   const code = await main(["example.com"], { log: () => assert.fail("no output"), error: (t) => errors.push(t), root, options: { fetchImpl: () => assert.fail("no request") } });
   assert.equal(code, 1);
@@ -233,6 +265,8 @@ test("parsers: sitemap, robots, noindex, canonical and structured data scripts",
   assert.equal(noindexReasons(new Headers({ "x-robots-tag": "none, noindex" }), "").length, 1);
   assert.deepEqual(canonicalLinks('<link rel="stylesheet" href="/a.css"><link rel="canonical" href="https://a.example/x?a=1&amp;b=2"><link href="/y" rel="Canonical alternate">'), ["https://a.example/x?a=1&b=2", "/y"]);
   assert.deepEqual(jsonLdScripts('<script src="/a.js"></script><script type="application/ld+json">{"a":1}</script><script type="module">x</script>'), ['{"a":1}']);
+  assert.deepEqual(jsonLdScripts('<SCRIPT TYPE="Application/LD+JSON">{"b":2}</SCRIPT ><scripts type="application/ld+json">no</scripts><script type="application/ld+json">{"c":3}'), ['{"b":2}', '{"c":3}']);
+  assert.deepEqual(jsonLdScripts("<script"), []);
   assert.equal(normalizeUrl("/about/", "https://a.example"), "https://a.example/about");
   assert.equal(normalizeUrl("https://a.example", "https://a.example"), "https://a.example/");
 });

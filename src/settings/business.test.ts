@@ -88,14 +88,14 @@ test("listings: up to six https links; anything else is refused", () => {
   assert.ok(validateBusiness({ ...good, listings: "https://a.example" }, ctx).some((m) => /"listings"/.test(m)));
 });
 
-test("staffedLocation: true or false; true needs a real address line", () => {
+test("staffedLocation: true or false; true needs a real address, every line of it", () => {
   assert.deepEqual(validateBusiness({ ...good, staffedLocation: true }, ctx), []);
   assert.deepEqual(validateBusiness({ ...good, staffedLocation: false, address: [] }, ctx), []);
+  assert.deepEqual(validateBusiness({ ...good, staffedLocation: false, address: ["[[Street address]]", "Springfield"] }, ctx), []);
   assert.ok(validateBusiness({ ...good, staffedLocation: "yes" }, ctx).some((m) => /staffedLocation/.test(m)));
-  for (const address of [[], ["[[Street address]]"]]) {
+  for (const address of [[], ["[[Street address]]"], ["[[Street address]]", "Springfield"]]) {
     assert.ok(validateBusiness({ ...good, staffedLocation: true, address }, ctx).some((m) => /staffedLocation/.test(m) && /address/.test(m)), JSON.stringify(address));
   }
-  assert.deepEqual(validateBusiness({ ...good, staffedLocation: true, address: ["[[Street address]]", "Springfield"] }, ctx), []);
 });
 
 test("the shipped business.json has the two new keys, off", () => {

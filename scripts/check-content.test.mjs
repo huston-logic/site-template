@@ -363,7 +363,7 @@ test("two live pages may not share a title or a description; archived pages are 
 
 test("link text must say where the link goes", () => {
   const vague = (text) => checkHome([block("hero", { title: "Hi", action: { label: text, href: "/contact" } })]);
-  for (const text of ["Click here", "Read more →", "  LEARN MORE. ", "here", "Go", "More info »"]) {
+  for (const text of ["Click here", "Read more →", "  LEARN MORE. ", "here", "Go", "More info »", "→ Read more", "» Learn more ›"]) {
     assert.match(vague(text).join("\n"), /the button text in "action" ".*" does not say where the link goes\. Name the page or action, such as "See our services"\./, text);
   }
   assert.deepEqual(vague("Read more about pricing"), []);
