@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState, type SyntheticEvent } from "react";
-import { THANKS_PATH } from "@/blocks/schema";
+import { THANKS_PATH } from "@/blocks/contact-path.generated";
 import { Text } from "@/components/ui/Text";
 import { noteForm } from "@/content/contact";
 import { honeypot, needOptions, urlTopics, type Need, type UrlTopic } from "@/content/contact-fields";

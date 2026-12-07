@@ -1,4 +1,4 @@
-import { CONTACT_PATH } from "@/blocks/schema";
+import { CONTACT_PATH } from "@/blocks/contact-path.generated";
 import { Container } from "@/components/hl/Container";
 import { TextLink } from "@/components/hl/TextLink";
 import { Text } from "@/components/ui/Text";

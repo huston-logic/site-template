@@ -55,7 +55,8 @@ export const siteConfig = {
      * The address of the contact page: one segment, lowercase words joined by hyphens. Owner-only (the site editor never
      * changes this file). The thanks page is always `<pagePath>/thanks`, the page file is `src/content/pages/<name>.json`,
      * and `bookingFallbackPath` must start with `<pagePath>#`. On a live site, changing it needs a `public/_redirects`
-     * line from the old address.
+     * line from the old address. After a change run `npm run sync:config`: it writes `src/blocks/contact-path.generated.ts`,
+     * the small module code reads the address from (so the browser never loads this whole file).
      */
     pagePath: "/contact",
     bookingFallbackPath: "/contact#book",

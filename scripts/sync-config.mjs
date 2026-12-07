@@ -1,5 +1,5 @@
 // Generates the files that cannot import TypeScript:
-//   from site.config.ts: wrangler.jsonc, public/_headers;
+//   from site.config.ts: wrangler.jsonc, public/_headers, src/blocks/contact-path.generated.ts (contact.pagePath);
 //   from src/content/brand.json: the palette src/app/palette.css and the fonts module src/lib/fonts.ts;
 //   from src/content/forms/*.json: the registry the Worker bundles, src/forms/registry.generated.ts.
 // `node scripts/sync-config.mjs` writes them; `--check` regenerates in memory and exits 1 with a diff if a committed
@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { brandFiles, configProblems, driftedFiles, wranglerText } from "./config-rules.mjs";
+import { CONTACT_PATH_FILE, brandFiles, configProblems, contactPathSource, driftedFiles, wranglerText } from "./config-rules.mjs";
 import { headersText } from "./headers-text.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -50,6 +50,7 @@ const generated = {
   "public/_headers": headersText(c),
   ...fromBrand,
   [REGISTRY_PATH]: registrySource(formIds),
+  [CONTACT_PATH_FILE]: contactPathSource(c.contact.pagePath),
 };
 
 if (process.argv.includes("--check")) {

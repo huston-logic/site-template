@@ -1,4 +1,4 @@
-import { CONTACT_PATH } from "@/blocks/schema";
+import { CONTACT_PATH } from "@/blocks/contact-path.generated";
 import { catalogWords } from "@/content/catalog";
 import { itemView, pricingForItems } from "@/components/hl/catalog-data";
 import { Container } from "@/components/hl/Container";

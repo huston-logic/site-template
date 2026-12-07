@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { CONTACT_PATH } from "@/blocks/schema";
+import { CONTACT_PATH } from "@/blocks/contact-path.generated";
 import { TextLink } from "@/components/hl/TextLink";
 import { catalogWords } from "@/content/catalog";
 import {

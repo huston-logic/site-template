@@ -1,4 +1,4 @@
-import { CONTACT_PATH } from "@/blocks/schema";
+import { CONTACT_PATH } from "@/blocks/contact-path.generated";
 import { bookingWords } from "@/content/booking";
 import { catalogWords } from "@/content/catalog";
 import { bookingItemHref } from "@/lib/booking";

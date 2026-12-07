@@ -357,6 +357,9 @@ function redemptionProblems(c) {
  * it. One segment: lowercase words joined by single hyphens; never "/" or an address the site already owns (the same list
  * the content check uses, `RESERVED_PATHS`).
  */
+/** Routes that own every address under them (the blog, and the booking and gift card thank-you pages), so `<pagePath>/thanks` could not be built there. */
+const FOLDER_OWNED_PATHS = ["/blog", "/booking", "/gift-cards"];
+
 function contactPathProblems(c) {
   const contact = c.contact ?? {};
   const pagePath = contact.pagePath ?? "/contact";
@@ -364,6 +367,7 @@ function contactPathProblems(c) {
   const bad = (why) => problems.push(`site.config.ts  contact.pagePath must be one address like "/contact" or "/contact-us" (lowercase words joined by hyphens), ${why}, not ${JSON.stringify(pagePath)}`);
   if (typeof pagePath !== "string" || !/^\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(pagePath)) bad("with one segment and no trailing slash");
   else if (RESERVED_PATHS.includes(pagePath)) bad("and not an address the site already uses");
+  else if (FOLDER_OWNED_PATHS.includes(pagePath) || EDITOR_PATHS.some((p) => p.split("/")[1] === pagePath.slice(1))) bad("and not an address another part of the site owns");
   else {
     const fallback = contact.bookingFallbackPath;
     if (fallback !== undefined && (typeof fallback !== "string" || !fallback.startsWith(`${pagePath}#`))) {
@@ -443,6 +447,17 @@ function siteProblems(c) {
  */
 export function brandFiles(brand) {
   return { [PALETTE_PATH]: paletteCss(brand.colors), [FONTS_PATH]: fontsModule(brand.fonts) };
+}
+
+/** The generated module that holds the contact page's address, so client code never imports the whole site.config.ts. */
+export const CONTACT_PATH_FILE = "src/blocks/contact-path.generated.ts";
+
+/** Its text for a site.config.ts `contact.pagePath` (missing means "/contact"). */
+export function contactPathSource(pagePath = "/contact") {
+  return `// Generated from site.config.ts contact.pagePath by npm run sync:config; do not edit.
+export const CONTACT_PATH: string = ${JSON.stringify(pagePath)};
+export const THANKS_PATH: string = \`\${CONTACT_PATH}/thanks\`;
+`;
 }
 
 /** First differing lines of two texts, for a drift report. */
