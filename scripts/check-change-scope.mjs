@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { siteConfig } from "../site.config.ts";
-import { rules as defaultRules } from "./change-scope-rules.mjs";
+import { rulesFor } from "./change-scope-rules.mjs";
 import { contentModuleProblem } from "./change-scope-code.mjs";
 import { registry } from "../src/blocks/definitions.ts";
 import { validatePages as realValidatePages } from "../src/blocks/validate.ts";
@@ -101,6 +101,9 @@ function readReferences(path, head, git, dir, url = urlOf(path)) {
     .filter((referencePath) => /\.(?:tsx?|json)$/.test(referencePath))
     .map((referencePath) => ({ path: referencePath, content: String(git(["show", `${head}:${referencePath}`])) }));
 }
+
+/** This site's rules: the shared allow-list, with the brand files made owner-only when site.config.ts sets fixedBrand. */
+const defaultRules = rulesFor(siteConfig);
 
 /**
  * Reads a change from git. `git` is a function taking an argument array and returning a Buffer, so tests can fake it.
@@ -279,6 +282,7 @@ function classify(file, rules, site) {
   if (status === "T" || (status !== "D" && SPECIAL_MODES.includes(file.mode))) {
     return { ok: false, reason: "symbolic links, submodules and file type changes are not allowed" };
   }
+  if (rules.ownerFiles?.includes(path)) return { ok: false, reason: rules.ownerFileReason };
   if (isCodeFile(path, rules)) {
     if (status === "D") {
       return rules.tier1Files.includes(path) ? { ok: false, reason: "the menu labels may be edited, not deleted" } : { ok: true };
@@ -400,7 +404,7 @@ export function evaluateChange(
     const presentFiles = new Set(headFiles);
     const repo = { imageExists: (src) => present.has(`public${src}`), fileExists: (href) => presentFiles.has(`public${href}`) };
     // With the items and settings read, the whole site is judged; without them (a test with fake pages) only the pages are.
-    const problems = site ? validateSite({ pages, forms: [], ...site }, registry, repo, { formSettings: siteConfig.forms, paymentsOn: siteConfig.payments !== null, calendarOn: siteConfig.booking !== null, ...(site.registryIds !== undefined ? { registryIds: site.registryIds } : {}) }) : validate(pages, registry, repo);
+    const problems = site ? validateSite({ pages, forms: [], ...site }, registry, repo, { formSettings: siteConfig.forms, paymentsOn: siteConfig.payments !== null, calendarOn: siteConfig.booking !== null, fixedBrand: siteConfig.fixedBrand === true, ...(site.registryIds !== undefined ? { registryIds: site.registryIds } : {}) }) : validate(pages, registry, repo);
     for (const problem of problems) result.contentProblems.push(safe(problem));
   }
   if (result.outside.length > 0) result.tier = 3;

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { rules } from "./change-scope-rules.mjs";
+import { rules, rulesFor } from "./change-scope-rules.mjs";
 import { brandFiles } from "./config-rules.mjs";
 import { ITEM_DIR } from "../src/collections/schema.ts";
 import { SETTINGS_NAMES } from "../src/collections/site-validate.ts";
@@ -1160,6 +1160,27 @@ test("a generated file with no brand.json to compare to is tier 3, and a deleted
   const broken = evaluateChange({ files: [file("src/app/palette.css", "M", { content: generated["src/app/palette.css"] })], site: { items: [], brand: { colors: {} } } }, rules, () => [], () => []);
   assert.equal(broken.tier, 3);
   assert.equal(withSite([file("src/lib/fonts.ts", "D")]).tier, 3);
+});
+
+test("fixedBrand: brand.json, palette.css and fonts.ts are tier 3 (Huston Logic); everything else stays as it was", () => {
+  const fixedRules = rulesFor({ fixedBrand: true });
+  const fixedSite = (files) => evaluateChange({ files, site: { items: [], brand: brandJson, settingsErrors: {} }, pages: [] }, fixedRules, () => [], () => []);
+  const changed = fixedSite([
+    item("src/content/brand.json"),
+    file("src/app/palette.css", "M", { content: generated["src/app/palette.css"] }),
+    file("src/lib/fonts.ts", "M", { content: generated["src/lib/fonts.ts"] }),
+  ]);
+  assert.equal(changed.tier, 3);
+  assert.deepEqual(changed.outside.map((entry) => entry.path), ["src/content/brand.json", "src/app/palette.css", "src/lib/fonts.ts"]);
+  for (const entry of changed.outside) assert.match(entry.reason, /the brand \(colors, fonts and logo\) is fixed on this site and set by Huston Logic/);
+  // Deleting them is tier 3 too, and other settings files are still tier 1.
+  assert.equal(fixedSite([file("src/lib/fonts.ts", "D")]).tier, 3);
+  assert.equal(fixedSite([item("src/content/business.json"), item("src/content/notice.json")]).tier, 1);
+  // Without the setting, the rules are the shared ones, untouched.
+  assert.equal(rulesFor({ fixedBrand: false }), rules);
+  assert.equal(rulesFor({}), rules);
+  assert.equal(rules.ownerFiles, undefined);
+  assert.equal(withSite([item("src/content/brand.json"), file("src/app/palette.css", "M", { content: generated["src/app/palette.css"] })]).tier, 1);
 });
 
 test("a brand change is marked in the report: it touches every page and needs a preview", () => {

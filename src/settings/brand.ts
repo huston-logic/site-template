@@ -82,7 +82,10 @@ function fontProblems(fonts: unknown): string[] {
 const LOGO_IMAGE: Fields = { logo: { kind: "image", label: "Logo", shape: "3:2" } };
 const LOGO_KEYS = ["src", "alt", "width", "height"];
 
-function logoProblems(logo: unknown, repo: Repo): string[] {
+/** A fixed-brand site's own logo file: svg, png or webp straight under public/brand/ (Huston Logic's file, not an upload). */
+export const BRAND_FILE_RE = /^\/brand\/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:svg|png|webp)$/;
+
+function logoProblems(logo: unknown, repo: Repo, fixedBrand: boolean): string[] {
   if (logo === null) return [];
   if (!isRecord(logo)) return [`${WHERE}: "logo" must be null (the business name as text) or an uploaded image with its alt text and size.`];
   const out: string[] = [];
@@ -90,12 +93,21 @@ function logoProblems(logo: unknown, repo: Repo): string[] {
     if (!LOGO_KEYS.includes(key)) out.push(`${WHERE}: "logo" has "${key}", which a logo does not take. It accepts: ${LOGO_KEYS.join(", ")}.`);
   }
   const { src, alt, width, height } = logo;
-  if (typeof src === "string" && !LOGO_SRC_RE.test(src)) {
-    out.push(`${WHERE}: the logo "${src}" must be a photo from the owner's upload inbox, like /images/uploads/k3x9q2mz.webp.`);
+  const ownFile = fixedBrand && typeof src === "string" && BRAND_FILE_RE.test(src) && !src.includes("..");
+  if (typeof src === "string" && !LOGO_SRC_RE.test(src) && !ownFile) {
+    out.push(
+      `${WHERE}: the logo "${src}" must be a photo from the owner's upload inbox, like /images/uploads/k3x9q2mz.webp${fixedBrand ? ", or a file in public/brand/ (svg, png or webp), like /brand/logo.svg" : ""}.`,
+    );
   }
-  // Same rules as every image: the file exists, and the alt text describes it (not a file name or a generic word).
-  const image = checkFields(LOGO_IMAGE, { logo: { src, alt } }, WHERE, { repo, pages: null });
-  out.push(...image.filter((message) => !(typeof src === "string" && !LOGO_SRC_RE.test(src) && /is not an image under \/images\//.test(message))));
+  if (ownFile) {
+    // Same rules as every image, judged on a stand-in path (the image rule only knows /images/): the alt text describes it, and its own file exists.
+    out.push(...checkFields(LOGO_IMAGE, { logo: { src: "/images/uploads/standin1.webp", alt } }, WHERE, { repo: { ...repo, imageExists: () => true }, pages: null }));
+    if (!repo.imageExists(src)) out.push(`${WHERE}: the logo "${src}" is not a file in public/brand/. Add the file first.`);
+  } else {
+    // Same rules as every image: the file exists, and the alt text describes it (not a file name or a generic word).
+    const image = checkFields(LOGO_IMAGE, { logo: { src, alt } }, WHERE, { repo, pages: null });
+    out.push(...image.filter((message) => !(typeof src === "string" && !LOGO_SRC_RE.test(src) && /is not an image under \/images\//.test(message))));
+  }
   const sizeOk = Number.isInteger(width) && Number.isInteger(height) && (width as number) > 0 && (height as number) > 0;
   if (!sizeOk) {
     out.push(`${WHERE}: the logo needs "width" and "height" as whole numbers of pixels.`);
@@ -112,8 +124,11 @@ function logoProblems(logo: unknown, repo: Repo): string[] {
   return out;
 }
 
-/** Why `brand.json` is not acceptable, in plain words (the owner's terms); empty when it is. */
-export function validateBrand(data: unknown, repo: Repo): string[] {
+/**
+ * Why `brand.json` is not acceptable, in plain words (the owner's terms); empty when it is. `fixedBrand` is the site.config.ts
+ * setting of that name: the logo may then also be a committed file in public/brand/.
+ */
+export function validateBrand(data: unknown, repo: Repo, fixedBrand = false): string[] {
   if (!isRecord(data)) return [`${WHERE}: the file must be an object.`];
   const out: string[] = [];
   for (const key of Object.keys(data)) {
@@ -134,6 +149,6 @@ export function validateBrand(data: unknown, repo: Repo): string[] {
     for (const pair of failures) out.push(pairMessage(pair, palette, suggestions));
   }
   if (data["fonts"] !== undefined) out.push(...fontProblems(data["fonts"]));
-  if (data["logo"] !== undefined) out.push(...logoProblems(data["logo"], repo));
+  if (data["logo"] !== undefined) out.push(...logoProblems(data["logo"], repo, fixedBrand));
   return out;
 }

@@ -4,7 +4,7 @@
 import { isHttpsOrigin } from "../worker/pipeline-url.ts"; // the same rule the Worker applies before it sends the secret
 import { fontsModule } from "../src/brand/fonts.ts";
 import { FONTS_PATH, PALETTE_PATH } from "../src/brand/generated.ts";
-import { paletteCss } from "../src/brand/palette.ts";
+import { PALETTE_VARIABLES, paletteCss } from "../src/brand/palette.ts";
 import { PAYMENT_CURRENCIES, PAYMENT_PROVIDERS } from "../src/payments/config.ts";
 import { trackingProblems } from "../src/tracking/config.ts";
 
@@ -351,9 +351,16 @@ function redemptionProblems(c) {
   return problems;
 }
 
+/** Problems with the `fixedBrand` setting. Missing or false is off (the palette and fonts come from brand.json). */
+function fixedBrandProblems(c) {
+  const f = c.fixedBrand;
+  if (f === undefined || f === true || f === false) return [];
+  return [`site.config.ts  fixedBrand must be true or false, not ${JSON.stringify(f)}`];
+}
+
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...trackingProblems(c.tracking)];
+  return [...siteProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...fixedBrandProblems(c), ...trackingProblems(c.tracking)];
 }
 
 function siteProblems(c) {
@@ -421,6 +428,39 @@ function siteProblems(c) {
  */
 export function brandFiles(brand) {
   return { [PALETTE_PATH]: paletteCss(brand.colors), [FONTS_PATH]: fontsModule(brand.fonts) };
+}
+
+/**
+ * The generated brand files for a site: the two from brand.json, or none when `fixedBrand` is true (the site's own code
+ * then holds the palette and the fonts, and brand.json generates nothing).
+ */
+export function brandGenerated(c, brand) {
+  return c.fixedBrand === true ? {} : brandFiles(brand);
+}
+
+/**
+ * The `--hl-*` colors a hand-written palette (fixedBrand) leaves out, as variable names. A name counts only when it is
+ * declared (`--hl-rust:`) outside a comment, so every library block keeps its colors.
+ */
+export function paletteProblems(cssText) {
+  const code = cssText.replace(/\/\*[\s\S]*?\*\//g, "");
+  return PALETTE_VARIABLES.filter((name) => !new RegExp(`(^|[\\s;{])${name}\\s*:`).test(code));
+}
+
+/**
+ * What `check:config` says about a fixed brand's two hand-written files: each must exist, and the palette must define every
+ * `--hl-*` color. `read(path)` returns the text, or null when the file is missing.
+ */
+export function fixedBrandFileProblems(read) {
+  const problems = [];
+  const palette = read(PALETTE_PATH);
+  if (palette === null) problems.push(`  - ${PALETTE_PATH} is missing. With fixedBrand true the site's own code holds it (docs/TEMPLATE.md, "A fixed brand")`);
+  else {
+    const missing = paletteProblems(palette);
+    if (missing.length > 0) problems.push(`  - ${PALETTE_PATH} leaves out ${missing.join(", ")}. Every library block uses these colors, so define each one (you may add your own)`);
+  }
+  if (read(FONTS_PATH) === null) problems.push(`  - ${FONTS_PATH} is missing. With fixedBrand true the site's own code holds it and it must export fontVariables`);
+  return problems;
 }
 
 /** First differing lines of two texts, for a drift report. */

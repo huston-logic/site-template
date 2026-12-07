@@ -1,13 +1,14 @@
 // Generates the files that cannot import TypeScript:
 //   from site.config.ts: wrangler.jsonc, public/_headers;
-//   from src/content/brand.json: the palette src/app/palette.css and the fonts module src/lib/fonts.ts;
+//   from src/content/brand.json: the palette src/app/palette.css and the fonts module src/lib/fonts.ts (not when
+//   site.config.ts sets fixedBrand: then the site's own files are only checked to exist and to define every --hl-* color);
 //   from src/content/forms/*.json: the registry the Worker bundles, src/forms/registry.generated.ts.
 // `node scripts/sync-config.mjs` writes them; `--check` regenerates in memory and exits 1 with a diff if a committed
 // file differs. It never writes anywhere else (never .claude/ or .github/).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { brandFiles, configProblems, driftedFiles, wranglerText } from "./config-rules.mjs";
+import { brandGenerated, configProblems, driftedFiles, fixedBrandFileProblems, wranglerText } from "./config-rules.mjs";
 import { headersText } from "./headers-text.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -26,19 +27,33 @@ if (problems.length > 0) {
 
 const wrangler = () => wranglerText(c);
 
-let brand;
-try {
-  brand = JSON.parse(readFileSync(join(root, "src/content/brand.json"), "utf8"));
-} catch (error) {
-  console.error(`\nConfig check failed: src/content/brand.json cannot be read: ${error.message}\n`);
-  process.exit(1);
-}
-let fromBrand;
-try {
-  fromBrand = brandFiles(brand);
-} catch (error) {
-  console.error(`\nConfig check failed: src/content/brand.json: ${error.message}\n`);
-  process.exit(1);
+const readText = (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null);
+
+// With fixedBrand the palette and the fonts module are the site's own code: nothing is generated or compared, but both
+// must exist and the palette must still define every --hl-* color.
+let fromBrand = {};
+if (c.fixedBrand === true) {
+  const fixed = fixedBrandFileProblems(readText);
+  if (fixed.length > 0) {
+    console.error(`\nConfig check failed: fixedBrand is true, and the site's own brand files have ${fixed.length} problem(s)\n`);
+    console.error(fixed.join("\n"));
+    console.error("");
+    process.exit(1);
+  }
+} else {
+  let brand;
+  try {
+    brand = JSON.parse(readFileSync(join(root, "src/content/brand.json"), "utf8"));
+  } catch (error) {
+    console.error(`\nConfig check failed: src/content/brand.json cannot be read: ${error.message}\n`);
+    process.exit(1);
+  }
+  try {
+    fromBrand = brandGenerated(c, brand);
+  } catch (error) {
+    console.error(`\nConfig check failed: src/content/brand.json: ${error.message}\n`);
+    process.exit(1);
+  }
 }
 
 // One registry entry per form file, archived forms included (the Worker refuses them by status).

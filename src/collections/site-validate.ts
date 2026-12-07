@@ -57,6 +57,8 @@ export type SiteExtra = {
   paymentsOn?: boolean;
   /** Whether site.config.ts has `booking` set (the calendar is connected). Missing means off: booking cannot be turned on, no service can be offered and no booking block may be live. */
   calendarOn?: boolean;
+  /** Whether site.config.ts has `fixedBrand` set. Missing means off: the logo can only be an upload. */
+  fixedBrand?: boolean;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -189,7 +191,7 @@ export function validateSite(input: SiteInput, registry: readonly AnyBlockDefini
     const data = input[name];
     if (failed !== undefined) out.push(`${where} ${failed}`);
     else if (data === undefined) out.push(`${where} is missing. Every site has this file.`);
-    else if (name === "brand") out.push(...validateBrand(data, repo));
+    else if (name === "brand") out.push(...validateBrand(data, repo, extra.fixedBrand === true));
     else if (name === "business") out.push(...validateBusiness(data, ctx));
     else if (name === "catalog") out.push(...catalogProblems);
     else if (name === "pricing") out.push(...pricingProblems);

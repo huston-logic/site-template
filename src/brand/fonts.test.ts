@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
+import { siteConfig } from "../../site.config.ts";
 import { FONT_FILES } from "./font-files.ts";
 import { CURATED_FONTS, DESIGN_FACES, FONT_ROLES, fontsModule, localFontKey, needsLocalFiles, requestFor } from "./fonts.ts";
 
@@ -34,7 +35,8 @@ test("fontsModule starts with the generated-file header", () => {
   assert.match(fontsModule({ display: "outfit", body: "inter", accent: "newsreader" }), /^\/\/ Generated from src\/content\/brand\.json by `npm run sync:config`; do not edit by hand\.\n/);
 });
 
-test("fontsModule for the defaults is the committed src/lib/fonts.ts", () => {
+// A fixed-brand site's src/lib/fonts.ts is its own hand-written code, so it is not the generated defaults.
+test("fontsModule for the defaults is the committed src/lib/fonts.ts", { skip: siteConfig.fixedBrand === true && "fixedBrand: the site's own fonts.ts" }, () => {
   const committed = readFileSync(new URL("../lib/fonts.ts", import.meta.url), "utf8");
   assert.equal(fontsModule({ display: "outfit", body: "inter", accent: "newsreader" }), committed);
 });

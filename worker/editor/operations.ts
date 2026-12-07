@@ -10,6 +10,7 @@ import { ADD_MAX, ADD_MIN, MULTIPLY_DECIMALS, MULTIPLY_MAX, MULTIPLY_MIN, PRICE_
 import { COLLECTION_KINDS, ITEM_STATUSES, RESERVED_POST_SLUGS, SLUG_RE, type CollectionKind, type ItemStatus } from "../../src/collections/schema.ts";
 import { SETTINGS_NAMES, type SettingsName } from "../../src/collections/site-validate.ts";
 import { CONTACT_FORM_ID, FORM_ID_RE, FORM_STATUSES, type FormStatus } from "../../src/forms/schema.ts";
+import { BRAND_FIXED_MESSAGE } from "../../src/settings/brand-fixed.ts";
 import { isObject, type Json } from "./json.ts";
 import { AGENCY_NAME } from "./words.ts";
 
@@ -167,7 +168,7 @@ function checkAt(at: unknown, max: number, what: string): number {
 /** The document key of an item: "<collection>/<slug>". */
 const itemKey = (kind: string, slug: string): string => `${kind}/${slug}`;
 
-export function applyOperations(pages: ReadonlyMap<string, unknown>, ops: unknown, docs: Documents = { items: new Map(), settings: new Map() }): ApplyResult {
+export function applyOperations(pages: ReadonlyMap<string, unknown>, ops: unknown, docs: Documents = { items: new Map(), settings: new Map() }, fixedBrand = false): ApplyResult {
   if (!Array.isArray(ops)) return { ok: false, problems: ["The operations must be a list."] };
   if (ops.length > MAX_OPERATIONS) {
     return { ok: false, problems: [`Too many operations: ${ops.length}. One proposal may hold at most ${MAX_OPERATIONS}.`] };
@@ -215,7 +216,7 @@ export function applyOperations(pages: ReadonlyMap<string, unknown>, ops: unknow
   const forms = cloneAll(docs.forms ?? new Map());
   const originalForms = docs.forms ?? new Map<string, unknown>();
   const removedFromPages = new Map<string, string[]>();
-  const scope: Scope = { pages: work, items, settings, forms, originalPages: pages, originalItems: docs.items, originalForms, removedFromPages };
+  const scope: Scope = { pages: work, items, settings, forms, originalPages: pages, originalItems: docs.items, originalForms, removedFromPages, fixedBrand };
 
   const moved: string[] = [];
   for (const [index, raw] of ops.entries()) {
@@ -260,6 +261,8 @@ interface Scope {
   originalItems: ReadonlyMap<string, unknown>;
   originalForms: ReadonlyMap<string, unknown>;
   removedFromPages: Map<string, string[]>;
+  /** The site's brand is fixed (`fixedBrand`): every brand change is refused. */
+  fixedBrand: boolean;
 }
 
 function applyOne(raw: unknown, scope: Scope, ids: Map<string, (string | null)[]>, moved: string[]): void {
@@ -269,6 +272,7 @@ function applyOne(raw: unknown, scope: Scope, ids: Map<string, (string | null)[]
   if (typeof op !== "string" || !OP_NAMES.includes(op)) {
     return refuse(`unknown operation; use one of ${OP_NAMES.join(", ")}.`);
   }
+  if (scope.fixedBrand && (op === "set_brand_color" || op === "set_font")) return refuse(BRAND_FIXED_MESSAGE);
   const pointerOp = op === "set" || op === "insert_item" || op === "remove_item";
   const allowed = pointerOp ? [...OP_KEYS[op], ...TARGETS] : (OP_KEYS[op] ?? ["op", "page"]);
   for (const key of Object.keys(raw)) if (!allowed.includes(key)) refuse(`"${key}" is not a field of ${op}.`);
@@ -409,6 +413,7 @@ function applyDocumentPointerOp(op: string, raw: Json, scope: Scope, target: "it
   if (typeof name !== "string" || !(SETTINGS_NAMES as readonly string[]).includes(name) || !scope.settings.has(name)) {
     return refuse(`there are no settings called ${JSON.stringify(name)}; use one of ${SETTINGS_NAMES.join(", ")}.`);
   }
+  if (scope.fixedBrand && name === "brand") return refuse(BRAND_FIXED_MESSAGE);
   const doc = scope.settings.get(name) as Json;
   const guard: Guard = (tokens, pointer) => {
     if (name === "brand" && tokens[0] !== "logo") {

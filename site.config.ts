@@ -183,6 +183,15 @@ export const siteConfig = {
    * file: no chat tool can turn it on. It changes nothing in wrangler.jsonc.
    */
   giftCardRedemption: false as boolean,
+  /**
+   * A site whose brand does not fit src/content/brand.json (its colors are not the template's 13 roles, its font is not
+   * curated, its logo is a drawn mark; docs/TEMPLATE.md, "A fixed brand"). false (the default) means the palette
+   * (src/app/palette.css) and the fonts (src/lib/fonts.ts) are generated from brand.json. true means they are the site's own
+   * hand-written code: `npm run sync:config` stops writing and comparing them (it still requires both, and every --hl-* color
+   * in the palette), the site editor refuses every brand change (colors, fonts, logo) and the change scope makes brand.json,
+   * palette.css and fonts.ts owner files. Owner-only file: no chat tool can turn it on.
+   */
+  fixedBrand: false as boolean,
   /** Published price text. Empty means none is published (not a launch blocker). */
   prices: { website: "" },
   /** Extra origins appended to the CSP in public/_headers. */

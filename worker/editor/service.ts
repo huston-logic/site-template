@@ -166,7 +166,7 @@ export function createEditor(deps: EditorDeps): Editor {
   async function filesToCommit(proposal: Proposal): Promise<CommitFile[] | ToolResult> {
     const files: CommitFile[] = [...proposal.files];
     if (
-      files.some((file) => !isCommittablePath(file.path)) ||
+      files.some((file) => !isCommittablePath(file.path, config.fixedBrand)) ||
       proposal.uploads.some((upload) => !isCommittablePath(upload.path) || (upload.card === true && !isCommittablePath(cardRepoPath(upload))))
     ) {
       log("editor_path_refused");
@@ -308,7 +308,7 @@ export function createEditor(deps: EditorDeps): Editor {
         ...filesFor(snapshot, after, touched.pages),
         ...itemFilesFor(docs.items, touched.items),
         ...formFilesFor(snapshot, docs.forms, touched.forms),
-        ...settingsFilesFor(docs.settings, touched.settings),
+        ...settingsFilesFor(docs.settings, touched.settings, config.fixedBrand),
       ],
       changeList: buildChangeList(snapshot.pages, after, extra.ids, registry, extra.moved ?? [], { uploads, onSite }, sections),
     };
@@ -357,7 +357,7 @@ export function createEditor(deps: EditorDeps): Editor {
     if (touched.pages.length + touched.items.length + touched.settings.length + touched.forms.length === 0) {
       return { text: `Change ${pull.number} has already been undone, so there is nothing to change.`, data: { change: pull.number } };
     }
-    const invalid = validateSet(snapshot, after, registry, thanksLinks, undefined, { items, settings, forms }, formSettings, paymentsOn, calendarOn);
+    const invalid = validateSet(snapshot, after, registry, thanksLinks, undefined, { items, settings, forms }, formSettings, paymentsOn, calendarOn, config.fixedBrand);
     if (invalid.length > 0) return refusal(invalid);
     const { files, changeList } = describe(snapshot, after, { items, settings, forms }, touched, { ids: matchBlockIds(snapshot.pages, after) });
     return store({
@@ -508,7 +508,7 @@ export function createEditor(deps: EditorDeps): Editor {
     },
 
     async settings(name) {
-      return guarded(async () => settingsResult(String(name), await readSite(github)), () => "GitHub could not be reached right now, so I can't read the settings. Try again in a minute.");
+      return guarded(async () => settingsResult(String(name), await readSite(github), config.fixedBrand), () => "GitHub could not be reached right now, so I can't read the settings. Try again in a minute.");
     },
 
     async guide() {
@@ -524,7 +524,7 @@ export function createEditor(deps: EditorDeps): Editor {
       if (bad) return error(bad);
       return guarded(async () => {
         const snapshot = await readSite(github);
-        const applied = applyOperations(snapshot.pages, input.operations, snapshot);
+        const applied = applyOperations(snapshot.pages, input.operations, snapshot, config.fixedBrand);
         if (!applied.ok) return refusal(applied.problems);
         const touched = { pages: applied.touched, items: applied.touchedItems, settings: applied.touchedSettings, forms: applied.touchedForms };
         if (touched.pages.length + touched.items.length + touched.settings.length + touched.forms.length === 0) return refusal(["The operations change nothing on the site."]);
@@ -559,7 +559,7 @@ export function createEditor(deps: EditorDeps): Editor {
           ...addedPlaceholders(snapshot.items, docs.items, documentLabel),
           ...addedPlaceholders(snapshot.settings, docs.settings, documentLabel),
           ...addedPlaceholders(snapshot.forms, docs.forms, formLabel),
-          ...validateSet(snapshot, after, registry, thanksLinks, pending, docs, formSettings, paymentsOn, calendarOn),
+          ...validateSet(snapshot, after, registry, thanksLinks, pending, docs, formSettings, paymentsOn, calendarOn, config.fixedBrand),
         ];
         if (problems.length > 0) return refusal(problems);
         const onSite = new Set([...snapshot.images, ...snapshot.files]);
