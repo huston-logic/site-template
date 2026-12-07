@@ -3,31 +3,30 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-02.
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-07.
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset
   "Protect main" active, "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #45, all merged except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). #45 is PayPal (FR-23).
-- **Open:** this run's PR (`fix/checks-headroom`: block client code on demand, a11y cap, PROCESS rule 18); Dependabot #46 to #48.
-- **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (owners change pages, photos,
-  PDFs, posts, videos, episodes, testimonials, team, business details, brand, a notice and forms by chatting; editor and
-  uploads off by default, mocks only; tags off until IDs are set); catalog and quotes (#37; `/blocks` shows a 60-piece
-  example); fonts loading only the faces the design uses (#38: photo-led pages 89 to 92, every page pixel-identical).
-- **Payments and gift cards (#39, in `main`):** off by default (`payments: null`). Mocked Stripe only (`docs/PAYMENTS.md`).
-- **Catalog photo views (#41, in `main`):** a gallery card shows its second photo on hover or keyboard focus, loaded only then;
-  a piece's page swipes between photos and opens them larger. A one-photo piece is unchanged.
-- **Per-piece amounts (#42, in `main`):** `pricing.json` `amounts` add to a piece's base price, for any number of option groups.
-- **Booking (#40, in `main`):** off by default (`booking: null`). Mocked Google and Stripe only (`docs/BOOKING.md`).
-- **Certificates at booking (#44, in `main`):** off by default (`giftCardRedemption: false`). Stripe holds the balance (one Customer per
-  code), the Sheet is the copy. Mocked Stripe only. Also in #44: a booking service can name its unit ("per ring").
+- **Merged:** PRs #1 to #55, except #3 (Dependabot, closed unmerged), #43 (a closed proof PR) and the open ones below.
+- **Open:** this run's STATUS PR; #53 (search checks, another run); Dependabot #46 to #48. GitHub reports 3 Dependabot alerts on `main` (1 high).
+- **Four improvements from Dylan's site (#51, #52, #54, #55, in `main`):** deterministic screenshots with `--all`; `contact.pagePath`;
+  `fixedBrand`; two-level page addresses. Every default is unchanged: all 20 screens pixel-identical to `main` in each PR.
+- **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (editor and uploads off by default, mocks
+  only; tags off until IDs are set); catalog and quotes (#37), photo views (#41), per-piece amounts (#42); fonts loading only
+  the faces used (#38). Off by default, mocks only: payments and gift cards (#39, Stripe; #45, PayPal), booking (#40),
+  certificates at booking (#44, Stripe holds the balance). Details: `docs/PAYMENTS.md`, `docs/BOOKING.md`, `docs/EDITING.md`.
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults.
 
 ## Needs Grant
 
-In order. First: review and merge this run's PR ("Needs your eyes": AGENTS.md; `playwright.config.ts` is a CI runtime setting).
+In order. First: merge this run's STATUS PR, then read "Needs your eyes" on #51, #52, #54, #55 and the owner words listed in #55.
+
+0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site and to hustonlogic.com
+   (ghuston/huston-tech-website), one PR each, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
+   true` with his own `palette.css`, `fonts.ts` and `public/brand/` logo; his `services--*.json` port unchanged; his `Logo.tsx`, OG and theme color stay (B7).
 
 1. PayPal for Jewelry Creation Studios, live by Friday 2026-12-04 (`docs/PAYMENTS.md`, "PayPal"; accounts and secrets, so yours and the client's):
    a. Done: #45 merged and ported (huston-logic/jewelry-creation-studios#8, required checks green, yours to merge). Still to approve, copy:
@@ -105,15 +104,13 @@ In order. First: review and merge this run's PR ("Needs your eyes": AGENTS.md; `
    upright, a PDF downloads with the sandbox header, a phone video is refused, and a transparent PNG logo stays transparent.
 23. Decide the one-connector option for clients with a site and the Pipeline app: `docs/proposals/one-connector.md`.
 24. Update Playwright's Chromium on your Mac (installing a browser needs your OK): `npx playwright install chromium`.
-25. Convert the client sites to blocks with `docs/CONVERT-TO-BLOCKS.md`, then add the editor, uploads, collections and brand settings, and forms
-   with the ready-to-paste messages in `docs/EDITING.md`: huston-logic/structural-integrity-engineering and ghuston/huston-tech-website. Port the
-   earlier process items (managed hosting, the Pipeline destination) in the same runs.
+25. hustonlogic.com (ghuston/huston-tech-website): convert to blocks (`docs/CONVERT-TO-BLOCKS.md`), then the editor settings and forms
+   (`docs/EDITING.md`), managed hosting and the Pipeline destination, in the same run as item 0. Dylan's site is already on blocks.
 26. Connect a site to a Pipeline app copy (only mocked tests so far): set `INTAKE_SECRET` in the app copy and the site, set `contact.destination`
    to `"pipeline"`, `contact.pipelineUrl` and `contact.rateLimitIds`, `npm run sync:config`, merge, then send one test note and delete the test
    lead. Optional: teach the intake a form-name field (today the form's name is the first line of the message).
 27. Rehearse `docs/OFFBOARDING.md` once on a test site, then change its status line from "Not yet rehearsed".
-28. Grant's site and Dylan's site both use rate-limit ids 1001/1002 (`docs/HOSTING.md`). Once two sites share a Cloudflare account, give one a
-   new pair. A site with the editor takes a third id. Forms add no id.
+28. Grant's site still uses rate-limit ids 1001/1002; give it its own (`docs/HOSTING.md`, register corrected: Dylan's is 2201 to 2203).
 29. Copy decision (yours): older client sites may still say "Websites are hosted on Cloudflare, in an account in your name". That is false under
    managed hosting.
 30. Decide whether CI's `check` job should also run `npm run check:process` (owner-only CI edit, like item 18).
@@ -127,24 +124,27 @@ In order. First: review and merge this run's PR ("Needs your eyes": AGENTS.md; `
 
 Earlier lines were copied to the master and moved to `docs/history/STATUS-history.md`.
 
-- A site can take payment through the client's own PayPal account instead of Stripe. One provider per site; Stripe is unchanged.
-- The buyer pays on PayPal's page, as a guest by card if PayPal offers it to them. If they do not come back, nothing is charged.
-- On a PayPal site the client's Google Sheet is the only database: orders, gift card sales and gift card uses.
-- A certificate sold earlier works at once on a PayPal site, whoever took the money, if it is a row on the Gift cards tab.
-- Not for sites on the Pipeline app. Refunds, disputes and giving value back are done by hand: in PayPal, and in a Sheet cell that stops or tops up the code.
-- A run is finished only when every required GitHub check on its PRs is green, not when the checks pass on the Mac.
+- Four things learned on Dylan's site are now in the template, so every new site gets them. A site that uses none looks exactly as before.
+- Screenshots of a site's pages now come out the same every time, so "this change moves nothing on screen" can be proven, not eyeballed.
+- A site's contact page can live at another address, such as /contact-us. Its thank-you page follows it.
+- A site whose look does not fit the standard brand settings can keep its own colors, fonts and logo. Its owner then cannot change
+  the brand by chat; everything else still works by chat.
+- On such a site, photos the owner uploads can also be used in the sections built just for that site.
+- Pages can sit one level under another, like /services/residential, never deeper. The menu stays one level.
 
-## Last run: Required checks headroom, from Jewelry Creation Studios (2026-12-02)
+## Last run: Four improvements from Dylan's site (2026-12-07)
 
-Two required checks failed on huston-logic/jewelry-creation-studios; both causes are here too. No new dependency, `lighthouserc.cjs` unchanged.
-- `lighthouse`: every block page downloaded every block's client code. It now loads with `next/dynamic` (`src/components/hl/on-demand.tsx`, the
-  booking and gift card `-on` slots) only where rendered; item thumbnails wait for load (`usePageLoaded`). Client's photo pages: 0.89 to 0.93+.
-- `a11y`: no axe failure; Playwright's 5 minute cap cut off a 316-test run (here 278 tests, 4.3 minutes). Now 10, inside the job's 15.
-- `docs/PROCESS.md` rule 18: a run is finished only when every required GitHub check on its PRs is green.
+Source: Dylan's `docs/STATUS.md`, read with `gh`. Rulings and plan: `docs/superpowers/specs/` and `plans/2026-12-07-template-four.md`. One PR
+each, merged with every required check green: #51 screenshots, #52 contact path, #54 fixed brand, #55 two-level. No new dependency.
+- Each PR: `report:changes -- --all` against a build of `main`, then `compare:screens`: all 20 screens identical, no tolerance.
+- Judgment calls: `pagePath` one word, thanks always `<pagePath>/thanks`, read from a generated module (importing `site.config.ts` shipped
+  the whole config to the browser); `fixedBrand` top-level, brand.json still checked; `<a>--<b>.json` (Dylan's names), no parent needed.
+- Reviews fixed: `/brand/*.svg` sandboxed; no undo back to a fixed brand; parent menu link `aria-current="true"`, not "page"; `/files/x`
+  and `/mcp`, `/owner`, `/oauth` refused as pages. HOSTING.md register corrected. Left as before: focus after the form sends.
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 25 minutes (15:40 to about 16:05, PR open) |
-| Commits | 1 |
-| Time in checks | about 6 minutes (`check:fast`, 1 full check) |
-| Time waiting on CI | watched to green after the PR opened (rule 18) |
+| Wall-clock time | about 1 hour 20 minutes (08:23 to about 09:45, the STATUS PR's checks green) |
+| Commits | 17, plus 4 merges of `main` (5 PRs) |
+| Time in checks | about 40 minutes (`check:fast` per commit, 5 full checks, 5 `--all` screenshot gates), partly in subagents |
+| Time waiting on CI | about 30 minutes watched, mostly while the next PR was built |
