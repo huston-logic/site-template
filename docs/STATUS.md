@@ -3,15 +3,15 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-11-30.
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-02.
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset
   "Protect main" active, "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #44, all merged except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR).
-- **Open:** PayPal as a second payment provider (`feat/paypal-provider`, FR-23). Mocked PayPal and the real Apps Script over a fake Sheet.
+- **Merged:** PRs #1 to #45, all merged except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). #45 is PayPal (FR-23).
+- **Open:** this run's PR (`fix/checks-headroom`: block client code on demand, a11y cap, PROCESS rule 18); Dependabot #46 to #48.
 - **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (owners change pages, photos,
   PDFs, posts, videos, episodes, testimonials, team, business details, brand, a notice and forms by chatting; editor and
   uploads off by default, mocks only; tags off until IDs are set); catalog and quotes (#37; `/blocks` shows a 60-piece
@@ -27,11 +27,11 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 ## Needs Grant
 
-In order:
+In order. First: review and merge this run's PR ("Needs your eyes": AGENTS.md; `playwright.config.ts` is a CI runtime setting).
 
 1. PayPal for Jewelry Creation Studios, live by Friday 2026-12-04 (`docs/PAYMENTS.md`, "PayPal"; accounts and secrets, so yours and the client's):
-   a. Review and merge this PR. "Needs your eyes": AGENTS.md, README. Copy: the "time no longer held" words in `src/content/booking.ts`,
-      `src/content/stuck-payment-email.ts`, `src/payments/words.ts`. Then port it to the client's repo.
+   a. Done: #45 merged and ported (huston-logic/jewelry-creation-studios#8, required checks green, yours to merge). Still to approve, copy:
+      the "time no longer held" words in `src/content/booking.ts`, `src/content/stuck-payment-email.ts`, `src/payments/words.ts`.
    b. Client: a verified PayPal Business account, "PayPal account optional" on, sandbox and live REST apps.
    c. Set `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`: sandbox for previews, live for production.
    d. Client's Sheet: four new tabs, "Works until" on the gift card tabs, the new Apps Script version. Put earlier certificates on the Gift cards tab
@@ -132,19 +132,19 @@ Earlier lines were copied to the master and moved to `docs/history/STATUS-histor
 - On a PayPal site the client's Google Sheet is the only database: orders, gift card sales and gift card uses.
 - A certificate sold earlier works at once on a PayPal site, whoever took the money, if it is a row on the Gift cards tab.
 - Not for sites on the Pipeline app. Refunds, disputes and giving value back are done by hand: in PayPal, and in a Sheet cell that stops or tops up the code.
+- A run is finished only when every required GitHub check on its PRs is green, not when the checks pass on the Mac.
 
-## Last run: PayPal as a second payment provider (2026-11-30)
+## Last run: Required checks headroom, from Jewelry Creation Studios (2026-12-02)
 
-Design and rulings P1 to P14: `docs/superpowers/specs/2026-11-30-paypal-provider-design.md`. Opus designed and built inline; helpers read PayPal's
-docs; three reviewers at the end; the new page state checked at 1440 and 390.
-- Rulings worth a look: P2 (one more tab), P6 (no webhook; the timer is the safety net), P7 (a hold lasts 31 minutes), P10 (earlier certificates).
-- The security review found two high faults, both fixed with tests: hand-written uses were swallowed next to a Balance cell, and an unclear
-  capture answer could have been read as "not charged". Existing tests were only added to.
-- Not done: a real PayPal call (mocks only). PayPal's help page on guest cards refused to open (403). No new dependency.
+Two required checks failed on huston-logic/jewelry-creation-studios; both causes are here too. No new dependency, `lighthouserc.cjs` unchanged.
+- `lighthouse`: every block page downloaded every block's client code. It now loads with `next/dynamic` (`src/components/hl/on-demand.tsx`, the
+  booking and gift card `-on` slots) only where rendered; item thumbnails wait for load (`usePageLoaded`). Client's photo pages: 0.89 to 0.93+.
+- `a11y`: no axe failure; Playwright's 5 minute cap cut off a 316-test run (here 278 tests, 4.3 minutes). Now 10, inside the job's 15.
+- `docs/PROCESS.md` rule 18: a run is finished only when every required GitHub check on its PRs is green.
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 45 minutes (18:33 to about 19:20, PR open) |
-| Commits | 3 |
-| Time in checks | about 4 minutes (`check:fast` per commit, 1 full check, a few browser tests on a fixture build) |
-| Time waiting on CI | 0 (not waited) |
+| Wall-clock time | about 25 minutes (15:40 to about 16:05, PR open) |
+| Commits | 1 |
+| Time in checks | about 6 minutes (`check:fast`, 1 full check) |
+| Time waiting on CI | watched to green after the PR opened (rule 18) |

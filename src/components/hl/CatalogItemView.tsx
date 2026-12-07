@@ -10,7 +10,7 @@ import { Eyebrow } from "./Eyebrow";
 import { Glow } from "./Glow";
 import { ItemBackLink } from "./ItemBackLink";
 import { ItemPhotos } from "./ItemPhotos";
-import { QuoteBuilder } from "./QuoteBuilder";
+import { QuoteBuilder } from "./on-demand";
 import { TextLink } from "./TextLink";
 import { ViewItemTracker } from "./ViewItemTracker";
 

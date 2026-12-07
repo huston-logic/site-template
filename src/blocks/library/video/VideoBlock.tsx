@@ -3,7 +3,7 @@ import { parseVideoUrl } from "@/blocks/embeds";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { videoDefinition } from "./definition";
-import { VideoFacade } from "./VideoFacade";
+import { VideoFacade } from "@/components/hl/on-demand";
 
 /** One video behind a play button. The address was checked at build time; it is parsed again only to rebuild the links. */
 export function VideoBlock({ content, variant, anchor }: BlockProps<ContentOf<typeof videoDefinition.fields>>) {

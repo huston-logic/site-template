@@ -575,3 +575,19 @@ Opus designed, planned, reviewed and fixed; Sonnet built in five agents; Haiku w
 | Commits | 9 |
 | Time in checks | about 12 minutes (`check:fast` per commit, 1 full check, browser tests on two builds, Lighthouse once) |
 | Time waiting on CI | 0 (auto-merge queued) |
+
+## Last run: PayPal as a second payment provider (2026-11-30)
+
+Design and rulings P1 to P14: `docs/superpowers/specs/2026-11-30-paypal-provider-design.md`. Opus designed and built inline; helpers read PayPal's
+docs; three reviewers at the end; the new page state checked at 1440 and 390.
+- Rulings worth a look: P2 (one more tab), P6 (no webhook; the timer is the safety net), P7 (a hold lasts 31 minutes), P10 (earlier certificates).
+- The security review found two high faults, both fixed with tests: hand-written uses were swallowed next to a Balance cell, and an unclear
+  capture answer could have been read as "not charged". Existing tests were only added to.
+- Not done: a real PayPal call (mocks only). PayPal's help page on guest cards refused to open (403). No new dependency.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 45 minutes (18:33 to about 19:20, PR open) |
+| Commits | 3 |
+| Time in checks | about 4 minutes (`check:fast` per commit, 1 full check, a few browser tests on a fixture build) |
+| Time waiting on CI | 0 (not waited) |

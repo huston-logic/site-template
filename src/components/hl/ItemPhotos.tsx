@@ -7,6 +7,7 @@ import type { ItemPhoto } from "./catalog-data";
 import { catalogWords } from "@/content/catalog";
 import { PhotoStrip, usePhotoStrip } from "./PhotoStrip";
 import { PhotoViewer, type PhotoViewerHandle } from "./PhotoViewer";
+import { usePageLoaded } from "./usePageLoaded";
 
 const SIZES = "(min-width: 900px) 58vw, 100vw";
 
@@ -36,6 +37,8 @@ function OnePhoto({ photo }: { photo: ItemPhoto }) {
 function SeveralPhotos({ photos, name }: { photos: readonly ItemPhoto[]; name: string }) {
   const strip = usePhotoStrip();
   const { index, select } = strip;
+  // The thumbnails are on the first screen but are not its largest image, so they wait for the load event.
+  const pageLoaded = usePageLoaded();
   const viewer = useRef<PhotoViewerHandle>(null);
   const openers = useRef<(HTMLButtonElement | null)[]>([]);
   const [returned, setReturned] = useState<{ at: number } | null>(null);
@@ -97,7 +100,7 @@ function SeveralPhotos({ photos, name }: { photos: readonly ItemPhoto[]; name: s
                 onClick={() => select(position)}
                 className={`relative block aspect-photo-4-5 w-full overflow-hidden rounded-field border-2 bg-tint ${position === index ? "border-ink" : "border-transparent"}`}
               >
-                <Image src={cardPathFor(photo.src)} alt="" fill sizes="96px" className="object-cover" />
+                {pageLoaded ? <Image src={cardPathFor(photo.src)} alt="" fill sizes="96px" className="object-cover" /> : null}
               </button>
             </li>
           ))}
