@@ -107,7 +107,7 @@ npm run check:process   # process caps and rules (docs/PROCESS.md, STATUS.md, pl
 npm run check:placeholders   # launch gate; expected to fail until placeholders are resolved
 npm run check:scope   # change scope: tier 1 (content) or tier 3 (needs the owner); compares HEAD with origin/main
 npm run check:search -- example.com   # launch checklist D1 to D4 on a live site: robots.txt, sitemap, canonical tags, Organization data; PASS or FAIL per item
-npm run report:changes   # before and after screenshots of changed pages; needs `npm run build` first and Chromium or Google Chrome
+npm run report:changes   # before and after screenshots of changed pages, rendered in software so shots of one build are identical; `-- --all` photographs every page (the pixel-identical gate for a template change); needs `npm run build` first and Chromium or Google Chrome
 npm run strip:images   # removes hidden camera and location data from images added or changed on this branch (--check only reports, --all does every image)
 npm run test:a11y   # Playwright + axe; needs `npm run build` first and an installed Chromium; not part of `npm run check`
 npm run test:lighthouse   # Lighthouse CI; needs `npm run build` first and Google Chrome; not part of `npm run check`
