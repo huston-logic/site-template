@@ -38,7 +38,7 @@ other statement make it tier 3. A NUL byte does too.
 
 A new page is a new JSON file, so there is no page code to judge. The plain-data parser still checks the `.ts` content modules.
 
-A page file (`src/content/pages/<name>.json`) is tier 1 when it passes the content check at the head commit, whether it is new or edited. Deleting or renaming a page file is tier 3: pages are archived, not deleted (set `"status": "archived"`).
+A page file (`src/content/pages/<name>.json`, or `<a>--<b>.json` for a page at `/<a>/<b>`; `services--a--b.json` is not a page file) is tier 1 when it passes the content check at the head commit, whether it is new or edited. Deleting or renaming a page file is tier 3: pages are archived, not deleted (set `"status": "archived"`).
 
 **Collection items and settings.** An item file (`src/content/collections/<kind>/<slug>.json`) is tier 1 when its kind is a known
 collection, its slug is lowercase words and digits joined by hyphens, and the whole site (pages, items and the three settings
@@ -71,7 +71,7 @@ missing or archived page) are content-check failures instead, so they block on a
 The content check reads every page file and the image list from git at the commit being judged, so its verdict matches
 what will be built. It checks:
 
-- the page keys, the path (one level deep, `/name`), that the file name matches the path, unique paths, title and
+- the page keys, the path (`/name`, or two levels like `/services/residential` in `services--residential.json`; never deeper), that the file name matches the path, unique paths, title and
   description lengths, the status (`live` or `archived`), and the menu (labels, places, at most six header items);
 - every block type is known, and the variant is one that block has;
 - anchors are unique and well formed; content keys are known; required keys are present; types and limits hold (for

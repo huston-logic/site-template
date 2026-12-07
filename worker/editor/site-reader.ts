@@ -1,5 +1,5 @@
 import { siteConfig } from "../../site.config.ts";
-import { fileForPath, pathForFile, type AnyBlockDefinition } from "../../src/blocks/schema.ts";
+import { PAGE_FILE_RE, fileForPath, pathForFile, type AnyBlockDefinition } from "../../src/blocks/schema.ts";
 import type { PageFile } from "../../src/blocks/validate.ts";
 import type { Palette } from "../../src/brand/contrast-pairs.ts";
 import { fontsModule, type FontRole } from "../../src/brand/fonts.ts";
@@ -18,7 +18,7 @@ const PAGES_DIR = "src/content/pages";
 const IMAGES_DIR = "public/images";
 const FILES_DIR = "public/files";
 const FILE_BLOB = /^public\/files\/[^/]+\.pdf$/;
-const PAGE_FILE = /^src\/content\/pages\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/;
+const PAGE_FILE = PAGE_FILE_RE;
 const ITEM_FILE = new RegExp(`^${ITEM_DIR}/(${COLLECTION_KINDS.join("|")})/([a-z0-9]+(?:-[a-z0-9]+)*)\\.json$`);
 const FORM_FILE = new RegExp(`^${FORM_DIR}/([a-z0-9]+(?:-[a-z0-9]+)*)\\.json$`);
 const UPLOAD_PHOTO = /^public\/images\/uploads\/[a-z0-9]{8}(?:-card)?\.webp$/;

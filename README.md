@@ -17,7 +17,7 @@ Permanent architecture, security and content rules are in [`AGENTS.md`](./AGENTS
 | `/privacy` | Privacy policy (draft, needs review) |
 | `404` | Not found |
 
-Each page is one JSON file in `src/content/pages/` (`home.json` is `/`, `services.json` is `/services`). It holds the title, description and blocks. To take a page down, set its `status` to `"archived"`; the file stays. See [docs/BLOCKS.md](docs/BLOCKS.md) for the blocks, [docs/EDITING-LANES.md](docs/EDITING-LANES.md) for what a client can change, and [docs/CONVERT-TO-BLOCKS.md](docs/CONVERT-TO-BLOCKS.md) for an older site.
+Each page is one JSON file in `src/content/pages/` (`home.json` is `/`, `services.json` is `/services`, `services--residential.json` is `/services/residential`). It holds the title, description and blocks. To take a page down, set its `status` to `"archived"`; the file stays. See [docs/BLOCKS.md](docs/BLOCKS.md) for the blocks, [docs/EDITING-LANES.md](docs/EDITING-LANES.md) for what a client can change, and [docs/CONVERT-TO-BLOCKS.md](docs/CONVERT-TO-BLOCKS.md) for an older site.
 
 ## Develop
 

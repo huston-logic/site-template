@@ -3,6 +3,7 @@
 // Import-free apart from its siblings, so Node scripts and Next both load it.
 import { BOOKING_FORM_ID } from "../booking/schema.ts";
 import {
+  CATALOG_BLOCK,
   ID_RE,
   MAX_ITEM_FILTER_VALUES,
   MAX_ITEM_OPTIONS,
@@ -10,6 +11,7 @@ import {
   QUOTE_FORM_ID,
 } from "../catalog/schema.ts";
 import type { CatalogSettings, PricingTable } from "../catalog/schema.ts";
+import { BLOG_PATH } from "../lib/blog.ts";
 import { COLLECTION_KINDS, SLUG_RE } from "../collections/schema.ts";
 import { CONTACT_FORM_ID, SHOWCASE_FORM_ID } from "../forms/schema.ts";
 import type { FormStatus } from "../forms/schema.ts";
@@ -24,7 +26,9 @@ import {
   IMAGE_FOCUS,
   IMAGE_SHAPES,
   MENU_PLACES,
+  PAGE_PATH_RE,
   REQUIRED_LIVE,
+  RESERVED_FIRST_SEGMENTS,
   RESERVED_PATHS,
   THANKS_PATH,
   fileForPath,
@@ -54,7 +58,6 @@ export type PageFile = { file: string; data: unknown; error?: string };
 export const PAGE_KEYS = ["path", "title", "description", "status", "menu", "blocks"];
 const MENU_KEYS = ["label", "order", "places"];
 const BLOCK_KEYS = ["type", "variant", "anchor", "content"];
-const PATH_RE = /^(?:\/|\/[a-z0-9]+(?:-[a-z0-9]+)*)$/;
 const ANCHOR_RE = /^[a-z][a-z0-9-]{0,39}$/;
 const KEBAB_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const IMAGE_RE = /^\/images\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:jpe?g|png|webp)$/i;
@@ -142,7 +145,7 @@ function linkProblem(href: string, ctx: Context): string | null {
     const hash = href.indexOf("#");
     const path = hash === -1 ? href : href.slice(0, hash);
     const anchor = hash === -1 ? null : href.slice(hash + 1);
-    if (!PATH_RE.test(path) && path !== THANKS_PATH) return `is not a page address. ${LINK_HELP}`;
+    if (!PAGE_PATH_RE.test(path) && path !== THANKS_PATH) return `is not a page address. ${LINK_HELP}`;
     if (anchor !== null && !ANCHOR_RE.test(anchor)) return `has a section name "${anchor}" that is not lowercase letters, numbers and hyphens`;
     if (ctx.pages === null) return null;
     if (path === THANKS_PATH) return anchor === null ? null : "points to a section of the thanks page, which has none";
@@ -531,7 +534,7 @@ export function validateRegistry(registry: readonly AnyBlockDefinition[], repo: 
       out.push(`${name}: a signature animation needs the name of its keyframes and a reason.`);
     }
     const onlyOn = def.placement.onlyOn;
-    if (onlyOn !== undefined && !PATH_RE.test(onlyOn)) out.push(`${name}: placement onlyOn "${onlyOn}" must be a page path like /blog.`);
+    if (onlyOn !== undefined && !PAGE_PATH_RE.test(onlyOn)) out.push(`${name}: placement onlyOn "${onlyOn}" must be a page path like /blog.`);
     if (def.collection !== undefined && !(COLLECTION_KINDS as readonly string[]).includes(def.collection)) {
       out.push(`${name}: the collection "${def.collection}" is not one of ${COLLECTION_KINDS.join(", ")}.`);
     }
@@ -687,6 +690,17 @@ function checkBlocks(file: string, path: string, blocks: unknown, defs: Map<stri
  * Judges a whole set of page files. Unreadable files are reported by name. Problems come back as plain sentences, in file
  * order; an empty list means the content is good.
  */
+/** Why a two-level path is refused: its first segment already owns the addresses under it. null when the path is fine. */
+function firstSegmentProblem(path: string, catalogPaths: ReadonlySet<string>): string | null {
+  const [first, second] = path.slice(1).split("/");
+  if (second === undefined || first === undefined) return null;
+  const owner = `/${first}`;
+  if (RESERVED_FIRST_SEGMENTS.includes(first)) return `starts with ${owner}, which the site reserves; choose another first word`;
+  if (owner === BLOG_PATH) return `starts with ${owner}, where the posts live; put the page elsewhere`;
+  if (catalogPaths.has(owner)) return `starts with ${owner}, the catalog page, whose pieces live under it; put the page elsewhere`;
+  return null;
+}
+
 export function validatePages(
   files: readonly PageFile[],
   registry: readonly AnyBlockDefinition[],
@@ -721,6 +735,7 @@ export function validatePages(
     ...(extra.catalog !== undefined ? { catalog: extra.catalog } : {}),
   };
 
+  const catalogPaths = new Set(readable.filter((page) => page.data["status"] === "live" && Array.isArray(page.data["blocks"]) && page.data["blocks"].some((block) => isRecord(block) && block["type"] === CATALOG_BLOCK)).map((page) => page.path));
   const fileByPath = new Map<string, string>();
   let headerLinks = 0;
   for (const { file, data, path } of readable) {
@@ -730,7 +745,8 @@ export function validatePages(
     if (data["path"] !== undefined) {
       if (typeof data["path"] !== "string") out.push(`${file}: "path" must be text.`);
       else if (RESERVED_PATHS.includes(path)) out.push(`${file}: the path "${path}" is reserved by the site; choose another.`);
-      else if (!PATH_RE.test(path)) out.push(`${file}: the path "${path}" must be / or one lowercase word like /about (letters, numbers and hyphens).`);
+      else if (!PAGE_PATH_RE.test(path)) out.push(`${file}: the path "${path}" must be /, one lowercase word like /about, or two like /services/residential (letters, numbers and hyphens; never deeper).`);
+      else if (firstSegmentProblem(path, catalogPaths) !== null) out.push(`${file}: the path "${path}" ${firstSegmentProblem(path, catalogPaths)}.`);
       else {
         if (pathForFile(file) !== path) out.push(`${file}: the file name must match the path. The path "${path}" belongs in ${fileForPath(path)}.`);
         const other = fileByPath.get(path);

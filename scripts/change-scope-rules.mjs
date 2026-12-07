@@ -7,6 +7,7 @@
 //
 // Plain Node loads it directly: no TypeScript syntax. The only imports are the two import-free lists of settings and
 // generated files, shared with the Worker and the build.
+import { PAGE_FILE_RE } from "../src/blocks/schema.ts";
 import { GENERATED_BRAND_FILES } from "../src/brand/generated.ts";
 import { SETTINGS_NAMES, settingsPath } from "../src/settings/names.ts";
 import { CONTACT_FORM_ID, FORM_DIR, formFilePath } from "../src/forms/schema.ts";
@@ -14,8 +15,8 @@ import { REGISTRY_PATH } from "../src/forms/registry.ts";
 
 export const rules = {
   // ---- Tier 1 ---------------------------------------------------------------------------------------------------
-  /** A page file: src/content/pages/<name>.json, top level of that folder only, lowercase words joined by hyphens. */
-  pageFile: /^src\/content\/pages\/([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/,
+  /** A page file: src/content/pages/<name>.json, top level of that folder only, lowercase words joined by hyphens; a two-level page is <a>--<b>.json. */
+  pageFile: PAGE_FILE_RE,
   /** The folder of page files. Any *.json directly inside it is read for the content check, whatever its name. */
   pagesDir: "src/content/pages/",
   /** Copy modules: src/content/<name>.ts, top level only, no dots in the name (so *.test.ts and *.d.ts are not copy). */

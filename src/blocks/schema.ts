@@ -213,13 +213,29 @@ export type PageData = {
   blocks: BlockInstance[];
 };
 
-/** The path a page file holds: `home.json` is `/`, `about.json` is `/about`. */
+/**
+ * A page address: `/`, one segment (`/about`) or two (`/services/residential`). A segment is lowercase letters and digits
+ * with single hyphens. Never deeper: a catalog piece or a post lives one level under its own page, so it is never three deep.
+ */
+export const PAGE_PATH_RE = /^(?:\/|\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?)$/;
+
+/** A page file in the repo: `src/content/pages/<name>.json`, where a two-level page is `<a>--<b>.json`. Capture group 1 is the name. The one copy the change scope and the editor share. */
+export const PAGE_FILE_RE = /^src\/content\/pages\/([a-z0-9]+(?:-[a-z0-9]+)*(?:--[a-z0-9]+(?:-[a-z0-9]+)*)?)\.json$/;
+
+/** First segments whose addresses belong to code, so no two-level page may start with one (`/blog` and the catalog page are checked in validate). */
+export const RESERVED_FIRST_SEGMENTS: readonly string[] = ["blocks", "api", "_next", "mcp", "owner", "oauth", "booking", "gift-cards"];
+
+/**
+ * The path a page file holds: `home.json` is `/`, `about.json` is `/about`, `services--residential.json` is
+ * `/services/residential` (a `/` in the path is `--` in the name; a segment never holds `--`, so this is exact both ways).
+ * A name that is not a page file gives a path that fails PAGE_PATH_RE.
+ */
 export function pathForFile(file: string): string {
   const name = file.replace(/^.*\//, "").replace(/\.json$/, "");
-  return name === "home" ? "/" : `/${name}`;
+  return name === "home" ? "/" : `/${name.split("--").join("/")}`;
 }
 
-/** The file name for a path: `/` is `home.json`, `/about` is `about.json`. */
+/** The file name for a path: `/` is `home.json`, `/about` is `about.json`, `/services/residential` is `services--residential.json`. */
 export function fileForPath(path: string): string {
-  return path === "/" ? "home.json" : `${path.slice(1)}.json`;
+  return path === "/" ? "home.json" : `${path.slice(1).split("/").join("--")}.json`;
 }
