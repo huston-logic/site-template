@@ -591,3 +591,32 @@ docs; three reviewers at the end; the new page state checked at 1440 and 390.
 | Commits | 3 |
 | Time in checks | about 4 minutes (`check:fast` per commit, 1 full check, a few browser tests on a fixture build) |
 | Time waiting on CI | 0 (not waited) |
+
+## Last run (moved 2026-12-07): Required checks headroom, from Jewelry Creation Studios (2026-12-02)
+
+Two required checks failed on huston-logic/jewelry-creation-studios; both causes are here too. No new dependency, `lighthouserc.cjs` unchanged.
+- `lighthouse`: every block page downloaded every block's client code. It now loads with `next/dynamic` (`src/components/hl/on-demand.tsx`, the
+  booking and gift card `-on` slots) only where rendered; item thumbnails wait for load (`usePageLoaded`). Client's photo pages: 0.89 to 0.93+.
+- `a11y`: no axe failure; Playwright's 5 minute cap cut off a 316-test run (here 278 tests, 4.3 minutes). Now 10, inside the job's 15.
+- `docs/PROCESS.md` rule 18: a run is finished only when every required GitHub check on its PRs is green.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 25 minutes (15:40 to about 16:05, PR open) |
+| Commits | 1 |
+| Time in checks | about 6 minutes (`check:fast`, 1 full check) |
+| Time waiting on CI | watched to green after the PR opened (rule 18) |
+
+## Record: Current state lines condensed in STATUS.md (moved unchanged, 2026-12-07)
+
+- **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (owners change pages, photos,
+  PDFs, posts, videos, episodes, testimonials, team, business details, brand, a notice and forms by chatting; editor and
+  uploads off by default, mocks only; tags off until IDs are set); catalog and quotes (#37; `/blocks` shows a 60-piece
+  example); fonts loading only the faces the design uses (#38: photo-led pages 89 to 92, every page pixel-identical).
+- **Payments and gift cards (#39, in `main`):** off by default (`payments: null`). Mocked Stripe only (`docs/PAYMENTS.md`).
+- **Catalog photo views (#41, in `main`):** a gallery card shows its second photo on hover or keyboard focus, loaded only then;
+  a piece's page swipes between photos and opens them larger. A one-photo piece is unchanged.
+- **Per-piece amounts (#42, in `main`):** `pricing.json` `amounts` add to a piece's base price, for any number of option groups.
+- **Booking (#40, in `main`):** off by default (`booking: null`). Mocked Google and Stripe only (`docs/BOOKING.md`).
+- **Certificates at booking (#44, in `main`):** off by default (`giftCardRedemption: false`). Stripe holds the balance (one Customer per
+  code), the Sheet is the copy. Mocked Stripe only. Also in #44: a booking service can name its unit ("per ring").

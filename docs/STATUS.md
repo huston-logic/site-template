@@ -10,25 +10,21 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 - **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset
   "Protect main" active, "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #45, all merged except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). #45 is PayPal (FR-23).
-- **Open:** this run's PR (`fix/checks-headroom`: block client code on demand, a11y cap, PROCESS rule 18); Dependabot #46 to #48.
-- **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (owners change pages, photos,
-  PDFs, posts, videos, episodes, testimonials, team, business details, brand, a notice and forms by chatting; editor and
-  uploads off by default, mocks only; tags off until IDs are set); catalog and quotes (#37; `/blocks` shows a 60-piece
-  example); fonts loading only the faces the design uses (#38: photo-led pages 89 to 92, every page pixel-identical).
-- **Payments and gift cards (#39, in `main`):** off by default (`payments: null`). Mocked Stripe only (`docs/PAYMENTS.md`).
-- **Catalog photo views (#41, in `main`):** a gallery card shows its second photo on hover or keyboard focus, loaded only then;
-  a piece's page swipes between photos and opens them larger. A one-photo piece is unchanged.
-- **Per-piece amounts (#42, in `main`):** `pricing.json` `amounts` add to a piece's base price, for any number of option groups.
-- **Booking (#40, in `main`):** off by default (`booking: null`). Mocked Google and Stripe only (`docs/BOOKING.md`).
-- **Certificates at booking (#44, in `main`):** off by default (`giftCardRedemption: false`). Stripe holds the balance (one Customer per
-  code), the Sheet is the copy. Mocked Stripe only. Also in #44: a booking service can name its unit ("per ring").
+- **Merged:** PRs #1 to #51 except #3 (Dependabot, closed), #43 (a closed proof PR) and the open ones below. #50 is rule 19.
+- **Open:** this run's PR 2 (`feat/search-checks`); Dependabot #46 to #48.
+- **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (editor and uploads off by default,
+  mocks only; tags off until IDs are set); catalog and quotes (#37), photo views (#41), per-piece amounts (#42); fonts
+  loading only the faces the design uses (#38). Off by default and mocked only: payments and gift cards (#39), booking
+  (#40), certificates at booking (#44, Stripe holds the balance), PayPal (#45). Details: `docs/history/STATUS-history.md`.
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults.
 
 ## Needs Grant
 
-In order. First: review and merge this run's PR ("Needs your eyes": AGENTS.md; `playwright.config.ts` is a CI runtime setting).
+In order. First: this run's second PR, `feat/search-checks` ("Needs your eyes": AGENTS.md, CLAUDE.md, README, package.json).
 
+0. Port rule 19 (#50) and this run's checks to each client repo. The content check may name repeated titles or "Learn more"
+   buttons there: fix the copy with the client, never the check. Set `listings` (and `staffedLocation` only for a staffed
+   storefront) in each `business.json`, then run `npm run check:search -- <domain>` on each live site.
 1. PayPal for Jewelry Creation Studios, live by Friday 2026-12-04 (`docs/PAYMENTS.md`, "PayPal"; accounts and secrets, so yours and the client's):
    a. Done: #45 merged and ported (huston-logic/jewelry-creation-studios#8, required checks green, yours to merge). Still to approve, copy:
       the "time no longer held" words in `src/content/booking.ts`, `src/content/stuck-payment-email.ts`, `src/payments/words.ts`.
@@ -90,11 +86,11 @@ In order. First: review and merge this run's PR ("Needs your eyes": AGENTS.md; `
    example posts, videos, episodes, testimonials and team member the site does not use (the launch gate fails on their placeholders).
 18. Your working copy of `.github/workflows/ci.yml` still holds the uncommitted content and design check steps from an earlier run. Either commit
    them on their own branch and PR, or do item 19, whose file already includes them.
-19. Decide the content fast lane: `docs/proposals/content-fast-lane.md` (its rule is now numbered 18). To adopt it: first change the "Protect
+19. Decide the content fast lane: `docs/proposals/content-fast-lane.md` (it names its rule 18, but 18 and 19 are now taken: use 20). To adopt it: first change the "Protect
    main" ruleset to add `change-scope` as a required check, then on a new branch run `cp docs/proposals/content-fast-lane-files/ci.yml.proposed
    .github/workflows/ci.yml`, `cp docs/proposals/content-fast-lane-files/lighthouserc.cjs.proposed lighthouserc.cjs` and `cp
    docs/proposals/content-fast-lane-files/site.a11y.spec.ts.proposed tests/a11y/site.a11y.spec.ts`, then PR. Per CLAUDE.md a new required check
-   needs 5 clean runs and a deliberate-failure proof PR first. Then add rule 18 to PROCESS.md (text in the proposal). Forms add to the reasons:
+   needs 5 clean runs and a deliberate-failure proof PR first. Then add it to PROCESS.md (text in the proposal). Forms add to the reasons:
    the scope check's form rules block an editor change only once `change-scope` is required.
 20. Turn the editor on for the first site (accounts and secrets, so yours): `docs/EDITING.md`, "Set up the editor on one site", steps a to g.
    Brand changes by chat also need `editor.workersSubdomain` set.
@@ -133,18 +129,22 @@ Earlier lines were copied to the master and moved to `docs/history/STATUS-histor
 - A certificate sold earlier works at once on a PayPal site, whoever took the money, if it is a row on the Gift cards tab.
 - Not for sites on the Pipeline app. Refunds, disputes and giving value back are done by hand: in PayPal, and in a Sheet cell that stops or tops up the code.
 - A run is finished only when every required GitHub check on its PRs is green, not when the checks pass on the Mac.
+- A site build now waits for a search brief (each page's search phrase, customer questions, business facts, the build-time SEO rows). Claude never writes one.
+- Every page's title and description are written from its main search phrase, which now has its own line in the copy deck.
+- The site refuses two pages with the same title or description, and buttons or links that only say "Read more" or "Click here".
+- Search data now lists the business's social and directory pages. Address and hours go in only for a staffed storefront.
+- One command now checks a live site's search basics before launch. Search Console checks still need Grant.
 
-## Last run: Required checks headroom, from Jewelry Creation Studios (2026-12-02)
+## Last run: Search basics enforced by code (2026-12-07)
 
-Two required checks failed on huston-logic/jewelry-creation-studios; both causes are here too. No new dependency, `lighthouserc.cjs` unchanged.
-- `lighthouse`: every block page downloaded every block's client code. It now loads with `next/dynamic` (`src/components/hl/on-demand.tsx`, the
-  booking and gift card `-on` slots) only where rendered; item thumbnails wait for load (`usePageLoaded`). Client's photo pages: 0.89 to 0.93+.
-- `a11y`: no axe failure; Playwright's 5 minute cap cut off a 316-test run (here 278 tests, 4.3 minutes). Now 10, inside the job's 15.
-- `docs/PROCESS.md` rule 18: a run is finished only when every required GitHub check on its PRs is green.
+Process run, no new dependency. #50 (merged, green): PROCESS rule 19. PR 2 (`feat/search-checks`): the content check and
+the editor refuse repeated live page or post titles and descriptions and vague link text; `business.json` gains `listings`
+and `staffedLocation` (`sameAs`; a `LocalBusiness` address and hours); `npm run check:search -- <domain>` (D1 to D4); a
+search phrase line per page in `docs/website-plan.md`. Sonnet built it; one code and one security review, findings fixed.
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 25 minutes (15:40 to about 16:05, PR open) |
-| Commits | 1 |
-| Time in checks | about 6 minutes (`check:fast`, 1 full check) |
-| Time waiting on CI | watched to green after the PR opened (rule 18) |
+| Wall-clock time | about 35 minutes (08:23 to about 09:00, both PRs open) |
+| Commits | 1 (#50) and 7 (PR 2, with one merge of `main`) |
+| Time in checks | about 8 minutes (`check:fast` per commit, 2 full checks) |
+| Time waiting on CI | #50: about 10 minutes to green; PR 2: watched to green after it opened (rule 18) |
