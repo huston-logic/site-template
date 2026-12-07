@@ -8,7 +8,9 @@ judge the **files** a branch changed, not what anyone says they did. They are pl
 - **Strip images** (`npm run strip:images`): removes hidden camera and location data from the images a branch adds or
   changes, so the image rules can pass.
 - **Change report** (`npm run report:changes`): before and after screenshots of the pages a change touches, at phone and
-  desktop width, with the scope result on top (which lists each image with its alt text).
+  desktop width, with the scope result on top (which lists each image with its alt text). The report renders in software
+  so two shots of one build are identical, and `npm run report:changes -- --all` photographs every page, which is the
+  pixel-identical gate for a template change.
 
 The rules live in one file: [`scripts/change-scope-rules.mjs`](../scripts/change-scope-rules.mjs). Editing it is itself tier 3.
 

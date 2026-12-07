@@ -2,7 +2,11 @@
 // check's verdict, written to change-report/report.md. Run with `npm run report:changes` after `npm run build`.
 //
 //   node scripts/change-report.mjs [--base origin/main] [--head HEAD] [--ci]
-//                                  [--base-out <dir>] [--head-out out] [--out change-report]
+//                                  [--base-out <dir>] [--head-out out] [--out change-report] [--all]
+//
+// --all photographs every page instead of only the ones the change touches: the pixel-identical gate for a template change
+// (build the base once, copy it to --base-out, then compare with `npm run compare:screens`). Shots are rendered in software
+// so two shots of one build are identical.
 //
 // "After" is the site in --head-out (your build of this branch). "Before" is --base-out if you have one; otherwise the
 // script builds the base commit in a temporary git worktree (npm ci + npm run build, a minute or two) and removes it.
@@ -33,7 +37,8 @@ export function routeForPageFile(path) {
   return rules.pageFile.test(path) ? pathForFile(path) : null;
 }
 
-export const slugForRoute = (route) => (route === "/" ? "home" : route.slice(1).replace(/\//g, "-"));
+/** The report folder for a route: "/" is "home"; a "/" inside is "--" (as in page file names), so "/a/b" and "/a-b" never share one. */
+export const slugForRoute = (route) => (route === "/" ? "home" : route.slice(1).replace(/\//g, "--"));
 
 const quoted = (text, spec) => text.includes(`"${spec}"`) || text.includes(`'${spec}'`);
 
@@ -288,15 +293,21 @@ export function affectedPages({ files, sources, pageRoutes = {}, allRoutes, page
     .filter((page) => page.before || page.after);
 }
 
+/** Every route, on both sides, for `--all`: the pixel-identical gate for a change that should not alter any page. */
+export function allPages(routes) {
+  return [...routes].sort().map((route) => ({ route, slug: slugForRoute(route), before: true, after: true, reason: "every page (--all)" }));
+}
+
 // ---- options and markdown (pure) --------------------------------------------------------------------------------
 
 /** Splits this script's own options from the ones check-change-scope's parseArgs understands. */
 export function extractOptions(argv) {
-  const options = { baseOut: undefined, out: "change-report", headOut: "out" };
+  const options = { baseOut: undefined, out: "change-report", headOut: "out", all: false };
   const keys = { "--base-out": "baseOut", "--out": "out", "--head-out": "headOut" };
   const rest = [];
   for (let i = 0; i < argv.length; i += 1) {
-    if (Object.hasOwn(keys, argv[i])) {
+    if (argv[i] === "--all") options.all = true;
+    else if (Object.hasOwn(keys, argv[i])) {
       if (argv[i + 1] === undefined || argv[i + 1].startsWith("--")) return { error: `${argv[i]} needs a value` };
       options[keys[argv[i]]] = argv[i + 1];
       i += 1;
@@ -389,13 +400,17 @@ function buildBaseSite(base, head, log) {
   return { outDir: join(dir, "out"), cleanup };
 }
 
+// With the GPU, Chromium shades large scaled photos a little differently on every run (up to 47 of 255 on one client
+// site), so two shots of one build disagree. In software rendering they are identical.
+export const BROWSER_ARGS = ["--disable-gpu", "--disable-gpu-rasterization", "--disable-partial-raster"];
+
 async function openBrowser() {
   const { chromium } = await import("@playwright/test");
   try {
-    return await chromium.launch();
+    return await chromium.launch({ args: BROWSER_ARGS });
   } catch {
     try {
-      return await chromium.launch({ channel: "chrome" });
+      return await chromium.launch({ channel: "chrome", args: BROWSER_ARGS });
     } catch {
       throw new Error("Could not open a browser. Install one with `npx playwright install chromium` (ask Grant first) or install Google Chrome.");
     }
@@ -420,7 +435,16 @@ async function takeScreenshots({ beforeDir, afterDir, pages, outDir, log }) {
           if (!response || response.status() !== 200) {
             page[side] = false;
           } else {
-            await tab.evaluate(() => document.fonts.ready);
+            await tab.evaluate(async () => {
+              await document.fonts.ready;
+              // Lazy photos below the fold must be in the shot, every time.
+              await Promise.all(
+                [...document.images].map((image) => {
+                  image.loading = "eager";
+                  return image.decode().catch(() => {});
+                }),
+              );
+            });
             mkdirSync(join(outDir, page.slug), { recursive: true });
             await tab.screenshot({ path: join(outDir, page.slug, `${side}-${viewport.name}.png`), fullPage: true });
             log(`  ${side} ${viewport.name}: ${page.route}`);
@@ -486,7 +510,10 @@ export async function main({ argv, env = process.env, log = console.log }) {
     return 2;
   }
   const { registry } = await import(pathToFileURL(join(root, "src/blocks/definitions.ts")).href);
-  const pages = affectedPages({ files: change.files, sources, allRoutes: await readRoutes(), pagesHead, pagesBase, itemsHead, itemsBase, collectionTypes: collectionBlockTypes(registry), catalogOrderHead, catalogOrderBase });
+  const allRoutes = await readRoutes();
+  const pages = options.all
+    ? allPages(allRoutes)
+    : affectedPages({ files: change.files, sources, allRoutes, pagesHead, pagesBase, itemsHead, itemsBase, collectionTypes: collectionBlockTypes(registry), catalogOrderHead, catalogOrderBase });
   log(scopeText, "");
   log(`${pages.length} page(s) to photograph: ${pages.map((p) => p.route).join(", ") || "none"}`);
 
