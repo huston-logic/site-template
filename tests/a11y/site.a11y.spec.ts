@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { CONTACT_PATH } from "../../src/blocks/schema";
 import { auditRoutes, indexableRoutes, noindexRoutes, showcaseItemRoutes } from "../../src/lib/routes";
 import { KNOWN_ISSUES } from "./known-issues";
 
@@ -11,7 +12,7 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-prac
 
 const NOT_FOUND_PATH = "/this-page-does-not-exist";
 // Rendered differently in the browser (PartnerAwareHeading), so it is scanned as its own page.
-const PARTNER_VARIANT = "/contact?topic=partner";
+const PARTNER_VARIANT = `${CONTACT_PATH}?topic=partner`;
 
 const pages = [...auditRoutes, ...noindexRoutes, PARTNER_VARIANT, NOT_FOUND_PATH];
 

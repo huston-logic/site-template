@@ -2,15 +2,22 @@
 // both load it), so no aliases, enums or parameter properties. Content types are inferred from the field schema, so a
 // component's props and the content check can never disagree.
 import type { CollectionKind } from "../collections/schema.ts";
+import { CONTACT_PATH, THANKS_PATH } from "./contact-path.generated.ts";
 
 export const MENU_PLACES = ["header", "footer", "legal"] as const;
 export type MenuPlace = (typeof MENU_PLACES)[number];
 
+/**
+ * The contact page's address and its thank-you page (always `<contact page>/thanks`). Both come from `contact.pagePath` in
+ * site.config.ts through a generated file (npm run sync:config), so no client code carries the whole site config.
+ */
+export { CONTACT_PATH, THANKS_PATH };
+
 /** Paths a page may not take: routes the site already owns. */
-export const RESERVED_PATHS = ["/blocks", "/api", "/contact/thanks", "/gift-cards/thanks", "/booking/thanks", "/og.png", "/icon.svg", "/sitemap.xml", "/robots.txt", "/404", "/index", "/_not-found", "/_next"] as const;
-/** Pages that must exist and be live: the booking fallback and the form live on /contact. */
-export const REQUIRED_LIVE = ["/", "/contact"] as const;
-/** The site's booking link (the scheduler, else /contact#book). */
+export const RESERVED_PATHS: readonly string[] = ["/blocks", "/api", THANKS_PATH, "/gift-cards/thanks", "/booking/thanks", "/og.png", "/icon.svg", "/sitemap.xml", "/robots.txt", "/404", "/index", "/_not-found", "/_next"];
+/** Pages that must exist and be live: the booking fallback and the form live on the contact page. */
+export const REQUIRED_LIVE: readonly string[] = ["/", CONTACT_PATH];
+/** The site's booking link (the scheduler, else the contact page's #book). */
 export const BOOKING_LINK = "@booking";
 
 /** Alt text that says nothing. Same entries as `genericAltText` in scripts/change-scope-rules.mjs (a test keeps them equal). */

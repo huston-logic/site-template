@@ -16,7 +16,7 @@ import {
 } from "../src/catalog/schema.ts";
 import { LOGO_MAX_RATIO, LOGO_MIN_HEIGHT, LOGO_MIN_WIDTH } from "../src/settings/brand.ts";
 import { SOCIAL_NETWORKS, WEEKDAYS } from "../src/settings/business.ts";
-import { BOOKING_LINK, GENERIC_ALT_WORDS, MENU_PLACES, REQUIRED_LIVE, RESERVED_PATHS } from "../src/blocks/schema.ts";
+import { BOOKING_LINK, CONTACT_PATH, GENERIC_ALT_WORDS, MENU_PLACES, REQUIRED_LIVE, RESERVED_PATHS } from "../src/blocks/schema.ts";
 import { DESCRIPTION_MAX, MAX_BLOCKS, MAX_HEADER_LINKS, MENU_LABEL_MAX, PAGE_KEYS, TITLE_MAX } from "../src/blocks/validate.ts";
 
 export const JSON_FILE = "docs/blocks.json";
@@ -62,7 +62,7 @@ export function pageRules() {
         "An https:// address.",
         "A mailto: address.",
         "A tel: number.",
-        `"${BOOKING_LINK}": the site's booking link (the scheduler when set, otherwise /contact#book).`,
+        `"${BOOKING_LINK}": the site's booking link (the scheduler when set, otherwise ${CONTACT_PATH}#book).`,
       ],
       never: ["javascript:", "data:", "http:", "//host"],
     },
