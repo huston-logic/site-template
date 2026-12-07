@@ -1,5 +1,6 @@
 // The six collection kinds: their fields, limits, sort and example items. Import-free apart from its siblings. Fields use
 // the block field schema, so one validator judges blocks and items. Labels and help are template UI copy.
+import { CONTACT_PATH } from "../blocks/schema.ts";
 import type { Fields } from "../blocks/schema.ts";
 import { MAX_ITEM_OPTIONS, MAX_PHOTOS } from "../catalog/schema.ts";
 import { exampleCatalog } from "../catalog/example.ts";
@@ -66,7 +67,7 @@ const catalogFields = {
 
 const postBody = [
   { type: "heading", level: 2, text: "[[A heading that opens the first section]]" },
-  { type: "paragraph", text: ["[[A paragraph that explains the first idea. Questions? ]]", { text: "Get in touch", href: "/contact" }, "."] },
+  { type: "paragraph", text: ["[[A paragraph that explains the first idea. Questions? ]]", { text: "Get in touch", href: CONTACT_PATH }, "."] },
   { type: "list", style: "bullet", items: ["[[First point]]", "[[Second point]]"] },
   { type: "quote", text: "[[A short quote worth pulling out]]", source: "[[Who said it]]" },
   {

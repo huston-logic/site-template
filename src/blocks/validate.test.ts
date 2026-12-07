@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { CONTACT_PATH, REQUIRED_LIVE, RESERVED_PATHS, THANKS_PATH } from "./schema.ts";
 import type { Fields } from "./schema.ts";
 import { validateFields, validatePages, validateRegistry } from "./validate.ts";
 import type { Context } from "./validate.ts";
@@ -91,6 +92,15 @@ describe("body field", () => {
     const parts = Array.from({ length: 8 }, () => para("a".repeat(5000)));
     assert.deepEqual(body(parts), []);
     has(body([...parts, para("b")]), "40,000");
+  });
+
+  it("keeps the thanks page one fixed address after the contact page, reserved and linkable without a section", () => {
+    assert.equal(THANKS_PATH, `${CONTACT_PATH}/thanks`);
+    assert.ok(REQUIRED_LIVE.includes(CONTACT_PATH));
+    assert.ok(RESERVED_PATHS.includes(THANKS_PATH));
+    const withPages: Context = { repo, pages: new Map([["/contact", { status: "live", anchors: new Set<string>() }]]) };
+    assert.deepEqual(body([para([{ text: "x", href: THANKS_PATH }])], withPages), []);
+    has(body([para([{ text: "x", href: `${THANKS_PATH}#top` }])], withPages), "thanks page");
   });
 
   it("refuses a javascript: link, a data: link and an http: link", () => {

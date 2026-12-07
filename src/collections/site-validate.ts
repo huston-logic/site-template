@@ -58,6 +58,8 @@ export type SiteExtra = {
   paymentsOn?: boolean;
   /** Whether site.config.ts has `booking` set (the calendar is connected). Missing means off: booking cannot be turned on, no service can be offered and no booking block may be live. */
   calendarOn?: boolean;
+  /** Whether site.config.ts has `fixedBrand` set. Missing means off: the logo can only be an upload. */
+  fixedBrand?: boolean;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -102,7 +104,8 @@ function catalogPageProblems(input: SiteInput, items: readonly { slug: string; s
   const holders = catalogPages(input.pages);
   const live = holders.filter((page) => page.live);
   for (const page of live) {
-    if ((CATALOG_FORBIDDEN_PATHS as readonly string[]).includes(page.path)) out.push(`${page.file}: the catalog block cannot be on ${page.path}; put the catalog on a page of its own, like /catalog.`);
+    if (page.path.split("/").length > 2) out.push(`${page.file}: the catalog block cannot be on ${page.path}; a piece would be three levels deep. Put the catalog on a page with one word, like /catalog.`);
+    else if (CATALOG_FORBIDDEN_PATHS.includes(page.path)) out.push(`${page.file}: the catalog block cannot be on ${page.path}; put the catalog on a page of its own, like /catalog.`);
   }
   if (live.length > 1) out.push(`${live.map((page) => page.file).join(" and ")} both hold a catalog block; a site has one catalog page, so archive one of them.`);
   const liveItems = items.filter((item) => item.status === "live");
@@ -190,7 +193,7 @@ export function validateSite(input: SiteInput, registry: readonly AnyBlockDefini
     const data = input[name];
     if (failed !== undefined) out.push(`${where} ${failed}`);
     else if (data === undefined) out.push(`${where} is missing. Every site has this file.`);
-    else if (name === "brand") out.push(...validateBrand(data, repo));
+    else if (name === "brand") out.push(...validateBrand(data, repo, extra.fixedBrand === true));
     else if (name === "business") out.push(...validateBusiness(data, ctx));
     else if (name === "catalog") out.push(...catalogProblems);
     else if (name === "pricing") out.push(...pricingProblems);

@@ -29,6 +29,8 @@ export interface WorkerSiteConfig extends AutoReplyConfig {
   booking?: BookingConfig | null;
   /** Optional so an older fixture still compiles; missing means gift certificates cannot be spent at booking checkout. */
   giftCardRedemption?: boolean;
+  /** Optional so an older fixture still compiles; missing means the brand comes from brand.json and the editor may change it. */
+  fixedBrand?: boolean;
   contact: {
     siteEmail: string | null;
     fromName: string;
@@ -93,6 +95,8 @@ export interface EditorConfig {
   ignoredChecks: string[];
   productionBranch: string;
   uploads: UploadsConfig;
+  /** The `fixedBrand` setting: true means the editor refuses every brand change (colors, fonts, logo) and never writes brand.json, palette.css or fonts.ts. */
+  fixedBrand: boolean;
 }
 
 /** The spec's defaults (docs/superpowers/specs/2026-11-25-uploads-and-photos-design.md, "Settings"). */
@@ -170,6 +174,7 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     ignoredChecks: [...(editor?.ignoredChecks ?? [])],
     productionBranch: config.domain.productionBranch ?? "main",
     uploads: { ...DEFAULT_UPLOADS, ...(editor?.uploads ?? {}), types: [...(editor?.uploads?.types ?? DEFAULT_UPLOADS.types)] },
+    fixedBrand: config.fixedBrand === true,
   };
 }
 

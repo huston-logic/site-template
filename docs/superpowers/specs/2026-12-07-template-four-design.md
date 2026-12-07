@@ -33,11 +33,14 @@ Grant's (Needs Grant), not this run's: no client repo is touched.
 ## 2. A configurable contact path
 
 - **C1.** One setting, `contact.pagePath`, default `"/contact"`. It is one segment (`/` and lowercase words joined by
-  hyphens), never `/` or a reserved path. The thanks page is always `<pagePath>/thanks`. The existing
+  hyphens), never `/`, a reserved path, `/blog`, `/booking`, `/gift-cards` (their folders own the addresses below them) or
+  an address the site editor's Worker answers (`/mcp`, `/owner`, `/oauth`). The thanks page is always `<pagePath>/thanks`. The existing
   `contact.bookingFallbackPath` must be `<pagePath>#book` or start with `<pagePath>#` (check:config), and is now what the
   booking button falls back to (it was a copy of the same text in `src/content/site.ts`).
-- **C2.** One place in code: `CONTACT_PATH` and `THANKS_PATH` in `src/blocks/schema.ts`, read from the import-free
-  `site.config.ts`, so the build, the scripts and the Worker share them. Everything that wrote `/contact` or
+- **C2.** One place in code: `CONTACT_PATH` and `THANKS_PATH` in `src/blocks/contact-path.generated.ts`, which
+  `npm run sync:config` writes from `contact.pagePath` (`check:config` fails on drift), re-exported by `src/blocks/schema.ts`.
+  Generated rather than imported from `site.config.ts`, because client components need the path and importing the config
+  object would ship all of it (owner emails, ids) to the browser (found in review). Everything that wrote `/contact` or
   `/contact/thanks` reads them: `REQUIRED_LIVE`, `RESERVED_PATHS`, the link check, `noindexRoutes`, the catalog's forbidden
   paths, the booking fallback, `ContactForm`'s move to the thanks page, the links in the catalog, quote, gift card and form
   blocks, the block examples and the example post, and the accessibility tests.
@@ -80,8 +83,13 @@ Grant's (Needs Grant), not this run's: no client repo is touched.
 - **B4.** The editor refuses every brand change with one message: "On this site the colors, fonts and logo are set by
   Huston Logic, so they cannot be changed here. Ask Huston Logic." That covers `set_brand_color`, `set_font` and `set` on the
   brand settings (the logo). `get_settings` for brand and the editor's instructions say so; the editor never writes
-  brand.json, `palette.css` or `fonts.ts`. Uploads, pages and every other setting work as before.
-- **B5.** The change scope makes brand.json, `palette.css` and `fonts.ts` tier 3 (Huston Logic) on a fixed-brand site.
+  brand.json, `palette.css` or `fonts.ts`, and refuses an undo that would write brand.json back (found in review). Uploads,
+  pages and every other setting work as before.
+- **B5.** The change scope makes brand.json, `palette.css` and `fonts.ts` tier 3 (Huston Logic) on a fixed-brand site, and
+  sees a logo committed in `public/brand/`.
+- **B5a.** Every site serves `/brand/*.svg` with a sandbox CSP and `nosniff`, as `/files/*` is, so a committed SVG logo
+  opened on its own can run no script (found in review). The template has no `public/brand/` files, so nothing it serves
+  changes; an SVG still shows in an `<img>`.
 - **B6.** A site's own sections can show uploaded photos. `photoFile(src)` (`src/lib/photo-files.ts`) gives any photo's
   width and height, read at build time from its file in `public/` (JPEG, PNG or WebP; uploads are always WebP), plus any
   smaller copies the site lists in `src/site-blocks/photos.ts` (site-owned, ships empty). A section that draws a photo at

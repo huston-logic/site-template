@@ -39,7 +39,7 @@ function load(): SiteContent {
     { pages, items, forms, business: settings.business.data, brand: settings.brand.data, notice: settings.notice.data, catalog: settings.catalog.data, pricing: settings.pricing.data, "gift-cards": settings["gift-cards"].data, booking: settings.booking.data, settingsErrors },
     registry,
     repo,
-    { links: thanksPageLinks(thanks), formSettings: siteConfig.forms, paymentsOn: paymentsForBuild(siteConfig, process.env) !== null, calendarOn: bookingForBuild(siteConfig, process.env) !== null },
+    { links: thanksPageLinks(thanks), formSettings: siteConfig.forms, paymentsOn: paymentsForBuild(siteConfig, process.env) !== null, calendarOn: bookingForBuild(siteConfig, process.env) !== null, fixedBrand: siteConfig.fixedBrand === true },
   );
   if (problems.length > 0) {
     throw new Error(`The site content has ${problems.length} problem${problems.length === 1 ? "" : "s"}:\n${problems.map((p) => `  - ${p}`).join("\n")}`);

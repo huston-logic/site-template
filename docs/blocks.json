@@ -2,12 +2,12 @@
   "version": 1,
   "generatedBy": "npm run blocks:catalog",
   "pageRules": {
-    "pageFile": "One file per page in src/content/pages/. home.json is the home page (/); every other file is named after its one-segment path (services.json is /services). Paths are lowercase words joined by hyphens, one level deep, and each is used once.",
+    "pageFile": "One file per page in src/content/pages/. home.json is the home page (/); every other file is named after its path (services.json is /services; services--residential.json is /services/residential, a page under another). Paths are lowercase words joined by hyphens, one or two levels deep, and each is used once. A two-level path cannot start with /blog, the catalog page or another address the site keeps, and the catalog block stays on a one-level page.",
     "pageKeys": [
       {
         "key": "path",
         "required": true,
-        "rule": "\"/\" or a one-segment path like \"/services\". Must match the file name."
+        "rule": "\"/\", a one-level path like \"/services\" or a two-level path like \"/services/residential\". Must match the file name."
       },
       {
         "key": "title",
@@ -168,7 +168,10 @@
       "/404",
       "/index",
       "/_not-found",
-      "/_next"
+      "/_next",
+      "/mcp",
+      "/owner",
+      "/oauth"
     ],
     "requiredLivePages": [
       "/",

@@ -1,4 +1,4 @@
-import { defineBlock } from "../../schema.ts";
+import { CONTACT_PATH, defineBlock } from "../../schema.ts";
 
 export const photoTextDefinition = defineBlock({
   type: "photo-text",
@@ -27,6 +27,6 @@ export const photoTextDefinition = defineBlock({
       "A few sentences that tell the story behind the photo in plain words.",
       "A second paragraph for the detail a visitor would ask about next.",
     ],
-    action: { label: "A short button label", href: "/contact" },
+    action: { label: "A short button label", href: CONTACT_PATH },
   },
 });

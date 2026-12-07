@@ -592,6 +592,15 @@ docs; three reviewers at the end; the new page state checked at 1440 and 390.
 | Time in checks | about 4 minutes (`check:fast` per commit, 1 full check, a few browser tests on a fixture build) |
 | Time waiting on CI | 0 (not waited) |
 
+## Record: For the master lines from the PayPal and required checks headroom runs (moved from STATUS.md unchanged, 2026-12-07)
+
+- A site can take payment through the client's own PayPal account instead of Stripe. One provider per site; Stripe is unchanged.
+- The buyer pays on PayPal's page, as a guest by card if PayPal offers it to them. If they do not come back, nothing is charged.
+- On a PayPal site the client's Google Sheet is the only database: orders, gift card sales and gift card uses.
+- A certificate sold earlier works at once on a PayPal site, whoever took the money, if it is a row on the Gift cards tab.
+- Not for sites on the Pipeline app. Refunds, disputes and giving value back are done by hand: in PayPal, and in a Sheet cell that stops or tops up the code.
+- A run is finished only when every required GitHub check on its PRs is green, not when the checks pass on the Mac.
+
 ## Last run (moved 2026-12-07): Required checks headroom, from Jewelry Creation Studios (2026-12-02)
 
 Two required checks failed on huston-logic/jewelry-creation-studios; both causes are here too. No new dependency, `lighthouserc.cjs` unchanged.
@@ -620,3 +629,30 @@ Two required checks failed on huston-logic/jewelry-creation-studios; both causes
 - **Booking (#40, in `main`):** off by default (`booking: null`). Mocked Google and Stripe only (`docs/BOOKING.md`).
 - **Certificates at booking (#44, in `main`):** off by default (`giftCardRedemption: false`). Stripe holds the balance (one Customer per
   code), the Sheet is the copy. Mocked Stripe only. Also in #44: a booking service can name its unit ("per ring").
+
+## Record: For the master lines from the four improvements run (moved from STATUS.md unchanged, 2026-12-07; copied to the master that day)
+
+- Four things learned on Dylan's site are now in the template, so every new site gets them. A site that uses none looks exactly as before.
+- Screenshots of a site's pages now come out the same every time, so "this change moves nothing on screen" can be proven, not eyeballed.
+- A site's contact page can live at another address, such as /contact-us. Its thank-you page follows it.
+- A site whose look does not fit the standard brand settings can keep its own colors, fonts and logo. Its owner then cannot change
+  the brand by chat; everything else still works by chat.
+- On such a site, photos the owner uploads can also be used in the sections built just for that site.
+- Pages can sit one level under another, like /services/residential, never deeper. The menu stays one level.
+
+## Last run (moved 2026-12-07): Four improvements from Dylan's site (2026-12-07)
+
+Source: Dylan's `docs/STATUS.md`, read with `gh`. Rulings and plan: `docs/superpowers/specs/` and `plans/2026-12-07-template-four.md`. One PR
+each, merged with every required check green: #51 screenshots, #52 contact path, #54 fixed brand, #55 two-level. No new dependency.
+- Each PR: `report:changes -- --all` against a build of `main`, then `compare:screens`: all 20 screens identical, no tolerance.
+- Judgment calls: `pagePath` one word, thanks always `<pagePath>/thanks`, read from a generated module (importing `site.config.ts` shipped
+  the whole config to the browser); `fixedBrand` top-level, brand.json still checked; `<a>--<b>.json` (Dylan's names), no parent needed.
+- Reviews fixed: `/brand/*.svg` sandboxed; no undo back to a fixed brand; parent menu link `aria-current="true"`, not "page"; `/files/x`
+  and `/mcp`, `/owner`, `/oauth` refused as pages. HOSTING.md register corrected. Left as before: focus after the form sends.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 1 hour 20 minutes (08:23 to about 09:45, the STATUS PR's checks green) |
+| Commits | 17, plus 4 merges of `main` (5 PRs) |
+| Time in checks | about 40 minutes (`check:fast` per commit, 5 full checks, 5 `--all` screenshot gates), partly in subagents |
+| Time waiting on CI | about 30 minutes watched, mostly while the next PR was built |

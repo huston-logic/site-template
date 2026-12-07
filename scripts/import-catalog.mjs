@@ -397,6 +397,7 @@ export function judgeEntries({ entries, site, root }) {
       links: thanksPageLinks(thanks),
       formSettings: siteConfig.forms,
       paymentsOn: siteConfig.payments !== null,
+      fixedBrand: siteConfig.fixedBrand === true,
       registryIds: formFiles.map((file) => file.id),
     });
     if (pass === 0) for (const problem of validateSiteBaseline(site, repo)) baseline.add(problem);
@@ -422,7 +423,7 @@ export function judgeEntries({ entries, site, root }) {
 
 /** The problems the site already has before any row is added (so they are not blamed on the import). */
 function validateSiteBaseline(site, repo) {
-  return validateSite({ ...site, items: site.items }, registry, repo, { links: thanksPageLinks(thanks), formSettings: siteConfig.forms, paymentsOn: siteConfig.payments !== null, calendarOn: siteConfig.booking !== null, registryIds: formFiles.map((file) => file.id) });
+  return validateSite({ ...site, items: site.items }, registry, repo, { links: thanksPageLinks(thanks), formSettings: siteConfig.forms, paymentsOn: siteConfig.payments !== null, calendarOn: siteConfig.booking !== null, fixedBrand: siteConfig.fixedBrand === true, registryIds: formFiles.map((file) => file.id) });
 }
 
 export function parseArgs(argv) {

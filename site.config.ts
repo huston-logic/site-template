@@ -51,6 +51,14 @@ export const siteConfig = {
     // CLIENT: replace. null means not chosen yet: check:placeholders fails, the contact page shows a placeholder, and the
     // contact Worker refuses to send (502) because the automatic reply needs a booking link.
     schedulerUrl: null as string | null,
+    /**
+     * The address of the contact page: one segment, lowercase words joined by hyphens. Owner-only (the site editor never
+     * changes this file). The thanks page is always `<pagePath>/thanks`, the page file is `src/content/pages/<name>.json`,
+     * and `bookingFallbackPath` must start with `<pagePath>#`. On a live site, changing it needs a `public/_redirects`
+     * line from the old address. After a change run `npm run sync:config`: it writes `src/blocks/contact-path.generated.ts`,
+     * the small module code reads the address from (so the browser never loads this whole file).
+     */
+    pagePath: "/contact",
     bookingFallbackPath: "/contact#book",
     /**
      * Colors the automatic reply email uses inline (an email cannot read the site's CSS). Wiring, not brand: they keep
@@ -183,6 +191,15 @@ export const siteConfig = {
    * file: no chat tool can turn it on. It changes nothing in wrangler.jsonc.
    */
   giftCardRedemption: false as boolean,
+  /**
+   * A site whose brand does not fit src/content/brand.json (its colors are not the template's 13 roles, its font is not
+   * curated, its logo is a drawn mark; docs/TEMPLATE.md, "A fixed brand"). false (the default) means the palette
+   * (src/app/palette.css) and the fonts (src/lib/fonts.ts) are generated from brand.json. true means they are the site's own
+   * hand-written code: `npm run sync:config` stops writing and comparing them (it still requires both, and every --hl-* color
+   * in the palette), the site editor refuses every brand change (colors, fonts, logo) and the change scope makes brand.json,
+   * palette.css and fonts.ts owner files. Owner-only file: no chat tool can turn it on.
+   */
+  fixedBrand: false as boolean,
   /** Published price text. Empty means none is published (not a launch blocker). */
   prices: { website: "" },
   /** Extra origins appended to the CSP in public/_headers. */

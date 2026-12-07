@@ -1,5 +1,5 @@
 import { siteConfig } from "../../site.config.ts";
-import { fileForPath, pathForFile, type AnyBlockDefinition } from "../../src/blocks/schema.ts";
+import { PAGE_FILE_RE, fileForPath, pathForFile, type AnyBlockDefinition } from "../../src/blocks/schema.ts";
 import type { PageFile } from "../../src/blocks/validate.ts";
 import type { Palette } from "../../src/brand/contrast-pairs.ts";
 import { fontsModule, type FontRole } from "../../src/brand/fonts.ts";
@@ -18,7 +18,7 @@ const PAGES_DIR = "src/content/pages";
 const IMAGES_DIR = "public/images";
 const FILES_DIR = "public/files";
 const FILE_BLOB = /^public\/files\/[^/]+\.pdf$/;
-const PAGE_FILE = /^src\/content\/pages\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/;
+const PAGE_FILE = PAGE_FILE_RE;
 const ITEM_FILE = new RegExp(`^${ITEM_DIR}/(${COLLECTION_KINDS.join("|")})/([a-z0-9]+(?:-[a-z0-9]+)*)\\.json$`);
 const FORM_FILE = new RegExp(`^${FORM_DIR}/([a-z0-9]+(?:-[a-z0-9]+)*)\\.json$`);
 const UPLOAD_PHOTO = /^public\/images\/uploads\/[a-z0-9]{8}(?:-card)?\.webp$/;
@@ -174,6 +174,7 @@ export function validateSet(
   formSettings: FormSettings = DEFAULT_FORM_SETTINGS,
   paymentsOn: boolean = siteConfig.payments !== null,
   calendarOn: boolean = siteConfig.booking !== null,
+  fixedBrand = false,
 ): string[] {
   const files: PageFile[] = [...snapshot.broken];
   for (const [path, data] of after) files.push({ file: snapshot.fileOf.get(path) ?? fileForPath(path), data });
@@ -204,10 +205,11 @@ export function validateSet(
     },
     registry,
     {
-      imageExists: (src) => snapshot.images.has(src) || (pending?.images.has(src) ?? false),
+      // The editor reads only public/images. A fixed brand's own logo file is under /brand/, which no editor change can touch, and the build's own content check has already found it.
+      imageExists: (src) => snapshot.images.has(src) || (pending?.images.has(src) ?? false) || (fixedBrand && src.startsWith("/brand/")),
       fileExists: (href) => snapshot.files.has(href) || (pending?.files.has(href) ?? false),
     },
-    { links, formSettings, paymentsOn, calendarOn, registryIds: listedIds,...(pending && pending.names.size > 0 ? { uploadNames: pending.names } : {}) },
+    { links, formSettings, paymentsOn, calendarOn, fixedBrand, registryIds: listedIds,...(pending && pending.names.size > 0 ? { uploadNames: pending.names } : {}) },
   );
 }
 
@@ -243,12 +245,16 @@ export function formFilesFor(snapshot: Snapshot, after: ReadonlyMap<string, unkn
   return out;
 }
 
-/** The files to commit for the settings a change touched; a brand change also regenerates the palette and the fonts module. */
-export function settingsFilesFor(after: ReadonlyMap<string, unknown>, touched: readonly string[]): { path: string; content: string }[] {
+/**
+ * The files to commit for the settings a change touched; a brand change also regenerates the palette and the fonts module.
+ * On a fixed-brand site the brand is never written: not brand.json, and not the site's own palette.css or fonts.ts.
+ */
+export function settingsFilesFor(after: ReadonlyMap<string, unknown>, touched: readonly string[], fixedBrand = false): { path: string; content: string }[] {
   const out: { path: string; content: string }[] = [];
   for (const name of SETTINGS_NAMES) {
     const data = after.get(name);
     if (!touched.includes(name) || data === undefined) continue;
+    if (fixedBrand && name === "brand") continue;
     out.push({ path: settingsPath(name), content: serializePage(data) });
     if (name === "brand" && isObject(data)) {
       out.push({ path: PALETTE_PATH, content: paletteCss(data.colors as Palette) }, { path: FONTS_PATH, content: fontsModule(data.fonts as Record<FontRole, string>) });
@@ -261,7 +267,8 @@ export function settingsFilesFor(after: ReadonlyMap<string, unknown>, touched: r
  * The only paths an editor commit may write: a page file, an item file (known kind, real slug), a settings file, a generated
  * brand file, or an uploaded photo or PDF. A defence in depth: the operations already build these paths, and anything else is refused.
  */
-export function isCommittablePath(path: string): boolean {
+export function isCommittablePath(path: string, fixedBrand = false): boolean {
+  if (fixedBrand && (path === settingsPath("brand") || GENERATED_BRAND_FILES.includes(path))) return false;
   const item = ITEM_FILE.exec(path);
   if (item !== null) return SLUG_RE.test(item[2] ?? "");
   const form = FORM_FILE.exec(path);

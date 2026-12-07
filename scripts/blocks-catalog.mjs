@@ -16,7 +16,7 @@ import {
 } from "../src/catalog/schema.ts";
 import { LOGO_MAX_RATIO, LOGO_MIN_HEIGHT, LOGO_MIN_WIDTH } from "../src/settings/brand.ts";
 import { SOCIAL_NETWORKS, WEEKDAYS } from "../src/settings/business.ts";
-import { BOOKING_LINK, GENERIC_ALT_WORDS, MENU_PLACES, REQUIRED_LIVE, RESERVED_PATHS } from "../src/blocks/schema.ts";
+import { BOOKING_LINK, CONTACT_PATH, GENERIC_ALT_WORDS, MENU_PLACES, REQUIRED_LIVE, RESERVED_PATHS } from "../src/blocks/schema.ts";
 import { DESCRIPTION_MAX, MAX_BLOCKS, MAX_HEADER_LINKS, MENU_LABEL_MAX, PAGE_KEYS, TITLE_MAX } from "../src/blocks/validate.ts";
 
 export const JSON_FILE = "docs/blocks.json";
@@ -31,7 +31,7 @@ const audioNames = audioProviders.map((p) => p.name);
 
 export function pageRules() {
   return {
-    pageFile: "One file per page in src/content/pages/. home.json is the home page (/); every other file is named after its one-segment path (services.json is /services). Paths are lowercase words joined by hyphens, one level deep, and each is used once.",
+    pageFile: "One file per page in src/content/pages/. home.json is the home page (/); every other file is named after its path (services.json is /services; services--residential.json is /services/residential, a page under another). Paths are lowercase words joined by hyphens, one or two levels deep, and each is used once. A two-level path cannot start with /blog, the catalog page or another address the site keeps, and the catalog block stays on a one-level page.",
     pageKeys: PAGE_KEYS.map((key) => ({ key, ...pageKeyRule(key) })),
     menuKeys: [
       { key: "label", required: true, rule: `The words in the menu, 1 to ${MENU_LABEL_MAX} characters.` },
@@ -62,7 +62,7 @@ export function pageRules() {
         "An https:// address.",
         "A mailto: address.",
         "A tel: number.",
-        `"${BOOKING_LINK}": the site's booking link (the scheduler when set, otherwise /contact#book).`,
+        `"${BOOKING_LINK}": the site's booking link (the scheduler when set, otherwise ${CONTACT_PATH}#book).`,
       ],
       never: ["javascript:", "data:", "http:", "//host"],
     },
@@ -95,7 +95,7 @@ export function pageRules() {
 function pageKeyRule(key) {
   switch (key) {
     case "path":
-      return { required: true, rule: "\"/\" or a one-segment path like \"/services\". Must match the file name." };
+      return { required: true, rule: "\"/\", a one-level path like \"/services\" or a two-level path like \"/services/residential\". Must match the file name." };
     case "title":
       return { required: true, rule: `The page's search-result title, 1 to ${TITLE_MAX} characters.` };
     case "description":

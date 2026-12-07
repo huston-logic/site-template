@@ -139,8 +139,18 @@ unchanged (PR 3 swaps in placeholders; PR 4 did it for the Worker's values). Wha
   `npm run check` and in `build:launch`.
 - `npm run check:placeholders` (so `build:launch`) also reads `site.config.ts`: it fails on any `[[...]]` in it and on
   any empty required value, naming the key. `legalName`, `prices.website`, `csp.extra*` and `analytics` are optional.
-- Held in the config but **not yet read** by anything: `contact.bookingFallbackPath` (the Worker no longer needs it: it
-  refuses to send while `schedulerUrl` is `null`; the page code still uses its own `/contact#book`),
+- The contact page's address is `contact.pagePath` (default `"/contact"`; one segment, lowercase words and hyphens).
+  The thanks page is always `<pagePath>/thanks`, built by the catch-all route, and `contact.bookingFallbackPath` is
+  what the booking button falls back to; `check:config` requires it to start with `<pagePath>#`. Every `/contact` link
+  in code reads `CONTACT_PATH` or `THANKS_PATH` from `src/blocks/schema.ts` (client code from `src/blocks/contact-path.generated.ts`, which `npm run sync:config` writes from the setting). Owner-only: the page file must be
+  `src/content/pages/<name>.json` for the new address, and a live site needs a `public/_redirects` line from the old one.
+- A page can sit one level under another address: `src/content/pages/services--residential.json` holds the path
+  `/services/residential` (the `/` in the path is `--` in the file name). A segment is lowercase letters, digits and single
+  hyphens, and a path is never deeper than two. The parent page (`/services`) need not exist. The first word may not be
+  `/blog`, the catalog page, `/booking`, `/gift-cards`, `/blocks`, `/api` or an editor address (`/mcp`, `/owner`, `/oauth`),
+  because those own the addresses under them. The catalog block and the blog stay on one-word pages. The menu stays flat:
+  a two-level page is listed like any other. Nothing changes for a site with no two-level page.
+- Held in the config but **not yet read** by anything:
   `brand.wordmark/full/headshot`, `prices.website`. `Marks.tsx`/`AboutTeaser.tsx` (PR 3) will take the brand files.
 - Read by the Worker since PR 4 (`worker/config.ts`): `business.name`, `owner.name/role`, `domain.url`, `workerName`,
   `previewHostSuffix`, `contact.siteEmail`, `fromName`, `replyFromName`, `schedulerUrl`, `sheetWriter`, `sheetTabs`, and
@@ -169,7 +179,8 @@ export const siteConfig = {
     fromName: "",           // display name for the notification
     replyFromName: "",      // display name for the automatic reply
     schedulerUrl: "",       // also feeds CSP frame-src if it is an embed
-    bookingFallbackPath: "/contact#book",
+    pagePath: "/contact",   // the contact page's address; the thanks page is <pagePath>/thanks
+    bookingFallbackPath: "/contact#book",   // must start with <pagePath>#
     linkedInUrl: null as string | null,
     turnstileSiteKey: "",
     sheetTabs: { production: "Submissions", preview: "Preview" },
@@ -237,3 +248,33 @@ These paths are blocked for Claude. For each, the owner copies the new text into
 
 - `AGENTS.md` still describes the Huston content rules (voice, framework, testimonials, pricing) as the template rules. PR 3 should decide which stay as defaults.
 - `docs/pipeline/*` are kept as-is in this PR because they are Gate documentation; their client-specific examples were listed in table B and cleaned in PR 5.
+
+## F. A fixed brand
+
+For a site whose brand does not fit `src/content/brand.json`: its colors are not the template's 13 roles, its font is not on
+the curated list, or its logo is a drawn mark. Instead of bending the brand to the template, the site keeps it in code.
+
+To set one up:
+
+1. Set `fixedBrand: true` in `site.config.ts` (owner-only: no chat tool can change it).
+2. Write `src/app/palette.css` by hand. It must define every `--hl-*` color the generated palette defines (the library
+   blocks use them), and may add its own variables. `npm run check:config` names any that are missing.
+3. Write `src/lib/fonts.ts` by hand. It must export `fontVariables`, as the generated file does, and its fonts need not be on
+   the curated list. Keep font weights to 400 to 700 (`npm run check:design` still judges the stylesheets).
+4. Keep `src/content/brand.json` matching the code. It still feeds what CSS cannot reach: the logo, the theme color, the OG
+   image and the gift certificate. With a fixed brand its logo may be a committed file in `public/brand/` (svg, png or
+   webp) that exists; an upload also works. Its other rules still run.
+5. Run `npm run sync:config`. It no longer writes or compares `palette.css` and `fonts.ts`; it checks that both exist and
+   that the palette has every `--hl-*` color.
+
+With a fixed brand the contrast rules on `brand.json` do not judge the real palette, so Huston Logic checks the contrast of
+every text and focus pair in the hand-written `palette.css` before launch (the `a11y` CI job's axe scan, plus a manual look at
+the focus ring and at text on dark sections), and keeps `brand.json`'s colors equal to the palette's where the roles match,
+so the existing rules stay meaningful.
+
+What changes: the site editor refuses every brand change by chat (colors, fonts, logo) with one message and never writes
+`brand.json`, `palette.css` or `fonts.ts`, and the change scope makes those three files tier 3 (Huston Logic's). With
+`fixedBrand` false (the default) nothing changes.
+
+A fixed-brand site's own sections can also draw the owner's uploaded photos at their own size: see "Photos in your own
+sections" in `src/site-blocks/README.md`.

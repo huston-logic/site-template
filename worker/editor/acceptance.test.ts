@@ -114,6 +114,30 @@ test("Change Friday hours to 9 to 3.", async () => {
   assert.match(t.github.filesOn("main")["src/content/pages/hours.json"], /Friday: 9 to 3/);
 });
 
+test("Add a page under Services: a two-level path writes a two-part file name", async () => {
+  const t = site();
+  const ai = aiApp(t);
+  const page = (path: string) => ({ path, title: "Residential", description: "Residential work.", status: "live", blocks: [{ type: "hero", content: { title: "Residential" } }] });
+  const proposed = await ai("propose_change", { summary: "Add a Residential page under Services", operations: [{ op: "add_page", page: page("/services/residential") }] });
+  assert.equal(proposed.isError, false, proposed.text);
+  const published = await ai("publish_change", { proposal_id: proposalId(proposed), owner_confirmation: "Yes, publish it." });
+  assert.equal(published.isError, false, published.text);
+  const files = t.github.filesOn(t.github.pulls[0].headRef);
+  assert.match(files["src/content/pages/services--residential.json"], /"path": "\/services\/residential"/);
+});
+
+test("A page three levels deep, or under /blog, is refused in plain words", async () => {
+  const t = site();
+  const ai = aiApp(t);
+  const page = (path: string) => ({ path, title: "Deep", description: "Too deep.", status: "live", blocks: [{ type: "hero", content: { title: "Deep" } }] });
+  const deep = await ai("propose_change", { summary: "Too deep", operations: [{ op: "add_page", page: page("/a/b/c") }] });
+  assert.equal(deep.isError, true);
+  assert.match(deep.text, /never deeper/);
+  const blog = await ai("propose_change", { summary: "Under the blog", operations: [{ op: "add_page", page: page("/blog/news") }] });
+  assert.equal(blog.isError, true);
+  assert.match(blog.text, /where the posts live/);
+});
+
 test("Add a page called Videos with these three YouTube links, and put it in the menu.", async () => {
   const t = site();
   const ai = aiApp(t);
