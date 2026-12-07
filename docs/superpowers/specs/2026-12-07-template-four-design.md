@@ -80,8 +80,13 @@ Grant's (Needs Grant), not this run's: no client repo is touched.
 - **B4.** The editor refuses every brand change with one message: "On this site the colors, fonts and logo are set by
   Huston Logic, so they cannot be changed here. Ask Huston Logic." That covers `set_brand_color`, `set_font` and `set` on the
   brand settings (the logo). `get_settings` for brand and the editor's instructions say so; the editor never writes
-  brand.json, `palette.css` or `fonts.ts`. Uploads, pages and every other setting work as before.
-- **B5.** The change scope makes brand.json, `palette.css` and `fonts.ts` tier 3 (Huston Logic) on a fixed-brand site.
+  brand.json, `palette.css` or `fonts.ts`, and refuses an undo that would write brand.json back (found in review). Uploads,
+  pages and every other setting work as before.
+- **B5.** The change scope makes brand.json, `palette.css` and `fonts.ts` tier 3 (Huston Logic) on a fixed-brand site, and
+  sees a logo committed in `public/brand/`.
+- **B5a.** Every site serves `/brand/*.svg` with a sandbox CSP and `nosniff`, as `/files/*` is, so a committed SVG logo
+  opened on its own can run no script (found in review). The template has no `public/brand/` files, so nothing it serves
+  changes; an SVG still shows in an `<img>`.
 - **B6.** A site's own sections can show uploaded photos. `photoFile(src)` (`src/lib/photo-files.ts`) gives any photo's
   width and height, read at build time from its file in `public/` (JPEG, PNG or WebP; uploads are always WebP), plus any
   smaller copies the site lists in `src/site-blocks/photos.ts` (site-owned, ships empty). A section that draws a photo at
