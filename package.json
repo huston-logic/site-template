@@ -18,6 +18,7 @@
     "check:design": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-design.mjs",
     "compare:screens": "node scripts/compare-screenshots.mjs",
     "check:scope": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-change-scope.mjs",
+    "check:search": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-search.mjs",
     "check:process": "node scripts/check-process.mjs",
     "report:changes": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/change-report.mjs",
     "strip:images": "node scripts/strip-image-metadata.mjs",
