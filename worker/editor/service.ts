@@ -1,6 +1,7 @@
 import { siteConfig } from "../../site.config.ts";
 import { pathForFile } from "../../src/blocks/schema.ts";
 import { DEFAULT_FORM_SETTINGS } from "../../src/forms/schema.ts";
+import { BRAND_FIXED_MESSAGE } from "../../src/settings/brand-fixed.ts";
 import { todayIn } from "../../src/settings/notice.ts";
 import { log } from "../env.ts";
 import { pageValueFor, uploadRepoPath } from "../uploads/paths.ts";
@@ -357,6 +358,8 @@ export function createEditor(deps: EditorDeps): Editor {
     if (touched.pages.length + touched.items.length + touched.settings.length + touched.forms.length === 0) {
       return { text: `Change ${pull.number} has already been undone, so there is nothing to change.`, data: { change: pull.number } };
     }
+    // On a fixed-brand site the brand is never written, so an undo that would restore it is refused whole.
+    if (config.fixedBrand && touched.settings.includes("brand")) return refusal([BRAND_FIXED_MESSAGE]);
     const invalid = validateSet(snapshot, after, registry, thanksLinks, undefined, { items, settings, forms }, formSettings, paymentsOn, calendarOn, config.fixedBrand);
     if (invalid.length > 0) return refusal(invalid);
     const { files, changeList } = describe(snapshot, after, { items, settings, forms }, touched, { ids: matchBlockIds(snapshot.pages, after) });

@@ -121,6 +121,32 @@ test("the site reader never writes the brand on a fixed-brand site", () => {
   assert.equal(isCommittablePath("src/content/notice.json", true), true);
 });
 
+test("undoing an older brand change on a fixed-brand site is refused whole, and an ordinary undo still works", async () => {
+  const github = seedSite();
+  const before = makeUploadsEditor({ github });
+  const ai = aiApp(before);
+  const merge = async (summary: string, operations: unknown[], preview: boolean) => {
+    const proposed = await ai("propose_change", { summary, operations });
+    assert.equal(proposed.isError, false, proposed.text);
+    const proposal_id = String(proposed.data.proposal_id);
+    if (preview) assert.equal((await ai("preview_change", { proposal_id })).isError, false);
+    const published = await ai("publish_change", { proposal_id, owner_confirmation: "Yes, publish it." });
+    assert.equal(published.isError, false, published.text);
+    github.merge(github.pulls[github.pulls.length - 1].number);
+  };
+  await merge("Darker green", [{ op: "set_brand_color", role: "brand", value: "#1f6b3a" }], true);
+  await merge("Phone", [{ op: "set", settings: "business", pointer: "/phone", value: "555 0199" }], false);
+
+  const fixedAi = aiApp(makeUploadsEditor({ github, config: { fixedBrand: true } }));
+  const refused = await fixedAi("undo_change", { change: 1 });
+  assert.equal(refused.isError, true);
+  assert.ok(refused.text.includes(MESSAGE), refused.text);
+  const pullsBefore = github.pulls.length;
+  const ok = await fixedAi("undo_change", { change: 2 });
+  assert.equal(ok.isError, false, ok.text);
+  assert.equal(github.pulls.length, pullsBefore, "an undo is only a proposal until it is published");
+});
+
 test("buildEditorConfig reads fixedBrand from the site config, and a missing value is false", () => {
   const site = { domain: { url: "https://example.test", workerName: "x", previewHostSuffix: "x.workers.dev" }, business: { name: "X", tagline: "t" } } as unknown as WorkerSiteConfig;
   assert.equal(buildEditorConfig(site).fixedBrand, false);
