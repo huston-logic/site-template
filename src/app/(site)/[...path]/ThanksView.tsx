@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { Button } from "@/components/hl/Button";
 import { Container } from "@/components/hl/Container";
 import { PageHero } from "@/components/hl/PageHero";
@@ -6,17 +5,9 @@ import { TextLink } from "@/components/hl/TextLink";
 import { ThanksText } from "@/components/hl/ThanksText";
 import { bookCallHref } from "@/components/ui/BookCallButton";
 import { thanks } from "@/content/contact";
-import { pageMetadata } from "@/lib/metadata";
 
-export const metadata: Metadata = pageMetadata({
-  title: thanks.title,
-  description: thanks.description,
-  path: "/contact/thanks",
-  noindex: true,
-});
-
-/** Thanks (docs/website-plan.md B7b). The heading and intro read the contact form's sessionStorage hand-off. The "Or read:" article line waits for the first published article. */
-export default function ThanksPage() {
+/** Thanks (docs/website-plan.md B7b), shown at `<contact.pagePath>/thanks`. The heading and intro read the contact form's sessionStorage hand-off. The "Or read:" article line waits for the first published article. */
+export function ThanksView() {
   return (
     <div className="relative overflow-x-clip">
       <PageHero title={<ThanksText part="heading" />} intro={<ThanksText part="body" />}>

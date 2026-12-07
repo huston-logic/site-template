@@ -6,6 +6,7 @@ import { exampleBooking } from "../booking/example.ts";
 import { BOOKING_BLOCK, BOOKING_FORM_ID } from "../booking/schema.ts";
 import type { BookingSettings } from "../booking/schema.ts";
 import { liveServices } from "../booking/validate.ts";
+import { CONTACT_PATH } from "../blocks/schema.ts";
 import type { BookingView } from "../blocks/types.ts";
 import { providers } from "../content/providers.ts";
 import { redemptionForBuild } from "../gift-cards/redeem-config.ts";
@@ -28,7 +29,7 @@ function bookingForm(): BookingView["form"] | null {
 }
 
 function contactFor(business: { email: string; phone: string }): BookingView["contact"] {
-  return { href: "/contact", email: usable(providers.email) ?? usable(business.email), phone: telHref(business.phone) === null ? null : usable(business.phone) };
+  return { href: CONTACT_PATH, email: usable(providers.email) ?? usable(business.email), phone: telHref(business.phone) === null ? null : usable(business.phone) };
 }
 
 /** The currency this build charges in, or null while payments are off. */

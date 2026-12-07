@@ -53,6 +53,30 @@ describe("secretsFor: payments", () => {
   });
 });
 
+describe("configProblems: contact.pagePath", () => {
+  test("a missing pagePath is /contact; the default and a one-word hyphenated address pass", () => {
+    assert.deepEqual(configProblems(config()), []);
+    assert.deepEqual(configProblems(config({ pagePath: "/contact", bookingFallbackPath: "/contact#book" })), []);
+    assert.deepEqual(configProblems(config({ pagePath: "/contact-us", bookingFallbackPath: "/contact-us#book" })), []);
+    assert.deepEqual(configProblems(config({ pagePath: "/contact-us", bookingFallbackPath: "/contact-us#talk" })), []);
+  });
+  test("a bad address gives one problem naming contact.pagePath", () => {
+    for (const pagePath of ["/", "contact", "/Contact", "/a/b", "/blocks", "/api", "/contact-", "/-contact", "/con--tact", "/contact/", 5]) {
+      const problems = configProblems(config({ pagePath }));
+      assert.equal(problems.length, 1, `${JSON.stringify(pagePath)}: ${problems.join(" | ")}`);
+      assert.match(problems[0], /contact\.pagePath/);
+    }
+  });
+  test("bookingFallbackPath must start with <pagePath>#", () => {
+    const problems = configProblems(config({ pagePath: "/contact-us", bookingFallbackPath: "/contact#book" }));
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /contact\.bookingFallbackPath/);
+    assert.equal(configProblems(config({ bookingFallbackPath: "/contact-us#book" })).length, 1);
+    assert.equal(configProblems(config({ bookingFallbackPath: "/contact" })).length, 1);
+    assert.equal(configProblems(config({ pagePath: "/contact-us", bookingFallbackPath: "/contact-us" })).length, 1);
+  });
+});
+
 describe("configProblems: sheet tabs", () => {
   const tabs = { production: "Submissions", preview: "Preview", forms: "Forms", formsPreview: "Forms preview", giftCards: "Gift cards", giftCardsPreview: "Gift cards preview" };
   test("three different pairs pass", () => assert.deepEqual(configProblems(config({ sheetTabs: tabs })), []));

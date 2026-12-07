@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { formatRange, offeredChoices, priceRange } from "@/catalog/price";
+import { CONTACT_PATH } from "@/blocks/schema";
 import type { PriceItem, PricingTable } from "@/catalog/schema";
 import { catalogWords } from "@/content/catalog";
 import { providers } from "@/content/providers";
@@ -324,7 +325,7 @@ export function QuoteBuilder({
 
             <div className="mt-6">
               {quote === null || (priced !== null && !priced.ok) ? (
-                <TextLink href="/contact">
+                <TextLink href={CONTACT_PATH}>
                   {catalogWords.askRoute(itemWord.singular)}
                 </TextLink>
               ) : open || sent ? null : (

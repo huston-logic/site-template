@@ -26,6 +26,7 @@ import {
   MENU_PLACES,
   REQUIRED_LIVE,
   RESERVED_PATHS,
+  THANKS_PATH,
   fileForPath,
   pathForFile,
 } from "./schema.ts";
@@ -141,10 +142,10 @@ function linkProblem(href: string, ctx: Context): string | null {
     const hash = href.indexOf("#");
     const path = hash === -1 ? href : href.slice(0, hash);
     const anchor = hash === -1 ? null : href.slice(hash + 1);
-    if (!PATH_RE.test(path) && path !== "/contact/thanks") return `is not a page address. ${LINK_HELP}`;
+    if (!PATH_RE.test(path) && path !== THANKS_PATH) return `is not a page address. ${LINK_HELP}`;
     if (anchor !== null && !ANCHOR_RE.test(anchor)) return `has a section name "${anchor}" that is not lowercase letters, numbers and hyphens`;
     if (ctx.pages === null) return null;
-    if (path === "/contact/thanks") return anchor === null ? null : "points to a section of the thanks page, which has none";
+    if (path === THANKS_PATH) return anchor === null ? null : "points to a section of the thanks page, which has none";
     const page = ctx.pages.get(path);
     if (page === undefined) return `points to ${path}, which is not a page on this site`;
     if (page.status !== "live") return `points to ${path}, which is archived; link to a live page or restore it`;
@@ -728,7 +729,7 @@ export function validatePages(
 
     if (data["path"] !== undefined) {
       if (typeof data["path"] !== "string") out.push(`${file}: "path" must be text.`);
-      else if ((RESERVED_PATHS as readonly string[]).includes(path)) out.push(`${file}: the path "${path}" is reserved by the site; choose another.`);
+      else if (RESERVED_PATHS.includes(path)) out.push(`${file}: the path "${path}" is reserved by the site; choose another.`);
       else if (!PATH_RE.test(path)) out.push(`${file}: the path "${path}" must be / or one lowercase word like /about (letters, numbers and hyphens).`);
       else {
         if (pathForFile(file) !== path) out.push(`${file}: the file name must match the path. The path "${path}" belongs in ${fileForPath(path)}.`);

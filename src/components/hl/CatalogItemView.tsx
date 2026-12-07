@@ -1,3 +1,4 @@
+import { CONTACT_PATH } from "@/blocks/schema";
 import { bookingWords } from "@/content/booking";
 import { catalogWords } from "@/content/catalog";
 import { bookingItemHref } from "@/lib/booking";
@@ -109,7 +110,7 @@ export function CatalogItemView({
                     {catalogWords.quote.noScript}
                   </p>
                   <div className="mt-2">
-                    <TextLink href="/contact">
+                    <TextLink href={CONTACT_PATH}>
                       {catalogWords.contactRoute}
                     </TextLink>
                   </div>

@@ -1,3 +1,4 @@
+import { CONTACT_PATH } from "@/blocks/schema";
 import { catalogWords } from "@/content/catalog";
 import { itemView, pricingForItems } from "@/components/hl/catalog-data";
 import { Container } from "@/components/hl/Container";
@@ -69,7 +70,7 @@ export function QuoteBuilderBlock({
         <div className="rounded-panel bg-white p-6 shadow-card md:p-9">
           <p className="text-body">{catalogWords.quote.noScript}</p>
           <div className="mt-2">
-            <TextLink href="/contact">{catalogWords.contactRoute}</TextLink>
+            <TextLink href={CONTACT_PATH}>{catalogWords.contactRoute}</TextLink>
           </div>
         </div>
       </noscript>

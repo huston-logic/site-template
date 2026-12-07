@@ -2,6 +2,7 @@
 // each form destination needs. Pure functions over a config object, so they have tests (config-rules.test.mjs).
 // Names only, never values (docs/SECRETS.md).
 import { isHttpsOrigin } from "../worker/pipeline-url.ts"; // the same rule the Worker applies before it sends the secret
+import { RESERVED_PATHS } from "../src/blocks/schema.ts";
 import { fontsModule } from "../src/brand/fonts.ts";
 import { FONTS_PATH, PALETTE_PATH } from "../src/brand/generated.ts";
 import { paletteCss } from "../src/brand/palette.ts";
@@ -351,9 +352,30 @@ function redemptionProblems(c) {
   return problems;
 }
 
+/**
+ * Problems with the contact page's address (`contact.pagePath`, default "/contact") and the booking fallback that points at
+ * it. One segment: lowercase words joined by single hyphens; never "/" or an address the site already owns (the same list
+ * the content check uses, `RESERVED_PATHS`).
+ */
+function contactPathProblems(c) {
+  const contact = c.contact ?? {};
+  const pagePath = contact.pagePath ?? "/contact";
+  const problems = [];
+  const bad = (why) => problems.push(`site.config.ts  contact.pagePath must be one address like "/contact" or "/contact-us" (lowercase words joined by hyphens), ${why}, not ${JSON.stringify(pagePath)}`);
+  if (typeof pagePath !== "string" || !/^\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(pagePath)) bad("with one segment and no trailing slash");
+  else if (RESERVED_PATHS.includes(pagePath)) bad("and not an address the site already uses");
+  else {
+    const fallback = contact.bookingFallbackPath;
+    if (fallback !== undefined && (typeof fallback !== "string" || !fallback.startsWith(`${pagePath}#`))) {
+      problems.push(`site.config.ts  contact.bookingFallbackPath must start with "${pagePath}#" (the contact page's section), not ${JSON.stringify(fallback)}`);
+    }
+  }
+  return problems;
+}
+
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...trackingProblems(c.tracking)];
+  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...trackingProblems(c.tracking)];
 }
 
 function siteProblems(c) {

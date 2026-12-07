@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState, type SyntheticEvent } from "react";
+import { THANKS_PATH } from "@/blocks/schema";
 import { Text } from "@/components/ui/Text";
 import { noteForm } from "@/content/contact";
 import { honeypot, needOptions, urlTopics, type Need, type UrlTopic } from "@/content/contact-fields";
@@ -33,7 +34,7 @@ function asUrlTopic(value: string | null): UrlTopic | "" {
 /**
  * The contact form (docs/website-plan.md B7). Its fields come from src/content/forms/contact.json, drawn by the same
  * primitives as the `form` block. It validates with the same rules as the Worker (`src/lib/contact-validation.ts`), gets a
- * Turnstile token, and posts JSON to `/api/contact` (worker/contact.ts). Only a real success moves on to /contact/thanks,
+ * Turnstile token, and posts JSON to `/api/contact` (worker/contact.ts). Only a real success moves on to the thanks page (<contact.pagePath>/thanks),
  * with the first name passed through sessionStorage, never the URL. Every failure keeps the visitor's answers. No
  * `action`, and `method="post"`, so without JavaScript nothing is sent and nothing lands in the URL.
  */
@@ -145,7 +146,7 @@ function Form({ urlTopic }: { urlTopic: string | null }) {
     if (response.ok && body?.ok === true) {
       track("lead", { form_id: "contact" });
       saveHandoff(firstName(result.value.name), body.autoReply !== false);
-      router.push("/contact/thanks");
+      router.push(THANKS_PATH);
       return;
     }
     if (response.status === 400 && body?.error === "invalid" && Array.isArray(body.fields)) {

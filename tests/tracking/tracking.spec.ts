@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
+import { CONTACT_PATH, THANKS_PATH } from "../../src/blocks/schema";
 import { noteForm } from "../../src/content/contact";
 import { needOptions } from "../../src/content/contact-fields";
 import { showcaseForm } from "../../src/forms/showcase";
@@ -103,17 +104,17 @@ test("phone and email links fire click_call and click_email anywhere on the site
 test("the contact form fires form_start on first focus and lead on success, to GA4, the Ads lead label and Meta", async ({ page, context }) => {
   await stubOutside(context);
   await page.route("**/api/contact", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, autoReply: true }) }));
-  await page.goto("/contact", { waitUntil: "load" });
+  await page.goto(CONTACT_PATH, { waitUntil: "load" });
   await settle(page);
   await page.getByText(needOptions.find((option) => option.value === "website")!.label, { exact: true }).click();
   await page.getByLabel(noteForm.name.label).fill("Ada Lovelace");
   await page.getByLabel(noteForm.email.label).fill("ada@example.org");
   await page.getByLabel(noteForm.message.label).fill("Inquiries get lost between three inboxes.");
   await page.getByRole("button", { name: noteForm.submitLabel }).click();
-  await page.waitForURL("**/contact/thanks");
+  await page.waitForURL(`**${THANKS_PATH}`);
   await expect.poll(async () => events(await calls(page))).toEqual(["page_view", "form_start", "generate_lead", "conversion", "page_view"]);
   const c = await calls(page);
-  expect(c.gtag).toContainEqual(["event", "generate_lead", { form_id: "contact", page_location: expect.stringMatching(/\/contact$/), send_to: "G-TEST000000" }]);
+  expect(c.gtag).toContainEqual(["event", "generate_lead", { form_id: "contact", page_location: expect.stringMatching(new RegExp(`${CONTACT_PATH}$`)), send_to: "G-TEST000000" }]);
   expect(c.gtag).toContainEqual(["event", "conversion", { send_to: "AW-000000000/TestLeadLabel" }]);
   expect(meta(c)).toEqual(["PageView", "Lead", "PageView"]);
   expect(JSON.stringify(c)).not.toContain("ada@example.org");
