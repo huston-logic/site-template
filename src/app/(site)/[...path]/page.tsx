@@ -5,13 +5,13 @@ import { THANKS_PATH } from "@/blocks/schema";
 import { itemPathFor } from "@/catalog/schema";
 import { CatalogItemView } from "@/components/hl/CatalogItemView";
 import { itemView } from "@/components/hl/catalog-data";
+import { ThanksView } from "@/components/hl/ThanksView";
 import { thanks } from "@/content/contact";
 import { BLOG_PATH } from "@/lib/blog";
 import { getCatalog } from "@/lib/catalog";
 import { getItem } from "@/lib/collections";
 import { getPage, getPages } from "@/lib/pages";
 import { pageMetadata } from "@/lib/metadata";
-import { ThanksView } from "./ThanksView";
 
 type Props = { params: Promise<{ path: string[] }> };
 

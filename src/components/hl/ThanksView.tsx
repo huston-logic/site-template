@@ -17,7 +17,7 @@ export function ThanksView() {
       </PageHero>
       <section className="pb-16 md:pb-24">
         <Container>
-          <div className="max-w-[64ch] space-y-3 text-body">
+          <div className="max-w-measure space-y-3 text-body">
             <p>
               {thanks.after.lead}{" "}
               <TextLink inline href={thanks.after.href}>
