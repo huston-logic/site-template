@@ -12,18 +12,19 @@ still uses the template's 1001 and 1002. The site editor has its own id, `editor
 
 Forms add no rate-limit id. Each form counts on the site's existing contact pair, with its own key per form, so one visitor gets the same limit on each form.
 
-**To give a new site its ids:** take the next three free ids in a row below, starting at 2001, 2002 and 2003 (the first two for the contact form, the third for the editor), then add a row in the same PR.
+**To give a new site its ids:** take the next three free ids in the row marked "(next new site)" below (the first two for the contact form, the third for the editor), then add a row in the same PR.
 
 | Site | Production | Preview | Editor | Notes |
 |---|---|---|---|---|
 | This template | 1001 | 1002 | 1003 | Only for the template itself. A site made from it must change them. |
-| Grant's site | 1001 | 1002 | none (editor off) | Taken. |
+| Grant's site (hustonlogic.com) | 2101 | 2102 | 2103 (editor off) | Taken (its `site.config.ts`, read 2026-12-07). |
 | Dylan's site | 2201 | 2202 | 2203 (editor off) | Taken (its `site.config.ts`, read 2026-12-07). |
 | Pipeline app copies | picked at install | picked at install | | The Pipeline app picks its own ids when a copy is installed. Do not assign them here. |
-| (next new site) | 2001 | 2002 | 2003 | Next free ids. The contact form takes the first two, the editor the third. |
+| Jewelry Creation Studios | 2001 | 2002 | 2003 (editor off) | Taken (its `site.config.ts`, read 2026-12-07). |
+| (next new site) | 2004 | 2005 | 2006 | Next free ids. The contact form takes the first two, the editor the third. |
 
-Grant's site was built before the register existed and still uses the template's 1001/1002. Dylan's site moved to
-2201 to 2203. Before Grant's site shares a Cloudflare account with another site, give it a new pair and update its row.
+No site uses the template's 1001 to 1003 any more: Grant's site moved to 2101 to 2103 and Dylan's to 2201 to 2203. A site's own
+copy of this file may be older; this register is the one to read before giving a new site its ids.
 
 ## Upload storage and Images
 

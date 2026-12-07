@@ -28,10 +28,12 @@ async function withSite(change, run) {
     active += 1;
     peak = Math.max(peak, active);
     seen.push(req.url);
-    const route = site[req.url];
+    // The address comes from the request, so the route is read from a Map of the site's own entries, not as a property
+    // of `site`, and is called only if it is a function (CodeQL: unvalidated dynamic method call).
+    const route = new Map(Object.entries(site)).get(req.url);
     setTimeout(() => {
       active -= 1;
-      if (route === undefined) return res.writeHead(404).end("not found");
+      if (typeof route !== "function") return res.writeHead(404).end("not found");
       const { status = 200, headers = {}, body = "" } = route();
       res.writeHead(status, { "content-type": "text/html", ...headers }).end(body.replaceAll("ORIGIN", origin));
     }, 5);
