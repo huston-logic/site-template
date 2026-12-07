@@ -344,6 +344,8 @@ const BUSINESS_FIELDS: Field = {
     },
     hoursNote: text(B.hoursNote),
     social: { kind: "list", label: B.social, min: 0, max: 8, of: { kind: "object", label: B.socialLink, fields: { network: text(B.network), url: text(B.url) } } },
+    listings: { kind: "list", label: B.listings, min: 0, max: 6, of: text(B.listing) },
+    staffedLocation: text(B.staffedLocation),
   },
 };
 

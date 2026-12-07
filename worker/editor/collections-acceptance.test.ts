@@ -332,6 +332,22 @@ test('5. "Add our Instagram link."', async () => {
   assert.match(wrong.text, /business\.json/);
 });
 
+test('5. "Add our Google listing and say customers can visit."', async () => {
+  const t = site();
+  const ai = aiApp(t);
+  const listing = "https://www.google.com/maps/place/example-co";
+  const proposed = await propose(ai, "Add listing", [setOn("business", "/listings", [listing]), setOn("business", "/staffedLocation", true)]);
+  assert.match(proposed.text, /Listing links/);
+  assert.match(proposed.text, /Staffed location:\s+was: \(nothing\)\s+now: true/);
+  const files = await publishAndMerge(t, ai, proposalId(proposed));
+  const committed = JSON.parse(files["src/content/business.json"]) as { listings: string[]; staffedLocation: boolean };
+  assert.deepEqual(committed.listings, [listing]);
+  assert.equal(committed.staffedLocation, true);
+  const wrong = await ai("propose_change", { summary: "x", operations: [setOn("business", "/listings", ["http://example.com/a"])] });
+  assert.equal(wrong.isError, true);
+  assert.match(wrong.text, /https:\/\//);
+});
+
 // ---- 6. the logo and the brand color ----
 
 test('6. "Swap the logo for the one I just uploaded." (needs a preview before the yes)', async () => {

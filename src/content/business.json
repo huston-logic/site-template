@@ -4,5 +4,7 @@
   "email": "",
   "address": [],
   "hours": null,
-  "social": []
+  "social": [],
+  "listings": [],
+  "staffedLocation": false
 }
