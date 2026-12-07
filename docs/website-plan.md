@@ -2,6 +2,9 @@
 
 > Template skeleton. Fill every `[[placeholder]]` per client before building. Section B is the single source of every
 > visible string (see AGENTS.md, "Sources of truth"). Record the revision here: **Revision [[REVISION]]**.
+> Each page in Section B starts with its main search phrase, taken from the search brief (`docs/PROCESS.md` rule 19).
+> The page's SEO title and description are written from that phrase. Pages that search engines do not index (the
+> thanks page, the 404, the footer) have none.
 
 ## A. Website strategy
 
@@ -16,30 +19,46 @@
 ## B. Complete website copy
 
 ### B1. Home
+Main search phrase: [[HOME_SEARCH_PHRASE]]
+
 [[HOME_COPY: SEO title, description, hero, sections, closing call to action]]
 
 ### B2. Services
+Main search phrase: [[SERVICES_SEARCH_PHRASE]]
+
 [[SERVICES_COPY]]
 
 ### B3. Past work
+Main search phrase: [[PAST_WORK_SEARCH_PHRASE]]
+
 [[PAST_WORK_COPY]]
 
 ### B4. About
+Main search phrase: [[ABOUT_SEARCH_PHRASE]]
+
 [[ABOUT_COPY]]
 
 ### B5. Insights
+Main search phrase: [[INSIGHTS_SEARCH_PHRASE]]
+
 [[INSIGHTS_COPY]]
 
 ### B6. How it works
+Main search phrase: [[HOW_IT_WORKS_SEARCH_PHRASE]]
+
 [[HOW_IT_WORKS_COPY]]
 
 ### B7. Contact
+Main search phrase: [[CONTACT_SEARCH_PHRASE]]
+
 [[CONTACT_COPY: eyebrow, form labels, errors, scheduler section]]
 
 ### B7b. Contact thanks and automatic reply
 [[THANKS_AND_AUTO_REPLY_COPY]]
 
 ### B8. Privacy
+Main search phrase: [[PRIVACY_SEARCH_PHRASE]]
+
 [[PRIVACY_COPY]]
 
 ### B9. 404
