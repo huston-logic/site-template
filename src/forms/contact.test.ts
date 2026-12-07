@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { fieldLimits, needOptions, sourceOptions } from "../content/contact-fields.ts";
+import { fieldLimits, needOptions, sourceOptions, type UrlTopic } from "../content/contact-fields.ts";
 import { noteForm } from "../content/contact.ts";
 import { formWords } from "../content/forms.ts";
 import contactJson from "../content/forms/contact.json" with { type: "json" };
@@ -109,6 +109,20 @@ describe("validateContact over the one validator", () => {
   test("null counts as missing; a message of the exact limit passes", () => {
     assert.ok(validateContact({ ...valid, business: null }).ok);
     assert.ok(validateContact({ ...valid, message: "x".repeat(fieldLimits.message) }).ok);
+  });
+  test("a form file without business, tools and website: those values are empty strings, never undefined", () => {
+    // A site may leave these three out of its contact.json. The Apps Script sheet writer refuses a row with a cell that
+    // is not a string, so every value must still be a string.
+    const without = (topic: UrlTopic | "") => {
+      const definition = contactDefinitionFor(topic);
+      return { ...definition, fields: definition.fields.filter((field) => !["business", "tools", "website"].includes(field.id)) };
+    };
+    const result = validateContact({ need: "both", name: "Ada Lovelace", email: "ada@example.org", message: "Hello" }, without);
+    assert.ok(result.ok);
+    if (result.ok) {
+      for (const [key, value] of Object.entries(result.value)) assert.equal(typeof value, "string", key);
+      assert.deepEqual([result.value.business, result.value.tools, result.value.website], ["", "", ""]);
+    }
   });
 });
 
