@@ -6,7 +6,7 @@ import type { CatalogSettings, PricingTable } from "../catalog/schema.ts";
 import { validateCatalogLinks, validateCatalogSettings, validatePricing } from "../catalog/validate.ts";
 import { BOOKING_BLOCK, BOOKING_FORM_ANSWER_CHARS, BOOKING_FORM_ID } from "../booking/schema.ts";
 import { validateBooking } from "../booking/validate.ts";
-import { buildPageIndex, validatePages } from "../blocks/validate.ts";
+import { buildPageIndex, duplicateSeoProblems, liveSeoEntries, validatePages } from "../blocks/validate.ts";
 import type { Context, PageFile, Repo } from "../blocks/validate.ts";
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
 import { DEFAULT_FORM_SETTINGS } from "../forms/schema.ts";
@@ -17,6 +17,7 @@ import { validateGiftCards } from "../gift-cards/validate.ts";
 import { validateBrand } from "../settings/brand.ts";
 import { validateBusiness } from "../settings/business.ts";
 import { validateNotice } from "../settings/notice.ts";
+import { itemFilePath } from "./schema.ts";
 import type { ItemFile, ItemStatus, LoadedItem } from "./schema.ts";
 import { BLOG_PATH } from "../lib/blog.ts";
 import { collectionFor } from "./definitions.ts";
@@ -205,6 +206,13 @@ export function validateSite(input: SiteInput, registry: readonly AnyBlockDefini
   out.push(...catalogPageProblems(input, catalogItems, forms, repo));
   out.push(...giftCardPageProblems(input.pages, paymentsOn));
   out.push(...bookingPageProblems(input, forms, calendarOn));
+
+  // Catalog pieces are left out: they are product pages, and their description is cut to 170 characters when rendered.
+  const livePosts = input.items.flatMap(({ kind, slug, data, error }) =>
+    kind === "posts" && error === undefined && isRecord(data) && data["status"] === "live" ? [{ file: itemFilePath(kind, slug), title: data["title"], description: data["description"] }] : [],
+  );
+  const livePages = liveSeoEntries(input.pages).map((entry) => ({ ...entry, file: `src/content/pages/${entry.file}` }));
+  out.push(...duplicateSeoProblems(livePages, livePosts));
 
   if (hasLivePost(input.items) && !blogHasPostIndex(input.pages)) {
     out.push(`A post is live, so ${BLOG_PATH} must be a live page with a "${POST_INDEX_BLOCK}" block (src/content/pages/blog.json); without it the posts have no list.`);

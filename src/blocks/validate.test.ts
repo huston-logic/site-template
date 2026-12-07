@@ -151,7 +151,7 @@ const hero = (onlyOn?: string): AnyBlockDefinition => ({
 const first: AnyBlockDefinition = { ...hero(), type: "first", placement: { position: "first", maxPerPage: 1, rhythm: "hero" } };
 const page = (path: string, file: string, type: string) => ({
   file,
-  data: { path, title: "t", description: "d", status: "live", blocks: type === "first" ? [{ type, content: { heading: "x" } }] : [{ type: "first", content: { heading: "x" } }, { type, content: { heading: "x" } }] },
+  data: { path, title: `t ${path}`, description: `d ${path}`, status: "live", blocks: type === "first" ? [{ type, content: { heading: "x" } }] : [{ type: "first", content: { heading: "x" } }, { type, content: { heading: "x" } }] },
 });
 
 describe("placement.onlyOn", () => {

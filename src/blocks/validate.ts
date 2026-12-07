@@ -26,6 +26,7 @@ import {
   MENU_PLACES,
   REQUIRED_LIVE,
   RESERVED_PATHS,
+  VAGUE_LINK_TEXT,
   fileForPath,
   pathForFile,
 } from "./schema.ts";
@@ -104,7 +105,14 @@ function altProblem(text: string): string | null {
   return null;
 }
 
-const LINK_HELP = "Use /page, /page#anchor, https://..., mailto:, tel:, @booking or a PDF like /files/price-sheet-k3x9q2mz.pdf.";
+/** Why link text is too vague to say where the link goes, or null. `what` names it for the message, such as "the button text". */
+function vagueLinkProblem(text: string, what: string): string | null {
+  const plain = text.trim().toLowerCase().replace(/[\s.,;:!?…→←»›>–—-]+$/u, "");
+  if (!VAGUE_LINK_TEXT.includes(plain)) return null;
+  return `${what} "${text.trim()}" does not say where the link goes. Name the page or action, such as "See our services".`;
+}
+
+const LINK_HELP ="Use /page, /page#anchor, https://..., mailto:, tel:, @booking or a PDF like /files/price-sheet-k3x9q2mz.pdf.";
 
 /** Why a link is not allowed, or null. */
 function linkProblem(href: string, ctx: Context): string | null {
@@ -215,7 +223,12 @@ function checkField(field: Field, value: unknown, label: string, where: string, 
       return;
     }
     case "action": {
+      const before = out.length;
       checkObject(value, actionFields(field), label, "a button accepts", where, ctx, out);
+      if (out.length === before && isRecord(value) && typeof value["label"] === "string") {
+        const vague = vagueLinkProblem(value["label"], `the button text in ${label}`);
+        if (vague) out.push(`${where}: ${vague}`);
+      }
       return;
     }
     case "image": {
@@ -416,6 +429,8 @@ function checkInline(value: unknown, label: string, max: number, where: string, 
     if (out.length === before && isRecord(piece)) {
       length += (piece["text"] as string).length;
       visible = true;
+      const vague = vagueLinkProblem(piece["text"] as string, `the link text in ${here}`);
+      if (vague) out.push(`${where}: ${vague}`);
     }
   });
   if (!visible && pieces.every((p) => typeof p === "string")) say("is empty; it needs some text.");
@@ -582,6 +597,43 @@ function checkString(data: Record<string, unknown>, key: string, min: number, ma
   }
 }
 
+export type SeoEntry = { file: string; title: unknown; description: unknown };
+
+const seoKey = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Titles and descriptions that repeat one from `earlier` or from an earlier entry in `entries`. The problem lands on the
+ * later file, so search engines can tell each page apart.
+ */
+export function duplicateSeoProblems(earlier: readonly SeoEntry[], entries: readonly SeoEntry[]): string[] {
+  const out: string[] = [];
+  const seen = { title: new Map<string, string>(), description: new Map<string, string>() };
+  const remember = (entry: SeoEntry): void => {
+    for (const key of ["title", "description"] as const) {
+      const text = entry[key];
+      if (typeof text === "string" && seoKey(text) !== "" && !seen[key].has(seoKey(text))) seen[key].set(seoKey(text), entry.file);
+    }
+  };
+  earlier.forEach(remember);
+  for (const entry of entries) {
+    for (const key of ["title", "description"] as const) {
+      const text = entry[key];
+      if (typeof text !== "string" || seoKey(text) === "") continue;
+      const other = seen[key].get(seoKey(text));
+      if (other !== undefined) {
+        out.push(`${entry.file}: the ${key} "${text.trim()}" is the same as ${other}'s; every page needs its own ${key} so search engines can tell the pages apart.`);
+      }
+    }
+    remember(entry);
+  }
+  return out;
+}
+
+/** The live pages' SEO text, for the duplicate check. Archived pages are not built, so they do not count. */
+export function liveSeoEntries(files: readonly PageFile[]): SeoEntry[] {
+  return files.flatMap(({ file, data, error }) => (error === undefined && isRecord(data) && data["status"] === "live" ? [{ file, title: data["title"], description: data["description"] }] : []));
+}
+
 function checkMenu(menu: unknown, file: string, out: string[]): void {
   if (!isRecord(menu)) {
     out.push(`${file}: "menu" must be an object with ${quoted(MENU_KEYS)}.`);
@@ -596,6 +648,8 @@ function checkMenu(menu: unknown, file: string, out: string[]): void {
     else {
       const bad = textProblem(label);
       if (bad) out.push(`${file}: menu "label" ${bad}.`);
+      const vague = vagueLinkProblem(label, 'the menu label');
+      if (vague) out.push(`${file}: ${vague}`);
     }
   }
   if (menu["order"] !== undefined && !Number.isInteger(menu["order"])) out.push(`${file}: menu "order" must be a whole number.`);
@@ -748,6 +802,8 @@ export function validatePages(
     }
     if (data["blocks"] !== undefined) checkBlocks(file, path, data["blocks"], defs, ctx, out);
   }
+
+  out.push(...duplicateSeoProblems([], liveSeoEntries(files)));
 
   for (const { where, href } of extra.links ?? []) {
     if (failedPaths.has(href.split("#")[0] as string)) continue;
