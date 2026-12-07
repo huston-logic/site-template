@@ -77,6 +77,26 @@ test("logo: null or an uploaded webp with alt text and a header-friendly size", 
   assert.ok(validateBrand({ ...seed, logo: { ...logo, alt: "" } }, repo).length > 0);
 });
 
+test("fixed brand: the logo may be a committed file in /brand/ (svg, png or webp) that exists", () => {
+  const fixedRepo: Repo = { imageExists: (src) => src === "/brand/logo.svg" || src === "/brand/logo.png" || src === "/brand/logo.webp" || src === "/brand/notes.gif", fileExists: () => true };
+  for (const name of ["logo.svg", "logo.png", "logo.webp"]) {
+    assert.deepEqual(validateBrand({ ...seed, logo: { ...logo, src: `/brand/${name}` } }, fixedRepo, true), [], name);
+    // Not fixed: it still fails as before.
+    assert.ok(validateBrand({ ...seed, logo: { ...logo, src: `/brand/${name}` } }, fixedRepo).some((m) => /upload inbox/.test(m)), name);
+  }
+  // An upload passes either way.
+  assert.deepEqual(validateBrand({ ...seed, logo }, repo, true), []);
+  // Fixed still needs the file to exist, a real type, a described alt text and the size rules.
+  const missing = validateBrand({ ...seed, logo: { ...logo, src: "/brand/missing.svg" } }, fixedRepo, true);
+  assert.ok(missing.some((m) => /not a file in public\/brand/.test(m)), missing.join("\n"));
+  assert.ok(validateBrand({ ...seed, logo: { ...logo, src: "/brand/notes.gif" } }, fixedRepo, true).some((m) => /svg, png or webp/.test(m)));
+  assert.ok(validateBrand({ ...seed, logo: { ...logo, src: "/brand/../secret.svg" } }, fixedRepo, true).some((m) => /svg, png or webp/.test(m)));
+  assert.ok(validateBrand({ ...seed, logo: { ...logo, src: "/brand/logo.svg", alt: "logo" } }, fixedRepo, true).some((m) => /alt text/.test(m)));
+  assert.ok(validateBrand({ ...seed, logo: { ...logo, src: "/brand/logo.svg", width: 150, height: 75 } }, fixedRepo, true).some((m) => /at least 160 wide/.test(m)));
+  // Another folder is no better when fixed.
+  assert.ok(validateBrand({ ...seed, logo: { ...logo, src: "/images/photo.webp" } }, repo, true).some((m) => /upload inbox/.test(m)));
+});
+
 test("logo size: at least 160 by 80, and between square and 6 to 1", () => {
   const small = validateBrand({ ...seed, logo: { ...logo, width: 150, height: 75 } }, repo);
   assert.ok(small.some((m) => /at least 160 wide and 80 tall/.test(m)));

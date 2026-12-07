@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { photoCopies } from "../site-blocks/photos.ts";
+import { photoFile } from "./photo-files.ts";
+
+const ROOT = new URL("../../", import.meta.url).pathname;
+
+test("photoFile reads the size of a photo that is on the site", () => {
+  assert.deepEqual(photoFile("/images/examples/jug-and-cups-card.webp", ROOT), { width: 720, height: 900 });
+  const photo = photoFile("/images/examples/jug-and-cups.jpg", ROOT);
+  assert.ok(photo.width > 0 && photo.height > 0);
+});
+
+test("photoFile reads an uploaded photo (always WebP) and adds the copies the site lists", () => {
+  const root = mkdtempSync(join(tmpdir(), "photo-files-"));
+  mkdirSync(join(root, "public/images/uploads"), { recursive: true });
+  // A lossless WebP, 640 by 480.
+  const bits = (640 - 1) | ((480 - 1) << 14);
+  const webp = Uint8Array.from([
+    ...Buffer.from("RIFF"), 26, 0, 0, 0, ...Buffer.from("WEBP"), ...Buffer.from("VP8L"), 10, 0, 0, 0, 0x2f, bits & 255, (bits >> 8) & 255, (bits >> 16) & 255, (bits >> 24) & 255, 0, 0, 0, 0, 0,
+  ]);
+  writeFileSync(join(root, "public/images/uploads/k3x9q2mz.webp"), webp);
+  assert.deepEqual(photoFile("/images/uploads/k3x9q2mz.webp", root), { width: 640, height: 480 });
+
+  const small = { src: "/images/uploads/k3x9q2mz-small.webp", width: 320, height: 240 };
+  photoCopies["/images/uploads/with-copies.webp"] = { small };
+  try {
+    writeFileSync(join(root, "public/images/uploads/with-copies.webp"), webp);
+    assert.deepEqual(photoFile("/images/uploads/with-copies.webp", root), { width: 640, height: 480, small });
+  } finally {
+    delete photoCopies["/images/uploads/with-copies.webp"];
+  }
+});
+
+test("a missing file stops the build and names it", () => {
+  assert.throws(() => photoFile("/images/uploads/not-there.webp", ROOT), /photoFile: there is no file public\/images\/uploads\/not-there\.webp/);
+});
+
+test("a file that is not a readable picture stops the build and names it", () => {
+  const root = mkdtempSync(join(tmpdir(), "photo-files-"));
+  mkdirSync(join(root, "public/images"), { recursive: true });
+  writeFileSync(join(root, "public/images/notes.png"), "this is not a picture");
+  assert.throws(() => photoFile("/images/notes.png", root), /public\/images\/notes\.png is not a JPEG, PNG or WebP picture/);
+});
+
+test("an address that is not a public file path is refused", () => {
+  for (const bad of ["images/a.jpg", "/images/../secret.jpg", "/images/a.jpg?x=1", "", "/"]) {
+    assert.throws(() => photoFile(bad, ROOT), /photoFile: "/, bad);
+  }
+});

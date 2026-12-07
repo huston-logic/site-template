@@ -146,6 +146,9 @@ These need Huston Logic. Ask, and Huston Logic will tell you what it takes.
 - **Background and text colors.** The design sets these. Huston Logic changes them.
 - **Spacing, shape and motion.** The design sets these. Huston Logic changes them.
 - **A font that is not on the list.** Huston Logic checks the font and adds it. Fonts on the list are in Lane 1.
+- **Brand colors, fonts and logo on a fixed-brand site.** Some sites have a brand that does not fit the settings above
+  (their own colors, font and drawn logo, set in code). On those sites the brand colors, the fonts and the logo are Lane 3:
+  the AI app says they are set by Huston Logic and changes nothing. Everything else in Lane 1 works as usual.
 - **Changes to how the contact form sends notes.** Huston Logic builds it.
 - **Catalog setup and the first load.** Huston Logic fills in the catalog's filters and pricing table, imports the first
   set of pieces and their photos from a spreadsheet, and adds the catalog page. After that the owner changes the catalog

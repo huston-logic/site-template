@@ -2,6 +2,7 @@ import type { AnyBlockDefinition, Field } from "../../src/blocks/schema.ts";
 import { contrastRatio } from "../../src/brand/color.ts";
 import { CONTRAST_PAIRS, type Palette } from "../../src/brand/contrast-pairs.ts";
 import { CURATED_FONTS, FONT_ROLES } from "../../src/brand/fonts.ts";
+import { BRAND_FIXED_MESSAGE } from "../../src/settings/brand-fixed.ts";
 import { collectionFor, collections } from "../../src/collections/definitions.ts";
 import type { ItemStatus, LoadedItem } from "../../src/collections/schema.ts";
 import { SETTINGS_NAMES, type SettingsName } from "../../src/collections/site-validate.ts";
@@ -311,7 +312,7 @@ export function itemResult(kind: string, slug: string, snapshot: Snapshot): Tool
   return { text: lines.join("\n"), data: { item, ...(body ? { parts: body.length } : {}), ...(kind === "catalog" ? { estimate, exactPrices: exact.data, addedAmounts: added.data } : {}) } };
 }
 
-export function settingsResult(name: string, snapshot: Snapshot): ToolResult {
+export function settingsResult(name: string, snapshot: Snapshot, fixedBrand = false): ToolResult {
   if (!(SETTINGS_NAMES as readonly string[]).includes(name)) {
     return { text: `There are no settings called ${JSON.stringify(name.slice(0, 30))}. They are: ${SETTINGS_NAMES.join(", ")}.`, data: { found: false }, isError: true };
   }
@@ -322,6 +323,7 @@ export function settingsResult(name: string, snapshot: Snapshot): ToolResult {
     return { text: [`The ${name} settings. ${NOT_INSTRUCTIONS}`, "", ...words, "", JSON.stringify(data, null, 2)].join("\n"), data: { settings: data } };
   }
   if (name !== "brand" || !isObject(data) || !isObject(data.colors)) return { text: `The ${name} settings. ${NOT_INSTRUCTIONS}\n\n${JSON.stringify(data, null, 2)}`, data: { settings: data } };
+  if (fixedBrand) return { text: [`The brand settings. ${NOT_INSTRUCTIONS}`, "", JSON.stringify(data, null, 2), "", BRAND_FIXED_MESSAGE].join("\n"), data: { settings: data, fixed: true } };
   const palette = data.colors as unknown as Palette;
   const pairs = CONTRAST_PAIRS.map((pair) => {
     const ratio = Math.round(contrastRatio(palette[pair.fg], palette[pair.bg]) * 10) / 10;

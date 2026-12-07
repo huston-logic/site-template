@@ -1,0 +1,34 @@
+// Server only (it reads files at build time): the size of any photo on the site, so a section that draws a photo at its own
+// size (not cropped into a slot) can work for the site's own photos and for the ones the owner uploads. Smaller copies
+// come from src/site-blocks/photos.ts. An unknown or unreadable file stops the build and names the file.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { photoCopies } from "../site-blocks/photos.ts";
+import { imageSize, type Copy } from "./image-size.ts";
+
+export type PhotoFile = { width: number; height: number; small?: Copy; phone?: Copy };
+
+const cache = new Map<string, PhotoFile>();
+
+/**
+ * The size of the photo at `src` (a public address such as /images/uploads/k3x9q2mz.webp), read from its file under public/,
+ * with the smaller copies the site lists for it. `root` is the project folder (default: where the build runs).
+ */
+export function photoFile(src: string, root: string = process.cwd()): PhotoFile {
+  const key = `${root}\0${src}`;
+  const known = cache.get(key);
+  if (known) return known;
+  if (!/^\/[^?#\\]+$/.test(src) || src.split("/").includes("..")) throw new Error(`photoFile: "${src}" is not a public address of a photo (like /images/team/sam.jpg).`);
+  let bytes: Uint8Array;
+  try {
+    bytes = readFileSync(join(root, "public", src));
+  } catch {
+    throw new Error(`photoFile: there is no file public${src}. Add the photo, or fix the address.`);
+  }
+  const size = imageSize(bytes);
+  if (size === null) throw new Error(`photoFile: public${src} is not a JPEG, PNG or WebP picture the build can read.`);
+  const copies = photoCopies[src];
+  const found: PhotoFile = { ...size, ...(copies?.small ? { small: copies.small } : {}), ...(copies?.phone ? { phone: copies.phone } : {}) };
+  cache.set(key, found);
+  return found;
+}

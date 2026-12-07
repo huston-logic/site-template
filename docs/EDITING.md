@@ -56,6 +56,7 @@ Besides page text, the owner can ask for these by chat. Each one goes through th
 - Fonts come only from the list above. Any other font is a build by Huston Logic.
 - A brand change (colors, fonts or logo) cannot be published until a preview has been made of that exact proposal. The AI app gives the preview link first, then asks for the yes.
 - Spacing, shape and motion are not settings. Huston Logic sets them.
+- **A fixed-brand site.** A site whose brand does not fit `brand.json` sets `fixedBrand: true` in `site.config.ts` (owner-only; see [TEMPLATE.md](TEMPLATE.md), "F. A fixed brand"). On it the colors, fonts and logo are Huston Logic's code, so brand changes by chat are refused: `set_brand_color`, `set_font` and `set` on the brand settings each answer "On this site the colors, fonts and logo are set by Huston Logic, so they cannot be changed here. Ask Huston Logic." `get_settings` for brand says the same instead of the color and font help, the server instructions tell the AI app, and nothing is drafted. The editor never writes `brand.json`, `palette.css` or `fonts.ts`. Pages, uploads and every other setting work as usual.
 
 ## Uploads
 
