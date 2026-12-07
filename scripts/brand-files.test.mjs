@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
+import { siteConfig } from "../site.config.ts";
 import { GENERATED_BRAND_FILES } from "../src/brand/generated.ts";
 import { brandFiles, driftedFiles } from "./config-rules.mjs";
 import { rules } from "./change-scope-rules.mjs";
@@ -16,11 +17,15 @@ describe("generated brand files", () => {
     assert.deepEqual([...rules.generatedFiles].sort(), [...GENERATED_BRAND_FILES].sort());
   });
 
-  test("fonts.ts says it is generated", () => {
+  // A fixed-brand site's palette.css and fonts.ts are its own hand-written code (docs/TEMPLATE.md, "A fixed brand"), so the
+  // three tests about the committed files do not apply to it; check:config checks it differently (config-rules-fixed-brand.test.mjs).
+  const own = { skip: siteConfig.fixedBrand === true && "fixedBrand: the site's own palette and fonts" };
+
+  test("fonts.ts says it is generated", own, () => {
     assert.match(readFileSync(new URL("../src/lib/fonts.ts", import.meta.url), "utf8"), /^\/\/ Generated from src\/content\/brand\.json by `npm run sync:config`; do not edit by hand\.\n/);
   });
 
-  test("the committed palette.css and fonts.ts match brand.json", () => {
+  test("the committed palette.css and fonts.ts match brand.json", own, () => {
     const generated = brandFiles(brand);
     const committed = Object.fromEntries(Object.keys(generated).map((path) => [path, readFileSync(new URL(`../${path}`, import.meta.url), "utf8")]));
     assert.deepEqual(driftedFiles(generated, read(committed)), []);

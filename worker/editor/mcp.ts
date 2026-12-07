@@ -92,7 +92,7 @@ function initialize(params: unknown, config: EditorConfig): unknown {
     protocolVersion: typeof asked === "string" && VERSIONS.includes(asked) ? asked : FALLBACK_VERSION,
     capabilities: { tools: { listChanged: false } },
     serverInfo: { name: `${config.workerName}-editor`, title: `${config.siteName} site editor`, version: "1.0.0" },
-    instructions: serverInstructions(config.siteName),
+    instructions: serverInstructions(config.siteName, config.fixedBrand),
   };
 }
 

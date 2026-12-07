@@ -627,6 +627,28 @@ test("alt text equal to the upload's name is refused", () => {
   assert.match(problems[0], /"image" The description is the file's name; describe what the photo shows\./);
 });
 
+test("a site's own block with an image field accepts the owner's upload (/images/uploads/<id>.webp), and judges it like any photo", () => {
+  const gallery = defineBlock({
+    ...base,
+    source: "site",
+    type: "site-gallery",
+    title: "Site gallery",
+    description: "A photo this site draws at its own size.",
+    fields: { heading: { kind: "text", label: "Heading", max: 60 }, photo: { kind: "image", label: "Photo", shape: "3:2" } },
+    placement: { position: "any", maxPerPage: 2, rhythm: "section" },
+    example: { heading: "Our shop", photo: { src: "/images/a.jpg", alt: "The shop front on a sunny morning" } },
+  });
+  const siteRegistry = [...registry, gallery];
+  const uploadRepo = { imageExists: (src) => src === "/images/a.jpg" || src === "/images/uploads/k3x9q2mz.webp", fileExists: () => false };
+  const run = (src, alt = "The owner's new photo of the shop front") =>
+    validatePages([home([heroBlock(), block("site-gallery", { heading: "Our shop", photo: { src, alt } })]), contact()], siteRegistry, uploadRepo);
+  assert.deepEqual(validateRegistry(siteRegistry, uploadRepo), []);
+  assert.deepEqual(run("/images/uploads/k3x9q2mz.webp"), []);
+  assert.deepEqual(run("/images/a.jpg"), []);
+  assert.match(run("/images/uploads/zzzzzzzz.webp")[0], /is not a file in public\/images\/\. Add the picture first\./);
+  assert.match(run("/images/uploads/k3x9q2mz.webp", "photo")[0], /alt|says nothing/i);
+});
+
 test("check:content judges the whole site and reports the page, block and item counts", async () => {
   const { execFileSync } = await import("node:child_process");
   const out = execFileSync("node", ["scripts/check-content.mjs"], { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8" });

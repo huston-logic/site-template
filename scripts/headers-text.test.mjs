@@ -16,6 +16,12 @@ describe("headersText", () => {
     assert.equal(headersText(withTracking(NONE)), headersText({ ...siteConfig, tracking: undefined }));
   });
 
+  test("an SVG logo in public/brand/ is sandboxed when opened directly, like the PDFs in /files/", () => {
+    const text = headersText(siteConfig);
+    assert.match(text, /\n\/brand\/\*\.svg\n {2}Content-Security-Policy: sandbox\n {2}X-Content-Type-Options: nosniff\n/);
+    assert.match(text, /\n\/files\/\*\n {2}Content-Disposition: attachment\n {2}Content-Security-Policy: sandbox\n/);
+  });
+
   test("with no tracking ID set there is no tracking comment and no Google or Meta origin", () => {
     const text = headersText(withTracking(NONE));
     assert.doesNotMatch(text, /googletagmanager|facebook|google-analytics|doubleclick/);

@@ -79,6 +79,11 @@ ${trackingComments(c.tracking)}# The form posts to the same-origin Worker (/api/
   Content-Security-Policy: sandbox
   X-Content-Type-Options: nosniff
 
+# A fixed brand's SVG logo in public/brand/ never runs script when opened directly (it still renders in an <img>).
+/brand/*.svg
+  Content-Security-Policy: sandbox
+  X-Content-Type-Options: nosniff
+
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
 

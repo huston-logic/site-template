@@ -248,3 +248,33 @@ These paths are blocked for Claude. For each, the owner copies the new text into
 
 - `AGENTS.md` still describes the Huston content rules (voice, framework, testimonials, pricing) as the template rules. PR 3 should decide which stay as defaults.
 - `docs/pipeline/*` are kept as-is in this PR because they are Gate documentation; their client-specific examples were listed in table B and cleaned in PR 5.
+
+## F. A fixed brand
+
+For a site whose brand does not fit `src/content/brand.json`: its colors are not the template's 13 roles, its font is not on
+the curated list, or its logo is a drawn mark. Instead of bending the brand to the template, the site keeps it in code.
+
+To set one up:
+
+1. Set `fixedBrand: true` in `site.config.ts` (owner-only: no chat tool can change it).
+2. Write `src/app/palette.css` by hand. It must define every `--hl-*` color the generated palette defines (the library
+   blocks use them), and may add its own variables. `npm run check:config` names any that are missing.
+3. Write `src/lib/fonts.ts` by hand. It must export `fontVariables`, as the generated file does, and its fonts need not be on
+   the curated list. Keep font weights to 400 to 700 (`npm run check:design` still judges the stylesheets).
+4. Keep `src/content/brand.json` matching the code. It still feeds what CSS cannot reach: the logo, the theme color, the OG
+   image and the gift certificate. With a fixed brand its logo may be a committed file in `public/brand/` (svg, png or
+   webp) that exists; an upload also works. Its other rules still run.
+5. Run `npm run sync:config`. It no longer writes or compares `palette.css` and `fonts.ts`; it checks that both exist and
+   that the palette has every `--hl-*` color.
+
+With a fixed brand the contrast rules on `brand.json` do not judge the real palette, so Huston Logic checks the contrast of
+every text and focus pair in the hand-written `palette.css` before launch (the `a11y` CI job's axe scan, plus a manual look at
+the focus ring and at text on dark sections), and keeps `brand.json`'s colors equal to the palette's where the roles match,
+so the existing rules stay meaningful.
+
+What changes: the site editor refuses every brand change by chat (colors, fonts, logo) with one message and never writes
+`brand.json`, `palette.css` or `fonts.ts`, and the change scope makes those three files tier 3 (Huston Logic's). With
+`fixedBrand` false (the default) nothing changes.
+
+A fixed-brand site's own sections can also draw the owner's uploaded photos at their own size: see "Photos in your own
+sections" in `src/site-blocks/README.md`.

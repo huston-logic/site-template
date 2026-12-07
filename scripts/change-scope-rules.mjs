@@ -135,3 +135,22 @@ export const rules = {
     [/./, "not on the client-change allow-list"],
   ],
 };
+
+/** The files a fixed-brand site (`fixedBrand` in site.config.ts) holds as its own code: the owner's, never a client change's. */
+export const FIXED_BRAND_OWNER_FILES = [rules.brandFile, ...rules.generatedFiles];
+
+/**
+ * The rules for one site. With `fixedBrand` true, brand.json, palette.css and fonts.ts are tier 3 (Huston Logic): the site's own
+ * code holds them and no client change may touch them. Otherwise it is `rules` itself, unchanged.
+ */
+export function rulesFor(config) {
+  if (config?.fixedBrand !== true) return rules;
+  return {
+    ...rules,
+    fixedBrand: true,
+    /** Where a fixed brand's own logo file lives; read at head so the content check finds it. */
+    brandFileDir: "public/brand/",
+    ownerFiles: FIXED_BRAND_OWNER_FILES,
+    ownerFileReason: "the brand (colors, fonts and logo) is fixed on this site and set by Huston Logic",
+  };
+}
