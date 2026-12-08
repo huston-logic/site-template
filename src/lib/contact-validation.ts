@@ -1,6 +1,7 @@
 import { fieldLimits, needOptions, urlTopics, type Need, type UrlTopic } from "../content/contact-fields.ts";
 import { cleanLine } from "../forms/clean.ts";
 import { contactDefinitionFor } from "../forms/contact.ts";
+import type { FormDefinition } from "../forms/schema.ts";
 import { validateSubmission } from "../forms/submission.ts";
 
 export { cleanLine, cleanText, EMAIL_PATTERN } from "../forms/clean.ts";
@@ -44,7 +45,10 @@ const textKeys = ["name", "email", "business", "message", "tools", "website", "s
  * contact form's entry point over the one form validator: it builds the definition for the request's topic and maps the
  * `need` value to its option label and back.
  */
-export function validateContact(input: ContactInput): ContactValidation {
+export function validateContact(
+  input: ContactInput,
+  definitionFor: (topic: UrlTopic | "") => FormDefinition = contactDefinitionFor,
+): ContactValidation {
   let malformed = false;
   const raw = (key: (typeof contactKeys)[number]): string => {
     const value = input[key];
@@ -75,10 +79,15 @@ export function validateContact(input: ContactInput): ContactValidation {
   if (answers["tools"] !== undefined && typeof answers["tools"] === "string") answers["tools"] = cleanLine(tools);
   if (!partner) answers["need"] = option?.label ?? "";
 
-  const result = validateSubmission(contactDefinitionFor(topic), answers);
+  const result = validateSubmission(definitionFor(topic), answers);
   if (!result.ok) return { ok: false, fields: result.fields as ContactField[], malformed: malformed || result.malformed };
   if (malformed) return { ok: false, fields: [], malformed: true };
-  const text = (key: (typeof textKeys)[number]): string => result.value[key] as string;
+  // A site's form file may leave out business, tools or website; those come back as "" so every value is a string (the
+  // Apps Script refuses a row with a non-string cell).
+  const text = (key: (typeof textKeys)[number]): string => {
+    const value = result.value[key];
+    return typeof value === "string" ? value : "";
+  };
   return {
     ok: true,
     value: {
