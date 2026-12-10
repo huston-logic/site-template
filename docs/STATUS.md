@@ -10,8 +10,8 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 - **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset
   "Protect main" active, "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #60, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR).
-- **Open:** #61, Edit mode build 1, auto-merge queued (squash) behind the required checks.
+- **Merged:** PRs #1 to #61, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR).
+- **Open:** this STATUS follow-up only.
 - **Edit mode, build 1 (#61):** off by default (`editor.editMode.enabled: false`). Tap text or a photo on the site, publish with one
   button, through the editor's own checks, publish, status and undo. Mocks only. `docs/EDITING.md`, "Edit mode".
 - **Four improvements from Dylan's site (#51, #52, #54, #55, in `main`):** deterministic screenshots with `--all`; `contact.pagePath`;
@@ -136,7 +136,7 @@ Earlier lines were copied to the master and moved to `docs/history/STATUS-histor
 
 ## Last run: Edit mode, build 1 (2026-12-10)
 
-Process run in a cloud session (`docs/CLOUD-RUNS.md`), no new dependency, one PR: #61 (auto-merge queued). Opus: spec, plan,
+Process run in a cloud session (`docs/CLOUD-RUNS.md`), no new dependency, one PR: #61, merged 21:42 UTC with every required check and CodeQL green. Opus: spec, plan,
 contract, review; two Sonnet implementers in parallel worktrees; Haiku: owner docs. Code, a11y and security reviews fixed (marks
 out of production data, GitHub calls per poll cut below the 5,000/hour cap, tags off while editing, focus and live regions).
 Proof: 20 of 20 screens identical to `main`; production HTML identical and free of markers; `tests/a11y/edit-mode.spec.ts`.
@@ -144,7 +144,7 @@ Judgment calls: one PR; markers in every non-production build; drafts are edit l
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 1 hour 5 minutes to the PR (20:29 to 21:31 UTC), then CI |
+| Wall-clock time | about 1 hour 15 minutes (20:29 to 21:42 UTC, #61 merged) |
 | Commits | 13 on the branch, plus 5 worktree merges |
 | Time in checks | about 15 minutes (`check:fast` per commit, 2 full checks, 2 `--all` screenshot gates, 2 production builds, a11y suite 2.8 min) |
-| Time waiting on CI | watched after the PR opened (rule 18) |
+| Time waiting on CI | about 9 minutes (21:32 push to 21:42 merge), watched to green (rule 18) |
