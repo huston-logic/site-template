@@ -687,3 +687,26 @@ search phrase line per page in `docs/website-plan.md`. Sonnet built it; one code
 13. Done in the Pipeline app (run 17): `/intake` stores `source` and `attribution` as outside text. Your call there: how long it is kept (its STATUS, 17a).
 28. Done 2026-12-07: hustonlogic.com has its own rate-limit ids (2101 to 2103, its `site.config.ts`). The register in `docs/HOSTING.md` now lists it
    and Jewelry Creation Studios (2001 to 2003); the next free ids are 2004 to 2006.
+
+## Last run (moved 2026-12-10): Edit mode, build 1 (2026-12-10)
+
+Process run in a cloud session (`docs/CLOUD-RUNS.md`), no new dependency, one PR: #61, merged 21:42 UTC with every required check and CodeQL green. Opus: spec, plan,
+contract, review; two Sonnet implementers in parallel worktrees; Haiku: owner docs. Code, a11y and security reviews fixed (marks
+out of production data, GitHub calls per poll cut below the 5,000/hour cap, tags off while editing, focus and live regions).
+Proof: 20 of 20 screens identical to `main`; production HTML identical and free of markers; `tests/a11y/edit-mode.spec.ts`.
+Judgment calls: one PR; markers in every non-production build; drafts are edit lists; items and business details queued (34).
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 1 hour 15 minutes (20:29 to 21:42 UTC, #61 merged) |
+| Commits | 13 on the branch, plus 5 worktree merges |
+| Time in checks | about 15 minutes (`check:fast` per commit, 2 full checks, 2 `--all` screenshot gates, 2 production builds, a11y suite 2.8 min) |
+| Time waiting on CI | about 9 minutes (21:32 push to 21:42 merge), watched to green (rule 18) |
+
+## Record: For the master lines from Edit mode, build 1 (moved from STATUS.md unchanged, 2026-12-10)
+
+- Edit mode, build 1 is built and off by default: an owner taps words or a photo on their own site and publishes with one button, no AI.
+- Edit mode uses the same checks, change list, publish path, status and undo as a chat change; simple edits cost nothing.
+- Edit mode covers words, button text and photos in a page's sections. Blog posts, team members and business details come later.
+- A site with Edit mode off ships nothing new to visitors. With it on, each page carries a tiny loader; the editor loads only for the signed-in owner.
+- While the owner is editing, no ad or analytics tag loads on their screen. Build 2 (an AI ask box) has a place in the bar, unbuilt.
