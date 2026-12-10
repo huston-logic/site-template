@@ -2,6 +2,7 @@
 // resources, no style attributes. The home page carries one same-origin script tag (the upload form's progress). Every interpolated value goes through escapeHtml.
 
 import { escapeHtml } from "../html.ts";
+import type { AskUsage } from "./edit-mode/ask/contract.ts";
 import type { ChangeView, ProposalView, UploadView } from "./views.ts";
 import { AGENCY_NAME } from "./words.ts";
 
@@ -52,6 +53,8 @@ export interface HomeData extends PageBase {
   uploads?: UploadsSection;
   /** True while Edit mode is on: the page offers the "Edit this site" link. */
   editMode?: boolean;
+  /** The ask box's month so far, only while the box is on: counts and an estimate, never words. */
+  ask?: { usage: AskUsage; monthlyCredits: number };
 }
 
 export interface RemoveData extends PageBase {
@@ -333,6 +336,20 @@ ${list}
 <ul class="uploads" id="upload-grid" role="list"${empty ? " hidden" : ""}>${items ? items.map((u) => uploadCard(u, nowMs)).join("\n") : ""}</ul>`;
 }
 
+/** Dollars to two decimals; a cost above zero but under a cent reads "under $0.01". */
+function dollars(micros: number): string {
+  if (micros > 0 && micros < 10_000) return "under $0.01";
+  return "$" + (micros / 1_000_000).toFixed(2);
+}
+
+function askSection({ usage, monthlyCredits }: NonNullable<HomeData["ask"]>): string {
+  const n = (value: number): string => value.toLocaleString("en-US");
+  return `<h2>Ask box this month</h2>
+<p>${e(`${n(usage.asks)} of ${n(monthlyCredits)} asks used.`)}</p>
+<p>${e(`Words read by the AI: ${n(usage.tokensIn)} tokens in, ${n(usage.tokensOut)} tokens out. Estimated cost: ${dollars(usage.costMicros)}.`)}</p>
+`;
+}
+
 export function renderOwnerHome(data: HomeData): string {
   const waiting =
     data.proposals === null
@@ -351,8 +368,9 @@ export function renderOwnerHome(data: HomeData): string {
 <p>Change words and photos right on your pages, then publish with one button.</p>
 `
     : "";
+  const ask = data.ask ? askSection(data.ask) : "";
   const body = `<h1>Your site</h1>
-${edit}<h2>Waiting for your yes</h2>
+${edit}${ask}<h2>Waiting for your yes</h2>
 ${waiting}
 ${data.uploads ? uploadsSection(data.uploads) : ""}
 <h2>Recent changes</h2>

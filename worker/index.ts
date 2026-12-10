@@ -6,7 +6,7 @@ import { siteConfig } from "../site.config.ts";
 import { workerConfig } from "./config.ts";
 import contactWorker from "./contact.ts";
 import { log, type EditorEnv } from "./env.ts";
-import { buildEditor } from "./editor/factory.ts";
+import { buildAsk, buildEditor } from "./editor/factory.ts";
 import { editorActive, isEditorPath, missingBindings } from "./editor/gate.ts";
 import { plainText } from "./http.ts";
 import { handleMcp } from "./editor/mcp.ts";
@@ -55,11 +55,14 @@ function createProvider(origin: string): OAuthProvider<ProviderEnv> {
         if (pathname !== "/owner" && !pathname.startsWith("/owner/")) return notFound();
         const oauth = env.OAUTH_PROVIDER;
         if (!oauth) throw new Error("workers-oauth-provider did not supply its helpers.");
+        const editor = buildEditor(workerConfig, env);
+        const ask = buildAsk(workerConfig, env, editor);
         return handleOwner(request, {
-          editor: buildEditor(workerConfig, env),
+          editor,
           config,
           oauth,
           theme: siteConfig.editor.pageColors,
+          ...(ask ? { ask } : {}),
           ...(env.EDITOR_RATE_LIMIT ? { rateLimit: env.EDITOR_RATE_LIMIT } : {}),
         });
       },

@@ -9,6 +9,7 @@ import { paymentProvider } from "../payments/provider.ts";
 import { sessionState } from "../payments/session-state.ts";
 import { createUploadStore } from "../uploads/store.ts";
 import { createCertificateDesk, type CertificateDesk } from "./certificates.ts";
+import { createAsk, type AskService } from "./edit-mode/ask/service.ts";
 import { createGitHub } from "./github.ts";
 import { createEditor } from "./service.ts";
 import type { Editor } from "./types.ts";
@@ -34,6 +35,20 @@ function certificateDesk(config: WorkerConfig, env: EditorEnv): CertificateDesk 
     ...(payments === "paypal" ? { keeper: "The Google Sheet", seller: "PayPal" } : {}),
     settleSession: sessionState(provider),
     copy: (use) => copyCertificateUse(config, env, "production", { ...use, currency }),
+  });
+}
+
+/** The ask box, or undefined: it needs Edit mode, `editor.editMode.ai.enabled` and the ANTHROPIC_API_KEY secret, else every ask route is a 404. */
+export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, deps: { fetch?: typeof fetch; now?: () => Date } = {}): AskService | undefined {
+  if (!config.editor.editMode || !config.editor.ask.enabled || !env.ANTHROPIC_API_KEY || !env.EDITOR_KV) return undefined;
+  return createAsk({
+    editor,
+    kv: env.EDITOR_KV,
+    settings: config.editor.ask,
+    timeZone: config.timeZone,
+    apiKey: env.ANTHROPIC_API_KEY,
+    ...(deps.fetch ? { fetch: deps.fetch } : {}),
+    ...(deps.now ? { now: deps.now } : {}),
   });
 }
 
