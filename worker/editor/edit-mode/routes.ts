@@ -22,10 +22,10 @@ const NOT_FOUND = "There is nothing at this address.";
 
 const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo"]);
 
-/** A same-site path: one leading slash, no "//", no backslash, no control characters, at most 200 characters. */
+/** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
 export function sameSitePath(value: string | null): string | null {
   if (value === null || value.length > 200 || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return null;
-  return /[\u0000-\u001f\u007f]/.test(value) ? null : value;
+  return /^[\x21-\x7e]+$/.test(value) ? value : null;
 }
 
 /** The boot line: JSON on one line, with "<" and the two line separators escaped. No secrets. */
@@ -98,22 +98,24 @@ async function post(name: string, body: Record<string, unknown>, ctx: EditRouteC
   }
 }
 
-/** The /owner/edit routes, or null when the path is not one of them. `notFound` is the owner page's plain message page. */
+/** The /owner/edit routes, or null when the path is not one of them. `pages` are the owner page's plain message pages. */
 export async function handleEditMode(
   request: Request,
   path: string,
   ctx: EditRouteContext,
   owner: Owner,
-  notFound: () => Response,
+  pages: { notFound: () => Response; crossSite: () => Response },
 ): Promise<Response | null> {
   if (path !== "/owner/edit" && !path.startsWith("/owner/edit/")) return null;
   const sub = path.slice("/owner/edit".length).replace(/^\//, "");
   const pageLike = sub === "" || sub === "editor.js";
-  if (!ctx.config.editMode) return pageLike ? notFound() : no(404, NOT_FOUND);
+  if (!ctx.config.editMode) return pageLike ? pages.notFound() : no(404, NOT_FOUND);
   const method = request.method === "HEAD" ? "GET" : request.method;
 
   if (sub === "") {
     if (method !== "GET") return no(405, "That is not something this page does.");
+    // A page on another site must not be able to switch Edit mode on for the signed-in owner: a click on this site's own link sets it.
+    if (request.headers.get("Sec-Fetch-Site") === "cross-site") return pages.crossSite();
     const to = sameSitePath(new URL(request.url).searchParams.get("to")) ?? "/";
     return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: to, "set-cookie": COOKIE } });
   }

@@ -4,7 +4,6 @@ import { ContactForm } from "@/components/hl/on-demand";
 import { Text } from "@/components/ui/Text";
 import { siteConfig } from "@/content/site";
 import { field } from "@/edit-mode/markers";
-import { Marked } from "@/edit-mode/Marked";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { contactFormDefinition } from "./definition";
@@ -33,7 +32,7 @@ export function ContactFormBlock({ content, anchor, headingId }: BlockProps<Cont
                   disabled
                   className="inline-flex min-h-13.5 w-full cursor-not-allowed items-center justify-center rounded-btn bg-ink/40 px-6 font-ui text-btn font-semibold text-white md:w-auto md:justify-start"
                 >
-                  <Marked mark={field("/buttonLabel")}>{content.buttonLabel}</Marked>
+                  {content.buttonLabel}
                 </button>
                 <p className="mt-4 text-small" {...field("/unsetNote")}>
                   <Text>{content.unsetNote}</Text>

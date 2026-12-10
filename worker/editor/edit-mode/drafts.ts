@@ -180,10 +180,12 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
   }
 
   /** The problems for any edit whose text moved on the page since it was made (by a chat change, or a change that went live). */
-  function staleProblems(snapshot: Snapshot, edits: Edit[]): string[] {
+  function staleProblems(snapshot: Snapshot, edits: Edit[], held: Edit[]): string[] {
     const problems: string[] = [];
     for (const edit of edits) {
-      if (!deepEqual(valueAt(snapshot.pages.get(edit.page), edit.pointer), edit.before)) {
+      // An edit made while a change is publishing starts from that change's text, which the page file only has once it is live.
+      const publishing = held.some((h) => h.page === edit.page && h.pointer === edit.pointer && deepEqual(h.value, edit.before));
+      if (!publishing && !deepEqual(valueAt(snapshot.pages.get(edit.page), edit.pointer), edit.before)) {
         problems.push(`"${edit.label}" on ${edit.page} has changed since you edited it. Use Discard and make that change again.`);
       }
     }
@@ -249,9 +251,11 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
         const draft = await load(owner);
         const existing = draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
-        const stale = staleProblems(snapshot, draft.edits);
+        const held = draft.published?.edits ?? [];
+        const stale = staleProblems(snapshot, draft.edits, held);
         if (stale.length > 0) return problemsOf(stale);
-        const before = existing ? existing.before : current;
+        const publishing = held.find((h) => h.page === page && h.pointer === pointer);
+        const before = existing ? existing.before : publishing ? publishing.value : current;
         const edits = draft.edits.filter((edit) => edit !== existing);
         if (!deepEqual(shaped.value, before)) {
           const edit: Edit = { page, pointer, value: shaped.value, before, label: field.label };
@@ -299,15 +303,13 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         const draft = await load(owner);
         if (draft.edits.length === 0) return fail(NO_DRAFT, null);
         const snapshot = await deps.readSite();
-        const stale = staleProblems(snapshot, draft.edits);
+        const stale = staleProblems(snapshot, draft.edits, draft.published?.edits ?? []);
         if (stale.length > 0) return problemsOf(stale);
         await dropReview(draft);
+        await write(owner, draft);
         const summary = summaryFor(draft.edits);
         const outcome = await deps.build(summary, operationsFor(draft.edits), owner, snapshot);
-        if (!outcome.ok) {
-          await write(owner, draft);
-          return problemsOf(outcome.problems);
-        }
+        if (!outcome.ok) return problemsOf(outcome.problems);
         const stored = await outcome.store();
         const data = isObject(stored.data) ? stored.data : {};
         if (stored.isError || typeof data.proposal_id !== "string" || typeof data.change_list !== "string") return fail(stored.text, null);

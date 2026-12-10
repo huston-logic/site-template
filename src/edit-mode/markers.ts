@@ -12,9 +12,14 @@ export function field(pointer: string): FieldMark {
   return EDIT_MARKERS ? { "data-hl-f": pointer } : NONE;
 }
 
-/** The pointer of item `index` of a list field, for building item pointers: `item("/items", 2)` is "/items/2". */
-export function item(listPointer: string, index: number): string {
-  return `${listPointer}/${index}`;
+/** Marks for a client component, spread into its props: no `marks` prop at all when the build has no markers (even an undefined prop is written into the page's data). */
+export function clientMarks<T>(marks: T): { marks?: T } {
+  return EDIT_MARKERS ? { marks } : {};
+}
+
+/** On a label's text span: which arrow character the page draws after it, so the editor edits the words only. */
+export function arrowMark(char: string): { "data-hl-arrow"?: string } {
+  return EDIT_MARKERS ? { "data-hl-arrow": char } : {};
 }
 
 /** The wrapper attributes: the page path on the renderer's root, the block's index in the page file on each block. */
