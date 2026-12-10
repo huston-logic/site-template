@@ -92,7 +92,11 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
   }
 
   function openAsk() {
-    if (ask.ctl) return;
+    /* close() hands focus back at once but fires its close event later, so a quick Enter can come before that event. */
+    if (ask.ctl && ask.ctl.dlg.open) return;
+    ask.answering = false;
+    ask.spent = false;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hl-aim]"), function (node) { node.removeAttribute("data-hl-aim"); });
     if (!st || !st.page) { say("The page is still loading. Try again in a moment."); return; }
     if (session) {
       finishEdit(true);
@@ -264,8 +268,9 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     sendBtn = ctl.buttons[0];
     ask.ctl = ctl;
     ctl.dlg.addEventListener("close", function () {
-      if (aimed) aimed.removeAttribute("data-hl-aim");
       style.remove();
+      if (ask.ctl !== ctl) return;
+      if (aimed) aimed.removeAttribute("data-hl-aim");
       ask.ctl = null;
       ask.answering = false;
       ask.spent = false;
