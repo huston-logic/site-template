@@ -81,7 +81,7 @@ test("a headline: one ask, one credit, one edit in the draft, nothing published"
   assert.equal(done.status, 200);
   assert.equal(done.body.ok, true, JSON.stringify(done.body));
   assert.equal(done.body.outcome, "done");
-  assert.equal(done.body.message, "Done: 1 change, not published yet.");
+  assert.equal(done.body.message, "Done: 1 change, not yet published.");
   assert.equal(done.body.count, 1);
   assert.deepEqual(done.body.changed, [{ pointer: TITLE, label: "Headline" }]);
   assert.deepEqual(done.body.credits, { left: 99, monthly: 100, dailyLeft: 29, daily: 30, renews: "tomorrow" });

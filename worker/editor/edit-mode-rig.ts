@@ -70,16 +70,33 @@ export function askTextOf(body: unknown): string {
   return typeof parsed === "string" ? parsed : "";
 }
 
+/** The ids of the fields the request offered, in order (the <page_data> JSON). */
+function offeredFields(body: unknown): { id: string; label: string }[] {
+  const found = /<page_data>(.*?)<\/page_data>/s.exec(userMessageOf(body));
+  if (!found) return [];
+  const data: unknown = JSON.parse(found[1]);
+  const blocks = isRecord(data) && Array.isArray(data.blocks) ? data.blocks : [];
+  return blocks.flatMap((block) => (isRecord(block) && Array.isArray(block.fields) ? block.fields : [])).filter(isRecord).map((field) => ({ id: String(field.id), label: String(field.label) }));
+}
+
+/** The headline's id when one is offered, else the first field's; and the field after it. */
+function headlineAndNext(body: unknown): [string, string] {
+  const fields = offeredFields(body);
+  const at = Math.max(0, fields.findIndex((field) => field.label === "Headline"));
+  return [fields[at]?.id ?? "f1", fields[at + 1]?.id ?? "f2"];
+}
+
 /** The fake AI: replies by keywords in the owner's ask, so a browser or a test can walk every outcome without a key. */
 function scripted(body: unknown): Response {
   const ask = askTextOf(body).toLowerCase();
-  if (userMessageOf(body).includes("<earlier>")) return toolReply("change_text", { changes: [{ field: "f1", text: "Closed on the days you named" }] });
-  if (ask.includes("shorter")) return toolReply("change_text", { changes: [{ field: "f1", text: "A shorter headline" }] });
-  if (ask.includes("closed")) return toolReply("change_text", { changes: [{ field: "f1", text: "Closed December 24 and 25" }, { field: "f2", text: "We reopen on the 26th." }] });
+  const [first, second] = headlineAndNext(body);
+  if (userMessageOf(body).includes("<earlier>")) return toolReply("change_text", { changes: [{ field: first, text: "Closed on the days you named" }] });
+  if (ask.includes("shorter")) return toolReply("change_text", { changes: [{ field: first, text: "A shorter headline" }] });
+  if (ask.includes("closed")) return toolReply("change_text", { changes: [{ field: first, text: "Closed December 24 and 25" }, { field: second, text: "We reopen on the 26th." }] });
   if (ask.includes("which")) return toolReply("ask_owner", { question: "Which days are you closed?" });
   if (ask.includes("new page") || ask.includes("add a section")) return toolReply("cannot_do_here", { reason: "Adding a section is not something Edit mode can do yet." });
   if (ask.includes("break")) return anthropicReply([{ type: "text", text: "I could not work that out." }], "end_turn");
-  return toolReply("change_text", { changes: [{ field: "f1", text: "A new headline" }] });
+  return toolReply("change_text", { changes: [{ field: first, text: "A new headline" }] });
 }
 
 type Replier = (body: unknown) => Response | Promise<Response>;

@@ -215,7 +215,7 @@ export function createAsk(deps: AskDeps): AskService {
     }
     const done = applied.data !== null && "changed" in applied.data ? applied.data : { count: 0, changed: [] };
     const { changed } = done;
-    const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : `Done: ${plural(changed.length, "change", "changes")}, not published yet.`;
+    const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : `Done: ${plural(changed.length, "change", "changes")}, not yet published.`;
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
   }
 
