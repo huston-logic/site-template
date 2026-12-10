@@ -78,12 +78,14 @@ characters, a live page, the section exists, at least one field, page data at mo
 section you mean first"), then the per-minute cap (4 asks per owner per minute, `askmin:<ownerKey>:<minute>`), then the
 month and day counts in `EDITOR_KV` (`askmonth:<YYYY-MM>`, `askday:<YYYY-MM-DD>`, in `business.timeZone`). Only then are
 they raised and the AI called. A refusal before the call costs nothing. A call that got no answer (network, timeout, a
-non-200 reply) is refunded; an answer of any kind (done, question, needs us, unusable) keeps its credit. Out of credits
+non-200 reply) is refunded, to the month and day it was taken from; once a 200 has come back the ask was paid for, so
+any answer (done, question, needs us, unusable, a body that cannot be read, a save that fails after it) keeps its credit. Out of credits
 says when they renew ("Your 100 asks for December are used up. They renew on 1 January." or "... today's 30 ... tomorrow").
 Tap edits keep working. KV is not atomic: two asks in the same instant can both pass the last credit, so the overshoot is
 at most the per-minute cap; the AI account's monthly spending limit is the backstop (docs/SECRETS.md).
 
 **A10. Hard caps per ask.** The ask at most 500 characters; page data at most 20,000 characters (about 5,000 tokens);
+the voice guide cut at 6,000 characters;
 `max_tokens` 3,000; a 30 second timeout; 4 asks per owner per minute; the request body at most 16 KB (build 1).
 
 **A11. Usage log.** `askmonth:<YYYY-MM>` holds counts only: `{ asks, tokensIn, tokensOut, cacheRead, cacheWrite,
@@ -133,3 +135,7 @@ Added under `/owner/edit`, behind build 1's checks; all 404 unless `askOn`. POST
 - One question per ask; the AI cannot see the page's look, photos or other pages.
 - KV counts are not atomic (A9). A model change in settings needs a deploy.
 - The AI writes in the voice guide's voice only as well as the guide is filled in.
+- The page is read once for the prompt and again when the edits are saved. A chat change that reorders a page's sections
+  in those seconds could land an edit in another section of the same kind; the change list before Publish shows it.
+- The ask box's words, like build 1's bar, are written in the editor script (E12), not in `src/content/`: they are the
+  Worker's own interface, served only to the signed-in owner.
