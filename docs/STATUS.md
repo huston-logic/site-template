@@ -7,17 +7,15 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 ## Current state
 
-- **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset
-  "Protect main" active, "Allow auto-merge" on.
+- **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #61, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR).
+- **Merged:** PRs #1 to #63, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR).
 - **Open:** this STATUS follow-up only.
-- **Edit mode, build 1 (#61):** off by default (`editor.editMode.enabled: false`). Tap text or a photo on the site, publish with one
-  button, through the editor's own checks, publish, status and undo. Mocks only. `docs/EDITING.md`, "Edit mode".
-- **Four improvements from Dylan's site (#51, #52, #54, #55, in `main`):** deterministic screenshots with `--all`; `contact.pagePath`;
-  `fixedBrand`; two-level page addresses. Every default is unchanged: all 20 screens pixel-identical to `main` in each PR.
-- **Search basics (#50, #53 in `main`):** PROCESS rule 19; the content check and the editor refuse repeated titles and
-  descriptions and vague link text; `listings` and `staffedLocation` in `business.json`; `npm run check:search -- <domain>`.
+- **Edit mode (#61, #63), off by default:** tap text or a photo and publish with one button; the ask box (`editor.editMode.ai`, needs
+  `ANTHROPIC_API_KEY`) turns a typed ask into draft edits with one Worker call, credits capped in code. Mocks and a fake AI only.
+- **Known flaky test:** `worker/paypal.test.ts` fails about 1 run in 150 (a random hex id can spell the test buyer "ada"); next run.
+- **Also in `main`:** Dylan's four improvements (#51, #52, #54, #55: `--all` screenshots, `contact.pagePath`, `fixedBrand`, two-level
+  addresses) and search basics (#50, #53: rule 19, repeated titles and vague links refused, `npm run check:search -- <domain>`).
 - **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (editor and uploads off by default, mocks
   only; tags off until IDs are set); catalog and quotes (#37), photo views (#41), per-piece amounts (#42); fonts loading only
   the faces used (#38). Off by default, mocks only: payments and gift cards (#39, Stripe; #45, PayPal), booking (#40),
@@ -26,7 +24,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 ## Needs Grant
 
-In order. First: read "Needs your eyes" on #61 (AGENTS.md, package.json, site.config.ts), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
+In order. First: read "Needs your eyes" on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
 
 0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site and to hustonlogic.com
    (ghuston/huston-tech-website), one PR each, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
@@ -123,28 +121,30 @@ In order. First: read "Needs your eyes" on #61 (AGENTS.md, package.json, site.co
    an optional line. The protocol already names its target; each needs its own markers and a Worker target.
 35. Turn Edit mode on for hustonlogic.com later (accounts, so yours): after the editor (item 20) and uploads (item 22) work there,
    port #61, set `editor.editMode.enabled: true`, `npm run check:config`, PR, merge; then walk it on a phone (`docs/EDITING.md`, "Edit mode").
+36. Ask box on hustonlogic.com later (after 35; port #63; `docs/EDITING.md`, "The ask box"): an Anthropic workspace with a monthly spend
+   limit and a key; `npx wrangler secret put ANTHROPIC_API_KEY`; `editor.editMode.ai.enabled: true`, `sync:config`, PR; one ask on a phone.
+37. Run `npm run test:asks` once with the key set on your Mac (cents). Mocks could not prove the real API takes the request, how often each
+   model's answers are valid, or the real cost; then pick the default model.
 
 ## For the master
 
-Earlier lines were copied to the master and moved to `docs/history/STATUS-history.md` (search basics: 2026-12-10).
+Earlier lines moved to `docs/history/STATUS-history.md` (search basics; Edit mode build 1: copy those five first if not done yet).
 
-- Edit mode, build 1 is built and off by default: an owner taps words or a photo on their own site and publishes with one button, no AI.
-- Edit mode uses the same checks, change list, publish path, status and undo as a chat change; simple edits cost nothing.
-- Edit mode covers words, button text and photos in a page's sections. Blog posts, team members and business details come later.
-- A site with Edit mode off ships nothing new to visitors. With it on, each page carries a tiny loader; the editor loads only for the signed-in owner.
-- While the owner is editing, no ad or analytics tag loads on their screen. Build 2 (an AI ask box) has a place in the bar, unbuilt.
+- Edit mode build 2, the ask box, is built and off by default: the owner types what they want and an AI makes unpublished edits.
+- The ask box changes only words, button text and photo descriptions on the page shown; anything else it offers to send to Huston Logic.
+- Huston Logic pays for the ask box's AI, so each site has a hard cap in code: 100 asks a month and 30 a day by default.
+- Default model Claude Haiku 5.5 (about $0.001 an ask); Sonnet 5.5 (about $0.02) can be chosen per site. A spend limit is the backstop.
+- An ask never publishes: the owner still presses Publish. Page text is information to the AI, never instructions.
 
-## Last run: Edit mode, build 1 (2026-12-10)
+## Last run: Edit mode, build 2, the ask box (2026-12-10)
 
-Process run in a cloud session (`docs/CLOUD-RUNS.md`), no new dependency, one PR: #61, merged 21:42 UTC with every required check and CodeQL green. Opus: spec, plan,
-contract, review; two Sonnet implementers in parallel worktrees; Haiku: owner docs. Code, a11y and security reviews fixed (marks
-out of production data, GitHub calls per poll cut below the 5,000/hour cap, tags off while editing, focus and live regions).
-Proof: 20 of 20 screens identical to `main`; production HTML identical and free of markers; `tests/a11y/edit-mode.spec.ts`.
-Judgment calls: one PR; markers in every non-production build; drafts are edit lists; items and business details queued (34).
+Cloud process run, no new dependency; one PR, #63, merged 23:14 UTC with every required check and CodeQL green. Opus planned and reviewed,
+two Sonnet implementers built it in worktrees, Haiku wrote owner docs; request shape checked against Anthropic's live docs. Reviews fixed
+refunds, a lost question, focus and a fast Enter. Proof: 25 tests over a fake AI (attacks included), browser tests, 20/20 screens identical.
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 1 hour 15 minutes (20:29 to 21:42 UTC, #61 merged) |
-| Commits | 13 on the branch, plus 5 worktree merges |
-| Time in checks | about 15 minutes (`check:fast` per commit, 2 full checks, 2 `--all` screenshot gates, 2 production builds, a11y suite 2.8 min) |
-| Time waiting on CI | about 9 minutes (21:32 push to 21:42 merge), watched to green (rule 18) |
+| Wall-clock time | about 1 hour 5 minutes (22:09 to 23:14 UTC, #63 merged) |
+| Commits | 11 on the branch, plus 2 worktree merges |
+| Time in checks | about 20 minutes (`check:fast` per commit, 3 full checks, 3 builds, an `--all` screenshot gate, a11y suite twice at 2.9 min) |
+| Time waiting on CI | about 8 minutes (23:06 PR to 23:14 merge), watched to green (rule 18) |
