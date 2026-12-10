@@ -27,6 +27,7 @@ export const testEditorConfig = (overrides: Partial<EditorConfig> = {}): EditorC
   productionBranch: "main",
   uploads: DEFAULT_UPLOADS,
   fixedBrand: false,
+  editMode: true,
   ...overrides,
 });
 

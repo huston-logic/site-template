@@ -148,6 +148,12 @@ export const siteConfig = {
     },
     /** A whole number written as a string, unique in the Cloudflare account (docs/HOSTING.md). 1003 is the template's own. */
     rateLimitId: "1003",
+    /**
+     * Edit mode (docs/superpowers/specs/2026-12-10-edit-mode-build-1-design.md): the signed-in owner taps text or a photo on
+     * their own site and publishes with one button, through the same checks as a chat change. Off by default; it needs
+     * `enabled` above, and photos need `uploads` below. With it off, a production build carries nothing for it.
+     */
+    editMode: { enabled: false as boolean },
     /** KV namespace ids (32 hex characters): OAuth tokens, and drafts with change times. */
     kv: { oauth: null as string | null, editor: null as string | null },
     /** Pull request checks that never count when judging whether a change is stuck. */

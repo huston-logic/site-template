@@ -121,6 +121,19 @@ const MAX_PHOTO_BYTES = 20_000_000; // the Images binding's input limit
 const MAX_PDF_BYTES = 10_000_000; // the scope check's PDF cap (scripts/change-scope-rules.mjs)
 const BUCKET_NAME = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
+/** Edit mode (`editor.editMode`) is a front door on the owner's editor, so it needs the editor on. Nothing is checked while it is off. */
+function editModeProblems(c) {
+  const mode = c.editor?.editMode;
+  if (mode === undefined) return [];
+  if (typeof mode !== "object" || mode === null || typeof mode.enabled !== "boolean") {
+    return ["site.config.ts  editor.editMode must be { enabled: true } or { enabled: false }"];
+  }
+  if (mode.enabled && c.editor?.enabled !== true) {
+    return ["site.config.ts  editor.editMode.enabled is true, but editor.enabled is not. Edit mode is part of the owner's editor, so turn the editor on first"];
+  }
+  return [];
+}
+
 /**
  * Problems with `editor.uploads` (the owner's photo and PDF inbox). Nothing is checked while the block is missing. The
  * numbers are checked whether or not uploads are on; the bucket and the editor only matter once they are.
@@ -419,7 +432,7 @@ function siteProblems(c) {
   const ids = contact.rateLimitIds;
   if (!ids || typeof ids !== "object") {
     problems.push("site.config.ts  contact.rateLimitIds is missing. Set { production, preview } to two whole numbers from docs/HOSTING.md");
-    return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c)];
+    return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c), ...editModeProblems(c)];
   }
   let numeric = true;
   for (const key of ["production", "preview"]) {
@@ -444,7 +457,7 @@ function siteProblems(c) {
       }
     }
   }
-  return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c)];
+  return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c), ...editModeProblems(c)];
 }
 
 /**

@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { registry } from "../blocks/definitions.ts";
+import type { Fields } from "../blocks/schema.ts";
+import { editableFields, valueAt } from "./fields.ts";
+
+test("every registered block's example lists fields whose pointers resolve to the right kind of value", () => {
+  for (const def of registry) {
+    const fields = editableFields(def.fields as Fields, def.example);
+    for (const f of fields) {
+      const value = valueAt(def.example, f.pointer);
+      if (f.kind === "text") assert.equal(typeof value, "string", `${def.type} ${f.pointer}`);
+      else assert.equal(typeof (value as { src?: unknown }).src, "string", `${def.type} ${f.pointer}`);
+      assert.ok(f.label.length > 0, `${def.type} ${f.pointer} has a label`);
+    }
+  }
+});
+
+test("text, button labels and images inside lists and objects, with limits and labels", () => {
+  const fields: Fields = {
+    heading: { kind: "text", label: "Heading", max: 80 },
+    note: { kind: "text", label: "Note", max: 40, required: false },
+    action: { kind: "action", label: "Button", labelMax: 30, required: false },
+    href: { kind: "link", label: "Link" },
+    items: { kind: "list", label: "Idea", min: 1, max: 4, of: { kind: "object", label: "Idea", fields: { title: { kind: "text", label: "Title", max: 60, min: 2 }, image: { kind: "image", label: "Photo", shape: "4:3", required: false } } } },
+  };
+  const content = { heading: "Hi", action: { label: "Go now", href: "/contact" }, href: "/x", items: [{ title: "One", image: { src: "/images/a.jpg", alt: "A cat on a mat" } }, { title: "Two" }] };
+  assert.deepEqual(editableFields(fields, content), [
+    { pointer: "/heading", kind: "text", label: "Heading", max: 80, min: 1, required: true },
+    { pointer: "/action/label", kind: "text", label: "Button: button text", max: 30, min: 1, required: true },
+    { pointer: "/items/0/title", kind: "text", label: "Idea 1: Title", max: 60, min: 2, required: true },
+    { pointer: "/items/0/image", kind: "image", label: "Idea 1: Photo", shape: "4:3", required: false, altMax: 200 },
+    { pointer: "/items/1/title", kind: "text", label: "Idea 2: Title", max: 60, min: 2, required: true },
+  ]);
+});
+
+test("valueAt follows RFC 6901 and never reaches inherited properties", () => {
+  const doc = { a: [{ "b/c": 1, "d~e": 2 }] };
+  assert.equal(valueAt(doc, "/a/0/b~1c"), 1);
+  assert.equal(valueAt(doc, "/a/0/d~0e"), 2);
+  assert.equal(valueAt(doc, "/a/01"), undefined);
+  assert.equal(valueAt(doc, "/a/0/constructor"), undefined);
+  assert.equal(valueAt(doc, "a"), undefined);
+});
