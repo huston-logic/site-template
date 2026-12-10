@@ -4,6 +4,7 @@ import type { EditorConfig } from "../config.ts";
 import { BASE_HEADERS } from "../http.ts";
 import { readBody } from "../read-body.ts";
 import { ownerFromRequest } from "./access.ts";
+import { handleEditMode } from "./edit-mode/routes.ts";
 import { ownerKey } from "./owner-id.ts";
 import { postUploads, uploadsAsset, uploadsJson } from "./owner-uploads.ts";
 import {
@@ -105,6 +106,8 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const url = new URL(request.url);
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme }, owner, () => message("Page not found", "There is nothing at this address.", 404));
+  if (edit) return edit;
   const routes: Record<string, string[]> = {
     "/owner": ["GET"],
     "/owner/publish": ["GET", "POST"],
@@ -140,7 +143,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
       ...(results ? { results } : {}),
     };
     return html(
-      renderOwnerHome({ ...base, proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
+      renderOwnerHome({ ...base, editMode: config.editMode, proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
       status,
       pageHeaders(undefined, HOME_CSP),
     );
