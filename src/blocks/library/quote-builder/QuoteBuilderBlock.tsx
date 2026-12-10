@@ -5,6 +5,7 @@ import { Container } from "@/components/hl/Container";
 import { QuoteBuilder } from "@/components/hl/on-demand";
 import { TextLink } from "@/components/hl/TextLink";
 import { Text } from "@/components/ui/Text";
+import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { quoteBuilderDefinition } from "./definition";
@@ -36,11 +37,11 @@ export function QuoteBuilderBlock({
   const beside = variant === "beside";
   const text = (
     <>
-      <h2 id={headingId} className="font-ui text-h2 font-bold">
+      <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
         <Text>{content.heading}</Text>
       </h2>
       {content.intro ? (
-        <p className="mt-4 max-w-narrow text-body">
+        <p className="mt-4 max-w-narrow text-body" {...field("/intro")}>
           <Text>{content.intro}</Text>
         </p>
       ) : null}

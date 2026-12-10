@@ -2,6 +2,7 @@ import { Container } from "@/components/hl/Container";
 import { HlLink } from "@/components/hl/HlLink";
 import { Text } from "@/components/ui/Text";
 import { chrome } from "@/content/chrome";
+import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import { businessDetailsView } from "@/lib/chrome-view";
@@ -18,7 +19,7 @@ export function BusinessDetailsBlock({ content, variant, anchor, headingId, busi
   return (
     <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
       <Container>
-        <h2 id={headingId} className="font-ui text-h2 font-bold">
+        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
         <div className={`mt-10 grid gap-10 ${columns ? "md:grid-cols-3" : "max-w-measure"}`}>

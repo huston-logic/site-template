@@ -1,6 +1,7 @@
 import { Container } from "@/components/hl/Container";
 import { Photo } from "@/components/hl/Photo";
 import { Text } from "@/components/ui/Text";
+import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { galleryDefinition } from "./definition";
@@ -16,11 +17,11 @@ export function GalleryBlock({ content, variant, anchor, headingId }: BlockProps
   return (
     <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
       <Container>
-        <h2 id={headingId} className="font-ui text-h2 font-bold">
+        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
         {content.intro ? (
-          <p className="mt-4 max-w-intro text-blurb">
+          <p className="mt-4 max-w-intro text-blurb" {...field("/intro")}>
             <Text>{content.intro}</Text>
           </p>
         ) : null}
@@ -28,9 +29,9 @@ export function GalleryBlock({ content, variant, anchor, headingId }: BlockProps
           {content.photos.map((photo, index) => (
             <li key={index}>
               <figure>
-                <Photo image={photo.image} shape="3:2" sizes={columns.sizes} />
+                <Photo image={photo.image} shape="3:2" sizes={columns.sizes} mark={field(`/photos/${index}/image`)} />
                 {photo.caption ? (
-                  <figcaption className="mt-3 max-w-narrow text-label text-ink-2">
+                  <figcaption className="mt-3 max-w-narrow text-label text-ink-2" {...field(`/photos/${index}/caption`)}>
                     <Text>{photo.caption}</Text>
                   </figcaption>
                 ) : null}

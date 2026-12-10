@@ -22,7 +22,7 @@ export default function HomePage() {
   return (
     <>
       {organization ? <JsonLd data={organization} /> : null}
-      <BlockRenderer blocks={homePage().blocks} />
+      <BlockRenderer blocks={homePage().blocks} path="/" />
     </>
   );
 }

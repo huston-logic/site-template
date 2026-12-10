@@ -3,6 +3,7 @@ import { FormView } from "@/components/hl/on-demand";
 import { Text } from "@/components/ui/Text";
 import { providers } from "@/content/providers";
 import { formById, viewProps } from "@/lib/forms";
+import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { formDefinition } from "./definition";
@@ -18,12 +19,12 @@ export function FormBlock({ content, variant, anchor, headingId }: BlockProps<Co
   const text = (
     <>
       {content.heading ? (
-        <h2 id={headingId} className="font-ui text-card-title font-bold">
+        <h2 id={headingId} className="font-ui text-card-title font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
       ) : null}
       {content.intro ? (
-        <p className={`${content.heading ? "mt-4 " : ""}max-w-narrow text-body`}>
+        <p className={`${content.heading ? "mt-4 " : ""}max-w-narrow text-body`} {...field("/intro")}>
           <Text>{content.intro}</Text>
         </p>
       ) : null}
