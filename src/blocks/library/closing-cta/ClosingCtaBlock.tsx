@@ -2,6 +2,7 @@ import { Button } from "@/components/hl/Button";
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { resolveHref } from "@/blocks/links";
+import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { closingCtaDefinition } from "./definition";
@@ -11,19 +12,19 @@ export function ClosingCtaBlock({ content, anchor, headingId }: BlockProps<Conte
   return (
     <section id={anchor} aria-labelledby={headingId} className="relative scroll-mt-24">
       <Container className="relative z-10">
-        <h2 id={headingId} className="max-w-heading font-ui text-h2 font-bold">
+        <h2 id={headingId} className="max-w-heading font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
         {content.body ? (
-          <p className="mt-4 max-w-intro text-blurb">
+          <p className="mt-4 max-w-intro text-blurb" {...field("/body")}>
             <Text>{content.body}</Text>
           </p>
         ) : null}
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <Button href={resolveHref(content.action.href)}>{content.action.label}</Button>
+          <Button href={resolveHref(content.action.href)} mark={field("/action/label")}>{content.action.label}</Button>
         </div>
         {content.note ? (
-          <p className="mt-6 text-label text-ink-2">
+          <p className="mt-6 text-label text-ink-2" {...field("/note")}>
             <Text>{content.note}</Text>
           </p>
         ) : null}

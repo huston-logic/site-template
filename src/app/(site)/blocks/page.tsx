@@ -37,17 +37,20 @@ export default function ShowcasePage() {
   const showcaseCatalog = getShowcaseCatalog();
   const showcaseGiftCards = getShowcaseGiftCards();
   const showcaseBooking = getShowcaseBooking() ?? undefined;
+  // The showcase's own hero is block 0; each example after it counts up, so a marker's index names its example.
+  const before = registry.map((_, i) => registry.slice(0, i).reduce((sum, def) => sum + def.variants.length, 0));
   return (
     <div className="relative overflow-x-clip">
-      <BlockView block={heroBlock} index={0} primary />
-      {registry.flatMap((def) =>
-        def.variants.map((variant) => {
+      <BlockView block={heroBlock} index={0} fileIndex={0} primary />
+      {registry.flatMap((def, defIndex) =>
+        def.variants.map((variant, variantIndex) => {
           const block: BlockInstance = {
             type: def.type,
             variant: variant.name,
             anchor: def.fixedAnchor ? undefined : `showcase-${def.type}-${variant.name}`,
             content: exampleFor(def, variant.name, seenHeadings),
           };
+          const position = 1 + before[defIndex] + variantIndex;
           return (
             <div key={`${def.type}-${variant.name}`}>
               <Container className="mt-16">
@@ -59,6 +62,7 @@ export default function ShowcasePage() {
               <BlockView
                 block={block}
                 index={1}
+                fileIndex={position}
                 primary={false}
                 items={def.collection === undefined ? [] : (collectionFor(def.collection)?.example ?? [])}
                 business={exampleBusiness}

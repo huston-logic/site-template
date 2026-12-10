@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { Glow } from "@/components/hl/Glow";
 import { Text } from "@/components/ui/Text";
+import type { FieldMark } from "@/edit-mode/markers";
 import { videoCopy } from "@/content/video";
 import { embedUrl, watchUrl, type VideoRef } from "@/blocks/embeds";
 
@@ -14,6 +15,8 @@ type VideoFacadeProps = {
   poster?: { src: string; alt: string };
   /** A larger play mark, for a frame as wide as the page column. */
   large?: boolean;
+  /** Edit mode marks for the title, caption and cover picture (the picture's mark sits on its link). */
+  marks?: { title?: FieldMark; caption?: FieldMark; poster?: FieldMark };
 };
 
 const subscribe = () => () => {};
@@ -26,7 +29,7 @@ const FRAME = "relative block aspect-video overflow-hidden rounded-card bg-ink";
  * A video that loads nothing from its site until it is pressed. Before JavaScript it is a link that opens the video in
  * a new tab; after, a press swaps the player into the same 16:9 frame and moves focus to it.
  */
-export function VideoFacade({ video, title, caption, poster, large = false }: VideoFacadeProps) {
+export function VideoFacade({ video, title, caption, poster, large = false, marks }: VideoFacadeProps) {
   const [playing, setPlaying] = useState(false);
   const player = useRef<HTMLIFrameElement>(null);
   // False in the static HTML (the link opens a new tab), true once a press plays the video in place.
@@ -65,6 +68,7 @@ export function VideoFacade({ video, title, caption, poster, large = false }: Vi
           onClick={press}
           aria-label={fill(interactive ? videoCopy.playLabel : videoCopy.playLabelNewTab, title, provider)}
           className={`group ${FRAME}`}
+          {...marks?.poster}
         >
           {poster ? (
             <Image src={poster.src} alt={poster.alt} fill sizes="(min-width: 1320px) 1240px, 100vw" className="object-cover" />
@@ -86,11 +90,11 @@ export function VideoFacade({ video, title, caption, poster, large = false }: Vi
         </a>
       )}
       <figcaption className="mt-4">
-        <p className="font-ui text-item font-semibold">
+        <p className="font-ui text-item font-semibold" {...marks?.title}>
           <Text>{title}</Text>
         </p>
         {caption ? (
-          <p className="mt-1 text-list">
+          <p className="mt-1 text-list" {...marks?.caption}>
             <Text>{caption}</Text>
           </p>
         ) : null}

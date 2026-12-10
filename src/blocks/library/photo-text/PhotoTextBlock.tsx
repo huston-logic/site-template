@@ -3,6 +3,7 @@ import { Container } from "@/components/hl/Container";
 import { Photo } from "@/components/hl/Photo";
 import { Text } from "@/components/ui/Text";
 import { resolveHref } from "@/blocks/links";
+import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { photoTextDefinition } from "./definition";
@@ -17,23 +18,24 @@ export function PhotoTextBlock({ content, variant, anchor, headingId }: BlockPro
           <Photo
             image={content.image}
             shape="4:3"
+            mark={field("/image")}
             sizes="(min-width: 1320px) 600px, (min-width: 1024px) 45vw, 100vw"
             className={photoEnd ? "lg:order-2" : ""}
           />
           <div className="max-w-measure">
-            <h2 id={headingId} className="font-ui text-h2 font-bold">
+            <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
               <Text>{content.heading}</Text>
             </h2>
             <div className="mt-6 space-y-5 text-body">
               {content.paragraphs.map((paragraph, index) => (
-                <p key={index}>
+                <p key={index} {...field(`/paragraphs/${index}`)}>
                   <Text>{paragraph}</Text>
                 </p>
               ))}
             </div>
             {content.action ? (
               <div className="mt-8">
-                <Button href={resolveHref(content.action.href)}>{content.action.label}</Button>
+                <Button href={resolveHref(content.action.href)} mark={field("/action/label")}>{content.action.label}</Button>
               </div>
             ) : null}
           </div>

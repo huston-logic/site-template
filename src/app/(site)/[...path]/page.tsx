@@ -64,5 +64,5 @@ export default async function PathPage({ params }: Props) {
   const page = getPage(target.path);
   if (!page) notFound();
   // Keyed by path: moving between two pages of this route gives fresh block wrappers, so each page gets its entrance.
-  return <BlockRenderer key={page.path} blocks={page.blocks} />;
+  return <BlockRenderer key={page.path} blocks={page.blocks} path={page.path} />;
 }

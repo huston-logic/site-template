@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Text } from "@/components/ui/Text";
+import type { FieldMark } from "@/edit-mode/markers";
 import { Container } from "./Container";
 import { Eyebrow } from "./Eyebrow";
 import { Glow } from "./Glow";
@@ -15,24 +16,26 @@ type HeroContentProps = {
   /** H1 for a page's own hero; the block showcase shows further heroes as H2. */
   headingLevel?: "h1" | "h2";
   headingId?: string;
+  /** Edit mode marks for the text of the eyebrow, title and intro (a block passes `field("/title")` and so on). */
+  marks?: { eyebrow?: FieldMark; title?: FieldMark; intro?: FieldMark };
 };
 
 const asText = (node: ReactNode) => (typeof node === "string" ? <Text>{node}</Text> : node);
 
 /** The words of a page's top: left-aligned eyebrow, heading, intro and action. No section, padding or glow: the caller adds those. */
-export function HeroContent({ eyebrow, title, intro, children, headingLevel = "h1", headingId }: HeroContentProps) {
+export function HeroContent({ eyebrow, title, intro, children, headingLevel = "h1", headingId, marks }: HeroContentProps) {
   const Heading = headingLevel;
   return (
     <Container className="relative z-10">
       {eyebrow ? (
-        <Eyebrow>
+        <Eyebrow mark={marks?.eyebrow}>
           {asText(eyebrow)}
         </Eyebrow>
       ) : null}
-      <Heading id={headingId} className={`${eyebrow ? "mt-4.5 " : ""}max-w-title font-ui text-page-title font-bold`}>
+      <Heading id={headingId} {...marks?.title} className={`${eyebrow ? "mt-4.5 " : ""}max-w-title font-ui text-page-title font-bold`}>
         {asText(title)}
       </Heading>
-      {intro ? <p className="mt-6 max-w-intro text-body">{asText(intro)}</p> : null}
+      {intro ? <p className="mt-6 max-w-intro text-body" {...marks?.intro}>{asText(intro)}</p> : null}
       {children ? <div className="mt-8">{children}</div> : null}
     </Container>
   );
