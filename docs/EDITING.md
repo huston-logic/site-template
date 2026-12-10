@@ -40,7 +40,7 @@ Edit mode lets the owner change the site by tapping it. The owner taps a piece o
 ### What it does
 
 - The owner opens their own site in Edit mode. They tap a piece of text and type over it, or tap a photo and swap it.
-- The change shows on the page, marked as unpublished. The owner can switch between **Before** and **After** to compare.
+- The change shows on the page, marked as unpublished. **Show before** shows the published words and photos; press it again to see the changes.
 - The owner publishes with one button. Nothing goes live before that.
 - Unpublished changes are saved on the site, for that owner. They survive closing the browser or changing device. A draft is kept for 30 days after the last change.
 - A bar sits at the bottom of the page. It shows **Editing**, the number of unpublished changes, **Review and publish**, **Discard** and **Exit**. **Exit** leaves Edit mode on that device. **Undo last change** shows when nothing is waiting to be published.
