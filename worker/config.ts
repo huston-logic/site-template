@@ -3,6 +3,7 @@ import { buildAutoReply, type AutoReply, type AutoReplyConfig } from "../src/con
 import { DEFAULT_FORM_SETTINGS, type FormSettings } from "../src/forms/schema.ts";
 import type { BookingConfig } from "../src/booking/schema.ts";
 import type { PaymentsConfig } from "../src/payments/config.ts";
+import { DEFAULT_ASK_SETTINGS, type AskSettings } from "./editor/edit-mode/ask/contract.ts";
 import type { UploadsConfig } from "./uploads/types.ts";
 
 /** Which code appends the contact form's row to the Google Sheet. */
@@ -68,7 +69,7 @@ export interface EditorSiteConfig {
   /** Optional so an older fixture still compiles; missing means the spec defaults with `enabled` false. */
   uploads?: UploadsConfig;
   /** Optional so an older fixture still compiles; missing means Edit mode is off. */
-  editMode?: { enabled: boolean };
+  editMode?: { enabled: boolean; ai?: Partial<AskSettings> };
 }
 
 /** Everything the owner's chat tools need, resolved once. */
@@ -101,6 +102,8 @@ export interface EditorConfig {
   fixedBrand: boolean;
   /** Edit mode (`editor.editMode.enabled`): the /owner/edit routes answer only while this and `enabled` are true. */
   editMode: boolean;
+  /** The ask box (`editor.editMode.ai`), resolved: `enabled` is true only while the editor and Edit mode are on too. The Worker also needs ANTHROPIC_API_KEY. */
+  ask: AskSettings;
 }
 
 /** The spec's defaults (docs/superpowers/specs/2026-11-25-uploads-and-photos-design.md, "Settings"). */
@@ -157,6 +160,7 @@ function hostOf(url: string): string {
 export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
   const editor = config.editor;
   const siteUrl = config.domain.url.replace(/\/+$/, "");
+  const editMode = editor?.enabled === true && editor.editMode?.enabled === true;
   return {
     enabled: editor?.enabled ?? false,
     ownerEmails: (editor?.ownerEmails ?? []).map((email) => email.trim().toLowerCase()),
@@ -179,7 +183,8 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     productionBranch: config.domain.productionBranch ?? "main",
     uploads: { ...DEFAULT_UPLOADS, ...(editor?.uploads ?? {}), types: [...(editor?.uploads?.types ?? DEFAULT_UPLOADS.types)] },
     fixedBrand: config.fixedBrand === true,
-    editMode: editor?.enabled === true && editor.editMode?.enabled === true,
+    editMode,
+    ask: { ...DEFAULT_ASK_SETTINGS, ...(editor?.editMode?.ai ?? {}), enabled: editMode && editor?.editMode?.ai?.enabled === true },
   };
 }
 
