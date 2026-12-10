@@ -73,6 +73,8 @@ export interface ConsentData extends PageBase {
 export interface MessageData extends PageBase {
   title: string;
   body: string;
+  /** A same-site link shown under the message as a button. */
+  link?: { href: string; label: string };
 }
 
 const e = escapeHtml;
@@ -424,6 +426,6 @@ ${warn}
 export function renderMessage(data: MessageData): string {
   const body = `<h1>${e(data.title)}</h1>
 <p>${e(data.body).replace(/\n/g, "<br>")}</p>
-<p><a class="nav-link" href="/owner">Back to the owner page</a></p>`;
+${data.link ? `<p><a class="btn primary" href="${e(data.link.href)}">${e(data.link.label)}</a></p>\n` : ""}<p><a class="nav-link" href="/owner">Back to the owner page</a></p>`;
   return wrap(data, data.title, body);
 }

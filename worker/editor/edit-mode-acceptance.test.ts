@@ -68,7 +68,16 @@ function rig(options: { editMode?: boolean; fixedBrand?: boolean } = {}): Rig {
   };
 }
 
-const stateOf = async (r: Rig, path: string) => (await (await r.get(`/owner/edit/state?path=${encodeURIComponent(path)}`)).json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+interface StateJson {
+  ok: boolean;
+  page: { path: string; blocks: { index: number; type: string; fields: { pointer: string; value: unknown }[] }[] };
+  draft: { count: number; edits: { pointer: string }[]; published: { change: number; edits: unknown[] } | null };
+  publishedDone: { change: number; state: string } | null;
+  change: { change: number; state: string } | null;
+  undoable: boolean;
+  uploadsOn: boolean;
+}
+const stateOf = async (r: Rig, path: string): Promise<StateJson> => (await (await r.get(`/owner/edit/state?path=${encodeURIComponent(path)}`)).json()) as StateJson;
 
 test("GET /owner/edit sets the flag and goes to the site, or to a same-site path", async () => {
   const r = rig();
@@ -104,7 +113,7 @@ test("a headline and a photo: save, reload the draft, review, publish, go live, 
   const start = await stateOf(r, "/");
   assert.equal(start.ok, true);
   assert.equal(start.page.blocks[0].type, "hero");
-  assert.ok(start.page.blocks[0].fields.some((f: { pointer: string }) => f.pointer === "/title"));
+  assert.ok(start.page.blocks[0].fields.some((f) => f.pointer === "/title"));
 
   const headline = await r.json("/owner/edit/draft", { page: "/", pointer: "/blocks/0/content/title", value: "A headline I typed" });
   assert.deepEqual(headline.body, { ok: true, count: 1 });
@@ -124,7 +133,7 @@ test("a headline and a photo: save, reload the draft, review, publish, go live, 
 
   const again = await stateOf(r, "/about");
   assert.equal(again.draft.count, 2, "the draft survives a new request");
-  assert.deepEqual(again.draft.edits.map((e: { pointer: string }) => e.pointer), ["/blocks/0/content/title", "/blocks/1/content/image"]);
+  assert.deepEqual(again.draft.edits.map((e) => e.pointer), ["/blocks/0/content/title", "/blocks/1/content/image"]);
   assert.equal(again.uploadsOn, true);
 
   const review = await r.json("/owner/edit/review", {});
@@ -141,21 +150,21 @@ test("a headline and a photo: save, reload the draft, review, publish, go live, 
 
   let s = await stateOf(r, "/about");
   assert.equal(s.draft.count, 0);
-  assert.equal(s.draft.published.change, 1);
-  assert.equal(s.draft.published.edits.length, 2);
-  assert.equal(s.change.state, "checking");
+  assert.equal(s.draft.published?.change, 1);
+  assert.equal(s.draft.published?.edits.length, 2);
+  assert.equal(s.change?.state, "checking");
   assert.equal(s.undoable, true);
 
   r.t.github.merge(1);
   s = await stateOf(r, "/about");
-  assert.equal(s.change.state, "going live");
-  assert.equal(s.draft.published.change, 1, "still shown as publishing");
+  assert.equal(s.change?.state, "going live");
+  assert.equal(s.draft.published?.change, 1, "still shown as publishing");
   r.t.assets.commit = r.t.github.pulls[0].mergeCommitSha;
   s = await stateOf(r, "/about");
-  assert.equal(s.change.state, "live");
+  assert.equal(s.change?.state, "live");
   assert.deepEqual(s.publishedDone, { change: 1, state: "live" });
   assert.equal(s.draft.published, null);
-  assert.equal(s.page.blocks[0].fields.find((f: { pointer: string }) => f.pointer === "/title").value, "About us");
+  assert.equal(s.page.blocks[0].fields.find((f) => f.pointer === "/title")?.value, "About us");
   assert.equal((await stateOf(r, "/about")).publishedDone, null, "reported once");
   assert.match(r.t.github.filesOn("main")["src/content/pages/home.json"], /A headline I typed/);
   assert.match(r.t.github.filesOn("main")["src/content/pages/about.json"], /upload|images\/uploads/);
@@ -234,4 +243,36 @@ test("with Edit mode on the owner page offers Edit this site; the routes still n
   for (const path of ["/owner/edit", "/owner/edit/editor.js", "/owner/edit/state"]) {
     assert.equal((await handleOwner(new Request(`${SITE}${path}`), r.ctx)).status, 401, path);
   }
+});
+
+test("a cross-site GET of /owner/edit sets no cookie and offers a link; a non-ASCII ?to= goes home", async () => {
+  const r = rig();
+  const cross = await handleOwner(
+    new Request(`${SITE}/owner/edit`, { headers: { "Cf-Access-Jwt-Assertion": await token("owner@example.test"), "sec-fetch-site": "cross-site" } }),
+    r.ctx,
+  );
+  assert.equal(cross.status, 403);
+  assert.equal(cross.headers.get("set-cookie"), null);
+  const page = await cross.text();
+  assert.match(page, /Open Edit mode from your owner page\./);
+  assert.match(page, /href="\/owner\/edit"/);
+  const same = await handleOwner(
+    new Request(`${SITE}/owner/edit?to=%2Fabout`, { headers: { "Cf-Access-Jwt-Assertion": await token("owner@example.test"), "sec-fetch-site": "same-origin" } }),
+    r.ctx,
+  );
+  assert.equal(same.status, 303);
+  assert.ok(same.headers.get("set-cookie"));
+  for (const bad of ["%2Fcaf%C3%A9", "%2Fa%20b", "%2Fa%09b"]) assert.equal((await r.get(`/owner/edit?to=${bad}`)).headers.get("location"), "/", bad);
+});
+
+test("an edit made while a change is publishing starts from that change's text and survives the stale check", async () => {
+  const r = rig();
+  await r.json("/owner/edit/draft", { page: "/", pointer: "/blocks/0/content/title", value: "Published text" });
+  const review = await r.json("/owner/edit/review", {});
+  await r.json("/owner/edit/publish", { proposal: review.body.proposal });
+  const second = await r.json("/owner/edit/draft", { page: "/", pointer: "/blocks/0/content/title", value: "Text typed while publishing" });
+  assert.equal(second.body.ok, true, JSON.stringify(second.body));
+  const s = await stateOf(r, "/");
+  assert.equal((s.draft.edits[0] as unknown as { before: string }).before, "Published text");
+  assert.equal((await r.json("/owner/edit/draft", { page: "/", pointer: "/blocks/0/content/intro", value: "More words" })).body.ok, true);
 });

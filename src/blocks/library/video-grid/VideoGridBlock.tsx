@@ -1,7 +1,7 @@
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { parseVideoUrl } from "@/blocks/embeds";
-import { field } from "@/edit-mode/markers";
+import { clientMarks, field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import { VideoFacade } from "@/components/hl/on-demand";
@@ -28,7 +28,7 @@ export function VideoGridBlock({ content, variant, anchor, headingId }: BlockPro
                   title={item.title}
                   caption={item.caption}
                   poster={item.poster}
-                  marks={{ title: field(`/videos/${index}/title`), caption: field(`/videos/${index}/caption`), poster: item.poster ? field(`/videos/${index}/poster`) : {} }}
+                  {...clientMarks({ title: field(`/videos/${index}/title`), caption: field(`/videos/${index}/caption`), poster: item.poster ? field(`/videos/${index}/poster`) : {} })}
                 />
               </li>
             );

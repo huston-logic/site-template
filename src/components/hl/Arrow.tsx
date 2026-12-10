@@ -1,4 +1,4 @@
-import type { FieldMark } from "@/edit-mode/markers";
+import { arrowMark, type FieldMark } from "@/edit-mode/markers";
 
 const ARROWS = { "→": "right", "↘": "down-right", "↓": "down" } as const;
 
@@ -42,7 +42,7 @@ export function ArrowLabel({ children, mark }: { children: string; mark?: FieldM
     );
   return (
     <>
-      <span className="hl-u" {...mark}>
+      <span className="hl-u" {...mark} {...(mark && Object.keys(mark).length > 0 ? arrowMark(last) : {})}>
         {children.slice(0, -1).trimEnd()}
       </span>
       <Arrow direction={ARROWS[last as keyof typeof ARROWS]} />

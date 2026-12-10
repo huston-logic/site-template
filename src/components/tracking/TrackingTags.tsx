@@ -60,6 +60,8 @@ export function TrackingTags({ ids, host }: TrackingBuild) {
   const pathname = usePathname();
 
   useEffect(() => {
+    // The owner is editing (Edit mode's cookie): no third-party script shares the page with the editor, and no owner visit is counted.
+    if (/(^|; )hl_edit=1(;|$)/.test(document.cookie)) return;
     if (navigator.globalPrivacyControl === true) return;
     if (host !== null && !isSiteHost(location.hostname, host)) return;
 

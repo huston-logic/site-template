@@ -4,11 +4,11 @@
 import { siteConfig } from "../../site.config.ts";
 import { isProductionBuild } from "../lib/build-target.ts";
 
-type EditModeConfig = { domain: { productionBranch: string }; editor: { enabled: boolean; editMode: { enabled: boolean } } };
+type EditModeConfig = { domain: { productionBranch: string }; editor: { enabled: boolean; editMode?: { enabled: boolean } } };
 
 export function editMarkersFor(config: EditModeConfig, env: Record<string, string | undefined>): boolean {
   if (!isProductionBuild(env, config.domain.productionBranch)) return true;
-  return config.editor.enabled === true && config.editor.editMode.enabled === true;
+  return config.editor.enabled === true && config.editor.editMode?.enabled === true;
 }
 
 export const EDIT_MARKERS: boolean = editMarkersFor(siteConfig, process.env);

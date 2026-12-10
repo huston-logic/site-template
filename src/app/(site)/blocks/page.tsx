@@ -41,6 +41,7 @@ export default function ShowcasePage() {
   const before = registry.map((_, i) => registry.slice(0, i).reduce((sum, def) => sum + def.variants.length, 0));
   return (
     <div className="relative overflow-x-clip">
+      {/* fileIndex on the showcase exists for tests/a11y/edit-mode.spec.ts, which checks each block's markers against its fields; /blocks has no page file. */}
       <BlockView block={heroBlock} index={0} fileIndex={0} primary />
       {registry.flatMap((def, defIndex) =>
         def.variants.map((variant, variantIndex) => {

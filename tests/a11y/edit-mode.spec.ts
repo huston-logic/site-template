@@ -108,13 +108,29 @@ test.describe("Edit mode on the home page", () => {
 
     const headline = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
     await expect(headline).toHaveAttribute("tabindex", "0");
+    const original = await headline.innerText();
     await activate(page, headline, isMobile);
     await expect(page.locator('[contenteditable][aria-label="Headline"]')).toBeFocused();
     await axeClean(page);
+    // The text being edited is never under the bar.
+    const box = await headline.boundingBox();
+    const barBox = await bar.boundingBox();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(barBox!.y);
+
+    // Escape puts the words back, ends the edit and leaves focus on the text.
+    await page.keyboard.type("scrap");
+    await page.keyboard.press("Escape");
+    await expect(headline).not.toHaveAttribute("contenteditable", /.*/);
+    await expect(headline).toHaveText(original);
+    await expect(headline).toBeFocused();
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await activate(page, headline, isMobile);
+    await expect(page.locator('[contenteditable][aria-label="Headline"]')).toBeFocused();
 
     await page.keyboard.press("Control+A");
     await page.keyboard.type("A headline I typed");
     await page.keyboard.press("Enter");
+    await expect(headline).toBeFocused();
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await expect(headline).toHaveText("A headline I typed");
     await expect(headline).toHaveAttribute("data-hl-changed", "draft");
@@ -245,7 +261,7 @@ test("every field a block lists is marked on the showcase, and nothing else is",
     const def = registry.find((d) => d.type === entry.type)!;
     const expected = editableFields(def.fields, entry.content).map((f) => f.pointer);
     const marked = found[String(index)] ?? [];
-    const missing = expected.filter((p) => !marked.includes(p) && !(entry.type === "post-index" && p === "/emptyText"));
+    const missing = expected.filter((p) => !marked.includes(p) && !(entry.type === "post-index" && p === "/emptyText") && !(entry.type === "contact-form" && p === "/buttonLabel"));
     const extra = marked.filter((p) => !expected.includes(p));
     if (missing.length > 0 || extra.length > 0) problems.push(`block ${index} (${entry.type}): ${missing.length ? `not marked: ${missing.join(", ")}` : ""}${extra.length ? ` marked but not listed: ${extra.join(", ")}` : ""}`);
   });

@@ -27,6 +27,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   var session = null;
   var watching = false;
   var timer = null;
+  var openDialogs = 0;
+  var pendingReload = false;
+  var NETWORK = "Couldn't reach the site. Check your connection and try again.";
+  var LIMIT = "That's the most this text can hold.";
   var ui = {};
 
   function el(tag, cls, text) {
@@ -48,12 +52,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (ka.length !== Object.keys(b).length) return false;
     return ka.every(function (k) { return same(a[k], b[k]); });
   }
-  var ARROWS = "\u2192\u2198\u2193";
-  function arrowOf(value) {
-    var last = typeof value === "string" ? value.slice(-1) : "";
-    return last && ARROWS.indexOf(last) >= 0 ? last : "";
-  }
-  /* A button label's arrow is drawn by the page, outside the marked span: show and edit the words only. */
+  /* A button label's arrow is drawn by the page, outside the marked span (it says which in data-hl-arrow): show and edit the words only. */
   function visible(slot, value) {
     return slot.arrow ? String(value).slice(0, -1).trimEnd() : value;
   }
@@ -64,6 +63,22 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return problems && problems.length ? problems.join(" ") : fallback;
   }
 
+  function isSignin(err) {
+    return !!err && err.message === "signin";
+  }
+  /* A reply that is not JSON is Access's sign-in page; a fetch that throws is the network. */
+  function failed(err, report) {
+    if (isSignin(err)) signedOut();
+    else (report || say)(NETWORK);
+  }
+  /* Reloading throws away an open edit or dialog, so it waits until both are closed. */
+  function reloadSoon() {
+    if (session || openDialogs > 0) { pendingReload = true; return; }
+    location.reload();
+  }
+  function afterClose() {
+    if (pendingReload && !session && openDialogs === 0) location.reload();
+  }
   function api(method, url, body) {
     var init = { method: method, credentials: "same-origin", headers: { accept: "application/json" } };
     if (method === "POST") {
@@ -121,6 +136,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function previewUrl(src) {
     return src.indexOf("upload:") === 0 ? "/owner/uploads/" + src.slice(7) + "/preview" : src;
   }
+  function restoreText(slot) {
+    clear(slot.node);
+    slot.orig.forEach(function (child) { slot.node.appendChild(child.cloneNode(true)); });
+  }
   function paintImage(slot, value) {
     var img = slot.node.querySelector("img");
     if (!img) return;
@@ -156,12 +175,23 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (ids.trim()) n.setAttribute("aria-describedby", ids.trim());
     else n.removeAttribute("aria-describedby");
   }
+  /* Only a slot whose shown value differs from the page's own text is rebuilt; going back to the original puts back the saved nodes. */
   function paint(slot) {
     if (session && session.slot === slot) return;
     var value = shown(slot);
-    if (slot.field.kind === "text") renderText(slot.node, visible(slot, value));
-    else paintImage(slot, value);
+    var changed = !same(value, slot.field.value);
+    if (changed || slot.painted) {
+      if (slot.field.kind === "text") {
+        if (changed) renderText(slot.node, visible(slot, value));
+        else restoreText(slot);
+      } else paintImage(slot, value);
+      slot.painted = changed;
+    }
     mark(slot, edits[slot.full] ? "draft" : pubs[slot.full] ? "publishing" : "");
+  }
+  function beforeOf(slot) {
+    if (edits[slot.full]) return edits[slot.full].before;
+    return pubs[slot.full] ? pubs[slot.full].value : slot.field.value;
   }
   function paintAll() {
     slots.forEach(paint);
@@ -179,7 +209,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var pointer = node.getAttribute("data-hl-f");
       var field = byKey[index + "|" + wrap.getAttribute("data-block") + "|" + pointer];
       if (!field) return;
-      var slot = { node: node, field: field, full: "/blocks/" + index + "/content" + pointer, orig: null, button: null, arrow: field.kind === "text" ? arrowOf(field.value) : "" };
+      var slot = { node: node, field: field, full: "/blocks/" + index + "/content" + pointer, orig: null, button: null, painted: false, arrow: field.kind === "text" ? node.getAttribute("data-hl-arrow") || "" : "" };
+      if (field.kind === "text") slot.orig = Array.prototype.map.call(node.childNodes, function (child) { return child.cloneNode(true); });
       slots.push(slot);
       if (field.kind === "text") makeEditable(slot);
       else makePhotoButton(slot);
@@ -206,7 +237,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "button:disabled{opacity:.6;cursor:default}",
       "button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid " + C.rust + ";outline-offset:2px}",
       "[hidden]{display:none!important}",
-      ".bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:" + C.white + ";color:" + C.ink + ";border-top:2px solid " + C.green + ";padding:8px 12px;font:16px/1.4 system-ui,sans-serif}",
+      ".sr,.err:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
+      ".bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;max-height:50vh;overflow:auto;background:" + C.white + ";color:" + C.ink + ";border-top:2px solid " + C.green + ";padding:8px 12px calc(8px + env(safe-area-inset-bottom));font:16px/1.4 system-ui,sans-serif}",
+      ".title:focus{outline:none}",
       ".row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
       ".grow{flex:1 1 12rem;min-width:0}",
       ".title{font-weight:700}",
@@ -253,6 +286,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       d.id = pair[0];
       hints.appendChild(d);
     });
+    var mirror = el("div", "");
+    mirror.id = "hl-edit-err";
+    hints.appendChild(mirror);
+    ui.mirror = mirror;
     document.body.appendChild(hints);
 
     var host = el("div", "");
@@ -268,11 +305,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Edit mode");
     var row = el("div", "row");
-    row.appendChild(el("span", "title", "Editing"));
+    ui.heading = el("span", "title", "Editing");
+    ui.heading.setAttribute("tabindex", "-1");
+    row.appendChild(ui.heading);
     ui.count = el("span", "note");
     ui.count.setAttribute("aria-live", "polite");
     row.appendChild(ui.count);
     ui.status = el("span", "note");
+    ui.status.setAttribute("aria-live", "polite");
     row.appendChild(ui.status);
     ui.slot = el("div", "slot grow");
     row.appendChild(ui.slot);
@@ -286,29 +326,34 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     bar.appendChild(row);
     ui.alert = el("p", "err");
     ui.alert.setAttribute("role", "alert");
-    ui.alert.hidden = true;
     bar.appendChild(ui.alert);
+    ui.sr = el("div", "sr");
+    ui.sr.setAttribute("aria-live", "polite");
+    bar.appendChild(ui.sr);
     ui.bar = bar;
     ui.root.appendChild(bar);
     document.body.appendChild(host);
+    ui.basePad = parseFloat(window.getComputedStyle(document.body).paddingBottom) || 0;
     fitBody();
     if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); layoutPhotoButtons(); }).observe(document.body);
     window.addEventListener("resize", function () { fitBody(); layoutPhotoButtons(); placeToolbar(); });
     document.addEventListener("click", guardClicks, true);
     window.addEventListener("popstate", function () { location.reload(); });
   }
+  /* The page keeps clear of the bar (and of a toolbar docked above it), and a field scrolled into view stops above both. */
   function fitBody() {
-    document.body.style.paddingBottom = ui.bar.offsetHeight + "px";
+    var bar = ui.bar.offsetHeight;
+    var dock = ui.tb && ui.tb.classList.contains("dock") ? ui.tb.offsetHeight + 16 : 0;
+    document.body.style.paddingBottom = ui.basePad + bar + "px";
+    document.documentElement.style.scrollPaddingBottom = bar + dock + "px";
   }
 
   function say(text) {
-    ui.alert.hidden = !text;
     ui.alert.textContent = text || "";
     if (text) fitBody();
   }
   function signedOut() {
     clear(ui.alert);
-    ui.alert.hidden = false;
     ui.alert.appendChild(document.createTextNode("Your sign-in may have ended. "));
     var a = el("a", "", "Open /owner/edit again.");
     a.setAttribute("href", "/owner/edit?to=" + encodeURIComponent(location.pathname));
@@ -355,7 +400,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       }
       if (e.key === "Enter") { e.preventDefault(); finishEdit(true); }
       else if (e.key === "Escape") { e.preventDefault(); finishEdit(false); }
-      else if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); ui.tbBold.focus(); }
+      else if (e.key === "Tab" && !e.shiftKey && ui.tbBold) { e.preventDefault(); ui.tbBold.focus(); }
       else if ((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "B")) { e.preventDefault(); makeBold(); }
     });
     node.addEventListener("beforeinput", function (e) {
@@ -365,9 +410,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (type.indexOf("insert") !== 0) return;
       var o = offsets(node) || { start: 0, end: 0 };
       var add = typeof e.data === "string" ? e.data : "";
-      if (node.textContent.length - (o.end - o.start) + add.length > room(slot)) e.preventDefault();
+      if (node.textContent.length - (o.end - o.start) + add.length > room(slot)) { e.preventDefault(); atLimit(); }
     });
-    node.addEventListener("input", function () { if (session && session.slot === slot) updateCounter(); });
+    node.addEventListener("input", function () {
+      if (!session || session.slot !== slot) return;
+      if (session.limitShown) { session.limitShown = false; toolbarError(""); }
+      updateCounter();
+    });
     node.addEventListener("drop", function (e) { if (session) e.preventDefault(); });
     node.addEventListener("paste", function (e) {
       if (!session || session.slot !== slot) return;
@@ -376,7 +425,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var o = offsets(node) || { start: node.textContent.length, end: node.textContent.length };
       var whole = node.textContent;
       var free = room(slot) - (whole.length - (o.end - o.start));
-      if (free <= 0) return;
+      if (free <= 0) { atLimit(); return; }
+      if (text.length > free) atLimit();
       text = text.slice(0, free);
       node.textContent = whole.slice(0, o.start) + text + whole.slice(o.end);
       setOffsets(node, o.start + text.length, o.start + text.length);
@@ -414,8 +464,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (session) return;
     if (showBefore) toggleBefore();
     var raw = visible(slot, shown(slot));
-    session = { slot: slot, raw: raw };
+    session = { slot: slot, raw: raw, saving: false, level: 0, limitShown: false };
     var node = slot.node;
+    slot.painted = true;
     node.textContent = raw;
     node.setAttribute("data-hl-editing", "");
     node.setAttribute("contenteditable", "plaintext-only");
@@ -423,7 +474,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (/^(DIV|P|SPAN)$/.test(node.tagName)) node.setAttribute("role", "textbox");
     node.setAttribute("aria-label", slot.field.label);
     node.removeAttribute("aria-describedby");
-    node.focus();
+    node.scrollIntoView({ block: "center" });
+    node.focus({ preventScroll: true });
     var r = document.createRange();
     r.selectNodeContents(node);
     r.collapse(false);
@@ -433,39 +485,46 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     openToolbar();
     update();
   }
-  function endEdit(value) {
+  function endEdit() {
+    if (!session) return;
     var slot = session.slot;
     var node = slot.node;
     session = null;
     node.removeAttribute("contenteditable");
     node.removeAttribute("role");
     node.removeAttribute("aria-label");
+    node.removeAttribute("aria-invalid");
     node.removeAttribute("data-hl-editing");
-    renderText(node, value);
-    mark(slot, edits[slot.full] ? "draft" : pubs[slot.full] ? "publishing" : "");
+    paint(slot);
     closeToolbar();
     update();
-    node.focus();
+    node.focus({ preventScroll: true });
+    afterClose();
   }
   function finishEdit(save) {
-    if (!session) return;
+    if (!session || session.saving) return;
     var slot = session.slot;
     var field = slot.field;
-    if (!save) { endEdit(session.raw); return; }
+    if (!save) { endEdit(); return; }
     var raw = readRaw(slot.node);
-    if (raw === session.raw) { endEdit(raw); return; }
+    if (raw === session.raw) { endEdit(); return; }
     if (raw.replace(/\s/g, "") === "" && field.required) { toolbarError("This needs some text."); return; }
     if (raw.length < field.min) { toolbarError("Use at least " + plural(field.min, "character") + "."); return; }
     toolbarError("");
     var posted = slot.arrow ? raw.trimEnd() + " " + slot.arrow : raw;
+    session.saving = true;
     api("POST", "/owner/edit/draft", { page: pagePath, pointer: slot.full, value: posted }).then(function (res) {
+      session.saving = false;
       if (!res.ok) { toolbarError(words(res.problems, res.message)); return; }
-      var before = edits[slot.full] ? edits[slot.full].before : field.value;
-      if (posted === before) delete edits[slot.full];
+      var before = beforeOf(slot);
+      if (same(posted, before)) delete edits[slot.full];
       else edits[slot.full] = { page: pagePath, pointer: slot.full, value: posted, before: before, label: field.label };
       st.draft.count = res.count;
-      endEdit(raw);
-    }).catch(signedOut);
+      endEdit();
+    }).catch(function (err) {
+      if (session) session.saving = false;
+      failed(err, toolbarError);
+    });
   }
   function makeBold() {
     if (!session) return;
@@ -491,7 +550,6 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.counter = el("span", "note");
     ui.tbErr = el("p", "err");
     ui.tbErr.setAttribute("role", "alert");
-    ui.tbErr.hidden = true;
     ui.tbBold = button("Bold", "", makeBold);
     tb.appendChild(ui.counter);
     tb.appendChild(ui.tbBold);
@@ -501,6 +559,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     tb.addEventListener("mousedown", function (e) { if (e.target.tagName === "BUTTON") e.preventDefault(); });
     tb.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.preventDefault(); finishEdit(false); }
+      else if (e.key === "Tab" && e.shiftKey && e.target === ui.tbBold && session) { e.preventDefault(); session.slot.node.focus({ preventScroll: true }); }
     });
     ui.tb = tb;
     ui.root.appendChild(tb);
@@ -510,19 +569,41 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function closeToolbar() {
     if (ui.tb) ui.tb.remove();
     ui.tb = null;
+    ui.mirror.textContent = "";
+    fitBody();
   }
+  /* The text being edited is in the page, the error in the shadow root: a hidden copy in the page lets aria-describedby reach it. */
   function toolbarError(text) {
-    if (!ui.tb) return;
-    ui.tbErr.hidden = !text;
+    if (!ui.tb || !session) return;
     ui.tbErr.textContent = text;
+    ui.mirror.textContent = text;
+    var node = session.slot.node;
+    if (text) {
+      node.setAttribute("aria-invalid", "true");
+      node.setAttribute("aria-describedby", "hl-edit-err");
+    } else {
+      node.removeAttribute("aria-invalid");
+      node.removeAttribute("aria-describedby");
+    }
     placeToolbar();
+  }
+  function atLimit() {
+    if (!session) return;
+    session.limitShown = true;
+    toolbarError(LIMIT);
+  }
+  function announce(text) {
+    ui.sr.textContent = "";
+    ui.sr.textContent = text;
   }
   function updateCounter() {
     if (!session || !ui.counter) return;
     var max = room(session.slot);
     var n = session.slot.node.textContent.length;
     ui.counter.textContent = n >= max * 0.8 ? n + " of " + max : "";
-    ui.counter.hidden = !ui.counter.textContent;
+    var level = n >= max ? 2 : n >= max * 0.8 ? 1 : 0;
+    if (level > session.level) announce(level === 2 ? LIMIT : n + " of " + max + " characters.");
+    session.level = level;
   }
   function placeToolbar() {
     if (!ui.tb || !session) return;
@@ -533,9 +614,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       tb.style.top = "auto";
       tb.style.left = "";
       tb.style.bottom = ui.bar.offsetHeight + 8 + "px";
+      fitBody();
       return;
     }
     tb.style.bottom = "auto";
+    fitBody();
     var rect = session.slot.node.getBoundingClientRect();
     var origin = ui.host.getBoundingClientRect();
     var top = rect.bottom - origin.top + 8;
@@ -555,15 +638,29 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     d.appendChild(h);
     body.forEach(function (n) { d.appendChild(n); });
     var err = el("p", "err");
+    err.id = "hl-dlg-err";
     err.setAttribute("role", "alert");
-    err.hidden = true;
     d.appendChild(err);
     var acts = el("div", "acts");
     d.appendChild(acts);
     var ctl = {
       dlg: d,
       buttons: [],
-      error: function (text) { err.textContent = text; err.hidden = !text; },
+      invalid: null,
+      /* The message goes in the alert; a field it is about (field) is marked invalid and described by it until the message clears. */
+      error: function (text, field) {
+        err.textContent = text || "";
+        if (ctl.invalid) {
+          ctl.invalid.removeAttribute("aria-invalid");
+          ctl.invalid.setAttribute("aria-describedby", ctl.invalid.getAttribute("data-base") || "");
+          ctl.invalid = null;
+        }
+        if (text && field) {
+          field.setAttribute("aria-invalid", "true");
+          field.setAttribute("aria-describedby", (field.getAttribute("data-base") || "") + " hl-dlg-err");
+          ctl.invalid = field;
+        }
+      },
       busy: function (on) { ctl.buttons.forEach(function (b) { b.disabled = on; }); },
       close: function () { d.close(); }
     };
@@ -574,10 +671,15 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     });
     d.addEventListener("close", function () {
       d.remove();
-      if (back && back.isConnected && back.focus) back.focus();
+      openDialogs -= 1;
+      var usable = back && back.isConnected && back.focus && !back.disabled && back.getClientRects().length > 0;
+      (usable ? back : ui.heading).focus();
+      afterClose();
     });
     ui.root.appendChild(d);
+    openDialogs += 1;
     d.showModal();
+    buttons.forEach(function (spec, i) { if (spec.first) ctl.buttons[i].focus(); });
     return ctl;
   }
 
@@ -593,14 +695,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     api("POST", "/owner/edit/review").then(function (res) {
       if (!res.ok) { say(words(res.problems, res.message)); return; }
       openReview(res, res.summary + ". Nothing is live until you publish.");
-    }).catch(signedOut);
+    }).catch(function (err) { failed(err); });
   }
   function undoLast() {
     say("");
     api("POST", "/owner/edit/undo").then(function (res) {
       if (!res.ok) { say(res.message); return; }
       openReview(res, res.message);
-    }).catch(signedOut);
+    }).catch(function (err) { failed(err); });
   }
   function publish(id, ctl) {
     ctl.busy(true);
@@ -622,7 +724,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       update();
       say(res.message);
       startPolling();
-    }).catch(function () { ctl.close(); signedOut(); });
+    }).catch(function (err) {
+      ctl.busy(false);
+      if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(NETWORK);
+    });
   }
 
   function askDiscard() {
@@ -630,9 +735,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     dialog("Discard changes?", [el("p", "", "Discard " + plural(n, "unpublished change") + "? This can't be undone.")], [
       { label: "Discard", cls: "primary", run: function (ctl) {
         ctl.busy(true);
-        api("POST", "/owner/edit/discard").then(function () { location.reload(); }).catch(function () { ctl.close(); signedOut(); });
+        api("POST", "/owner/edit/discard").then(function () { location.reload(); }).catch(function (err) {
+          ctl.busy(false);
+          if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(NETWORK);
+        });
       } },
-      { label: "Keep them", cls: "", run: function (ctl) { ctl.close(); } }
+      { label: "Keep them", cls: "", first: true, run: function (ctl) { ctl.close(); } }
     ]);
   }
   function exitEdit() {
@@ -658,28 +766,20 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ingest(res);
       var done = res.publishedDone;
       var ch = res.change;
-      if (done && done.state === "live") {
-        stopPolling();
-        try { sessionStorage.setItem("hl-edit-note", "Change " + done.change + " is live."); } catch (e) { /* no storage */ }
-        location.reload();
-        return;
-      }
+      if (!done && ch && watching && !keepPub && (ch.state === "live" || ch.state === "stopped" || ch.state === "stuck")) done = { change: ch.change, state: ch.state };
       if (done) {
         stopPolling();
         watching = false;
-        say("Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.");
-      } else if (ch && watching && !keepPub && (ch.state === "live" || ch.state === "stopped" || ch.state === "stuck")) {
-        stopPolling();
-        if (ch.state === "live") {
-          try { sessionStorage.setItem("hl-edit-note", "Change " + ch.change + " is live."); } catch (e) { /* no storage */ }
-          location.reload();
+        if (done.state === "live") {
+          try { sessionStorage.setItem("hl-edit-note", "Change " + done.change + " is live."); } catch (e) { /* no storage */ }
+          reloadSoon();
           return;
         }
-        say("Change " + ch.change + " is " + ch.state + ". It did not go live.");
+        say("Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.");
       }
       paintAll();
       update();
-    }).catch(signedOut);
+    }).catch(function (err) { if (isSignin(err)) signedOut(); });
   }
 
   /* ---------- photos ---------- */
@@ -692,9 +792,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function layoutPhotoButtons() {
     var origin = ui.host.getBoundingClientRect();
-    slots.forEach(function (slot) {
-      if (!slot.button) return;
-      var r = slot.node.getBoundingClientRect();
+    var photos = slots.filter(function (slot) { return slot.button; });
+    var rects = photos.map(function (slot) { return slot.node.getBoundingClientRect(); });
+    photos.forEach(function (slot, i) {
+      var r = rects[i];
       slot.button.hidden = r.width < 8 || r.height < 8;
       slot.button.style.top = r.top - origin.top + 8 + "px";
       slot.button.style.left = r.left - origin.left + 8 + "px";
@@ -735,6 +836,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var alt = el("textarea", "");
     alt.setAttribute("maxlength", String(slot.field.altMax));
     alt.setAttribute("aria-describedby", "hl-alt-help");
+    alt.setAttribute("data-base", "hl-alt-help");
     alt.value = current.alt;
     altLabel.appendChild(alt);
     var help = el("p", "help", "Say what the photo shows, for people who can't see it.");
@@ -761,14 +863,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var ctl = dialog("Change photo", body, [
       { label: "Save", cls: "primary", run: function (c) {
         var text = alt.value.trim();
-        if (!text) { c.error("Describe the photo so people who can't see it know what it shows."); alt.focus(); return; }
+        if (!text) { c.error("Describe the photo so people who can't see it know what it shows.", alt); alt.focus(); return; }
         var picked = fs.querySelector("input:checked");
         var value = { src: chosen.id ? "upload:" + chosen.id : current.src, alt: text, focus: picked ? picked.value : "center" };
         c.busy(true);
         api("POST", "/owner/edit/draft", { page: pagePath, pointer: slot.full, value: value }).then(function (res) {
           c.busy(false);
           if (!res.ok) { c.error(words(res.problems, res.message)); return; }
-          var before = edits[slot.full] ? edits[slot.full].before : slot.field.value;
+          var before = beforeOf(slot);
           var shownValue = { src: value.src, alt: value.alt };
           if (value.focus !== "center" || before.focus) shownValue.focus = value.focus;
           if (same(shownValue, before)) delete edits[slot.full];
@@ -777,7 +879,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
           c.close();
           paint(slot);
           update();
-        }).catch(function () { c.close(); signedOut(); });
+        }).catch(function (err) {
+          c.busy(false);
+          if (isSignin(err)) { c.close(); signedOut(); } else c.error(NETWORK);
+        });
       } },
       { label: "Cancel", cls: "", run: function (c) { c.close(); } }
     ]);
@@ -810,7 +915,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       prev.setAttribute("src", "/owner/uploads/" + res.upload.id + "/preview");
       note.textContent = "Photo added.";
     };
-    xhr.onerror = function () { ctl.busy(false); note.textContent = ""; ctl.close(); signedOut(); };
+    xhr.onerror = function () { ctl.busy(false); note.textContent = ""; ctl.error(NETWORK); };
     xhr.send(form);
   }
 
@@ -823,10 +928,23 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   /* The page's own scripts hydrate it after load; changing its text or adding to the body before they finish makes React
      throw the page away. React marks each node it has hydrated with a __reactFiber key, so wait for that. */
+  function hydrated(node) {
+    return Object.keys(node).some(function (k) { return k.indexOf("__reactFiber") === 0; });
+  }
+  function everyNodeHydrated() {
+    var nodes = document.querySelectorAll("[data-hl-b],[data-hl-f]");
+    if (nodes.length === 0) {
+      var main = document.querySelector("main");
+      return !main || hydrated(main);
+    }
+    return Array.prototype.every.call(nodes, hydrated);
+  }
   function afterHydration(go, tries) {
-    var probe = pageEl || document.querySelector("main");
-    var ready = !probe || Object.keys(probe).some(function (k) { return k.indexOf("__reactFiber") === 0; });
-    if (ready || tries > 100) go();
+    if (document.readyState !== "complete") {
+      window.addEventListener("load", function () { afterHydration(go, 0); }, { once: true });
+      return;
+    }
+    if (everyNodeHydrated() || tries > 100) go();
     else window.setTimeout(function () { afterHydration(go, tries + 1); }, 100);
   }
   function start() {
@@ -841,9 +959,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       update();
       var note = null;
       try { note = sessionStorage.getItem("hl-edit-note"); sessionStorage.removeItem("hl-edit-note"); } catch (e) { note = null; }
+      var done = res.publishedDone;
+      if (done && done.state === "live") note = "Change " + done.change + " is live.";
+      else if (done) note = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
       if (note) say(note);
       if (res.draft.published) { watching = true; startPolling(); poll(); }
-    }).catch(signedOut);
+    }).catch(function (err) { failed(err); });
   }
   afterHydration(start, 0);
 })();
