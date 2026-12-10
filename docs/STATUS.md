@@ -3,18 +3,20 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-07.
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-10.
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset
   "Protect main" active, "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #56, except #3 (Dependabot, closed unmerged), #43 (a closed proof PR) and the open ones below. #50 is rule 19.
-- **Open:** this PR (#53, the search checks); Dependabot #46 to #48. GitHub reports 3 Dependabot alerts on `main` (1 high).
+- **Merged:** PRs #1 to #60, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR).
+- **Open:** #61, Edit mode build 1, auto-merge queued (squash) behind the required checks.
+- **Edit mode, build 1 (#61):** off by default (`editor.editMode.enabled: false`). Tap text or a photo on the site, publish with one
+  button, through the editor's own checks, publish, status and undo. Mocks only. `docs/EDITING.md`, "Edit mode".
 - **Four improvements from Dylan's site (#51, #52, #54, #55, in `main`):** deterministic screenshots with `--all`; `contact.pagePath`;
   `fixedBrand`; two-level page addresses. Every default is unchanged: all 20 screens pixel-identical to `main` in each PR.
-- **Search basics (#50 in `main`, and this PR):** PROCESS rule 19; the content check and the editor refuse repeated titles and
+- **Search basics (#50, #53 in `main`):** PROCESS rule 19; the content check and the editor refuse repeated titles and
   descriptions and vague link text; `listings` and `staffedLocation` in `business.json`; `npm run check:search -- <domain>`.
 - **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (editor and uploads off by default, mocks
   only; tags off until IDs are set); catalog and quotes (#37), photo views (#41), per-piece amounts (#42); fonts loading only
@@ -24,7 +26,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 ## Needs Grant
 
-In order. First: read "Needs your eyes" on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
+In order. First: read "Needs your eyes" on #61 (AGENTS.md, package.json, site.config.ts), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
 
 0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site and to hustonlogic.com
    (ghuston/huston-tech-website), one PR each, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
@@ -74,7 +76,6 @@ In order. First: read "Needs your eyes" on #53 (AGENTS.md, CLAUDE.md, README, pa
    you and the client).
 12. On the first live site with tracking, confirm what local tests could not: GA4 DebugView and Meta Test events show the events, the console has
    no CSP error, and a Safari visitor back after 7+ days still shows the ad (ruling 2).
-13. Done in the Pipeline app (run 17): `/intake` stores `source` and `attribution` as outside text. Your call there: how long it is kept (its STATUS, 17a).
 14. Decide whether Google Ads should build remarketing lists. Off now: page views go to GA4 only, because a page view to Ads sets third-party
    cookies on every page (best practices fell to 73). Ruling 17 in `docs/superpowers/specs/2026-11-27-ad-tracking-design.md`.
 15. For each site that saves to the Google Sheet, before its owner adds a form: open the Sheet, add two tabs named "Forms" and "Forms preview",
@@ -110,8 +111,6 @@ In order. First: read "Needs your eyes" on #53 (AGENTS.md, CLAUDE.md, README, pa
    to `"pipeline"`, `contact.pipelineUrl` and `contact.rateLimitIds`, `npm run sync:config`, merge, then send one test note and delete the test
    lead. Optional: teach the intake a form-name field (today the form's name is the first line of the message).
 27. Rehearse `docs/OFFBOARDING.md` once on a test site, then change its status line from "Not yet rehearsed".
-28. Done 2026-12-07: hustonlogic.com has its own rate-limit ids (2101 to 2103, its `site.config.ts`). The register in `docs/HOSTING.md` now lists it
-   and Jewelry Creation Studios (2001 to 2003); the next free ids are 2004 to 2006.
 29. Copy decision (yours): older client sites may still say "Websites are hosted on Cloudflare, in an account in your name". That is false under
    managed hosting.
 30. Decide whether CI's `check` job should also run `npm run check:process` (owner-only CI edit, like item 18).
@@ -120,30 +119,32 @@ In order. First: read "Needs your eyes" on #53 (AGENTS.md, CLAUDE.md, README, pa
    built).
 33. For each new client repo made from this template: turn on "Allow auto-merge", apply the ruleset, set the Worker secrets yourself
    (`docs/pipeline/client-onboarding-checklist.md`, `docs/SECRETS.md`, `docs/ruleset-protect-main.json`, `docs/LAUNCH-CHECKLIST.md`).
+34. Edit mode, queued (not built in #61): a post's title, summary and photo, team photos and business details by tapping; emptying
+   an optional line. The protocol already names its target; each needs its own markers and a Worker target.
+35. Turn Edit mode on for hustonlogic.com later (accounts, so yours): after the editor (item 20) and uploads (item 22) work there,
+   port #61, set `editor.editMode.enabled: true`, `npm run check:config`, PR, merge; then walk it on a phone (`docs/EDITING.md`, "Edit mode").
 
 ## For the master
 
-Earlier lines were copied to the master and moved to `docs/history/STATUS-history.md` (the four improvements: 2026-12-07).
+Earlier lines were copied to the master and moved to `docs/history/STATUS-history.md` (search basics: 2026-12-10).
 
-- A site build now waits for a search brief (each page's search phrase, customer questions, business facts, the build-time SEO rows). Claude never writes one.
-- Every page's title and description are written from its main search phrase, which now has its own line in the copy deck.
-- The site refuses two pages with the same title or description, and buttons or links that only say "Read more" or "Click here".
-- Search data now lists the business's social and directory pages. Address and hours go in only for a staffed storefront.
-- One command now checks a live site's search basics before launch. Search Console checks still need Grant.
+- Edit mode, build 1 is built and off by default: an owner taps words or a photo on their own site and publishes with one button, no AI.
+- Edit mode uses the same checks, change list, publish path, status and undo as a chat change; simple edits cost nothing.
+- Edit mode covers words, button text and photos in a page's sections. Blog posts, team members and business details come later.
+- A site with Edit mode off ships nothing new to visitors. With it on, each page carries a tiny loader; the editor loads only for the signed-in owner.
+- While the owner is editing, no ad or analytics tag loads on their screen. Build 2 (an AI ask box) has a place in the bar, unbuilt.
 
-## Last run: Search basics enforced by code (2026-12-07)
+## Last run: Edit mode, build 1 (2026-12-10)
 
-Process run, no new dependency. #50 (merged, green): PROCESS rule 19. PR 2 (`feat/search-checks`): the content check and
-the editor refuse repeated live page or post titles and descriptions and vague link text; `business.json` gains `listings`
-and `staffedLocation` (`sameAs`; a `LocalBusiness` address and hours); `npm run check:search -- <domain>` (D1 to D4); a
-search phrase line per page in `docs/website-plan.md`. Sonnet built it; one code and one security review, findings fixed.
-- Finishing pass (2026-12-07, a cloud session): `main` merged in after the four-improvements run, both runs' work kept. The CodeQL alert in
-  `scripts/check-search.test.mjs` (a route looked up by the request's address and called) is fixed in code: routes are read from a Map. `docs/HOSTING.md`'s
-  register corrected (item 28); Needs Grant 1, 7, 13, 18 and 28 brought up to date. Not run here: a11y and Lighthouse (CI runs them).
+Process run in a cloud session (`docs/CLOUD-RUNS.md`), no new dependency, one PR: #61 (auto-merge queued). Opus: spec, plan,
+contract, review; two Sonnet implementers in parallel worktrees; Haiku: owner docs. Code, a11y and security reviews fixed (marks
+out of production data, GitHub calls per poll cut below the 5,000/hour cap, tags off while editing, focus and live regions).
+Proof: 20 of 20 screens identical to `main`; production HTML identical and free of markers; `tests/a11y/edit-mode.spec.ts`.
+Judgment calls: one PR; markers in every non-production build; drafts are edit lists; items and business details queued (34).
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 35 minutes (08:23 to about 09:00, both PRs open) |
-| Commits | 1 (#50) and 7 (PR 2, with one merge of `main`); the finishing pass: 1 merge of `main` and 1 fix |
-| Time in checks | about 8 minutes (`check:fast` per commit, 2 full checks) |
-| Time waiting on CI | #50: about 10 minutes to green; PR 2: watched to green after it opened (rule 18) |
+| Wall-clock time | about 1 hour 5 minutes to the PR (20:29 to 21:31 UTC), then CI |
+| Commits | 13 on the branch, plus 5 worktree merges |
+| Time in checks | about 15 minutes (`check:fast` per commit, 2 full checks, 2 `--all` screenshot gates, 2 production builds, a11y suite 2.8 min) |
+| Time waiting on CI | watched after the PR opened (rule 18) |
