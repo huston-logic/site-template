@@ -121,6 +121,34 @@ const MAX_PHOTO_BYTES = 20_000_000; // the Images binding's input limit
 const MAX_PDF_BYTES = 10_000_000; // the scope check's PDF cap (scripts/change-scope-rules.mjs)
 const BUCKET_NAME = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
+const ASK_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5"];
+const ASK_KEYS = ["enabled", "model", "monthlyCredits", "dailyCredits"];
+
+/** Whole numbers of asks from 1 to 1,000. */
+const askCredits = (value) => Number.isInteger(value) && value >= 1 && value <= 1000;
+
+/** The ask box (`editor.editMode.ai`): the AI that turns the owner's words into edits. Nothing is checked while it is missing. */
+function askProblems(c, mode) {
+  const ai = mode.ai;
+  if (ai === undefined) return [];
+  const where = "site.config.ts  editor.editMode.ai";
+  if (typeof ai !== "object" || ai === null || Array.isArray(ai)) return [`${where} must be { enabled, model, monthlyCredits, dailyCredits }`];
+  const problems = [];
+  for (const key of Object.keys(ai)) {
+    if (!ASK_KEYS.includes(key)) problems.push(`${where}.${key} is not an ask box setting. The settings are: ${ASK_KEYS.join(", ")}`);
+  }
+  if (typeof ai.enabled !== "boolean") problems.push(`${where}.enabled must be true or false`);
+  else if (ai.enabled && mode.enabled !== true) problems.push(`${where}.enabled is true, but editor.editMode.enabled is not. The ask box lives in Edit mode, so turn Edit mode on first`);
+  if (!ASK_MODELS.includes(ai.model)) problems.push(`${where}.model must be one of ${ASK_MODELS.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(ai.model)}`);
+  for (const key of ["monthlyCredits", "dailyCredits"]) {
+    if (!askCredits(ai[key])) problems.push(`${where}.${key} must be a whole number from 1 to 1000, not ${JSON.stringify(ai[key])}`);
+  }
+  if (askCredits(ai.monthlyCredits) && askCredits(ai.dailyCredits) && ai.dailyCredits > ai.monthlyCredits) {
+    problems.push(`${where}.dailyCredits (${ai.dailyCredits}) is more than monthlyCredits (${ai.monthlyCredits}), so the daily cap could never be reached`);
+  }
+  return problems;
+}
+
 /** Edit mode (`editor.editMode`) is a front door on the owner's editor, so it needs the editor on. Nothing is checked while it is off. */
 function editModeProblems(c) {
   const mode = c.editor?.editMode;
@@ -131,7 +159,7 @@ function editModeProblems(c) {
   if (mode.enabled && c.editor?.enabled !== true) {
     return ["site.config.ts  editor.editMode.enabled is true, but editor.enabled is not. Edit mode is part of the owner's editor, so turn the editor on first"];
   }
-  return [];
+  return askProblems(c, mode);
 }
 
 /**
@@ -196,7 +224,8 @@ export function wranglerText(c) {
   const uploads = editor && editor.uploads?.enabled === true ? editor.uploads : null;
   const payments = c.payments ? c.payments : null;
   const booking = c.booking ? c.booking : null;
-  const secrets = [...secretsFor(c.contact, payments, booking), ...(editor ? ["GITHUB_APP_PRIVATE_KEY"] : [])];
+  const askOn = editor !== null && editor.editMode?.enabled === true && editor.editMode.ai?.enabled === true;
+  const secrets = [...secretsFor(c.contact, payments, booking), ...(editor ? ["GITHUB_APP_PRIVATE_KEY"] : []), ...(askOn ? ["ANTHROPIC_API_KEY"] : [])];
   const rate = (name, id, lim, period) => `{ "name": "${name}", "namespace_id": "${id}", "simple": { "limit": ${lim}, "period": ${period} } }`;
   const contactRate = (id) => rate("CONTACT_RATE_LIMIT", id, limit, periodSeconds);
   const paths = ["/api/*", ...(editor ? EDITOR_PATHS : [])].map((p) => `"${p}"`).join(", ");

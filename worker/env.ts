@@ -33,6 +33,8 @@ export interface EditorEnv extends ContactEnv {
   EDITOR_RATE_LIMIT?: RateLimit;
   ASSETS?: Fetcher;
   GITHUB_APP_PRIVATE_KEY?: string;
+  /** Only with the ask box on (`editor.editMode.ai.enabled`): the key for the AI the Worker calls. Production only. */
+  ANTHROPIC_API_KEY?: string;
   /** Present only when `editor.uploads.enabled` is true: the private inbox bucket (the Images binding is in ContactEnv). */
   UPLOADS?: R2Bucket;
 }

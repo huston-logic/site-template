@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_UPLOADS, type EditorConfig } from "../config.ts";
+import { DEFAULT_ASK_SETTINGS } from "./edit-mode/ask/contract.ts";
 import { registry as libraryRegistry } from "../../src/blocks/definitions.ts";
 import type { AnyBlockDefinition } from "../../src/blocks/schema.ts";
 import { COLLECTION_KINDS } from "../../src/collections/schema.ts";
@@ -29,6 +30,7 @@ export const testEditorConfig = (overrides: Partial<EditorConfig> = {}): EditorC
   uploads: DEFAULT_UPLOADS,
   fixedBrand: false,
   editMode: true,
+  ask: DEFAULT_ASK_SETTINGS,
   ...overrides,
 });
 

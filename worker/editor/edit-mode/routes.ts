@@ -7,13 +7,17 @@ import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { isObject } from "../json.ts";
 import type { ThemeColors } from "../owner-page.ts";
 import type { Editor, Owner, ToolResult } from "../types.ts";
-import { ASK_MARKER } from "./ask/contract.ts";
+import { ASK_LIMITS, ASK_MARKER, type AskBoot } from "./ask/contract.ts";
+import type { AskService } from "./ask/service.ts";
+import { ASK_SCRIPT } from "./ask-script.ts";
 import { EDIT_SCRIPT } from "./script.ts";
 
 export interface EditRouteContext {
   editor: Editor;
   config: EditorConfig;
   theme: ThemeColors;
+  /** The ask box's service: present only while its settings are on and the Worker holds ANTHROPIC_API_KEY. */
+  ask?: AskService;
 }
 
 const MAX_BODY = 16 * 1024;
@@ -22,6 +26,7 @@ const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
 const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo"]);
+const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send"]);
 
 /** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
 export function sameSitePath(value: string | null): string | null {
@@ -31,10 +36,14 @@ export function sameSitePath(value: string | null): string | null {
 
 /** The boot line: JSON on one line, with "<" and the two line separators escaped. No secrets. */
 function bootLine(ctx: EditRouteContext): string {
-  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX };
+  const ask: { ask: AskBoot } | Record<string, never> = askService(ctx) ? { ask: { maxAskChars: ASK_LIMITS.maxAskChars } } : {};
+  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX, ...ask };
   const json = JSON.stringify(boot).replace(/</g, "\\u003c").replace(new RegExp("[" + String.fromCharCode(0x2028, 0x2029) + "]", "g"), (c) => "\\u" + c.charCodeAt(0).toString(16));
   return `var HL_EDIT_BOOT = ${json};\n`;
 }
+
+/** The ask box's service while the box is on (Edit mode, `ai.enabled`, and the key): otherwise undefined and every ask route is a 404. */
+const askService = (ctx: EditRouteContext): AskService | undefined => (ctx.config.editMode && ctx.config.ask.enabled ? ctx.ask : undefined);
 
 const no = (status: number, message: string, extra: Record<string, unknown> = {}): Response => jsonResponse(status, { ok: false, message, ...extra });
 
@@ -67,6 +76,18 @@ async function latestChange(editor: Editor): Promise<number | null> {
   const recent = await editor.recent();
   const first = recent.isError ? undefined : recent.data[0];
   return first && first.state !== "stopped" ? first.change : null;
+}
+
+async function postAsk(name: string, body: Record<string, unknown>, ask: AskService, owner: Owner): Promise<Response> {
+  const done = name === "ask" ? await ask.ask(owner, body) : name === "ask/drop" ? await ask.drop(owner) : await ask.send(owner);
+  return jsonResponse(done.status, done.body);
+}
+
+/** The state answers' `ask` key: only while the box is on, from the draft's own report of its last ask. */
+async function askExtra(ctx: EditRouteContext, result: ToolResult<{ draft: { lastAsk: { count: number } | null } } | null>): Promise<Record<string, unknown>> {
+  const ask = askService(ctx);
+  if (!ask || result.isError || !result.data) return {};
+  return { ask: await ask.state(result.data.draft.lastAsk) };
 }
 
 async function post(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
@@ -122,19 +143,22 @@ export async function handleEditMode(
   }
   if (sub === "editor.js") {
     if (method !== "GET") return no(405, "That is not something this page does.");
-    return new Response(bootLine(ctx) + EDIT_SCRIPT.replace(ASK_MARKER + "\n", ""), { headers: { ...BASE_HEADERS, "content-type": "application/javascript; charset=utf-8" } });
+    return new Response(bootLine(ctx) + EDIT_SCRIPT.replace(ASK_MARKER + "\n", () => (askService(ctx) ? ASK_SCRIPT + "\n" : "")), { headers: { ...BASE_HEADERS, "content-type": "application/javascript; charset=utf-8" } });
   }
   if (sub === "status") {
     if (method !== "GET") return no(405, "That is not something this page does.");
-    return answer(await ctx.editor.editState(owner, null));
+    const status = await ctx.editor.editState(owner, null);
+    return answer(status, await askExtra(ctx, status));
   }
   if (sub === "state") {
     if (method !== "GET") return no(405, "That is not something this page does.");
-    return answer(await ctx.editor.editState(owner, new URL(request.url).searchParams.get("path") ?? "/"));
+    const state = await ctx.editor.editState(owner, new URL(request.url).searchParams.get("path") ?? "/");
+    return answer(state, await askExtra(ctx, state));
   }
-  if (!POSTS.has(sub)) return no(404, NOT_FOUND);
+  const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;
+  if (!POSTS.has(sub) && !ask) return no(404, NOT_FOUND);
   if (method !== "POST") return no(405, "That is not something this page does.", {});
   const body = await readJson(request, ctx.config);
   if (body instanceof Response) return body;
-  return post(sub, body, ctx, owner);
+  return ask ? postAsk(sub, body, ask, owner) : post(sub, body, ctx, owner);
 }

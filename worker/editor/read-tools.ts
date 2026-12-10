@@ -164,7 +164,7 @@ export function catalogResult(registry: readonly AnyBlockDefinition[]): ToolResu
   return { text: lines.join("\n").trimEnd(), data: { blocks, rules, collections: extra.data } };
 }
 
-const VOICE_NOTE = "The voice guide is not filled in yet. Match the voice of the existing pages: first person, plain words.";
+export const VOICE_NOTE = "The voice guide is not filled in yet. Match the voice of the existing pages: first person, plain words.";
 
 export function guideResult(lanes: string | null, voice: string | null): ToolResult {
   const voiceFilledIn = voice !== null && !voice.includes("[[");
