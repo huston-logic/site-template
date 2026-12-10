@@ -6,6 +6,7 @@ import type { EditorConfig } from "../config.ts";
 import { BASE_HEADERS } from "../http.ts";
 import { readBody } from "../read-body.ts";
 import { ownerFromRequest } from "./access.ts";
+import type { AskService } from "./edit-mode/ask/service.ts";
 import { handleEditMode } from "./edit-mode/routes.ts";
 import { ownerKey } from "./owner-id.ts";
 import { postUploads, uploadsAsset, uploadsJson } from "./owner-uploads.ts";
@@ -55,6 +56,8 @@ export interface OwnerContext {
   config: EditorConfig;
   oauth: OAuthHelpersLike;
   theme: ThemeColors;
+  /** The ask box's service: present only while its settings are on and the Worker holds ANTHROPIC_API_KEY. */
+  ask?: AskService;
   rateLimit?: RateLimit;
   fetch?: typeof fetch;
   now?: () => Date;
@@ -108,7 +111,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const url = new URL(request.url);
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme }, owner, {
+  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}) }, owner, {
     notFound: () => message("Page not found", "There is nothing at this address.", 404),
     crossSite: () => html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link: { href: "/owner/edit", label: "Open Edit mode" } }), 403),
   });
@@ -147,8 +150,9 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
       ...(uploaded.isError && uploaded.text.startsWith("Uploads aren't set up") ? { notSetUp: true } : {}),
       ...(results ? { results } : {}),
     };
+    const ask = config.editMode && config.ask.enabled && ctx.ask ? { usage: await ctx.ask.usage(), monthlyCredits: config.ask.monthlyCredits } : undefined;
     return html(
-      renderOwnerHome({ ...base, editMode: config.editMode, proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
+      renderOwnerHome({ ...base, editMode: config.editMode, ...(ask ? { ask } : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
       status,
       pageHeaders(undefined, HOME_CSP),
     );

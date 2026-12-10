@@ -14,7 +14,7 @@ waiting for your yes, your recent changes (with Withdraw or Undo), and how to co
 
 ## How a change works
 
-There are two ways: by chat, or by tapping the page.
+There are three ways: by chat, by tapping the page, or by asking in the ask box.
 
 ### By chat
 
@@ -36,6 +36,16 @@ There are two ways: by chat, or by tapping the page.
 5. The bar says when it is live. **Undo last change** takes it back.
 
 Edit mode is on only once Huston Logic has turned it on for your site.
+
+### By asking (the ask box in Edit mode)
+
+1. Tap the part you mean first, or tap nothing to ask about the whole page.
+2. Press **Ask** and type or say what you want.
+3. The changes show on the page, not yet live. Or the box asks one question. Or it says Huston Logic is needed, and offers **Send to Huston Logic**.
+4. **Drop last ask** takes those changes back.
+5. Press **Review and publish**, read the list, then press **Publish** as usual.
+
+The ask box is on only once Huston Logic has turned it on for your site. Each ask uses one of your monthly asks; the bar shows how many are left.
 
 ## Lane 1: Do it yourself by chatting
 

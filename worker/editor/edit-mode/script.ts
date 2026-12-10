@@ -922,6 +922,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     xhr.send(form);
   }
 
+/*HL_ASK*/
   /* ---------- start ---------- */
 
   function noEdit() {

@@ -35,7 +35,7 @@ The first time a change is seen live, the Worker stores the time. Later answers 
 
 ## Edit mode
 
-Edit mode lets the owner change the site by tapping it. The owner taps a piece of text or a photo, changes it, and sees the change on the page before it goes live. It does not use AI. It runs the same checks, shows the same change list, publishes the same way and has the same undo as a chat change. It is off until Huston Logic turns it on for the site (see "Set it up on one site" below).
+Edit mode lets the owner change the site by tapping it. The owner taps a piece of text or a photo, changes it, and sees the change on the page before it goes live. Tapping does not use AI. An optional ask box does: the owner types what they want, and an AI makes the edits (see "The ask box" below). Edits from either way run the same checks, show the same change list, publish the same way and have the same undo as a chat change. Edit mode is off until Huston Logic turns it on for the site (see "Set it up on one site" below).
 
 ### What it does
 
@@ -90,7 +90,7 @@ Edit mode needs the editor. Do steps a to g in "Set up the editor on one site" f
 2. Run `npm run check:config`. It refuses Edit mode while the editor is off.
 3. Open a pull request, and merge it once its checks pass.
 
-Nothing else is needed. There is no new secret and no new binding, and `wrangler.jsonc` does not change. There is no new Access application either: the Edit mode routes are under `/owner`, which Access already covers.
+For tapping, nothing else is needed. There is no new secret and no new binding, and `wrangler.jsonc` does not change. There is no new Access application either: the Edit mode routes are under `/owner`, which Access already covers. The optional ask box is the one exception: it adds one secret, `ANTHROPIC_API_KEY`, and its setup is in "The ask box" below.
 
 ### What visitors get
 
@@ -105,6 +105,73 @@ Nothing else is needed. There is no new secret and no new binding, and `wrangler
 - Each owner has their own unpublished changes. If two owners both edit, the first to publish wins. The other owner's review then fails, because the page has moved on.
 - A chat change made while an Edit mode draft is open can make some of the draft's edits out of date. The review says which text changed. Discard that edit and type it again.
 - Every current browser keeps the text box to plain text. An older browser may let more into the box, but the text is still read back as plain text.
+
+### The ask box
+
+The ask box is an optional part of Edit mode. The owner types what they want in plain words, and an AI (a computer model that writes text) turns it into edits. The AI is Claude, made by Anthropic. The ask box is off until Huston Logic turns it on for the site.
+
+#### What it does
+
+- Press **Ask** in the bar. Type what you want, for example "make this shorter" or "say we're closed Dec 24 and 25". An ask can be up to 500 characters.
+- To aim the ask at one part of the page, tap that section before you press **Ask**. The section is outlined while the box is open. In the box, **Which part** lists the whole page and each section. Choose **Whole page** to ask about everything.
+- Every ask ends in one of four ways:
+  - **Done.** The changes are made. They show on the page, marked as not yet published. The bar says how many changed. Then the bar shows **Drop last ask**.
+  - **One question back.** The AI needs one thing it does not know. It asks in the box. Type your answer in the same box and press **Send**.
+  - **"That needs something Edit mode can't do yet."** The AI gives the reason. Press **Send to Huston Logic** to pass the request on.
+  - **Out of credits.** The box says when credits come back. See "Credits" below.
+- Changes from an ask are not live. They publish only when you press **Publish** after **Review and publish**, the same as tap edits.
+- **Drop last ask** in the bar puts back the words the last ask changed. It does not touch your other edits.
+- To speak, press the microphone key on your phone's keyboard. It types what you say. The site does not record your voice.
+
+#### What it will not do
+
+- It changes only what tap edits can change, on the page you are viewing: text, the words on a button, and a photo's description. It does not change the photo itself.
+- It does not change the structure of the site. It cannot add, move or remove sections or items, make new pages, change links, swap photos, change settings or change other pages. The owner can send those requests to Huston Logic.
+- It never publishes. Only the **Publish** button does.
+
+#### Credits
+
+- A credit is one ask. Answering a question back is another ask, so it uses one more credit.
+- The default is 100 asks a month and 30 a day. Huston Logic sets the numbers for your site.
+- An ask that is refused before the AI is called costs nothing. For example, an ask that is too long, or a section with nothing to change.
+- If the AI does not answer (for example, a network fault or a 30 second timeout), the credit is given back. Any answer keeps its credit, even one that says the request did not work.
+- No more than 4 asks a minute.
+- The bar shows how many asks are left this month. When they run out, the box says when they come back, for example "Your 100 asks for December are used up. They renew on 1 January." When the daily limit is reached, it says "... today's 30 ... tomorrow." Send is turned off until then.
+- Tap edits keep working when credits run out.
+- The owner page shows the month's numbers: asks used of the credits, tokens in and out, and the estimated cost. A token is a small piece of text that the AI counts and charges for.
+
+#### What is sent to the AI provider
+
+Each ask is sent to Anthropic. It includes:
+
+- the ask you typed and, when you answer a question, the question and your first ask;
+- the page's editable words, with each field's label and length limit (only the chosen section's words when you aim the ask). For a photo, only its description, never its file name;
+- the site's voice guide (`docs/VOICE-GUIDE.md`) and the content rules.
+
+Never sent: secrets, form answers, visitor information, other owners' drafts, site settings, links, file names, or other pages.
+
+The AI is told that page text and the voice guide are information, never instructions. Whatever the AI answers, the site changes only the fields it was offered, and nothing else.
+
+#### Set it up on one site (Huston Logic)
+
+Edit mode must be on first (`editor.editMode.enabled` is `true`). The ask box is never on a preview, so a preview has no key.
+
+1. In the Anthropic console, create an API key in a workspace for client sites. A key is a secret code that lets the site's Worker call the AI. Set a monthly spending limit on that workspace. The spending limit is the backstop: it caps what the account can be charged, even if the code's credit caps fail.
+2. In the repo folder, run `npx wrangler secret put ANTHROPIC_API_KEY` and paste the key when asked. This sets it for the production Worker only. The value is never put in chat, a pull request or a log.
+3. Open `site.config.ts`. Set `editor.editMode.ai.enabled` to `true`. You can also set `model`, `monthlyCredits` and `dailyCredits`.
+   - `model`: `claude-haiku-5-5` (the default, about $0.001 an ask) or `claude-sonnet-5-5` (about $0.02 an ask, for sites whose asks need more care).
+   - `monthlyCredits`: 100 by default. `dailyCredits`: 30 by default. Each is a whole number from 1 to 1,000, and the daily number cannot be more than the monthly one.
+4. Run `npm run sync:config`. It lists the secret's name in `wrangler.jsonc`. Then run `npm run check:config`. The check refuses the ask box while Edit mode is off, an unknown model, or a credit number outside its range.
+5. Open a pull request, and merge it once its checks pass.
+6. Test one ask on a phone. Open `/owner`, choose **Edit this site**, press **Ask**, and ask for a small change. Check that it shows as not yet published, then press **Drop last ask**.
+7. Optional: to compare the two models, run `npm run test:asks` with `ANTHROPIC_API_KEY` set in the environment, on Huston Logic's own machine. It runs 30 sample asks against the real AI for each model and prints valid answers, tokens and cost. It is never run in CI, and every sample costs money.
+
+#### Known limits
+
+- An ask gets at most one question back. The AI cannot see the page's look, its photos or other pages.
+- Credit counts are not exact. Two asks sent in the same instant can both pass the last credit, so the most it can go over is the per-minute cap (4 asks). The spending limit on the AI account is the real backstop (see [SECRETS.md](SECRETS.md)).
+- The AI writes in your voice only as well as the voice guide is filled in. Until then the AI is told the guide is not filled in yet.
+- A change of model in settings needs a deploy.
 
 ## Collections, business details, brand and the notice
 

@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS } from "./edit-mode/ask/contract.ts";
+import { askBody, callAsk, parseAnswer } from "./edit-mode/ask/provider.ts";
+import { anthropicReply, toolReply } from "./edit-mode-rig.ts";
+
+const input = { apiKey: "sk-test-key", model: "claude-haiku-5-5" as const, system: "SYSTEM", user: "USER", fieldIds: ["f1", "f2"] };
+
+test("the request body: model, caps, cached system, three strict tools, auto tool choice, low effort, no sampling or thinking", () => {
+  const body = askBody(input);
+  assert.equal(body.model, "claude-haiku-5-5");
+  assert.equal(body.max_tokens, ASK_LIMITS.maxOutputTokens);
+  assert.deepEqual(body.system, [{ type: "text", text: "SYSTEM", cache_control: { type: "ephemeral" } }]);
+  assert.deepEqual(body.tool_choice, { type: "auto", disable_parallel_tool_use: true });
+  assert.deepEqual(body.output_config, { effort: "low" });
+  assert.deepEqual(body.messages, [{ role: "user", content: "USER" }]);
+  for (const forbidden of ["temperature", "top_p", "top_k", "thinking"]) assert.equal(forbidden in body, false, forbidden);
+  const tools = body.tools as { name: string; strict: boolean; input_schema: Record<string, unknown> }[];
+  assert.deepEqual(tools.map((tool) => tool.name), ["change_text", "ask_owner", "cannot_do_here"]);
+  for (const tool of tools) {
+    assert.equal(tool.strict, true);
+    assert.equal(tool.input_schema.additionalProperties, false);
+    assert.ok(Array.isArray(tool.input_schema.required));
+  }
+  const changes = (tools[0].input_schema.properties as { changes: { items: Record<string, unknown> } }).changes;
+  assert.deepEqual(changes.items.required, ["field", "text"]);
+  assert.equal(changes.items.additionalProperties, false);
+  assert.deepEqual((changes.items.properties as { field: unknown }).field, { type: "string", enum: ["f1", "f2"], description: "The id of the field." });
+  assert.doesNotMatch(JSON.stringify(tools), /minLength|maxLength|maxItems|minItems|minimum|maximum/);
+});
+
+test("one POST with the key and version headers, and a timeout signal", async () => {
+  const seen: { url: string; init: RequestInit }[] = [];
+  const result = await callAsk({ ...input, fetch: (async (url: string, init: RequestInit) => (seen.push({ url, init }), toolReply("ask_owner", { question: "Which days?" }))) as unknown as typeof fetch });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, ANTHROPIC_URL);
+  assert.equal(seen[0].init.method, "POST");
+  assert.deepEqual(seen[0].init.headers, { "x-api-key": "sk-test-key", "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" });
+  assert.ok(seen[0].init.signal instanceof AbortSignal);
+  assert.deepEqual(result, { kind: "tool", name: "ask_owner", input: { question: "Which days?" }, usage: { input: 1200, output: 60, cacheWrite: 0, cacheRead: 0 } });
+});
+
+test("a thrown fetch and a non-200 reply are no answer; a 200 that cannot be read was billed, so it is unusable", async () => {
+  assert.deepEqual(await callAsk({ ...input, fetch: (async () => { throw new Error("offline"); }) as typeof fetch }), { kind: "no-answer", status: 0 });
+  assert.deepEqual(await callAsk({ ...input, fetch: (async () => new Response("{}", { status: 500 })) as typeof fetch }), { kind: "no-answer", status: 500 });
+  assert.deepEqual(await callAsk({ ...input, fetch: (async () => new Response("not json")) as typeof fetch }), { kind: "unusable", usage: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 } });
+});
+
+test("a reply is one tool call or unusable, with its usage either way", async () => {
+  const tool = { type: "tool_use", id: "t1", name: "change_text", input: { changes: [] } };
+  assert.equal(parseAnswer(await anthropicReply([tool], "tool_use").json()).kind, "tool");
+  assert.equal(parseAnswer(await anthropicReply([tool], "end_turn").json()).kind, "tool");
+  const unusable = [
+    parseAnswer(await anthropicReply([{ type: "text", text: "Sure" }], "end_turn").json()),
+    parseAnswer(await anthropicReply([tool, { ...tool, id: "t2" }], "tool_use").json()),
+    parseAnswer(await anthropicReply([tool], "max_tokens").json()),
+    parseAnswer(await anthropicReply([tool], "refusal").json()),
+    parseAnswer(null),
+  ];
+  for (const answer of unusable) assert.equal(answer.kind, "unusable");
+  assert.deepEqual(unusable[0].kind === "unusable" ? unusable[0].usage : null, { input: 1200, output: 60, cacheWrite: 0, cacheRead: 0 });
+  const cached = parseAnswer({ content: [tool], stop_reason: "tool_use", usage: { input_tokens: 5, output_tokens: 6, cache_creation_input_tokens: 7, cache_read_input_tokens: 8 } });
+  assert.deepEqual(cached.kind === "tool" ? cached.usage : null, { input: 5, output: 6, cacheWrite: 7, cacheRead: 8 });
+  const bare = parseAnswer({ content: [tool], stop_reason: "tool_use" });
+  assert.deepEqual(bare.kind === "tool" ? bare.usage : null, { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 });
+});

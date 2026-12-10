@@ -2,6 +2,8 @@
 // behind a faked Cloudflare Access sign-in. Not production code; nothing imports it from the Worker.
 import { DEFAULT_UPLOADS } from "../config.ts";
 import { resetAccessKeyCache } from "./access.ts";
+import { DEFAULT_ASK_SETTINGS } from "./edit-mode/ask/contract.ts";
+import { createAsk } from "./edit-mode/ask/service.ts";
 import { FakeGitHub } from "./fake-github.ts";
 import { handleOwner, type OAuthHelpersLike, type OwnerContext } from "./owner-routes.ts";
 import type { ThemeColors } from "./owner-page.ts";
@@ -33,22 +35,120 @@ export async function accessToken(email = "owner@example.test"): Promise<string>
   return `${head}.${body}.${Buffer.from(sig).toString("base64url")}`;
 }
 
+/** A 200 reply from the Messages API with one tool call, and numbers like a real small ask. */
+export function toolReply(name: string, input: unknown): Response {
+  return anthropicReply([{ type: "tool_use", id: "toolu_test", name, input }], "tool_use");
+}
+
+/** A 200 reply with any content blocks. The usage is what a real ask of this size reports. */
+export function anthropicReply(content: unknown[], stop: string): Response {
+  return Response.json({
+    id: "msg_test",
+    type: "message",
+    role: "assistant",
+    model: "claude-haiku-5-5",
+    content,
+    stop_reason: stop,
+    usage: { input_tokens: 1200, output_tokens: 60, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+  });
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The user message a request body carries. */
+export function userMessageOf(body: unknown): string {
+  const messages = isRecord(body) && Array.isArray(body.messages) ? body.messages : [];
+  const first = messages[0];
+  return isRecord(first) && typeof first.content === "string" ? first.content : "";
+}
+
+/** The owner's words in a request body the ask service sent (the user message's <owner_ask> JSON). */
+export function askTextOf(body: unknown): string {
+  const found = /<owner_ask>(.*?)<\/owner_ask>/s.exec(userMessageOf(body));
+  if (!found) return "";
+  const parsed: unknown = JSON.parse(found[1]);
+  return typeof parsed === "string" ? parsed : "";
+}
+
+/** The ids of the fields the request offered, in order (the <page_data> JSON). */
+function offeredFields(body: unknown): { id: string; label: string }[] {
+  const found = /<page_data>(.*?)<\/page_data>/s.exec(userMessageOf(body));
+  if (!found) return [];
+  const data: unknown = JSON.parse(found[1]);
+  const blocks = isRecord(data) && Array.isArray(data.blocks) ? data.blocks : [];
+  return blocks.flatMap((block) => (isRecord(block) && Array.isArray(block.fields) ? block.fields : [])).filter(isRecord).map((field) => ({ id: String(field.id), label: String(field.label) }));
+}
+
+/** The headline's id when one is offered, else the first field's; and the field after it. */
+function headlineAndNext(body: unknown): [string, string] {
+  const fields = offeredFields(body);
+  const at = Math.max(0, fields.findIndex((field) => field.label === "Headline"));
+  return [fields[at]?.id ?? "f1", fields[at + 1]?.id ?? "f2"];
+}
+
+/** The fake AI: replies by keywords in the owner's ask, so a browser or a test can walk every outcome without a key. */
+function scripted(body: unknown): Response {
+  const ask = askTextOf(body).toLowerCase();
+  const [first, second] = headlineAndNext(body);
+  if (userMessageOf(body).includes("<earlier>")) return toolReply("change_text", { changes: [{ field: first, text: "Closed on the days you named" }] });
+  if (ask.includes("shorter")) return toolReply("change_text", { changes: [{ field: first, text: "A shorter headline" }] });
+  if (ask.includes("closed")) return toolReply("change_text", { changes: [{ field: first, text: "Closed December 24 and 25" }, { field: second, text: "We reopen on the 26th." }] });
+  if (ask.includes("which")) return toolReply("ask_owner", { question: "Which days are you closed?" });
+  if (ask.includes("new page") || ask.includes("add a section")) return toolReply("cannot_do_here", { reason: "Adding a section is not something Edit mode can do yet." });
+  if (ask.includes("break")) return anthropicReply([{ type: "text", text: "I could not work that out." }], "end_turn");
+  return toolReply("change_text", { changes: [{ field: first, text: "A new headline" }] });
+}
+
+type Replier = (body: unknown) => Response | Promise<Response>;
+
+export interface RigOptions {
+  /** Turns the ask box on with a fake AI and these credits (defaults 100 a month, 30 a day). */
+  ai?: { monthlyCredits?: number; dailyCredits?: number };
+}
+
 export interface OwnerRig {
   t: UploadsEditor;
   ctx: OwnerContext;
   /** Runs a request the way the Worker would, signed in as the owner. */
   handle(request: Request): Promise<Response>;
+  /** The request bodies the fake AI received, in order. */
+  requests: unknown[];
+  /** Replies used before the keyword script, first in first out (a test scripts a failure or an attack with these). */
+  queue: Replier[];
+  /** The ask box's clock: starts at the editor's own start time, then follows real time; `advance` jumps it. */
+  clock: { advance(ms: number): void };
 }
 
 /** The editor on a site made of `pages` (path of the page file in the repo to its JSON text), with uploads and Edit mode on. */
-export async function makeOwnerRig(pages: Record<string, string>): Promise<OwnerRig> {
+export async function makeOwnerRig(pages: Record<string, string>, options: RigOptions = {}): Promise<OwnerRig> {
   const { jwk } = await accessKeys();
   resetAccessKeyCache();
   const files = Object.fromEntries(Object.entries(seedFiles()).filter(([path]) => !path.startsWith("src/content/pages/")));
+  const ai = options.ai;
+  const ask = { ...DEFAULT_ASK_SETTINGS, enabled: ai !== undefined, ...(ai?.monthlyCredits !== undefined ? { monthlyCredits: ai.monthlyCredits } : {}), ...(ai?.dailyCredits !== undefined ? { dailyCredits: ai.dailyCredits } : {}) };
   const t = makeUploadsEditor({
     github: new FakeGitHub({ ...files, ...pages }),
-    config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true },
+    config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, ask },
   });
-  const ctx: OwnerContext = { editor: t.editor, config: t.config, oauth: {} as OAuthHelpersLike, theme: THEME, fetch: (async () => Response.json({ keys: [jwk] })) as typeof fetch };
-  return { t, ctx, handle: async (request) => handleOwner(request, ctx) };
+  const requests: unknown[] = [];
+  const queue: Replier[] = [];
+  const started = { real: Date.now(), at: t.now.value.getTime(), jump: 0 };
+  const clock = { advance: (ms: number): void => void (started.jump += ms) };
+  const fakeAi = (async (_url: unknown, init?: RequestInit) => {
+    const body: unknown = JSON.parse(String(init?.body ?? "null"));
+    requests.push(body);
+    const next = queue.shift();
+    return next ? next(body) : scripted(body);
+  }) as typeof fetch;
+  const now = (): Date => new Date(started.at + (Date.now() - started.real) + started.jump);
+  const ctx: OwnerContext = {
+    editor: t.editor,
+    config: t.config,
+    oauth: {} as OAuthHelpersLike,
+    theme: THEME,
+    fetch: (async () => Response.json({ keys: [jwk] })) as typeof fetch,
+    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, apiKey: "test-key", fetch: fakeAi, now }) } : {}),
+  };
+  return { t, ctx, handle: async (request) => handleOwner(request, ctx), requests, queue, clock };
 }
+

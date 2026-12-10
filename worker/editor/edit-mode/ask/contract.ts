@@ -1,0 +1,130 @@
+// The ask box's contract (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md): route bodies and answers, the
+// caps and the price table. The Worker (ask/*.ts) and the browser (../ask-script.ts) both follow it. Import-free.
+
+/** The models a site may choose (`editor.editMode.ai.model`). */
+export const ASK_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5"] as const;
+export type AskModel = (typeof ASK_MODELS)[number];
+
+/** `editor.editMode.ai` in site.config.ts. */
+export interface AskSettings {
+  enabled: boolean;
+  model: AskModel;
+  monthlyCredits: number;
+  dailyCredits: number;
+}
+
+export const DEFAULT_ASK_SETTINGS: AskSettings = { enabled: false, model: "claude-haiku-5-5", monthlyCredits: 100, dailyCredits: 30 };
+
+/** Hard caps on one ask (A10). */
+export const ASK_LIMITS = {
+  minAskChars: 2,
+  maxAskChars: 500,
+  maxPageDataChars: 20_000,
+  /** The site's voice guide is cut to this many characters in the system text. */
+  maxVoiceChars: 6000,
+  maxOutputTokens: 3000,
+  timeoutMs: 30_000,
+  asksPerMinute: 4,
+  maxChanges: 20,
+  maxQuestionChars: 300,
+  maxReasonChars: 300,
+  /** How long a question back, or a "needs Huston Logic" answer waiting for Send, is kept. */
+  holdSeconds: 900,
+} as const;
+
+/** The three tools the AI may call (A3). Nothing else is ever offered. */
+export const ASK_TOOLS = { change: "change_text", question: "ask_owner", cannot: "cannot_do_here" } as const;
+
+/** Dollars per million tokens (A11). Cache writes cost 1.25 times the input price, cache reads 0.1 times. */
+export const ASK_PRICES: Record<AskModel, { input: number; output: number }> = {
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+};
+
+export const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+export const ANTHROPIC_VERSION = "2026-10-21";
+
+/** Where the ask box's code goes inside build 1's script (script.ts). The route replaces it with ASK_SCRIPT or "". */
+export const ASK_MARKER = "/*HL_ASK*/";
+
+export interface AskCredits {
+  /** Asks left this month (never below 0). */
+  left: number;
+  monthly: number;
+  /** Asks left today (never below 0). */
+  dailyLeft: number;
+  daily: number;
+  /** Plain words for when credits come back, e.g. "on 1 January" or "tomorrow" (whichever cap is the nearer limit). */
+  renews: string;
+}
+
+/** POST /owner/edit/ask */
+export interface AskRequest {
+  page: string;
+  /** The page file's block index the ask is aimed at (`data-hl-b`), or null for the whole page. */
+  block: number | null;
+  ask: string;
+  /** True when this answers the question the last ask got back. */
+  answering?: boolean;
+}
+
+export type AskOutcome = "done" | "question" | "needs-us" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";
+
+/**
+ * The answer to POST /owner/edit/ask. HTTP 200 for done, question, needs-us, unusable and refused (the ask reached the
+ * AI, or the edits it proposed failed the site's checks); 400 for a bad ask (refused before the AI, no credit used);
+ * 429 for no-credits and too-fast; 502 for unavailable (the credit was given back). `message` is always plain words
+ * for the owner, shown as text.
+ */
+export interface AskAnswer {
+  ok: boolean;
+  outcome: AskOutcome;
+  message: string;
+  /** Absent only on a 400 for a malformed body. */
+  credits?: AskCredits;
+  /** done: the draft's new count and what changed. */
+  count?: number;
+  changed?: { pointer: string; label: string }[];
+  /** question: the question back, as text. */
+  question?: string;
+  /** needs-us: the AI's reason, as text. */
+  reason?: string;
+  /** refused: the site's checks, in plain words. */
+  problems?: string[];
+}
+
+/** POST /owner/edit/ask/drop answers { ok, count, message }; POST /owner/edit/ask/send answers { ok, message, request? }. */
+export interface AskDropAnswer {
+  ok: boolean;
+  count: number;
+  message: string;
+}
+export interface AskSendAnswer {
+  ok: boolean;
+  message: string;
+  request?: number;
+}
+
+/** Added to GET /owner/edit/state (and /status) only while the ask box is on. */
+export interface AskState {
+  credits: AskCredits;
+  /** The last ask's edits that are still in the draft, or null. */
+  lastAsk: { count: number } | null;
+}
+
+/** The boot line's `ask` key, only while the ask box is on. */
+export interface AskBoot {
+  maxAskChars: number;
+}
+
+/** The month's counts (A11): never the words. */
+export interface AskUsage {
+  month: string;
+  asks: number;
+  tokensIn: number;
+  tokensOut: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** Estimated cost in millionths of a US dollar. */
+  costMicros: number;
+}

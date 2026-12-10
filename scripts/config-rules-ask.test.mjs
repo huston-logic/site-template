@@ -1,0 +1,73 @@
+// Tests for the ask box's settings (`editor.editMode.ai`) in scripts/config-rules.mjs. Fixture configs only.
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { configProblems, wranglerText } from "./config-rules.mjs";
+
+const ai = (overrides = {}) => ({ enabled: true, model: "claude-haiku-5-5", monthlyCredits: 100, dailyCredits: 30, ...overrides });
+
+function site(editMode, editor = {}) {
+  return {
+    domain: { workerName: "example-site" },
+    contact: { destination: "sheet", pipelineUrl: null, sheetWriter: "apps-script", rateLimitIds: { production: "2001", preview: "2002" }, rateLimit: { limit: 5, periodSeconds: 60 } },
+    editor: {
+      enabled: true,
+      ownerEmails: ["owner@example.test"],
+      access: { teamDomain: "example-team", aud: "abc123" },
+      github: { owner: "example-org", repo: "example-site", appId: "12345", installationId: "67890", botLogin: "example-bot[bot]" },
+      workersSubdomain: "example-sub",
+      dailyChangeLimit: 10,
+      rateLimitId: "2003",
+      kv: { oauth: "a".repeat(32), editor: "b".repeat(32) },
+      ignoredChecks: [],
+      editMode,
+      ...editor,
+    },
+  };
+}
+
+describe("configProblems: editor.editMode.ai", () => {
+  test("Edit mode alone, with or without an ai block, has no problems", () => {
+    assert.deepEqual(configProblems(site({ enabled: true })), []);
+    assert.deepEqual(configProblems(site({ enabled: true, ai: ai({ enabled: false }) })), []);
+    assert.deepEqual(configProblems(site({ enabled: false, ai: ai({ enabled: false }) })), []);
+  });
+
+  test("a complete enabled block has no problems, both models", () => {
+    assert.deepEqual(configProblems(site({ enabled: true, ai: ai() })), []);
+    assert.deepEqual(configProblems(site({ enabled: true, ai: ai({ model: "claude-sonnet-5-5", monthlyCredits: 1000, dailyCredits: 1000 }) })), []);
+  });
+
+  test("the ask box cannot be on while Edit mode is off", () => {
+    const problems = configProblems(site({ enabled: false, ai: ai() }));
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /editor\.editMode\.ai\.enabled is true, but editor\.editMode\.enabled is not/);
+  });
+
+  test("each bad value fails with a plain message naming it", () => {
+    const cases = [
+      [{ model: "gpt-9" }, /editor\.editMode\.ai\.model must be one of "claude-haiku-5-5", "claude-sonnet-5-5"/],
+      [{ monthlyCredits: 0 }, /editor\.editMode\.ai\.monthlyCredits must be a whole number from 1 to 1000/],
+      [{ monthlyCredits: 1001 }, /editor\.editMode\.ai\.monthlyCredits must be a whole number from 1 to 1000/],
+      [{ monthlyCredits: 10.5 }, /editor\.editMode\.ai\.monthlyCredits must be a whole number/],
+      [{ dailyCredits: "30" }, /editor\.editMode\.ai\.dailyCredits must be a whole number/],
+      [{ dailyCredits: 101 }, /editor\.editMode\.ai\.dailyCredits \(101\) is more than monthlyCredits \(100\)/],
+      [{ enabled: "yes" }, /editor\.editMode\.ai\.enabled must be true or false/],
+      [{ extra: 1 }, /editor\.editMode\.ai\.extra is not an ask box setting/],
+    ];
+    for (const [override, pattern] of cases) {
+      const problems = configProblems(site({ enabled: true, ai: ai(override) }));
+      assert.equal(problems.length, 1, `${JSON.stringify(override)} gave ${JSON.stringify(problems)}`);
+      assert.match(problems[0], pattern);
+    }
+    assert.match(configProblems(site({ enabled: true, ai: "on" }))[0], /editor\.editMode\.ai must be/);
+  });
+});
+
+describe("wranglerText: ANTHROPIC_API_KEY", () => {
+  test("listed only while the editor, Edit mode and the ask box are all on", () => {
+    assert.match(wranglerText(site({ enabled: true, ai: ai() })), /"GITHUB_APP_PRIVATE_KEY", "ANTHROPIC_API_KEY"\]/);
+    for (const c of [site({ enabled: true }), site({ enabled: true, ai: ai({ enabled: false }) }), site({ enabled: false, ai: ai() }), site({ enabled: true, ai: ai() }, { enabled: false })]) {
+      assert.doesNotMatch(wranglerText(c), /ANTHROPIC_API_KEY/);
+    }
+  });
+});
