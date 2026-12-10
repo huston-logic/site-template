@@ -9,6 +9,7 @@ import { ownerKey } from "./owner-id.ts";
 import type { UploadRecord } from "../uploads/types.ts";
 import { formatSize, addedPlaceholders, buildChangeList, makeCtx, matchBlockIds } from "./change-list.ts";
 import { documentSections } from "./change-list-documents.ts";
+import { createDrafts, type BuildOutcome } from "./edit-mode/drafts.ts";
 import { combineDocuments, documentLabel, documentsMoved, finishLogo, formLabel, splitDocuments, touchedKeys, touchesBrand } from "./documents.ts";
 import { GitHubError, toBase64, type CommitFile, type Pull } from "./github.ts";
 import { isObject } from "./json.ts";
@@ -466,11 +467,97 @@ export function createEditor(deps: EditorDeps): Editor {
     };
   }
 
+  type Built = { input: Omit<Proposal, "id" | "createdAt"> } | { refused: ToolResult };
+  const refused = (result: ToolResult): Built => ({ refused: result });
+
+  /** Everything `propose` does short of storing: the checks, the upload resolution, the validator and the change list. May throw GitHubError. */
+  async function build(summary: unknown, operations: unknown, owner: Owner): Promise<Built> {
+    const bad = checkSummary(summary);
+    if (bad || typeof summary !== "string") return refused(error(bad ?? "The summary must be 1 to 100 characters."));
+    const snapshot = await readSite(github);
+    const applied = applyOperations(snapshot.pages, operations, snapshot, config.fixedBrand);
+    if (!applied.ok) return refused(refusal(applied.problems));
+    const touched = { pages: applied.touched, items: applied.touchedItems, settings: applied.touchedSettings, forms: applied.touchedForms };
+    if (touched.pages.length + touched.items.length + touched.settings.length + touched.forms.length === 0) return refused(refusal(["The operations change nothing on the site."]));
+    if (touched.settings.includes("brand") && config.workersSubdomain === null) {
+      return refused(refusal([`Brand changes need a preview first, and previews are not set up on this site yet. ${AGENCY_NAME} can make this change for you.`]));
+    }
+    let after = applied.after;
+    let docs = { items: applied.items, settings: applied.settings, forms: applied.forms };
+    let uploads: ProposalUpload[] = [];
+    let pending: Pending | undefined;
+    if (hasUploadRef(operations)) {
+      if (!inbox) return refused(error(`${NO_UPLOADS} Ask ${AGENCY_NAME}.`));
+      const resolved = await resolveUploads(combineDocuments(applied.after, applied.items, applied.settings, applied.forms), touchedKeys(touched.pages, touched.items, touched.settings, touched.forms), inbox, now());
+      if (!resolved.ok) return refused(refusal(resolved.problems));
+      const split = splitDocuments(resolved.after);
+      after = split.pages;
+      docs = { items: split.items, settings: split.settings, forms: split.forms };
+      uploads = resolved.uploads;
+      const logo = finishLogo(docs.settings, uploads);
+      if (logo.problems.length > 0) return refused(refusal(logo.problems));
+      docs = { items: docs.items, settings: logo.settings, forms: docs.forms };
+      const marked = markCardUploads(docs.items, touched.items, uploads);
+      uploads = marked.uploads;
+      for (const upload of uploads) {
+        if (upload.card === true && !((cardReader ? await cardReader(upload.id) : null) instanceof Uint8Array)) return refused(refusal([MISSING_CARD]));
+      }
+      const values = (kind: ProposalUpload["kind"]) => new Set(uploads.filter((u) => u.kind === kind).map((u) => pageValueFor(u.path)));
+      pending = { images: new Set([...values("photo"), ...marked.cards]), files: values("pdf"), names: resolved.names };
+    }
+    const problems = [
+      ...addedPlaceholders(snapshot.pages, after),
+      ...addedPlaceholders(snapshot.items, docs.items, documentLabel),
+      ...addedPlaceholders(snapshot.settings, docs.settings, documentLabel),
+      ...addedPlaceholders(snapshot.forms, docs.forms, formLabel),
+      ...validateSet(snapshot, after, registry, thanksLinks, pending, docs, formSettings, paymentsOn, calendarOn, config.fixedBrand),
+    ];
+    if (problems.length > 0) return refused(refusal(problems));
+    const onSite = new Set([...snapshot.images, ...snapshot.files]);
+    const built = describe(snapshot, after, docs, touched, { ids: applied.ids, moved: applied.moved, uploads, onSite, removedFromPages: applied.removedFromPages });
+    return {
+      input: {
+        kind: "change",
+        summary: summary.trim(),
+        email: owner.email,
+        baseCommit: snapshot.commit,
+        pagesTree: snapshot.pagesTree,
+        imagesTree: snapshot.imagesTree,
+        filesTree: snapshot.filesTree,
+        collectionsTree: snapshot.collectionsTree,
+        formsTree: snapshot.formsTree,
+        settingsShas: snapshot.settingsShas,
+        uploads,
+        files: built.files,
+        changeList: built.changeList,
+      },
+    };
+  }
+
+  /** Edit mode's view of `build`: fine (with its store) or the problems in plain words. */
+  async function buildForDrafts(summary: string, operations: unknown, owner: Owner): Promise<BuildOutcome> {
+    const built = await build(summary, operations, owner);
+    if ("input" in built) return { ok: true, store: () => store(built.input) };
+    const problems = isObject(built.refused.data) && Array.isArray(built.refused.data.problems) ? built.refused.data.problems.map(String) : [built.refused.text];
+    return { ok: false, problems };
+  }
+
+  const drafts = createDrafts({
+    kv,
+    registry,
+    uploadsOn: inbox !== undefined,
+    readSite: () => readSite(github),
+    build: buildForDrafts,
+    discardProposal: (id) => editor.discard(id),
+    recent: () => editor.recent(),
+  });
+
   const statusResult = (status: ChangeStatus): ToolResult => ({ text: statusLine(status), data: status });
   const validChange = (change: unknown): change is number => typeof change === "number" && Number.isInteger(change) && change > 0;
   const noChange = (change: number): ToolResult => error(`There is no change ${change} on this site.`);
 
-  return {
+  const editor: Editor = {
+    ...drafts,
     async overview() {
       return guarded(async () => {
         const [snapshot, pulls] = await Promise.all([readSite(github), editorPulls(github, config, "all")]);
@@ -523,65 +610,9 @@ export function createEditor(deps: EditorDeps): Editor {
     },
 
     async propose(input, owner) {
-      const bad = checkSummary(input.summary);
-      if (bad) return error(bad);
       return guarded(async () => {
-        const snapshot = await readSite(github);
-        const applied = applyOperations(snapshot.pages, input.operations, snapshot, config.fixedBrand);
-        if (!applied.ok) return refusal(applied.problems);
-        const touched = { pages: applied.touched, items: applied.touchedItems, settings: applied.touchedSettings, forms: applied.touchedForms };
-        if (touched.pages.length + touched.items.length + touched.settings.length + touched.forms.length === 0) return refusal(["The operations change nothing on the site."]);
-        if (touched.settings.includes("brand") && config.workersSubdomain === null) {
-          return refusal([`Brand changes need a preview first, and previews are not set up on this site yet. ${AGENCY_NAME} can make this change for you.`]);
-        }
-        let after = applied.after;
-        let docs = { items: applied.items, settings: applied.settings, forms: applied.forms };
-        let uploads: ProposalUpload[] = [];
-        let pending: Pending | undefined;
-        if (hasUploadRef(input.operations)) {
-          if (!inbox) return error(`${NO_UPLOADS} Ask ${AGENCY_NAME}.`);
-          const resolved = await resolveUploads(combineDocuments(applied.after, applied.items, applied.settings, applied.forms), touchedKeys(touched.pages, touched.items, touched.settings, touched.forms), inbox, now());
-          if (!resolved.ok) return refusal(resolved.problems);
-          const split = splitDocuments(resolved.after);
-          after = split.pages;
-          docs = { items: split.items, settings: split.settings, forms: split.forms };
-          uploads = resolved.uploads;
-          const logo = finishLogo(docs.settings, uploads);
-          if (logo.problems.length > 0) return refusal(logo.problems);
-          docs = { items: docs.items, settings: logo.settings, forms: docs.forms };
-          const marked = markCardUploads(docs.items, touched.items, uploads);
-          uploads = marked.uploads;
-          for (const upload of uploads) {
-            if (upload.card === true && !((cardReader ? await cardReader(upload.id) : null) instanceof Uint8Array)) return refusal([MISSING_CARD]);
-          }
-          const values = (kind: ProposalUpload["kind"]) => new Set(uploads.filter((u) => u.kind === kind).map((u) => pageValueFor(u.path)));
-          pending = { images: new Set([...values("photo"), ...marked.cards]), files: values("pdf"), names: resolved.names };
-        }
-        const problems = [
-          ...addedPlaceholders(snapshot.pages, after),
-          ...addedPlaceholders(snapshot.items, docs.items, documentLabel),
-          ...addedPlaceholders(snapshot.settings, docs.settings, documentLabel),
-          ...addedPlaceholders(snapshot.forms, docs.forms, formLabel),
-          ...validateSet(snapshot, after, registry, thanksLinks, pending, docs, formSettings, paymentsOn, calendarOn, config.fixedBrand),
-        ];
-        if (problems.length > 0) return refusal(problems);
-        const onSite = new Set([...snapshot.images, ...snapshot.files]);
-        const built = describe(snapshot, after, docs, touched, { ids: applied.ids, moved: applied.moved, uploads, onSite, removedFromPages: applied.removedFromPages });
-        return store({
-          kind: "change",
-          summary: input.summary.trim(),
-          email: owner.email,
-          baseCommit: snapshot.commit,
-          pagesTree: snapshot.pagesTree,
-          imagesTree: snapshot.imagesTree,
-          filesTree: snapshot.filesTree,
-          collectionsTree: snapshot.collectionsTree,
-          formsTree: snapshot.formsTree,
-          settingsShas: snapshot.settingsShas,
-          uploads,
-          files: built.files,
-          changeList: built.changeList,
-        });
+        const built = await build(input.summary, input.operations, owner);
+        return "refused" in built ? built.refused : store(built.input);
       });
     },
 
@@ -811,4 +842,5 @@ export function createEditor(deps: EditorDeps): Editor {
       return inbox && ID_RE.test(String(id)) ? inbox.preview(id) : null;
     },
   };
+  return editor;
 }

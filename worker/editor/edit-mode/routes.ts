@@ -1,0 +1,133 @@
+// The /owner/edit routes (design, "Routes"). Called from handleOwner after the owner check and the rate limit. All answer 404
+// while Edit mode is off. JSON in and out, never cached; a POST must come from this site's own page.
+import type { EditorConfig } from "../../config.ts";
+import { BASE_HEADERS, jsonResponse } from "../../http.ts";
+import { readBody } from "../../read-body.ts";
+import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
+import { isObject } from "../json.ts";
+import type { ThemeColors } from "../owner-page.ts";
+import type { Editor, Owner, ToolResult } from "../types.ts";
+import { EDIT_SCRIPT } from "./script.ts";
+
+export interface EditRouteContext {
+  editor: Editor;
+  config: EditorConfig;
+  theme: ThemeColors;
+}
+
+const MAX_BODY = 16 * 1024;
+const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
+const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
+const NOT_FOUND = "There is nothing at this address.";
+
+const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo"]);
+
+/** A same-site path: one leading slash, no "//", no backslash, no control characters, at most 200 characters. */
+export function sameSitePath(value: string | null): string | null {
+  if (value === null || value.length > 200 || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return null;
+  return /[\u0000-\u001f\u007f]/.test(value) ? null : value;
+}
+
+/** The boot line: JSON on one line, with "<" and the two line separators escaped. No secrets. */
+function bootLine(ctx: EditRouteContext): string {
+  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX };
+  const json = JSON.stringify(boot).replace(/</g, "\\u003c").replace(new RegExp("[" + String.fromCharCode(0x2028, 0x2029) + "]", "g"), (c) => "\\u" + c.charCodeAt(0).toString(16));
+  return `var HL_EDIT_BOOT = ${json};\n`;
+}
+
+const no = (status: number, message: string, extra: Record<string, unknown> = {}): Response => jsonResponse(status, { ok: false, message, ...extra });
+
+/** The JSON answer for a tool result: ok with the data, or a refusal with the editor's own words. */
+function answer(result: ToolResult, extra: Record<string, unknown> = {}): Response {
+  if (result.isError) {
+    const problems = isObject(result.data) && Array.isArray(result.data.problems) ? { problems: result.data.problems } : {};
+    return no(400, result.text, problems);
+  }
+  return jsonResponse(200, { ok: true, ...(isObject(result.data) ? result.data : {}), ...extra });
+}
+
+async function readJson(request: Request, config: EditorConfig): Promise<Record<string, unknown> | Response> {
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (request.headers.get("Origin") !== config.siteUrl || (site !== null && site !== "same-origin")) return no(403, "That didn't come from this site's own page.");
+  if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return no(415, "That wasn't sent the way this page sends it.");
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return no(413, "That is too much to send at once.");
+  const raw = await readBody(request, MAX_BODY);
+  if (raw === null) return no(413, "That is too much to send at once.");
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (isObject(parsed)) return parsed;
+  } catch {
+    // Falls through to the same refusal.
+  }
+  return no(400, "That wasn't understood.");
+}
+
+async function latestChange(editor: Editor): Promise<number | null> {
+  const recent = await editor.recent();
+  const first = recent.isError ? undefined : recent.data[0];
+  return first && first.state !== "stopped" ? first.change : null;
+}
+
+async function post(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
+  const { editor } = ctx;
+  switch (name) {
+    case "draft":
+      return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value }));
+    case "revert":
+      return answer(await editor.editRevert(owner, { page: body.page, pointer: body.pointer }));
+    case "discard":
+      return answer(await editor.editDiscard(owner));
+    case "review":
+      return answer(await editor.editReview(owner));
+    case "publish": {
+      const proposal = typeof body.proposal === "string" ? body.proposal : "";
+      const result = await editor.publish(proposal, PUBLISH_WORDS, owner);
+      const change = isObject(result.data) && typeof result.data.change === "number" ? result.data.change : null;
+      if (result.isError || change === null) return no(400, result.text);
+      await editor.editPublished(owner, proposal, change);
+      return jsonResponse(200, { ok: true, message: result.text, change });
+    }
+    default: {
+      const change = await latestChange(editor);
+      if (change === null) return no(400, "There is no change to undo.");
+      const result = await editor.undo(change, owner);
+      const data = isObject(result.data) ? result.data : {};
+      if (result.isError || typeof data.proposal_id !== "string") return no(400, result.text);
+      return jsonResponse(200, { ok: true, proposal: data.proposal_id, changeList: data.change_list, message: result.text });
+    }
+  }
+}
+
+/** The /owner/edit routes, or null when the path is not one of them. `notFound` is the owner page's plain message page. */
+export async function handleEditMode(
+  request: Request,
+  path: string,
+  ctx: EditRouteContext,
+  owner: Owner,
+  notFound: () => Response,
+): Promise<Response | null> {
+  if (path !== "/owner/edit" && !path.startsWith("/owner/edit/")) return null;
+  const sub = path.slice("/owner/edit".length).replace(/^\//, "");
+  const pageLike = sub === "" || sub === "editor.js";
+  if (!ctx.config.editMode) return pageLike ? notFound() : no(404, NOT_FOUND);
+  const method = request.method === "HEAD" ? "GET" : request.method;
+
+  if (sub === "") {
+    if (method !== "GET") return no(405, "That is not something this page does.");
+    const to = sameSitePath(new URL(request.url).searchParams.get("to")) ?? "/";
+    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: to, "set-cookie": COOKIE } });
+  }
+  if (sub === "editor.js") {
+    if (method !== "GET") return no(405, "That is not something this page does.");
+    return new Response(bootLine(ctx) + EDIT_SCRIPT, { headers: { ...BASE_HEADERS, "content-type": "application/javascript; charset=utf-8" } });
+  }
+  if (sub === "state") {
+    if (method !== "GET") return no(405, "That is not something this page does.");
+    return answer(await ctx.editor.editState(owner, new URL(request.url).searchParams.get("path") ?? "/"));
+  }
+  if (!POSTS.has(sub)) return no(404, NOT_FOUND);
+  if (method !== "POST") return no(405, "That is not something this page does.", {});
+  const body = await readJson(request, ctx.config);
+  if (body instanceof Response) return body;
+  return post(sub, body, ctx, owner);
+}

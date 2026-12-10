@@ -50,6 +50,8 @@ export interface HomeData extends PageBase {
   changes: ChangeView[] | null;
   /** Omitted: the page has no uploads section. */
   uploads?: UploadsSection;
+  /** True while Edit mode is on: the page offers the "Edit this site" link. */
+  editMode?: boolean;
 }
 
 export interface RemoveData extends PageBase {
@@ -342,8 +344,13 @@ export function renderOwnerHome(data: HomeData): string {
       : data.changes.length === 0
         ? `<p>No changes yet.</p>`
         : `<ol class="list" role="list">${data.changes.map(changeItem).join("\n")}</ol>`;
+  const edit = data.editMode
+    ? `<p><a class="btn primary" href="/owner/edit">Edit this site</a></p>
+<p>Change words and photos right on your pages, then publish with one button.</p>
+`
+    : "";
   const body = `<h1>Your site</h1>
-<h2>Waiting for your yes</h2>
+${edit}<h2>Waiting for your yes</h2>
 ${waiting}
 ${data.uploads ? uploadsSection(data.uploads) : ""}
 <h2>Recent changes</h2>
