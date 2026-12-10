@@ -7,6 +7,7 @@ import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { isObject } from "../json.ts";
 import type { ThemeColors } from "../owner-page.ts";
 import type { Editor, Owner, ToolResult } from "../types.ts";
+import { ASK_MARKER } from "./ask/contract.ts";
 import { EDIT_SCRIPT } from "./script.ts";
 
 export interface EditRouteContext {
@@ -121,7 +122,7 @@ export async function handleEditMode(
   }
   if (sub === "editor.js") {
     if (method !== "GET") return no(405, "That is not something this page does.");
-    return new Response(bootLine(ctx) + EDIT_SCRIPT, { headers: { ...BASE_HEADERS, "content-type": "application/javascript; charset=utf-8" } });
+    return new Response(bootLine(ctx) + EDIT_SCRIPT.replace(ASK_MARKER + "\n", ""), { headers: { ...BASE_HEADERS, "content-type": "application/javascript; charset=utf-8" } });
   }
   if (sub === "status") {
     if (method !== "GET") return no(405, "That is not something this page does.");
