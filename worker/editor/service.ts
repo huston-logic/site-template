@@ -471,10 +471,10 @@ export function createEditor(deps: EditorDeps): Editor {
   const refused = (result: ToolResult): Built => ({ refused: result });
 
   /** Everything `propose` does short of storing: the checks, the upload resolution, the validator and the change list. May throw GitHubError. */
-  async function build(summary: unknown, operations: unknown, owner: Owner): Promise<Built> {
+  async function build(summary: unknown, operations: unknown, owner: Owner, given?: Snapshot): Promise<Built> {
     const bad = checkSummary(summary);
     if (bad || typeof summary !== "string") return refused(error(bad ?? "The summary must be 1 to 100 characters."));
-    const snapshot = await readSite(github);
+    const snapshot = given ?? (await readSite(github));
     const applied = applyOperations(snapshot.pages, operations, snapshot, config.fixedBrand);
     if (!applied.ok) return refused(refusal(applied.problems));
     const touched = { pages: applied.touched, items: applied.touchedItems, settings: applied.touchedSettings, forms: applied.touchedForms };
@@ -535,11 +535,34 @@ export function createEditor(deps: EditorDeps): Editor {
   }
 
   /** Edit mode's view of `build`: fine (with its store) or the problems in plain words. */
-  async function buildForDrafts(summary: string, operations: unknown, owner: Owner): Promise<BuildOutcome> {
-    const built = await build(summary, operations, owner);
+  async function buildForDrafts(summary: string, operations: unknown, owner: Owner, snapshot: Snapshot): Promise<BuildOutcome> {
+    const built = await build(summary, operations, owner, snapshot);
     if ("input" in built) return { ok: true, store: () => store(built.input) };
     const problems = isObject(built.refused.data) && Array.isArray(built.refused.data.problems) ? built.refused.data.problems.map(String) : [built.refused.text];
     return { ok: false, problems };
+  }
+
+  /** The newest change and, when it is another, the change numbered `wanted`: one list call and one status read each, never ten. Null when GitHub cannot be reached. */
+  async function changes(wanted?: number): Promise<ChangeView[] | null> {
+    try {
+      const pulls = await editorPulls(github, config, "all");
+      const read = deployed();
+      return await Promise.all(
+        pulls
+          .filter((pull, index) => index === 0 || pull.number === wanted)
+          .map(async (pull): Promise<ChangeView> => {
+            try {
+              return await statuses.read(pull, read);
+            } catch {
+              log("editor_status_failed", { change: pull.number });
+              return { change: pull.number, title: changeTitle(pull), state: "unknown", publishedAt: pull.createdAt };
+            }
+          }),
+      );
+    } catch (caught) {
+      if (caught instanceof GitHubError) return null;
+      throw caught;
+    }
   }
 
   const drafts = createDrafts({
@@ -549,7 +572,7 @@ export function createEditor(deps: EditorDeps): Editor {
     readSite: () => readSite(github),
     build: buildForDrafts,
     discardProposal: (id) => editor.discard(id),
-    recent: () => editor.recent(),
+    changes,
   });
 
   const statusResult = (status: ChangeStatus): ToolResult => ({ text: statusLine(status), data: status });

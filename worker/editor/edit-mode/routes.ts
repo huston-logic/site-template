@@ -121,6 +121,10 @@ export async function handleEditMode(
     if (method !== "GET") return no(405, "That is not something this page does.");
     return new Response(bootLine(ctx) + EDIT_SCRIPT, { headers: { ...BASE_HEADERS, "content-type": "application/javascript; charset=utf-8" } });
   }
+  if (sub === "status") {
+    if (method !== "GET") return no(405, "That is not something this page does.");
+    return answer(await ctx.editor.editState(owner, null));
+  }
   if (sub === "state") {
     if (method !== "GET") return no(405, "That is not something this page does.");
     return answer(await ctx.editor.editState(owner, new URL(request.url).searchParams.get("path") ?? "/"));

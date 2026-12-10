@@ -212,8 +212,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".title{font-weight:700}",
       ".note{color:" + C.ink2 + "}",
       ".err{color:" + C.rust + ";font-weight:600;margin:6px 0 0}",
-      ".tb{position:absolute;z-index:2147482999;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:calc(100vw - 16px);background:" + C.white + ";color:" + C.ink + ";border:2px solid " + C.green + ";border-radius:10px;padding:8px;font:16px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.25)}",
-      ".tb.dock{position:fixed;left:8px;right:8px}",
+      ".tb{position:absolute;width:max-content;z-index:2147482999;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:calc(100vw - 16px);background:" + C.white + ";color:" + C.ink + ";border:2px solid " + C.green + ";border-radius:10px;padding:8px;font:16px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.25)}",
+      ".tb.dock{position:fixed;left:8px;right:8px;width:auto}",
       ".tb .err{flex:1 1 100%;margin:0}",
       ".photo{position:absolute;z-index:2147482998}",
       "dialog{max-width:min(40rem,calc(100vw - 24px));width:100%;border:2px solid " + C.green + ";border-radius:12px;padding:20px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.5 system-ui,sans-serif}",
@@ -408,7 +408,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     node.setAttribute("data-hl-editing", "");
     node.setAttribute("contenteditable", "plaintext-only");
     if (node.contentEditable !== "plaintext-only") node.setAttribute("contenteditable", "true");
-    node.setAttribute("role", "textbox");
+    if (/^(DIV|P|SPAN)$/.test(node.tagName)) node.setAttribute("role", "textbox");
     node.setAttribute("aria-label", slot.field.label);
     node.removeAttribute("aria-describedby");
     node.focus();
@@ -474,7 +474,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
 
   function openToolbar() {
     var tb = el("div", "tb");
-    tb.setAttribute("role", "group");
+    tb.setAttribute("role", "region");
     tb.setAttribute("aria-label", "Edit text");
     ui.counter = el("span", "note");
     ui.tbErr = el("p", "err");
@@ -639,9 +639,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     timer = null;
   }
   function poll() {
-    api("GET", "/owner/edit/state?path=" + encodeURIComponent(pagePath)).then(function (res) {
+    api("GET", "/owner/edit/status").then(function (res) {
       if (!res.ok) return;
       var keepPub = res.draft.published;
+      res.page = st.page;
       ingest(res);
       var done = res.publishedDone;
       var ch = res.change;
@@ -808,6 +809,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     [ui.toggle, ui.review, ui.discard, ui.undo].forEach(function (b) { b.hidden = true; });
     ui.count.textContent = "This page can't be edited here.";
   }
+  /* The page's own scripts hydrate it after load; changing its text or adding to the body before they finish makes React
+     throw the page away. React marks each node it has hydrated with a __reactFiber key, so wait for that. */
+  function afterHydration(go, tries) {
+    var probe = pageEl || document.querySelector("main");
+    var ready = !probe || Object.keys(probe).some(function (k) { return k.indexOf("__reactFiber") === 0; });
+    if (ready || tries > 100) go();
+    else window.setTimeout(function () { afterHydration(go, tries + 1); }, 100);
+  }
   function start() {
     buildUi();
     if (!pageEl) { noEdit(); return; }
@@ -824,6 +833,6 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (res.draft.published) { watching = true; startPolling(); poll(); }
     }).catch(signedOut);
   }
-  start();
+  afterHydration(start, 0);
 })();
 `;

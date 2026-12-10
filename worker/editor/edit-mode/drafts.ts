@@ -33,7 +33,8 @@ interface Draft {
 export type EditorField = EditableField & { value: unknown };
 
 export interface EditStateData {
-  page: { path: string; blocks: { index: number; type: string; fields: EditorField[] }[] } | null;
+  /** The page's editable fields; null when there is no live page file there; absent from a status answer, which never reads the site. */
+  page?: { path: string; blocks: { index: number; type: string; fields: EditorField[] }[] } | null;
   draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null };
   /** Set once, when a published change reaches live, stopped or stuck and its edits stop being shown as publishing. */
   publishedDone: { change: number; state: string } | null;
@@ -60,13 +61,15 @@ export interface DraftDeps {
   registry: readonly AnyBlockDefinition[];
   uploadsOn: boolean;
   readSite: () => Promise<Snapshot>;
-  build: (summary: string, operations: unknown, owner: Owner) => Promise<BuildOutcome>;
+  build: (summary: string, operations: unknown, owner: Owner, snapshot: Snapshot) => Promise<BuildOutcome>;
   discardProposal: (id: string) => Promise<unknown>;
-  recent: () => Promise<ToolResult<ChangeView[]>>;
+  /** The newest change and the change numbered `wanted`, with their states; null when GitHub cannot be reached. */
+  changes: (wanted?: number) => Promise<ChangeView[] | null>;
 }
 
 export interface DraftMethods {
-  editState(owner: Owner, path: string): Promise<ToolResult<EditStateData | null>>;
+  /** `path` null is the light status answer: the draft and the change states without reading the site. */
+  editState(owner: Owner, path: string | null): Promise<ToolResult<EditStateData | null>>;
   editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   editDiscard(owner: Owner): Promise<ToolResult<null>>;
@@ -194,19 +197,20 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
   return {
     async editState(owner, path) {
       return guarded<EditStateData | null>(async () => {
-        const [snapshot, recent, draft] = await Promise.all([deps.readSite(), deps.recent(), load(owner)]);
-        const found = typeof path === "string" && PAGE_PATH_RE.test(path) ? livePage(snapshot, path) : null;
-        const blocks: NonNullable<EditStateData["page"]>["blocks"] = [];
-        found?.blocks.forEach((block, index) => {
-          const listed = fieldsOf(registry, block);
-          if (!listed || listed.fields.length === 0) return;
-          const content = isObject(block) ? block.content : undefined;
-          blocks.push({ index, type: listed.type, fields: listed.fields.map((field) => ({ ...field, value: valueAt(content, field.pointer) })) });
-        });
-        const changes = recent.isError ? [] : recent.data;
+        const draft = await load(owner);
+        const [snapshot, listed] = await Promise.all([path === null ? Promise.resolve(null) : deps.readSite(), deps.changes(draft.published?.change)]);
+        const changes = listed ?? [];
         const latest = changes[0];
+        const blocks: NonNullable<EditStateData["page"]>["blocks"] = [];
+        const found = snapshot !== null && typeof path === "string" && PAGE_PATH_RE.test(path) ? livePage(snapshot, path) : null;
+        found?.blocks.forEach((block, index) => {
+          const fields = fieldsOf(registry, block);
+          if (!fields || fields.fields.length === 0) return;
+          const content = isObject(block) ? block.content : undefined;
+          blocks.push({ index, type: fields.type, fields: fields.fields.map((field) => ({ ...field, value: valueAt(content, field.pointer) })) });
+        });
         let publishedDone: EditStateData["publishedDone"] = null;
-        if (draft.published && !recent.isError) {
+        if (draft.published && listed !== null) {
           const held = changes.find((entry) => entry.change === draft.published?.change);
           const state = held?.state ?? "unknown";
           if (held === undefined || state === "live" || state === "stopped" || state === "stuck") {
@@ -216,7 +220,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
           }
         }
         const data: EditStateData = {
-          page: found ? { path, blocks } : null,
+          ...(path === null ? {} : { page: found ? { path, blocks } : null }),
           draft: { edits: draft.edits, count: draft.edits.length, review: draft.review ?? null, published: draft.published ?? null },
           publishedDone,
           change: latest ? { change: latest.change, state: latest.state, title: latest.title } : null,
@@ -260,7 +264,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
           return problemsOf([`One publish can change at most ${MAX_PAGES} pages. Publish these first, then change the next page.`]);
         }
         if (edits.length > 0) {
-          const outcome = await deps.build(summaryFor(edits), operationsFor(edits), owner);
+          const outcome = await deps.build(summaryFor(edits), operationsFor(edits), owner, snapshot);
           if (!outcome.ok) return problemsOf(outcome.problems);
         }
         await dropReview(draft);
@@ -293,11 +297,12 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       return guarded<EditReviewData | { problems: string[] } | null>(async () => {
         const draft = await load(owner);
         if (draft.edits.length === 0) return fail(NO_DRAFT, null);
-        const stale = staleProblems(await deps.readSite(), draft.edits);
+        const snapshot = await deps.readSite();
+        const stale = staleProblems(snapshot, draft.edits);
         if (stale.length > 0) return problemsOf(stale);
         await dropReview(draft);
         const summary = summaryFor(draft.edits);
-        const outcome = await deps.build(summary, operationsFor(draft.edits), owner);
+        const outcome = await deps.build(summary, operationsFor(draft.edits), owner, snapshot);
         if (!outcome.ok) {
           await write(owner, draft);
           return problemsOf(outcome.problems);

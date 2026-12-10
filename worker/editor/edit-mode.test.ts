@@ -217,3 +217,36 @@ test("Edit mode works on a fixed-brand site for text", async () => {
   assert.equal((await save(t, "/", "/blocks/0/content/title", "Fixed brand headline")).isError, undefined);
   assert.equal((await t.editor.editReview(owner)).isError, undefined);
 });
+
+function counted(github: ReturnType<typeof seedSite>): { github: ReturnType<typeof seedSite>; calls: Record<string, number> } {
+  const calls: Record<string, number> = {};
+  const proxy = new Proxy(github, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof value !== "function" || typeof prop !== "string") return value;
+      return (...args: unknown[]) => {
+        calls[prop] = (calls[prop] ?? 0) + 1;
+        return (value as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
+  return { github: proxy, calls };
+}
+
+test("a status poll reads no tree or file; a save reads the site once", async () => {
+  const { github, calls } = counted(seedSite({ "src/content/pages/about.json": about }));
+  const t = makeUploadsEditor({ github });
+  await save(t, "/", "/blocks/0/content/title", "Counting");
+  assert.equal(calls.headOfMain, 1, "one read of the site per save");
+  assert.equal(calls.tree, 1);
+  for (const key of Object.keys(calls)) calls[key] = 0;
+  const status = await t.editor.editState(owner, null);
+  assert.equal(status.data?.draft.count, 1);
+  assert.equal(status.data?.page, undefined, "a status answer has no page");
+  assert.equal(calls.headOfMain ?? 0, 0);
+  assert.equal(calls.tree ?? 0, 0);
+  assert.equal(calls.fileAt ?? 0, 0);
+  assert.equal(calls.blob ?? 0, 0);
+  assert.ok((calls.listPulls ?? 0) <= 1, "one list of changes");
+  assert.equal(calls.checkRuns ?? 0, 0, "no changes yet, so no check reads");
+});
