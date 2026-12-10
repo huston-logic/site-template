@@ -245,6 +245,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".title{font-weight:700}",
       ".note{color:" + C.ink2 + "}",
       ".err{color:" + C.rust + ";font-weight:600;margin:6px 0 0}",
+      ".err.note{color:" + C.ink + "}",
       ".tb{position:absolute;width:max-content;z-index:2147482999;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:calc(100vw - 16px);background:" + C.white + ";color:" + C.ink + ";border:2px solid " + C.green + ";border-radius:10px;padding:8px;font:16px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.25)}",
       ".tb.dock{position:fixed;left:8px;right:8px;width:auto}",
       ".tb .err{flex:1 1 100%;margin:0}",
@@ -348,7 +349,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     document.documentElement.style.scrollPaddingBottom = bar + dock + "px";
   }
 
-  function say(text) {
+  /* A refusal is in the warning color; good news (published, live) is in the text color, so it never reads as a failure. */
+  function say(text, good) {
+    ui.alert.className = good ? "err note" : "err";
     ui.alert.textContent = text || "";
     if (text) fitBody();
   }
@@ -722,7 +725,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       watching = true;
       paintAll();
       update();
-      say(res.message);
+      say(res.message, true);
       startPolling();
     }).catch(function (err) {
       ctl.busy(false);
@@ -962,7 +965,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var done = res.publishedDone;
       if (done && done.state === "live") note = "Change " + done.change + " is live.";
       else if (done) note = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
-      if (note) say(note);
+      if (note) say(note, done ? done.state === "live" : true);
       if (res.draft.published) { watching = true; startPolling(); poll(); }
     }).catch(function (err) { failed(err); });
   }
