@@ -295,6 +295,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); layoutPhotoButtons(); }).observe(document.body);
     window.addEventListener("resize", function () { fitBody(); layoutPhotoButtons(); placeToolbar(); });
     document.addEventListener("click", guardClicks, true);
+    window.addEventListener("popstate", function () { location.reload(); });
   }
   function fitBody() {
     document.body.style.paddingBottom = ui.bar.offsetHeight + "px";
@@ -382,11 +383,22 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       updateCounter();
     });
   }
+  /* The site moves between its pages without reloading; Edit mode needs each page loaded whole, so it can mark that page. */
+  function fullNavigation(e, link) {
+    if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (link.hasAttribute("download") || (link.getAttribute("target") || "_self") !== "_self") return;
+    var url = new URL(link.href, location.href);
+    if (url.origin !== location.origin) return;
+    if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
+    e.preventDefault();
+    e.stopPropagation();
+    location.assign(url.href);
+  }
   function guardClicks(e) {
     var target = e.target;
     if (!target || !target.closest) return;
     var node = target.closest("[data-hl-f][data-hl-editable]");
-    if (!node) return;
+    if (!node) { fullNavigation(e, target.closest("a[href]")); return; }
     e.preventDefault();
     var slot = slots.filter(function (s) { return s.node === node; })[0];
     if (!slot) return;

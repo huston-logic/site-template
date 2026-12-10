@@ -153,6 +153,15 @@ test.describe("Edit mode on the home page", () => {
     await activate(page, undo.getByRole("button", { name: "Publish" }), isMobile);
     await expect(bar.getByText("Change 2: checking")).toBeVisible();
   });
+
+  test("a link to another page loads it whole, so it can be edited there too", async ({ page, isMobile }) => {
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();
+    await activate(page, page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "About" }), isMobile);
+    await expect(page).toHaveURL(/\/about$/);
+    await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();
+    await expect(page.locator('[data-block="hero"] [data-hl-f="/title"]').first()).toHaveAttribute("tabindex", "0");
+  });
 });
 
 test.describe("Edit mode on a photo", () => {

@@ -149,7 +149,8 @@ function checkShape(field: EditableField, value: unknown, current: unknown): { o
 const summaryFor = (edits: Edit[]): string => {
   const pages = [...new Set(edits.map((edit) => edit.page))];
   const count = `${edits.length} ${edits.length === 1 ? "change" : "changes"}`;
-  const text = pages.length === 1 ? `Edit mode: ${count} on ${pages[0]}` : `Edit mode: ${count} on ${pages.length} pages`;
+  const where = pages[0] === "/" ? "the home page" : pages[0];
+  const text = pages.length === 1 ? `Edit mode: ${count} on ${where}` : `Edit mode: ${count} on ${pages.length} pages`;
   return text.slice(0, SUMMARY_MAX);
 };
 
