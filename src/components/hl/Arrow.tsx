@@ -1,3 +1,5 @@
+import { arrowMark, type FieldMark } from "@/edit-mode/markers";
+
 const ARROWS = { "→": "right", "↘": "down-right", "↓": "down" } as const;
 
 export type ArrowDirection = (typeof ARROWS)[keyof typeof ARROWS];
@@ -31,12 +33,18 @@ export function Arrow({ direction }: { direction: ArrowDirection }) {
  * A link or button label. Copy keeps its trailing arrow character exactly as written in docs/website-plan.md
  * ("Start a website →"); a trailing → ↘ ↓ becomes the SVG arrow, and the text carries the slow underline.
  */
-export function ArrowLabel({ children }: { children: string }) {
+export function ArrowLabel({ children, mark }: { children: string; mark?: FieldMark }) {
   const last = children.slice(-1);
-  if (!(last in ARROWS)) return <span className="hl-u">{children}</span>;
+  if (!(last in ARROWS)) return (
+      <span className="hl-u" {...mark}>
+        {children}
+      </span>
+    );
   return (
     <>
-      <span className="hl-u">{children.slice(0, -1).trimEnd()}</span>
+      <span className="hl-u" {...mark} {...(mark && Object.keys(mark).length > 0 ? arrowMark(last) : {})}>
+        {children.slice(0, -1).trimEnd()}
+      </span>
       <Arrow direction={ARROWS[last as keyof typeof ARROWS]} />
     </>
   );

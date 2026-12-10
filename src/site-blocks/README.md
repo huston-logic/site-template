@@ -37,3 +37,29 @@ Every photo drawn with `photoFile` still needs real alt text. It comes from the 
 holds it), never from text written inline in JSX; use `alt=""` only when the photo is purely decorative.
 
 A block's image field takes an upload like any image field: `/images/uploads/<id>.webp` passes the content check.
+
+## Edit mode: marking your fields
+
+Edit mode lets the signed-in owner tap text or a photo on the live page and change it. The editor finds what is editable
+only from attributes the build adds, so a block marks each field it shows with `field(pointer)` from
+`@/edit-mode/markers`, spread on the element that holds exactly that field's text and nothing else:
+
+```tsx
+import { field } from "@/edit-mode/markers";
+
+<h2 id={headingId} {...field("/heading")}>
+  <Text>{content.heading}</Text>
+</h2>;
+```
+
+- A pointer is relative to the block's `content` and written as RFC 6901: `"/heading"`, `"/action/label"`, `"/image"`.
+  A list item's pointer includes its index: `` field(`/items/${index}/title`) ``.
+- `Button` and `TextLink` take `mark` for a button's label (`mark={field("/action/label")}`), `Photo` takes `mark` for an
+  image field, and `HeroContent` takes `marks={{ eyebrow, title, intro }}`. To mark text that shares its element with
+  other things, wrap it in `Marked` (`@/edit-mode/Marked`), which adds a `span` only when a mark is present.
+- Marks add nothing to a production build with Edit mode off: `field()` returns an empty object, so the HTML is
+  unchanged. They are attributes only and never change how the page looks.
+- Mark every text field, every button label and every image field the block shows, including those inside lists and
+  objects. A field the owner can edit but no element carries is a gap: the `/blocks` showcase is checked against the
+  field list by the accessibility test. List blocks that show collection items (posts, team, testimonials) mark only their
+  own content fields, never the items.

@@ -4,6 +4,7 @@ import type { FormSettings } from "../../src/forms/schema.ts";
 import type { PaymentCurrency } from "../../src/payments/config.ts";
 import type { UploadStore } from "../uploads/store.ts";
 import type { CertificateDesk } from "./certificates.ts";
+import type { DraftMethods } from "./edit-mode/drafts.ts";
 import type { GitHub } from "./github.ts";
 import type { ChangeView, ProposalView, UploadView } from "./views.ts";
 
@@ -41,7 +42,7 @@ export interface EditorDeps {
   certificates?: CertificateDesk;
 }
 
-export interface Editor {
+export interface Editor extends DraftMethods {
   overview(): Promise<ToolResult>;
   page(path: string): Promise<ToolResult>;
   catalog(): Promise<ToolResult>;

@@ -1,6 +1,7 @@
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { parseVideoUrl } from "@/blocks/embeds";
+import { clientMarks, field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import { VideoFacade } from "@/components/hl/on-demand";
@@ -13,7 +14,7 @@ export function VideoGridBlock({ content, variant, anchor, headingId }: BlockPro
   return (
     <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
       <Container>
-        <h2 id={headingId} className="font-ui text-h2 font-bold">
+        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
         <ul className={`mt-12 grid gap-x-12 gap-y-14 md:grid-cols-2 ${three ? "lg:grid-cols-3" : ""}`}>
@@ -22,7 +23,13 @@ export function VideoGridBlock({ content, variant, anchor, headingId }: BlockPro
             if (!video) throw new Error(`The video address "${item.url}" is not on the allowlist.`);
             return (
               <li key={index}>
-                <VideoFacade video={video} title={item.title} caption={item.caption} poster={item.poster} />
+                <VideoFacade
+                  video={video}
+                  title={item.title}
+                  caption={item.caption}
+                  poster={item.poster}
+                  {...clientMarks({ title: field(`/videos/${index}/title`), caption: field(`/videos/${index}/caption`), poster: item.poster ? field(`/videos/${index}/poster`) : {} })}
+                />
               </li>
             );
           })}

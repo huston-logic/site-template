@@ -4,6 +4,7 @@ import { PostCard } from "@/components/hl/PostCard";
 import { Text } from "@/components/ui/Text";
 import { blog } from "@/content/blog";
 import { postPages } from "@/lib/blog";
+import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { postIndexDefinition } from "./definition";
@@ -18,7 +19,7 @@ export function PostIndexBlock({ content, variant, anchor, items, page = 1 }: Bl
       <Container>
         <h2 className="sr-only">{blog.indexHeading}</h2>
         {posts.length === 0 ? (
-          <p className="max-w-intro text-body">
+          <p className="max-w-intro text-body" {...field("/emptyText")}>
             <Text>{content.emptyText}</Text>
           </p>
         ) : (

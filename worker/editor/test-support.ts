@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { DEFAULT_UPLOADS, type EditorConfig } from "../config.ts";
 import { registry as libraryRegistry } from "../../src/blocks/definitions.ts";
 import type { AnyBlockDefinition } from "../../src/blocks/schema.ts";
@@ -27,6 +28,7 @@ export const testEditorConfig = (overrides: Partial<EditorConfig> = {}): EditorC
   productionBranch: "main",
   uploads: DEFAULT_UPLOADS,
   fixedBrand: false,
+  editMode: true,
   ...overrides,
 });
 
@@ -80,7 +82,7 @@ export class FakeAssets implements AssetsLike {
   }
 }
 
-const REPO = new URL("../../", import.meta.url);
+const REPO = pathToFileURL(`${process.cwd()}/`);
 const template = (path: string): string => readFileSync(new URL(path, REPO), "utf8");
 
 /** The template's own settings files and example items, so the seeded site tracks the real template. Posts are left out (see blogFiles). */

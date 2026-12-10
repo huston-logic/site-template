@@ -14,6 +14,10 @@ waiting for your yes, your recent changes (with Withdraw or Undo), and how to co
 
 ## How a change works
 
+There are two ways: by chat, or by tapping the page.
+
+### By chat
+
 1. Ask your AI app for the change in plain words.
 2. Read the list it shows. It lists exactly what will change, with the old and new words.
 3. Say yes. The change goes live in a few minutes (about 5, after the same checks as every other change). Until your
@@ -22,6 +26,16 @@ waiting for your yes, your recent changes (with Withdraw or Undo), and how to co
 5. Ask "undo that" to take a change back (a change still being checked is withdrawn instead). The undo shows a list
    too, and you say yes to it.
 6. Anything outside these lanes is passed to Huston Logic.
+
+### By tapping the page (Edit mode)
+
+1. Open your owner page and choose **Edit this site**.
+2. Tap words or a photo and change them.
+3. You see them on the page, marked as not yet live.
+4. Press **Review and publish**, read the list, then press **Publish**.
+5. The bar says when it is live. **Undo last change** takes it back.
+
+Edit mode is on only once Huston Logic has turned it on for your site.
 
 ## Lane 1: Do it yourself by chatting
 

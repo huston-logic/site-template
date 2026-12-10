@@ -6,6 +6,7 @@ import { Container } from "@/components/hl/Container";
 import { TextLink } from "@/components/hl/TextLink";
 import { Text } from "@/components/ui/Text";
 import { catalogWords } from "@/content/catalog";
+import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import { CatalogFilters } from "@/components/hl/on-demand";
@@ -33,11 +34,11 @@ export function CatalogBlock({ content, variant, anchor, headingId, catalog }: B
   return (
     <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
       <Container>
-        <h2 id={headingId} className="font-ui text-h2 font-bold">
+        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
         {content.intro ? (
-          <p className="mt-4 max-w-intro text-blurb">
+          <p className="mt-4 max-w-intro text-blurb" {...field("/intro")}>
             <Text>{content.intro}</Text>
           </p>
         ) : null}

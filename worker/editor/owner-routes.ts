@@ -1,9 +1,12 @@
 // /owner and /owner/connect: the owner page and the OAuth consent page. Every route needs the signed-in owner; every POST must
-// come from this site's own form. A GET never changes anything.
+// come from this site's own form. A GET never changes anything, with two exceptions in Edit mode (edit-mode/routes.ts):
+// GET /owner/edit sets the hl_edit cookie (and refuses a cross-site request), and GET /owner/edit/state and /status may
+// tidy the owner's own draft (a published change that has finished is dropped from it).
 import type { EditorConfig } from "../config.ts";
 import { BASE_HEADERS } from "../http.ts";
 import { readBody } from "../read-body.ts";
 import { ownerFromRequest } from "./access.ts";
+import { handleEditMode } from "./edit-mode/routes.ts";
 import { ownerKey } from "./owner-id.ts";
 import { postUploads, uploadsAsset, uploadsJson } from "./owner-uploads.ts";
 import {
@@ -105,6 +108,11 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const url = new URL(request.url);
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme }, owner, {
+    notFound: () => message("Page not found", "There is nothing at this address.", 404),
+    crossSite: () => html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link: { href: "/owner/edit", label: "Open Edit mode" } }), 403),
+  });
+  if (edit) return edit;
   const routes: Record<string, string[]> = {
     "/owner": ["GET"],
     "/owner/publish": ["GET", "POST"],
@@ -140,7 +148,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
       ...(results ? { results } : {}),
     };
     return html(
-      renderOwnerHome({ ...base, proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
+      renderOwnerHome({ ...base, editMode: config.editMode, proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
       status,
       pageHeaders(undefined, HOME_CSP),
     );

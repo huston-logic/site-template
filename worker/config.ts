@@ -67,6 +67,8 @@ export interface EditorSiteConfig {
   ignoredChecks: string[];
   /** Optional so an older fixture still compiles; missing means the spec defaults with `enabled` false. */
   uploads?: UploadsConfig;
+  /** Optional so an older fixture still compiles; missing means Edit mode is off. */
+  editMode?: { enabled: boolean };
 }
 
 /** Everything the owner's chat tools need, resolved once. */
@@ -97,6 +99,8 @@ export interface EditorConfig {
   uploads: UploadsConfig;
   /** The `fixedBrand` setting: true means the editor refuses every brand change (colors, fonts, logo) and never writes brand.json, palette.css or fonts.ts. */
   fixedBrand: boolean;
+  /** Edit mode (`editor.editMode.enabled`): the /owner/edit routes answer only while this and `enabled` are true. */
+  editMode: boolean;
 }
 
 /** The spec's defaults (docs/superpowers/specs/2026-11-25-uploads-and-photos-design.md, "Settings"). */
@@ -175,6 +179,7 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     productionBranch: config.domain.productionBranch ?? "main",
     uploads: { ...DEFAULT_UPLOADS, ...(editor?.uploads ?? {}), types: [...(editor?.uploads?.types ?? DEFAULT_UPLOADS.types)] },
     fixedBrand: config.fixedBrand === true,
+    editMode: editor?.enabled === true && editor.editMode?.enabled === true,
   };
 }
 

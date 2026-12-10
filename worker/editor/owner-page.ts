@@ -50,6 +50,8 @@ export interface HomeData extends PageBase {
   changes: ChangeView[] | null;
   /** Omitted: the page has no uploads section. */
   uploads?: UploadsSection;
+  /** True while Edit mode is on: the page offers the "Edit this site" link. */
+  editMode?: boolean;
 }
 
 export interface RemoveData extends PageBase {
@@ -71,6 +73,8 @@ export interface ConsentData extends PageBase {
 export interface MessageData extends PageBase {
   title: string;
   body: string;
+  /** A same-site link shown under the message as a button. */
+  link?: { href: string; label: string };
 }
 
 const e = escapeHtml;
@@ -342,8 +346,13 @@ export function renderOwnerHome(data: HomeData): string {
       : data.changes.length === 0
         ? `<p>No changes yet.</p>`
         : `<ol class="list" role="list">${data.changes.map(changeItem).join("\n")}</ol>`;
+  const edit = data.editMode
+    ? `<p><a class="btn primary" href="/owner/edit">Edit this site</a></p>
+<p>Change words and photos right on your pages, then publish with one button.</p>
+`
+    : "";
   const body = `<h1>Your site</h1>
-<h2>Waiting for your yes</h2>
+${edit}<h2>Waiting for your yes</h2>
 ${waiting}
 ${data.uploads ? uploadsSection(data.uploads) : ""}
 <h2>Recent changes</h2>
@@ -417,6 +426,6 @@ ${warn}
 export function renderMessage(data: MessageData): string {
   const body = `<h1>${e(data.title)}</h1>
 <p>${e(data.body).replace(/\n/g, "<br>")}</p>
-<p><a class="nav-link" href="/owner">Back to the owner page</a></p>`;
+${data.link ? `<p><a class="btn primary" href="${e(data.link.href)}">${e(data.link.label)}</a></p>\n` : ""}<p><a class="nav-link" href="/owner">Back to the owner page</a></p>`;
   return wrap(data, data.title, body);
 }

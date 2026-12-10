@@ -69,5 +69,5 @@ export default async function BlogRoute({ params }: Props) {
   }
   const { page } = indexFor(target.number);
   // Keyed by index page: moving between two pages gives fresh block wrappers, so each page gets its entrance.
-  return <BlockRenderer key={target.number} blocks={page.blocks} page={target.number} />;
+  return <BlockRenderer key={target.number} blocks={page.blocks} page={target.number} path={page.path} />;
 }

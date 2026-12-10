@@ -2,6 +2,7 @@ import { Container } from "@/components/hl/Container";
 import { Photo } from "@/components/hl/Photo";
 import { Text } from "@/components/ui/Text";
 import { initials, itemText } from "@/blocks/list-format";
+import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf, ImageFocus } from "@/blocks/schema";
 import type { teamDefinition } from "./definition";
@@ -34,11 +35,11 @@ export function TeamBlock({ content, variant, anchor, headingId, items }: BlockP
   return (
     <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
       <Container>
-        <h2 id={headingId} className="font-ui text-h2 font-bold">
+        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
         {content.intro ? (
-          <p className="mt-4 max-w-intro text-blurb">
+          <p className="mt-4 max-w-intro text-blurb" {...field("/intro")}>
             <Text>{content.intro}</Text>
           </p>
         ) : null}

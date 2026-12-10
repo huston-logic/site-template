@@ -1,0 +1,61 @@
+# Autonomous runs in a cloud session
+
+How an autonomous run (CLAUDE.md, "Autonomous runs") works when it runs in a Claude Code cloud session instead of on
+Grant's Mac. Written from the Edit mode run (2026-12-10). The pipeline repo's own CLOUD-RUNS.md could not be read from this session (GitHub access is this repo only), so this file follows the repo's own docs' shape. Where this differs from CLAUDE.md's Mac notes, this file is
+for the cloud only; CLAUDE.md still wins on rules.
+
+## What the session is
+
+- A fresh Linux container with this repo cloned at `/home/user/site-template`, on a branch the session names
+  (`claude/<words>`). The run pushes only to that branch. Grant's laptop is not needed and is never reached.
+- The container is thrown away after the session. Anything worth keeping is committed and pushed, or written to a doc.
+- GitHub access is this repo only. Other repos (huston-logic/pipeline, client repos) cannot be read from the session.
+
+## Start of a run
+
+1. `npm ci` first: `node_modules` is not installed when the session starts (`eslint` is missing until then). It takes
+   about 20 seconds. Node 22 and npm 10.9.9 are already there, the same as CI.
+2. Read CLAUDE.md, AGENTS.md, `docs/PROCESS.md` and `docs/STATUS.md`, then the docs the brief names.
+3. Note the start time (`date -u`) for the timing table.
+
+## What works and what does not
+
+| Thing | In the cloud session |
+| --- | --- |
+| `npm run check:fast`, `npm run check`, `npm run build` | Work. `check:fast` takes about 40 seconds here. |
+| Browsers | Chromium (`/opt/pw-browsers`) and Google Chrome are preinstalled; never install another. |
+| `npm run report:changes -- --all` | Works with the preinstalled Chromium. |
+| `npx playwright test` (the a11y suite) | The repo's Playwright wants a newer Chromium build (1254) than the one preinstalled (1243). Run it through a throwaway config with `launchOptions.executablePath: "/usr/bin/google-chrome"` placed in the repo root (Playwright must resolve `@playwright/test`) and delete it before committing. CI installs its own browser. Full suite: about 2.8 minutes. |
+| The pre-commit hook | Runs `npm run check:fast`; a failing check stops the commit. Never use `--no-verify`. |
+| `gh pr ...` and `gh issue ...` | Fail: GraphQL is refused. Use `gh api` REST calls (`repos/huston-logic/site-template/pulls`, `.../check-runs`). |
+| Queueing auto-merge | `gh api -X PUT repos/huston-logic/site-template/pulls/<n>/ccr/auto_merge -f merge_method=squash`. It worked in this run (`{"enabled":true}`). If the repo's hook blocks it, leave the PR open and say "PR #N ready for auto-merge". |
+| The repo's hooks (`.claude/hooks/`) | Run here too. They block `rm -r` after a `cd` (give the absolute path instead), and any read or write of an owner-only path through Bash (use the Read and Grep tools to read). |
+| Owner-only paths (`.claude/**`, `.github/workflows/**`) | Cannot be changed. Write `<file>.proposed` to the scratchpad and list it; Grant copies it in on the Mac. Design so a run does not need one. |
+| Accounts, secrets, DNS, real email, money | Never. Queue them under Needs Grant. |
+
+## Worktrees and subagents
+
+- PROCESS rule 8 holds: Opus plans and reviews, Sonnet implements, Haiku writes docs. Give each subagent only the files it
+  needs and a clear list of files it may not touch.
+- Two implementers can work at once in separate git worktrees (the Agent tool's worktree isolation). Merge their branches
+  into the session's branch afterwards and run `npm run check` on the result.
+- A subagent's worktree starts from `main`, not from the session's branch: commit the shared contract first and tell the
+  subagent to fast-forward its worktree to the branch before it starts.
+- A worktree needs its own `npm ci`. A symlinked `node_modules` fails the build: Turbopack will not resolve `next` through
+  a link outside the worktree.
+
+## Proving "pixel-identical" and "nothing for visitors"
+
+1. Make a worktree of `origin/main` in the scratchpad, `npm ci`, `npm run build`, copy `out/` aside. That is the "before".
+2. For a production build, prefix the build with `WORKERS_CI=1 WORKERS_CI_BRANCH=main` (what Workers Builds sets on the
+   production branch) and copy that `out/` aside too. Compare every `out/**/*.html` byte for byte, after replacing Next's build id (`"b":"..."`) and `/_next/static/chunks/` names, which change on every build even of the same commit.
+3. On the branch, build, then `npm run report:changes -- --all --base-out <before>` and `npm run compare:screens`.
+
+## End of a run
+
+1. One review pass on the whole branch (review-code, review-a11y, review-security), then the design critique from
+   screenshots at 1440 and 390 wide.
+2. `npm run check`, push, open the PR with `gh api` (body starts with "Needs your eyes").
+3. Watch the required checks with `gh api repos/huston-logic/site-template/commits/<sha>/check-runs` until every one is
+   green (rule 18). Fix red checks at their cause.
+4. Update `docs/STATUS.md` (with the timing table) and push it on the same branch.

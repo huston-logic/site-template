@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { blockMark, pageMark } from "@/edit-mode/markers";
 import { Glow } from "@/components/hl/Glow";
 import type { LoadedItem } from "@/collections/schema";
 import type { BusinessData } from "@/settings/business";
@@ -39,13 +40,15 @@ type BlockViewProps = {
   giftCards?: GiftCardView;
   /** The settings the booking block reads: the renderer takes the site's, the showcase passes the example. */
   booking?: BookingView;
+  /** The block's index in the page file (not its place on the rendered page); Edit mode marks it so an edit finds its block. */
+  fileIndex?: number;
 };
 
 /**
  * One block in its wrapper, which owns the spacing (rhythm.ts), the glows and the entrance motion, so a block's
  * component carries none of those. The page renderer and the /blocks showcase both build blocks with this.
  */
-export function BlockView({ block, index, previous, primary, items = [], page, business, catalog, giftCards, booking }: BlockViewProps) {
+export function BlockView({ block, index, previous, primary, items = [], page, business, catalog, giftCards, booking, fileIndex }: BlockViewProps) {
   const def = definitions.get(block.type);
   const Component = blockComponents[block.type] as ComponentType<AnyProps> | undefined;
   if (!def || !Component) throw new Error(`The block type "${block.type}" has no definition or component.`);
@@ -53,7 +56,7 @@ export function BlockView({ block, index, previous, primary, items = [], page, b
   const headingId = `${anchor ?? `block-${index}`}-title`;
   const animated = index > 0 && def.motion.entrance !== "none";
   return (
-    <div className={`relative ${spacingFor(def, index, previous)}`} data-block={block.type} data-motion={animated ? "enter" : undefined}>
+    <div className={`relative ${spacingFor(def, index, previous)}`} data-block={block.type} {...blockMark(fileIndex)} data-motion={animated ? "enter" : undefined}>
       {def.placement.position === "first" ? <Glow variant="green" className="hl-glow-hero" /> : null}
       {def.placement.position === "last" ? <Glow variant="seam" className="hl-glow-closing" /> : null}
       <Component content={block.content} variant={block.variant ?? def.variants[0]?.name ?? "default"} anchor={anchor} headingId={headingId} primary={primary} items={items} page={page} business={business} catalog={catalog} giftCards={giftCards} booking={booking} />
@@ -66,23 +69,24 @@ export function BlockView({ block, index, previous, primary, items = [], page, b
  * items of its collection and is left out of the page when it has none (no heading over nothing), except the post
  * index, which shows its own empty text. `page` is the page of the post index to show (/blog/page/<n>).
  */
-export function BlockRenderer({ blocks, page }: { blocks: readonly BlockInstance[]; page?: number }) {
+export function BlockRenderer({ blocks, page, path }: { blocks: readonly BlockInstance[]; page?: number; path?: string }) {
   const isCatalogBlock = (type: string) => definitions.get(type)?.collection === "catalog";
   const catalog = blocks.some((block) => isCatalogBlock(block.type)) ? getCatalog() : undefined;
   const giftCards = blocks.some((block) => block.type === GIFT_CARD_BLOCK) ? getGiftCards() : undefined;
   const booking = blocks.some((block) => block.type === BOOKING_BLOCK) ? (getBooking() ?? undefined) : undefined;
-  const shown = blocks.flatMap((block) => {
+  const shown = blocks.flatMap((block, fileIndex) => {
     const def = definitions.get(block.type);
     const items = def?.collection === undefined ? [] : getItems(def.collection);
-    return def?.collection !== undefined && items.length === 0 && def.type !== "post-index" ? [] : [{ block, items }];
+    return def?.collection !== undefined && items.length === 0 && def.type !== "post-index" ? [] : [{ block, items, fileIndex }];
   });
   return (
-    <div className="relative overflow-x-clip">
-      {shown.map(({ block, items }, index) => (
+    <div className="relative overflow-x-clip" {...(path === undefined ? {} : pageMark(path))}>
+      {shown.map(({ block, items, fileIndex }, index) => (
         <BlockView
           key={index}
           block={block}
           index={index}
+          fileIndex={fileIndex}
           previous={index > 0 ? definitions.get(shown[index - 1]?.block.type ?? "") : undefined}
           primary={index === 0}
           items={items}

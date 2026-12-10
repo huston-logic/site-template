@@ -33,6 +33,79 @@ To check, the owner asks "is it live yet?" The AI asks the Worker, which answers
 
 The first time a change is seen live, the Worker stores the time. Later answers say "live N minutes after your yes".
 
+## Edit mode
+
+Edit mode lets the owner change the site by tapping it. The owner taps a piece of text or a photo, changes it, and sees the change on the page before it goes live. It does not use AI. It runs the same checks, shows the same change list, publishes the same way and has the same undo as a chat change. It is off until Huston Logic turns it on for the site (see "Set it up on one site" below).
+
+### What it does
+
+- The owner opens their own site in Edit mode. They tap a piece of text and type over it, or tap a photo and swap it.
+- The change shows on the page, marked as unpublished. **Show before** shows the published words and photos; press it again to see the changes.
+- The owner publishes with one button. Nothing goes live before that.
+- Unpublished changes are saved on the site, for that owner. They survive closing the browser or changing device. A draft is kept for 30 days after the last change.
+- A bar sits at the bottom of the page. It shows **Editing**, the number of unpublished changes, **Review and publish**, **Discard** and **Exit**. **Exit** leaves Edit mode on that device. **Undo last change** shows when nothing is waiting to be published.
+
+### How the owner uses it
+
+1. Open `https://[[Site domain]]/owner` and sign in with the email code. Choose **Edit this site**.
+2. To change text, tap it. On a keyboard, press Tab until the text is selected, then press Enter. Type over the old words. Press **Done** (or Enter) to keep the change, or **Cancel** (or Escape) to drop it.
+3. To make words bold, select them and press **Bold**. The site wraps them in two stars (`**`) and shows them in bold.
+4. To change a photo, tap **Change photo**. Choose a photo. Write what it shows; this is required. If the photo is cropped, choose which part to keep: middle, top, bottom, left or right. Press **Save**.
+5. Press **Review and publish**. The change list shows the old and new words. Read it, then press **Publish** only if it is right.
+6. The bar shows **checking**, then **going live**, then **live**. These are the same status words a chat change uses. If a check fails, the bar shows **stuck**. The owner page says which check failed.
+7. To take back the last change, press **Undo last change**. It shows its own change list. Press **Publish** to confirm it, as for any change.
+
+### What it can change
+
+Edit mode can change:
+
+- Text in a section, such as a heading, a paragraph, a question or an answer.
+- The words on a button.
+- A photo in a section: the photo itself, its description, and which part is kept when it is cropped.
+
+Edit mode does not change these. Ask by chat for them, or wait for a later build:
+
+- Links, videos, page titles and page descriptions (for search).
+- Adding or removing sections, or adding or removing items in a list.
+- Removing an optional line.
+- Blog posts and other collection items, such as a post's title, summary or photo, and team photos. These are queued for a later build.
+- Business details, such as the phone number, email address and hours in the header and footer. These are queued for a later build.
+
+### Limits
+
+- Each text box has the length limit of its section. A counter appears at 80% of the limit.
+- Text is plain text. The only formatting is **bold**. Line breaks are not allowed, and pasted formatting is removed.
+- A required text box cannot be saved empty.
+- One publish holds up to 40 changes on up to 5 pages.
+- Only one change can be on its way at a time. A new publish is refused until the first change is live or stopped.
+- Edit mode counts toward the same daily limit as chat (`editor.dailyChangeLimit`, 10 a day by default).
+- Photos need uploads to be set up (see "Set up uploads on one site" below). Without uploads, the photo dialog offers the description only.
+- A photo description is required. It can be up to 200 characters.
+
+### Set it up on one site
+
+Edit mode needs the editor. Do steps a to g in "Set up the editor on one site" first. To use photos, also do steps h to l in "Set up uploads on one site". Then:
+
+1. Open `site.config.ts` and set `editor.editMode.enabled` to `true`.
+2. Run `npm run check:config`. It refuses Edit mode while the editor is off.
+3. Open a pull request, and merge it once its checks pass.
+
+Nothing else is needed. There is no new secret and no new binding, and `wrangler.jsonc` does not change. There is no new Access application either: the Edit mode routes are under `/owner`, which Access already covers.
+
+### What visitors get
+
+- **With Edit mode off**, a production build (the live site) carries nothing for it. Visitors get the same page as before.
+- **With Edit mode on**, each page carries a small loader script of about 150 bytes, and field markers. A marker is an attribute: a small label in the page's HTML that tells the editor which text or photo it is. Markers do not change how the page looks.
+- The loader does nothing for a visitor. It loads the editor only when the browser holds the Edit mode cookie, which the owner gets by choosing **Edit this site**. The editor's script comes from `/owner/edit/editor.js`, behind the owner's sign-in. Visitors cannot load it.
+- Previews and CI builds always carry the markers and the loader, as they carry drafts. The accessibility and Lighthouse checks run with them.
+
+### Known limits
+
+- Access's sign-in ends after its set time. Then the editing tools stop loading, and the page stays as visitors see it. Open `https://[[Site domain]]/owner/edit` again to start a new session.
+- Each owner has their own unpublished changes. If two owners both edit, the first to publish wins. The other owner's review then fails, because the page has moved on.
+- A chat change made while an Edit mode draft is open can make some of the draft's edits out of date. The review says which text changed. Discard that edit and type it again.
+- Every current browser keeps the text box to plain text. An older browser may let more into the box, but the text is still read back as plain text.
+
 ## Collections, business details, brand and the notice
 
 Besides page text, the owner can ask for these by chat. Each one goes through the same steps as a page change: the list, the yes, the optional preview, then publish. Limits are the ones the site checks.
@@ -441,6 +514,7 @@ the amount paid and due later, and where the booking came from. The chat does no
 - **The file type is read from the file.** Each upload is judged by its first bytes, never by its name or the type the browser reports. Only JPEG, PNG, WebP, HEIC and PDF are accepted. SVG is never accepted, because it can carry code.
 - **PDFs are checked and downloaded.** A PDF with a script, a form action or an attached file is refused. The site serves PDFs only as downloads, with headers that stop them from running on the site.
 - **Limits.** Each upload has a size limit, the inbox has a total limit, and there is a daily limit (see Uploads above).
+- **Edit mode.** Every Edit mode request is under `/owner`. Access and the Worker check the sign-in on each one. A change is published only when the signed-in owner presses Publish. The Worker checks every draft with the same check as a chat change, and it treats the owner's text as text, never as HTML.
 
 ## The tools the AI app gets
 
@@ -489,7 +563,7 @@ On the `brand` settings, only `/logo` can be set with `set` (colors and fonts ha
 
 ## The owner page
 
-The owner signs in at `https://[[Site domain]]/owner`. The page is plain HTML. It loads one small script, which shows upload progress. The upload form works without that script too: a single file always works, and several files post in one request. The signed-in email is shown in the header. Below it, the page has five sections, in this order:
+The owner signs in at `https://[[Site domain]]/owner`. The page is plain HTML. It loads one small script, which shows upload progress. The upload form works without that script too: a single file always works, and several files post in one request. The signed-in email is shown in the header. When Edit mode is on, the page also has an "Edit this site" button. Below the header, the page has five sections, in this order:
 
 - **Waiting for your yes.** Each proposal with its change list, a "Review and publish" button and its preview link. Publish and Discard are on the confirmation page. The confirmation page shows the thumbnails of the proposal's new photos beside the change list.
 - **Your uploads.** A form to choose photos or PDFs, with the limits in one line. Below it, a grid of uploads, newest first, each with a thumbnail (PDFs show a document tile), its name, kind and size, the "On your site" tag when it is used, and "Removed in N days". Each upload has Rename and Remove. See Uploads above.

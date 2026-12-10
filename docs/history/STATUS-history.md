@@ -656,3 +656,34 @@ each, merged with every required check green: #51 screenshots, #52 contact path,
 | Commits | 17, plus 4 merges of `main` (5 PRs) |
 | Time in checks | about 40 minutes (`check:fast` per commit, 5 full checks, 5 `--all` screenshot gates), partly in subagents |
 | Time waiting on CI | about 30 minutes watched, mostly while the next PR was built |
+
+## Record: For the master lines from the search basics run (moved from STATUS.md unchanged, 2026-12-10)
+
+- A site build now waits for a search brief (each page's search phrase, customer questions, business facts, the build-time SEO rows). Claude never writes one.
+- Every page's title and description are written from its main search phrase, which now has its own line in the copy deck.
+- The site refuses two pages with the same title or description, and buttons or links that only say "Read more" or "Click here".
+- Search data now lists the business's social and directory pages. Address and hours go in only for a staffed storefront.
+- One command now checks a live site's search basics before launch. Search Console checks still need Grant.
+
+## Last run (moved 2026-12-10): Search basics enforced by code (2026-12-07)
+
+Process run, no new dependency. #50 (merged, green): PROCESS rule 19. PR 2 (`feat/search-checks`): the content check and
+the editor refuse repeated live page or post titles and descriptions and vague link text; `business.json` gains `listings`
+and `staffedLocation` (`sameAs`; a `LocalBusiness` address and hours); `npm run check:search -- <domain>` (D1 to D4); a
+search phrase line per page in `docs/website-plan.md`. Sonnet built it; one code and one security review, findings fixed.
+- Finishing pass (2026-12-07, a cloud session): `main` merged in after the four-improvements run, both runs' work kept. The CodeQL alert in
+  `scripts/check-search.test.mjs` (a route looked up by the request's address and called) is fixed in code: routes are read from a Map. `docs/HOSTING.md`'s
+  register corrected (item 28); Needs Grant 1, 7, 13, 18 and 28 brought up to date. Not run here: a11y and Lighthouse (CI runs them).
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 35 minutes (08:23 to about 09:00, both PRs open) |
+| Commits | 1 (#50) and 7 (PR 2, with one merge of `main`); the finishing pass: 1 merge of `main` and 1 fix |
+| Time in checks | about 8 minutes (`check:fast` per commit, 2 full checks) |
+| Time waiting on CI | #50: about 10 minutes to green; PR 2: watched to green after it opened (rule 18) |
+
+## Record: Needs Grant items done, moved from STATUS.md unchanged (2026-12-10)
+
+13. Done in the Pipeline app (run 17): `/intake` stores `source` and `attribution` as outside text. Your call there: how long it is kept (its STATUS, 17a).
+28. Done 2026-12-07: hustonlogic.com has its own rate-limit ids (2101 to 2103, its `site.config.ts`). The register in `docs/HOSTING.md` now lists it
+   and Jewelry Creation Studios (2001 to 2003); the next free ids are 2004 to 2006.
