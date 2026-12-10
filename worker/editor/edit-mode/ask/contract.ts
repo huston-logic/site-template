@@ -20,6 +20,8 @@ export const ASK_LIMITS = {
   minAskChars: 2,
   maxAskChars: 500,
   maxPageDataChars: 20_000,
+  /** The site's voice guide is cut to this many characters in the system text. */
+  maxVoiceChars: 6000,
   maxOutputTokens: 3000,
   timeoutMs: 30_000,
   asksPerMinute: 4,

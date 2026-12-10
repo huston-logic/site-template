@@ -40,10 +40,10 @@ test("one POST with the key and version headers, and a timeout signal", async ()
   assert.deepEqual(result, { kind: "tool", name: "ask_owner", input: { question: "Which days?" }, usage: { input: 1200, output: 60, cacheWrite: 0, cacheRead: 0 } });
 });
 
-test("a thrown fetch and a non-200 reply are no answer", async () => {
+test("a thrown fetch and a non-200 reply are no answer; a 200 that cannot be read was billed, so it is unusable", async () => {
   assert.deepEqual(await callAsk({ ...input, fetch: (async () => { throw new Error("offline"); }) as typeof fetch }), { kind: "no-answer", status: 0 });
   assert.deepEqual(await callAsk({ ...input, fetch: (async () => new Response("{}", { status: 500 })) as typeof fetch }), { kind: "no-answer", status: 500 });
-  assert.deepEqual(await callAsk({ ...input, fetch: (async () => new Response("not json")) as typeof fetch }), { kind: "no-answer", status: 200 });
+  assert.deepEqual(await callAsk({ ...input, fetch: (async () => new Response("not json")) as typeof fetch }), { kind: "unusable", usage: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 } });
 });
 
 test("a reply is one tool call or unusable, with its usage either way", async () => {

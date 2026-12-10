@@ -17,7 +17,7 @@ const minutes = (clock: { at: Date }, n: number) => void (clock.at = new Date(cl
 
 test("take raises the month, day and minute counts, with the spec's keys and TTLs", async () => {
   const { kv, meter } = rig();
-  assert.deepEqual(await meter.take("abc"), { ok: true });
+  assert.equal((await meter.take("abc")).ok, true);
   assert.equal(await kv.get("askday:2026-12-10"), "1");
   assert.equal(kv.ttlOf("askday:2026-12-10"), 3 * 86_400);
   assert.equal(JSON.parse(String(await kv.get("askmonth:2026-12"))).asks, 1);
@@ -31,26 +31,26 @@ test("take raises the month, day and minute counts, with the spec's keys and TTL
 test("the per-minute cap comes first and costs nothing", async () => {
   const { clock } = rig();
   const wide =createMeter({ kv: new FakeKv().asNamespace(), timeZone: "UTC", settings: { ...settings, monthlyCredits: 50, dailyCredits: 50 }, now: () => clock.at });
-  for (let i = 0; i < ASK_LIMITS.asksPerMinute; i++) assert.deepEqual(await wide.take("abc"), { ok: true });
+  for (let i = 0; i < ASK_LIMITS.asksPerMinute; i++) assert.equal((await wide.take("abc")).ok, true);
   assert.deepEqual(await wide.take("abc"), { ok: false, reason: "too-fast" });
   assert.equal((await wide.usage()).asks, ASK_LIMITS.asksPerMinute, "a refusal before the call changes no count");
-  assert.deepEqual(await wide.take("other"), { ok: true }, "another owner has their own minute");
+  assert.equal((await wide.take("other")).ok, true, "another owner has their own minute");
   minutes(clock, 1);
-  assert.deepEqual(await wide.take("abc"), { ok: true });
+  assert.equal((await wide.take("abc")).ok, true);
 });
 
 test("the day cap, then the month cap, with the words for when they renew", async () => {
   const { meter, clock } = rig();
   for (let i = 0; i < 3; i++) {
-    assert.deepEqual(await meter.take("abc"), { ok: true });
+    assert.equal((await meter.take("abc")).ok, true);
     minutes(clock, 1);
   }
   assert.deepEqual(await meter.take("abc"), { ok: false, reason: "no-credits", which: "day", monthName: "December" });
   assert.equal((await meter.credits()).renews, "tomorrow");
   clock.at = new Date("2026-12-11T12:00:00.000Z");
-  assert.deepEqual(await meter.take("abc"), { ok: true });
+  assert.equal((await meter.take("abc")).ok, true);
   minutes(clock, 1);
-  assert.deepEqual(await meter.take("abc"), { ok: true });
+  assert.equal((await meter.take("abc")).ok, true);
   minutes(clock, 1);
   assert.deepEqual(await meter.take("abc"), { ok: false, reason: "no-credits", which: "month", monthName: "December" });
   assert.deepEqual(await meter.credits(), { left: 0, monthly: 5, dailyLeft: 1, daily: 3, renews: "on 1 January" });
@@ -58,12 +58,25 @@ test("the day cap, then the month cap, with the words for when they renew", asyn
 
 test("a refund gives the month and day credit back and never goes below zero", async () => {
   const { meter } = rig();
-  await meter.take("abc");
-  await meter.refund();
+  const taken = await meter.take("abc");
+  assert.ok(taken.ok);
+  await meter.refund(taken.charged);
   assert.equal((await meter.credits()).left, 5);
-  await meter.refund();
+  await meter.refund(taken.charged);
   assert.equal((await meter.credits()).left, 5);
   assert.equal((await meter.credits()).dailyLeft, 3);
+});
+
+test("a refund goes back to the day it was taken on, even after midnight", async () => {
+  const { meter, clock } = rig();
+  clock.at = new Date("2026-12-10T23:59:50.000Z");
+  const taken = await meter.take("abc");
+  assert.ok(taken.ok);
+  assert.equal((await meter.take("abc")).ok, true);
+  clock.at = new Date("2026-12-11T00:00:10.000Z");
+  await meter.refund(taken.charged);
+  assert.equal((await meter.credits()).dailyLeft, 3, "the new day starts full");
+  assert.equal((await meter.credits()).left, 4, "one of the two December asks was given back");
 });
 
 test("months and days roll over in the site's time zone", async () => {

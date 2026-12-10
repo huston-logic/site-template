@@ -187,6 +187,7 @@ test("a question back keeps the dialog open and the answer finishes the job", as
   await expect(dialog.getByRole("status")).toContainText("Which days are you closed?");
   await expect(dialog.getByLabel("Your answer")).toBeFocused();
   await expect(dialog.getByLabel("Your answer")).toHaveValue("");
+  await expect(dialog.getByLabel("Your answer")).toHaveAccessibleDescription(/Which days are you closed\?/);
   await axeClean(page);
 
   await dialog.getByLabel("Your answer").fill("Christmas Eve and Christmas Day");
@@ -204,6 +205,14 @@ test("something Edit mode cannot do can be sent to Huston Logic", async ({ page,
   await expect(status).toContainText("Adding a section is not something Edit mode can do yet.");
   const sendUs = dialog.getByRole("button", { name: "Send to Huston Logic" });
   await expect(sendUs).toBeVisible();
+  // Focus lands on the button that acts on the reason, which describes it, and the button sits before Send and Close.
+  await expect(sendUs).toBeFocused();
+  await expect(sendUs).toHaveAccessibleDescription(/not something Edit mode can do yet/);
+  const order = await sendUs.evaluate((node) => {
+    const send = [...(node.getRootNode() as ShadowRoot).querySelectorAll("button")].find((b) => b.textContent === "Send");
+    return send ? node.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING : 0;
+  });
+  expect(order).toBeTruthy();
   await axeClean(page);
 
   await activate(page, sendUs, isMobile);
@@ -232,6 +241,7 @@ test("out of credits shows the message and turns Send off", async ({ page, conte
   const dialog = await ask(page, bar, "make the headline shorter again", isMobile);
   await expect(dialog.getByRole("status")).not.toBeEmpty();
   await expect(dialog.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Send", exact: true })).toHaveAccessibleDescription(/used up/);
   await expect(dialog.getByLabel("What would you like to change?")).toHaveValue("make the headline shorter again");
   await axeClean(page);
 });

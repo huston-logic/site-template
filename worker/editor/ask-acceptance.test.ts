@@ -421,3 +421,33 @@ test("with the ask box on, the state and status carry credits, the boot line car
   assert.equal(askTextOf(null), "");
   assert.equal(userMessageOf(null), "");
 });
+
+test("an answer is paid for: a save that fails after the AI answered keeps the credit", async () => {
+  const rig = await makeOwnerRig(pages(), { ai: {} });
+  const down = "GitHub could not be reached right now, so nothing was changed. Try again in a minute.";
+  rig.t.editor.editApplyAsk = async () => ({ text: down, data: { problems: [down] }, isError: true });
+  const result = await ask(rig, { ask: "make this shorter" });
+  assert.equal(result.status, 502);
+  assert.equal(result.body.outcome, "unavailable");
+  assert.equal(result.body.credits?.left, 99, "the AI answered, so the ask was used");
+  assert.equal(rig.requests.length, 1);
+});
+
+test("an answer to a question can be sent again after the AI could not be reached", async () => {
+  const rig = await makeOwnerRig(pages(), { ai: {} });
+  assert.equal((await ask(rig, { ask: "which days should it say" })).body.outcome, "question");
+  rig.queue.push(() => new Response("overloaded", { status: 529 }));
+  const failed = await ask(rig, { ask: "December 24 and 25", answering: true });
+  assert.equal(failed.body.outcome, "unavailable");
+  const retried = await ask(rig, { ask: "December 24 and 25", answering: true });
+  assert.equal(retried.body.outcome, "done");
+  assert.match(userMessageOf(rig.requests[2]), /<earlier>/);
+  assert.equal(retried.body.credits?.left, 98, "the question and the answer each used one; the failed call was given back");
+  assert.equal((await ask(rig, { ask: "December 24", answering: true })).body.outcome, "refused", "a done answer ends the question");
+});
+
+test("asks refused before the AI do not count toward the per-minute cap", async () => {
+  const rig = await makeOwnerRig(pages(), { ai: {} });
+  for (let i = 0; i < 6; i++) assert.equal((await ask(rig, { ask: "x" })).status, 400);
+  for (let i = 0; i < 4; i++) assert.equal((await ask(rig, { ask: "make this shorter" })).status, 200, `ask ${i + 1}`);
+});

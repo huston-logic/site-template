@@ -17,14 +17,16 @@ export interface TokenCounts {
   cacheRead: number;
 }
 
-export type Taken = { ok: true } | { ok: false; reason: "too-fast" } | { ok: false; reason: "no-credits"; which: "month" | "day"; monthName: string };
+/** Where a credit was taken, so a refund gives it back to that same month and day. */
+export type Charged = { month: string; day: string };
+export type Taken = { ok: true; charged: Charged } | { ok: false; reason: "too-fast" } | { ok: false; reason: "no-credits"; which: "month" | "day"; monthName: string };
 
 export interface Meter {
   credits(): Promise<AskCredits>;
   /** Checks the per-minute cap, then the month and day, and only then raises all three. */
   take(owner: string): Promise<Taken>;
   /** Gives the month and day credit back. The minute count stays: it bounds the rate, not the spend. */
-  refund(): Promise<void>;
+  refund(charged: Charged): Promise<void>;
   addUsage(model: AskModel, counts: TokenCounts): Promise<void>;
   usage(): Promise<AskUsage>;
 }
@@ -110,13 +112,12 @@ export function createMeter(deps: MeterDeps): Meter {
       if (usage.asks >= settings.monthlyCredits) return { ok: false, reason: "no-credits", which: "month", monthName: at.monthName };
       if (today >= settings.dailyCredits) return { ok: false, reason: "no-credits", which: "day", monthName: at.monthName };
       await Promise.all([kv.put(minuteKey, String(inMinute + 1), { expirationTtl: MINUTE_TTL }), writeUsage({ ...usage, asks: usage.asks + 1 }), writeDay(at.day, today + 1)]);
-      return { ok: true };
+      return { ok: true, charged: { month: at.month, day: at.day } };
     },
 
-    async refund() {
-      const at = stamps();
-      const [usage, today] = await Promise.all([readUsage(at.month), readDay(at.day)]);
-      await Promise.all([writeUsage({ ...usage, asks: Math.max(0, usage.asks - 1) }), writeDay(at.day, Math.max(0, today - 1))]);
+    async refund(charged) {
+      const [usage, today] = await Promise.all([readUsage(charged.month), readDay(charged.day)]);
+      await Promise.all([writeUsage({ ...usage, asks: Math.max(0, usage.asks - 1) }), writeDay(charged.day, Math.max(0, today - 1))]);
     },
 
     async addUsage(model, counts) {

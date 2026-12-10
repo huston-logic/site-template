@@ -7,7 +7,7 @@
 export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
 
   var ASK = BOOT.ask || null;
-  var ask = { aim: null, credits: null, last: null, answering: false, ctl: null };
+  var ask = { aim: null, credits: null, last: null, answering: false, ctl: null, spent: false, dropping: false };
   var askBaseCss = css;
   css = function () {
     return askBaseCss() + "\n" + [
@@ -17,7 +17,9 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       "label.fld{display:block;font-weight:600;margin:12px 0 4px}",
       ".askstatus{margin:12px 0 0}",
       ".askstatus p{margin:0 0 6px}",
-      ".askstatus ul{margin:0 0 6px;padding-left:1.25rem}"
+      ".askstatus ul{margin:0 0 6px;padding-left:1.25rem}",
+      "button[aria-disabled=true]{opacity:.6;cursor:not-allowed}",
+      ".sendus{margin:4px 0 8px}"
     ].join("\n");
   };
   var askBaseBuildUi = buildUi;
@@ -85,12 +87,13 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       var f = b.fields[i];
       if (f.kind === "text" && typeof f.value === "string") text = f.value.split("**").join("").replace(/\s+/g, " ").trim();
     }
-    if (text.length > 30) text = text.slice(0, 30).trimEnd() + "...";
+    if (text.length > 30) text = text.slice(0, 30).trimEnd() + "\u2026";
     return (b.index + 1) + ". " + plainType(b.type) + (text ? ": " + text : "");
   }
 
   function openAsk() {
-    if (ask.ctl || !st || !st.page) return;
+    if (ask.ctl) return;
+    if (!st || !st.page) { say("The page is still loading. Try again in a moment."); return; }
     if (session) {
       finishEdit(true);
       if (session) { say("Finish the text you are editing first, then ask."); return; }
@@ -117,7 +120,8 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     box.id = "hl-ask-text";
     box.setAttribute("maxlength", String(max));
     box.setAttribute("rows", "4");
-    box.setAttribute("aria-describedby", "hl-ask-hint");
+    /* The result area describes the box, so a question back or a problem is read with the field it is about. */
+    box.setAttribute("aria-describedby", "hl-ask-status hl-ask-hint");
     var boxLabel = el("label", "fld", "What would you like to change?");
     boxLabel.setAttribute("for", box.id);
     var hint = el("p", "help", "You can type or use your phone's microphone key.");
@@ -126,11 +130,18 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     var live = el("div", "sr");
     live.setAttribute("aria-live", "polite");
     var status = el("div", "askstatus");
+    status.id = "hl-ask-status";
     status.setAttribute("role", "status");
     var level = 0;
     var aimed = null;
     var sendUs = null;
     var sendBtn = null;
+    var busy = false;
+    /* A busy or spent Send keeps focus and says why (aria-disabled), instead of dropping focus as a disabled button does. */
+    function sendOff(off) {
+      if (off) { sendBtn.setAttribute("aria-disabled", "true"); sendBtn.setAttribute("aria-describedby", "hl-ask-status"); }
+      else { sendBtn.removeAttribute("aria-disabled"); sendBtn.removeAttribute("aria-describedby"); }
+    }
 
     var style = el("style", "");
     style.id = "hl-ask-style";
@@ -165,7 +176,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       }
       level = now;
     }
-    box.addEventListener("input", updateCount);
+    box.addEventListener("input", function () { box.removeAttribute("aria-invalid"); updateCount(); });
 
     function removeSendUs() {
       if (sendUs) sendUs.remove();
@@ -175,16 +186,22 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       if (res.credits) { ask.credits = res.credits; askRender(); }
       var open = ctl.dlg.open;
       if (res.outcome === "done") {
-        var n = res.changed ? res.changed.length : res.count || 0;
+        var n = res.changed ? res.changed.length : 0;
         ask.answering = false;
-        ask.last = { count: n };
+        if (n > 0) ask.last = { count: n };
         askRender();
         if (open) ctl.close();
-        askRefresh(function () { announce("Done: " + plural(n, "change") + ", not yet published."); });
+        askRefresh(function () { announce(n > 0 ? "Done: " + plural(n, "change") + ", not yet published." : res.message); });
         return;
       }
+      /* The question back has run out (it is kept 15 minutes): the next Send starts a new ask. */
+      if (res.outcome === "refused" && ask.answering && !(res.problems && res.problems.length)) {
+        ask.answering = false;
+        boxLabel.textContent = "What would you like to change?";
+      }
       if (!open) return;
-      sendBtn.disabled = res.outcome === "no-credits";
+      ask.spent = res.outcome === "no-credits";
+      sendOff(ask.spent);
       var focusOn = box;
       if (res.outcome === "question") {
         ask.answering = true;
@@ -194,17 +211,24 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         show([res.question || res.message]);
       } else if (res.outcome === "needs-us") {
         show(["That needs something Edit mode can't do yet.", res.reason || res.message]);
-        sendUs = button("Send to Huston Logic", "", function () {
-          sendUs.disabled = true;
+        var sending = false;
+        sendUs = button("Send to Huston Logic", "sendus", function () {
+          if (sending) return;
+          sending = true;
+          sendUs.setAttribute("aria-disabled", "true");
           api("POST", "/owner/edit/ask/send", {}).then(function (r) {
-            if (r.ok) { removeSendUs(); box.focus(); } else sendUs.disabled = false;
+            sending = false;
+            if (r.ok) { box.focus(); removeSendUs(); } else sendUs.removeAttribute("aria-disabled");
             show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
           }).catch(function (err) {
-            sendUs.disabled = false;
+            sending = false;
+            if (sendUs) sendUs.removeAttribute("aria-disabled");
             if (isSignin(err)) { ctl.close(); signedOut(); } else show([NETWORK]);
           });
         });
-        ctl.dlg.querySelector(".acts").appendChild(sendUs);
+        sendUs.setAttribute("aria-describedby", "hl-ask-status");
+        /* Right under the reason it acts on, before Send and Close. */
+        status.parentNode.insertBefore(sendUs, status.nextSibling);
         focusOn = sendUs;
       } else if (res.outcome === "refused") {
         show([res.message], res.problems);
@@ -215,16 +239,20 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     }
     function send(ctl) {
       var text = box.value.trim();
-      if (text.length < 2) { show(["Type what you would like to change first."]); box.focus(); return; }
+      if (busy || ask.spent) return;
+      if (text.length < 2) { show(["Type what you would like to change first."]); box.setAttribute("aria-invalid", "true"); box.focus(); return; }
       removeSendUs();
-      sendBtn.disabled = true;
+      busy = true;
+      sendOff(true);
       show(["Working on it"]);
       var body = { page: pagePath, block: which.value === "" ? null : parseInt(which.value, 10), ask: text, answering: ask.answering };
       api("POST", "/owner/edit/ask", body).then(function (res) {
-        sendBtn.disabled = false;
+        busy = false;
+        sendOff(false);
         onAnswer(res, ctl);
       }).catch(function (err) {
-        sendBtn.disabled = false;
+        busy = false;
+        sendOff(false);
         if (isSignin(err)) { ctl.close(); signedOut(); } else if (ctl.dlg.open) { show([NETWORK]); box.focus(); }
       });
     }
@@ -240,6 +268,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       style.remove();
       ask.ctl = null;
       ask.answering = false;
+      ask.spent = false;
       ui.ask.focus();
     });
     box.focus();
@@ -258,17 +287,21 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     }).catch(function (err) { failed(err); });
   }
   function dropLast() {
+    if (ask.dropping) return;
     say("");
-    ui.drop.disabled = true;
+    ask.dropping = true;
+    ui.drop.setAttribute("aria-disabled", "true");
     api("POST", "/owner/edit/ask/drop", {}).then(function (res) {
-      ui.drop.disabled = false;
+      ask.dropping = false;
+      ui.drop.removeAttribute("aria-disabled");
       if (!res.ok) { say(res.message); return; }
+      ui.ask.focus();
       ask.last = null;
       askRender();
-      ui.ask.focus();
       askRefresh(function () { say(res.message, true); });
     }).catch(function (err) {
-      ui.drop.disabled = false;
+      ask.dropping = false;
+      ui.drop.removeAttribute("aria-disabled");
       failed(err);
     });
   }

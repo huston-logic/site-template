@@ -106,9 +106,10 @@ export async function callAsk(input: ProviderInput): Promise<ProviderResult> {
     return { kind: "no-answer", status: 0 };
   }
   if (response.status !== 200) return { kind: "no-answer", status: response.status };
+  // A 200 was billed even when its body cannot be read in time: it counts as an answer that cannot be used, never a refund.
   try {
     return parseAnswer(await response.json());
   } catch {
-    return { kind: "no-answer", status: 200 };
+    return { kind: "unusable", usage: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 } };
   }
 }

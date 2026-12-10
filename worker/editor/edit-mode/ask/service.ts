@@ -12,7 +12,6 @@ import {
   ASK_LIMITS,
   ASK_TOOLS,
   type AskAnswer,
-  type AskCredits,
   type AskDropAnswer,
   type AskSendAnswer,
   type AskSettings,
@@ -38,7 +37,6 @@ export interface AskService {
   ask(owner: Owner, body: unknown): Promise<{ status: number; body: AskAnswer }>;
   drop(owner: Owner): Promise<{ status: number; body: AskDropAnswer }>;
   send(owner: Owner): Promise<{ status: number; body: AskSendAnswer }>;
-  credits(): Promise<AskCredits>;
   /** The state answer's `ask` key; `lastAsk` is what the draft already reported. */
   state(lastAsk: { count: number } | null): Promise<AskState>;
   usage(): Promise<AskUsage>;
@@ -88,7 +86,8 @@ function parseChanges(input: unknown, offered: Map<string, AskField>): { field: 
 
 const oneLine = (text: unknown, max: number): string | null => {
   if (typeof text !== "string") return null;
-  const trimmed = text.trim();
+  // One line: the AI's words go into a GitHub issue and the owner's dialog, so they cannot add lines of their own.
+  const trimmed = text.replace(/\s+/g, " ").trim();
   return trimmed === "" ? null : trimmed.slice(0, max);
 };
 
@@ -148,22 +147,26 @@ export function createAsk(deps: AskDeps): AskService {
       return { status: 429, body: { ok: false, outcome: "no-credits", message, credits } };
     }
 
+    // A credit is given back only while no answer has come back: once the AI has answered, the ask was paid for (design A9).
+    let answered = false;
     try {
-      await Promise.all([kv.delete(`askq:${key}`), kv.delete(`askout:${key}`)]);
       const result: ProviderResult = await callAsk({ apiKey: deps.apiKey, model: settings.model, system: prompt.system, user: prompt.user, fieldIds: prompt.fields.map((field) => field.id), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
-        await meter.refund();
+        await meter.refund(taken.charged);
         log("ask_no_answer", { status: result.status });
         return reply(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
       }
+      answered = true;
       await meter.addUsage(settings.model, result.usage);
+      // An answer ends a waiting "send to Huston Logic"; a question back is kept for a retry until the ask is done or sent on.
+      await kv.delete(`askout:${key}`);
       if (result.kind === "unusable") {
         log("ask_unusable");
         return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
       }
       return await outcome(owner, key, body, earlier, prompt.fields, result);
     } catch {
-      await meter.refund();
+      if (!answered) await meter.refund(taken.charged);
       log("ask_failed");
       return reply(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
     }
@@ -192,6 +195,7 @@ export function createAsk(deps: AskDeps): AskService {
     if (result.name === ASK_TOOLS.cannot) {
       const reason = oneLine(stringField(result.input, "reason"), ASK_LIMITS.maxReasonChars);
       if (reason === null) return unusable();
+      await kv.delete(`askq:${key}`);
       const words = earlier ? `${earlier.ask}\n${body.ask}` : body.ask;
       await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: words, reason }), { expirationTtl: ASK_LIMITS.holdSeconds });
       return reply(200, { ok: true, outcome: "needs-us", message: "That needs something Edit mode can't do yet.", reason });
@@ -208,11 +212,11 @@ export function createAsk(deps: AskDeps): AskService {
     if (applied.isError) {
       const problems = isObject(applied.data) && Array.isArray(applied.data.problems) ? applied.data.problems.map(String) : [applied.text];
       if (problems.length === 1 && problems[0] === GITHUB_DOWN) {
-        await meter.refund();
         return reply(502, { ok: false, outcome: "unavailable", message: GITHUB_DOWN });
       }
       return reply(200, { ok: false, outcome: "refused", message: "That change can't be made as asked, so nothing changed.", problems });
     }
+    await kv.delete(`askq:${key}`);
     const done = applied.data !== null && "changed" in applied.data ? applied.data : { count: 0, changed: [] };
     const { changed } = done;
     const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : `Done: ${plural(changed.length, "change", "changes")}, not yet published.`;
@@ -242,7 +246,6 @@ export function createAsk(deps: AskDeps): AskService {
       return { status: 200, body: { ok: true, message: sent.text, ...(request === undefined ? {} : { request }) } };
     },
 
-    credits: () => meter.credits(),
     state: async (lastAsk) => ({ credits: await meter.credits(), lastAsk }),
     usage: () => meter.usage(),
   };
