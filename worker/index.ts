@@ -104,6 +104,8 @@ async function handleEditor(request: Request, env: ProviderEnv, ctx: ExecutionCo
 
 // The booking lock is a Durable Object; the runtime finds the class through the entry's exports (wrangler.jsonc).
 export { BookingLock } from "./booking/lock-object.ts";
+// The try-it demo ask box's meter is a Durable Object too, always exported; wrangler.jsonc binds it only while the demo ask is on.
+export { TryItMeter } from "./try-it/meter-object.ts";
 
 export default {
   async scheduled(controller: ScheduledController, env: ProviderEnv): Promise<void> {
