@@ -49,3 +49,21 @@ describe("buildWorkerConfig: payments and the gift card tabs", () => {
     assert.equal(buildWorkerConfig({ ...base, payments, booking: null, giftCardRedemption: true }).giftCardRedemption, false);
   });
 });
+
+describe("buildWorkerConfig: try-it mode", () => {
+  const editorOff = { enabled: false, ownerEmails: [], access: { teamDomain: null, aud: null }, github: { owner: null, repo: null, appId: null, installationId: null, botLogin: null }, workersSubdomain: null, dailyChangeLimit: 10, ignoredChecks: [] };
+  const withTryIt = (tryIt: unknown) => buildWorkerConfig({ ...siteConfig, editor: { ...siteConfig.editor, ...editorOff, editMode: { enabled: false, tryIt } } } as never).tryIt;
+
+  test("the real site config has it off", () => {
+    assert.deepEqual(workerConfig.tryIt, { production: false, previews: false, ai: { enabled: false, model: "claude-haiku-5-5", dailyAsks: 50, visitorAsks: 5 } });
+  });
+
+  test("it needs neither the editor nor Edit mode, and the demo ask needs try-it itself", () => {
+    assert.equal(withTryIt({ enabled: true, previews: true, ai: { enabled: true, dailyAsks: 9 } })?.ai.enabled, true);
+    assert.equal(withTryIt({ enabled: true, ai: { enabled: true, dailyAsks: 9 } })?.ai.dailyAsks, 9);
+    assert.equal(withTryIt({ enabled: true, ai: { enabled: true } })?.ai.visitorAsks, 5);
+    assert.equal(withTryIt({ enabled: false, ai: { enabled: true } })?.ai.enabled, false);
+    assert.equal(withTryIt({ enabled: true })?.ai.enabled, false);
+    assert.equal(withTryIt(undefined)?.production, false);
+  });
+});

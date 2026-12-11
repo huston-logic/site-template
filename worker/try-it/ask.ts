@@ -1,0 +1,390 @@
+// The try-it demo ask box's one route (design T9): GET for the visitor's counts, POST for an ask. A visitor with no account sends
+// words and Turnstile; the Worker checks everything it can before it spends anything, takes one ask from the meter, makes one AI
+// call and returns proposed words. It writes nothing but the meter: no page, no draft, no email. The words never go in a log.
+import { PAGE_PATH_RE, fileForPath } from "../../src/blocks/schema.ts";
+import type { EditorConfig, TryItConfig } from "../config.ts";
+import { log, resolveMode, type ContactEnv } from "../env.ts";
+import { ASK_LIMITS, ASK_TOOLS } from "../editor/edit-mode/ask/contract.ts";
+import { buildPrompt, type AskField } from "../editor/edit-mode/ask/prompt.ts";
+import { callAsk } from "../editor/edit-mode/ask/provider.ts";
+import type { Edit } from "../editor/edit-mode/drafts.ts";
+import { isObject } from "../editor/json.ts";
+import {
+  TRY_IT_ASK_PATH,
+  TRY_IT_LIMITS,
+  TRY_IT_PAGES_PATH,
+  TRY_IT_TURNSTILE_ACTION,
+  type TryItAskAnswer,
+  type TryItAskStatus,
+  type TryItEdit,
+  type TryItField,
+  type TryItOutcome,
+  type TryItPage,
+} from "../editor/edit-mode/try-it/contract.ts";
+import { jsonResponse } from "../http.ts";
+import { readBody } from "../read-body.ts";
+import { verifyTurnstile as realVerifyTurnstile } from "../turnstile.ts";
+import type { MeterLimits, MeterStatus, Receipt, TakeResult } from "./meter-core.ts";
+
+/** The meter as the route sees it: in production a stub over the `TRY_IT_METER` Durable Object, in tests a real core over fake storage. */
+export interface TryItMeter {
+  take(ip: string, limits: MeterLimits): Promise<TakeResult>;
+  give(receipt: Receipt): Promise<void>;
+  peek(ip: string, limits: MeterLimits): Promise<MeterStatus>;
+}
+
+/** What a test can replace. The defaults are the real Turnstile check, the global `fetch` and the Durable Object. */
+export interface TryItAskOptions {
+  /** The AI call's `fetch`. */
+  fetch?: typeof fetch;
+  verifyTurnstile?: typeof realVerifyTurnstile;
+  meter?: TryItMeter;
+}
+
+export interface TryItAskContext {
+  tryIt: TryItConfig;
+  editor: Pick<EditorConfig, "timeZone">;
+  workerName: string;
+  previewHostSuffix: string;
+}
+
+export const isTryItAskPath = (pathname: string): boolean => pathname === TRY_IT_ASK_PATH;
+
+const CSP = { "content-security-policy": "default-src 'none'; frame-ancestors 'none'" };
+
+const MAX_TOKEN = 2048;
+const MAX_EARLIER_ASK = 500;
+const MAX_EARLIER_QUESTION = 300;
+
+const WORDS = {
+  bad: "That wasn't understood.",
+  noPage: "That page can't be changed here.",
+  noSection: "That section has no words or photo description to change here. Tap another section.",
+  tapFirst: "That is too much to look at at once. Tap the section you mean first, then ask.",
+  notChecked: "We couldn't check that this came from a person. Try again.",
+  unavailable: "The assistant could not be reached, so nothing changed and no ask was used. Try again in a minute.",
+  noReply: "The assistant didn't answer in time, so nothing changed. Try again in a minute.",
+  unusable: "That didn't work, and nothing changed. Try saying it another way.",
+  tooFast: "Wait a minute before the next ask.",
+  visitorUsedUp: "You've used your demo asks for today.",
+  usedUp: "The demo's asks are used up for today. Try again tomorrow.",
+  done: "Done. Nothing is saved: it is only in this tab.",
+  refused: "That change can't be made as asked, so nothing changed.",
+  question: "I have one question before I change anything.",
+  cannot: "That needs something this demo can't do.",
+} as const;
+
+/** The site's own meter: one Durable Object, named "site", told the site's time zone with each call. */
+export function durableMeter(namespace: DurableObjectNamespace, timeZone: string): TryItMeter {
+  interface Rpc {
+    take(timeZone: string, ip: string, limits: MeterLimits): Promise<TakeResult>;
+    give(timeZone: string, receipt: Receipt): Promise<void>;
+    peek(timeZone: string, ip: string, limits: MeterLimits): Promise<MeterStatus>;
+  }
+  const stub = (): Rpc => namespace.get(namespace.idFromName("site")) as unknown as Rpc;
+  return {
+    take: (ip, limits) => stub().take(timeZone, ip, limits),
+    give: (receipt) => stub().give(timeZone, receipt),
+    peek: (ip, limits) => stub().peek(timeZone, ip, limits),
+  };
+}
+
+function reply(status: number, outcome: TryItOutcome, message: string, extra: Omit<TryItAskAnswer, "ok" | "outcome" | "message"> = {}): Response {
+  log("try_it_ask", { outcome, status });
+  const ok = outcome === "done" || outcome === "question" || outcome === "cannot";
+  const body: TryItAskAnswer = { ok, outcome, message, ...extra };
+  return jsonResponse(status, body, CSP);
+}
+
+const notFound = (): Response => jsonResponse(404, { error: "not_found" }, CSP);
+
+const oneLine = (text: unknown, max: number): string | null => {
+  if (typeof text !== "string") return null;
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  return trimmed === "" ? null : trimmed.slice(0, max);
+};
+
+const stringField = (input: unknown, name: string): string | null =>
+  isObject(input) && Object.keys(input).length === 1 ? (typeof input[name] === "string" ? input[name] : null) : null;
+
+/** Reads a page file's JSON as the shape the contract names, or null for anything else. */
+function readPage(value: unknown): TryItPage | null {
+  if (!isObject(value) || typeof value.path !== "string" || !Array.isArray(value.blocks)) return null;
+  const blocks: TryItPage["blocks"] = [];
+  for (const block of value.blocks) {
+    if (!isObject(block) || typeof block.index !== "number" || !Number.isInteger(block.index) || typeof block.type !== "string" || !Array.isArray(block.fields)) return null;
+    const fields: TryItField[] = [];
+    for (const field of block.fields) {
+      if (!isObject(field) || typeof field.pointer !== "string" || typeof field.label !== "string" || typeof field.required !== "boolean") return null;
+      if (field.kind === "text" && typeof field.max === "number" && typeof field.min === "number") fields.push(field as unknown as TryItField);
+      else if (field.kind === "image" && typeof field.altMax === "number") fields.push(field as unknown as TryItField);
+      else return null;
+    }
+    blocks.push({ index: block.index, type: block.type, fields });
+  }
+  return { path: value.path, blocks };
+}
+
+/**
+ * The address a visitor is counted by: an IPv4 address as it is, an IPv6 address cut to its /64 (one home or phone network
+ * holds a whole /64, so counting each address would give one person thousands of fresh daily allowances).
+ */
+export function visitorAddress(ip: string | null): string {
+  if (ip === null || ip === "") return "unknown";
+  if (!ip.includes(":")) return ip;
+  const [head = "", tail = ""] = ip.toLowerCase().split("::");
+  const left = head === "" ? [] : head.split(":");
+  const right = tail === "" ? [] : tail.split(":");
+  const groups = ip.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+const fullPointer = (block: number, field: TryItField): string => `/blocks/${block}/content${field.pointer}`;
+
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
+
+/** A visitor's current words must fit their field; the image's picture is never read from the visitor. */
+function editFits(field: TryItField, value: unknown): boolean {
+  if (field.kind === "text") return typeof value === "string" && !LINE_BREAK.test(value) && value.length <= field.max;
+  return isObject(value) && typeof value.alt === "string" && !LINE_BREAK.test(value.alt) && value.alt.length <= field.altMax;
+}
+
+interface Body {
+  page: string;
+  block: number | null;
+  ask: string;
+  earlier: { ask: string; question: string } | undefined;
+  edits: TryItEdit[];
+  token: string;
+}
+
+function parseBody(raw: unknown): Body | null {
+  if (!isObject(raw)) return null;
+  const { page, block, ask, earlier, edits, token } = raw;
+  if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return null;
+  if (block !== null && !(typeof block === "number" && Number.isInteger(block) && block >= 0)) return null;
+  if (typeof ask !== "string") return null;
+  const trimmed = ask.trim();
+  if (trimmed.length < ASK_LIMITS.minAskChars || trimmed.length > ASK_LIMITS.maxAskChars) return null;
+  let before: Body["earlier"];
+  if (earlier !== null && earlier !== undefined) {
+    if (!isObject(earlier) || typeof earlier.ask !== "string" || typeof earlier.question !== "string") return null;
+    if (earlier.ask.length > MAX_EARLIER_ASK || earlier.question.length > MAX_EARLIER_QUESTION) return null;
+    before = { ask: earlier.ask, question: earlier.question };
+  }
+  if (!Array.isArray(edits) || edits.length > TRY_IT_LIMITS.maxEdits) return null;
+  const list: TryItEdit[] = [];
+  for (const edit of edits) {
+    if (!isObject(edit) || typeof edit.pointer !== "string") return null;
+    const value = edit.value;
+    if (typeof value === "string") list.push({ pointer: edit.pointer, value });
+    else if (isObject(value) && typeof value.alt === "string") list.push({ pointer: edit.pointer, value: { alt: value.alt } });
+    else return null;
+  }
+  if (typeof token !== "string" || token.length > MAX_TOKEN) return null;
+  return { page, block, ask: trimmed, earlier: before, edits: list, token };
+}
+
+async function loadPage(env: ContactEnv, url: URL, path: string): Promise<TryItPage | null> {
+  if (!env.ASSETS) return null;
+  try {
+    const response = await env.ASSETS.fetch(new Request(new URL(`${TRY_IT_PAGES_PATH}${fileForPath(path)}`, url.origin)));
+    if (response.status !== 200) return null;
+    const page = readPage(await response.json());
+    return page !== null && page.path === path ? page : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The visitor's words as the page's draft edits, so the AI sees what is on their screen; a photo keeps the page's own value with only its description replaced. */
+function draftEditsOf(page: TryItPage, edits: TryItEdit[]): Edit[] | null {
+  const byPointer = new Map<string, TryItField>();
+  for (const block of page.blocks) for (const field of block.fields) byPointer.set(fullPointer(block.index, field), field);
+  const seen = new Set<string>();
+  const out: Edit[] = [];
+  for (const edit of edits) {
+    const field = byPointer.get(edit.pointer);
+    if (!field || seen.has(edit.pointer) || !editFits(field, edit.value)) return null;
+    seen.add(edit.pointer);
+    if (field.kind === "text") out.push({ page: page.path, pointer: edit.pointer, value: edit.value, before: field.value, label: field.label });
+    else {
+      const alt = isObject(edit.value) ? edit.value.alt : "";
+      out.push({ page: page.path, pointer: edit.pointer, value: isObject(field.value) ? { ...field.value, alt } : { alt }, before: field.value, label: field.label });
+    }
+  }
+  return out;
+}
+
+/**
+ * The AI's `change_text` input: 1 to maxChanges of { field, text }. Null when it is not that shape (unusable); a well-formed list
+ * that names an id that was not offered, or one id twice, comes back with `problems` (refused), and nothing is applied.
+ */
+function parseChanges(input: unknown, offered: Map<string, AskField>): { changes: { field: AskField; text: string }[]; problems: string[] } | null {
+  if (!isObject(input) || Object.keys(input).length !== 1 || !Array.isArray(input.changes)) return null;
+  if (input.changes.length < 1 || input.changes.length > ASK_LIMITS.maxChanges) return null;
+  const seen = new Set<string>();
+  const changes: { field: AskField; text: string }[] = [];
+  const problems: string[] = [];
+  for (const change of input.changes) {
+    if (!isObject(change) || Object.keys(change).length !== 2 || typeof change.field !== "string" || typeof change.text !== "string") return null;
+    const field = offered.get(change.field);
+    if (!field) problems.push("That named something that is not on this page.");
+    else if (seen.has(field.id)) problems.push(`${field.label} was changed twice.`);
+    else {
+      seen.add(field.id);
+      changes.push({ field, text: change.text.trim() });
+    }
+  }
+  return { changes, problems };
+}
+
+/** Each proposed text against its field, in plain words. An empty list means every change fits. */
+function problemsOf(changes: { field: AskField; text: string }[], pageFields: Map<string, TryItField>): string[] {
+  const problems: string[] = [];
+  for (const { field, text } of changes) {
+    const page = pageFields.get(field.pointer);
+    const label = field.label;
+    const image = field.kind === "image";
+    if (text === "" && (image || field.required)) problems.push(`${label} can't be left empty.`);
+    else if (text !== "" && page?.kind === "text" && text.length < page.min) problems.push(`${label} needs at least ${page.min} characters.`);
+    if (text.length > field.max) problems.push(`${label} is over its ${field.max}-character limit.`);
+    if (LINE_BREAK.test(text)) problems.push(`${label} can't have line breaks.`);
+    if (text.includes("[[") || text.includes("]]")) problems.push(`${label} can't have double brackets.`);
+    if (text.includes("<")) problems.push(`${label} can't have the < sign.`);
+  }
+  return problems;
+}
+
+export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: TryItAskContext, options: TryItAskOptions = {}): Promise<Response> {
+  const url = new URL(request.url);
+  const { tryIt } = ctx;
+  // Off means nothing ships: every one of these is the same 404 as a route that does not exist.
+  if (!tryIt.ai.enabled || resolveMode(env.SITE_ENV, url.hostname, ctx.workerName, ctx.previewHostSuffix) !== "production") return notFound();
+  if (!env.TRY_IT_ANTHROPIC_API_KEY) return notFound();
+  const meter = options.meter ?? (env.TRY_IT_METER ? durableMeter(env.TRY_IT_METER, ctx.editor.timeZone) : null);
+  if (!meter) return notFound();
+
+  if (request.method !== "GET" && request.method !== "POST") return jsonResponse(405, { error: "method_not_allowed" }, { ...CSP, allow: "GET, POST" });
+
+  // Turnstile is given the real address; the limits count the visitor's network (visitorAddress).
+  const ip = request.headers.get("cf-connecting-ip");
+  const visitor = visitorAddress(ip);
+  const limits: MeterLimits = { dailyAsks: tryIt.ai.dailyAsks, visitorAsks: tryIt.ai.visitorAsks, perMinute: TRY_IT_LIMITS.perMinute };
+
+  if (request.method === "GET") {
+    // Every page load of the demo asks this, and it reaches the one meter object: the same per-visitor rate limit keeps a flood off it.
+    if (env.CONTACT_RATE_LIMIT && !(await env.CONTACT_RATE_LIMIT.limit({ key: `try-it-status:${visitor}` })).success) {
+      return jsonResponse(429, { error: "too_fast" }, CSP);
+    }
+    const status = await meter.peek(visitor, limits);
+    const body: TryItAskStatus = { ok: true, visitorLeft: status.visitorLeft, visitorAsks: tryIt.ai.visitorAsks, siteLeft: status.siteLeft, maxAskChars: ASK_LIMITS.maxAskChars };
+    return jsonResponse(200, body, CSP);
+  }
+
+  // Everything up to the meter costs nothing: no ask is counted and the AI is never called.
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (request.headers.get("origin") !== url.origin || (fetchSite !== null && fetchSite !== "same-origin")) return reply(403, "bad", WORDS.bad);
+  if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return reply(415, "bad", WORDS.bad);
+  if (Number(request.headers.get("content-length") ?? "0") > TRY_IT_LIMITS.maxBodyBytes) return reply(413, "bad", WORDS.bad);
+  const text = await readBody(request, TRY_IT_LIMITS.maxBodyBytes);
+  if (text === null) return reply(413, "bad", WORDS.bad);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return reply(400, "bad", WORDS.bad);
+  }
+  const body = parseBody(raw);
+  if (body === null) return reply(400, "bad", WORDS.bad);
+
+  const page = await loadPage(env, url, body.page);
+  if (page === null) return reply(400, "bad", WORDS.noPage);
+  const draftEdits = draftEditsOf(page, body.edits);
+  if (draftEdits === null) return reply(400, "bad", WORDS.bad);
+  const inScope = body.block === null ? page.blocks : page.blocks.filter((block) => block.index === body.block);
+  if (inScope.length === 0) return reply(400, "bad", body.block === null ? WORDS.tapFirst : WORDS.noSection);
+  // The earlier ask and question come back from the visitor's tab, so they are the visitor's words, never the AI's own turn.
+  const askText = body.earlier ? `Earlier I asked: ${JSON.stringify(body.earlier.ask)}. You asked me: ${JSON.stringify(body.earlier.question)}. My answer: ${body.ask}` : body.ask;
+  const prompt = buildPrompt({ ask: askText, path: page.path, blocks: page.blocks, draftEdits, block: body.block, voice: null });
+  if (prompt.fields.length === 0 || prompt.pageDataChars > ASK_LIMITS.maxPageDataChars) return reply(400, "bad", WORDS.tapFirst);
+
+  if (env.CONTACT_RATE_LIMIT) {
+    const { success } = await env.CONTACT_RATE_LIMIT.limit({ key: `try-it:${visitor}` });
+    if (!success) return reply(429, "too-fast", WORDS.tooFast);
+  } else {
+    log("rate_limit_binding_missing");
+  }
+
+  if (!env.TURNSTILE_SECRET_KEY) {
+    log("turnstile_config_missing");
+    return reply(502, "unavailable", WORDS.unavailable);
+  }
+  if (body.token === "") return reply(403, "not-checked", WORDS.notChecked);
+  const check = await (options.verifyTurnstile ?? realVerifyTurnstile)(env.TURNSTILE_SECRET_KEY, body.token, ip);
+  if (check.unavailable) {
+    log("turnstile_unavailable");
+    return reply(502, "unavailable", WORDS.unavailable);
+  }
+  if (!check.success || check.hostname !== url.hostname || check.action !== TRY_IT_TURNSTILE_ACTION) return reply(403, "not-checked", WORDS.notChecked);
+
+  const taken = await meter.take(visitor, limits);
+  if (!taken.ok) {
+    const message = taken.reason === "too-fast" ? WORDS.tooFast : taken.reason === "visitor-used-up" ? WORDS.visitorUsedUp : WORDS.usedUp;
+    return reply(429, taken.reason, message, { status: taken.status });
+  }
+
+  // An ask is given back only while no answer has come back: once the AI has answered, it was paid for.
+  let answered = false;
+  let refunded = false;
+  try {
+    const result = await callAsk({
+      apiKey: env.TRY_IT_ANTHROPIC_API_KEY,
+      model: tryIt.ai.model,
+      system: prompt.system,
+      user: prompt.user,
+      fieldIds: prompt.fields.map((field) => field.id),
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+    });
+    if (result.kind === "no-answer") {
+      log("try_it_no_answer", { status: result.status });
+      // Status 0 is a timeout or a dropped connection: the request may still have been billed, so the ask stays counted and the daily cap holds.
+      if (result.status === 0) {
+        answered = true;
+        return reply(502, "unavailable", WORDS.noReply, { status: taken.status });
+      }
+      refunded = true;
+      await meter.give(taken.receipt);
+      return reply(502, "unavailable", WORDS.unavailable, { status: await meter.peek(visitor, limits) });
+    }
+    answered = true;
+    // The counts after this ask were worked out by the take itself.
+    const status = taken.status;
+    if (result.kind === "unusable") return reply(200, "unusable", WORDS.unusable, { status });
+    if (result.name === ASK_TOOLS.question) {
+      const question = oneLine(stringField(result.input, "question"), ASK_LIMITS.maxQuestionChars);
+      return question === null ? reply(200, "unusable", WORDS.unusable, { status }) : reply(200, "question", WORDS.question, { status, question });
+    }
+    if (result.name === ASK_TOOLS.cannot) {
+      const reason = oneLine(stringField(result.input, "reason"), ASK_LIMITS.maxReasonChars);
+      return reason === null ? reply(200, "unusable", WORDS.unusable, { status }) : reply(200, "cannot", WORDS.cannot, { status, reason });
+    }
+    if (result.name !== ASK_TOOLS.change) return reply(200, "unusable", WORDS.unusable, { status });
+    const parsed = parseChanges(result.input, new Map(prompt.fields.map((field) => [field.id, field])));
+    if (parsed === null) return reply(200, "unusable", WORDS.unusable, { status });
+    const { changes } = parsed;
+    const pageFields = new Map<string, TryItField>();
+    for (const block of page.blocks) for (const field of block.fields) pageFields.set(fullPointer(block.index, field), field);
+    const problems = [...parsed.problems, ...problemsOf(changes, pageFields)];
+    if (problems.length > 0) return reply(200, "refused", WORDS.refused, { status, problems });
+    return reply(200, "done", WORDS.done, { status, changes: changes.map(({ field, text: words }) => ({ pointer: field.pointer, text: words })) });
+  } catch {
+    let status: MeterStatus = taken.status;
+    if (!answered && !refunded) {
+      await meter.give(taken.receipt).catch(() => undefined);
+      status = await meter.peek(visitor, limits).catch(() => taken.status);
+    }
+    log("try_it_failed");
+    return reply(502, "unavailable", WORDS.unavailable, { status });
+  }
+}

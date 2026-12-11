@@ -1,0 +1,126 @@
+// Try-it mode's contract (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md): the names, paths and settings the
+// build, the static try-it script and the Worker's demo ask route share, and the demo ask route's bodies and answers.
+// Import-free at runtime (type imports only), so scripts/finish-build.mjs, the Worker and the tests can all load it.
+import type { AskModel } from "../ask/contract.ts";
+import type { EditableField } from "../../../../src/edit-mode/fields.ts";
+
+/** The address form that turns try-it mode on: any page with `?try-it`. */
+export const TRY_IT_PARAM = "try-it";
+/** The tab's flag (`sessionStorage`), set by the loader while the visitor is in try-it mode; Exit removes it. */
+export const TRY_IT_FLAG = "hl-try";
+/** Where finish-build.mjs writes try-it's static files inside ./out (and so their served paths). */
+export const TRY_IT_DIR = "_try-it";
+export const TRY_IT_SCRIPT_PATH = "/_try-it/editor.js";
+/** A page's fields: `/_try-it/pages/<page file name>.json` (home.json is "/", a--b.json is "/a/b"). */
+export const TRY_IT_PAGES_PATH = "/_try-it/pages/";
+/** The demo ask box's one route (GET for its status, POST for an ask). */
+export const TRY_IT_ASK_PATH = "/api/try-it/ask";
+/** The Turnstile action the demo ask's widget uses and the Worker checks. */
+export const TRY_IT_TURNSTILE_ACTION = "try-it-ask";
+/** The Worker secret for the demo ask's AI, separate from the owner ask box's ANTHROPIC_API_KEY (its own spend limit). */
+export const TRY_IT_KEY_NAME = "TRY_IT_ANTHROPIC_API_KEY";
+/** The demo ask's meter: a Durable Object binding and class (T10). */
+export const TRY_IT_METER_BINDING = "TRY_IT_METER";
+export const TRY_IT_METER_CLASS = "TryItMeter";
+
+/** `editor.editMode.tryIt.ai` in site.config.ts. */
+export interface TryItAiSettings {
+  enabled: boolean;
+  model: AskModel;
+  /** Asks for the whole site per day (1 to 1,000). */
+  dailyAsks: number;
+  /** Asks per visitor per day (1 to 20, at most dailyAsks). */
+  visitorAsks: number;
+}
+
+/** `editor.editMode.tryIt` in site.config.ts. */
+export interface TryItSettings {
+  /** On for the production build. */
+  enabled: boolean;
+  /** On for Workers Builds branch previews. */
+  previews: boolean;
+  ai: TryItAiSettings;
+}
+
+export const DEFAULT_TRY_IT: TryItSettings = {
+  enabled: false,
+  previews: false,
+  ai: { enabled: false, model: "claude-haiku-5-5", dailyAsks: 50, visitorAsks: 5 },
+};
+
+export const TRY_IT_LIMITS = {
+  /** Asks per visitor per minute, counted by the meter. */
+  perMinute: 2,
+  /** visitorAsks may not be set above this. */
+  maxVisitorAsks: 20,
+  /** The POST body (the ask, the earlier question and the visitor's current words). */
+  maxBodyBytes: 32 * 1024,
+  /** Edits a POST may carry (one per field at most). */
+  maxEdits: 200,
+  /** A photo the visitor picks, read only in the browser. */
+  maxPhotoBytes: 20_000_000,
+} as const;
+
+/** One field in a page file, with its value there: build 1's state answer shape. */
+export type TryItField = EditableField & { value: unknown };
+
+/** `/_try-it/pages/<file>.json`: a live page's editable blocks (blocks with no editable field are left out). */
+export interface TryItPage {
+  path: string;
+  blocks: { index: number; type: string; fields: TryItField[] }[];
+}
+
+/** GET /api/try-it/ask while the demo ask is on: 200 with this; otherwise 404. */
+export interface TryItAskStatus {
+  ok: true;
+  /** Asks this visitor has left today. */
+  visitorLeft: number;
+  visitorAsks: number;
+  /** False once the whole site's asks for today are used up. */
+  siteLeft: boolean;
+  maxAskChars: number;
+}
+
+/** One of the visitor's current words: a text field's words, or a photo's description only (never its picture). */
+export interface TryItEdit {
+  /** The full pointer: /blocks/<n>/content<field>. */
+  pointer: string;
+  value: string | { alt: string };
+}
+
+/** POST /api/try-it/ask: JSON, same origin, at most TRY_IT_LIMITS.maxBodyBytes. */
+export interface TryItAskRequest {
+  /** The page path (`data-hl-page`). */
+  page: string;
+  /** The page file's block index the ask is aimed at, or null for the whole page. */
+  block: number | null;
+  ask: string;
+  /** Set when this answers the question the last ask got back: that ask and the question (kept in the tab only). */
+  earlier?: { ask: string; question: string } | null;
+  /** The visitor's words where they differ from the page file. */
+  edits: TryItEdit[];
+  /** The Turnstile token (action TRY_IT_TURNSTILE_ACTION). */
+  token: string;
+}
+
+/**
+ * done (200): `changes` to apply in the tab. question (200): `question`. cannot (200): `reason`. unusable (200) and
+ * refused (200, `problems`): the AI answered, nothing changes. Before the AI (no ask used): bad (400), not-checked (403,
+ * Turnstile), too-fast (429), visitor-used-up (429), used-up (429, the site's day). unavailable (502): no answer, the ask
+ * was given back.
+ */
+export type TryItOutcome = "done" | "question" | "cannot" | "unusable" | "refused" | "bad" | "not-checked" | "too-fast" | "visitor-used-up" | "used-up" | "unavailable";
+
+export interface TryItAskAnswer {
+  ok: boolean;
+  outcome: TryItOutcome;
+  /** Plain words for the visitor, shown as text. */
+  message: string;
+  /** The counts after this ask, when the meter was reached. */
+  status?: { visitorLeft: number; siteLeft: boolean };
+  /** done: one per changed field; for a photo field `text` is its new description. */
+  changes?: { pointer: string; text: string }[];
+  question?: string;
+  reason?: string;
+  problems?: string[];
+}

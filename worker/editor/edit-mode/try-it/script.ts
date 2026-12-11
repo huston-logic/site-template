@@ -1,0 +1,443 @@
+// Try-it mode's browser layer (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T5, T6, T9). Spliced into build 1's
+// script at ASK_MARKER (contract.ts), after the ask box's code when that is on, so it runs inside build 1's function before
+// `start` and reassigns its function declarations (api, upload, previewUrl, exitEdit, askDiscard, buildUi, update and, with the
+// ask box, askRender, openAsk, dialog). Nothing is saved anywhere: the page's own file is read once from /_try-it/pages/, every
+// change lives in memory in this tab, and the only other requests are the demo ask box's own route and the Turnstile script.
+// Same rules as script.ts: plain ES2020, no backticks or dollar-brace, every node built with createElement and textContent.
+// Do not write the owner routes' address in this file: a test checks the script never names it.
+
+export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, nothing saved ---------- */
+
+  var TRY = BOOT.tryIt || { ai: false, turnstileSiteKey: null };
+  var DEMO = "This is a demo. On your own site, this is where you publish.";
+  var PAGE_RE = /^(?:\/|\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?)$/;
+  var TRY_FLAG = "hl-try";
+  var TRY_PARAM = "try-it";
+  var TRY_ASK_URL = "/api/try-it/ask";
+  var TRY_ACTION = "try-it-ask";
+  var TRY_TS_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+  var BREAK = /[\r\n\u2028\u2029]/;
+  var T = { noEdit: false, pending: null, loading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null };
+
+  function tryFileName(path) {
+    return path === "/" ? "home" : path.slice(1).split("/").join("--");
+  }
+  /* The page's own file, once; a missing, unreadable or odd file is the same as a page with nothing to edit. */
+  function tryPage() {
+    if (T.loading) return T.loading;
+    if (!PAGE_RE.test(pagePath)) { T.loading = Promise.resolve(null); return T.loading; }
+    T.loading = fetch("/_try-it/pages/" + tryFileName(pagePath) + ".json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
+      return response.ok ? response.json() : null;
+    }).then(function (page) {
+      return page && typeof page === "object" && Array.isArray(page.blocks) ? page : null;
+    }).catch(function () { return null; });
+    return T.loading;
+  }
+  function tryRefuse(problems) {
+    var list = Array.isArray(problems) ? problems : [problems];
+    return { ok: false, message: list[0], problems: list };
+  }
+  function tryDemo() {
+    return { ok: false, message: DEMO };
+  }
+  function tryCount() {
+    return Object.keys(T.edits).length;
+  }
+  function tryCredits() {
+    var s = T.status;
+    if (!s) return null;
+    return { left: s.visitorLeft, monthly: s.visitorAsks, dailyLeft: s.siteLeft ? s.visitorLeft : 0, daily: s.visitorAsks, renews: "tomorrow" };
+  }
+  function tryUsedUp() {
+    return !!T.status && (!T.status.siteLeft || T.status.visitorLeft === 0);
+  }
+  function tryState(page) {
+    var list = Object.keys(T.edits).map(function (k) { return T.edits[k]; });
+    var last = T.lastAsk ? { count: T.lastAsk.items.length } : null;
+    var res = { ok: true, draft: { edits: list, count: list.length, review: null, published: null, lastAsk: last }, publishedDone: null, change: null, undoable: false, uploadsOn: true };
+    if (page !== undefined) res.page = page;
+    if (BOOT.ask) res.ask = { credits: tryCredits(), lastAsk: last };
+    return res;
+  }
+  /* A pointer from the page ("/blocks/<n>/content/..."): the field it names in the page's file, or null. */
+  function tryField(page, full) {
+    var m = /^\/blocks\/(\d+)\/content(.*)$/.exec(String(full));
+    if (!m || !page) return null;
+    var index = parseInt(m[1], 10);
+    for (var i = 0; i < page.blocks.length; i++) {
+      if (page.blocks[i].index !== index) continue;
+      for (var j = 0; j < page.blocks[i].fields.length; j++) {
+        if (page.blocks[i].fields[j].pointer === m[2]) return page.blocks[i].fields[j];
+      }
+    }
+    return null;
+  }
+  /* The same rules the owner's editor applies to a text or a photo, in plain words. Returns the value to keep, or a list of problems. */
+  function tryCheck(field, value) {
+    var label = '"' + field.label + '"';
+    if (field.kind === "text") {
+      if (typeof value !== "string") return { problems: [label + " takes text."] };
+      if (BREAK.test(value)) return { problems: [label + " has to be on one line."] };
+      if (value.length > field.max) return { problems: [label + " can hold at most " + plural(field.max, "character") + "."] };
+      if (field.required && value.replace(/\s/g, "") === "") return { problems: [label + " needs some text."] };
+      if (value.length < field.min) return { problems: [label + " needs at least " + plural(field.min, "character") + "."] };
+      return { value: value };
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { problems: [label + " takes a photo with a description."] };
+    var src = value.src;
+    var own = field.value && field.value.src;
+    var uploaded = typeof src === "string" && src.indexOf("upload:") === 0 && Object.prototype.hasOwnProperty.call(T.photos, src.slice(7));
+    if (typeof src !== "string" || (src !== own && !uploaded)) return { problems: [label + " can only use a photo chosen here."] };
+    var alt = typeof value.alt === "string" ? value.alt.trim() : "";
+    if (BREAK.test(alt)) return { problems: ["The photo's description has to be on one line."] };
+    if (alt === "") return { problems: ["Describe the photo so people who can't see it know what it shows."] };
+    if (alt.length > field.altMax) return { problems: ["The photo's description can hold at most " + plural(field.altMax, "character") + "."] };
+    var focus = value.focus;
+    if (focus !== undefined && !FOCUS.some(function (pair) { return pair[0] === focus; })) return { problems: ["Pick one of the crop choices."] };
+    var kept = { src: src, alt: alt };
+    var before = field.value || {};
+    if (focus !== undefined && (focus !== "center" || before.focus)) kept.focus = focus;
+    return { value: kept };
+  }
+  /* Keeps a checked value as this tab's change, or drops the change when it puts the original back. */
+  function tryKeep(full, field, value) {
+    if (same(value, field.value)) delete T.edits[full];
+    else T.edits[full] = { page: pagePath, pointer: full, value: value, before: field.value, label: field.label };
+  }
+  function trySave(page, body) {
+    if (!body || body.page !== pagePath) return tryRefuse("That isn't this page.");
+    var field = tryField(page, body.pointer);
+    if (!field) return tryRefuse("That can't be changed on this page.");
+    var checked = tryCheck(field, body.value);
+    if (checked.problems) return tryRefuse(checked.problems);
+    tryKeep(body.pointer, field, checked.value);
+    return { ok: true, count: tryCount() };
+  }
+
+  api = function (method, url, body) {
+    var name = String(url).split("?")[0].split("/edit/")[1] || "";
+    if (method === "GET" && name === "state") return tryPage().then(function (page) { return tryState(page); });
+    if (method === "GET" && name === "status") return Promise.resolve(tryState());
+    if (method === "POST" && name === "draft") return tryPage().then(function (page) { return trySave(page, body); });
+    if (method === "POST" && name === "discard") { T.edits = {}; T.lastAsk = null; T.question = null; return Promise.resolve({ ok: true }); }
+    if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
+    if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : Promise.resolve(tryDemo());
+    if (method === "POST" && name === "ask/drop") return Promise.resolve(tryDrop());
+    return Promise.reject(new Error("demo"));
+  };
+
+  /* ---------- photos: read in this browser, never sent ---------- */
+
+  previewUrl = function (src) {
+    if (src.indexOf("upload:") === 0) return T.photos[src.slice(7)] || "";
+    return src;
+  };
+  upload = function (input, ctl, prev, note, chosen) {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    ctl.error("");
+    if (file.size > BOOT.photoBytes) { ctl.error("That photo is too big. The most is " + megabytes(BOOT.photoBytes) + "."); return; }
+    var CANT = "This browser can't show that photo. Try a JPEG or PNG.";
+    var reader = new FileReader();
+    var mine = {};
+    chosen.reading = mine;
+    note.textContent = "Reading the photo";
+    function bad() {
+      if (chosen.reading !== mine) return;
+      note.textContent = "";
+      ctl.error(CANT);
+    }
+    reader.onerror = bad;
+    reader.onload = function () {
+      var url = typeof reader.result === "string" ? reader.result : "";
+      if (!/^data:image\/(jpeg|png|webp|gif|heic|heif|avif)[;,]/.test(url)) { bad(); return; }
+      var probe = new Image();
+      probe.onerror = bad;
+      probe.onload = function () {
+        if (chosen.reading !== mine) return;
+        var id = "t" + T.nextPhoto;
+        T.nextPhoto += 1;
+        T.photos[id] = url;
+        chosen.id = id;
+        prev.setAttribute("src", url);
+        note.textContent = "Photo added. It stays in this browser.";
+      };
+      probe.src = url;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  /* ---------- leaving ---------- */
+
+  exitEdit = function () {
+    try { sessionStorage.removeItem(TRY_FLAG); } catch (e) { /* no storage */ }
+    var url = new URL(location.href);
+    url.searchParams.delete(TRY_PARAM);
+    url.hash = "";
+    /* The same address (or one that differs only by its #part) would not load the page again, so reload it. */
+    if (url.href === location.href.split("#")[0]) location.reload();
+    else location.replace(url.href);
+  };
+  /* Reset: nothing of value is lost, so no question; a fresh load is the page as it was. */
+  askDiscard = function () {
+    location.reload();
+  };
+
+  /* ---------- the demo bar ---------- */
+
+  var tryBaseBuildUi = buildUi;
+  buildUi = function () {
+    tryBaseBuildUi();
+    ui.heading.textContent = "Demo";
+    ui.bar.setAttribute("aria-label", "Edit mode demo");
+    ui.discard.textContent = "Reset";
+    /* Beside the title it fills the row's spare width; on a phone it takes a line of its own and the three buttons share the next. */
+    ui.demo = el("span", "note grow", DEMO);
+    ui.slot.parentNode.insertBefore(ui.demo, ui.slot);
+    if (!BOOT.ask) ui.slot.hidden = true;
+    ui.review.hidden = true;
+    ui.undo.hidden = true;
+    var hint = document.getElementById("hl-edit-draft");
+    if (hint) hint.textContent = "Changed in this demo, not saved";
+    if (BOOT.ask) {
+      ui.slot.hidden = true;
+      tryAskStatus();
+    }
+    fitBody();
+    window.setTimeout(function () { announce("Demo. Choose any text or photo on the page to change it. Nothing is saved."); }, 400);
+  };
+  var tryBaseNoEdit = noEdit;
+  noEdit = function () {
+    T.noEdit = true;
+    tryBaseNoEdit();
+  };
+  /* The ask box's "Done" words promise publishing; in the demo nothing is ever published. */
+  var tryBaseAnnounce = announce;
+  announce = function (text) {
+    tryBaseAnnounce(String(text).replace(", not yet published.", ", only in this tab."));
+  };
+  var tryBaseUpdate = update;
+  update = function () {
+    tryBaseUpdate();
+    var n = st ? st.draft.count : 0;
+    ui.count.textContent = n === 0 ? "No changes yet" : plural(n, "change") + ", only in this tab";
+    ui.review.hidden = true;
+    ui.undo.hidden = true;
+    ui.status.textContent = "";
+    fitBody();
+  };
+
+  /* ---------- the demo ask box ---------- */
+
+  function tryLocal() {
+    return location.hostname === "localhost" || location.hostname === "127.0.0.1" || location.hostname === "[::1]";
+  }
+  function tryKey() {
+    return tryLocal() ? "1x00000000000000000000AA" : TRY.turnstileSiteKey;
+  }
+  /* The ask box shows only once the Worker answers that the demo ask is on; a 404 or anything else keeps it hidden. */
+  function tryAskStatus() {
+    if (!TRY.ai || !tryKey()) return;
+    fetch(TRY_ASK_URL, { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
+      return response.ok ? response.json() : null;
+    }).then(function (answer) {
+      if (!answer || answer.ok !== true || typeof answer.visitorLeft !== "number" || T.noEdit) return;
+      tryTake(answer);
+      ask.credits = tryCredits();
+      ui.slot.hidden = false;
+      askRender();
+    }).catch(function () { /* stays hidden */ });
+  }
+  function tryTake(status) {
+    var old = T.status || {};
+    T.status = {
+      visitorLeft: typeof status.visitorLeft === "number" ? status.visitorLeft : old.visitorLeft || 0,
+      visitorAsks: typeof status.visitorAsks === "number" ? status.visitorAsks : old.visitorAsks || 0,
+      siteLeft: typeof status.siteLeft === "boolean" ? status.siteLeft : old.siteLeft !== false
+    };
+  }
+  function tryScript() {
+    if (window.turnstile) return Promise.resolve();
+    if (!T.ts) {
+      T.ts = new Promise(function (resolve, reject) {
+        var s = document.createElement("script");
+        s.src = TRY_TS_SRC;
+        s.async = true;
+        s.onload = function () {
+          if (window.turnstile) { resolve(); return; }
+          T.ts = null;
+          s.remove();
+          reject(new Error("turnstile"));
+        };
+        s.onerror = function () { T.ts = null; s.remove(); reject(new Error("turnstile")); };
+        document.head.appendChild(s);
+      });
+    }
+    return T.ts;
+  }
+  /* The widget sits in the page (slotted into the ask dialog); it is shown only if Cloudflare needs the visitor to do something. */
+  function tryToken() {
+    return tryScript().then(function () {
+      return new Promise(function (resolve, reject) {
+        var box = document.createElement("div");
+        box.setAttribute("slot", "hl-try-ts");
+        ui.host.appendChild(box);
+        var id = null;
+        var done = false;
+        var timer = window.setTimeout(function () { finish(reject, new Error("turnstile")); }, 60000);
+        function finish(next, value) {
+          if (done) return;
+          done = true;
+          T.pending = null;
+          if (T.tsHint) T.tsHint.hidden = true;
+          window.clearTimeout(timer);
+          if (id !== null) { try { window.turnstile.remove(id); } catch (e) { /* gone already */ } }
+          box.remove();
+          next(value);
+        }
+        /* Closing the ask box stops the check: its widget would have nowhere to show. */
+        T.pending = function () { finish(reject, new Error("closed")); };
+        id = window.turnstile.render(box, {
+          sitekey: tryKey(),
+          action: TRY_ACTION,
+          appearance: "interaction-only",
+          callback: function (token) { finish(resolve, token); },
+          "error-callback": function () { finish(reject, new Error("turnstile")); },
+          /* Cloudflare wants the visitor to do something: say so where the widget shows. */
+          "before-interactive-callback": function () {
+            if (!T.tsHint) return;
+            T.tsHint.hidden = false;
+            announce(T.tsHint.textContent);
+          }
+        });
+        if (done) { try { window.turnstile.remove(id); } catch (e) { /* gone already */ } }
+      });
+    });
+  }
+  function tryAskFail(message) {
+    return { ok: false, outcome: "unavailable", message: message, credits: tryCredits() };
+  }
+  /* The visitor's words that differ from the page's file: a text's words, a photo's description only (never its picture). */
+  function tryEditsToSend() {
+    return Object.keys(T.edits).slice(0, 200).map(function (k) {
+      var v = T.edits[k].value;
+      return { pointer: k, value: typeof v === "string" ? v : { alt: v.alt } };
+    });
+  }
+  function tryAskSend(body) {
+    var earlier = body.answering && T.question ? { ask: T.question.ask, question: T.question.question } : null;
+    return tryPage().then(function (page) {
+      return tryToken().then(function (token) {
+        return fetch(TRY_ASK_URL, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { accept: "application/json", "content-type": "application/json" },
+          body: JSON.stringify({ page: body.page, block: body.block, ask: body.ask, earlier: earlier, edits: tryEditsToSend(), token: token })
+        }).then(function (response) {
+          return response.json().catch(function () { return null; });
+        }).then(function (answer) {
+          return tryAnswer(page, answer, body.ask);
+        });
+      }, function () {
+        return tryAskFail("The check that you are a person did not finish. Try again.");
+      });
+    });
+  }
+  /* Applies an answer's changes in this tab and turns the Worker's answer into the ask box's own. */
+  function tryAnswer(page, a, text) {
+    if (!a || typeof a.outcome !== "string") return tryAskFail("Asking is not available right now. Try again later.");
+    if (a.status) tryTake(a.status);
+    var out = { ok: !!a.ok, outcome: a.outcome, message: typeof a.message === "string" ? a.message : "", credits: tryCredits() };
+    if (a.outcome !== "question") T.question = null;
+    if (a.outcome === "question") {
+      T.question = { ask: text, question: typeof a.question === "string" ? a.question : "" };
+      out.question = T.question.question;
+    } else if (a.outcome === "cannot") {
+      out.message = "That needs something Edit mode can't do yet. " + (typeof a.reason === "string" ? a.reason : "");
+    } else if (a.outcome === "used-up" || a.outcome === "visitor-used-up") {
+      out.outcome = "no-credits";
+    } else if (a.outcome === "done") {
+      var items = [];
+      var changed = [];
+      (Array.isArray(a.changes) ? a.changes : []).forEach(function (c) {
+        var field = tryField(page, c && c.pointer);
+        if (!field || typeof c.text !== "string") return;
+        var current = T.edits[c.pointer] ? T.edits[c.pointer].value : field.value;
+        var next = field.kind === "text" ? c.text : { src: current.src, alt: c.text };
+        if (field.kind === "image" && current.focus) next.focus = current.focus;
+        var checked = tryCheck(field, next);
+        if (checked.problems) return;
+        items.push({ pointer: c.pointer, prior: T.edits[c.pointer] || null, set: checked.value });
+        tryKeep(c.pointer, field, checked.value);
+        changed.push({ pointer: c.pointer, label: field.label });
+      });
+      T.lastAsk = items.length ? { items: items } : null;
+      out.count = tryCount();
+      out.changed = changed;
+    } else if (Array.isArray(a.problems)) {
+      out.problems = a.problems.filter(function (p) { return typeof p === "string"; });
+    }
+    return out;
+  }
+  /* Takes back the last ask's changes, except where the visitor has changed the same words since. */
+  function tryDrop() {
+    var last = T.lastAsk;
+    T.lastAsk = null;
+    var back = 0;
+    if (last) {
+      last.items.forEach(function (item) {
+        var now = T.edits[item.pointer];
+        if (!now || !same(now.value, item.set)) return;
+        back += 1;
+        if (item.prior) T.edits[item.pointer] = item.prior;
+        else delete T.edits[item.pointer];
+      });
+    }
+    var message = back > 0 ? "The last ask's changes are taken back." : "Nothing to take back: you have changed those words since.";
+    return { ok: true, count: tryCount(), message: message };
+  }
+
+  if (BOOT.ask) {
+    var tryBaseAskRender = askRender;
+    askRender = function () {
+      if (T.status) ask.credits = tryCredits();
+      tryBaseAskRender();
+      if (!T.status || !ui.ask) return;
+      var out = tryUsedUp();
+      ui.ask.textContent = out ? "Demo asks used up today" : "Ask";
+      if (out) { ui.ask.setAttribute("aria-disabled", "true"); ui.ask.removeAttribute("aria-haspopup"); }
+      else { ui.ask.removeAttribute("aria-disabled"); ui.ask.setAttribute("aria-haspopup", "dialog"); }
+      if (!out) ui.askLeft.textContent = plural(T.status.visitorLeft, "demo ask") + " left today";
+      else ui.askLeft.textContent = T.status.siteLeft ? "You've used your demo asks for today." : "The demo's asks are used up for today.";
+      fitBody();
+    };
+    var tryBaseOpenAsk = openAsk;
+    openAsk = function () {
+      if (tryUsedUp()) {
+        var words = T.status.siteLeft ? "You've used your demo asks for today." : "The demo's asks are used up for today.";
+        /* Cleared first, so a second press is read out again. */
+        say("");
+        window.setTimeout(function () { say(words); }, 50);
+        return;
+      }
+      tryBaseOpenAsk();
+    };
+    /* The Turnstile widget is a child of the page's host element; a slot in the ask dialog shows it inside the modal. */
+    var tryBaseDialog = dialog;
+    dialog = function (title, body, buttons) {
+      if (title !== "Ask for a change") return tryBaseDialog(title, body, buttons);
+      var hint = el("p", "help", "Cloudflare needs you to confirm you are a person. Complete the check below, then wait.");
+      hint.hidden = true;
+      T.tsHint = hint;
+      var slot = document.createElement("slot");
+      slot.setAttribute("name", "hl-try-ts");
+      var ctl = tryBaseDialog(title, body.concat([hint, slot]), buttons);
+      ctl.dlg.addEventListener("close", function () {
+        if (T.pending) T.pending();
+        if (T.tsHint === hint) T.tsHint = null;
+      });
+      return ctl;
+    };
+  }
+
+`;

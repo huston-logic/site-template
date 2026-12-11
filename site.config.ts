@@ -166,6 +166,23 @@ export const siteConfig = {
         monthlyCredits: 100,
         dailyCredits: 30,
       },
+      /**
+       * Try-it mode (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md): a visitor with no account opens any
+       * page with `?try-it` and tries the editor; nothing is saved and nothing can publish. It needs neither the editor nor
+       * Edit mode above. `enabled` is the live site, `previews` the branch previews. The demo ask box (`ai`) runs on the
+       * live site only, needs the Worker secret TRY_IT_ANTHROPIC_API_KEY, and is capped per day for the site (1 to 1,000)
+       * and per visitor (1 to 20).
+       */
+      tryIt: {
+        enabled: false as boolean,
+        previews: false as boolean,
+        ai: {
+          enabled: false as boolean,
+          model: "claude-haiku-5-5" as "claude-haiku-5-5" | "claude-sonnet-5-5",
+          dailyAsks: 50,
+          visitorAsks: 5,
+        },
+      },
     },
     /** KV namespace ids (32 hex characters): OAuth tokens, and drafts with change times. */
     kv: { oauth: null as string | null, editor: null as string | null },

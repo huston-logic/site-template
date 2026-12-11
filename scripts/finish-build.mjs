@@ -6,11 +6,17 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
+import { registry as blockRegistry } from "../src/blocks/definitions.ts";
+import { tryItFor } from "../src/edit-mode/try-it-build.ts";
+import { tryItPage } from "../src/edit-mode/try-it-pages.ts";
+import { tryItEditorJs, tryItOptionsFor } from "../worker/editor/edit-mode/try-it/editor-js.ts";
+import { TRY_IT_DIR } from "../worker/editor/edit-mode/try-it/contract.ts";
 import { bookingForBuild } from "../src/booking/config.ts";
 import { paymentsForBuild } from "../src/payments/config.ts";
 import { FIXTURE_ENV, FIXTURE_TRACKING } from "../src/tracking/config.ts";
 import { headersText } from "./headers-text.mjs";
 
+const PAGES_DIR = fileURLToPath(new URL("../src/content/pages/", import.meta.url));
 const CERTIFICATE_FONTS_DIR = fileURLToPath(new URL("../src/brand/certificate-fonts/", import.meta.url));
 
 /**
@@ -35,13 +41,28 @@ export function copyCertificateFonts(outDir, brandFonts, sourceDir = CERTIFICATE
 }
 
 /**
+ * Try-it mode's static files (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T4): <outDir>/_try-it/editor.js and
+ * <outDir>/_try-it/pages/<page file name>.json for every live page file. `pagesDir` and `registry` are for tests.
+ */
+export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES_DIR, registry = blockRegistry) {
+  const target = join(outDir, TRY_IT_DIR);
+  mkdirSync(join(target, "pages"), { recursive: true });
+  writeFileSync(join(target, "editor.js"), tryItEditorJs(tryItOptionsFor(siteConfig, production)));
+  for (const name of readdirSync(pagesDir).filter((entry) => entry.endsWith(".json"))) {
+    const page = tryItPage(JSON.parse(readFileSync(join(pagesDir, name), "utf8")), registry);
+    if (page !== null) writeFileSync(join(target, "pages", name), `${JSON.stringify(page)}\n`);
+  }
+}
+
+/**
  * Writes <outDir>/site-version.json and, when env.WORKERS_CI_BRANCH is the production branch, removes the showcase.
  * With TRACKING_FIXTURE=1 (local test builds) and a `siteConfig`, <outDir>/_headers is rewritten with the CSP the fixture
  * IDs need, so the page can load the fake tags in a browser; the committed public/_headers is never touched.
  * While payments (`siteConfig.payments`, or PAYMENTS_FIXTURE=1) are off, removes the gift card thank-you page's files from <outDir>/gift-cards (and the folder if that leaves it empty).
  * While booking (`siteConfig.booking`, or BOOKING_FIXTURE=1) is off, removes the booking thank-you page's files from <outDir>/booking the same way.
+ * In a build that carries try-it mode (`tryItFor`, with a `siteConfig`), writes <outDir>/_try-it/ (see writeTryItFiles); otherwise nothing.
  */
-export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFonts }) {
+export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFonts, pagesDir, registry }) {
   const commit = env.WORKERS_CI_COMMIT_SHA || env.GITHUB_SHA || null;
   const showcaseRemoved = isProductionBuild(env, productionBranch);
   // Drafts are built everywhere except production (src/lib/drafts.ts uses the same rule), so a build that says drafts: true is not a production build.
@@ -70,7 +91,10 @@ export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFo
     for (const name of ["thanks.html", "thanks.txt", "thanks"]) rmSync(join(outDir, "booking", name), { recursive: true, force: true });
     if (existsSync(join(outDir, "booking")) && readdirSync(join(outDir, "booking")).length === 0) rmSync(join(outDir, "booking"), { recursive: true });
   }
-  return { commit, showcaseRemoved, drafts, giftCardsRemoved, bookingRemoved };
+  // Try-it mode (design T2, T4): only a build that carries it ships its files; `siteConfig` is optional, and without it try-it counts as off.
+  const tryItWritten = siteConfig?.editor !== undefined && tryItFor({ ...siteConfig, domain: { ...siteConfig.domain, productionBranch } }, env);
+  if (tryItWritten) writeTryItFiles(outDir, siteConfig, showcaseRemoved, pagesDir, registry);
+  return { commit, showcaseRemoved, drafts, giftCardsRemoved, bookingRemoved, tryItWritten };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -78,6 +102,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { siteConfig } = await import(pathToFileURL(join(root, "site.config.ts")).href);
   const { fonts: brandFonts } = JSON.parse(readFileSync(join(root, "src/content/brand.json"), "utf8"));
   const result = finishBuild({ outDir: join(root, "out"), env: process.env, productionBranch: siteConfig.domain.productionBranch, siteConfig, brandFonts });
-  console.log(`Build stamp: ${result.commit ?? "no commit known"}${result.showcaseRemoved ? "; /blocks removed (production build)" : ""}${result.giftCardsRemoved ? "; gift cards not shipped (payments off)" : ""}${result.bookingRemoved ? "; booking not shipped (calendar off)" : ""}`);
+  console.log(`Build stamp: ${result.commit ?? "no commit known"}${result.showcaseRemoved ? "; /blocks removed (production build)" : ""}${result.giftCardsRemoved ? "; gift cards not shipped (payments off)" : ""}${result.bookingRemoved ? "; booking not shipped (calendar off)" : ""}${result.tryItWritten ? "; try-it mode files written" : ""}`);
   if (result.drafts) console.log("Drafts included (not a production build)");
 }

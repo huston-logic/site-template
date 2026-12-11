@@ -25,8 +25,9 @@ const TZ = "America/Chicago";
 const START = Date.UTC(2026, 10, 27, 18, 0, 0);
 const MINUTE = 60_000;
 const CAL = "owner-cal@example.test";
-const NAME = "Ada Lovelace";
-const EMAIL = "ada@example.org";
+// No letter of "quinn" is a hex digit, so no random id in an address can spell it by chance.
+const NAME = "Quinn Zephyr";
+const EMAIL = "quinn@example.org";
 const CODE = "ABCD-EFGH-JKMN";
 const CODE_SHAPE = /[2-9A-HJKMNP-TV-Z]{4}-[2-9A-HJKMNP-TV-Z]{4}-[2-9A-HJKMNP-TV-Z]{4}/;
 const TABS = ["Submissions", "Gift cards", "Gift cards preview", "Bookings", "Bookings preview", "PayPal orders", "PayPal orders preview", "Gift card uses", "Gift card uses preview"];
@@ -207,7 +208,7 @@ describe("a gift card paid with PayPal", () => {
     assert.equal(paypal.orders[0]?.currency, "USD");
     assert.match(returned(), /^pp_[0-9a-f]{32}$/);
     assert.equal(paypal.orders[0]?.customId, returned());
-    assert.ok(!paypal.orders[0]?.returnUrl.includes("ada"), "no answer is ever in an address");
+    assert.ok(!paypal.orders[0]?.returnUrl.toLowerCase().includes("quinn"), "no answer is ever in an address");
     const [row] = sheet.rows("PayPal orders");
     assert.deepEqual(row?.slice(0, 4), [returned(), paypal.orders[0]?.id, new Date(START).toISOString(), "open"]);
     assert.equal(sheet.rows("Gift cards").length, 0);
@@ -224,7 +225,7 @@ describe("a gift card paid with PayPal", () => {
     const [card] = sheet.rows("Gift cards");
     assert.match(card?.[1] ?? "", CODE_SHAPE);
     assert.deepEqual([card?.[2], card?.[4], card?.[7]], ["$50.00", EMAIL, paypal.orders[0]?.id]);
-    assert.deepEqual(emails.map((email) => email.to).sort(), [EMAIL, "hello@example.test"]);
+    assert.deepEqual(emails.map((email) => email.to).sort(), [EMAIL, "hello@example.test"].sort());
     assert.equal(sheet.rows("PayPal orders")[0]?.[3], "done");
 
     const sent = emails.length;
