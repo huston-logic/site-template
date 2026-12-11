@@ -64,15 +64,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     Object.keys(T.edits).forEach(function (k) {
       var e = T.edits[k];
       var list = T.lay[e.page];
-      var m = /^\/blocks\/(\d+)\//.exec(String(e.pointer));
+      var m = /^\/blocks\/(@[a-z0-9]+|\d+)\//.exec(String(e.pointer));
       var gone = false;
       if (list && m) list.forEach(function (x) { if (x.key === m[1] && x.removed) gone = true; });
       if (!gone) n += 1;
     });
     Object.keys(T.lay).forEach(function (path) {
-      tryEntries(path).forEach(function (e, i) {
-        if (T.pages[path]) { if (i > 0 && e.isNew && !e.removed) n += 1; }
-        else if (e.isNew) { if (!e.removed) n += 1; }
+      tryEntries(path).forEach(function (e) {
+        if (T.pages[path]) return;
+        if (e.isNew) { if (!e.removed) n += 1; }
         else if (e.removed || e.moved) n += 1;
       });
     });
@@ -108,17 +108,34 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return { up: up, down: down };
     });
   }
+  /* The largest set of existing sections that keep their order (a longest increasing run); the rest are the moved ones. The same rule as stayingSet in layout.ts. */
+  function tryStaying(order) {
+    var n = order.length;
+    var length = [];
+    var previous = [];
+    var best = -1;
+    for (var i = 0; i < n; i++) {
+      length[i] = 1;
+      previous[i] = -1;
+      for (var j = 0; j < i; j++) {
+        if (order[j] < order[i] && length[j] + 1 > length[i]) { length[i] = length[j] + 1; previous[i] = j; }
+      }
+      if (best === -1 || length[i] > length[best]) best = i;
+    }
+    var out = {};
+    for (var at = best; at !== -1; at = previous[at]) out[order[at]] = true;
+    return out;
+  }
   function tryEntries(path) {
     var list = T.lay[path] || [];
     var live = list.filter(function (e) { return !e.removed; });
     var limits = tryLimits(live);
-    var there = live.filter(function (e) { return !e.isNew; });
-    var sorted = there.slice().sort(function (a, b) { return a.from - b.from; });
+    var staying = tryStaying(list.filter(function (e) { return !e.isNew && !e.removed; }).map(function (e) { return e.from; }));
     return list.map(function (e) {
       var i = live.indexOf(e);
       var lim = i >= 0 ? limits[i] : { up: null, down: null };
       var keep = i === 0 ? TOP_WHY : e.isNew ? null : e.keep;
-      return { key: e.key, type: e.type, variant: e.variant, title: e.title, isNew: e.isNew, removed: e.removed, moved: !e.isNew && !e.removed && there.indexOf(e) !== sorted.indexOf(e), keep: keep, up: lim.up, down: lim.down };
+      return { key: e.key, type: e.type, variant: e.variant, title: e.title, isNew: e.isNew, removed: e.removed, moved: !e.isNew && !e.removed && !staying[e.from], keep: keep, up: lim.up, down: lim.down };
     });
   }
   function tryLayoutOf(path) {
@@ -206,6 +223,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryNewPage(body) {
     var b = body || {};
     var slug = slugOf(typeof b.name === "string" ? b.name : "");
+    if (typeof b.name === "string" && b.name.trim().length > 60) return Promise.resolve(tryRefuse("Give the page a name of up to 60 characters."));
+    if (typeof b.name === "string" && b.menu === true && b.name.trim().length > 24) return Promise.resolve(tryRefuse("A name shown in the menu can be at most 24 characters. Use a shorter name, or leave the page out of the menu."));
     if (!slug) return Promise.resolve(tryRefuse("Type a name for the page using letters or numbers."));
     if (slug.length + 1 > 40) return Promise.resolve(tryRefuse("That name is too long for a page address. Use a shorter name."));
     var path = "/" + slug;

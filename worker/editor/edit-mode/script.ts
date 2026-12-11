@@ -1219,8 +1219,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function makeAdd(e, bar) {
     var h = barHost(e.key + "+");
     var row = el("div", "addrow");
-    var b = button("+ Add a section after " + nameOf(e), "", function () { openPicker(e); });
-    b.setAttribute("aria-label", "Add a section after " + nameOf(e));
+    var b = button("Add a section after " + nameOf(e), "", function () { openPicker(e); });
+    /* The plus is a picture of the action; the name is the words, so the name and the visible words match. */
+    var plus = el("span", "", "+ ");
+    plus.setAttribute("aria-hidden", "true");
+    b.insertBefore(plus, b.firstChild);
     row.appendChild(b);
     h.root.appendChild(row);
     bar.addHost = h.host;
@@ -1382,10 +1385,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         else if (p.position === "last" && !atEnd) reason = "This section closes the page, so it can only go at the end.";
         if (reason) {
           var why = el("span", "why", reason);
-          why.id = "pickwhy" + i;
           pick.appendChild(why);
           pick.setAttribute("aria-disabled", "true");
-          pick.setAttribute("aria-describedby", why.id);
         }
         pick.addEventListener("click", function () {
           if (reason) { announce(reason); return; }
@@ -1470,7 +1471,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     menuIn.setAttribute("type", "checkbox");
     var menuLab = el("label", "opt");
     menuLab.appendChild(menuIn);
-    menuLab.appendChild(document.createTextNode("Show it in the menu"));
+    menuLab.appendChild(document.createTextNode("Show it in the menu (the name can be at most 24 characters)"));
     var field = function (text, input) {
       var wrap = el("div", "");
       var l = el("label", "fld", text);
@@ -1493,6 +1494,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         var desc = descIn.value.trim();
         if (!name) { c.error("Type a name for the page.", nameIn); nameIn.focus(); return; }
         if (!slugOf(name)) { c.error("Use letters or numbers in the name, so it can make an address.", nameIn); nameIn.focus(); return; }
+        if (menuIn.checked && name.length > 24) { c.error("A name shown in the menu can be at most 24 characters. Use a shorter name, or leave the page out of the menu.", nameIn); nameIn.focus(); return; }
         if (!title) { c.error("Type a title for search.", titleIn); titleIn.focus(); return; }
         if (title.length > 60) { c.error("The title can be at most 60 characters.", titleIn); titleIn.focus(); return; }
         if (desc.length < 50 || desc.length > 160) { c.error("The description needs 50 to 160 characters. It has " + desc.length + ".", descIn); descIn.focus(); return; }

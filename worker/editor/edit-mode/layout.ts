@@ -83,8 +83,12 @@ function parseEntry(value: unknown): LayoutEntry | null {
   return null;
 }
 
+/** An own key of a plain-data map: a request's path such as "/constructor" never finds what the prototype holds. */
+export const has = (map: object, key: string): boolean => Object.hasOwn(map, key);
+export const own = <T>(map: Readonly<Record<string, T>>, key: string): T | undefined => (Object.hasOwn(map, key) ? map[key] : undefined);
+
 export function parseLayouts(value: unknown): Layouts {
-  const out: Layouts = {};
+  const out: Layouts = Object.create(null);
   if (!isObject(value)) return out;
   for (const [page, list] of Object.entries(value)) {
     if (!PAGE_PATH_RE.test(page) || !Array.isArray(list)) continue;
@@ -95,7 +99,7 @@ export function parseLayouts(value: unknown): Layouts {
 }
 
 export function parseBases(value: unknown): Bases {
-  const out: Bases = {};
+  const out: Bases = Object.create(null);
   if (!isObject(value)) return out;
   for (const [page, list] of Object.entries(value)) {
     if (PAGE_PATH_RE.test(page) && Array.isArray(list) && list.every((type) => typeof type === "string")) out[page] = list as string[];
@@ -104,7 +108,7 @@ export function parseBases(value: unknown): Bases {
 }
 
 export function parseNewPages(value: unknown): NewPages {
-  const out: NewPages = {};
+  const out: NewPages = Object.create(null);
   if (!isObject(value)) return out;
   for (const [path, page] of Object.entries(value)) {
     if (!PAGE_PATH_RE.test(path) || !isObject(page)) continue;
@@ -232,18 +236,18 @@ export function newPageFile(path: string, info: NewPage, entries: readonly Layou
 export function structuralOperations(layouts: Layouts, pages: NewPages, edits: readonly EditLike[], firstMenuOrder: number): unknown[] {
   const ops: unknown[] = [];
   for (const [page, entries] of Object.entries(layouts)) {
-    if (page in pages) continue;
+    if (has(pages, page)) continue;
     ops.push(...pageOperations(page, entries, edits));
   }
   Object.entries(pages).forEach(([path, info], index) => {
-    ops.push({ op: "add_page", page: newPageFile(path, info, layouts[path] ?? [], edits, firstMenuOrder + index * 10) });
+    ops.push({ op: "add_page", page: newPageFile(path, info, own(layouts, path) ?? [], edits, firstMenuOrder + index * 10) });
   });
   return ops;
 }
 
 /** Whether an edit is published: not when it sits in a section that is removed (or one that is not on its page any more). */
 export function editIsLive(edit: EditLike, layouts: Layouts): boolean {
-  const entries = layouts[edit.page];
+  const entries = own(layouts, edit.page);
   if (entries === undefined) return newBlockPointer(edit.pointer) === null;
   const named = newBlockPointer(edit.pointer);
   if (named) return entries.some((entry) => isNewEntry(entry) && entry.id === named.id && entry.removed !== true);
@@ -256,7 +260,7 @@ export function editIsLive(edit: EditLike, layouts: Layouts): boolean {
 export function countChanges(edits: readonly EditLike[], layouts: Layouts, pages: NewPages): number {
   let count = edits.filter((edit) => editIsLive(edit, layouts)).length + Object.keys(pages).length;
   for (const [page, entries] of Object.entries(layouts)) {
-    if (page in pages) continue;
+    if (has(pages, page)) continue;
     count += entries.filter((entry) => (isNewEntry(entry) ? entry.removed !== true : entry.removed === true)).length;
     count += movedFrom(entries).size;
   }

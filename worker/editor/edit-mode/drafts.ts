@@ -3,6 +3,7 @@
 // the chat tools) and stores nothing but the draft. Review stores an ordinary proposal; publishing goes through the editor.
 import { IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
+import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
 import { MAX_DOC_KEYS, docEditableFields, parseDocKey } from "../../../src/edit-mode/doc-fields.ts";
 import { editableFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
@@ -24,6 +25,8 @@ import {
   newId,
   newBlockPointer,
   pagesOf,
+  has,
+  own,
   parseBases,
   parseLayouts,
   parseNewPages,
@@ -40,6 +43,7 @@ import {
 const DRAFT_TTL = 2_592_000;
 const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const NAME_MAX = 60;
+const PUBLISHING = "Wait until your last publish is live, then change the sections.";
 const UPLOAD_SRC_RE = /^upload:[a-z0-9]{8}$/;
 const SUMMARY_MAX = 100;
 
@@ -197,7 +201,7 @@ export interface DraftMethods {
   /** Starts a new page with a hero whose headline is its name. */
   pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string } | { problems: string[] } | null>>;
   /** Drops a draft new page with its sections and edits. */
-  pageDrop(owner: Owner, path: unknown): Promise<ToolResult<EditSaveData | null>>;
+  pageDrop(owner: Owner, path: unknown): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   /** The sections the owner may pick, each design of each (the ask box's list). */
   editSections(): Promise<ToolResult<SectionChoice[] | null>>;
   editDiscard(owner: Owner): Promise<ToolResult<null>>;
@@ -335,7 +339,7 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
   const named = newBlockPointer(pointer);
   if (named) {
     // A section the owner added: its words start from the example it was made from, and are checked like any other field.
-    const entry = layouts[page]?.find((item) => isNewEntry(item) && item.id === named.id && item.removed !== true);
+    const entry = own(layouts, page)?.find((item) => isNewEntry(item) && item.id === named.id && item.removed !== true);
     if (!entry || !isNewEntry(entry)) return { ok: false, problem: CANNOT };
     const field = fieldsOf(registry, { type: entry.type, content: entry.content })?.fields.find((item) => item.pointer === named.field);
     if (!field) return { ok: false, problem: CANNOT };
@@ -371,8 +375,9 @@ function withEdit(edits: Edit[], held: Edit[], page: string, pointer: string, lo
 function forgetAsk(draft: Draft, page: unknown, pointer: unknown): void {
   if (!draft.lastAsk) return;
   const items = draft.lastAsk.items.filter((item) => !(item.page === page && item.pointer === pointer));
-  if (items.length === 0) delete draft.lastAsk;
-  else draft.lastAsk = { items };
+  const layout = draft.lastAsk.layout;
+  if (items.length === 0 && !layout) delete draft.lastAsk;
+  else draft.lastAsk = { items, ...(layout ? { layout } : {}) };
 }
 
 /** What the draft holds that becomes operations. */
@@ -426,7 +431,7 @@ function pruneEdits(draft: Draft): void {
   for (const entries of Object.values(draft.layouts)) for (const entry of entries) if (isNewEntry(entry)) ids.add(`${entry.id}`);
   draft.edits = draft.edits.filter((edit) => {
     const named = newBlockPointer(edit.pointer);
-    return named === null || (edit.page in draft.layouts && ids.has(named.id));
+    return named === null || (has(draft.layouts, edit.page) && ids.has(named.id));
   });
 }
 
@@ -502,9 +507,9 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       }
     }
     for (const page of Object.keys(draft.layouts)) {
-      if (page in draft.pages) continue;
+      if (has(draft.pages, page)) continue;
       const types = livePage(snapshot, page)?.blocks.map((block) => (isObject(block) ? block.type : undefined));
-      const base = draft.base[page];
+      const base = own(draft.base, page);
       if (!types || !base || types.length !== base.length || types.some((type, i) => type !== base[i])) {
         problems.push(`The sections on ${page} have changed since you started changing them. Use Discard and start again.`);
       }
@@ -550,7 +555,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
   /** A page's sections and what the rules need to judge an action on them; null when the path is neither a live page nor a draft new page. */
   function contextFor(snapshot: Snapshot, draft: Draft, path: string): { ctx: LayoutContext; entries: LayoutEntry[]; isNew: boolean } | null {
-    const isNew = path in draft.pages;
+    const isNew = has(draft.pages, path);
     const live = isNew ? null : livePage(snapshot, path);
     if (!isNew && !live) return null;
     const blocks = live?.blocks ?? [];
@@ -560,7 +565,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       return registry.find((def) => def.type === liveTypes[i])?.variants[0]?.name ?? "default";
     });
     const ctx: LayoutContext = { page: path, registry, liveKinds: liveKindsOf(snapshot), contactPath: CONTACT_PATH, catalogPath: catalogPathOf(snapshot), liveTypes, liveVariants };
-    return { ctx, entries: draft.layouts[path] ?? (isNew ? [] : naturalEntries(blocks.length)), isNew };
+    return { ctx, entries: own(draft.layouts, path) ?? (isNew ? [] : naturalEntries(blocks.length)), isNew };
   }
 
   function layoutView(snapshot: Snapshot, draft: Draft, path: string): LayoutView | null {
@@ -571,7 +576,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
   /** The words and photos of a new page's own sections, or of the sections the owner added to a page. */
   function newBlocksOf(draft: Draft, path: string): NonNullable<EditStateData["page"]>["blocks"] {
     const out: NonNullable<EditStateData["page"]>["blocks"] = [];
-    for (const entry of draft.layouts[path] ?? []) {
+    for (const entry of own(draft.layouts, path) ?? []) {
       if (!isNewEntry(entry) || entry.removed === true) continue;
       const fields = fieldsOf(registry, { type: entry.type, content: entry.content });
       if (!fields || fields.fields.length === 0) continue;
@@ -605,7 +610,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
           const content = isObject(block) ? block.content : undefined;
           blocks.push({ index, type: fields.type, fields: fields.fields.map((field) => ({ ...field, value: valueAt(content, field.pointer) })) });
         });
-        const newPage = snapshot !== null && typeof path === "string" ? draft.pages[path] : undefined;
+        const newPage = snapshot !== null && typeof path === "string" ? own(draft.pages, path) : undefined;
         if (snapshot !== null && typeof path === "string") blocks.push(...newBlocksOf(draft, path));
         const docs: EditorDoc[] = [];
         if (snapshot !== null) {
@@ -747,6 +752,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       return guarded<LayoutSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
+        if (draft.published) return problemsOf([PUBLISHING]);
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const where = contextFor(snapshot, draft, page);
@@ -761,12 +767,12 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
           delete base[page];
         } else {
           layouts[page] = result.entries;
-          if (!where.isNew) base[page] = draft.base[page] ?? where.ctx.liveTypes.slice();
+          if (!where.isNew) base[page] = own(draft.base, page) ?? where.ctx.liveTypes.slice();
         }
         const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages: draft.pages });
         if (problems) return problemsOf(problems);
 
-        const prior = { page, entries: draft.layouts[page] ?? null, base: draft.base[page] ?? null };
+        const prior = { page, entries: own(draft.layouts, page) ?? null, base: own(draft.base, page) ?? null };
         await dropReview(draft);
         draft.layouts = layouts;
         draft.base = base;
@@ -793,9 +799,13 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       const { name, title, description, menu } = input;
       if (typeof name !== "string" || name.trim() === "" || name.trim().length > NAME_MAX) return problemsOf([`Give the page a name of up to ${NAME_MAX} characters.`]);
       if (typeof title !== "string" || typeof description !== "string" || typeof menu !== "boolean") return problemsOf(["Give the page a name, a search title, a search description and say whether it goes in the menu."]);
+      if (menu && name.trim().length > MENU_LABEL_MAX) {
+        return problemsOf([`A name shown in the menu can be at most ${MENU_LABEL_MAX} characters. Use a shorter name, or leave the page out of the menu.`]);
+      }
       return guarded<{ count: number; path: string } | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
+        if (draft.published) return problemsOf([PUBLISHING]);
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const taken = new Set([...snapshot.pages.keys(), ...Object.keys(draft.pages)]);
@@ -817,7 +827,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
     async pageDrop(owner, path) {
       const draft = await load(owner);
-      if (typeof path !== "string" || !(path in draft.pages)) return fail("That isn't one of your new pages.", null);
+      if (draft.published) return problemsOf([PUBLISHING]);
+      if (typeof path !== "string" || !has(draft.pages, path)) return fail("That isn't one of your new pages.", null);
       await dropReview(draft);
       delete draft.pages[path];
       delete draft.layouts[path];
