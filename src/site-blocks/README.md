@@ -63,6 +63,8 @@ import { field } from "@/edit-mode/markers";
   objects. A field the owner can edit but no element carries is a gap: the `/blocks` showcase is checked against the
   field list by the accessibility test. List blocks that show collection items (posts, team, testimonials) mark only their
   own content fields, never the items.
+  A text field that is not words on the page (a link address, an aria-label, an id, an image path) sets
+  `editInPlace: false` in its definition and carries no mark; Edit mode never offers it, and chat edits still change it.
 
 ## Images the owner can change
 

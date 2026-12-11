@@ -34,6 +34,17 @@ test("text, button labels and images inside lists and objects, with limits and l
   ]);
 });
 
+test("a text field with editInPlace false is left out at the top level, in an object and in a list, and its neighbours stay", () => {
+  const fields: Fields = {
+    heading: { kind: "text", label: "Heading", max: 80 },
+    label: { kind: "text", label: "Label for screen readers", max: 40, editInPlace: false },
+    box: { kind: "object", label: "Box", fields: { title: { kind: "text", label: "Title", max: 30 }, id: { kind: "text", label: "Id", max: 30, editInPlace: false } } },
+    items: { kind: "list", label: "Item", min: 1, max: 4, of: { kind: "object", label: "Item", fields: { name: { kind: "text", label: "Name", max: 30 }, slug: { kind: "text", label: "Slug", max: 30, editInPlace: false } } } },
+  };
+  const content = { heading: "Hi", label: "Hidden", box: { title: "T", id: "x" }, items: [{ name: "A", slug: "a" }] };
+  assert.deepEqual(editableFields(fields, content).map((f) => f.pointer), ["/heading", "/box/title", "/items/0/name"]);
+});
+
 test("valueAt follows RFC 6901 and never reaches inherited properties", () => {
   const doc = { a: [{ "b/c": 1, "d~e": 2 }] };
   assert.equal(valueAt(doc, "/a/0/b~1c"), 1);

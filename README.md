@@ -134,6 +134,8 @@ npm run check:placeholders   # lists every unresolved item, exits 1 while any re
 npm run build:launch         # runs the gate, then builds
 ```
 
+Content for a feature that is off in `site.config.ts` is skipped and listed as skipped, with the reason: booking content while `booking` is `null`, gift card content while `payments` is `null` (the list is `FEATURE_CONTENT` in `scripts/check-placeholders.mjs`). Turn the feature on and its placeholders count again. Only a `[[...]]` inside a string counts, so a JSON value such as `[["09:00", "17:00"]]` is not a placeholder.
+
 The gate also fails while any flag in `decisionsConfirmed` (`src/content/site.ts`) is `false`: publish the Review price, line-art style. Set each to `true` once [[OWNER_NAME]] has confirmed the choice.
 
 Normal builds (and CI) allow placeholders so the site can be previewed. **Use `npm run build:launch` as the Cloudflare build command for the real launch** (see below) so a build with unresolved placeholders cannot go live.
@@ -377,6 +379,7 @@ The full launch checklist, with an owner and a proof for every item, is [docs/LA
 - [ ] Domain, DNS and business email working; `NEXT_PUBLIC_SITE_URL` set to the final domain
 - [ ] `email`, `schedulerUrl`, `turnstileSiteKey` set in `site.config.ts`; `src/content/business.json` and `brand.json` hold no placeholder
 - [ ] `npm run check:placeholders` passes (photos, screenshots, titles, location, background wording, musician line, certifications, privacy date)
+- [ ] The build command Cloudflare really runs (Workers & Pages, the Worker, Settings, Builds, Build configuration; `npm run build` or `npm run build:launch`) has been read, and that exact command passes locally, before anyone says a deploy is safe
 - [ ] Contact form tested end to end on desktop and phone on the live domain: the notification email to the site address, the automatic reply (SPF, DKIM and DMARC all PASS in "Show original"), the Sheet row or Pipeline app lead; then delete the test row
 - [ ] Scheduler wired and its CSP origin added
 - [ ] Old-site URLs added to `public/_redirects` and checked with `scripts/check-redirects.mjs` (see "Redirects from the old site")
