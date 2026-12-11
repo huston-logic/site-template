@@ -88,7 +88,9 @@ function tsPlaceholders(text, file) {
     addComments(ts.getLeadingCommentRanges(text, node.getFullStart()));
     addComments(ts.getTrailingCommentRanges(text, node.getEnd()));
     if (textKinds.has(node.kind)) matchesIn(text.slice(node.getStart(source), node.getEnd()), node.getStart(source), found, text);
-    ts.forEachChild(node, visit);
+    // getChildren includes the punctuation tokens (a closing bracket, brace or paren), whose leading trivia holds the
+    // comments forEachChild would miss: one before `]`, in an empty body, or in JSX braces `{/* ... */}`.
+    for (const child of node.getChildren(source)) visit(child);
   };
   visit(source);
   // The end-of-file token is not a child node, so its leading comments are read here.

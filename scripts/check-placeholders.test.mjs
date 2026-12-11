@@ -82,6 +82,28 @@ test("TS: strings, templates and comments count, with the right line numbers", (
   ]);
 });
 
+test("TS and TSX: a comment before a closing bracket, in an empty block or in JSX braces still counts", () => {
+  const ts = [
+    "export const list = [",
+    '  "one",',
+    "  // [[Before the bracket]]",
+    "];",
+    "export function f() {",
+    "  /* [[In an empty body]] */",
+    "}",
+    "f(",
+    "  // [[Before the paren]]",
+    ");",
+  ].join("\n");
+  assert.deepEqual(placeholdersIn(ts, "a.ts").map((m) => [m.line, m.placeholder]), [
+    [3, "Before the bracket"],
+    [6, "In an empty body"],
+    [9, "Before the paren"],
+  ]);
+  const tsx = ["export const X = () => (", "  <p>", "    {/* [[In a JSX comment]] */}", "  </p>", ");"].join("\n");
+  assert.deepEqual(placeholdersIn(tsx, "a.tsx").map((m) => [m.line, m.placeholder]), [[3, "In a JSX comment"]]);
+});
+
 test("TSX: JSX text, attribute strings and comments count; code does not", () => {
   const text = ["export const X = () => (", "  <p title=\"[[In attr]]\">", "    [[In JSX text]]", "    {[[1, 2].length]}", "  </p>", ");"].join("\n");
   assert.deepEqual(placeholdersIn(text, "a.tsx").map((m) => [m.line, m.placeholder]), [
