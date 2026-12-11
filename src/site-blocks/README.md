@@ -63,3 +63,21 @@ import { field } from "@/edit-mode/markers";
   objects. A field the owner can edit but no element carries is a gap: the `/blocks` showcase is checked against the
   field list by the accessibility test. List blocks that show collection items (posts, team, testimonials) mark only their
   own content fields, never the items.
+
+## Appearing in Edit mode's section picker
+
+In Edit mode the owner can add a section to a page from a picker of this site's own section designs. A site section
+appears in the picker only if it meets these rules:
+
+- Its definition's `placement.position` is not `"first"`, and it has no `placement.onlyOn`. The top section of a page is
+  never offered.
+- It has no `notInPicker`. For a section that needs something set up first, set `notInPicker` to a plain reason in
+  owner words, such as `"It needs a form made first."`. The picker then leaves it out.
+- Its `example` passes its own fields and reads well as starting words. The owner sees the example and taps to change it,
+  so the example holds no `[[placeholders]]`.
+- Every field the owner can change is marked with `field()` (see above), so the owner can tap it.
+- A list section (one with a `collection`) appears only while that collection has a live item.
+- Its component renders the same from the example on any page. The picture in the picker and the draft are drawn from
+  the build's own rendering of the example.
+- A section that sets its own spacing next to the hero (`placement.joinsHero`) is drawn in the draft with that same
+  spacing.

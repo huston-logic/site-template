@@ -18,6 +18,7 @@ export const contactFormDefinition = defineBlock({
   },
   variants: [{ name: "default", description: "The booking column on the left, the form on the right (stacked on phones)." }],
   placement: { position: "any", maxPerPage: 1, rhythm: "compact", joinsHero: true },
+  notInPicker: "It needs the contact form set up with Huston Logic.",
   motion: { entrance: "none", reason: "People type here, so the form stays still and is usable the moment it appears." },
   fixedAnchor: "book",
   example: {

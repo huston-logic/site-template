@@ -1,0 +1,403 @@
+// The layout half of Edit mode's draft (design S3 to S7): sections the owner added, moved or removed, and new pages. Pure: no I/O.
+// A draft keeps, per page, the page's blocks in draft order. Each entry is a block that already exists (`from`, its index in the page
+// file) or a new one (`id`). A removed block keeps its place so Take back restores it there. This file turns that into the
+// editor's own operations (in the fixed order of S5), judges the owner's actions up front and names each section's limits.
+import { PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
+import { mustKeep, moveLimits, pickable } from "../../../src/edit-mode/sections.ts";
+import { isObject } from "../json.ts";
+
+export interface ExistingEntry {
+  from: number;
+  removed?: true;
+}
+export interface NewEntry {
+  id: string;
+  type: string;
+  variant?: string;
+  /** The block's example content; the owner's edits are kept apart, as draft edits at /blocks/@<id>/content<field>. */
+  content: unknown;
+  removed?: true;
+}
+export type LayoutEntry = ExistingEntry | NewEntry;
+
+export interface NewPage {
+  /** The name the owner typed; it is the hero's headline and the menu label. */
+  name: string;
+  title: string;
+  description: string;
+  menu: boolean;
+}
+
+export type Layouts = Record<string, LayoutEntry[]>;
+export type Bases = Record<string, string[]>;
+export type NewPages = Record<string, NewPage>;
+
+/** What the operations need to know about an edit. */
+export interface EditLike {
+  page: string;
+  pointer: string;
+  value: unknown;
+}
+
+export const isNewEntry = (entry: LayoutEntry): entry is NewEntry => "id" in entry;
+export const keyOf = (entry: LayoutEntry): string => (isNewEntry(entry) ? `@${entry.id}` : String(entry.from));
+
+const ID_RE = /^[a-z0-9]{6}$/;
+const NEW_POINTER_RE = /^\/blocks\/@([a-z0-9]{6})\/content(\/.*)$/;
+const OLD_POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
+export const KEY_RE = /^(?:0|[1-9][0-9]*|@[a-z0-9]{6})$/;
+
+/** A new block's id: 6 characters of a to z and 0 to 9, from the platform's random numbers (no modulo bias). */
+export function newId(): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let out = "";
+  while (out.length < 6) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(12))) {
+      if (byte < 252 && out.length < 6) out += alphabet[byte % 36];
+    }
+  }
+  return out;
+}
+
+/** The new block an edit's pointer names, with the field's pointer inside its content; null for any other pointer. */
+export function newBlockPointer(pointer: string): { id: string; field: string } | null {
+  const match = NEW_POINTER_RE.exec(pointer);
+  return match ? { id: match[1], field: match[2] } : null;
+}
+
+/** The page-file block an edit's pointer names (0-based index), or null. */
+export function oldBlockIndex(pointer: string): number | null {
+  const match = OLD_POINTER_RE.exec(pointer);
+  return match ? Number(match[1]) : null;
+}
+
+// ---- Parsing a stored draft defensively ----
+
+function parseEntry(value: unknown): LayoutEntry | null {
+  if (!isObject(value)) return null;
+  const removed = value.removed === true ? ({ removed: true } as const) : {};
+  if (typeof value.from === "number" && Number.isInteger(value.from) && value.from >= 0 && !("id" in value)) return { from: value.from, ...removed };
+  if (typeof value.id === "string" && ID_RE.test(value.id) && typeof value.type === "string" && "content" in value) {
+    return { id: value.id, type: value.type, ...(typeof value.variant === "string" ? { variant: value.variant } : {}), content: value.content, ...removed };
+  }
+  return null;
+}
+
+/** An own key of a plain-data map: a request's path such as "/constructor" never finds what the prototype holds. */
+export const has = (map: object, key: string): boolean => Object.hasOwn(map, key);
+export const own = <T>(map: Readonly<Record<string, T>>, key: string): T | undefined => (Object.hasOwn(map, key) ? map[key] : undefined);
+
+export function parseLayouts(value: unknown): Layouts {
+  const out: Layouts = Object.create(null);
+  if (!isObject(value)) return out;
+  for (const [page, list] of Object.entries(value)) {
+    if (!PAGE_PATH_RE.test(page) || !Array.isArray(list)) continue;
+    const entries = list.map(parseEntry);
+    if (entries.every((entry): entry is LayoutEntry => entry !== null)) out[page] = entries;
+  }
+  return out;
+}
+
+export function parseBases(value: unknown): Bases {
+  const out: Bases = Object.create(null);
+  if (!isObject(value)) return out;
+  for (const [page, list] of Object.entries(value)) {
+    if (PAGE_PATH_RE.test(page) && Array.isArray(list) && list.every((type) => typeof type === "string")) out[page] = list as string[];
+  }
+  return out;
+}
+
+export function parseNewPages(value: unknown): NewPages {
+  const out: NewPages = Object.create(null);
+  if (!isObject(value)) return out;
+  for (const [path, page] of Object.entries(value)) {
+    if (!PAGE_PATH_RE.test(path) || !isObject(page)) continue;
+    if (typeof page.name === "string" && typeof page.title === "string" && typeof page.description === "string" && typeof page.menu === "boolean") {
+      out[path] = { name: page.name, title: page.title, description: page.description, menu: page.menu };
+    }
+  }
+  return out;
+}
+
+// ---- Which existing sections count as moved ----
+
+/** The largest set of existing sections that keep their order (a longest increasing run of the original indexes); the rest are the moved ones. */
+function stayingSet(order: number[]): Set<number> {
+  const n = order.length;
+  const length: number[] = Array(n).fill(1);
+  const previous: number[] = Array(n).fill(-1);
+  let best = -1;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < i; j++) {
+      if (order[j] < order[i] && length[j] + 1 > length[i]) {
+        length[i] = length[j] + 1;
+        previous[i] = j;
+      }
+    }
+    if (best === -1 || length[i] > length[best]) best = i;
+  }
+  const out = new Set<number>();
+  for (let at = best; at !== -1; at = previous[at]) out.add(order[at]);
+  return out;
+}
+
+/** The original indexes of the existing, not removed sections that sit out of their order. */
+export function movedFrom(entries: readonly LayoutEntry[]): Set<number> {
+  const order = entries.filter((entry): entry is ExistingEntry => !isNewEntry(entry) && entry.removed !== true).map((entry) => entry.from);
+  const staying = stayingSet(order);
+  return new Set(order.filter((from) => !staying.has(from)));
+}
+
+/** True when the entries are exactly the page as it is: nothing added, removed or moved. */
+export const isNatural = (entries: readonly LayoutEntry[]): boolean => entries.every((entry, index) => !isNewEntry(entry) && entry.removed !== true && entry.from === index);
+
+export const naturalEntries = (count: number): LayoutEntry[] => Array.from({ length: count }, (_, from) => ({ from }));
+
+// ---- Editing a pointer in plain data ----
+
+function tokensOf(pointer: string): string[] {
+  return pointer.slice(1).split("/").map((token) => token.replace(/~1/g, "/").replace(/~0/g, "~"));
+}
+
+/** Sets the value at an RFC 6901 pointer inside `root` (changed in place); "" or null removes an object's key instead. Quietly ignores a path that is not there. */
+export function setPointer(root: unknown, pointer: string, value: unknown): void {
+  const tokens = tokensOf(pointer);
+  let at: unknown = root;
+  for (const token of tokens.slice(0, -1)) {
+    at = Array.isArray(at) ? at[Number(token)] : isObject(at) ? at[token] : undefined;
+  }
+  const last = tokens[tokens.length - 1];
+  const removing = value === "" || value === null;
+  if (Array.isArray(at)) {
+    if (!removing && /^(0|[1-9][0-9]*)$/.test(last) && Number(last) < at.length) at[Number(last)] = value;
+  } else if (isObject(at)) {
+    if (removing) delete at[last];
+    else at[last] = value;
+  }
+}
+
+/** A new block's content with the owner's edits folded in (the example's words are the starting point). */
+export function foldedContent(entry: NewEntry, page: string, edits: readonly EditLike[]): unknown {
+  const content = structuredClone(entry.content);
+  for (const edit of edits) {
+    if (edit.page !== page) continue;
+    const named = newBlockPointer(edit.pointer);
+    if (named && named.id === entry.id) setPointer(content, named.field, edit.value);
+  }
+  return content;
+}
+
+// ---- The operations (S5) ----
+
+function blockOf(entry: NewEntry, page: string, edits: readonly EditLike[]): Record<string, unknown> {
+  return { type: entry.type, ...(entry.variant === undefined ? {} : { variant: entry.variant }), content: foldedContent(entry, page, edits) };
+}
+
+/** One live page's layout as operations: removes (highest first), then the moves, then the inserts. */
+export function pageOperations(page: string, entries: readonly LayoutEntry[], edits: readonly EditLike[]): unknown[] {
+  const ops: unknown[] = [];
+  const kept = entries.filter((entry) => entry.removed !== true);
+  for (const entry of entries.filter((item): item is ExistingEntry => !isNewEntry(item) && item.removed === true).sort((a, b) => b.from - a.from)) {
+    ops.push({ op: "remove_block", page, block: entry.from + 1 });
+  }
+  // What the page holds now, as original indexes: the existing sections that were not removed, in page order.
+  const current = entries.filter((entry): entry is ExistingEntry => !isNewEntry(entry) && entry.removed !== true).map((entry) => entry.from).sort((a, b) => a - b);
+  const wanted = kept.filter((entry): entry is ExistingEntry => !isNewEntry(entry)).map((entry) => entry.from);
+  const staying = stayingSet(wanted);
+  for (const from of wanted) {
+    if (staying.has(from)) continue;
+    const at = current.indexOf(from);
+    current.splice(at, 1);
+    const before = wanted[wanted.indexOf(from) - 1];
+    const to = before === undefined ? 0 : current.indexOf(before) + 1;
+    current.splice(to, 0, from);
+    if (to !== at) ops.push({ op: "move_block", page, from: at + 1, to: to + 1 });
+  }
+  kept.forEach((entry, index) => {
+    if (isNewEntry(entry)) ops.push({ op: "insert_block", page, at: index + 1, block: blockOf(entry, page, edits) });
+  });
+  return ops;
+}
+
+/** The page file a new page becomes. `order` is its place in the menu when `menu` is set. */
+export function newPageFile(path: string, info: NewPage, entries: readonly LayoutEntry[], edits: readonly EditLike[], order: number): Record<string, unknown> {
+  const blocks = entries.filter((entry): entry is NewEntry => isNewEntry(entry) && entry.removed !== true).map((entry) => blockOf(entry, path, edits));
+  return {
+    path,
+    title: info.title,
+    description: info.description,
+    status: "live",
+    ...(info.menu ? { menu: { label: info.name, order, places: ["header", "footer"] } } : {}),
+    blocks,
+  };
+}
+
+/** Every layout and new page as operations: each live page's, then each new page's `add_page`. */
+export function structuralOperations(layouts: Layouts, pages: NewPages, edits: readonly EditLike[], firstMenuOrder: number): unknown[] {
+  const ops: unknown[] = [];
+  for (const [page, entries] of Object.entries(layouts)) {
+    if (has(pages, page)) continue;
+    ops.push(...pageOperations(page, entries, edits));
+  }
+  Object.entries(pages).forEach(([path, info], index) => {
+    ops.push({ op: "add_page", page: newPageFile(path, info, own(layouts, path) ?? [], edits, firstMenuOrder + index * 10) });
+  });
+  return ops;
+}
+
+/** Whether an edit is published: not when it sits in a section that is removed (or one that is not on its page any more). */
+export function editIsLive(edit: EditLike, layouts: Layouts): boolean {
+  const entries = own(layouts, edit.page);
+  if (entries === undefined) return newBlockPointer(edit.pointer) === null;
+  const named = newBlockPointer(edit.pointer);
+  if (named) return entries.some((entry) => isNewEntry(entry) && entry.id === named.id && entry.removed !== true);
+  const index = oldBlockIndex(edit.pointer);
+  if (index === null) return true;
+  return !entries.some((entry) => !isNewEntry(entry) && entry.from === index && entry.removed === true);
+}
+
+/** The number of changes the owner sees (S7): each live edit, each added, moved or removed section on a page, each new page. */
+export function countChanges(edits: readonly EditLike[], layouts: Layouts, pages: NewPages): number {
+  let count = edits.filter((edit) => editIsLive(edit, layouts)).length + Object.keys(pages).length;
+  for (const [page, entries] of Object.entries(layouts)) {
+    if (has(pages, page)) continue;
+    count += entries.filter((entry) => (isNewEntry(entry) ? entry.removed !== true : entry.removed === true)).length;
+    count += movedFrom(entries).size;
+  }
+  return count;
+}
+
+/** The pages the operations touch (an `add_page` names its own path), for the cap. */
+export function pagesOf(operations: readonly unknown[]): Set<string> {
+  const out = new Set<string>();
+  for (const op of operations) {
+    if (!isObject(op)) continue;
+    const page = op.op === "add_page" && isObject(op.page) ? op.page.path : op.page;
+    if (typeof page === "string") out.add(page);
+  }
+  return out;
+}
+
+// ---- The owner's actions (S8) ----
+
+/** What an action needs to know about the page. */
+export interface LayoutContext {
+  page: string;
+  registry: readonly AnyBlockDefinition[];
+  liveKinds: ReadonlySet<string>;
+  contactPath: string;
+  catalogPath: string | null;
+  /** The type of each block in the live page file, by index; empty for a new page. */
+  liveTypes: readonly string[];
+  /** The variant each live block shows. */
+  liveVariants: readonly string[];
+}
+
+export interface EntryView {
+  key: string;
+  type: string;
+  variant: string;
+  title: string;
+  isNew: boolean;
+  removed: boolean;
+  moved: boolean;
+  keep: string | null;
+  up: string | null;
+  down: string | null;
+}
+
+const TAKE_BACK_FIRST = "Take this section back first.";
+
+const typeOf = (entry: LayoutEntry, ctx: LayoutContext): string => (isNewEntry(entry) ? entry.type : (ctx.liveTypes[entry.from] ?? ""));
+
+/** The entries as the owner sees them: each section's name, state and what the owner may do with it. */
+export function entryViews(entries: readonly LayoutEntry[], ctx: LayoutContext): EntryView[] {
+  const kept = entries.filter((entry) => entry.removed !== true);
+  const limits = moveLimits(kept.map((entry) => typeOf(entry, ctx)), ctx.registry);
+  const moved = movedFrom(entries);
+  return entries.map((entry) => {
+    const type = typeOf(entry, ctx);
+    const def = ctx.registry.find((item) => item.type === type);
+    const variant = isNewEntry(entry) ? (entry.variant ?? def?.variants[0]?.name ?? "default") : (ctx.liveVariants[entry.from] ?? def?.variants[0]?.name ?? "default");
+    const base = { key: keyOf(entry), type, variant, title: def?.title ?? type, isNew: isNewEntry(entry) };
+    if (entry.removed === true) return { ...base, removed: true, moved: false, keep: null, up: TAKE_BACK_FIRST, down: TAKE_BACK_FIRST };
+    const at = kept.indexOf(entry);
+    const keep = mustKeep({ page: ctx.page, type, index: at, contactPath: ctx.contactPath, catalogPath: ctx.catalogPath });
+    return { ...base, removed: false, moved: !isNewEntry(entry) && moved.has(entry.from), keep, up: limits[at].up, down: limits[at].down };
+  });
+}
+
+export type LayoutAction =
+  | { action: "add"; after: string | null; type: string; variant?: string }
+  | { action: "move"; block: string; direction: "up" | "down" }
+  | { action: "move"; block: string; to: number }
+  | { action: "remove"; block: string }
+  | { action: "restore"; block: string };
+
+export type LayoutResult = { ok: true; entries: LayoutEntry[]; id?: string; position?: number; total?: number } | { ok: false; problem: string };
+
+const no = (problem: string): { ok: false; problem: string } => ({ ok: false, problem });
+const NOT_THERE = "That section isn't on this page any more. Reload the page and try again.";
+
+/** Applies one action to a page's entries. Refuses, in plain words, what the page must keep and what cannot move; the editor's own build judges the rest. */
+export function applyLayoutAction(entries: readonly LayoutEntry[], input: LayoutAction, ctx: LayoutContext): LayoutResult {
+  const list = [...entries];
+  const indexOfKey = (key: string): number => list.findIndex((entry) => keyOf(entry) === key);
+
+  if (input.action === "add") {
+    const def = ctx.registry.find((item) => item.type === input.type);
+    if (!def || !pickable(def, ctx.liveKinds)) return no("That kind of section can't be added here. Pick one from the list.");
+    const variant = input.variant ?? def.variants[0]?.name;
+    if (variant === undefined || !def.variants.some((item) => item.name === variant)) return no("That style isn't one of this section's designs. Pick one from the list.");
+    let at = 0;
+    if (input.after !== null) {
+      const found = indexOfKey(input.after);
+      if (found === -1) return no(NOT_THERE);
+      at = found + 1;
+    }
+    const entry: NewEntry = { id: newId(), type: def.type, variant, content: structuredClone(def.example) };
+    list.splice(at, 0, entry);
+    return { ok: true, entries: list, id: `@${entry.id}`, position: list.slice(0, at + 1).filter((item) => item.removed !== true).length, total: list.filter((item) => item.removed !== true).length };
+  }
+
+  const at = indexOfKey(input.block);
+  if (at === -1) return no(NOT_THERE);
+  const entry = list[at];
+
+  if (input.action === "restore") {
+    if (entry.removed !== true) return no("That section is already on the page.");
+    list[at] = isNewEntry(entry) ? { id: entry.id, type: entry.type, ...(entry.variant === undefined ? {} : { variant: entry.variant }), content: entry.content } : { from: entry.from };
+    return { ok: true, entries: list };
+  }
+
+  if (entry.removed === true) return no(TAKE_BACK_FIRST);
+  const kept = list.filter((item) => item.removed !== true);
+  const place = kept.indexOf(entry);
+
+  if (input.action === "remove") {
+    const keep = mustKeep({ page: ctx.page, type: typeOf(entry, ctx), index: place, contactPath: ctx.contactPath, catalogPath: ctx.catalogPath });
+    if (keep !== null) return no(keep);
+    list[at] = { ...entry, removed: true };
+    return { ok: true, entries: list };
+  }
+
+  // move: step by step, so every step meets the limits of the order it starts from
+  const target = "to" in input ? input.to : place + (input.direction === "up" ? -1 : 1) + 1;
+  if (!Number.isInteger(target) || target < 1 || target > kept.length) return no("There is no such place on this page.");
+  const types = kept.map((item) => typeOf(item, ctx));
+  let now = place;
+  while (now !== target - 1) {
+    const dir = target - 1 < now ? "up" : "down";
+    const limit = moveLimits(types, ctx.registry)[now][dir];
+    if (limit !== null) return no(limit);
+    const next = now + (dir === "up" ? -1 : 1);
+    [types[now], types[next]] = [types[next], types[now]];
+    now = next;
+  }
+  if (now === place) return { ok: true, entries: list, position: place + 1, total: kept.length };
+  const rest = list.filter((item) => item !== entry);
+  const keptRest = rest.filter((item) => item.removed !== true);
+  const before = keptRest[target - 1];
+  rest.splice(before === undefined ? rest.length : rest.indexOf(before), 0, entry);
+  return { ok: true, entries: rest, position: target, total: kept.length };
+}

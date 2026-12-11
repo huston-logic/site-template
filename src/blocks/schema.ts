@@ -199,6 +199,11 @@ export type BlockDefinition<F extends Fields = Fields> = {
   placement: Placement;
   motion: Motion;
   fixedAnchor?: string;
+  /**
+   * Set (a plain reason in owner words, such as "It needs a form made first.") on a block the owner cannot add from the
+   * section picker in Edit mode because it needs a setting or another thing made first. Unset means it is offered.
+   */
+  notInPicker?: string;
   /** Why the block needs client JavaScript; required when its folder holds a "use client" file. */
   interactive?: string;
   /** The collection a list block reads its items from; the renderer resolves them. */

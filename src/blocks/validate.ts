@@ -561,6 +561,9 @@ export function validateRegistry(registry: readonly AnyBlockDefinition[], repo: 
     if (signature !== undefined && (signature.keyframes.trim() === "" || signature.reason.trim() === "")) {
       out.push(`${name}: a signature animation needs the name of its keyframes and a reason.`);
     }
+    if (def.notInPicker !== undefined && (typeof def.notInPicker !== "string" || def.notInPicker.trim() === "")) {
+      out.push(`${name}: notInPicker needs a plain reason (like "It needs a form made first.") or must be left out.`);
+    }
     const onlyOn = def.placement.onlyOn;
     if (onlyOn !== undefined && !PAGE_PATH_RE.test(onlyOn)) out.push(`${name}: placement onlyOn "${onlyOn}" must be a page path like /blog.`);
     if (def.collection !== undefined && !(COLLECTION_KINDS as readonly string[]).includes(def.collection)) {

@@ -7,9 +7,10 @@ import { isObject } from "../../json.ts";
 import { ownerKey } from "../../owner-id.ts";
 import type { Editor, Owner } from "../../types.ts";
 import { GITHUB_DOWN } from "../../types.ts";
-import type { EditStateData } from "../drafts.ts";
+import type { EditStateData, LayoutInput, LayoutSaveData, SectionChoice } from "../drafts.ts";
 import {
   ASK_LIMITS,
+  ASK_SECTION_TOOLS,
   ASK_TOOLS,
   type AskAnswer,
   type AskDropAnswer,
@@ -19,7 +20,7 @@ import {
   type AskUsage,
 } from "./contract.ts";
 import { createMeter } from "./meter.ts";
-import { buildPrompt, type AskField } from "./prompt.ts";
+import { buildPrompt, type AskField, type PageSection } from "./prompt.ts";
 import { callAsk, type ProviderResult } from "./provider.ts";
 
 export interface AskDeps {
@@ -53,7 +54,8 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 
 interface Body {
   page: string;
-  block: number | null;
+  /** The page-file index of the section the ask is aimed at, "@<id>" for a section the owner added, or null for the whole page. */
+  block: number | string | null;
   ask: string;
   answering: boolean;
 }
@@ -62,7 +64,8 @@ function parseBody(raw: unknown): Body | string {
   if (!isObject(raw)) return "That wasn't understood.";
   const { page, block, ask, answering } = raw;
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return "Say which page the ask is about.";
-  if (block !== null && block !== undefined && !(typeof block === "number" && Number.isInteger(block) && block >= 0)) return "Say which section the ask is about.";
+  const section = (typeof block === "number" && Number.isInteger(block) && block >= 0) || (typeof block === "string" && /^@[a-z0-9]{6}$/.test(block));
+  if (block !== null && block !== undefined && !section) return "Say which section the ask is about.";
   if (typeof ask !== "string") return "Type what you want changed.";
   if (answering !== undefined && typeof answering !== "boolean") return "That wasn't understood.";
   return { page, block: block ?? null, ask: ask.trim(), answering: answering === true };
@@ -95,6 +98,39 @@ function stringField(input: unknown, name: string): string | null {
   return isObject(input) && Object.keys(input).length === 1 ? (typeof input[name] === "string" ? input[name] : null) : null;
 }
 
+/** The page's sections the ask may name, by the number the prompt shows, and the designs it may add. */
+interface Structure {
+  sections: (PageSection & { key: string })[];
+  choices: SectionChoice[];
+}
+
+const isCount = (value: unknown, min: number, max: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+
+/** One section tool's input as a layout action, or null when it is anything but exactly what the tool takes. */
+function sectionAction(name: string, input: unknown, structure: Structure): { input: Omit<LayoutInput, "page">; words: string } | null {
+  if (!isObject(input)) return null;
+  const keys = Object.keys(input).sort().join(",");
+  const count = structure.sections.length;
+  if (name === ASK_SECTION_TOOLS.add) {
+    if (keys !== "after,type,variant" || !isCount(input.after, 0, count)) return null;
+    const choice = structure.choices.find((item) => item.type === input.type && item.variant === input.variant);
+    if (!choice) return null;
+    const after = input.after === 0 ? null : structure.sections[input.after - 1].key;
+    return { input: { action: "add", after, type: choice.type, variant: choice.variant }, words: `added a ${choice.title} section` };
+  }
+  if (name === ASK_SECTION_TOOLS.move) {
+    if (keys !== "section,to" || !isCount(input.section, 1, count) || !isCount(input.to, 1, count)) return null;
+    const section = structure.sections[input.section - 1];
+    return { input: { action: "move", block: section.key, to: input.to }, words: `moved the ${section.title} section to place ${input.to}` };
+  }
+  if (name === ASK_SECTION_TOOLS.remove) {
+    if (keys !== "section" || !isCount(input.section, 1, count)) return null;
+    const section = structure.sections[input.section - 1];
+    return { input: { action: "remove", block: section.key }, words: `removed the ${section.title} section` };
+  }
+  return null;
+}
+
 export function createAsk(deps: AskDeps): AskService {
   const { editor, kv, settings } = deps;
   const now = deps.now ?? (() => new Date());
@@ -122,7 +158,10 @@ export function createAsk(deps: AskDeps): AskService {
     if (state.isError || !state.data) return reply(502, { ok: false, outcome: "unavailable", message: state.isError ? state.text : GITHUB_DOWN });
     const data: EditStateData = state.data;
     if (!data.page) return refuse(NO_PAGE);
-    const inScope = body.block === null ? data.page.blocks : data.page.blocks.filter((block) => block.index === body.block);
+    // Sections the owner has removed are not offered: the words in them are not published.
+    const removedKeys = new Set((data.layout?.entries ?? []).filter((entry) => entry.removed).map((entry) => entry.key));
+    const pageBlocks = data.page.blocks.filter((block) => !removedKeys.has(String(block.index)));
+    const inScope = body.block === null ? pageBlocks : pageBlocks.filter((block) => block.index === body.block);
     if (inScope.length === 0) return refuse(body.block === null ? "There is nothing on this page that can be changed here." : "That section has no words or photo description to change here. Tap another section.");
 
     const key = await ownerKey(owner.email);
@@ -133,7 +172,17 @@ export function createAsk(deps: AskDeps): AskService {
       earlier = { ask: held.ask, question: held.question };
     }
 
-    const prompt = buildPrompt({ ask: body.ask, path: body.page, blocks: data.page.blocks, draftEdits: data.draft.edits, block: body.block, voice: await voiceGuide(), ...(earlier ? { earlier } : {}) });
+    const structure = await structureOf(data);
+    const prompt = buildPrompt({
+      ask: body.ask,
+      path: body.page,
+      blocks: pageBlocks,
+      draftEdits: data.draft.edits,
+      block: body.block,
+      voice: await voiceGuide(),
+      ...(structure ? { structure: { sections: structure.sections.map(({ number, type, title }) => ({ number, type, title })), choices: structure.choices } } : {}),
+      ...(earlier ? { earlier } : {}),
+    });
     if (prompt.fields.length === 0 || prompt.pageDataChars > ASK_LIMITS.maxPageDataChars) return refuse(TAP_FIRST);
 
     const taken = await meter.take(key);
@@ -150,7 +199,7 @@ export function createAsk(deps: AskDeps): AskService {
     // A credit is given back only while no answer has come back: once the AI has answered, the ask was paid for (design A9).
     let answered = false;
     try {
-      const result: ProviderResult = await callAsk({ apiKey: deps.apiKey, model: settings.model, system: prompt.system, user: prompt.user, fieldIds: prompt.fields.map((field) => field.id), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      const result: ProviderResult = await callAsk({ apiKey: deps.apiKey, model: settings.model, system: prompt.system, user: prompt.user, fieldIds: prompt.fields.map((field) => field.id), ...(structure ? { sections: { types: [...new Set(structure.choices.map((choice) => choice.type))], variants: [...new Set(structure.choices.map((choice) => choice.variant))] } } : {}), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await meter.refund(taken.charged);
         log("ask_no_answer", { status: result.status });
@@ -164,7 +213,7 @@ export function createAsk(deps: AskDeps): AskService {
         log("ask_unusable");
         return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
       }
-      return await outcome(owner, key, body, earlier, prompt.fields, result);
+      return await outcome(owner, key, body, earlier, prompt.fields, result, structure);
     } catch {
       if (!answered) await meter.refund(taken.charged);
       log("ask_failed");
@@ -179,6 +228,7 @@ export function createAsk(deps: AskDeps): AskService {
     earlier: { ask: string; question: string } | undefined,
     fields: AskField[],
     result: Extract<ProviderResult, { kind: "tool" }>,
+    structure: Structure | null,
   ): Promise<{ status: number; body: AskAnswer }> {
     const unusable = async () => {
       log("ask_unusable");
@@ -201,6 +251,8 @@ export function createAsk(deps: AskDeps): AskService {
       return reply(200, { ok: true, outcome: "needs-us", message: "That needs something Edit mode can't do yet.", reason });
     }
 
+    if (structure && (Object.values(ASK_SECTION_TOOLS) as string[]).includes(result.name)) return sectionOutcome(owner, key, body, result, structure);
+
     if (result.name !== ASK_TOOLS.change) return unusable();
     const changes = parseChanges(result.input, new Map(fields.map((field) => [field.id, field])));
     if (changes === null) return unusable();
@@ -221,6 +273,49 @@ export function createAsk(deps: AskDeps): AskService {
     const { changed } = done;
     const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : `Done: ${plural(changed.length, "change", "changes")}, not yet published.`;
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
+  }
+
+  /** The numbered sections and the designs on offer, or null when the page has no sections to number or the editor has nothing to offer. */
+  async function structureOf(data: EditStateData): Promise<Structure | null> {
+    const entries = (data.layout?.entries ?? []).filter((entry) => !entry.removed);
+    if (entries.length === 0) return null;
+    const offered = await editor.editSections();
+    if (offered.isError || !Array.isArray(offered.data) || offered.data.length === 0) return null;
+    return { sections: entries.map((entry, index) => ({ key: entry.key, number: index + 1, type: entry.type, title: entry.title })), choices: offered.data };
+  }
+
+  async function sectionOutcome(
+    owner: Owner,
+    key: string,
+    body: Body,
+    result: Extract<ProviderResult, { kind: "tool" }>,
+    structure: Structure,
+  ): Promise<{ status: number; body: AskAnswer }> {
+    const action = sectionAction(result.name, result.input, structure);
+    if (action === null) {
+      log("ask_unusable");
+      return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
+    }
+    const input = action.input as LayoutInput;
+    if (input.action === "move" && structure.sections.find((section) => section.key === input.block)?.number === input.to) {
+      await kv.delete(`askq:${key}`);
+      return reply(200, { ok: true, outcome: "done", message: "That section is already there, so nothing changed.", count: 0, changed: [] });
+    }
+    const saved = await editor.layoutSave(owner, { ...input, page: body.page }, { fromAsk: true });
+    if (saved.isError) {
+      const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
+      if (problems.length === 1 && problems[0] === GITHUB_DOWN) return reply(502, { ok: false, outcome: "unavailable", message: GITHUB_DOWN });
+      return reply(200, { ok: false, outcome: "refused", message: "That change can't be made as asked, so nothing changed.", problems });
+    }
+    await kv.delete(`askq:${key}`);
+    const done = saved.data as LayoutSaveData;
+    const layout = {
+      action: input.action as "add" | "move" | "remove",
+      ...(done.id === undefined ? {} : { id: done.id }),
+      ...(done.position === undefined ? {} : { position: done.position, total: done.total ?? 0 }),
+    };
+    const message = `Done: ${action.words}, not yet published.`;
+    return reply(200, { ok: true, outcome: "done", message, count: done.count, changed: [], layout });
   }
 
   return {

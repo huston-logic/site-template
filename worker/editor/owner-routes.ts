@@ -22,7 +22,7 @@ import {
   type ThemeColors,
 } from "./owner-page.ts";
 import { isObject } from "./json.ts";
-import type { Editor } from "./types.ts";
+import type { AssetsLike, Editor } from "./types.ts";
 
 interface AuthRequestLike {
   scope: string[];
@@ -58,6 +58,8 @@ export interface OwnerContext {
   theme: ThemeColors;
   /** The ask box's service: present only while its settings are on and the Worker holds ANTHROPIC_API_KEY. */
   ask?: AskService;
+  /** The Worker's static assets (`env.ASSETS`), for Edit mode's section pieces. */
+  assets?: AssetsLike;
   rateLimit?: RateLimit;
   fetch?: typeof fetch;
   now?: () => Date;
@@ -111,7 +113,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const url = new URL(request.url);
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}) }, owner, {
+  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}) }, owner, {
     notFound: () => message("Page not found", "There is nothing at this address.", 404),
     crossSite: () => html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link: { href: "/owner/edit", label: "Open Edit mode" } }), 403),
   });

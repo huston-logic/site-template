@@ -1,8 +1,14 @@
 // The one call to the AI (design A3): a plain `fetch` to the Messages API, no SDK. No tool results go back and nothing loops, so
 // one ask is one billed request. The key, the request body and every word in it are never logged.
 import { isObject } from "../../json.ts";
-import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_TOOLS, type AskModel } from "./contract.ts";
+import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_SECTION_TOOLS, ASK_TOOLS, type AskModel } from "./contract.ts";
 import type { TokenCounts } from "./meter.ts";
+
+/** The sections the ask may add (the pieces the editor offers): the enums of the section tools. */
+export interface SectionTools {
+  types: string[];
+  variants: string[];
+}
 
 export interface ProviderInput {
   apiKey: string;
@@ -11,6 +17,8 @@ export interface ProviderInput {
   user: string;
   /** The field ids offered in this ask (f1, f2, ...): the only values `change_text` may name. */
   fieldIds: string[];
+  /** When set, the add, move and remove section tools are offered too (Edit mode, build 4). */
+  sections?: SectionTools;
   fetch?: typeof fetch;
 }
 
@@ -21,8 +29,8 @@ export type ProviderResult =
   | { kind: "unusable"; usage: TokenCounts };
 
 /** Strict tool schemas use a subset of JSON Schema: no lengths or counts. The Worker enforces those. */
-export function askTools(fieldIds: string[]): unknown[] {
-  return [
+export function askTools(fieldIds: string[], sections?: SectionTools): unknown[] {
+  const tools = [
     {
       name: ASK_TOOLS.change,
       description: "Change the words of one or more of the offered fields. Use it when the owner's ask can be done by rewording the offered fields. Give the complete new text of each field you change.",
@@ -53,20 +61,59 @@ export function askTools(fieldIds: string[]): unknown[] {
     },
     {
       name: ASK_TOOLS.cannot,
-      description: "Say that the ask needs something this tool cannot do: adding, moving or removing sections or list items, new pages, links, swapping photos, settings, or other pages.",
+      description: sections
+        ? "Say that the ask needs something none of the other tools can do: adding or removing list items, new pages, links, swapping photos, settings, other pages, or a section that is not in the offered list."
+        : "Say that the ask needs something this tool cannot do: adding, moving or removing sections or list items, new pages, links, swapping photos, settings, or other pages.",
       strict: true,
       input_schema: { type: "object", properties: { reason: { type: "string", description: "One short sentence in plain words saying what is needed." } }, required: ["reason"], additionalProperties: false },
+    },
+  ];
+  if (!sections) return tools;
+  const number = (description: string) => ({ type: "integer", description });
+  return [
+    ...tools,
+    {
+      name: ASK_SECTION_TOOLS.add,
+      description: "Add one new section of an offered design to the page, after the numbered section. Its words start as an example the owner then edits.",
+      strict: true,
+      input_schema: {
+        type: "object",
+        properties: {
+          type: { type: "string", enum: sections.types, description: "The kind of section, from the offered list." },
+          variant: { type: "string", enum: sections.variants, description: "The design of that kind, from the offered list." },
+          after: number("The number of the section to add it after, as listed. 0 means the very top, which is never allowed."),
+        },
+        required: ["type", "variant", "after"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: ASK_SECTION_TOOLS.move,
+      description: "Move one section to another place on the page.",
+      strict: true,
+      input_schema: {
+        type: "object",
+        properties: { section: number("The number of the section to move, as listed."), to: number("The place it should end up in, counting from 1.") },
+        required: ["section", "to"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: ASK_SECTION_TOOLS.remove,
+      description: "Remove one section from the page. The owner can take it back until they send their changes.",
+      strict: true,
+      input_schema: { type: "object", properties: { section: number("The number of the section to remove, as listed.") }, required: ["section"], additionalProperties: false },
     },
   ];
 }
 
 /** The request body: no sampling parameters and no thinking setting (the API version refuses the first, and the model's default is fine). */
-export function askBody(input: Pick<ProviderInput, "model" | "system" | "user" | "fieldIds">): Record<string, unknown> {
+export function askBody(input: Pick<ProviderInput, "model" | "system" | "user" | "fieldIds" | "sections">): Record<string, unknown> {
   return {
     model: input.model,
     max_tokens: ASK_LIMITS.maxOutputTokens,
     system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
-    tools: askTools(input.fieldIds),
+    tools: askTools(input.fieldIds, input.sections),
     tool_choice: { type: "auto", disable_parallel_tool_use: true },
     output_config: { effort: "low" },
     messages: [{ role: "user", content: input.user }],

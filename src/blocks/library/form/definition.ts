@@ -16,6 +16,7 @@ export const formDefinition = defineBlock({
     { name: "beside", description: "The heading and intro on the left, the form panel on the right (stacked on phones)." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "compact" },
+  notInPicker: "It needs a form made first.",
   motion: { entrance: "none", reason: "People type here, so the form stays still and is usable the moment it appears." },
   example: {
     form: "showcase-example",

@@ -268,6 +268,12 @@ describe("wranglerText: editor bindings", () => {
     }
   });
 
+  test("section pieces are never served from the public side: the Worker runs first for /_sections/* only with the editor on", () => {
+    assert.ok(EDITOR_PATHS.includes("/_sections/*"));
+    assert.match(wranglerText(withEditor()), /"run_worker_first": \[[^\]]*"\/_sections\/\*"/);
+    assert.doesNotMatch(wranglerText(config()), /_sections/);
+  });
+
   test("an enabled editor adds its paths, both KV namespaces, the rate limit and the secret", () => {
     const text = wranglerText(withEditor());
     for (const path of EDITOR_PATHS) assert.ok(text.includes(`"${path}"`), path);

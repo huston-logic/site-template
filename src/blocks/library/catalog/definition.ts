@@ -17,6 +17,7 @@ export const catalogDefinition = defineBlock({
     { name: "showcase", description: "Three larger cards across on wide screens and one on phones, with the name set larger and a quiet line of facts under it." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
+  notInPicker: "It needs the catalog set up first.",
   motion: { entrance: "none", reason: "The filter bar reveals and hides cards itself, so the grid stays still and never moves under the visitor's pointer." },
   example: {
     heading: "A short heading for the catalog",

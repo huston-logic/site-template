@@ -50,6 +50,25 @@ describe("tryItPage", () => {
   });
 });
 
+describe("tryItPage with a layout context (build 4)", () => {
+  const context = { contactPath: "/contact", catalogPath: "/shop" };
+  it("lists every block with its title, place and why it must stay, and gives a page with nothing editable a file", () => {
+    const hero = registry.find((entry) => entry.type === "hero");
+    assert.ok(hero);
+    const file = { path: "/contact", status: "live", blocks: [{ type: "hero", content: hero.example }, { type: "contact-form", content: {} }, { type: "closing-cta", variant: "plain", content: {} }] };
+    const page = tryItPage(file, registry, context);
+    assert.ok(page?.layout);
+    assert.deepEqual(page.layout.map((entry) => [entry.index, entry.type]), [[0, "hero"], [1, "contact-form"], [2, "closing-cta"]]);
+    assert.match(page.layout[0]?.keep ?? "", /top of the page/);
+    assert.match(page.layout[1]?.keep ?? "", /contact form/);
+    assert.equal(page.layout[2]?.keep, null);
+    assert.equal(page.layout[2]?.variant, "plain");
+    assert.equal(page.layout[2]?.position, "last");
+    assert.equal(tryItPage({ path: "/x", status: "live", blocks: [] }, registry, context)?.layout?.length, 0);
+    assert.equal(tryItPage({ path: "/x", status: "archived", blocks: [] }, registry, context), null);
+  });
+});
+
 describe("tryItFileName", () => {
   it("maps a path to its page file's name", () => {
     assert.equal(tryItFileName("/"), "home");

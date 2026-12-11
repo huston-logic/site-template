@@ -112,7 +112,8 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     whole.value = "";
     which.appendChild(whole);
     st.page.blocks.forEach(function (b) {
-      if (!b.fields.length) return;
+      /* A section added in this draft has no place in the page file yet, so the ask box cannot aim at it. */
+      if (!b.fields.length || typeof b.index !== "number") return;
       var o = el("option", "", blockLabel(b));
       o.value = String(b.index);
       which.appendChild(o);
@@ -192,7 +193,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       if (res.outcome === "done") {
         var n = res.changed ? res.changed.length : 0;
         ask.answering = false;
-        if (n > 0) ask.last = { count: n };
+        if (n > 0 || res.layout) ask.last = { count: n > 0 ? n : 1 };
         askRender();
         if (open) ctl.close();
         askRefresh(function () { announce(n > 0 ? "Done: " + plural(n, "change") + ", not yet published." : res.message); });
@@ -280,16 +281,10 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
   }
 
   /* After the AI changed the draft, or the last ask was dropped: read the draft again and paint the page. */
+  /* The editor's own refresh: the words, and the sections an ask added, moved or removed. */
   function askRefresh(then) {
-    api("GET", "/owner/edit/state?path=" + encodeURIComponent(pagePath)).then(function (res) {
-      if (!res.ok) { say(res.message); return; }
-      if (!res.page) res.page = st.page;
-      ingest(res);
-      if (showBefore) toggleBefore();
-      paintAll();
-      update();
-      if (then) then();
-    }).catch(function (err) { failed(err); });
+    if (showBefore) toggleBefore();
+    loadPieces().then(refresh).then(function () { if (then) then(); }).catch(function (err) { failed(err); });
   }
   function dropLast() {
     if (ask.dropping) return;

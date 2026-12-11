@@ -18,6 +18,7 @@ export const quoteBuilderDefinition = defineBlock({
     { name: "beside", description: "The heading and introduction on the left, the builder panel on the right (stacked on phones)." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
+  notInPicker: "It needs the catalog set up first.",
   motion: { entrance: "default" },
   example: {
     heading: "A short heading that invites a quote request",

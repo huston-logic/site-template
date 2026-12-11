@@ -64,10 +64,31 @@ export const TRY_IT_LIMITS = {
 /** One field in a page file, with its value there: build 1's state answer shape. */
 export type TryItField = EditableField & { value: unknown };
 
-/** `/_try-it/pages/<file>.json`: a live page's editable blocks (blocks with no editable field are left out). */
+/** One block of a page file, for the sections bar (build 4): what it is and why it must stay, if it must. */
+export interface TryItLayoutEntry {
+  /** The block's index in the page file. */
+  index: number;
+  type: string;
+  variant: string;
+  title: string;
+  position: string;
+  maxPerPage?: number;
+  /** Why Remove is not allowed (src/edit-mode/sections.ts, mustKeep), or null. */
+  keep: string | null;
+}
+
+/** `/_try-it/pages/<file>.json`: a live page's editable blocks (blocks with no editable field are left out), and every block in `layout`. */
 export interface TryItPage {
   path: string;
   blocks: { index: number; type: string; fields: TryItField[] }[];
+  layout?: TryItLayoutEntry[];
+}
+
+/** One document in `/_try-it/docs.json` (a live post or team member, the business details): build 1's state answer shape for a document. */
+export interface TryItDoc {
+  /** `item:<kind>/<slug>` or `settings:business` (src/edit-mode/doc-fields.ts). */
+  key: string;
+  fields: TryItField[];
 }
 
 /** One document in `/_try-it/docs.json` (a live post or team member, the business details): build 1's state answer shape for a document. */

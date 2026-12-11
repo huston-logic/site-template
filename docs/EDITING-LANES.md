@@ -30,7 +30,7 @@ There are three ways: by chat, by tapping the page, or by asking in the ask box.
 ### By tapping the page (Edit mode)
 
 1. Open your owner page and choose **Edit this site**.
-2. Tap words or a photo and change them.
+2. Tap words or a photo and change them. To add, move or remove a section, or make a new page, use the section buttons and **New page** in the bar.
 3. You see them on the page, marked as not yet live.
 4. Press **Review and publish**, read the list, then press **Publish**.
 5. The bar says when it is live. **Undo last change** takes it back.
@@ -60,6 +60,11 @@ Ask for any of these in plain words.
 - **Add, remove or reorder sections** on a page, using the sections listed below. Works today.
 - **Add a new page** made from those sections. Works today. A page can also sit under another, such as "a page under
   Services" at `/services/residential`. It goes no deeper, and it cannot go under your blog or your catalog page.
+- **Add, move and remove sections from Edit mode, and make a new page.** Press **+ Add a section after ...** between
+  sections, pick one of your section designs and tap its words and photos. Move or remove a section with its buttons.
+  Some sections must stay (the top section, the contact form, the catalog and the post list), and the button says why.
+  Works today, once Edit mode is on for your site. The changes show on the page and are published with **Publish**. See the Sections and new pages part of
+  the Edit mode section in [EDITING.md](EDITING.md).
 - **Add a page to the menu.** The menu has a header, a footer and a legal line. Works today.
 - **Archive a page.** An archived page leaves the site and the menu. Nothing is deleted, and you can ask for the page
   back at any time. Works today.
