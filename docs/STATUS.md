@@ -3,14 +3,14 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-11 (#68 merged 04:27 UTC).
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-11 (#68 merged 04:27 UTC, #69 19:11 UTC).
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #68, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** #69 (Edit mode build 5).
-- **Edit mode (#61, #63, #65, #67, #68, build 5 in #69), off by default:** one tap opens one sheet; tap words, photos, posts and business details; add, move and remove sections and
+- **Merged:** PRs #1 to #69 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #68 (Edit mode build 4) merged 2026-12-11 04:27 UTC, #69 (build 5) 19:11 UTC. **Open:** none but this docs PR.
+- **Edit mode (#61, #63, #65, #67, #68, #69), off by default:** one tap opens one sheet; tap words, photos, posts and business details; add, move and remove sections and
   make pages; the ask box (`editor.editMode.ai`) and try-it mode (`editor.editMode.tryIt`, `?try-it`, saves nothing). Mocks and a fake AI only.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
@@ -20,8 +20,8 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 In order. First: read "Needs your eyes" on #68 (AGENTS.md) and #67 (AGENTS.md), then on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
 
-0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site and to hustonlogic.com
-   (ghuston/huston-tech-website), one PR each, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
+0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site
+   (huston-logic/structural-integrity-engineering), one PR, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
    true` with his own `palette.css`, `fonts.ts` and `public/brand/` logo; his `services--*.json` port unchanged; his `Logo.tsx`, OG and theme color stay (B7).
    Also port rule 19 (#50) and the search checks (#53). The content check may name repeated titles or "Learn more" buttons there: fix the copy with the
    client, never the check. Set `listings` (`staffedLocation` only for a staffed storefront) in `business.json`, then run `npm run check:search -- <domain>`.
@@ -97,8 +97,6 @@ In order. First: read "Needs your eyes" on #68 (AGENTS.md) and #67 (AGENTS.md), 
    upright, a PDF downloads with the sandbox header, a phone video is refused, and a transparent PNG logo stays transparent.
 23. Decide the one-connector option for clients with a site and the Pipeline app: `docs/proposals/one-connector.md`.
 24. Update Playwright's Chromium on your Mac (installing a browser needs your OK): `npx playwright install chromium`.
-25. hustonlogic.com (ghuston/huston-tech-website): convert to blocks (`docs/CONVERT-TO-BLOCKS.md`), then the editor settings and forms
-   (`docs/EDITING.md`), managed hosting and the Pipeline destination, in the same run as item 0. Dylan's site is already on blocks.
 26. Connect a site to a Pipeline app copy (only mocked tests so far): set `INTAKE_SECRET` in the app copy and the site, set `contact.destination`
    to `"pipeline"`, `contact.pipelineUrl` and `contact.rateLimitIds`, `npm run sync:config`, merge, then send one test note and delete the test
    lead. Optional: teach the intake a form-name field (today the form's name is the first line of the message).
@@ -109,14 +107,16 @@ In order. First: read "Needs your eyes" on #68 (AGENTS.md) and #67 (AGENTS.md), 
 31. Decide the AGENTS.md question from `docs/TEMPLATE.md` section E: which Huston content rules stay as template defaults.
 33. For each new client repo made from this template: turn on "Allow auto-merge", apply the ruleset, set the Worker secrets yourself
    (`docs/pipeline/client-onboarding-checklist.md`, `docs/SECRETS.md`, `docs/ruleset-protect-main.json`, `docs/LAUNCH-CHECKLIST.md`).
-35. Turn Edit mode on for hustonlogic.com later (accounts, so yours): after the editor (item 20) and uploads (item 22) work there,
-   port #61, set `editor.editMode.enabled: true`, `npm run check:config`, PR, merge; then walk it on a phone (`docs/EDITING.md`, "Edit mode").
-36. Ask box on hustonlogic.com later (after 35; port #63; `docs/EDITING.md`, "The ask box"): an Anthropic workspace with a monthly spend
+35. Turn Edit mode on for hustonlogic.com later (accounts, so yours). Its code is already there, off (ghuston/huston-tech-website#86). After the
+   editor (item 20) and uploads (item 22) work there, set `editor.editMode.enabled: true`, `npm run check:config`, PR, merge; then walk it on a
+   phone (`docs/EDITING.md`, "Edit mode").
+36. Ask box on hustonlogic.com later (after 35; its code is there too; `docs/EDITING.md`, "The ask box"): an Anthropic workspace with a monthly spend
    limit and a key; `npx wrangler secret put ANTHROPIC_API_KEY`; `editor.editMode.ai.enabled: true`, `sync:config`, PR; one ask on a phone.
 37. Run `npm run test:asks` once with the key set on your Mac (cents). Mocks could not prove the real API takes the request, how often each
    model's answers are valid, or the real cost; then pick the default model.
-38. Try-it on hustonlogic.com (`docs/EDITING.md`, "Try-it mode"), after item 25: port #65; `tryIt.enabled: true`, check:config, PR, merge; a
-   "Try editing this site" button to `/<page>?try-it` (copy decision); walk it on a phone. Previews of a prospect's repo: `tryIt.previews: true`.
+38. Try-it on hustonlogic.com (`docs/EDITING.md`, "Try-it mode"): already in its code and turned on, with a "Try editing this site" link on Home
+   (ghuston/huston-tech-website#86 and #87, merged). It goes live once that site's failed production deploy is fixed (its STATUS, Needs Grant 0);
+   then walk it on a phone. Previews of a prospect's repo: `tryIt.previews: true`.
 39. Its demo ask, optional: a demo-only Anthropic workspace with a spend limit and key; `npx wrangler secret put TRY_IT_ANTHROPIC_API_KEY`;
    `contact.turnstileSiteKey` set; `tryIt.ai.enabled: true`; sync:config; PR; one ask on a phone. Privacy page wording (copy decision).
    Mocks could not prove the real Durable Object counts, Turnstile in the ask box on Safari, or the real API.
@@ -139,7 +139,7 @@ Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 4: copy
 
 ## Last run: Edit mode, build 5, the tap sheet and phone polish (2026-12-11)
 
-One PR, #69 (auto-merge queued), no new dependency; WebKit via a new personal cloud environment (`site-template`, adds `cdn.playwright.dev`). Opus planned and reviewed;
+One PR, #69 (merged 19:11 UTC; auto-merge queued 10:06), no new dependency; WebKit via a new personal cloud environment (`site-template`, adds `cdn.playwright.dev`). Opus planned and reviewed;
 five Sonnet runs, Haiku docs, three reviews, 18 fixes. Proof: production `out/` 67/67 and all screens identical to `main`; a11y 316 passed; WebKit sheet specs 19/19.
 
 | Measure | This run |
@@ -147,4 +147,4 @@ five Sonnet runs, Haiku docs, three reviews, 18 fixes. Proof: production `out/` 
 | Wall-clock time | about 2 hours to #69 opening (08:03 to 10:04 UTC) |
 | Commits | 27 on the branch, plus 3 worktree merges |
 | Time in checks | about 45 minutes (`check:fast` per commit, 3 full checks, 6 builds incl. 2 production, an `--all` screenshot gate, a11y suite 4 times at 3.7 min) |
-| Time waiting on CI | auto-merge queued on #69; see the PR |
+| Time waiting on CI | auto-merge queued on #69 at 10:06 UTC; merged 19:11 UTC |
