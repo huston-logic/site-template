@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { editMarkersFor, tryItFor } from "./build.ts";
+import { editMarkersFor } from "./build.ts";
+import { tryItFor } from "./try-it-build.ts";
 
 const config = (tryIt?: { enabled: boolean; previews: boolean }, owner = false) => ({
   domain: { productionBranch: "main" },

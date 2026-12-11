@@ -5,21 +5,10 @@ import { siteConfig } from "../../site.config.ts";
 import { isProductionBuild } from "../lib/build-target.ts";
 
 type TryItConfig = { enabled: boolean; previews: boolean };
-type EditModeConfig = {
+export type EditModeConfig = {
   domain: { productionBranch: string };
   editor: { enabled: boolean; editMode?: { enabled: boolean; tryIt?: TryItConfig } };
 };
-
-/**
- * Try-it mode (build 3, T2): production carries it when `tryIt.enabled`; a Workers Builds build that is not production (a
- * branch preview) when `tryIt.previews`; every other build (local, and GitHub CI, which is how the a11y job tests it) always.
- */
-export function tryItFor(config: EditModeConfig, env: Record<string, string | undefined>): boolean {
-  const tryIt = config.editor.editMode?.tryIt;
-  if (isProductionBuild(env, config.domain.productionBranch)) return tryIt?.enabled === true;
-  if (env["WORKERS_CI"]) return tryIt?.previews === true;
-  return true;
-}
 
 export function editMarkersFor(config: EditModeConfig, env: Record<string, string | undefined>): boolean {
   if (!isProductionBuild(env, config.domain.productionBranch)) return true;
@@ -27,4 +16,3 @@ export function editMarkersFor(config: EditModeConfig, env: Record<string, strin
 }
 
 export const EDIT_MARKERS: boolean = editMarkersFor(siteConfig, process.env);
-export const TRY_IT: boolean = tryItFor(siteConfig, process.env);
