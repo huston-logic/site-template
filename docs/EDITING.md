@@ -109,7 +109,7 @@ For tapping, nothing else is needed. There is no new secret and no new binding, 
 - **With Edit mode on**, each page carries a small loader script of about 150 bytes, and field markers. A marker is an attribute: a small label in the page's HTML that tells the editor which text or photo it is. Markers do not change how the page looks.
 - The loader does nothing for a visitor. It loads the editor only when the browser holds the Edit mode cookie, which the owner gets by choosing **Edit this site**. The editor's script comes from `/owner/edit/editor.js`, behind the owner's sign-in. Visitors cannot load it.
 - Previews and CI builds always carry the markers and the loader, as they carry drafts. The accessibility and Lighthouse checks run with them.
-- Build 5 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. The editor's script is now about [[EDITOR_SIZE]].
+- Build 5 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. The editor's script grew from about 72 KB to 114 KB (20 KB to 31 KB compressed), or 123 KB (33 KB compressed) with the ask box; the demo's script from about 109 KB to 152 KB (41 KB compressed). Visitors never load either.
 
 ### Known limits
 
