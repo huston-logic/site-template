@@ -249,7 +249,8 @@ test("every field a block lists is marked on the showcase, and nothing else is",
     document.querySelectorAll("[data-hl-b]").forEach((wrap) => {
       const pointers: string[] = [];
       wrap.querySelectorAll("[data-hl-f]").forEach((node) => {
-        if (node.closest("[data-hl-b]") === wrap) pointers.push(node.getAttribute("data-hl-f") ?? "");
+        // A field inside a document (a team member's photo) belongs to that document, not to the block (design E15).
+        if (node.closest("[data-hl-b]") === wrap && node.closest("[data-hl-doc]") === null) pointers.push(node.getAttribute("data-hl-f") ?? "");
       });
       out[wrap.getAttribute("data-hl-b") ?? ""] = pointers;
     });
