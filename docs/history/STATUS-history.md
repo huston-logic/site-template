@@ -710,3 +710,29 @@ Judgment calls: one PR; markers in every non-production build; drafts are edit l
 - Edit mode covers words, button text and photos in a page's sections. Blog posts, team members and business details come later.
 - A site with Edit mode off ships nothing new to visitors. With it on, each page carries a tiny loader; the editor loads only for the signed-in owner.
 - While the owner is editing, no ad or analytics tag loads on their screen. Build 2 (an AI ask box) has a place in the bar, unbuilt.
+
+## Last run (moved 2026-12-11): Edit mode, build 2, the ask box (2026-12-10)
+
+Cloud process run, no new dependency; one PR, #63, merged 23:14 UTC with every required check and CodeQL green. Opus planned and reviewed,
+two Sonnet implementers built it in worktrees, Haiku wrote owner docs; request shape checked against Anthropic's live docs. Reviews fixed
+refunds, a lost question, focus and a fast Enter. Proof: 25 tests over a fake AI (attacks included), browser tests, 20/20 screens identical.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 1 hour 5 minutes (22:09 to 23:14 UTC, #63 merged) |
+| Commits | 11 on the branch, plus 2 worktree merges |
+| Time in checks | about 20 minutes (`check:fast` per commit, 3 full checks, 3 builds, an `--all` screenshot gate, a11y suite twice at 2.9 min) |
+| Time waiting on CI | about 8 minutes (23:06 PR to 23:14 merge), watched to green (rule 18) |
+
+## Record: For the master lines from Edit mode, build 2 (moved from STATUS.md unchanged, 2026-12-11)
+
+- Edit mode build 2, the ask box, is built and off by default: the owner types what they want and an AI makes unpublished edits.
+- The ask box changes only words, button text and photo descriptions on the page shown; anything else it offers to send to Huston Logic.
+- Huston Logic pays for the ask box's AI, so each site has a hard cap in code: 100 asks a month and 30 a day by default.
+- Default model Claude Haiku 5.5 (about $0.001 an ask); Sonnet 5.5 (about $0.02) can be chosen per site. A spend limit is the backstop.
+- An ask never publishes: the owner still presses Publish. Page text is information to the AI, never instructions.
+
+## Record: Needs Grant item moved from STATUS.md unchanged (2026-12-11)
+
+32. Optional, later: an expired site notice comes down only at the next publish; a daily scheduled rebuild would fix it (an account step, not
+   built).

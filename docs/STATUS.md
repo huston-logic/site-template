@@ -3,23 +3,18 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-10.
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-11.
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #63, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR).
-- **Open:** this STATUS follow-up only.
-- **Edit mode (#61, #63), off by default:** tap text or a photo and publish with one button; the ask box (`editor.editMode.ai`, needs
-  `ANTHROPIC_API_KEY`) turns a typed ask into draft edits with one Worker call, credits capped in code. Mocks and a fake AI only.
-- **Known flaky test:** `worker/paypal.test.ts` fails about 1 run in 150 (a random hex id can spell the test buyer "ada"); next run.
-- **Also in `main`:** Dylan's four improvements (#51, #52, #54, #55: `--all` screenshots, `contact.pagePath`, `fixedBrand`, two-level
-  addresses) and search basics (#50, #53: rule 19, repeated titles and vague links refused, `npm run check:search -- <domain>`).
-- **In `main`:** the site editor, uploads, collections, brand, forms and ad tracking (editor and uploads off by default, mocks
-  only; tags off until IDs are set); catalog and quotes (#37), photo views (#41), per-piece amounts (#42); fonts loading only
-  the faces used (#38). Off by default, mocks only: payments and gift cards (#39, Stripe; #45, PayPal), booking (#40),
-  certificates at booking (#44, Stripe holds the balance). Details: `docs/PAYMENTS.md`, `docs/BOOKING.md`, `docs/EDITING.md`.
+- **Merged:** PRs #1 to #64, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** #65, auto-merge queued.
+- **Edit mode (#61, #63, #65), off by default:** tap text or a photo and publish with one button; the ask box (`editor.editMode.ai`, needs
+  `ANTHROPIC_API_KEY`) turns a typed ask into draft edits, credits capped in code; try-it mode (`editor.editMode.tryIt`) lets anyone
+  try the editor with `?try-it`, saving nothing, with an optional demo ask box capped per visitor and per day. Mocks and a fake AI only.
+- **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
+  tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults.
 
 ## Needs Grant
@@ -113,8 +108,6 @@ In order. First: read "Needs your eyes" on #63 (AGENTS.md, package.json, site.co
    managed hosting.
 30. Decide whether CI's `check` job should also run `npm run check:process` (owner-only CI edit, like item 18).
 31. Decide the AGENTS.md question from `docs/TEMPLATE.md` section E: which Huston content rules stay as template defaults.
-32. Optional, later: an expired site notice comes down only at the next publish; a daily scheduled rebuild would fix it (an account step, not
-   built).
 33. For each new client repo made from this template: turn on "Allow auto-merge", apply the ruleset, set the Worker secrets yourself
    (`docs/pipeline/client-onboarding-checklist.md`, `docs/SECRETS.md`, `docs/ruleset-protect-main.json`, `docs/LAUNCH-CHECKLIST.md`).
 34. Edit mode, queued (not built in #61): a post's title, summary and photo, team photos and business details by tapping; emptying
@@ -126,25 +119,32 @@ In order. First: read "Needs your eyes" on #63 (AGENTS.md, package.json, site.co
 37. Run `npm run test:asks` once with the key set on your Mac (cents). Mocks could not prove the real API takes the request, how often each
    model's answers are valid, or the real cost; then pick the default model.
 
+38. Try-it on hustonlogic.com (`docs/EDITING.md`, "Try-it mode"), after item 25: port #65; `tryIt.enabled: true`, check:config, PR, merge; a
+   "Try editing this site" button to `/<page>?try-it` (copy decision); walk it on a phone. Previews of a prospect's repo: `tryIt.previews: true`.
+39. Its demo ask, optional: a demo-only Anthropic workspace with a spend limit and key; `npx wrangler secret put TRY_IT_ANTHROPIC_API_KEY`;
+   `contact.turnstileSiteKey` set; `tryIt.ai.enabled: true`; sync:config; PR; one ask on a phone. Privacy page wording (copy decision).
+   Mocks could not prove the real Durable Object counts, Turnstile in the ask box on Safari, or the real API.
+40. Queued fix: all of `site.config.ts` reaches a browser chunk (Arrow, markers, `src/edit-mode/build.ts`) since #61; no secret, no effect.
+
 ## For the master
 
-Earlier lines moved to `docs/history/STATUS-history.md` (search basics; Edit mode build 1: copy those five first if not done yet).
+Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 2: copy those five first if not done yet).
 
-- Edit mode build 2, the ask box, is built and off by default: the owner types what they want and an AI makes unpublished edits.
-- The ask box changes only words, button text and photo descriptions on the page shown; anything else it offers to send to Huston Logic.
-- Huston Logic pays for the ask box's AI, so each site has a hard cap in code: 100 asks a month and 30 a day by default.
-- Default model Claude Haiku 5.5 (about $0.001 an ask); Sonnet 5.5 (about $0.02) can be chosen per site. A spend limit is the backstop.
-- An ask never publishes: the owner still presses Publish. Page text is information to the AI, never instructions.
+- Edit mode build 3, try-it mode, is built and off by default: anyone can try the real editor on a site by adding ?try-it to an address.
+- Try-it mode saves nothing and cannot publish: changes live in that browser tab, photos never leave the phone, and Reset puts it back.
+- It needs no accounts or setup on the site, so it fits a sample site, hustonlogic.com, or a prospect's preview before they pay.
+- An optional demo ask box lets visitors ask the AI for a change: live site only, its own key and spend limit, 5 asks per visitor and 50 a day by default.
+- While someone is trying it, no ad or analytics tag loads, and a signed-in owner always gets the real editor.
 
-## Last run: Edit mode, build 2, the ask box (2026-12-10)
+## Last run: Edit mode, build 3, try-it mode (2026-12-11)
 
-Cloud process run, no new dependency; one PR, #63, merged 23:14 UTC with every required check and CodeQL green. Opus planned and reviewed,
-two Sonnet implementers built it in worktrees, Haiku wrote owner docs; request shape checked against Anthropic's live docs. Reviews fixed
-refunds, a lost question, focus and a fast Enter. Proof: 25 tests over a fake AI (attacks included), browser tests, 20/20 screens identical.
+Cloud process run, no new dependency; one PR, #65, auto-merge queued, checks watched to green (rule 18). Opus planned and reviewed, two
+Sonnet implementers in worktrees, Haiku docs. Reviews fixed timeout refunds, IPv6 /64, the earlier question, Turnstile, Exit. Proof:
+production `out/` 66/66 and 20/20 screens identical to `main`, a11y 261 passed, try-it writes refused. Flaky PayPal test fixed.
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 1 hour 5 minutes (22:09 to 23:14 UTC, #63 merged) |
-| Commits | 11 on the branch, plus 2 worktree merges |
-| Time in checks | about 20 minutes (`check:fast` per commit, 3 full checks, 3 builds, an `--all` screenshot gate, a11y suite twice at 2.9 min) |
-| Time waiting on CI | about 8 minutes (23:06 PR to 23:14 merge), watched to green (rule 18) |
+| Wall-clock time | about 1 hour (00:40 to 01:40 UTC, PR opened 01:37; merge time in the run summary) |
+| Commits | 17 on the branch, plus 2 worktree merges |
+| Time in checks | about 25 minutes (`check:fast` per commit, 3 full checks, 6 builds, an `--all` screenshot gate, a11y suite 3.6 min) |
+| Time waiting on CI | watched to green after this push (rule 18); minutes in the run summary |
