@@ -62,6 +62,13 @@ export function TrackingTags({ ids, host }: TrackingBuild) {
   useEffect(() => {
     // The owner is editing (Edit mode's cookie): no third-party script shares the page with the editor, and no owner visit is counted.
     if (/(^|; )hl_edit=1(;|$)/.test(document.cookie)) return;
+    // Try-it mode (a visitor's demo of Edit mode): this tab's flag, or the address that sets it, counts nothing either.
+    if (/[?&]try-it(&|=|$)/.test(location.search)) return;
+    try {
+      if (sessionStorage.getItem("hl-try") === "1") return;
+    } catch {
+      // No storage: the address check above is all there is.
+    }
     if (navigator.globalPrivacyControl === true) return;
     if (host !== null && !isSiteHost(location.hostname, host)) return;
 

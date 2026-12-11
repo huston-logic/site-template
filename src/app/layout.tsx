@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { siteConfig } from "@/content/site";
 import { fontVariables } from "@/lib/fonts";
 import { OG_IMAGE_PATH, ogImages, siteName } from "@/lib/metadata";
-import { EDIT_MARKERS } from "@/edit-mode/build";
-import { EDIT_LOADER } from "@/edit-mode/loader";
+import { EDIT_MARKERS, TRY_IT } from "@/edit-mode/build";
+import { EDIT_LOADER, TRY_IT_LOADER } from "@/edit-mode/loader";
 import { getBrand } from "@/lib/settings";
 import { CAPTURE_SCRIPT } from "@/tracking/capture-script";
 import { TagsSlot } from "@/tracking/tags-slot";
@@ -41,7 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <head>
           <script>{"document.documentElement.classList.add('js')"}</script>
           <script>{CAPTURE_SCRIPT}</script>
-          <script>{EDIT_LOADER}</script>
+          <script>{TRY_IT ? TRY_IT_LOADER : EDIT_LOADER}</script>
         </head>
       ) : (
         <head>

@@ -126,6 +126,8 @@ export function vagueLinkProblem(text: string, what: string): string | null {
 
 const LINK_HELP = "Use /page, /page#anchor, https://..., mailto:, tel:, @booking or a PDF like /files/price-sheet-k3x9q2mz.pdf.";
 
+const TRY_IT_SUFFIX = "?try-it";
+
 /** Why a link is not allowed, or null. */
 function linkProblem(href: string, ctx: Context): string | null {
   if (href === BOOKING_LINK) return null;
@@ -158,9 +160,12 @@ function linkProblem(href: string, ctx: Context): string | null {
     return ctx.repo.fileExists(href) ? null : "is not a file in public/files/. Upload it first";
   }
   if (href.startsWith("/")) {
-    const hash = href.indexOf("#");
-    const path = hash === -1 ? href : href.slice(0, hash);
-    const anchor = hash === -1 ? null : href.slice(hash + 1);
+    // Try-it mode's way in (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T3): `<page path>?try-it`, nothing after it.
+    const tryIt = href.endsWith(TRY_IT_SUFFIX) && !href.includes("#");
+    const target = tryIt ? href.slice(0, -TRY_IT_SUFFIX.length) : href;
+    const hash = target.indexOf("#");
+    const path = hash === -1 ? target : target.slice(0, hash);
+    const anchor = hash === -1 ? null : target.slice(hash + 1);
     if (!PAGE_PATH_RE.test(path) && path !== THANKS_PATH) return `is not a page address. ${LINK_HELP}`;
     if (anchor !== null && !ANCHOR_RE.test(anchor)) return `has a section name "${anchor}" that is not lowercase letters, numbers and hyphens`;
     if (ctx.pages === null) return null;
