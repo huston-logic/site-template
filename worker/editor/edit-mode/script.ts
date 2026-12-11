@@ -1046,6 +1046,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     sh.dlg = d;
     sh.head = head;
     d.addEventListener("close", function () { if (!d.open) teardown({}); });
+    /* Escape closes here, at once, like every other way out: the dialog's own close fires "close" a moment later, and a
+       key pressed in that moment lost its focus to focusBack. */
+    d.addEventListener("cancel", function (e) { e.preventDefault(); closeSheet({}); });
     d.addEventListener("click", function (e) {
       if (e.target !== d) return;
       var r = d.getBoundingClientRect();
