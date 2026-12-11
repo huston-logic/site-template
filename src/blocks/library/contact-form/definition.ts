@@ -13,6 +13,7 @@ export const contactFormDefinition = defineBlock({
       kind: "text",
       label: "Note shown while no booking link is set",
       max: 120,
+      editInPlace: false,
       help: "Visitors see this instead of a working button until the site's booking link is set up.",
     },
   },

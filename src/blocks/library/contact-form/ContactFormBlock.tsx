@@ -34,7 +34,7 @@ export function ContactFormBlock({ content, anchor, headingId }: BlockProps<Cont
                 >
                   {content.buttonLabel}
                 </button>
-                <p className="mt-4 text-small" {...field("/unsetNote")}>
+                <p className="mt-4 text-small">
                   <Text>{content.unsetNote}</Text>
                 </p>
               </>

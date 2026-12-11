@@ -69,7 +69,17 @@ type FieldBase = { label: string; help?: string };
 /** A field is required unless it says `required: false`. */
 type Optionality = { required?: boolean };
 
-export type TextField = FieldBase & Optionality & { kind: "text"; max: number; min?: number };
+export type TextField = FieldBase &
+  Optionality & {
+    kind: "text";
+    max: number;
+    min?: number;
+    /**
+     * `false` for text that is not words on the page (a link address, an aria-label, an id, an image path or a description
+     * stored as text): Edit mode never offers it to tap, so no element carries its mark. Chat edits still change it.
+     */
+    editInPlace?: false;
+  };
 export type LinkField = FieldBase & Optionality & { kind: "link" };
 export type ActionField = FieldBase & Optionality & { kind: "action"; labelMax: number };
 export type ImageField = FieldBase & Optionality & { kind: "image"; shape: ImageShape };
