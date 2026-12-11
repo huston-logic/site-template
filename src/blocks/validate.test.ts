@@ -109,6 +109,17 @@ describe("body field", () => {
     has(body([para([{ text: "x", href: "http://example.com" }])]), "http");
   });
 
+  it("allows <page path>?try-it, judged like the page path, and nothing else after the path", () => {
+    const withPages: Context = { repo, pages: new Map([["/", { status: "live", anchors: new Set(["top"]) }], ["/contact", { status: "live", anchors: new Set<string>() }]]) };
+    for (const href of ["/?try-it", "/contact?try-it"]) assert.deepEqual(body([para([{ text: "x", href }])], withPages), [], href);
+    has(body([para([{ text: "x", href: "/missing?try-it" }], )], withPages), "not a page on this site");
+    has(body([para([{ text: "x", href: "/contact?try-it#top" }])], withPages), "not a page address");
+    has(body([para([{ text: "x", href: "/contact#top?try-it" }])], withPages), "not lowercase");
+    has(body([para([{ text: "x", href: "/contact?try-it=1" }])], withPages), "not a page address");
+    has(body([para([{ text: "x", href: "/contact?other" }])], withPages), "not a page address");
+    has(body([para([{ text: "x", href: "/Contact?try-it" }])], withPages), "not a page address");
+  });
+
   it("refuses a link to an archived page", () => {
     has(body([para([{ text: "x", href: "/old" }])], archivedCtx), "archived");
     assert.deepEqual(body([para([{ text: "x", href: "/contact" }])], archivedCtx), []);
