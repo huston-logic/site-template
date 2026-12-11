@@ -226,14 +226,14 @@ The demo ask box is an optional part of the demo. A visitor types what they want
 - Without it, no **Ask** button shows. There is never a scripted or fake answer.
 - A visitor passes a Turnstile check first. Turnstile is Cloudflare's "are you a person" check.
 - If the AI asks a question back, or says it cannot do the request here, the box shows that. A "cannot" answer has no **Send** button. It gives the reason in plain words.
-- If the AI gives no answer, the ask is given back.
+- If the AI answers with an error, the ask is given back. An ask that timed out still counts, because the AI may have charged for it.
 
 The caps are counted in code before any AI call. A refused ask costs nothing.
 
 - Per visitor: 2 asks a minute, and `visitorAsks` a day (default 5, from 1 to 20).
 - For the whole site: `dailyAsks` a day (default 50, from 1 to 1,000). The day is the business's day, in its time zone.
 - When the site's asks for the day are used up, the **Ask** button says "Demo asks used up today".
-- A visitor is counted by a scrambled form of their internet address. The scramble uses a random key that changes every day. The address itself is never stored.
+- A visitor is counted by a scrambled form of their internet address (for a newer IPv6 address, the part that names their home or phone network). The scramble uses a random key that changes every day. The address itself is never stored.
 - The counts are kept in a small Cloudflare storage object (a Durable Object: a storage unit that holds state for one site). Cloudflare sets it up from `wrangler.jsonc` when the site deploys.
 
 Set-up, for Huston Logic:
