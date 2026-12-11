@@ -30,19 +30,20 @@ There are three ways: by chat, by tapping the page, or by asking in the ask box.
 ### By tapping the page (Edit mode)
 
 1. Open your owner page and choose **Edit this site**.
-2. Tap words or a photo and change them. To add, move or remove a section, or make a new page, use the section buttons and **New page** in the bar.
-3. You see them on the page, marked as not yet live.
-4. Press **Review and publish**, read the list, then press **Publish**.
-5. The bar says when it is live. **Undo last change** takes it back.
+2. Tap anything on the page. One sheet slides up from the bottom. Its title names what you tapped, such as "This headline" or "This photo". Its likeliest change is listed first.
+3. To change words, choose **Change the words**. On a phone, the words open in a card at the top of the screen, so the keyboard never covers them. With the ask box on, you can also pick one of the suggestions in the sheet.
+4. To add, move or remove a section, or make a new page, use **This section** or **This page** in the same sheet.
+5. You see each change on the page, marked as not yet live. Nothing is live until you press **Review and publish**, read the list, then press **Publish**.
+6. The bar says when it is live. **Undo last change** takes it back.
 
 Edit mode is on only once Huston Logic has turned it on for your site.
 
 ### By asking (the ask box in Edit mode)
 
-1. Tap the part you mean first, or tap nothing to ask about the whole page.
-2. Press **Ask** and type or say what you want.
+1. Tap the thing you mean first. In its sheet, **Something else** asks about its section, **Change this section** asks about that section, and **Change this page** asks about the whole page.
+2. Type or say what you want.
 3. The changes show on the page, not yet live. Or the box asks one question. Or it says Huston Logic is needed, and offers **Send to Huston Logic**.
-4. **Drop last ask** takes those changes back.
+4. **Drop last ask** in the bar takes those changes back.
 5. Press **Review and publish**, read the list, then press **Publish** as usual.
 
 The ask box is on only once Huston Logic has turned it on for your site. Each ask uses one of your monthly asks; the bar shows how many are left.
@@ -60,9 +61,10 @@ Ask for any of these in plain words.
 - **Add, remove or reorder sections** on a page, using the sections listed below. Works today.
 - **Add a new page** made from those sections. Works today. A page can also sit under another, such as "a page under
   Services" at `/services/residential`. It goes no deeper, and it cannot go under your blog or your catalog page.
-- **Add, move and remove sections from Edit mode, and make a new page.** Press **+ Add a section after ...** between
-  sections, pick one of your section designs and tap its words and photos. Move or remove a section with its buttons.
-  Some sections must stay (the top section, the contact form, the catalog and the post list), and the button says why.
+- **Add, move and remove sections from Edit mode, and make a new page.** Tap a section, open **This section** in
+  the sheet and press **Add a section below**, pick one of your section designs and tap its words and photos. Move or
+  remove a section from the same place. Some sections must stay (the top section, the contact form, the catalog and the
+  post list), and the sheet says why.
   Works today, once Edit mode is on for your site. The changes show on the page and are published with **Publish**. See the Sections and new pages part of
   the Edit mode section in [EDITING.md](EDITING.md).
 - **Add a page to the menu.** The menu has a header, a footer and a legal line. Works today.
