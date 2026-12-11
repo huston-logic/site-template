@@ -229,7 +229,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* A page file exists for every live page, so a candidate address that has one is taken. */
   function tryTaken(path) {
-    return fetch("/_try-it/pages/" + tryFileName(path), { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
+    return fetch("/_try-it/pages/" + tryFileName(path) + ".json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
       return response.ok;
     }).catch(function () { return false; });
   }
