@@ -164,7 +164,7 @@ test("a photo is read in the browser, shown on the page, and put back by Reset",
   await dialog.getByLabel("Describe the photo").fill("A tiny test picture");
   await dialog.getByLabel("Top").check();
   await activate(page, dialog.getByRole("button", { name: "Save" }), mobile);
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toHaveCount(0);
   await expect(img).toHaveAttribute("src", /^data:image\/png/);
   await expect(img).toHaveAttribute("alt", "A tiny test picture");
   await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
@@ -184,6 +184,9 @@ test("a photo is read in the browser, shown on the page, and put back by Reset",
   await activate(page, dialog.getByRole("button", { name: "Save" }), mobile);
   await expect(dialog.getByRole("alert")).toContainText("Describe the photo");
   await activate(page, dialog.getByRole("button", { name: "Cancel" }), mobile);
+  // The dialog's close event comes a moment after close() and hands focus back to "Change photo"; it removes the dialog first.
+  // Waiting for that keeps the next key press from landing on the button focus was handed back to.
+  await expect(dialog).toHaveCount(0);
 
   await Promise.all([page.waitForEvent("load"), activate(page, bar.getByRole("button", { name: "Reset" }), mobile)]);
   await expect(page.locator('[data-block="hero"] [data-hl-f="/title"]').first()).toHaveText(original);
@@ -227,7 +230,7 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up butt
   await axeClean(page);
   await dialog.getByLabel("What would you like to change?").fill("Make the headline different");
   await activate(page, dialog.getByRole("button", { name: "Send" }), mobile);
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toHaveCount(0);
 
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ page: "/", block: null, ask: "Make the headline different", edits: [], token: "test-token-1" });
