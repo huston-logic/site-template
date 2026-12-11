@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
+import { tryItDocs } from "../src/edit-mode/try-it-docs.ts";
 import { tryItPage } from "../src/edit-mode/try-it-pages.ts";
 import { tryItEditorJs, tryItOptionsFor } from "../worker/editor/edit-mode/try-it/editor-js.ts";
 import { TRY_IT_DIR } from "../worker/editor/edit-mode/try-it/contract.ts";
@@ -17,6 +18,9 @@ import { FIXTURE_ENV, FIXTURE_TRACKING } from "../src/tracking/config.ts";
 import { headersText } from "./headers-text.mjs";
 
 const PAGES_DIR = fileURLToPath(new URL("../src/content/pages/", import.meta.url));
+const CONTENT_DIR = fileURLToPath(new URL("../src/content/", import.meta.url));
+/** The item kinds whose documents try-it mode can change (src/edit-mode/doc-fields.ts). */
+const TRY_IT_ITEM_KINDS = ["posts", "team"];
 const CERTIFICATE_FONTS_DIR = fileURLToPath(new URL("../src/brand/certificate-fonts/", import.meta.url));
 
 /**
@@ -42,9 +46,11 @@ export function copyCertificateFonts(outDir, brandFonts, sourceDir = CERTIFICATE
 
 /**
  * Try-it mode's static files (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T4): <outDir>/_try-it/editor.js and
- * <outDir>/_try-it/pages/<page file name>.json for every live page file. `pagesDir` and `registry` are for tests.
+ * <outDir>/_try-it/pages/<page file name>.json for every live page file, and <outDir>/_try-it/docs.json: the editable fields of the
+ * live posts and team members and the business details a visitor can already see (design E15). `pagesDir`, `registry` and
+ * `contentDir` (the folder holding collections/ and business.json) are for tests.
  */
-export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES_DIR, registry = blockRegistry) {
+export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES_DIR, registry = blockRegistry, contentDir = CONTENT_DIR) {
   const target = join(outDir, TRY_IT_DIR);
   mkdirSync(join(target, "pages"), { recursive: true });
   writeFileSync(join(target, "editor.js"), tryItEditorJs(tryItOptionsFor(siteConfig, production)));
@@ -52,6 +58,17 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
     const page = tryItPage(JSON.parse(readFileSync(join(pagesDir, name), "utf8")), registry);
     if (page !== null) writeFileSync(join(target, "pages", name), `${JSON.stringify(page)}\n`);
   }
+  const items = [];
+  for (const kind of TRY_IT_ITEM_KINDS) {
+    const dir = join(contentDir, "collections", kind);
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".json")).sort()) {
+      items.push({ kind, slug: name.replace(/\.json$/, ""), data: JSON.parse(readFileSync(join(dir, name), "utf8")) });
+    }
+  }
+  const businessFile = join(contentDir, "business.json");
+  const business = existsSync(businessFile) ? JSON.parse(readFileSync(businessFile, "utf8")) : null;
+  writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business))}\n`);
 }
 
 /**

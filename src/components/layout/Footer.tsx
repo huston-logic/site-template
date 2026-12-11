@@ -5,6 +5,8 @@ import { HlLink } from "@/components/hl/HlLink";
 import { Text } from "@/components/ui/Text";
 import { chrome } from "@/content/chrome";
 import { siteConfig } from "@/content/site";
+import { BUSINESS_KEY } from "@/edit-mode/doc-keys";
+import { docMark, field } from "@/edit-mode/markers";
 import { contactLines, socialLinks } from "@/lib/chrome-view";
 import { getMenu } from "@/lib/pages";
 import { getBusiness } from "@/lib/settings";
@@ -45,15 +47,15 @@ export function Footer() {
             </ul>
           </nav>
 
-          <ul>
+          <ul {...docMark(BUSINESS_KEY)}>
             {phone ? (
               <li>
                 {phone.href ? (
                   <HlLink href={phone.href} className={linkClass}>
-                    <ArrowLabel>{phone.text}</ArrowLabel>
+                    <ArrowLabel mark={field("/phone")}>{phone.text}</ArrowLabel>
                   </HlLink>
                 ) : (
-                  <span className={linkClass}>
+                  <span className={linkClass} {...field("/phone")}>
                     <Text>{phone.text}</Text>
                   </span>
                 )}
@@ -63,10 +65,10 @@ export function Footer() {
               <li>
                 {email.href ? (
                   <HlLink href={email.href} className={linkClass}>
-                    <ArrowLabel>{email.text}</ArrowLabel>
+                    <ArrowLabel mark={field("/email")}>{email.text}</ArrowLabel>
                   </HlLink>
                 ) : (
-                  <span className={linkClass}>
+                  <span className={linkClass} {...field("/email")}>
                     <Text>{email.text}</Text>
                   </span>
                 )}

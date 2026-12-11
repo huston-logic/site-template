@@ -31,3 +31,8 @@ export function pageMark(path: string): { "data-hl-page"?: string } {
 export function blockMark(index: number | undefined): { "data-hl-b"?: string } {
   return EDIT_MARKERS && index !== undefined ? { "data-hl-b": String(index) } : {};
 }
+
+/** On the element that holds a document's fields (a post's page, a team card, the business details): its key, `item:<kind>/<slug>` or `settings:business`. Fields inside use `field(pointer)` relative to that document. */
+export function docMark(key: string): { "data-hl-doc"?: string } {
+  return EDIT_MARKERS ? { "data-hl-doc": key } : {};
+}

@@ -70,6 +70,13 @@ export interface TryItPage {
   blocks: { index: number; type: string; fields: TryItField[] }[];
 }
 
+/** One document in `/_try-it/docs.json` (a live post or team member, the business details): build 1's state answer shape for a document. */
+export interface TryItDoc {
+  /** `item:<kind>/<slug>` or `settings:business` (src/edit-mode/doc-fields.ts). */
+  key: string;
+  fields: TryItField[];
+}
+
 /** GET /api/try-it/ask while the demo ask is on: 200 with this; otherwise 404. */
 export interface TryItAskStatus {
   ok: true;

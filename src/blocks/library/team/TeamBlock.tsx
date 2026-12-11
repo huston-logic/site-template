@@ -2,7 +2,8 @@ import { Container } from "@/components/hl/Container";
 import { Photo } from "@/components/hl/Photo";
 import { Text } from "@/components/ui/Text";
 import { initials, itemText } from "@/blocks/list-format";
-import { field } from "@/edit-mode/markers";
+import { itemKey } from "@/edit-mode/doc-keys";
+import { docMark, field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf, ImageFocus } from "@/blocks/schema";
 import type { teamDefinition } from "./definition";
@@ -13,7 +14,7 @@ type Member = { slug: string; name: string; role: string; bio?: string; photo?: 
 /** A photo or, without one, a tinted panel of the same 4:5 shape with the person's initials (calm, in the quieter ink), so every card has one shape. */
 function Portrait({ member }: { member: Member }) {
   if (member.photo) {
-    return <Photo image={member.photo} shape="4:5" sizes="(min-width: 1320px) 400px, (min-width: 1024px) 30vw, 50vw" />;
+    return <Photo image={member.photo} shape="4:5" sizes="(min-width: 1320px) 400px, (min-width: 1024px) 30vw, 50vw" mark={field("/photo")} />;
   }
   return (
     <div aria-hidden="true" className="grid aspect-photo-4-5 w-full place-items-center rounded-card bg-tint font-ui text-item font-semibold text-ink-2">
@@ -59,7 +60,7 @@ export function TeamBlock({ content, variant, anchor, headingId, items }: BlockP
         ) : (
           <ul role="list" className="mt-12 grid grid-cols-2 gap-x-6 gap-y-10 md:gap-x-8 md:gap-y-12 lg:grid-cols-3">
             {members.map((member) => (
-              <li key={member.slug}>
+              <li key={member.slug} {...docMark(itemKey("team", member.slug))}>
                 <Portrait member={member} />
                 <p className="mt-5 font-ui text-item font-semibold">
                   <Text>{member.name}</Text>
