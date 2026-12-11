@@ -107,6 +107,45 @@ Huston Logic**. The prompt lists the pieces by name and description only.
 is written). With Edit mode on, visitors' pages gain nothing: no marker or loader byte is new; the pieces file and the
 larger `editor.js` are served only to the signed-in owner.
 
+## Routes and answers (the contract between the Worker, the editor script and the try-it layer)
+
+All under /owner/edit, build 1's checks (owner, rate limit, same-origin JSON POSTs, 16 KB), 404 while Edit mode is off.
+
+## Keys
+- A block on a page is named by its key: "<n>" (its index in the live page file) or "@<id>" for a new one (id: 6 chars [a-z0-9]).
+- A new block's field pointer: "/blocks/@<id>/content<field>" (saved with build 1's POST /owner/edit/draft {page, pointer, value}).
+- `before` of an edit on a new block is the value in the block's example content.
+
+## GET /owner/edit/state?path=P[&docs=...]  (adds to build 1's answer)
+- page.blocks: as now, plus new blocks of P's draft layout: { index: "@id", type, fields } (values from the new block's content).
+  For a draft new page P, `page` is { path: P, blocks: [its new blocks] } (not null).
+- layout: null when P has no live page file and is not a draft new page; otherwise
+  { page: P, isNew: boolean, entries: Entry[] } in draft order, where
+  Entry = { key: "<n>" | "@id", type, variant, title (the definition's title), isNew: boolean, removed: boolean, moved: boolean,
+            keep: string | null   // why Remove is not allowed (mustKeep), null = allowed
+            up: string | null     // why Move up is not allowed, null = allowed
+            down: string | null }
+- newPage: null, or { path, name, title, description, menu } when P is a draft new page.
+- newPages: [{ path, name }] every draft new page (for the bar's "Your new pages").
+- draft.count: the number of changes (text/photo edits on blocks that are not removed + each added, moved, removed section + each new page).
+
+## GET /owner/edit/sections
+- { sections: [{ type, variant, title, description, rhythm, joinsHero, position, maxPerPage, pickable, html }] } (from out/_sections/pieces.json).
+
+## POST /owner/edit/layout  { page, action, ... }
+- add:     { action: "add", after: key | null, type, variant }  (after null = at the top, which the build will refuse when the first block must stay first; the UI only offers "after <key>")
+- move:    { action: "move", block: key, direction: "up" | "down" }   (skips over removed entries)
+- remove:  { action: "remove", block: key }
+- restore: { action: "restore", block: key }
+Answer 200: { ok: true, count, layout, id?: "@id" (add), position?: n, total?: n (move: 1-based place among non-removed sections) }
+Answer 400: { ok: false, message, problems? } in plain words; nothing stored.
+
+## POST /owner/edit/page  { name, title, description, menu }
+Answer 200: { ok: true, count, path }. The new page starts with a hero (first piece whose position is "first", default variant) whose title is `name`.
+## POST /owner/edit/page/drop { path }  -> { ok: true, count }  (drops a draft new page and its edits)
+
+Review, publish, discard, undo: build 1's routes; the review's change list comes from the editor's own build of all operations.
+
 ## Tests
 
 `src/edit-mode/sections.test.ts` (the picker rule, mustKeep); `worker/editor/sections.test.ts` (layout to operations,
