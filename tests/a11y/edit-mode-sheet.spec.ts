@@ -1,95 +1,52 @@
-import { readFileSync, readdirSync } from "node:fs";
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
+import { JPEG, assets, axeClean, chooseFile, headline, pageFiles, press, rigs, routeOwner, sheet, webkitHeaders, type OwnerRig } from "./edit-sheet-support";
 
 // Edit mode build 5 in a real browser (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md): one tap opens one sheet from
 // the bottom; words are typed in a card at the top on a touch screen and in place with a mouse; photos, sections, the page and the
 // close paths all work from the sheet. Every /owner/** request is answered by the real Worker route code over the editor's fakes,
-// as in edit-mode.spec.ts. The phone project runs at 390 by 844 with touch; the desktop project uses the mouse.
-const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
-const BASE = "http://localhost:4822";
-const RIG_SITE = "https://example.test";
-const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+// as in edit-mode.spec.ts. The phone project runs at 390 by 844 with touch; the desktop project uses the mouse. The same file runs
+// in WebKit at 390 wide (`npm run test:sheet`).
+const WORDS = "Fresh bread baked every morning in town";
 
-interface OwnerRig {
-  handle(request: Request | globalThis.Request): Promise<Response>;
-}
-interface RigOptions {
-  ai?: { monthlyCredits?: number; dailyCredits?: number };
-  assets?: { fetch(request: Request | globalThis.Request): Promise<Response> };
-}
-interface Rigs {
-  makeOwnerRig(pages: Record<string, string>, options?: RigOptions): Promise<OwnerRig>;
-  accessToken(): Promise<string>;
-}
-const RIG_PATH = "../../worker/editor/edit-mode-rig";
-const rigs = (): Promise<Rigs> => import(RIG_PATH) as Promise<Rigs>;
+const setCookie = (context: { addCookies(cookies: { name: string; value: string; url: string }[]): Promise<void> }): Promise<void> => context.addCookies([{ name: "hl_edit", value: "1", url: "http://localhost:4822" }]);
 
-const pageFiles = (): Record<string, string> =>
-  Object.fromEntries(
-    readdirSync("src/content/pages")
-      .filter((name) => name.endsWith(".json") && name !== "blog.json")
-      .map((name) => [`src/content/pages/${name}`, readFileSync(`src/content/pages/${name}`, "utf8")]),
-  );
-
-/** The Worker's ASSETS binding for the one file the section route reads. */
-const assets = {
-  fetch: async (request: Request | globalThis.Request): Promise<Response> =>
-    new URL(request.url).pathname === "/_sections/pieces.json" ? new Response(readFileSync("out/_sections/pieces.json"), { headers: { "content-type": "application/json" } }) : new Response("not found", { status: 404 }),
-};
-
-async function routeOwner(page: Page, rig: OwnerRig): Promise<void> {
-  const { accessToken } = await rigs();
-  await page.route("**/owner/**", async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    const headers: Record<string, string> = { ...req.headers() };
-    for (const name of ["host", "content-length", "origin", "referer", "sec-fetch-site"]) delete headers[name];
-    headers["cf-access-jwt-assertion"] = await accessToken();
-    const method = req.method();
-    if (method !== "GET" && method !== "HEAD") {
-      headers.origin = RIG_SITE;
-      headers["sec-fetch-site"] = "same-origin";
-    }
-    const body = method === "GET" || method === "HEAD" ? undefined : (req.postDataBuffer() ?? undefined);
-    const response = await rig.handle(new globalThis.Request(`${RIG_SITE}${url.pathname}${url.search}`, { method, headers, ...(body ? { body: new Uint8Array(body) } : {}) }));
-    const out: Record<string, string> = {};
-    response.headers.forEach((value, name) => {
-      if (name !== "set-cookie" && name !== "content-length") out[name] = value;
-    });
-    await route.fulfill({ status: response.status, headers: out, body: Buffer.from(await response.arrayBuffer()) });
-  });
+/** Changes a thing's words through the sheet: the top card on a touch screen, in place with the keyboard on desktop. */
+async function changeWords(page: Page, thing: Locator, touch: boolean, text: string): Promise<void> {
+  await press(thing, touch);
+  await press(sheet(page, "This headline").getByRole("button", { name: "Change the words", exact: true }), touch);
+  if (touch) {
+    const box = page.getByRole("dialog", { name: "Headline" }).getByRole("textbox");
+    await box.fill(text);
+    await box.press("Enter");
+  } else {
+    await expect(page.locator("[contenteditable]")).toBeFocused();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  }
+  await expect(thing).toHaveText(text);
 }
 
-const setCookie = (context: BrowserContext): Promise<void> => context.addCookies([{ name: "hl_edit", value: "1", url: BASE }]);
-
-async function axeClean(page: Page): Promise<void> {
-  const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
-}
-
-/** A tap on the phone, a click with the mouse. */
-async function press(target: Locator, mobile: boolean): Promise<void> {
-  if (mobile) await target.tap();
-  else await target.click();
-}
-
-const sheet = (page: Page, name: string | RegExp): Locator => page.getByRole("dialog", { name });
-const headline = (page: Page): Locator => page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
 
 test.describe("the tap sheet on the home page", () => {
-  test.beforeEach(async ({ page, context }, testInfo) => {
-    if (testInfo.project.name === "mobile") await page.setViewportSize({ width: 390, height: 844 });
-    const rig = await (await rigs()).makeOwnerRig(pageFiles(), { assets, ai: {} });
+  let rig: OwnerRig;
+  test.beforeEach(async ({ page, context, browserName }, testInfo) => {
+    if (testInfo.project.name !== "desktop") await page.setViewportSize({ width: 390, height: 844 });
+    // The template's page files hold [[placeholders]], which a suggestion never offers; the Worker's copy of the home page has real
+    // words for the headline, so the fake AI has something to shorten (the page's HTML still shows the placeholder until it is changed).
+    const files = pageFiles();
+    files["src/content/pages/home.json"] = files["src/content/pages/home.json"]!.replace("[[Hero headline]]", WORDS);
+    rig = await (await rigs()).makeOwnerRig(files, { assets, ai: {} });
     await setCookie(context);
+    await webkitHeaders(page, browserName);
     await routeOwner(page, rig);
   });
 
   test("a headline: the sheet, the words (top card on a phone, in place with a mouse), Done", async ({ page }, testInfo) => {
-    const mobile = testInfo.project.name === "mobile";
+    const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
@@ -140,7 +97,7 @@ test.describe("the tap sheet on the home page", () => {
   });
 
   test("a fixed image says it is part of the design; its section and page rows are there", async ({ page }, testInfo) => {
-    const mobile = testInfo.project.name === "mobile";
+    const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
     // The template's sections draw no photo of their own, so one is put into the second section for the test.
@@ -170,7 +127,7 @@ test.describe("the tap sheet on the home page", () => {
   });
 
   test("This page: add a section from the picker; This section: move it up", async ({ page }, testInfo) => {
-    const mobile = testInfo.project.name === "mobile";
+    const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
@@ -215,7 +172,7 @@ test.describe("the tap sheet on the home page", () => {
   });
 
   test("Escape, Close, Back and a swipe down close the sheet; Back does not reload the page", async ({ page }, testInfo) => {
-    const mobile = testInfo.project.name === "mobile";
+    const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
     await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
@@ -256,7 +213,7 @@ test.describe("the tap sheet on the home page", () => {
   });
 
   test("a tap behind the sheet opens it again for what is under the finger, never a second sheet", async ({ page }, testInfo) => {
-    const mobile = testInfo.project.name === "mobile";
+    const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
     await press(headline(page), mobile);
@@ -293,7 +250,7 @@ test.describe("the tap sheet on the home page", () => {
   });
 
   test("Something else is the free ask, in the sheet: a question back, then the change", async ({ page }, testInfo) => {
-    const mobile = testInfo.project.name === "mobile";
+    const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
@@ -315,7 +272,7 @@ test.describe("the tap sheet on the home page", () => {
   });
 
   test("a suggestion answer (stubbed): a refusal is said in words, options are picked from, and a pick is saved", async ({ page }, testInfo) => {
-    const mobile = testInfo.project.name === "mobile";
+    const mobile = testInfo.project.name !== "desktop";
     let calls = 0;
     await page.route("**/owner/edit/ask/suggest", async (route) => {
       calls += 1;
@@ -346,21 +303,108 @@ test.describe("the tap sheet on the home page", () => {
     expect(calls).toBe(2);
   });
 
-  test("suggestions: a chip offers options and picking one saves it (skipped until the suggestion route answers)", async ({ page }, testInfo) => {
-    const mobile = testInfo.project.name === "mobile";
+  /** The credits the Worker says are left, read the way the editor reads them (the state answer). */
+  const creditsLeft = (page: Page): Promise<number> =>
+    page.evaluate(async () => {
+      const res = (await (await fetch("/owner/edit/state?path=%2F")).json()) as { ask: { credits: { left: number } } };
+      return res.ask.credits.left;
+    });
+
+  test("suggestions: a chip offers options from the fake AI, picking one saves it, and a credit is used", async ({ page }, testInfo) => {
+    const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
-    const status = await page.evaluate(async () => (await fetch("/owner/edit/ask/suggest", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status);
-    test.skip(status === 404, "the suggestion route is not in this build yet");
-    await press(headline(page), mobile);
+    const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    const node = headline(page);
+    const first = WORDS.split(/\s+/).slice(0, 3).join(" ");
+    const left = await creditsLeft(page);
+
+    await press(node, mobile);
     const dlg = sheet(page, "This headline");
     await expect(dlg.getByRole("group", { name: "Suggestions" })).toBeVisible();
-    await dlg.getByRole("button", { name: "Shorter" }).click();
-    await expect(dlg.getByText("Pick one")).toBeVisible();
+    await press(dlg.getByRole("button", { name: "Shorter" }), mobile);
+    // The sheet is one dialog whose name follows its view: this one is "Shorter".
+    const view = sheet(page, "Shorter");
+    await expect(view.getByText("Pick one")).toBeVisible();
+    const options = view.locator("button.opt2");
+    // Two options from the AI, and Keep mine.
+    await expect(options).toHaveCount(3);
+    await expect(options.nth(0)).toHaveText(`Short: ${first}`);
+    await expect(options.nth(2)).toHaveText("Keep mine");
     await axeClean(page);
-    await dlg.locator("button.opt2").first().click();
-    await expect(dlg).toBeHidden();
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("1 unpublished change")).toBeVisible();
+    await press(options.nth(0), mobile);
+    await expect(view).toBeHidden();
+    await expect(node).toHaveText(`Short: ${first}`);
+    await expect(node).toHaveAttribute("data-hl-changed", "draft");
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    expect(await creditsLeft(page)).toBe(left - 1);
+  });
+
+  test("Fix typos on words with nothing to fix says so, and keeps the words", async ({ page }, testInfo) => {
+    const mobile = testInfo.project.name !== "desktop";
+    await page.goto("/");
+    const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    const node = headline(page);
+    await changeWords(page, node, mobile, "A notypos headline");
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await press(node, mobile);
+    await press(sheet(page, "This headline").getByRole("button", { name: "Fix typos" }), mobile);
+    const view = sheet(page, "Fix typos");
+    await expect(view.getByText("No typos found.")).toBeVisible();
+    await expect(view.locator("button.opt2")).toHaveCount(0);
+    await axeClean(page);
+    await press(view.getByRole("button", { name: "Back" }), mobile);
+    await expect(sheet(page, "This headline")).toBeVisible();
+    await expect(node).toHaveText("A notypos headline");
+  });
+
+  test("a change goes live: Review and publish, Publish, the bar says checking, then Live! with the change number", async ({ page }, testInfo) => {
+    const mobile = testInfo.project.name !== "desktop";
+    await page.goto("/");
+    const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await changeWords(page, headline(page), mobile, "Words for the owner walk");
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+
+    await press(bar.getByRole("button", { name: "Review and publish" }), mobile);
+    const review = page.getByRole("dialog", { name: "Review your changes" });
+    await expect(review).toContainText("Words for the owner walk");
+    await axeClean(page);
+    // The script polls every 15 seconds, from a timer made when it publishes: fake the clock from here on.
+    await page.clock.install();
+    await press(review.getByRole("button", { name: "Publish" }), mobile);
+    await expect(bar.getByText("Change 1: checking")).toBeVisible();
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+
+    rig.t.github.merge(1);
+    await page.clock.fastForward(16_000);
+    await expect(bar.getByText("Change 1: going live")).toBeVisible();
+    rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
+    await page.clock.fastForward(16_000);
+    // The page reloads to show what is live; the words are kept for the page that comes back.
+    await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();
+  });
+});
+
+test.describe("the sheet with the ask box off", () => {
+  test("no Suggestions chips and no Something else row show, and the rest of the sheet does", async ({ page, context, browserName }, testInfo) => {
+    const mobile = testInfo.project.name !== "desktop";
+    const rig = await (await rigs()).makeOwnerRig(pageFiles(), { assets });
+    await setCookie(context);
+    await webkitHeaders(page, browserName);
+    await routeOwner(page, rig);
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await press(headline(page), mobile);
+    const dlg = sheet(page, "This headline");
+    await expect(dlg.getByRole("button", { name: "Change the words" })).toBeVisible();
+    await expect(dlg.getByRole("group", { name: "Suggestions" })).toHaveCount(0);
+    await expect(dlg.getByRole("button", { name: "Something else" })).toHaveCount(0);
+    await expect(dlg.getByRole("button", { name: "Shorter" })).toHaveCount(0);
+    await dlg.getByRole("button", { name: /^This page/ }).click();
+    await expect(dlg.getByRole("button", { name: "Change this page" })).toHaveCount(0);
+    await axeClean(page);
   });
 });
 
@@ -379,8 +423,8 @@ function showcaseContents(): { type: string; content: Record<string, unknown> }[
   return list;
 }
 
-test("a photo: Swap photo opens the chooser, then the description is required and saved", async ({ page }, testInfo) => {
-  const mobile = testInfo.project.name === "mobile";
+test("a photo: Swap photo opens the chooser, then the description is required and saved", async ({ page, browserName }, testInfo) => {
+  const mobile = testInfo.project.name !== "desktop";
   if (mobile) await page.setViewportSize({ width: 390, height: 844 });
   const contents = showcaseContents();
   const hero = contents[0]!;
@@ -390,6 +434,7 @@ test("a photo: Swap photo opens the chooser, then the description is required an
   const src = (photo.content.image as { src: string }).src;
   const rig = await (await rigs()).makeOwnerRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" });
   // No hl_edit cookie: the editor is loaded by hand, after the showcase is rearranged into a page of three sections.
+  await webkitHeaders(page, browserName);
   await routeOwner(page, rig);
   await page.goto("/blocks");
   await page.waitForLoadState("networkidle");
@@ -417,7 +462,7 @@ test("a photo: Swap photo opens the chooser, then the description is required an
   await axeClean(page);
   const chooser = page.waitForEvent("filechooser");
   await press(dlg.getByRole("button", { name: "Swap photo" }), mobile);
-  await (await chooser).setFiles({ name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
+  await chooseFile(page, await chooser, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
   await expect(dlg.getByText("Photo added.")).toBeVisible();
   await axeClean(page);
   const description = dlg.getByLabel("Describe the photo");
