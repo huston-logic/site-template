@@ -17,7 +17,16 @@ clearly one or the other, ask me.
 - Plan first and wait for my approval before editing anything.
 - Run `npm run check:fast` before every commit and the full `npm run check` before every
   pull request. If either fails, stop and show me the exact error; do not commit.
-- When the work is done, open a pull request. Never merge it yourself; I merge.
+- When the work is done, open a pull request. Once its review passes, queue auto-merge with exactly
+  `gh pr merge <number> --auto --squash` (the hook also lets `--auto --merge` through). GitHub then merges
+  only once every required check is green; the ruleset's required checks are the gate. Dependabot's PRs
+  are included: queue one only when every npm version it brings is at least 7 days old (`npm view <pkg> time`),
+  and wait otherwise. Never merge any other way: no merge without `--auto`, no `--admin` (`guard-bash.mjs`
+  blocks them). If the hook blocks even the allowed form, do not work around it: leave the PR open, say
+  "PR #N ready for auto-merge" the moment its review passes, and record it in STATUS.md as "open, ready for
+  auto-merge".
+- In a Claude Code cloud session `gh pr` doesn't work: queue the same merge with
+  `gh api -X PUT repos/huston-logic/site-template/pulls/<number>/ccr/auto_merge -f merge_method=squash`.
 - Merging a pull request into `main` deploys the site through Cloudflare Workers Builds.
   Never run `wrangler deploy` by hand (a hook blocks it).
 
@@ -79,7 +88,7 @@ These can go stale if the ruleset is changed in Settings, so re-check before rel
   changes to these files on the "Needs your eyes" line).
 - `gh pr merge` is blocked by `guard-bash.mjs` except exactly `gh pr merge <number> --auto --squash`
   (or `--auto --merge`), which only queues a merge behind the required checks. `--admin` and any
-  merge without `--auto` stay blocked. Outside an autonomous run I still do not merge.
+  merge without `--auto` stay blocked. That form is how every PR is merged (see "Git workflow").
 
 ## Decision authority (fast lane)
 - Default for every task: plan, decide and build without asking me. Make implementation, layout, naming, refactor and test-placement decisions yourself, following AGENTS.md, docs/website-plan.md and docs/STYLE-GUIDE.md.
@@ -87,12 +96,12 @@ These can go stale if the ruleset is changed in Settings, so re-check before rel
 - Local checks: npm run check:fast per commit and npm run check before the PR, nothing more. CI runs a11y, Lighthouse, dependency review and CodeQL. Run local Lighthouse only if the task changes fonts or images or adds scripts over 1 KB.
 - Ask me only before: adding or upgrading a dependency; changing required checks, lighthouserc thresholds or CI behavior; anything involving credentials, secrets, accounts, DNS, email sending or payments; deleting user data; a change to the meaning of copy.
 - Every PR description starts with a "Needs your eyes" line listing any change to AGENTS.md, CLAUDE.md, package.json or README, or "none".
-- Open the PR and stop. The owner enables auto-merge; never try to merge.
+- Open the PR, then queue auto-merge as "Git workflow" says.
 
 ## Autonomous runs
 Applies only when I start a task by saying it is an autonomous run. Then these rules replace, for that run only:
-"Plan first and wait for my approval", "Never merge it yourself; I merge", "The owner enables auto-merge; never try to
-merge" and the "Ask me only before: adding or upgrading a dependency" item. Everything else in this file still holds.
+"Plan first and wait for my approval" and the "Ask me only before: adding or upgrading a dependency" item.
+Everything else in this file still holds.
 The task list is `docs/PLAN.md` and the progress log is `docs/STATUS.md`.
 
 Read `docs/PROCESS.md` first; it is the one home for how sites are built. There are three kinds of run:
