@@ -69,17 +69,18 @@ export function suggestTools(): unknown[] {
   ];
 }
 
-const LINE_BREAK = new RegExp("[\r\n" + String.fromCharCode(0x2028, 0x2029) + "]");
+const CONTROL = new RegExp("[\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]");
 
-/** The options worth showing: strings on one line, within the field's limits, no "[[" or "<", not the current words, no repeats. Null when none are left. */
+/** The options worth showing: strings on one line with no control characters, within the field's limits, no "[[", "]]" or "<", not the current words, no repeats; the first SUGGEST_MAX_OPTIONS that survive. Null when none are left. */
 export function checkedOptions(input: unknown, field: SuggestField): string[] | null {
-  if (!isObject(input) || Object.keys(input).length !== 1 || !Array.isArray(input.options) || input.options.length < 1 || input.options.length > SUGGEST_MAX_OPTIONS) return null;
+  if (!isObject(input) || Object.keys(input).length !== 1 || !Array.isArray(input.options) || input.options.length < 1) return null;
   const out: string[] = [];
   for (const raw of input.options) {
-    if (typeof raw !== "string" || LINE_BREAK.test(raw)) continue;
+    if (typeof raw !== "string" || CONTROL.test(raw)) continue;
     const text = raw.trim();
-    if (text.length < field.min || text.length > field.max || text.includes("[[") || text.includes("<") || text === field.current.trim() || out.includes(text)) continue;
+    if (text.length < field.min || text.length > field.max || text.includes("[[") || text.includes("]]") || text.includes("<") || text === field.current.trim() || out.includes(text)) continue;
     out.push(text);
+    if (out.length === SUGGEST_MAX_OPTIONS) break;
   }
   return out.length === 0 ? null : out;
 }

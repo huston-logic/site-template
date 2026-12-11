@@ -188,9 +188,18 @@ test("options are filtered by the field's limits; if none is left it is unusable
   assert.equal(await left(rig), 97, "each answer kept its credit");
 });
 
-test("more than three options, a wrong shape or the wrong tool is unusable", async () => {
+test("more than three options keep the first three; control characters and brackets drop an option", async () => {
   const rig = await makeOwnerRig(pages, { ai: {} });
-  const replies = [offer("A", "B", "C", "D"), () => toolReply("offer_options", { options: "A" }), () => toolReply("offer_options", { options: ["A"], extra: 1 }), () => toolReply("change_text", { changes: [{ field: "f1", text: "Hijack" }] })];
+  rig.queue.push(offer("Aa", "Bb", "Cc", "Dd"));
+  assert.deepEqual((await suggest(rig, {})).body.options, ["Aa", "Bb", "Cc"]);
+  rig.clock.advance(60_000);
+  rig.queue.push(offer("Tab\there", "Bell\u0007", "Del\u007F", "Next\u0085line", "Close ]] it", "Plain one"));
+  assert.deepEqual((await suggest(rig, {})).body.options, ["Plain one"]);
+});
+
+test("a wrong shape or the wrong tool is unusable", async () => {
+  const rig = await makeOwnerRig(pages, { ai: {} });
+  const replies = [() => toolReply("offer_options", { options: "A" }), () => toolReply("offer_options", { options: ["A"], extra: 1 }), () => toolReply("change_text", { changes: [{ field: "f1", text: "Hijack" }] })];
   for (const reply of replies) {
     rig.queue.push(reply);
     assert.equal((await suggest(rig, {})).body.outcome, "unusable");
