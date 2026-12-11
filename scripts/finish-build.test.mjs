@@ -282,6 +282,20 @@ test("a local build writes try-it's script and one page file per live page", () 
   assert.equal(home.blocks[0].fields.find((f) => f.pointer === "/title").value, "A headline");
 });
 
+test("every live page gets a file with its layout, even with nothing editable, and the catalog page is the one that keeps its catalog", () => {
+  const outDir = fakeOut();
+  const pagesDir = mkdtempSync(join(tmpdir(), "try-it-pages-"));
+  writeFileSync(join(pagesDir, "home.json"), JSON.stringify({ path: "/", status: "live", blocks: [{ type: "hero", content: { title: "A headline", intro: "An intro" } }] }));
+  writeFileSync(join(pagesDir, "shop.json"), JSON.stringify({ path: "/shop", status: "live", blocks: [{ type: "hero", content: { title: "Shop", intro: "Our pieces" } }, { type: "catalog", content: {} }] }));
+  writeTryItFiles(outDir, siteConfig, false, pagesDir);
+  const shop = JSON.parse(readFileSync(join(tryItFiles(outDir), "pages", "shop.json"), "utf8"));
+  assert.deepEqual(shop.layout.map((entry) => [entry.index, entry.type]), [[0, "hero"], [1, "catalog"]]);
+  assert.match(shop.layout[0].keep, /top of the page/);
+  assert.match(shop.layout[1].keep, /catalog/);
+  const home = JSON.parse(readFileSync(join(tryItFiles(outDir), "pages", "home.json"), "utf8"));
+  assert.equal(home.layout[0].keep.length > 0, true);
+});
+
 test("a production build without tryIt.enabled writes no try-it files", () => {
   const outDir = fakeOut();
   assert.equal(finishBuild({ outDir, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: false, previews: true }) }).tryItWritten, false);

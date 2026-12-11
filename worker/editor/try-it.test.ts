@@ -11,6 +11,7 @@ import { TRY_IT_ASK_PATH, TRY_IT_FLAG, TRY_IT_LIMITS, TRY_IT_PAGES_PATH, TRY_IT_
 import { tryItEditorJs, tryItOptionsFor } from "./edit-mode/try-it/editor-js.ts";
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
 import { TRY_IT_LOADER } from "../../src/edit-mode/loader.ts";
+import { RESERVED_FIRST_SEGMENTS } from "../../src/blocks/schema.ts";
 
 const colors = siteConfig.editor.pageColors;
 const opts = (ai: boolean) => ({ colors, photoBytes: TRY_IT_LIMITS.maxPhotoBytes, ai, turnstileSiteKey: ai ? "0xKEY" : null });
@@ -80,9 +81,26 @@ describe("the try-it layer", () => {
 
   it("only ever fetches the page files, the documents file and the demo ask route", () => {
     const calls = TRY_IT_SCRIPT.match(/fetch\([^,)]*/g) ?? [];
-    assert.deepEqual([...new Set(calls)].sort(), ['fetch("/_try-it/docs.json"', 'fetch("/_try-it/pages/" + tryFileName(pagePath', "fetch(TRY_ASK_URL"].sort());
+    // Build 4 adds two reads, both GETs of static files: the section pieces, and a page file to learn whether a new page's address is taken.
+    assert.deepEqual(
+      [...new Set(calls)].sort(),
+      ['fetch("/_try-it/docs.json"', 'fetch("/_try-it/pages/" + tryFileName(pagePath', 'fetch("/_try-it/pages/" + tryFileName(path', 'fetch("/_try-it/sections.json"', "fetch(TRY_ASK_URL"].sort(),
+    );
     assert.ok(!TRY_IT_SCRIPT.includes("XMLHttpRequest"));
     assert.ok(!TRY_IT_SCRIPT.includes("sendBeacon"));
+  });
+});
+
+describe("the try-it layer's section rules", () => {
+  it("keeps the reserved first words of an address equal to the site's own list", () => {
+    const found = /var RESERVED = (\[[^\]]*\]);/.exec(TRY_IT_SCRIPT);
+    assert.ok(found);
+    assert.deepEqual(JSON.parse(found[1] as string), [...RESERVED_FIRST_SEGMENTS]);
+  });
+
+  it("only ever posts through the page's own api function, which never leaves the tab", () => {
+    for (const bad of ["XMLHttpRequest", "sendBeacon", "WebSocket"]) assert.ok(!TRY_IT_SCRIPT.includes(bad), bad);
+    assert.ok(TRY_IT_SCRIPT.includes('name === "layout"') && TRY_IT_SCRIPT.includes('name === "page/drop"'));
   });
 });
 

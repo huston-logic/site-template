@@ -219,6 +219,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   /* A field inside a [data-hl-doc] belongs to that document (header and footer included); any other belongs to its block on the page. */
   function collect() {
+    slots = slots.filter(function (s) {
+      if (s.node.isConnected) return true;
+      if (s.button) s.button.remove();
+      return false;
+    });
+    var have = slots.map(function (s) { return s.node; });
     var byKey = {};
     if (st.page) {
       st.page.blocks.forEach(function (b) {
@@ -230,6 +236,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       d.fields.forEach(function (f) { docFields[d.key + "|" + f.pointer] = f; });
     });
     document.querySelectorAll("[data-hl-f]").forEach(function (node) {
+      if (have.indexOf(node) >= 0) return;
       var pointer = node.getAttribute("data-hl-f");
       var doc = node.closest("[data-hl-doc]");
       if (doc) {
@@ -243,6 +250,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var index = wrap.getAttribute("data-hl-b");
       var field = byKey[index + "|" + wrap.getAttribute("data-block") + "|" + pointer];
       if (!field) return;
+      /* A new section is drawn from its example; show the words the draft holds for it. */
+      if (index.charAt(0) === "@" && field.kind === "text" && typeof field.value === "string" && field.value !== "") {
+        var arrow = node.getAttribute("data-hl-arrow") || "";
+        renderText(node, arrow ? field.value.slice(0, -1).trimEnd() : field.value);
+      }
       var full = "/blocks/" + index + "/content" + pointer;
       addSlot(node, field, full, pagePath, full);
     });
@@ -262,7 +274,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return known[e.page] ? e.page + e.pointer : null;
   }
   function ingest(res) {
-    if (st && !res.docs) res.docs = st.docs;
+    if (st) ["docs", "layout", "newPage", "newPages"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     st = res;
     edits = {};
     pubs = {};
@@ -308,7 +320,28 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "input[type=radio]{width:20px;height:20px}",
       "img.prev{display:block;max-width:100%;max-height:14rem;border-radius:8px;margin-bottom:12px}",
       ".help{color:" + C.ink2 + ";font-size:.9375rem;margin:4px 0}",
-      ".acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}"
+      ".acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}",
+      "button[aria-disabled=true]{opacity:.6;cursor:default}",
+      "a{color:" + C.green + ";display:inline-flex;align-items:center;min-height:44px;padding:0 6px;font-weight:600}",
+      "label.fld{display:block;font-weight:600;margin:12px 0 4px}",
+      "input[type=text]{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid " + C.ink2 + ";border-radius:8px}",
+      "input[type=checkbox]{width:20px;height:20px}",
+      "dialog{max-height:calc(100vh - 24px);overflow:auto}",
+      ".sbar{background:" + C.silver + ";color:" + C.ink + ";border:2px solid " + C.line + ";border-radius:10px;margin:8px 12px;padding:8px 12px;font:16px/1.4 system-ui,sans-serif}",
+      ".sbar.fresh{border-style:dashed;border-color:" + C.green + "}",
+      ".sbar.gone{border-style:dashed;border-color:" + C.rust + "}",
+      ".lab{font-weight:700}",
+      ".lab:focus{outline:3px solid " + C.rust + ";outline-offset:2px}",
+      ".tag{color:" + C.ink2 + ";font-weight:600}",
+      ".why{margin:4px 0 0;font-size:.9375rem;color:" + C.ink2 + "}",
+      ".addrow{margin:8px 12px}",
+      ".picks{list-style:none;margin:0;padding:0;display:grid;gap:12px}",
+      "button.pick{display:grid;gap:6px;width:100%;text-align:left;padding:10px;font-weight:400}",
+      ".ptitle{font-weight:700}",
+      ".pdesc{color:" + C.ink2 + "}",
+      ".pic{display:block;position:relative;overflow:hidden;height:150px;border:1px solid " + C.line + ";border-radius:6px;background:" + C.white + "}",
+      "nav.pages{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}",
+      "@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}"
     ].join("\n");
   }
 
@@ -328,7 +361,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "[data-hl-f][data-hl-changed]{outline:2px dashed " + C.rust + ";outline-offset:3px;box-shadow:0 0 0 6px rgba(255,255,255,.9)}" +
       "[data-hl-f][data-hl-editing]{outline:3px solid " + C.green + ";outline-offset:3px;box-shadow:0 0 0 6px rgba(255,255,255,.9)}" +
       "[data-hl-f][data-hl-empty]{font-style:italic}" +
-      "[data-hl-f][data-hl-editing]:empty{display:block;min-height:1.5em;min-width:3em}";
+      "[data-hl-f][data-hl-editing]:empty{display:block;min-height:1.5em;min-width:3em}" +
+      "[data-hl-sect=removed]{display:none!important}" +
+      "[data-hl-sect=new]::after,[data-hl-sect=moved]::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border:3px dashed " + C.green + ";box-shadow:inset 0 0 0 1px " + C.white + "}" +
+      "[data-hl-sect=moved]::after{border-style:dotted}";
     document.head.appendChild(style);
     var hints = el("div", "");
     hints.hidden = true;
@@ -373,8 +409,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.discard = button("Discard", "", askDiscard);
     ui.undo = button("Undo last change", "", undoLast);
     ui.exit = button("Exit", "", exitEdit);
-    [ui.toggle, ui.undo, ui.discard, ui.review, ui.exit].forEach(function (b) { row.appendChild(b); });
+    ui.newPage = button("New page", "", openNewPageDialog);
+    [ui.toggle, ui.undo, ui.discard, ui.newPage, ui.review, ui.exit].forEach(function (b) { row.appendChild(b); });
     bar.appendChild(row);
+    ui.pages = el("nav", "pages");
+    ui.pages.setAttribute("aria-label", "Your new pages");
+    ui.pages.hidden = true;
+    bar.appendChild(ui.pages);
     ui.alert = el("p", "err");
     ui.alert.setAttribute("role", "alert");
     bar.appendChild(ui.alert);
@@ -427,6 +468,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length === 0;
     ui.undo.hidden = !(st && n === 0 && st.undoable);
     ui.status.textContent = statusText();
+    ui.newPage.disabled = !!session || lay.frozen;
+    drawNewPages();
     fitBody();
   }
 
@@ -728,7 +771,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       d.remove();
       openDialogs -= 1;
       var usable = back && back.isConnected && back.focus && !back.disabled && back.getClientRects().length > 0;
-      (usable ? back : ui.heading).focus();
+      var target = ctl.focusAfter ? ctl.focusAfter() : null;
+      (target || (usable ? back : ui.heading)).focus();
+      if (ctl.then) ctl.then();
       afterClose();
     });
     ui.root.appendChild(d);
@@ -766,6 +811,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ctl.busy(false);
       if (!res.ok) { ctl.error(res.message || "That could not be published."); return; }
       ctl.close();
+      var sectionsMoved = layoutChanged();
       var moved = st.draft.count > 0;
       if (moved) {
         Object.keys(edits).forEach(function (k) { pubs[k] = edits[k]; });
@@ -775,6 +821,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       st.change = { change: res.change, state: "checking", title: "" };
       st.undoable = true;
       watching = true;
+      if (sectionsMoved) { lay.frozen = true; lay.published = true; applyLayout(); }
       paintAll();
       update();
       say(res.message, true);
@@ -830,7 +877,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
           reloadSoon();
           return;
         }
-        say("Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.");
+        var ended = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
+        if (lay.published) {
+          try { sessionStorage.setItem("hl-edit-note", ended); } catch (e) { /* no storage */ }
+          reloadSoon();
+          return;
+        }
+        say(ended);
       }
       paintAll();
       update();
@@ -974,12 +1027,588 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     xhr.send(form);
   }
 
+  /* ---------- sections: add, move and remove sections, and make a new page (edit mode build 4) ---------- */
+
+  var RHYTHM = { hero: { full: "pt-18 pb-16", bottom: "pb-16" }, section: { full: "py-16 md:py-24", bottom: "pb-16 md:pb-24" }, compact: { full: "py-12 md:py-16", bottom: "pb-12 md:pb-16" } };
+  var PADDING = ["pt-18", "pb-16", "py-16", "md:py-24", "md:pb-24", "py-12", "md:py-16", "pb-12", "md:pb-16"];
+  var lay = { pieces: null, loading: null, wraps: {}, bars: {}, busy: false, frozen: false, published: false, sheet: null, newFocus: null, home: null, shell: null, inPlace: false };
+  var LAYOUT_URL = "/owner/edit/layout";
+  var NEW_PAGE_PROBLEM = "The new page could not be made.";
+
+  function entries() {
+    return st && st.layout && Array.isArray(st.layout.entries) ? st.layout.entries : [];
+  }
+  function liveEntries() {
+    return entries().filter(function (e) { return !e.removed; });
+  }
+  function entryByKey(key) {
+    var list = entries();
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+    return null;
+  }
+  function nameOf(e) {
+    return e.title || e.type;
+  }
+  function sectionNo(key) {
+    var list = liveEntries();
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return i + 1;
+    return 0;
+  }
+  function layoutChanged() {
+    var any = entries().some(function (e) { return e.isNew || e.removed || e.moved; });
+    return any || !!(st && st.newPage) || !!(st && st.newPages && st.newPages.length > 0);
+  }
+
+  /* The pieces: every section the owner may add, drawn by the build with the site's own look. Fetched once, from the Worker's own file. */
+  function loadPieces() {
+    if (lay.loading) return lay.loading;
+    lay.loading = api("GET", "/owner/edit/sections").then(function (res) {
+      lay.pieces = res && Array.isArray(res.sections) ? res.sections : [];
+      return lay.pieces;
+    }).catch(function (err) {
+      lay.pieces = [];
+      if (isSignin(err)) signedOut();
+      return lay.pieces;
+    });
+    return lay.loading;
+  }
+  function pieceFor(type, variant) {
+    var list = lay.pieces || [];
+    var first = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].type !== type) continue;
+      if (variant && list[i].variant === variant) return list[i];
+      if (!first) first = list[i];
+    }
+    return first;
+  }
+  function rhythmOf(type) {
+    var info = pieceFor(type, null);
+    return info ? info.rhythm : "section";
+  }
+  /* The piece's HTML comes from the Worker's own build file, never from owner text. It is parsed in a separate document, where nothing runs. */
+  function pieceNode(piece) {
+    var doc = new DOMParser().parseFromString(piece.html, "text/html");
+    Array.prototype.forEach.call(doc.querySelectorAll("script"), function (s) { s.remove(); });
+    var first = doc.body.firstElementChild;
+    return first ? document.importNode(first, true) : null;
+  }
+  /* Every id inside a new section gets a suffix, and the references to it inside the piece follow, so no id repeats on the page. */
+  function uniqueIds(root, suffix) {
+    var map = {};
+    var all = [root].concat(Array.prototype.slice.call(root.querySelectorAll("*")));
+    all.forEach(function (n) {
+      if (n.id) { map[n.id] = n.id + "-" + suffix; n.id = map[n.id]; }
+    });
+    all.forEach(function (n) {
+      ["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "for"].forEach(function (attr) {
+        var v = n.getAttribute(attr);
+        if (v) n.setAttribute(attr, v.split(/\s+/).map(function (id) { return map[id] || id; }).join(" "));
+      });
+      var href = n.getAttribute("href");
+      if (href && href.charAt(0) === "#" && map[href.slice(1)]) n.setAttribute("href", "#" + map[href.slice(1)]);
+    });
+  }
+  function newWrap(e) {
+    var id = e.key.slice(1);
+    if (lay.wraps[id]) return lay.wraps[id];
+    var piece = pieceFor(e.type, e.variant);
+    var node = piece ? pieceNode(piece) : null;
+    if (!node) {
+      node = el("div", "relative");
+      node.setAttribute("data-block", e.type);
+      node.style.padding = "32px 16px";
+      node.appendChild(el("p", "", "This new section can't be shown here. It will appear when it is published."));
+    }
+    node.setAttribute("data-hl-b", e.key);
+    node.removeAttribute("data-motion");
+    uniqueIds(node, "n" + id);
+    lay.wraps[id] = node;
+    return node;
+  }
+  /* Spacing is the renderer's rule (src/blocks/rhythm.ts): a section that joins the hero and comes right after it keeps only its bottom padding. */
+  function setSpacing(wrap, info, joins) {
+    var row = RHYTHM[info.rhythm] || RHYTHM.section;
+    var keep = wrap.className.split(/\s+/).filter(function (c) { return c && PADDING.indexOf(c) < 0; });
+    wrap.className = keep.concat((joins ? row.bottom : row.full).split(" ")).join(" ");
+  }
+
+  function addStyles(root) {
+    if (window.CSSStyleSheet && root.adoptedStyleSheets !== undefined) {
+      try {
+        if (!lay.sheet) { lay.sheet = new CSSStyleSheet(); lay.sheet.replaceSync(css()); }
+        root.adoptedStyleSheets = [lay.sheet];
+        return;
+      } catch (err) { /* the style element below does the same */ }
+    }
+    root.appendChild(el("style", "", css()));
+  }
+  function barHost(key) {
+    var host = el("div", "");
+    host.setAttribute("data-hl-strip", key);
+    host.style.display = "block";
+    var root = host.attachShadow({ mode: "open" });
+    addStyles(root);
+    return { host: host, root: root };
+  }
+  function removeBars() {
+    Object.keys(lay.bars).forEach(function (k) {
+      var b = lay.bars[k];
+      b.host.remove();
+      if (b.addHost) b.addHost.remove();
+    });
+    lay.bars = {};
+  }
+
+  /* One bar above each section (move, remove) and one "add" button below it. A refused control stays focusable and says why. */
+  function makeBar(e, no, total) {
+    var h = barHost(e.key);
+    var name = nameOf(e);
+    var box = el("div", "sbar" + (e.removed ? " gone" : e.isNew ? " fresh" : ""));
+    var text = e.removed ? "Section removed, not published: " + name : "Section " + no + " of " + total + ": " + name;
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", text);
+    var top = el("div", "row");
+    var label = el("div", "lab", text);
+    label.setAttribute("tabindex", "-1");
+    top.appendChild(label);
+    if (lay.frozen) top.appendChild(el("span", "tag", "Being published"));
+    else if (!e.removed && e.isNew) top.appendChild(el("span", "tag", "New section, not published"));
+    else if (!e.removed && e.moved) top.appendChild(el("span", "tag", "Moved"));
+    box.appendChild(top);
+    var bar = { host: h.host, label: label, key: e.key };
+    if (!lay.frozen) {
+      var acts = el("div", "row");
+      var reasons = el("div", "");
+      var seq = 0;
+      var act = function (words1, aria, reason, run) {
+        var b = button(words1, "", null);
+        b.setAttribute("aria-label", aria);
+        if (reason) {
+          seq += 1;
+          var p = el("p", "why", words1 + ": " + reason);
+          p.id = "why" + seq;
+          reasons.appendChild(p);
+          b.setAttribute("aria-disabled", "true");
+          b.setAttribute("aria-describedby", p.id);
+        }
+        b.addEventListener("click", function () {
+          if (reason) { announce(reason); return; }
+          run();
+        });
+        acts.appendChild(b);
+        return b;
+      };
+      if (e.removed) {
+        bar.restore = act("Take back", "Take back: " + name, null, function () { restoreSection(e); });
+      } else {
+        bar.up = act("Move up", "Move up: " + name, e.up, function () { moveSection(e, "up"); });
+        bar.down = act("Move down", "Move down: " + name, e.down, function () { moveSection(e, "down"); });
+        bar.remove = act("Remove", "Remove: " + name, e.keep, function () { removeSection(e); });
+      }
+      box.appendChild(acts);
+      box.appendChild(reasons);
+    }
+    h.root.appendChild(box);
+    return bar;
+  }
+  function makeAdd(e, bar) {
+    var h = barHost(e.key + "+");
+    var row = el("div", "addrow");
+    var b = button("+ Add a section after " + nameOf(e), "", function () { openPicker(e); });
+    b.setAttribute("aria-label", "Add a section after " + nameOf(e));
+    row.appendChild(b);
+    h.root.appendChild(row);
+    bar.addHost = h.host;
+    bar.add = b;
+  }
+
+  /* Puts the page's sections in the draft's order, folds the removed ones, draws the new ones and rebuilds every bar. */
+  function applyLayout() {
+    removeBars();
+    if (!pageEl || !st || !st.layout) return;
+    var list = entries();
+    var existing = {};
+    Array.prototype.forEach.call(pageEl.children, function (n) {
+      var k = n.getAttribute("data-hl-b");
+      if (k !== null && k.charAt(0) !== "@") existing[k] = n;
+    });
+    var total = liveEntries().length;
+    var seq = [];
+    var no = 0;
+    var prev = null;
+    var wanted = {};
+    list.forEach(function (e) {
+      var wrap = e.isNew ? newWrap(e) : existing[e.key] || null;
+      if (e.isNew) wanted[e.key.slice(1)] = true;
+      if (!e.removed) no += 1;
+      var item = { entry: e, wrap: wrap, bar: null };
+      if (wrap) {
+        var kind = e.removed ? "removed" : e.isNew ? "new" : e.moved ? "moved" : "";
+        if (kind) wrap.setAttribute("data-hl-sect", kind);
+        else wrap.removeAttribute("data-hl-sect");
+        if (!e.removed) {
+          var info = pieceFor(e.type, e.isNew ? e.variant : null);
+          if (info) setSpacing(wrap, info, info.joinsHero === true && prev !== null && rhythmOf(prev.type) === "hero");
+          prev = e;
+        }
+        item.bar = makeBar(e, no, total);
+        lay.bars[e.key] = item.bar;
+        if (!e.removed && !lay.frozen && !((pieceFor(e.type, null) || {}).position === "last")) makeAdd(e, item.bar);
+      }
+      seq.push(item);
+    });
+    Object.keys(lay.wraps).forEach(function (id) {
+      if (!wanted[id]) { lay.wraps[id].remove(); delete lay.wraps[id]; }
+    });
+    var cursor = null;
+    var put = function (node) {
+      var want = cursor ? cursor.nextSibling : pageEl.firstChild;
+      if (want !== node) pageEl.insertBefore(node, want);
+      cursor = node;
+    };
+    seq.forEach(function (item) {
+      if (!item.wrap) return;
+      put(item.bar.host);
+      put(item.wrap);
+      if (item.bar.addHost) put(item.bar.addHost);
+    });
+  }
+  function focusBar(key, what) {
+    var b = lay.bars[key];
+    if (!b) return null;
+    var node = b[what] || b.label;
+    return node;
+  }
+  function refocus(key, what) {
+    var node = focusBar(key, what);
+    if (node) node.focus();
+  }
+
+  /* One change at a time: ask the Worker, then take its answer (the whole state again) and draw it. */
+  function stateUrl(path) {
+    return "/owner/edit/state?path=" + encodeURIComponent(path);
+  }
+  function refresh() {
+    return api("GET", stateUrl(pagePath)).then(function (res) {
+      if (!res.ok) { say(res.message); return; }
+      ingest(res);
+      applyLayout();
+      collect();
+      paintAll();
+      update();
+    });
+  }
+  function layoutCall(body, done) {
+    if (lay.busy || lay.frozen) return;
+    lay.busy = true;
+    say("");
+    api("POST", LAYOUT_URL, Object.assign({ page: pagePath }, body)).then(function (res) {
+      if (!res.ok) { lay.busy = false; say(words(res.problems, res.message || "That could not be changed.")); return null; }
+      return refresh().then(function () { lay.busy = false; done(res); });
+    }).catch(function (err) { lay.busy = false; failed(err); });
+  }
+  function moveSection(e, dir) {
+    layoutCall({ action: "move", block: e.key, direction: dir }, function (res) {
+      var at = typeof res.position === "number" ? res.position : sectionNo(e.key);
+      var of = typeof res.total === "number" ? res.total : liveEntries().length;
+      announce("Moved " + nameOf(e) + " " + dir + ", now section " + at + " of " + of);
+      refocus(e.key, dir);
+    });
+  }
+  function removeSection(e) {
+    layoutCall({ action: "remove", block: e.key }, function () {
+      announce("Removed " + nameOf(e) + ", not published. Take back is on its bar.");
+      refocus(e.key, "restore");
+    });
+  }
+  function restoreSection(e) {
+    layoutCall({ action: "restore", block: e.key }, function () {
+      announce("Took back " + nameOf(e) + ", not published.");
+      refocus(e.key, "label");
+    });
+  }
+
+  /* ---------- the picker ---------- */
+
+  function fillPicture(pic, piece) {
+    var go = function () {
+      if (pic.getAttribute("data-filled")) return;
+      pic.setAttribute("data-filled", "1");
+      var root = pic.attachShadow({ mode: "open" });
+      Array.prototype.forEach.call(document.querySelectorAll('link[rel="stylesheet"]'), function (link) { root.appendChild(link.cloneNode(true)); });
+      var box = el("div", "");
+      box.style.cssText = "width:200%;transform:scale(.5);transform-origin:0 0;pointer-events:none";
+      var node = pieceNode(piece);
+      if (node) { node.removeAttribute("data-motion"); box.appendChild(node); }
+      root.appendChild(box);
+    };
+    if (!window.IntersectionObserver) { go(); return; }
+    var io = new IntersectionObserver(function (found) {
+      if (found.some(function (f) { return f.isIntersecting; })) { io.disconnect(); go(); }
+    });
+    io.observe(pic);
+  }
+  function openPicker(after) {
+    if (lay.busy || lay.frozen || session) return;
+    loadPieces().then(function (pieces) {
+      var offered = pieces.filter(function (p) { return p.pickable; });
+      if (offered.length === 0) { say("There are no sections to add here."); return; }
+      var counts = {};
+      var variants = {};
+      liveEntries().forEach(function (e) { counts[e.type] = (counts[e.type] || 0) + 1; });
+      offered.forEach(function (p) { variants[p.type] = (variants[p.type] || 0) + 1; });
+      var live = liveEntries();
+      var atEnd = live.length > 0 && live[live.length - 1].key === after.key;
+      var intro = el("p", "help", "Choose a section to add after " + nameOf(after) + ". It starts as a draft; nothing is live until you publish.");
+      var ul = el("ul", "picks");
+      var firstPick = null;
+      var ctl = null;
+      offered.forEach(function (p, i) {
+        var li = el("li", "");
+        var pick = button("", "pick", null);
+        var pic = el("span", "pic");
+        pic.setAttribute("aria-hidden", "true");
+        pic.setAttribute("inert", "");
+        pick.appendChild(pic);
+        pick.appendChild(el("span", "ptitle", p.title + (variants[p.type] > 1 ? " (" + p.variant + ")" : "")));
+        pick.appendChild(el("span", "pdesc", p.description));
+        var reason = "";
+        if (typeof p.maxPerPage === "number" && (counts[p.type] || 0) >= p.maxPerPage) reason = "This page already has the most of this section it can hold.";
+        else if (p.position === "last" && !atEnd) reason = "This section closes the page, so it can only go at the end.";
+        if (reason) {
+          var why = el("span", "why", reason);
+          why.id = "pickwhy" + i;
+          pick.appendChild(why);
+          pick.setAttribute("aria-disabled", "true");
+          pick.setAttribute("aria-describedby", why.id);
+        }
+        pick.addEventListener("click", function () {
+          if (reason) { announce(reason); return; }
+          addSection(after, p, ctl);
+        });
+        li.appendChild(pick);
+        ul.appendChild(li);
+        if (!firstPick && !reason) firstPick = pick;
+        fillPicture(pic, p);
+      });
+      ctl = dialog("Add a section", [intro, ul], [{ label: "Cancel", cls: "", run: function (c) { c.close(); } }]);
+      if (firstPick) firstPick.focus();
+    });
+  }
+  function addSection(after, piece, ctl) {
+    if (lay.busy) return;
+    lay.busy = true;
+    ctl.busy(true);
+    ctl.error("");
+    var known = {};
+    entries().forEach(function (e) { known[e.key] = true; });
+    api("POST", LAYOUT_URL, { page: pagePath, action: "add", after: after.key, type: piece.type, variant: piece.variant }).then(function (res) {
+      if (!res.ok) { lay.busy = false; ctl.busy(false); ctl.error(words(res.problems, res.message || "That section could not be added.")); return null; }
+      return refresh().then(function () {
+        lay.busy = false;
+        var key = typeof res.id === "string" ? (res.id.charAt(0) === "@" ? res.id : "@" + res.id) : "";
+        if (!key) entries().forEach(function (e) { if (!known[e.key]) key = e.key; });
+        ctl.focusAfter = function () { return focusBar(key, "label"); };
+        ctl.then = function () {
+          announce("Added " + piece.title + ", not published");
+          var wrap = lay.wraps[key.slice(1)];
+          if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ block: "start" });
+          refocus(key, "label");
+        };
+        ctl.close();
+      });
+    }).catch(function (err) {
+      lay.busy = false;
+      ctl.busy(false);
+      if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(NETWORK);
+    });
+  }
+
+  /* ---------- new pages ---------- */
+
+  function slugOf(name) {
+    var plain = String(name).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    return (plain.match(/[a-z0-9]+/g) || []).join("-");
+  }
+  function openNewPageDialog() {
+    if (lay.busy || lay.frozen || session) return;
+    var nameIn = el("input", "");
+    nameIn.id = "hl-np-name";
+    nameIn.setAttribute("type", "text");
+    nameIn.setAttribute("maxlength", "60");
+    nameIn.setAttribute("data-base", "hl-np-addr");
+    nameIn.setAttribute("aria-describedby", "hl-np-addr");
+    var addr = el("p", "help");
+    addr.id = "hl-np-addr";
+    nameIn.addEventListener("input", function () {
+      var slug = slugOf(nameIn.value);
+      addr.textContent = slug ? "Its address will be /" + slug : "";
+    });
+    var titleIn = el("input", "");
+    titleIn.id = "hl-np-title";
+    titleIn.setAttribute("type", "text");
+    titleIn.setAttribute("maxlength", "60");
+    titleIn.setAttribute("data-base", "hl-np-title-n");
+    titleIn.setAttribute("aria-describedby", "hl-np-title-n");
+    var titleN = el("p", "help", "0 of 60");
+    titleN.id = "hl-np-title-n";
+    titleIn.addEventListener("input", function () { titleN.textContent = titleIn.value.length + " of 60"; });
+    var descIn = el("textarea", "");
+    descIn.id = "hl-np-desc";
+    descIn.setAttribute("maxlength", "160");
+    descIn.setAttribute("data-base", "hl-np-desc-n");
+    descIn.setAttribute("aria-describedby", "hl-np-desc-n");
+    var descN = el("p", "help", "0 of 160, at least 50");
+    descN.id = "hl-np-desc-n";
+    descIn.addEventListener("input", function () { descN.textContent = descIn.value.length + " of 160, at least 50"; });
+    var menuIn = el("input", "");
+    menuIn.setAttribute("type", "checkbox");
+    var menuLab = el("label", "opt");
+    menuLab.appendChild(menuIn);
+    menuLab.appendChild(document.createTextNode("Show it in the menu"));
+    var field = function (text, input) {
+      var wrap = el("div", "");
+      var l = el("label", "fld", text);
+      l.setAttribute("for", input.id);
+      wrap.appendChild(l);
+      wrap.appendChild(input);
+      return wrap;
+    };
+    var body = [
+      el("p", "help", "A new page starts with a top section. You can add more sections to it, then publish."),
+      field("Page name", nameIn), addr,
+      field("Title for search (max 60)", titleIn), titleN,
+      field("Description for search (50 to 160)", descIn), descN,
+      menuLab
+    ];
+    dialog("New page", body, [
+      { label: "Make the page", cls: "primary", run: function (c) {
+        var name = nameIn.value.trim();
+        var title = titleIn.value.trim();
+        var desc = descIn.value.trim();
+        if (!name) { c.error("Type a name for the page.", nameIn); nameIn.focus(); return; }
+        if (!slugOf(name)) { c.error("Use letters or numbers in the name, so it can make an address.", nameIn); nameIn.focus(); return; }
+        if (!title) { c.error("Type a title for search.", titleIn); titleIn.focus(); return; }
+        if (title.length > 60) { c.error("The title can be at most 60 characters.", titleIn); titleIn.focus(); return; }
+        if (desc.length < 50 || desc.length > 160) { c.error("The description needs 50 to 160 characters. It has " + desc.length + ".", descIn); descIn.focus(); return; }
+        c.busy(true);
+        c.error("");
+        api("POST", "/owner/edit/page", { name: name, title: title, description: desc, menu: menuIn.checked }).then(function (res) {
+          if (!res.ok) { c.busy(false); c.error(words(res.problems, res.message || NEW_PAGE_PROBLEM)); return null; }
+          if (st) st.draft.count = res.count;
+          return Promise.resolve(gotoNewPage(res.path)).then(function () {
+            c.busy(false);
+            c.focusAfter = function () { return lay.newFocus; };
+            c.close();
+          });
+        }).catch(function (err) {
+          c.busy(false);
+          if (isSignin(err)) { c.close(); signedOut(); } else c.error(NETWORK);
+        });
+      } },
+      { label: "Cancel", cls: "", run: function (c) { c.close(); } }
+    ]);
+  }
+  /* The static host answers a new page's address with its 404 page, and Edit mode loads on it and draws the page from the draft. */
+  function gotoNewPage(path) {
+    location.assign(path);
+    return new Promise(function () { /* the page is leaving */ });
+  }
+  /* The page a draft new page shows: the 404 page's content is replaced by its sections, with a note and a way out. */
+  function showNewPage(np) {
+    var main = document.querySelector("main");
+    if (!main) { say("This page can't be shown here."); return false; }
+    if (lay.shell) { lay.shell.remove(); lay.shell = null; }
+    if (lay.inPlace) {
+      if (!lay.home) lay.home = { page: pageEl, path: pagePath };
+      if (lay.home.page) lay.home.page.hidden = true;
+    } else {
+      clear(main);
+    }
+    var shell = el("div", "");
+    shell.setAttribute("data-hl-newpage", np.path);
+    var h = barHost("newpage");
+    var box = el("div", "sbar fresh");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "New page, not published");
+    var top = el("div", "row");
+    var label = el("div", "lab", "New page, not published: " + np.name);
+    label.setAttribute("tabindex", "-1");
+    top.appendChild(label);
+    box.appendChild(top);
+    var acts = el("div", "row");
+    if (lay.inPlace) acts.appendChild(button("Back", "", function () { leaveNewPage(); }));
+    else {
+      var home = el("a", "", "Back to the home page");
+      home.setAttribute("href", "/");
+      acts.appendChild(home);
+    }
+    acts.appendChild(button("Discard this page", "", function () { askDropPage(np); }));
+    box.appendChild(acts);
+    h.root.appendChild(box);
+    shell.appendChild(h.host);
+    var content = el("div", "relative overflow-x-clip");
+    content.setAttribute("data-hl-page", np.path);
+    shell.appendChild(content);
+    main.appendChild(shell);
+    lay.shell = shell;
+    pageEl = content;
+    pagePath = np.path;
+    lay.newFocus = label;
+    return true;
+  }
+  function leaveNewPage() {
+    if (!lay.home) return;
+    if (lay.shell) { lay.shell.remove(); lay.shell = null; }
+    removeBars();
+    lay.wraps = {};
+    if (lay.home.page) lay.home.page.hidden = false;
+    pageEl = lay.home.page;
+    pagePath = lay.home.path;
+    lay.home = null;
+    refresh().then(function () { if (ui.heading) ui.heading.focus(); });
+  }
+  function askDropPage(np) {
+    dialog("Discard this new page?", [el("p", "", "Discard " + np.name + " and the changes made on it? This can't be undone.")], [
+      { label: "Discard page", cls: "primary", run: function (c) {
+        c.busy(true);
+        api("POST", "/owner/edit/page/drop", { path: np.path }).then(function (res) {
+          c.busy(false);
+          if (!res.ok) { c.error(words(res.problems, res.message || "That page could not be discarded.")); return; }
+          if (lay.inPlace) { c.close(); dropped(np); } else location.assign("/");
+        }).catch(function (err) {
+          c.busy(false);
+          if (isSignin(err)) { c.close(); signedOut(); } else c.error(NETWORK);
+        });
+      } },
+      { label: "Keep it", cls: "", first: true, run: function (c) { c.close(); } }
+    ]);
+  }
+  function dropped(np) {
+    if (lay.home) leaveNewPage();
+    say("Discarded " + np.name + ".", true);
+  }
+  function drawNewPages() {
+    if (!ui.pages) return;
+    var list = st && st.newPages ? st.newPages : [];
+    clear(ui.pages);
+    ui.pages.hidden = list.length === 0;
+    if (list.length === 0) return;
+    ui.pages.appendChild(el("span", "note", "Your new pages:"));
+    list.forEach(function (p) {
+      var b = button(p.name, "", function () { gotoNewPage(p.path); });
+      b.setAttribute("aria-label", "Open new page: " + p.name);
+      ui.pages.appendChild(b);
+    });
+  }
+
 /*HL_ASK*/
   /* ---------- start ---------- */
 
   function noEdit() {
     say("");
-    [ui.toggle, ui.review, ui.discard, ui.undo].forEach(function (b) { b.hidden = true; });
+    [ui.toggle, ui.review, ui.discard, ui.undo, ui.newPage].forEach(function (b) { b.hidden = true; });
     ui.count.textContent = "This page can't be edited here.";
   }
   /* The page's own scripts hydrate it after load; changing its text or adding to the body before they finish makes React
@@ -1006,24 +1635,37 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function start() {
     buildUi();
     var keys = docKeys();
-    if (!pageEl && keys.length === 0) { noEdit(); return; }
+    /* A page with no page file and no documents is asked about anyway: a draft new page is served the 404 page. */
+    var bare = !pageEl && keys.length === 0;
     api("GET", "/owner/edit/state?path=" + encodeURIComponent(pagePath) + (keys.length ? "&docs=" + encodeURIComponent(keys.join(",")) : "")).then(function (res) {
-      if (!res.ok) { say(res.message); return; }
+      if (!res.ok) {
+        if (bare) noEdit();
+        else say(res.message);
+        return null;
+      }
       ingest(res);
-      if (!res.page && (!res.docs || res.docs.length === 0)) { noEdit(); return; }
+      if (!res.page && (!res.docs || res.docs.length === 0)) { noEdit(); return null; }
       /* The ask box works on a page file's sections; a page with none (a post) has nothing to aim it at. */
       if (!res.page) { noAskHere = true; ui.slot.hidden = true; }
-      collect();
-      paintAll();
-      update();
-      var note = null;
-      try { note = sessionStorage.getItem("hl-edit-note"); sessionStorage.removeItem("hl-edit-note"); } catch (e) { note = null; }
-      var done = res.publishedDone;
-      if (done && done.state === "live") note = "Change " + done.change + " is live.";
-      else if (done) note = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
-      if (note) say(note, done ? done.state === "live" : true);
-      if (res.draft.published) { watching = true; startPolling(); poll(); }
-    }).catch(function (err) { failed(err); });
+      return (res.layout ? loadPieces() : Promise.resolve([])).then(function () { begin(res); });
+    }).catch(function (err) {
+      if (bare) noEdit();
+      else failed(err);
+    });
+  }
+  function begin(res) {
+    if (res.newPage && showNewPage(res.newPage)) { noAskHere = true; ui.slot.hidden = true; }
+    applyLayout();
+    collect();
+    paintAll();
+    update();
+    var note = null;
+    try { note = sessionStorage.getItem("hl-edit-note"); sessionStorage.removeItem("hl-edit-note"); } catch (e) { note = null; }
+    var done = res.publishedDone;
+    if (done && done.state === "live") note = "Change " + done.change + " is live.";
+    else if (done) note = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
+    if (note) say(note, done ? done.state === "live" : true);
+    if (res.draft.published) { watching = true; startPolling(); poll(); }
   }
   afterHydration(start, 0);
 })();
