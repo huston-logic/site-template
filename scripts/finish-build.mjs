@@ -55,8 +55,12 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   const target = join(outDir, TRY_IT_DIR);
   mkdirSync(join(target, "pages"), { recursive: true });
   writeFileSync(join(target, "editor.js"), tryItEditorJs(tryItOptionsFor(siteConfig, production)));
-  for (const name of readdirSync(pagesDir).filter((entry) => entry.endsWith(".json"))) {
-    const page = tryItPage(JSON.parse(readFileSync(join(pagesDir, name), "utf8")), registry);
+  const files = readdirSync(pagesDir).filter((entry) => entry.endsWith(".json")).map((name) => [name, JSON.parse(readFileSync(join(pagesDir, name), "utf8"))]);
+  // The page that holds the catalog block is the one that must keep it (src/edit-mode/sections.ts, mustKeep).
+  const catalog = files.find(([, file]) => file?.status === "live" && Array.isArray(file.blocks) && file.blocks.some((block) => block?.type === "catalog"));
+  const context = { contactPath: siteConfig.contact?.pagePath ?? "/contact", catalogPath: catalog ? catalog[1].path : null };
+  for (const [name, file] of files) {
+    const page = tryItPage(file, registry, context);
     if (page !== null) writeFileSync(join(target, "pages", name), `${JSON.stringify(page)}\n`);
   }
   const items = [];

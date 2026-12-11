@@ -112,7 +112,8 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     whole.value = "";
     which.appendChild(whole);
     st.page.blocks.forEach(function (b) {
-      if (!b.fields.length) return;
+      /* A section added in this draft has no place in the page file yet, so the ask box cannot aim at it. */
+      if (!b.fields.length || typeof b.index !== "number") return;
       var o = el("option", "", blockLabel(b));
       o.value = String(b.index);
       which.appendChild(o);
