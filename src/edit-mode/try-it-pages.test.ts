@@ -14,6 +14,9 @@ describe("tryItPage", () => {
     assert.equal(tryItPage({ path: "/x", status: "archived", blocks: [] }, registry), null);
     assert.equal(tryItPage({ path: "/x", status: "live", blocks: "no" }, registry), null);
     assert.equal(tryItPage({ status: "live", blocks: [] }, registry), null);
+    // A live page with nothing to change gets no file, so the demo says the page can't be edited here.
+    assert.equal(tryItPage({ path: "/x", status: "live", blocks: [] }, registry), null);
+    assert.equal(tryItPage({ path: "/x", status: "live", blocks: [{ type: "no-such-block", content: {} }] }, registry), null);
   });
 
   it("lists a block's fields with their values and skips blocks with nothing to edit", () => {

@@ -16,7 +16,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_ASK_URL = "/api/try-it/ask";
   var TRY_ACTION = "try-it-ask";
   var TRY_TS_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-  var T = { loading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null };
+  var BREAK = /[\r\n\u2028\u2029]/;
+  var T = { noEdit: false, pending: null, loading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null };
 
   function tryFileName(path) {
     return path === "/" ? "home" : path.slice(1).split("/").join("--");
@@ -76,7 +77,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var label = '"' + field.label + '"';
     if (field.kind === "text") {
       if (typeof value !== "string") return { problems: [label + " takes text."] };
-      if (/[\r\n]/.test(value)) return { problems: [label + " has to be on one line."] };
+      if (BREAK.test(value)) return { problems: [label + " has to be on one line."] };
       if (value.length > field.max) return { problems: [label + " can hold at most " + plural(field.max, "character") + "."] };
       if (field.required && value.replace(/\s/g, "") === "") return { problems: [label + " needs some text."] };
       if (value.length < field.min) return { problems: [label + " needs at least " + plural(field.min, "character") + "."] };
@@ -88,6 +89,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var uploaded = typeof src === "string" && src.indexOf("upload:") === 0 && Object.prototype.hasOwnProperty.call(T.photos, src.slice(7));
     if (typeof src !== "string" || (src !== own && !uploaded)) return { problems: [label + " can only use a photo chosen here."] };
     var alt = typeof value.alt === "string" ? value.alt.trim() : "";
+    if (BREAK.test(alt)) return { problems: ["The photo's description has to be on one line."] };
     if (alt === "") return { problems: ["Describe the photo so people who can't see it know what it shows."] };
     if (alt.length > field.altMax) return { problems: ["The photo's description can hold at most " + plural(field.altMax, "character") + "."] };
     var focus = value.focus;
@@ -171,7 +173,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     try { sessionStorage.removeItem(TRY_FLAG); } catch (e) { /* no storage */ }
     var url = new URL(location.href);
     url.searchParams.delete(TRY_PARAM);
-    location.replace(url.href);
+    url.hash = "";
+    /* The same address (or one that differs only by its #part) would not load the page again, so reload it. */
+    if (url.href === location.href.split("#")[0]) location.reload();
+    else location.replace(url.href);
   };
   /* Reset: nothing of value is lost, so no question; a fresh load is the page as it was. */
   askDiscard = function () {
@@ -199,7 +204,17 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       tryAskStatus();
     }
     fitBody();
-    window.setTimeout(function () { announce("Demo. Tap any text or photo to change it. Nothing is saved."); }, 400);
+    window.setTimeout(function () { announce("Demo. Choose any text or photo on the page to change it. Nothing is saved."); }, 400);
+  };
+  var tryBaseNoEdit = noEdit;
+  noEdit = function () {
+    T.noEdit = true;
+    tryBaseNoEdit();
+  };
+  /* The ask box's "Done" words promise publishing; in the demo nothing is ever published. */
+  var tryBaseAnnounce = announce;
+  announce = function (text) {
+    tryBaseAnnounce(String(text).replace(", not yet published.", ", only in this tab."));
   };
   var tryBaseUpdate = update;
   update = function () {
@@ -226,7 +241,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     fetch(TRY_ASK_URL, { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
       return response.ok ? response.json() : null;
     }).then(function (answer) {
-      if (!answer || answer.ok !== true || typeof answer.visitorLeft !== "number") return;
+      if (!answer || answer.ok !== true || typeof answer.visitorLeft !== "number" || T.noEdit) return;
       tryTake(answer);
       ask.credits = tryCredits();
       ui.slot.hidden = false;
@@ -248,7 +263,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var s = document.createElement("script");
         s.src = TRY_TS_SRC;
         s.async = true;
-        s.onload = function () { if (window.turnstile) resolve(); else reject(new Error("turnstile")); };
+        s.onload = function () {
+          if (window.turnstile) { resolve(); return; }
+          T.ts = null;
+          s.remove();
+          reject(new Error("turnstile"));
+        };
         s.onerror = function () { T.ts = null; s.remove(); reject(new Error("turnstile")); };
         document.head.appendChild(s);
       });
@@ -268,17 +288,27 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         function finish(next, value) {
           if (done) return;
           done = true;
+          T.pending = null;
+          if (T.tsHint) T.tsHint.hidden = true;
           window.clearTimeout(timer);
           if (id !== null) { try { window.turnstile.remove(id); } catch (e) { /* gone already */ } }
           box.remove();
           next(value);
         }
+        /* Closing the ask box stops the check: its widget would have nowhere to show. */
+        T.pending = function () { finish(reject, new Error("closed")); };
         id = window.turnstile.render(box, {
           sitekey: tryKey(),
           action: TRY_ACTION,
           appearance: "interaction-only",
           callback: function (token) { finish(resolve, token); },
-          "error-callback": function () { finish(reject, new Error("turnstile")); }
+          "error-callback": function () { finish(reject, new Error("turnstile")); },
+          /* Cloudflare wants the visitor to do something: say so where the widget shows. */
+          "before-interactive-callback": function () {
+            if (!T.tsHint) return;
+            T.tsHint.hidden = false;
+            announce(T.tsHint.textContent);
+          }
         });
         if (done) { try { window.turnstile.remove(id); } catch (e) { /* gone already */ } }
       });
@@ -353,15 +383,18 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryDrop() {
     var last = T.lastAsk;
     T.lastAsk = null;
+    var back = 0;
     if (last) {
       last.items.forEach(function (item) {
         var now = T.edits[item.pointer];
         if (!now || !same(now.value, item.set)) return;
+        back += 1;
         if (item.prior) T.edits[item.pointer] = item.prior;
         else delete T.edits[item.pointer];
       });
     }
-    return { ok: true, count: tryCount(), message: "The last ask's changes are taken back." };
+    var message = back > 0 ? "The last ask's changes are taken back." : "Nothing to take back: you have changed those words since.";
+    return { ok: true, count: tryCount(), message: message };
   }
 
   if (BOOT.ask) {
@@ -372,26 +405,38 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (!T.status || !ui.ask) return;
       var out = tryUsedUp();
       ui.ask.textContent = out ? "Demo asks used up today" : "Ask";
-      if (out) ui.ask.setAttribute("aria-disabled", "true");
-      else ui.ask.removeAttribute("aria-disabled");
+      if (out) { ui.ask.setAttribute("aria-disabled", "true"); ui.ask.removeAttribute("aria-haspopup"); }
+      else { ui.ask.removeAttribute("aria-disabled"); ui.ask.setAttribute("aria-haspopup", "dialog"); }
       if (!out) ui.askLeft.textContent = plural(T.status.visitorLeft, "demo ask") + " left today";
       else ui.askLeft.textContent = T.status.siteLeft ? "You've used your demo asks for today." : "The demo's asks are used up for today.";
       fitBody();
     };
     var tryBaseOpenAsk = openAsk;
     openAsk = function () {
-      if (tryUsedUp()) { say(T.status.siteLeft ? "You've used your demo asks for today." : "The demo's asks are used up for today."); return; }
+      if (tryUsedUp()) {
+        var words = T.status.siteLeft ? "You've used your demo asks for today." : "The demo's asks are used up for today.";
+        /* Cleared first, so a second press is read out again. */
+        say("");
+        window.setTimeout(function () { say(words); }, 50);
+        return;
+      }
       tryBaseOpenAsk();
     };
     /* The Turnstile widget is a child of the page's host element; a slot in the ask dialog shows it inside the modal. */
     var tryBaseDialog = dialog;
     dialog = function (title, body, buttons) {
-      if (title === "Ask for a change") {
-        var slot = document.createElement("slot");
-        slot.setAttribute("name", "hl-try-ts");
-        body = body.concat([slot]);
-      }
-      return tryBaseDialog(title, body, buttons);
+      if (title !== "Ask for a change") return tryBaseDialog(title, body, buttons);
+      var hint = el("p", "help", "Cloudflare needs you to confirm you are a person. Complete the check below, then wait.");
+      hint.hidden = true;
+      T.tsHint = hint;
+      var slot = document.createElement("slot");
+      slot.setAttribute("name", "hl-try-ts");
+      var ctl = tryBaseDialog(title, body.concat([hint, slot]), buttons);
+      ctl.dlg.addEventListener("close", function () {
+        if (T.pending) T.pending();
+        if (T.tsHint === hint) T.tsHint = null;
+      });
+      return ctl;
     };
   }
 

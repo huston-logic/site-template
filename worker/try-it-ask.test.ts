@@ -12,7 +12,7 @@ import { ASK_LIMITS } from "./editor/edit-mode/ask/contract.ts";
 import { TRY_IT_LIMITS, type TryItAskAnswer, type TryItAskStatus, type TryItPage } from "./editor/edit-mode/try-it/contract.ts";
 import { anthropicReply, toolReply } from "./editor/edit-mode-rig.ts";
 import { createMeterCore } from "./try-it/meter-core.ts";
-import type { TryItMeter } from "./try-it/ask.ts";
+import { visitorAddress, type TryItMeter } from "./try-it/ask.ts";
 
 const ORIGIN = "https://example.test";
 const IP = "203.0.113.9";
@@ -201,6 +201,24 @@ describe("GET status", () => {
     const second = (await (await w.fetch(get(), env())).json()) as TryItAskStatus;
     assert.equal(second.visitorLeft, 1);
   });
+
+  test("is under the visitor's rate limit, so a flood never reaches the meter", async () => {
+    const keys: string[] = [];
+    const response = await worker().fetch(get(), env({ CONTACT_RATE_LIMIT: { limit: async ({ key }: { key: string }) => (keys.push(key), { success: false }) } }));
+    assert.equal(response.status, 429);
+    assert.deepEqual(keys, [`try-it-status:${IP}`]);
+  });
+});
+
+describe("a visitor's address", () => {
+  test("IPv4 as it is; IPv6 cut to its /64, written one way", () => {
+    assert.equal(visitorAddress("203.0.113.9"), "203.0.113.9");
+    assert.equal(visitorAddress("2001:db8:0:12:aaaa:bbbb:cccc:dddd"), "2001:db8:0:12::/64");
+    assert.equal(visitorAddress("2001:0DB8:0000:0012::1"), "2001:db8:0:12::/64");
+    assert.equal(visitorAddress("2001:db8::1"), "2001:db8:0:0::/64");
+    assert.equal(visitorAddress("::1"), "0:0:0:0::/64");
+    assert.equal(visitorAddress(null), "unknown");
+  });
 });
 
 describe("refusals before the AI cost nothing", () => {
@@ -346,14 +364,16 @@ describe("refunds", () => {
     assert.equal(await stats(w), 2);
   });
 
-  test("a thrown fetch gives the ask back", async () => {
+  test("a thrown fetch (a timeout or a dropped connection) may have been billed: the ask stays counted", async () => {
     aiReply = () => {
       throw new Error("offline");
     };
     const w = worker();
-    const { response } = await ask(GOOD, {}, env(), w);
+    const { response, answer } = await ask(GOOD, {}, env(), w);
     assert.equal(response.status, 502);
-    assert.equal(await stats(w), 2);
+    assert.equal(answer.outcome, "unavailable");
+    assert.equal(answer.message, "The assistant didn't answer in time, so nothing changed. Try again in a minute.");
+    assert.equal(await stats(w), 1);
   });
 
   test("an answer that cannot be used was paid for: no refund", async () => {
@@ -391,8 +411,9 @@ describe("what the AI can answer", () => {
     assert.equal(first.answer.outcome, "question");
     assert.equal(first.answer.question, "Which shop?");
     await ask({ ...GOOD, ask: "The bakery", earlier: { ask: "Make it friendlier", question: "Which shop?" } });
-    assert.match(aiCalls[1].body, /first_ask/);
-    assert.match(aiCalls[1].body, /Which shop\?/);
+    // The earlier turn comes back from the visitor's tab, so it goes in as the visitor's own words, not as the AI's question.
+    assert.doesNotMatch(aiCalls[1].body, /first_ask|your_question|<earlier>/);
+    assert.match(aiCalls[1].body, /Earlier I asked:.*Make it friendlier.*You asked me:.*Which shop\?.*My answer: The bakery/);
   });
 
   test("cannot, with the reason cut to its limit", async () => {
@@ -483,10 +504,10 @@ describe("outside text stays data", () => {
     assert.equal(user.match(/<page_data>/g)?.length, 1);
     assert.equal(user.match(/<\/page_data>/g)?.length, 1);
     assert.equal(user.match(/<owner_ask>/g)?.length, 1);
-    assert.equal(user.match(/<earlier>/g)?.length, 1);
+    assert.equal(user.match(/<earlier>/g), null);
     assert.ok(user.includes("\\u003c/page_data>"));
-    // The only raw "<" left are the four tag pairs the Worker wrote itself.
-    assert.equal(user.replace(/<\/?(owner_ask|earlier|page_data)>/g, "").includes("<"), false);
+    // The only raw "<" left are the tag pairs the Worker wrote itself.
+    assert.equal(user.replace(/<\/?(owner_ask|page_data)>/g, "").includes("<"), false);
   });
 
   test("the request to the AI holds no IP, token, secret or photo path", async () => {

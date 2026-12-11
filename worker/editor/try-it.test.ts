@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { siteConfig } from "../../site.config.ts";
 import { ALT_MAX } from "../../src/edit-mode/fields.ts";
 import { ASK_LIMITS, ASK_MARKER } from "./edit-mode/ask/contract.ts";
 import { ASK_SCRIPT } from "./edit-mode/ask-script.ts";
 import { EDIT_SCRIPT } from "./edit-mode/script.ts";
-import { TRY_IT_ASK_PATH, TRY_IT_FLAG, TRY_IT_LIMITS, TRY_IT_PAGES_PATH, TRY_IT_PARAM, TRY_IT_TURNSTILE_ACTION } from "./edit-mode/try-it/contract.ts";
+import { TRY_IT_ASK_PATH, TRY_IT_FLAG, TRY_IT_LIMITS, TRY_IT_PAGES_PATH, TRY_IT_PARAM, TRY_IT_SCRIPT_PATH, TRY_IT_TURNSTILE_ACTION } from "./edit-mode/try-it/contract.ts";
 import { tryItEditorJs, tryItOptionsFor } from "./edit-mode/try-it/editor-js.ts";
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
+import { TRY_IT_LOADER } from "../../src/edit-mode/loader.ts";
 
 const colors = siteConfig.editor.pageColors;
 const opts = (ai: boolean) => ({ colors, photoBytes: TRY_IT_LIMITS.maxPhotoBytes, ai, turnstileSiteKey: ai ? "0xKEY" : null });
@@ -67,8 +69,13 @@ describe("the try-it layer", () => {
     for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "`", "${"]) assert.ok(!TRY_IT_SCRIPT.includes(bad), bad);
   });
 
-  it("uses the contract's names", () => {
-    for (const name of [TRY_IT_FLAG, TRY_IT_PARAM, TRY_IT_TURNSTILE_ACTION, TRY_IT_ASK_PATH, TRY_IT_PAGES_PATH]) assert.ok(TRY_IT_SCRIPT.includes(name), name);
+  it("uses the contract's names, as do the tag guard and the loader", () => {
+    for (const name of [TRY_IT_FLAG, TRY_IT_PARAM, TRY_IT_TURNSTILE_ACTION, TRY_IT_ASK_PATH, TRY_IT_PAGES_PATH]) assert.ok(TRY_IT_SCRIPT.includes(`"${name}`), name);
+    // TrackingTags is browser code and keeps the two names as literals: they must stay the contract's.
+    const tags = readFileSync(new URL("../../src/components/tracking/TrackingTags.tsx", import.meta.url), "utf8");
+    assert.ok(tags.includes(`sessionStorage.getItem("${TRY_IT_FLAG}")`));
+    assert.ok(tags.includes(`/[?&]${TRY_IT_PARAM}(&|=|$)/`));
+    assert.ok(TRY_IT_LOADER.includes(`'${TRY_IT_FLAG}'`) && TRY_IT_LOADER.includes(TRY_IT_PARAM) && TRY_IT_LOADER.includes(TRY_IT_SCRIPT_PATH));
   });
 
   it("only ever fetches the page files and the demo ask route", () => {

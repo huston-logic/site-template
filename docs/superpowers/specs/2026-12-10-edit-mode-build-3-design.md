@@ -71,14 +71,17 @@ The browser code is build 2's ask box; the try-it layer sends its asks to `POST 
 applies the answer's changes in memory. `cannot_do_here` shows its reason with no Send button. Order of checks, all
 before any AI call: same origin, JSON, at most 32 KB; the ask and the edits against the page's JSON file (read through
 `ASSETS`); the contact rate limit binding under the key `try-it:<ip>`; Turnstile (hostname and action); then the meter
-takes one ask. A call that got no answer gives it back. The prompt is build 2's `buildPrompt` (no voice guide: "match the
+takes one ask. Only an HTTP error reply from the AI gives it back (Anthropic does not bill those); a timeout or a
+dropped connection may still be billed, so that ask stays counted and the daily cap holds. The earlier ask and the
+question back come from the visitor's tab, so they go in as part of the visitor's own words, never as the AI's turn. `GET`
+is under the same rate limit (key `try-it-status:<visitor>`), so a flood never reaches the meter. The prompt is build 2's `buildPrompt` (no voice guide: "match the
 page's voice"); the reply is build 2's provider parsing; each change is checked against its field (limit, no line
 breaks, no `[[`, no `<`) before it is returned.
 
 **T10. The meter (`TryItMeter`, a Durable Object, one per site).** Counts, in this order, inside one call so two asks
 cannot both take the last one: asks per visitor per minute (2), asks per visitor per day (`visitorAsks`, default 5), and
 asks for the whole site per day (`dailyAsks`, default 50), the day in `business.timeZone`. A visitor is a SHA-256 of the
-IP and a random salt that the meter makes each day and never shares; the salt and every count are dropped when the day
+IP (an IPv6 address cut to its /64, which one home or phone network holds) and a random salt that the meter makes each day and never shares; the salt and every count are dropped when the day
 changes. No IP is stored. When the site's cap is hit the Ask button reads "Demo asks used up today". KV cannot do this
 (not atomic, eventually consistent), so a Durable Object is used. `wrangler.jsonc` then lists the binding and the
 migrations `booking-lock-v1`, `try-it-meter-v1` (booking's first, so a booking site appends and a try-it site that adds

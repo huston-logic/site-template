@@ -9,7 +9,7 @@ import { editableFields, valueAt } from "./fields.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The page's editable blocks, or null unless the file is a live page with a list of blocks. A block with no editable field is left out. */
+/** The page's editable blocks, or null unless the file is a live page with at least one editable block. A block with no editable field is left out. */
 export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]): TryItPage | null {
   if (!isRecord(file) || file["status"] !== "live" || typeof file["path"] !== "string" || !Array.isArray(file["blocks"])) return null;
   const blocks: TryItPage["blocks"] = [];
@@ -22,7 +22,8 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
     if (fields.length === 0) return;
     blocks.push({ index, type, fields: fields.map((field) => ({ ...field, value: valueAt(block["content"], field.pointer) })) });
   });
-  return { path: file["path"], blocks };
+  // A page with nothing to change gets no file, so the demo says the page can't be edited here.
+  return blocks.length === 0 ? null : { path: file["path"], blocks };
 }
 
 /** The served file name for a page path: "/" is "home", "/a" is "a", "/a/b" is "a--b" (a page file's name without ".json"). */

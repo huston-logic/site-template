@@ -63,6 +63,7 @@ const WORDS = {
   tapFirst: "That is too much to look at at once. Tap the section you mean first, then ask.",
   notChecked: "We couldn't check that this came from a person. Try again.",
   unavailable: "The assistant could not be reached, so nothing changed and no ask was used. Try again in a minute.",
+  noReply: "The assistant didn't answer in time, so nothing changed. Try again in a minute.",
   unusable: "That didn't work, and nothing changed. Try saying it another way.",
   tooFast: "Wait a minute before the next ask.",
   visitorUsedUp: "You've used your demo asks for today.",
@@ -122,6 +123,20 @@ function readPage(value: unknown): TryItPage | null {
     blocks.push({ index: block.index, type: block.type, fields });
   }
   return { path: value.path, blocks };
+}
+
+/**
+ * The address a visitor is counted by: an IPv4 address as it is, an IPv6 address cut to its /64 (one home or phone network
+ * holds a whole /64, so counting each address would give one person thousands of fresh daily allowances).
+ */
+export function visitorAddress(ip: string | null): string {
+  if (ip === null || ip === "") return "unknown";
+  if (!ip.includes(":")) return ip;
+  const [head = "", tail = ""] = ip.toLowerCase().split("::");
+  const left = head === "" ? [] : head.split(":");
+  const right = tail === "" ? [] : tail.split(":");
+  const groups = ip.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
 const fullPointer = (block: number, field: TryItField): string => `/blocks/${block}/content${field.pointer}`;
@@ -252,11 +267,17 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
 
   if (request.method !== "GET" && request.method !== "POST") return jsonResponse(405, { error: "method_not_allowed" }, { ...CSP, allow: "GET, POST" });
 
+  // Turnstile is given the real address; the limits count the visitor's network (visitorAddress).
   const ip = request.headers.get("cf-connecting-ip");
+  const visitor = visitorAddress(ip);
   const limits: MeterLimits = { dailyAsks: tryIt.ai.dailyAsks, visitorAsks: tryIt.ai.visitorAsks, perMinute: TRY_IT_LIMITS.perMinute };
 
   if (request.method === "GET") {
-    const status = await meter.peek(ip ?? "unknown", limits);
+    // Every page load of the demo asks this, and it reaches the one meter object: the same per-visitor rate limit keeps a flood off it.
+    if (env.CONTACT_RATE_LIMIT && !(await env.CONTACT_RATE_LIMIT.limit({ key: `try-it-status:${visitor}` })).success) {
+      return jsonResponse(429, { error: "too_fast" }, CSP);
+    }
+    const status = await meter.peek(visitor, limits);
     const body: TryItAskStatus = { ok: true, visitorLeft: status.visitorLeft, visitorAsks: tryIt.ai.visitorAsks, siteLeft: status.siteLeft, maxAskChars: ASK_LIMITS.maxAskChars };
     return jsonResponse(200, body, CSP);
   }
@@ -283,11 +304,13 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
   if (draftEdits === null) return reply(400, "bad", WORDS.bad);
   const inScope = body.block === null ? page.blocks : page.blocks.filter((block) => block.index === body.block);
   if (inScope.length === 0) return reply(400, "bad", body.block === null ? WORDS.tapFirst : WORDS.noSection);
-  const prompt = buildPrompt({ ask: body.ask, path: page.path, blocks: page.blocks, draftEdits, block: body.block, voice: null, ...(body.earlier ? { earlier: body.earlier } : {}) });
+  // The earlier ask and question come back from the visitor's tab, so they are the visitor's words, never the AI's own turn.
+  const askText = body.earlier ? `Earlier I asked: ${JSON.stringify(body.earlier.ask)}. You asked me: ${JSON.stringify(body.earlier.question)}. My answer: ${body.ask}` : body.ask;
+  const prompt = buildPrompt({ ask: askText, path: page.path, blocks: page.blocks, draftEdits, block: body.block, voice: null });
   if (prompt.fields.length === 0 || prompt.pageDataChars > ASK_LIMITS.maxPageDataChars) return reply(400, "bad", WORDS.tapFirst);
 
   if (env.CONTACT_RATE_LIMIT) {
-    const { success } = await env.CONTACT_RATE_LIMIT.limit({ key: `try-it:${ip ?? "unknown"}` });
+    const { success } = await env.CONTACT_RATE_LIMIT.limit({ key: `try-it:${visitor}` });
     if (!success) return reply(429, "too-fast", WORDS.tooFast);
   } else {
     log("rate_limit_binding_missing");
@@ -305,7 +328,7 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
   }
   if (!check.success || check.hostname !== url.hostname || check.action !== TRY_IT_TURNSTILE_ACTION) return reply(403, "not-checked", WORDS.notChecked);
 
-  const taken = await meter.take(ip ?? "unknown", limits);
+  const taken = await meter.take(visitor, limits);
   if (!taken.ok) {
     const message = taken.reason === "too-fast" ? WORDS.tooFast : taken.reason === "visitor-used-up" ? WORDS.visitorUsedUp : WORDS.usedUp;
     return reply(429, taken.reason, message, { status: taken.status });
@@ -313,6 +336,7 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
 
   // An ask is given back only while no answer has come back: once the AI has answered, it was paid for.
   let answered = false;
+  let refunded = false;
   try {
     const result = await callAsk({
       apiKey: env.TRY_IT_ANTHROPIC_API_KEY,
@@ -323,9 +347,15 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
     if (result.kind === "no-answer") {
-      await meter.give(taken.receipt);
       log("try_it_no_answer", { status: result.status });
-      return reply(502, "unavailable", WORDS.unavailable, { status: await meter.peek(ip ?? "unknown", limits) });
+      // Status 0 is a timeout or a dropped connection: the request may still have been billed, so the ask stays counted and the daily cap holds.
+      if (result.status === 0) {
+        answered = true;
+        return reply(502, "unavailable", WORDS.noReply, { status: taken.status });
+      }
+      refunded = true;
+      await meter.give(taken.receipt);
+      return reply(502, "unavailable", WORDS.unavailable, { status: await meter.peek(visitor, limits) });
     }
     answered = true;
     // The counts after this ask were worked out by the take itself.
@@ -350,9 +380,9 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
     return reply(200, "done", WORDS.done, { status, changes: changes.map(({ field, text: words }) => ({ pointer: field.pointer, text: words })) });
   } catch {
     let status: MeterStatus = taken.status;
-    if (!answered) {
+    if (!answered && !refunded) {
       await meter.give(taken.receipt).catch(() => undefined);
-      status = await meter.peek(ip ?? "unknown", limits).catch(() => taken.status);
+      status = await meter.peek(visitor, limits).catch(() => taken.status);
     }
     log("try_it_failed");
     return reply(502, "unavailable", WORDS.unavailable, { status });

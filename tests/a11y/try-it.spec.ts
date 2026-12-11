@@ -233,7 +233,7 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up butt
   expect(sent[0]).toMatchObject({ page: "/", block: null, ask: "Make the headline different", edits: [], token: "test-token-1" });
   const headline = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
   await expect(headline).toHaveText("Asked headline");
-  await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+  await expect(bar.getByText("1 change, only in this tab", { exact: true })).toBeVisible();
   await expect(bar.getByRole("button", { name: "Demo asks used up today" })).toHaveAttribute("aria-disabled", "true");
   await expect(bar.getByText("The demo's asks are used up for today.")).toBeVisible();
   await axeClean(page);
