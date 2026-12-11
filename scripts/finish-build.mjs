@@ -85,7 +85,10 @@ export function browserFilesWithConfig(outDir) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
-      else if (entry.name.endsWith(".js") && CONFIG_ONLY_KEYS.some((key) => readFileSync(path, "utf8").includes(key))) found.push(path.slice(outDir.length + 1));
+      else if (entry.name.endsWith(".js")) {
+        const text = readFileSync(path, "utf8");
+        if (CONFIG_ONLY_KEYS.some((key) => text.includes(key))) found.push(path.slice(outDir.length + 1));
+      }
     }
   };
   walk(join(outDir, "_next", "static"));

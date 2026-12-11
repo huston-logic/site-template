@@ -201,6 +201,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (edits[slot.full]) return edits[slot.full].before;
     return pubs[slot.full] ? pubs[slot.full].value : slot.field.value;
   }
+  /* A field can show in two places on one page (the phone in the footer and in a business details section): paint both. */
+  function paintSame(slot) {
+    slots.forEach(function (s) { if (s.full === slot.full) paint(s); });
+  }
   function paintAll() {
     slots.forEach(paint);
     layoutPhotoButtons();
@@ -545,7 +549,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     node.removeAttribute("aria-label");
     node.removeAttribute("aria-invalid");
     node.removeAttribute("data-hl-editing");
-    paint(slot);
+    paintSame(slot);
     closeToolbar();
     update();
     node.focus({ preventScroll: true });
@@ -928,7 +932,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
           else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: shownValue, before: before, label: slot.field.label };
           st.draft.count = res.count;
           c.close();
-          paint(slot);
+          paintSame(slot);
           update();
         }).catch(function (err) {
           c.busy(false);
