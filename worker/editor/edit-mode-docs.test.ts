@@ -196,3 +196,15 @@ test("a post's photo (when it has one) can take a new description", async () => 
   assert.equal(saved.isError, undefined, saved.text);
   assert.deepEqual((await state(t, "/blog/example", [POST])).draft.edits[0].value, { src: image.src, alt: "A vase and two pears on a table" });
 });
+
+test("an edit to a post archived after it was saved is refused at review and never published", async () => {
+  const t = site();
+  assert.equal((await save(t, POST, "/title", "A better title")).isError, undefined);
+  const chat = await t.editor.propose({ summary: "Archive the post", operations: [{ op: "set_item_status", item: "posts/example", status: "archived" }] }, owner);
+  assert.equal(chat.isError, undefined, chat.text);
+  await t.editor.publish(String((chat.data as { proposal_id: string }).proposal_id), "Yes.", owner);
+  t.github.merge(1);
+  const review = await t.editor.editReview(owner);
+  assert.equal(review.isError, true);
+  assert.match(review.text, /"Title" on posts\/example can't be changed here any more/);
+});

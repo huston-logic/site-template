@@ -407,10 +407,17 @@ test("a local build writes docs.json: the live posts and team members and the bu
   writeFileSync(join(contentDir, "collections", "team", "sam.json"), JSON.stringify({ status: "live", name: "Sam", role: "Owner", photo, order: 1 }));
   writeFileSync(join(contentDir, "collections", "videos", "v.json"), JSON.stringify({ status: "live", title: "A video" }));
   writeFileSync(join(contentDir, "business.json"), JSON.stringify({ name: "Acme", phone: "555 0142", email: "", address: ["1 Main Street"], hours: null, social: [], listings: [], staffedLocation: false }));
+  writeFileSync(join(pagesDir, "about.json"), JSON.stringify({ path: "/about", status: "live", blocks: [{ type: "team", content: {} }, { type: "business-details", content: {} }] }));
   writeTryItFiles(outDir, siteConfig, false, pagesDir, undefined, contentDir);
   const raw = readFileSync(join(tryItFiles(outDir), "docs.json"), "utf8");
   const docs = JSON.parse(raw);
   assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "settings:business"]);
   assert.deepEqual(docs[2].fields.map((f) => f.pointer), ["/phone", "/address/0"]);
   assert.ok(!raw.includes("Secret draft") && !raw.includes("A video"));
+});
+
+test("the browser-file check also reads pages and their RSC payloads", () => {
+  const outDir = fakeOut();
+  writeFileSync(join(outDir, "about.txt"), '0:{"P":null,"ownerEmails":[]}');
+  assert.deepEqual(browserFilesWithConfig(outDir), ["about.txt"]);
 });

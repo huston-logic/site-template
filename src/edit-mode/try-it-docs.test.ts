@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { tryItDocs } from "./try-it-docs.ts";
 
 const photo = { src: "/images/a.jpg", alt: "A table by a window" };
+const both = { blockTypes: new Set(["team", "business-details"]) };
 const business = { name: "Acme", phone: "555 0142", email: "", address: ["1 Main Street", "  ", "Springfield"], hours: null, hoursNote: "Closed on holidays.", social: [], listings: [], staffedLocation: false };
 
 test("holds only live items and the values a visitor can already see", () => {
@@ -15,6 +16,7 @@ test("holds only live items and the values a visitor can already see", () => {
       { kind: "team", slug: "no-photo", data: { status: "live", name: "Pat", role: "Helper" } },
     ],
     business,
+    both,
   );
   assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "settings:business"]);
   assert.deepEqual(docs[0].fields.map((f) => [f.pointer, f.value]), [["/title", "Out now"], ["/description", "Read me."], ["/image", photo]]);
@@ -23,14 +25,22 @@ test("holds only live items and the values a visitor can already see", () => {
 });
 
 test("the business entry leaves out an empty email and a blank address line, and keeps the line's place in the file", () => {
-  const [details] = tryItDocs([], business);
+  const [details] = tryItDocs([], business, both);
   assert.equal(details.key, "settings:business");
   assert.deepEqual(details.fields.map((f) => f.pointer), ["/phone", "/address/0", "/address/2", "/hoursNote"]);
   assert.equal(details.fields.find((f) => f.pointer === "/hoursNote")?.required, false);
 });
 
 test("nothing to show gives an empty list", () => {
-  assert.deepEqual(tryItDocs([], null), []);
-  assert.deepEqual(tryItDocs([], { phone: "", email: "", address: [] }), []);
-  assert.deepEqual(tryItDocs([{ kind: "videos", slug: "x", data: { status: "live", title: "A video" } }], null), []);
+  assert.deepEqual(tryItDocs([], null, both), []);
+  assert.deepEqual(tryItDocs([], { phone: "", email: "", address: [] }, both), []);
+  assert.deepEqual(tryItDocs([{ kind: "videos", slug: "x", data: { status: "live", title: "A video" } }], null, both), []);
+});
+
+test("team members and the address and hours note are left out until a live page shows them", () => {
+  const team = [{ kind: "team", slug: "sam", data: { status: "live", name: "Sam", role: "Owner", photo } }];
+  const docs = tryItDocs(team, business, { blockTypes: new Set(["hero"]) });
+  assert.deepEqual(docs.map((d) => d.key), ["settings:business"]);
+  assert.deepEqual(docs[0].fields.map((f) => f.pointer), ["/phone"]);
+  assert.ok(!JSON.stringify(docs).includes("Main Street") && !JSON.stringify(docs).includes("holidays"));
 });
