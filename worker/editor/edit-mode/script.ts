@@ -541,6 +541,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (seen) return;
     try { window.localStorage.setItem("hl-edit-hint", "1"); } catch (e) { /* no storage */ }
     ui.hint = el("div", "hintpill", "Tap anything to change it.");
+    /* A live region is a region to the page's checks; a loose pill outside the bar's landmark is not. */
+    ui.hint.setAttribute("role", "status");
     ui.root.appendChild(ui.hint);
     fitBody();
     var gone = function () {
@@ -1680,6 +1682,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         watching = false;
         if (done.state === "live") {
           celebrate(done.change);
+          /* The page reloads to show what is live (at once under reduced motion), so the words are kept for the page that comes back. */
+          try { sessionStorage.setItem("hl-edit-note", "Live! Change " + done.change + " is on your site."); } catch (e) { /* no storage */ }
           window.setTimeout(reloadSoon, reduced() ? 0 : 1500);
           return;
         }
