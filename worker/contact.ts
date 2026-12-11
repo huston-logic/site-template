@@ -18,11 +18,13 @@ import { finishPayments } from "./payments/finish.ts";
 import { cleanupHolds } from "./booking/cleanup.ts";
 import type { BookingOptions } from "./booking/deps.ts";
 import { handlePaymentsRoute, isPaymentsPath } from "./gift-cards/routes.ts";
+import { DEFAULT_TRY_IT } from "./editor/edit-mode/try-it/contract.ts";
 import { jsonResponse } from "./http.ts";
 import { makeCertificate } from "./gift-cards/make-certificate.ts";
 import { loadCatalogData, quoteLazySpec } from "./quote.ts";
 import { autoReplyEmail, notificationEmail, pipelineMessage, sheetRow } from "./messages.ts";
 import { sendToPipeline } from "./pipeline.ts";
+import { handleTryItAsk, isTryItAskPath, type TryItAskOptions } from "./try-it/ask.ts";
 import { readBody } from "./read-body.ts";
 import { appendRow } from "./sheets.ts";
 import { verifyTurnstile } from "./turnstile.ts";
@@ -251,6 +253,8 @@ export interface WorkerOptions extends BookingOptions {
   makeCertificate?: MakeCertificate;
   /** Milliseconds, like `Date.now`. Default: `Date.now`. */
   now?: () => number;
+  /** The try-it demo ask route's AI `fetch`, Turnstile check and meter. Defaults: the global `fetch`, the real check and the `TRY_IT_METER` Durable Object. */
+  tryIt?: TryItAskOptions;
 }
 
 /** On a PayPal site the visitor's own request takes the money and delivers, so it runs to its end even if they close the tab. */
@@ -290,6 +294,10 @@ export function createWorker(config: WorkerConfig, forms: FormSource = formFiles
     async fetch(request: Request, env: ContactEnv, ctx?: ExecutionContext): Promise<Response> {
       const url = new URL(request.url);
       if (url.pathname === "/api/visit") return handleVisit(request, url);
+      if (isTryItAskPath(url.pathname)) {
+        // Off, or not the live site, or without its key or meter: the route does not exist (try-it design T9).
+        return handleTryItAsk(request, env, { tryIt: config.tryIt ?? { production: false, previews: false, ai: { ...DEFAULT_TRY_IT.ai } }, editor: config.editor, workerName: config.workerName, previewHostSuffix: config.previewHostSuffix }, options.tryIt);
+      }
       if (isPaymentsPath(url.pathname)) {
         // Off means nothing ships: a site without `payments` answers 404 on every payments route (design R1).
         const { payments } = config;
