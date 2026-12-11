@@ -3,14 +3,14 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-11.
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-11 (#68 merged 04:27 UTC).
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #67, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** #68 (Edit mode build 4), auto-merge queued.
-- **Edit mode (#61, #63, #65, #67, #68), off by default:** tap words, photos, posts and business details; add, move and remove sections and
+- **Merged:** PRs #1 to #68, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** [[PR]] (Edit mode build 5).
+- **Edit mode (#61, #63, #65, #67, #68, build 5 in [[PR]]), off by default:** one tap opens one sheet; tap words, photos, posts and business details; add, move and remove sections and
   make pages; the ask box (`editor.editMode.ai`) and try-it mode (`editor.editMode.tryIt`, `?try-it`, saves nothing). Mocks and a fake AI only.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
@@ -122,29 +122,20 @@ In order. First: read "Needs your eyes" on #68 (AGENTS.md) and #67 (AGENTS.md), 
    `contact.turnstileSiteKey` set; `tryIt.ai.enabled: true`; sync:config; PR; one ask on a phone. Privacy page wording (copy decision).
    Mocks could not prove the real Durable Object counts, Turnstile in the ask box on Safari, or the real API.
 41. Walk build 4 on the first real site with Edit mode on (after 35), on a phone: add, edit, move, remove, take back, new page, publish; the live page matches the draft.
-42. Queued from #68: in try-it the words of a newly added section cannot be tapped; list items still cannot be added or removed by tapping.
+42. List items (a post, a team member) still cannot be added or removed by tapping (queued from #68; the try-it half of 42 is fixed in build 5).
+43. Walk build 5 on your own iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (15 steps, address bar at the bottom, then at the top).
+   Browser tests cannot show where iOS puts the typing card with the keyboard and its bar up. Then `npm run test:sheet` on the Mac (`npx playwright install webkit` once).
+44. Decide whether CI's `a11y` job should also run the sheet specs in WebKit (owner-only `ci.yml` edit: install webkit, run `npm run test:sheet`; about 1 minute more).
 
 ## For the master
 
-Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 3: copy those five first if not done yet).
+Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 4: copy those six first if not done yet).
 
-- Edit mode build 4 is built and off by default: the owner adds, moves and removes sections and makes new pages by tapping, no AI needed.
-- The owner picks only from the sections designed for their own site, each shown as a picture in the site's own style; nothing can look home-made.
-- A new section shows with example words, marked as not published; sections a page needs cannot be removed, and the editor says why.
-- The ask box can now add, move or remove a section when asked; anything else still goes to Huston Logic with one button.
-- Edit mode can also change a blog post's title, summary and photo, team photos and the business details, and empty an optional line.
-- Visitors get nothing new: with Edit mode on or off, their pages are unchanged; the new parts load only for the signed-in owner.
+- Edit mode build 5 is built and off by default: one tap anywhere opens one sheet from the bottom, named for what was tapped.
+- On a phone the words are typed in a card at the top of the screen, so the keyboard and the browser bar never cover them.
+- A tap on something that cannot change still answers, in one plain line; nothing on the page is a dead tap any more.
+- With the ask box on, words get one-tap suggestions (Shorter, Friendlier, Punchier, Fix typos): a few choices for one credit, nothing published until Publish.
+- The editor now has its own look (one violet accent), the same on every client site, and the page looks like the page while editing.
+- Images a section draws itself cannot be changed by the owner; a site build now lists them, so we can make them changeable before handover.
+- Visitors get nothing new: with Edit mode off, every page is byte-identical; the editor files load only for the signed-in owner or the demo tab.
 
-## Last run: Edit mode, build 4, sections and new pages (2026-12-11)
-
-Cloud process run, no new dependency; two PRs: #67 (`site.config.ts` out of browser files, with a build check; tapping posts, team photos,
-business details, emptying a line), merged 03:49 with every required check green; #68 (build 4), auto-merge queued. Spike: option A (ready-made pieces cut from a build-time page).
-Opus planned, reviewed, integrated; five Sonnet implementers, Haiku docs. Proof: Edit mode off, production HTML 51/51 identical to `main`; on,
-visitor pages 60/60 identical, 0 bytes added (owner-only: `editor.js` 44 to 73 KB, a 57 KB pieces file).
-
-| Measure | This run |
-|---|---|
-| Wall-clock time | about 1 hour 30 minutes to #68 opening (02:55 to 04:17 UTC) |
-| Commits | 5 on #67; 17 on #68 (plus worktree and `main` merges); 7 Sonnet and 1 Haiku agent runs, 6 review runs |
-| Time in checks | about 30 minutes (`check:fast` per commit, 4 full checks, 9 builds incl. 4 production, 2 `--all` screenshot gates, a11y suite 3.5 min) |
-| Time waiting on CI | #67: about 7 minutes (03:42 to 03:49 merge), watched to green while #68 was built; #68: auto-merge queued, see the PR |

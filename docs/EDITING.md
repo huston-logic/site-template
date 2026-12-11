@@ -51,10 +51,10 @@ Edit mode lets the owner change the site by tapping it. The owner taps a piece o
 1. Open `https://[[Site domain]]/owner` and sign in with the email code. Choose **Edit this site**. The first time, a hint says "Tap anything to change it."
 2. Tap anything on the page. One sheet slides up from the bottom. Its title names what you tapped: "This headline", "This paragraph", "This button", "This photo" and so on. Its likeliest actions are listed first.
 3. To change words, choose **Change the words**. On a phone or tablet, a card opens at the top of the screen. It holds the words, a counter, **Bold**, **Done** and **Cancel**. The page shows your change underneath while you type. To make words bold, select them and press **Bold**. The site wraps them in two stars (`**`) and shows them in bold. Press **Done** to keep the change, or **Cancel** to drop it. On a computer with a keyboard, you type in place, as before: Enter or **Done** keeps the change, and Escape or **Cancel** drops it.
-4. With the ask box on, the words part of the sheet also shows suggestions: **Shorter**, **Friendlier**, **Punchier** or **Fix typos**. Each gives two or three choices. Pick one to put it on the page. It is not published until you publish it. **Something else** opens the ask box, aimed at what you tapped.
+4. With the ask box on, the words part of the sheet also shows suggestions: **Shorter**, **Friendlier**, **Punchier** or **Fix typos** (the set fits what you tapped: a headline, a button or other words). Each gives a few choices, usually two or three. Pick one to put it on the page. It is not published until you publish it. **Something else** opens the ask box, aimed at what you tapped.
 5. For a photo, the sheet shows **Swap photo** (it opens the file chooser at once), **Choose what shows** (middle, top, bottom, left or right, when the photo is cropped) and **Change its description**. A description is required. Write what the photo shows.
 6. For **This section** and **This page**, open the row in the sheet. **This section** has **Add a section below**, **Move up**, **Move down**, **Remove** and **Change this section**. **This page** has **Add a section**, **New page**, **Your new pages** and **Change this page**. Each opens in place, under its row.
-7. A tap on something that cannot change still opens the sheet. The sheet says why in one line. Close the sheet with **Close**, the phone's Back button, a swipe down, or Escape.
+7. A tap on something that cannot change still opens the sheet. The sheet says why in one line. Close the sheet with **Close**, a swipe down, the browser's Back (on an iPhone, swipe in from the left edge), or Escape.
 8. On a keyboard, press Tab to a text or photo, then press Enter to open its sheet. Each section also has a hidden button, "Section 2 of 6: ...", that shows when you Tab to it.
 9. Press **Review and publish**. The change list shows the old and new words. Read it, then press **Publish** only if it is right.
 10. The bar shows **checking**, then **going live**, then **live**. These are the same status words a chat change uses. When a change reaches live, the bar shows a short "Live! Change N is on your site." message. If a check fails, the bar shows **stuck**. The owner page says which check failed.
@@ -132,7 +132,7 @@ On an iPhone in Safari, with the address bar at the bottom:
 6. Press **Done**.
 7. Open the card again and rotate the phone. The card stays at the top, and the words stay visible.
 8. Open a sheet and swipe it down. It closes.
-9. Open a sheet and press the phone's Back button. The sheet closes and the page stays open.
+9. Open a sheet and swipe in from the left edge of the screen (Safari's Back). The sheet closes and the page stays open.
 10. Tap a photo and press **Swap photo**. Choose a portrait photo from the camera roll. It shows in place.
 11. Tap a design image (one built into a section). The sheet says why it cannot change.
 12. Open **This section** and press **Move down**.
@@ -142,7 +142,7 @@ On an iPhone in Safari, with the address bar at the bottom:
 
 Then repeat steps 1 to 15 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
 
-On Android, repeat steps 1 to 15 in Chrome.
+On Android, repeat steps 1 to 15 in Chrome, with the phone's Back button for step 9 and TalkBack for step 14.
 
 
 ### Sections and new pages
@@ -209,10 +209,10 @@ The ask box is an optional part of Edit mode. The owner types what they want in 
 
 #### Suggestions
 
-- Some words in a section have quick suggestions in the sheet: **Shorter**, **Friendlier**, **Punchier** or **Fix typos**. Each one gives two or three choices. Pick one to put it on the page.
+- Some words in a section have quick suggestions in the sheet: **Shorter**, **Friendlier**, **Punchier** or **Fix typos**. Each one gives a few choices, usually two or three (**Fix typos** may give one, or say there are none). Pick one to put it on the page.
 - Suggestions work only on words in a section. They do not work on business details (such as the phone number) or on photo descriptions. Use the sheet's other rows for those.
 - One suggestion costs one credit, however many choices it gives.
-- Suggestions are not shown when the ask box is off, or when the credits are used up. In that case one quiet line says when they come back.
+- Suggestions are not shown when the ask box is off. When the credits are used up, they are not shown either, and one quiet line says when they come back. There is never a made-up suggestion.
 - Nothing is published until you press **Publish**.
 
 #### What it will not do
