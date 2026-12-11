@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, expectNoWrites, isTouch, openSheet, ownerSession, pageFiles, startWords, support, watch } from "./edit-sheet-support";
+import { activate, assets, axeClean, changeWords, expectNoWrites, isTouch, openSheet, ownerSession, pageFiles, startWords, support, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode's documents in a real browser (design E15), at phone width, as the sheet shows them since build 5: a post's title on the
 // post's own page, the phone in the footer, an optional line emptied and typed back, and the same in try-it mode. /owner/** is
@@ -133,9 +133,10 @@ test("the showcase marks a team member's photo as the document's, and shows the 
 });
 
 test.describe("documents in try-it mode, at 390 wide", () => {
-  test("a post title and the footer phone change in the tab, the empty marker shows, and nothing is sent", async ({ page }, testInfo) => {
+  test("a post title and the footer phone change in the tab, the empty marker shows, and nothing is sent", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.setViewportSize({ width: 390, height: 844 });
+    await webkitHeaders(page, browserName);
     const seen = watch(page);
     await page.goto("/blog/example?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
@@ -173,9 +174,10 @@ test.describe("documents in try-it mode, at 390 wide", () => {
     expectNoWrites(seen);
   });
 
-  test("an optional line on the page is emptied and typed back in the tab", async ({ page }, testInfo) => {
+  test("an optional line on the page is emptied and typed back in the tab", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.setViewportSize({ width: 390, height: 844 });
+    await webkitHeaders(page, browserName);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();

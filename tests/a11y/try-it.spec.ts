@@ -258,8 +258,9 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await expect(bar.getByText("No changes yet")).toBeVisible();
 });
 
-test("a same-site ?try-it link loads the next page whole, so the demo starts on it", async ({ page }, testInfo) => {
+test("a same-site ?try-it link loads the next page whole, so the demo starts on it", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
+  await webkitHeaders(page, browserName);
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Edit mode demo" })).toHaveCount(0);
   await page.evaluate(() => {
