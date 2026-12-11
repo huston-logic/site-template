@@ -303,7 +303,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return [
       "*{box-sizing:border-box}",
       "button{font:600 16px/1.2 system-ui,sans-serif;min-height:44px;min-width:44px;padding:8px 14px;border-radius:12px;border:1px solid " + C.edge + ";background:" + C.white + ";color:" + C.ink + ";cursor:pointer;transition:transform 120ms ease,background-color 120ms ease}",
-      "button:active{transform:scale(.97)}",
+      "button:active{transform:scale(.97);filter:brightness(.92)}",
       "button.primary{background:" + A + ";border-color:" + A + ";color:" + C.white + "}",
       "button.primary:hover{background:" + C.acc2 + "}",
       "button[aria-pressed=true]{background:" + C.ink + ";color:" + C.white + "}",
@@ -322,7 +322,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".err.note{color:" + C.ink + "}",
       ".slot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
       ".hintpill{position:fixed;left:50%;transform:translateX(-50%);z-index:2147482999;max-width:calc(100vw - 24px);padding:8px 16px;border-radius:999px;background:" + C.ink + ";color:" + C.white + ";font:600 16px/1.3 system-ui,sans-serif;pointer-events:none;box-shadow:0 2px 10px rgba(31,27,45,.3)}",
-      ".burst{position:fixed;left:50%;z-index:2147483001;width:0;height:0;pointer-events:none}",
+      ".burst{position:fixed;z-index:2147483001;width:0;height:0;pointer-events:none}",
       ".burst i{position:absolute;left:0;top:0;width:8px;height:8px;border-radius:50%;background:" + A + ";opacity:0;animation:hl-dot 900ms ease-out}",
       ".burst i:nth-child(even){background:" + C.good + "}",
       "@keyframes hl-dot{0%{opacity:1;transform:translate(0,0)}100%{opacity:0;transform:translate(var(--dx),var(--dy))}}",
@@ -330,7 +330,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".tb.dock{position:fixed;left:8px;right:8px;width:auto}",
       ".tb .err{flex:1 1 100%;margin:0}",
       /* The quiet mark of a section: out of sight and out of the way of taps until the keyboard reaches it. */
-      ".qm{position:absolute;z-index:2147482998;width:1px;height:1px;min-width:0;min-height:0;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;opacity:0}",
+      ".qm{position:absolute;top:8px;left:8px;z-index:2147482998;width:1px;height:1px;min-width:0;min-height:0;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;opacity:0}",
       ".qm:focus-visible{width:auto;height:auto;min-width:44px;min-height:44px;padding:8px 14px;margin:0;overflow:visible;clip:auto;opacity:1;border:2px solid " + C.white + ";border-radius:999px;background:" + A + ";color:" + C.white + ";box-shadow:0 2px 10px rgba(31,27,45,.35)}",
       ".otag{position:absolute;z-index:2147482997;pointer-events:none;padding:4px 10px;border-radius:999px;background:" + A + ";color:" + C.white + ";font:600 14px/1.2 system-ui,sans-serif}",
       "dialog.m{max-width:min(40rem,calc(100vw - 24px));width:100%;max-height:calc(100vh - 24px);overflow:auto;border:2px solid " + A + ";border-radius:16px;padding:20px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.5 system-ui,sans-serif}",
@@ -375,12 +375,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".snote{margin:4px 0 12px;color:" + C.ink + "}",
       "button.act,button.disc{display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:48px;margin:0 0 6px;text-align:left;border-color:" + C.line + ";background:" + C.white + "}",
       "button.disc{justify-content:space-between;background:" + C.soft + "}",
+      ".chev{display:inline-block;transition:transform 120ms ease}",
+      "button.disc[aria-expanded=true] .chev{transform:rotate(180deg)}",
       "button.backbtn{margin:0 0 12px;border-color:transparent;background:transparent;color:" + A + "}",
       ".panel{margin:4px 0 10px 4px;padding-left:10px;border-left:3px solid " + C.line + "}",
       ".chipgroup{margin:2px 0 8px}",
       ".cl{margin:0 0 4px;color:" + C.muted + ";font-size:.9375rem}",
-      ".chips{display:flex;flex-wrap:wrap;gap:8px}",
-      "button.chip{border-radius:999px;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
+      ".chips{display:flex;flex-wrap:wrap;gap:5px}",
+      "button.chip{padding:8px 7px;border-radius:999px;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
       ".quiet{margin:4px 0 8px;color:" + C.muted + "}",
       "button.opt2{display:block;width:100%;margin:0 0 8px;text-align:left;font-weight:400}",
       ".askstatus{margin:12px 0 0}",
@@ -393,7 +395,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "dialog.card textarea{font-size:16px;min-height:4.5rem}",
       "dialog.card label.fld{margin:0 0 4px}",
       "dialog.card .acts{margin-top:8px}",
-      "@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}"
+      "@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}button:active{transform:none}}"
     ].join("\n");
   }
 
@@ -472,6 +474,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.alert = el("p", "err");
     ui.alert.setAttribute("role", "alert");
     bar.appendChild(ui.alert);
+    ui.good = el("p", "err note");
+    ui.good.setAttribute("role", "status");
+    bar.appendChild(ui.good);
     ui.sr = el("div", "sr");
     ui.sr.setAttribute("aria-live", "polite");
     bar.appendChild(ui.sr);
@@ -499,12 +504,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
 
   /* A refusal is in the warning color; good news (published, live) is in the text color, so it never reads as a failure. */
   function say(text, good) {
-    ui.alert.className = good ? "err note" : "err";
-    ui.alert.textContent = text || "";
+    ui.alert.textContent = good ? "" : text || "";
+    ui.good.textContent = good ? text || "" : "";
     if (text) fitBody();
   }
   function signedOut() {
     clear(ui.alert);
+    ui.good.textContent = "";
     ui.alert.appendChild(document.createTextNode("Your sign-in may have ended. "));
     var a = el("a", "", "Open /owner/edit again.");
     a.setAttribute("href", "/owner/edit?to=" + encodeURIComponent(location.pathname));
@@ -534,7 +540,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     paintAll();
   }
 
-  /* The first time on a device: one line that says what to do. It goes on the first tap or key press and does not come back. */
+  /* The first time on a device: one line that says what to do. It goes on the first tap (or Enter or Space on a field or mark) and does not come back. */
   function showFirstHint() {
     var seen = false;
     try { seen = window.localStorage.getItem("hl-edit-hint") === "1"; } catch (e) { seen = false; }
@@ -547,12 +553,18 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     fitBody();
     var gone = function () {
       document.removeEventListener("pointerdown", gone, true);
-      document.removeEventListener("keydown", gone, true);
+      document.removeEventListener("keydown", goneKey, true);
       if (ui.hint) ui.hint.remove();
       ui.hint = null;
     };
+    /* Tab and other keys leave it; Enter or Space on a field or a section mark is the keyboard's tap. */
+    var goneKey = function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      var t = e.target;
+      if (t === ui.host || (t && t.closest && t.closest("[data-hl-f],[data-hl-strip]"))) gone();
+    };
     document.addEventListener("pointerdown", gone, true);
-    document.addEventListener("keydown", gone, true);
+    document.addEventListener("keydown", goneKey, true);
   }
   /* A change that reached the live site: the bar says so, with a small burst of dots (none under reduced motion). */
   function celebrate(change) {
@@ -560,7 +572,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (reduced()) return;
     var burst = el("span", "burst");
     burst.setAttribute("aria-hidden", "true");
-    burst.style.bottom = ui.bar.offsetHeight + "px";
+    /* Centred on the words in the bar. */
+    var range = document.createRange();
+    range.selectNodeContents(ui.good);
+    var box = range.getBoundingClientRect();
+    burst.style.left = Math.round(box.left + box.width / 2) + "px";
+    burst.style.top = Math.round(box.top + box.height / 2) + "px";
     for (var i = 0; i < 10; i++) {
       var dot = el("i", "");
       var angle = (i / 10) * Math.PI;
@@ -685,7 +702,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (same(posted, before)) delete edits[slot.full];
       else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: posted, before: before, label: slot.field.label };
       st.draft.count = res.count;
-      return { ok: true };
+      return { ok: true, changed: !!edits[slot.full] };
     });
   }
   /* What to post for the words typed: blank is an emptied line, and a button's arrow goes back on the end. */
@@ -788,8 +805,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     toolbarError(LIMIT);
   }
   function announce(text) {
-    ui.sr.textContent = "";
-    ui.sr.textContent = text;
+    /* A modal card makes the rest of the editor inert, so while it is open its own region speaks. */
+    var out = session && session.live ? session.live : ui.sr;
+    out.textContent = "";
+    out.textContent = text;
     if (sh.live) {
       sh.live.textContent = "";
       sh.live.textContent = text;
@@ -859,8 +878,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var done = button("Done", "primary", function () { cardDone(); });
     var cancel = button("Cancel", "", function () { cardCancel(); });
     [bold, done, cancel].forEach(function (b) { acts.appendChild(b); });
-    [lab, ta, count, err, acts].forEach(function (n) { d.appendChild(n); });
-    session = { slot: slot, raw: raw, saving: false, level: 0, limitShown: false, card: d, ta: ta, count: count, err: err, off: [] };
+    var live = el("div", "sr");
+    live.setAttribute("aria-live", "polite");
+    [lab, ta, count, err, acts, live].forEach(function (n) { d.appendChild(n); });
+    session = { slot: slot, raw: raw, saving: false, level: 0, limitShown: false, card: d, ta: ta, count: count, err: err, live: live, measure: true, off: [] };
     var node = slot.node;
     slot.painted = true;
     node.removeAttribute("data-hl-empty");
@@ -879,7 +900,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var vv = window.visualViewport;
     if (vv) {
       var follow = function () { if (session && session.card === d) d.style.transform = "translateY(" + vv.offsetTop + "px)"; };
-      var resize = function () { follow(); cardPlace(); };
+      var resize = function () { follow(); if (session) session.measure = true; cardPlace(); };
       vv.addEventListener("resize", resize);
       vv.addEventListener("scroll", follow);
       session.off.push(function () { vv.removeEventListener("resize", resize); vv.removeEventListener("scroll", follow); });
@@ -912,21 +933,34 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     cardCount();
   }
   /* The edited words sit just below the card; the card itself follows the visible area, never the keyboard's height. */
+  /* A field in a fixed or sticky header stays where it is, so the card may cover it; the card holds the words. */
+  function pinned(node) {
+    for (var n = node; n && n.nodeType === 1; n = n.parentElement) {
+      var pos = window.getComputedStyle(n).position;
+      if (pos === "fixed" || pos === "sticky") return true;
+    }
+    return false;
+  }
   function cardPlace() {
     if (!session || !session.card) return;
     var vv = window.visualViewport;
     if (vv) session.card.style.transform = "translateY(" + vv.offsetTop + "px)";
+    if (session.pinned === undefined) session.pinned = pinned(session.slot.node);
+    if (session.pinned) return;
     var cr = session.card.getBoundingClientRect();
     var nr = session.slot.node.getBoundingClientRect();
     var dy = nr.top - (cr.bottom + 12);
-    /* Near the top of the page there is nothing to scroll up to, so the page makes room: it gets padding above it while the card is open. */
-    if (dy < -2 && window.scrollY + dy < 0) {
-      session.room = (session.room || 0) + Math.ceil(-(window.scrollY + dy));
-      document.body.style.paddingTop = (ui.baseTop || 0) + session.room + "px";
-      nr = session.slot.node.getBoundingClientRect();
-      dy = nr.top - (cr.bottom + 12);
+    /* Near the top of the page there is nothing to scroll up to, so the page makes room above it while the card is open: worked out when the card opens and when the visible area resizes, never more than the card's height and 24px. */
+    if (session.measure) {
+      session.measure = false;
+      if (dy < -2 && window.scrollY + dy < 0) {
+        session.room = Math.min(Math.ceil(cr.height + 24), (session.room || 0) + Math.ceil(-(window.scrollY + dy)));
+        document.body.style.paddingTop = (ui.baseTop || 0) + session.room + "px";
+        nr = session.slot.node.getBoundingClientRect();
+        dy = nr.top - (cr.bottom + 12);
+      }
     }
-    if (Math.abs(dy) > 2) window.scrollBy(0, dy);
+    if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: "instant" });
   }
   function closeCard() {
     if (!session || !session.card) return;
@@ -1063,13 +1097,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     setTarget(ctx.mark);
     if (!was) {
       sh.opener = ctx.node;
-      if (!sh.pushed) { window.history.pushState({ hlSheet: 1 }, ""); sh.pushed = true; }
+      if (!sh.pushed && sh.ignorePop === 0) { window.history.pushState({ hlSheet: 1 }, ""); sh.pushed = true; }
       sh.open = true;
       openDialogs += 1;
       sh.dlg.showModal();
       window.requestAnimationFrame(function () { if (sh.open) sh.dlg.classList.add("in"); });
     }
     sh.keepFocus = "";
+    sh.lastAct = "";
     renderMain();
   }
   /* A sheet closes for one of: its Close button, Escape (the dialog's own), the phone's Back (popstate), a swipe down or a tap on the page behind it. */
@@ -1089,7 +1124,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     openDialogs -= 1;
     if (sh.pushed && !opts.keepHistory) dropHistory();
     if (!opts.noFocus) focusBack();
-    afterClose();
+    if (!opts.quiet) afterClose();
   }
   function dropHistory() {
     if (!sh.pushed) return;
@@ -1098,13 +1133,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     window.history.back();
   }
   function onPop() {
+    if (sh.ignorePop > 0) { sh.ignorePop -= 1; return; }
     if (sh.open) {
       /* The entry we pushed is already behind us. */
       sh.pushed = false;
       closeSheet({ fromPop: true });
       return;
     }
-    if (sh.ignorePop > 0) { sh.ignorePop -= 1; return; }
     location.reload();
   }
   function focusBack() {
@@ -1136,12 +1171,17 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (r.height > avail - 16) dy = r.top - 8;
       else if (r.bottom > avail - 8) dy = r.bottom - (avail - 8);
       else if (r.top < 8) dy = r.top - 8;
-      if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: reduced() ? "auto" : "smooth" });
+      if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: "instant" });
     });
   }
   function sheetSay(text) {
     if (sh.open && sh.err) sh.err.textContent = text || "";
     else say(text);
+  }
+  /* Back from a view: focus returns to the row that opened it. */
+  function backToMain() {
+    sh.keepFocus = sh.lastAct || "";
+    renderMain();
   }
   /* Shows one view in the sheet in place of the main one (never a second dialog); Back returns to the main view. */
   function showView(spec) {
@@ -1153,7 +1193,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     sh.title.textContent = spec.title;
     sh.sub.textContent = spec.sub || "";
     sh.sub.hidden = !spec.sub;
-    var back = button("Back", "backbtn", function () { renderMain(); });
+    var back = button("Back", "backbtn", function () { backToMain(); });
     sh.body.appendChild(back);
     spec.nodes.forEach(function (n) { sh.body.appendChild(n); });
     announce(spec.title);
@@ -1278,6 +1318,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (ctx) openSheet(ctx);
   }
   /* The one click listener: a tap on the page opens the sheet for what is under the finger. */
+  /* Leaving the page from the sheet: its pushed history entry is replaced by the target, so Back from there returns to this page. */
+  function leaveTo(href) {
+    var replace = sh.pushed;
+    closeSheet({ noFocus: true, keepHistory: true, quiet: true });
+    if (replace) location.replace(href);
+    else location.assign(href);
+  }
   function onTap(e) {
     var t = e.target;
     if (!t || !t.closest) return;
@@ -1316,7 +1363,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       b.setAttribute("aria-describedby", p.id);
       b.addEventListener("click", function () { announce(reason); });
       parent.appendChild(p);
-    } else b.addEventListener("click", run);
+    } else b.addEventListener("click", function () { sh.lastAct = key || ""; run(); });
     return b;
   }
   function askOn() { return !!ASKHOOK && ASKHOOK.on(); }
@@ -1356,6 +1403,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     sh.sub.hidden = !ctx.sub;
     var body = sh.body;
     if (ctx.note) body.appendChild(el("p", "snote", ctx.note));
+    if (ctx.kind === "section" && ctx.mark && ctx.mark.querySelectorAll && Array.prototype.some.call(ctx.mark.querySelectorAll("img"), function (i) { return !i.closest("[data-hl-f]"); })) {
+      body.appendChild(el("p", "snote", "Some photos in this section are part of its design and can't be changed here."));
+    }
     if (ctx.kind === "text") {
       var slot = ctx.slot;
       addAct(body, "Change the words", function () { changeWords(slot); }, "", "words");
@@ -1368,7 +1418,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       addAct(body, "Choose what shows", function () { focusView(ps); }, "", "focus");
       addAct(body, "Change its description", function () { altView(ps); }, "", "alt");
     } else if (ctx.kind === "link") {
-      addAct(body, "Go to this page", function () { closeSheet({ noFocus: true }); location.assign(ctx.href); }, "", "go");
+      addAct(body, "Go to this page", function () { leaveTo(ctx.href); }, "", "go");
     }
     var c = askCredits();
     if (askOn() && !noAskHere && c && !askLeft() && st && st.page) body.appendChild(el("p", "quiet", "Suggestions are back " + c.renews + "."));
@@ -1387,7 +1437,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var disc = function (label, which, panel) {
       var b = button("", "disc", function () { ctx.open = ctx.open === which ? null : which; show(); });
       b.appendChild(el("span", "", label));
-      var chev = el("span", "", "▾");
+      var chev = el("span", "chev", "▾");
       chev.setAttribute("aria-hidden", "true");
       b.appendChild(chev);
       b.setAttribute("aria-controls", panel.id);
@@ -1421,7 +1471,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     group.appendChild(lab);
     var chips = el("div", "chips");
     order.forEach(function (style) {
-      chips.appendChild(button(all[style], "chip", function () { suggestView(ctx, style, all[style]); }));
+      var chip = button(all[style], "chip", function () { sh.lastAct = "chip-" + style; suggestView(ctx, style, all[style]); });
+      chip.setAttribute("data-act", "chip-" + style);
+      chips.appendChild(chip);
     });
     group.appendChild(chips);
     parent.appendChild(group);
@@ -1448,7 +1500,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     }
     ((st && st.newPages) || []).forEach(function (p) {
       if (lay.shell && p.path === pagePath) return;
-      addAct(panel, "Go to: " + p.name, function () { closeSheet({ noFocus: true }); gotoNewPage(p.path); }, "", "goto");
+      addAct(panel, "Go to: " + p.name, function () { gotoNewPage(p.path); }, "", "goto");
     });
     if (askRowsOk()) addAct(panel, "Change this page", function () { askAbout({ block: null, text: "About: the whole page" }); }, "", "askpage");
   }
@@ -1461,9 +1513,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
 
   function changeWords(slot) {
     var card = useCard();
-    closeSheet({ noFocus: true });
+    /* The edit starts before a waiting reload may run, so the tap is not lost. */
+    closeSheet({ noFocus: true, quiet: true });
     if (card) openCard(slot);
     else startEdit(slot);
+    afterClose();
   }
 
   /* ---------- suggestions: the AI proposes, the owner picks, nothing is saved until then ---------- */
@@ -1492,10 +1546,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       status.textContent = res && res.message ? res.message : "That did not work. Try again.";
       if (!res || res.outcome !== "options" || !Array.isArray(res.options)) return;
       var opts = [];
+      var now = String(visible(slot, shown(slot))).trim();
       res.options.forEach(function (o) {
         if (typeof o !== "string") return;
         var words2 = stripArrow(slot, o);
-        if (words2 === "" || words2.length > room(slot) || opts.indexOf(words2) >= 0) return;
+        if (words2 === "" || words2 === now || words2.length > room(slot) || opts.indexOf(words2) >= 0) return;
         opts.push(words2);
       });
       if (opts.length === 0) { status.textContent = "Those suggestions didn't fit here. Try another."; return; }
@@ -1511,6 +1566,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
             paintSame(slot);
             update();
             slot.node.focus({ preventScroll: true });
+            if (!r.changed) { announce("Nothing changed."); return; }
             pop(slot.node);
             announce(CHANGED);
           }).catch(function (e2) {
@@ -1520,7 +1576,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         });
         list.appendChild(b);
       });
-      list.appendChild(button("Keep mine", "opt2", function () { renderMain(); }));
+      list.appendChild(button("Keep mine", "opt2", function () { backToMain(); }));
       var first = list.querySelector("button");
       if (first) first.focus({ preventScroll: true });
     }).catch(function (e3) {
@@ -2054,25 +2110,39 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var name = sectionName(wrap, key);
     return { node: wrap, mark: wrap, kind: "section", slot: null, heading: "This section", sub: name, note: "", sectionKey: key, sectionName: name, open: "section", href: "" };
   }
-  /* One quiet mark per section in the editor's layer: out of sight until the keyboard reaches it, then a pill that says where it is. */
+  /* One quiet mark per section, in reading order: a zero-height host just before the section holds a pill that is out of sight until the keyboard reaches it, then says where it is. */
+  function markHost(key) {
+    var h = barHost("mark:" + key);
+    h.host.style.height = "0";
+    h.host.style.position = "relative";
+    h.host.style.margin = "0";
+    h.host.style.padding = "0";
+    return h;
+  }
+  function removeMarkHosts() {
+    Object.keys(marks).forEach(function (k) { if (marks[k].host) marks[k].host.remove(); });
+  }
   function drawMarks() {
+    removeMarkHosts();
     clear(ui.marks);
     marks = {};
     if (!st || !st.layout || !pageEl) return;
     var live = liveEntries();
     live.forEach(function (e, i) {
       var wrap = wrapOf(e.key);
-      if (!wrap) return;
+      if (!wrap || !wrap.parentNode) return;
       var text = "Section " + (i + 1) + " of " + live.length + ": " + nameOf(e) + (e.isNew ? ", new, not published" : e.moved ? ", moved" : "");
       var b = button(text, "qm", function () { openSheet(sectionCtx(wrap, e.key)); });
-      ui.marks.appendChild(b);
+      var h = markHost(e.key);
+      h.root.appendChild(b);
+      wrap.parentNode.insertBefore(h.host, wrap);
       var tag = null;
       if (e.isNew || e.moved) {
         tag = el("span", "otag", e.isNew ? "New, not published" : "Moved");
         tag.setAttribute("aria-hidden", "true");
         ui.marks.appendChild(tag);
       }
-      marks[e.key] = { btn: b, tag: tag };
+      marks[e.key] = { btn: b, tag: tag, host: h.host };
     });
     positionMarks();
   }
@@ -2087,19 +2157,16 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var ok = !!r && r.width > 8 && r.height > 8;
       m.btn.hidden = !ok;
       if (m.tag) m.tag.hidden = !ok;
-      if (!ok) return;
-      m.btn.style.top = r.top - origin.top + 8 + "px";
-      m.btn.style.left = r.left - origin.left + 8 + "px";
-      if (m.tag) {
-        m.tag.style.top = r.top - origin.top + 8 + "px";
-        m.tag.style.left = Math.max(8, r.right - origin.left - m.tag.offsetWidth - 8) + "px";
-      }
+      if (!ok || !m.tag) return;
+      m.tag.style.top = r.top - origin.top + 8 + "px";
+      m.tag.style.left = Math.max(8, r.right - origin.left - m.tag.offsetWidth - 8) + "px";
     });
   }
 
   /* Puts the page's sections in the draft's order, folds the removed ones, draws the new ones and rebuilds the strips and marks. */
   function applyLayout() {
     removeBars();
+    removeMarkHosts();
     if (!pageEl || !st || !st.layout) { drawMarks(); return; }
     var list = entries();
     var existing = {};
@@ -2385,7 +2452,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   /* The static host answers a new page's address with its 404 page, and Edit mode loads on it and draws the page from the draft. */
   function gotoNewPage(path) {
-    location.assign(path);
+    leaveTo(path);
     return new Promise(function () { /* the page is leaving */ });
   }
   /* The page a draft new page shows: the 404 page's content is replaced by its sections, with a note and a way out. */

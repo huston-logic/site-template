@@ -249,6 +249,50 @@ test.describe("the tap sheet on the home page", () => {
     await axeClean(page);
   });
 
+  test("each section's quiet mark sits just before the section, so Tab meets it in reading order", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    const ok = await page.evaluate(() => {
+      const wraps = Array.from(document.querySelectorAll("[data-hl-page] > [data-hl-b]"));
+      const before = wraps.map((w) => w.previousElementSibling?.getAttribute("data-hl-strip") ?? "");
+      return { count: wraps.length, allMarked: before.every((b) => b.startsWith("mark:")) };
+    });
+    expect(ok.count).toBeGreaterThan(1);
+    expect(ok.allMarked).toBe(true);
+    // The last mark is not after the footer: a field of the first section comes before the second mark.
+    const second = page.getByRole("button", { name: /^Section 2 of \d+: / }).first();
+    const firstMark = page.getByRole("button", { name: /^Section 1 of \d+: / }).first();
+    await firstMark.focus();
+    await page.keyboard.press("Tab");
+    const inFirst = await page.evaluate(() => document.activeElement === document.querySelector("[data-hl-page] > [data-hl-b]")?.querySelector("[data-hl-f]"));
+    expect(inFirst).toBe(true);
+    await expect(second).not.toBeFocused();
+  });
+
+  test("the first hint stays through Tab and goes at the first tap", async ({ page }) => {
+    await page.goto("/");
+    const hint = page.getByText("Tap anything to change it.");
+    await expect(hint).toBeVisible();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(hint).toBeVisible();
+    await page.mouse.move(5, 5);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(hint).toHaveCount(0);
+  });
+
+  test("the four suggestion chips share one row on a phone", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "desktop", "the width is the phone's");
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await press(headline(page), true);
+    const chips = sheet(page, "This headline").locator("button.chip");
+    await expect(chips).toHaveCount(4);
+    const boxes = await chips.evaluateAll((all) => all.map((c) => Math.round(c.getBoundingClientRect().top)));
+    expect(new Set(boxes).size).toBe(1);
+  });
+
   test("Something else is the free ask, in the sheet: a question back, then the change", async ({ page }, testInfo) => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
@@ -291,6 +335,8 @@ test.describe("the tap sheet on the home page", () => {
     const refused = page.getByRole("dialog", { name: "Friendlier" });
     await expect(refused.getByText("This is already short.")).toBeVisible();
     await press(refused.getByRole("button", { name: "Back" }), mobile);
+    // Back returns to the row that opened the view, not the first row.
+    await expect(sheet(page, "This headline").getByRole("button", { name: "Friendlier" })).toBeFocused();
     await press(sheet(page, "This headline").getByRole("button", { name: "Shorter" }), mobile);
     const view = page.getByRole("dialog", { name: "Shorter" });
     await expect(view.getByText("Pick one")).toBeVisible();
