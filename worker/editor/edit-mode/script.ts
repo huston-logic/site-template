@@ -381,8 +381,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".panel{margin:4px 0 10px 4px;padding-left:10px;border-left:3px solid " + C.line + "}",
       ".chipgroup{margin:2px 0 8px}",
       ".cl{margin:0 0 4px;color:" + C.muted + ";font-size:.9375rem}",
-      ".chips{display:flex;flex-wrap:wrap;gap:5px}",
-      "button.chip{padding:8px 7px;border-radius:999px;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
+      /* An even grid, never a wrapping row: the labels fit whatever font system-ui turns out to be on the owner's device. */
+      ".chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
+      ".chips.four{grid-template-columns:repeat(2,minmax(0,1fr))}",
+      "button.chip{padding:8px 6px;border-radius:999px;white-space:nowrap;text-align:center;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
       ".quiet{margin:4px 0 8px;color:" + C.muted + "}",
       "button.opt2{display:block;width:100%;margin:0 0 8px;text-align:left;font-weight:400}",
       ".askstatus{margin:12px 0 0}",
@@ -1469,7 +1471,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var lab = el("p", "cl", "Suggestions");
     lab.id = "hl-chips-label";
     group.appendChild(lab);
-    var chips = el("div", "chips");
+    var chips = el("div", order.length === 4 ? "chips four" : "chips");
     order.forEach(function (style) {
       var chip = button(all[style], "chip", function () { sh.lastAct = "chip-" + style; suggestView(ctx, style, all[style]); });
       chip.setAttribute("data-act", "chip-" + style);

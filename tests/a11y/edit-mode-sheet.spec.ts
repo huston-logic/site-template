@@ -282,15 +282,27 @@ test.describe("the tap sheet on the home page", () => {
     await expect(hint).toHaveCount(0);
   });
 
-  test("the four suggestion chips share one row on a phone", async ({ page }, testInfo) => {
+  // The chips are an even grid (two by two for four), so no label ever wraps or spills, whatever font the device has.
+  test("the suggestion chips sit in an even grid on a phone, each label on one line", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "desktop", "the width is the phone's");
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
     await press(headline(page), true);
     const chips = sheet(page, "This headline").locator("button.chip");
     await expect(chips).toHaveCount(4);
-    const boxes = await chips.evaluateAll((all) => all.map((c) => Math.round(c.getBoundingClientRect().top)));
-    expect(new Set(boxes).size).toBe(1);
+    const boxes = await chips.evaluateAll((all) =>
+      all.map((c) => {
+        const r = c.getBoundingClientRect();
+        return { top: Math.round(r.top), width: Math.round(r.width), height: r.height, fits: c.scrollWidth <= c.clientWidth };
+      }),
+    );
+    expect(new Set(boxes.map((b) => b.top)).size).toBe(2);
+    expect(new Set(boxes.map((b) => b.width)).size).toBe(1);
+    for (const b of boxes) {
+      expect(b.fits).toBe(true);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(b.height).toBeLessThan(56);
+    }
   });
 
   test("Something else is the free ask, in the sheet: a question back, then the change", async ({ page }, testInfo) => {
