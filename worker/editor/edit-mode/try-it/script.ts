@@ -186,8 +186,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     ui.heading.textContent = "Demo";
     ui.bar.setAttribute("aria-label", "Edit mode demo");
     ui.discard.textContent = "Reset";
-    ui.demo = el("span", "note", DEMO);
-    ui.review.parentNode.insertBefore(ui.demo, ui.review);
+    /* Beside the title it fills the row's spare width; on a phone it takes a line of its own and the three buttons share the next. */
+    ui.demo = el("span", "note grow", DEMO);
+    ui.slot.parentNode.insertBefore(ui.demo, ui.slot);
+    if (!BOOT.ask) ui.slot.hidden = true;
     ui.review.hidden = true;
     ui.undo.hidden = true;
     var hint = document.getElementById("hl-edit-draft");
