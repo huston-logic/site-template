@@ -480,6 +480,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     buildSheet();
     document.body.appendChild(host);
     ui.basePad = parseFloat(window.getComputedStyle(document.body).paddingBottom) || 0;
+    ui.baseTop = parseFloat(window.getComputedStyle(document.body).paddingTop) || 0;
     fitBody();
     if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); positionMarks(); }).observe(document.body);
     window.addEventListener("resize", function () { fitBody(); positionMarks(); placeToolbar(); });
@@ -916,6 +917,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var cr = session.card.getBoundingClientRect();
     var nr = session.slot.node.getBoundingClientRect();
     var dy = nr.top - (cr.bottom + 12);
+    /* Near the top of the page there is nothing to scroll up to, so the page makes room: it gets padding above it while the card is open. */
+    if (dy < -2 && window.scrollY + dy < 0) {
+      session.room = (session.room || 0) + Math.ceil(-(window.scrollY + dy));
+      document.body.style.paddingTop = (ui.baseTop || 0) + session.room + "px";
+      nr = session.slot.node.getBoundingClientRect();
+      dy = nr.top - (cr.bottom + 12);
+    }
     if (Math.abs(dy) > 2) window.scrollBy(0, dy);
   }
   function closeCard() {
@@ -923,6 +931,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var s = session;
     var slot = s.slot;
     s.off.forEach(function (fn) { fn(); });
+    document.body.style.paddingTop = ui.baseTop ? ui.baseTop + "px" : "";
     s.card.close();
     s.card.remove();
     openDialogs -= 1;
