@@ -87,8 +87,37 @@ function headlineAndNext(body: unknown): [string, string] {
   return [fields[at]?.id ?? "f1", fields[at + 1]?.id ?? "f2"];
 }
 
+const suggestTools = (body: unknown): boolean => isRecord(body) && Array.isArray(body.tools) && body.tools.some((tool) => isRecord(tool) && tool.name === "offer_options");
+
+/**
+ * The fake AI's answer to a suggestion request (build 5, P6), worked out from the field in <page_data> and the style in
+ * <instruction>: two options for shorter, friendlier and punchier, one for typos, and "cannot" when the words hold "notypos".
+ * Every option fits the field's limits and differs from the current words, so a test or a browser can rely on them.
+ */
+export function suggestionReply(body: unknown): Response {
+  const user = userMessageOf(body);
+  const instruction = /<instruction>(.*?)<\/instruction>/s.exec(user)?.[1] ?? "";
+  const data: unknown = JSON.parse(/<page_data>(.*?)<\/page_data>/s.exec(user)?.[1] ?? "null");
+  const field = isRecord(data) && isRecord(data.field) ? data.field : {};
+  const current = typeof field.current === "string" ? field.current : "";
+  const max = typeof field.max === "number" ? field.max : 40;
+  const fit = (text: string): string => (text.length <= max ? text : text.slice(0, max).trim());
+  const words = current.split(/\s+/).filter((word) => word !== "");
+  const style = instruction.startsWith("Fix spelling") ? "typos" : instruction.includes("shorter") ? "shorter" : instruction.includes("friendlier") ? "friendlier" : "punchier";
+  if (style === "typos") {
+    if (current.includes("notypos")) return toolReply("cannot_do_here", { reason: "No typos found." });
+    const tidy = current.replace(/\s+/g, " ").trim();
+    return toolReply("offer_options", { options: [fit(tidy !== current ? tidy : tidy.endsWith(".") ? tidy.slice(0, -1) : `${tidy}.`)] });
+  }
+  const label = style === "shorter" ? "Short" : style === "friendlier" ? "Friendly" : "Punchy";
+  const first = fit(`${label}: ${words.slice(0, 3).join(" ")}`);
+  const second = fit(`${label}, ${words.slice(0, 2).join(" ")}`);
+  return toolReply("offer_options", { options: first === second ? [first] : [first, second] });
+}
+
 /** The fake AI: replies by keywords in the owner's ask, so a browser or a test can walk every outcome without a key. */
 function scripted(body: unknown): Response {
+  if (suggestTools(body)) return suggestionReply(body);
   const ask = askTextOf(body).toLowerCase();
   const [first, second] = headlineAndNext(body);
   if (userMessageOf(body).includes("<earlier>")) return toolReply("change_text", { changes: [{ field: first, text: "Closed on the days you named" }] });

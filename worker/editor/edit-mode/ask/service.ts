@@ -18,10 +18,15 @@ import {
   type AskSettings,
   type AskState,
   type AskUsage,
+  SUGGEST_STYLES,
+  SUGGEST_TOOLS,
+  type SuggestAnswer,
+  type SuggestStyle,
 } from "./contract.ts";
 import { createMeter } from "./meter.ts";
 import { buildPrompt, type AskField, type PageSection } from "./prompt.ts";
 import { callAsk, type ProviderResult } from "./provider.ts";
+import { buildSuggestPrompt, checkedOptions, suggestTools, type SuggestField } from "./suggest.ts";
 
 export interface AskDeps {
   editor: Editor;
@@ -36,6 +41,8 @@ export interface AskDeps {
 
 export interface AskService {
   ask(owner: Owner, body: unknown): Promise<{ status: number; body: AskAnswer }>;
+  /** One suggestion for one text field: nothing is saved (design P6). */
+  suggest(owner: Owner, body: unknown): Promise<{ status: number; body: SuggestAnswer }>;
   drop(owner: Owner): Promise<{ status: number; body: AskDropAnswer }>;
   send(owner: Owner): Promise<{ status: number; body: AskSendAnswer }>;
   /** The state answer's `ask` key; `lastAsk` is what the draft already reported. */
@@ -49,6 +56,10 @@ const TAP_FIRST = "That is too much to look at at once. Tap the section you mean
 const NO_PAGE = "That page can't be changed here.";
 const EXPIRED_QUESTION = "That question has timed out. Say the whole thing again.";
 const NOTHING_TO_SEND = "There is nothing to send. Ask again first.";
+
+const SUGGEST_UNUSABLE = "That didn't work, and nothing changed. Try again.";
+const SUGGEST_NOT_TEXT = "Only words can get suggestions. Tap the words you mean.";
+const SUGGEST_EMPTY = "There are no words here yet, so there is nothing to make shorter or friendlier. Type some first.";
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
@@ -221,6 +232,78 @@ export function createAsk(deps: AskDeps): AskService {
     }
   }
 
+  async function suggest(owner: Owner, raw: unknown): Promise<{ status: number; body: SuggestAnswer }> {
+    const answer = async (status: number, body: Omit<SuggestAnswer, "credits">, withCredits = true) => ({ status, body: withCredits ? { ...body, credits: await meter.credits() } : body });
+    const refused = (message: string, withCredits = true) => answer(400, { ok: false, outcome: "refused", message, problems: [message] }, withCredits);
+    if (!isObject(raw)) return refused("That wasn't understood.", false);
+    const { page, pointer, style } = raw;
+    if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return refused("Say which page the words are on.", false);
+    if (typeof pointer !== "string" || !/^\/blocks\/(\d+|@[a-z0-9]{6})\/content\/.+/.test(pointer)) return refused("Say which words you mean.", false);
+    if (typeof style !== "string" || !(SUGGEST_STYLES as readonly string[]).includes(style)) return refused("That kind of suggestion isn't available.", false);
+
+    const state = await editor.editState(owner, page);
+    if (state.isError || !state.data) return answer(502, { ok: false, outcome: "unavailable", message: state.isError ? state.text : GITHUB_DOWN });
+    const data: EditStateData = state.data;
+    if (!data.page) return refused(NO_PAGE);
+    const removedKeys = new Set((data.layout?.entries ?? []).filter((entry) => entry.removed).map((entry) => entry.key));
+    let found: { label: string; kind: string; max: number; min: number; live: unknown } | null = null;
+    for (const block of data.page.blocks) {
+      if (removedKeys.has(String(block.index))) continue;
+      for (const field of block.fields) {
+        if (`/blocks/${block.index}/content${field.pointer}` !== pointer) continue;
+        found = { label: field.label, kind: field.kind, max: field.kind === "text" ? field.max : 0, min: field.kind === "text" ? field.min : 0, live: field.value };
+      }
+    }
+    if (found === null) return refused("Those words can't be changed here.");
+    if (found.kind !== "text") return refused(SUGGEST_NOT_TEXT);
+    const draft = data.draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
+    const value = draft ? draft.value : found.live;
+    const current = typeof value === "string" ? value : "";
+    if (current.trim() === "") return refused(SUGGEST_EMPTY);
+    const field: SuggestField = { label: found.label, max: found.max, min: found.min, current };
+
+    const prompt = buildSuggestPrompt({ style: style as SuggestStyle, field, voice: await voiceGuide() });
+    const key = await ownerKey(owner.email);
+    const taken = await meter.take(key);
+    if (!taken.ok) {
+      const credits = await meter.credits();
+      if (taken.reason === "too-fast") return { status: 429, body: { ok: false, outcome: "too-fast", message: "That is a lot of asks at once. Wait a minute, then try again.", credits } };
+      const message =
+        taken.which === "month"
+          ? `Your ${settings.monthlyCredits} asks for ${taken.monthName} are used up. They renew ${credits.renews}. Tapping to edit still works.`
+          : `Today's ${settings.dailyCredits} asks are used up. They renew ${credits.renews}. Tapping to edit still works.`;
+      return { status: 429, body: { ok: false, outcome: "no-credits", message, credits } };
+    }
+
+    let answered = false;
+    try {
+      const result = await callAsk({ apiKey: deps.apiKey, model: settings.model, system: prompt.system, user: prompt.user, fieldIds: [], tools: suggestTools(), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      if (result.kind === "no-answer") {
+        await meter.refund(taken.charged);
+        log("suggest_no_answer", { status: result.status });
+        return answer(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
+      }
+      answered = true;
+      await meter.addUsage(settings.model, result.usage);
+      const unusable = () => {
+        log("suggest_unusable");
+        return answer(200, { ok: false, outcome: "unusable", message: SUGGEST_UNUSABLE });
+      };
+      if (result.kind === "unusable") return unusable();
+      if (result.name === SUGGEST_TOOLS.cannot) {
+        const reason = oneLine(stringField(result.input, "reason"), ASK_LIMITS.maxReasonChars);
+        return reason === null ? unusable() : answer(200, { ok: true, outcome: "cannot", message: reason, reason });
+      }
+      if (result.name !== SUGGEST_TOOLS.offer) return unusable();
+      const options = checkedOptions(result.input, field);
+      return options === null ? unusable() : answer(200, { ok: true, outcome: "options", message: "Pick one.", options });
+    } catch {
+      if (!answered) await meter.refund(taken.charged);
+      log("suggest_failed");
+      return answer(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
+    }
+  }
+
   async function outcome(
     owner: Owner,
     key: string,
@@ -320,6 +403,7 @@ export function createAsk(deps: AskDeps): AskService {
 
   return {
     ask,
+    suggest,
 
     async drop(owner) {
       const result = await editor.editDropAsk(owner);
