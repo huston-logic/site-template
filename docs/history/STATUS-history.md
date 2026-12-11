@@ -791,3 +791,27 @@ visitor pages 60/60 identical, 0 bytes added (owner-only: `editor.js` 44 to 73 K
 ## Record: Needs Grant item 42 (its try-it half done in build 5, moved from STATUS.md unchanged, 2026-12-11)
 
 42. Queued from #68: in try-it the words of a newly added section cannot be tapped; list items still cannot be added or removed by tapping.
+
+## Record: For the master, Edit mode build 5 (moved from STATUS.md unchanged, 2026-12-11)
+
+- Edit mode build 5 is built and off by default: one tap anywhere opens one sheet from the bottom, named for what was tapped.
+- On a phone the words are typed in a card at the top of the screen, so the keyboard and the browser bar never cover them.
+- A tap on something that cannot change still answers, in one plain line; nothing on the page is a dead tap any more.
+- With the ask box on, words get one-tap suggestions (Shorter, Friendlier, Punchier, Fix typos): a few choices for one credit, nothing published until Publish.
+- The editor now has its own look (one violet accent), the same on every client site, and the page looks like the page while editing.
+- Images a section draws itself cannot be changed by the owner; a site build now lists them, so we can make them changeable before handover.
+- Visitors get nothing new: with Edit mode off, every page is byte-identical; the editor files load only for the signed-in owner or the demo tab.
+
+## Record: Last run: Edit mode, build 5, the tap sheet and phone polish (2026-12-11)
+
+One PR, #69 (merged 19:11 UTC; auto-merge queued 10:06), no new dependency; WebKit via a new personal cloud environment (`site-template`, adds `cdn.playwright.dev`). Opus planned and reviewed;
+five Sonnet runs, Haiku docs, three reviews, 18 fixes. Proof: production `out/` 67/67 and all screens identical to `main`; a11y 316 passed; WebKit sheet specs 19/19.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 2 hours to #69 opening (08:03 to 10:04 UTC) |
+| Commits | 27 on the branch, plus 3 worktree merges |
+| Time in checks | about 45 minutes (`check:fast` per commit, 3 full checks, 6 builds incl. 2 production, an `--all` screenshot gate, a11y suite 4 times at 3.7 min) |
+| Time waiting on CI | auto-merge queued on #69 at 10:06 UTC; merged 19:11 UTC |
+
+(moved from STATUS.md unchanged, 2026-12-11)
