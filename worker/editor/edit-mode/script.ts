@@ -784,7 +784,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
 
   function openReview(res, intro) {
-    dialog("Review your changes", [el("p", "", intro), el("pre", "", res.changeList)], [
+    var list = el("pre", "", res.changeList);
+    /* A long list scrolls, so it takes focus to be scrolled with the keyboard. */
+    list.setAttribute("tabindex", "0");
+    list.setAttribute("aria-label", "The change list");
+    dialog("Review your changes", [el("p", "", intro), list], [
       { label: "Publish", cls: "primary", run: function (ctl) { publish(res.proposal, ctl); } },
       { label: "Keep editing", cls: "", run: function (ctl) { ctl.close(); } }
     ]);

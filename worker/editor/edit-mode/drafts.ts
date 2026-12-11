@@ -34,7 +34,6 @@ import {
   type LayoutContext,
   type LayoutEntry,
   type Layouts,
-  type NewPage,
   type NewPages,
 } from "./layout.ts";
 
