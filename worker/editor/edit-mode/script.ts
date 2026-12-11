@@ -579,7 +579,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     range.selectNodeContents(ui.good);
     var box = range.getBoundingClientRect();
     burst.style.left = Math.round(box.left + box.width / 2) + "px";
-    burst.style.top = Math.round(box.top - 8) + "px";
+    burst.style.top = Math.floor(box.top - 8) + "px";
     for (var i = 0; i < 10; i++) {
       var dot = el("i", "");
       var angle = (i / 10) * Math.PI;
