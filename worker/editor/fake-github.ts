@@ -85,6 +85,11 @@ export class FakeGitHub implements GitHub {
     record.pull = { ...record.pull, state: "closed", merged: true, headSha: this.headSha(record), mergedAt: this.tick(), closedAt: this.tick(), mergeCommitSha: sha };
   }
 
+  /** Test support: a commit straight onto main (a change made another way, such as by chat), with these files changed. */
+  commitToMain(changes: Record<string, string>): void {
+    this.branches.set("main", this.addCommit({ ...this.commitFiles(this.mainSha()), ...changes }, this.mainSha(), "direct"));
+  }
+
   /** True once auto-merge was switched on for the pull request. */
   autoMergeOn(number: number): boolean {
     return this.record(number).autoMerge;
