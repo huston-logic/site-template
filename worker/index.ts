@@ -63,6 +63,7 @@ function createProvider(origin: string): OAuthProvider<ProviderEnv> {
           oauth,
           theme: siteConfig.editor.pageColors,
           ...(ask ? { ask } : {}),
+          ...(env.ASSETS ? { assets: env.ASSETS } : {}),
           ...(env.EDITOR_RATE_LIMIT ? { rateLimit: env.EDITOR_RATE_LIMIT } : {}),
         });
       },
@@ -114,6 +115,8 @@ export default {
   async fetch(request: Request, env: ProviderEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) return contactWorker.fetch(request, env, ctx);
+    // The section pieces are served only through /owner/edit/sections; never from the public side (wrangler.jsonc runs the Worker first for this path).
+    if (url.pathname.startsWith("/_sections/")) return notFound();
     if (!editorActive(workerConfig, env, url) || !isEditorPath(url.pathname)) return notFound();
     return handleEditor(request, env, ctx, url);
   },

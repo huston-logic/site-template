@@ -6,7 +6,7 @@ import { readBody } from "../../read-body.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { isObject } from "../json.ts";
 import type { ThemeColors } from "../owner-page.ts";
-import type { Editor, Owner, ToolResult } from "../types.ts";
+import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
 import { ASK_LIMITS, ASK_MARKER, type AskBoot } from "./ask/contract.ts";
 import type { AskService } from "./ask/service.ts";
 import { ASK_SCRIPT } from "./ask-script.ts";
@@ -18,7 +18,12 @@ export interface EditRouteContext {
   theme: ThemeColors;
   /** The ask box's service: present only while its settings are on and the Worker holds ANTHROPIC_API_KEY. */
   ask?: AskService;
+  /** The Worker's static assets (`env.ASSETS`): where the section pieces file is read from. */
+  assets?: AssetsLike;
 }
+
+/** Where the build writes the section pieces (scripts/finish-build.mjs); the Worker answers 404 to everyone on this path. */
+export const PIECES_PATH = "/_sections/pieces.json";
 
 const MAX_BODY = 16 * 1024;
 const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
@@ -70,6 +75,17 @@ async function readJson(request: Request, config: EditorConfig): Promise<Record<
     // Falls through to the same refusal.
   }
   return no(400, "That wasn't understood.");
+}
+
+/** The build's section pieces, read through ASSETS and passed on as they are; 404 when this build has none. */
+async function sectionPieces(ctx: EditRouteContext): Promise<Response> {
+  try {
+    const response = await ctx.assets?.fetch(new Request(new URL(PIECES_PATH, ctx.config.siteUrl)));
+    if (response?.ok) return new Response(await response.text(), { headers: { ...BASE_HEADERS, "content-type": "application/json; charset=utf-8" } });
+  } catch {
+    // Falls through to the same answer as a missing file.
+  }
+  return no(404, NOT_FOUND);
 }
 
 async function latestChange(editor: Editor): Promise<number | null> {
@@ -149,6 +165,10 @@ export async function handleEditMode(
     if (method !== "GET") return no(405, "That is not something this page does.");
     const status = await ctx.editor.editState(owner, null);
     return answer(status, await askExtra(ctx, status));
+  }
+  if (sub === "sections") {
+    if (method !== "GET") return no(405, "That is not something this page does.");
+    return sectionPieces(ctx);
   }
   if (sub === "state") {
     if (method !== "GET") return no(405, "That is not something this page does.");

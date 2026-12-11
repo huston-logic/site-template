@@ -8,6 +8,7 @@ import { FakeGitHub } from "./fake-github.ts";
 import { handleOwner, type OAuthHelpersLike, type OwnerContext } from "./owner-routes.ts";
 import type { ThemeColors } from "./owner-page.ts";
 import { seedFiles } from "./test-support.ts";
+import type { AssetsLike } from "./types.ts";
 import { makeUploadsEditor, type UploadsEditor } from "./uploads-test-support.ts";
 
 export const RIG_SITE = "https://example.test";
@@ -104,6 +105,8 @@ type Replier = (body: unknown) => Response | Promise<Response>;
 export interface RigOptions {
   /** Turns the ask box on with a fake AI and these credits (defaults 100 a month, 30 a day). */
   ai?: { monthlyCredits?: number; dailyCredits?: number };
+  /** The Worker's static assets; with none, Edit mode's section pieces are not found. */
+  assets?: AssetsLike;
 }
 
 export interface OwnerRig {
@@ -146,6 +149,7 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     config: t.config,
     oauth: {} as OAuthHelpersLike,
     theme: THEME,
+    ...(options.assets ? { assets: options.assets } : {}),
     fetch: (async () => Response.json({ keys: [jwk] })) as typeof fetch,
     ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, apiKey: "test-key", fetch: fakeAi, now }) } : {}),
   };

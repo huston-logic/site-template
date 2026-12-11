@@ -16,6 +16,7 @@ export const giftCardDefinition = defineBlock({
     { name: "beside", description: "The heading, introduction, redeem wording and terms on the left, the form panel on the right (stacked on phones)." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
+  notInPicker: "It needs payments set up first.",
   motion: { entrance: "default" },
   example: {
     heading: "A short heading that invites someone to give a gift card",

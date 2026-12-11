@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
+import { editMarkersFor } from "../src/edit-mode/build.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
 import { tryItPage } from "../src/edit-mode/try-it-pages.ts";
 import { tryItEditorJs, tryItOptionsFor } from "../worker/editor/edit-mode/try-it/editor-js.ts";
@@ -54,6 +55,78 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   }
 }
 
+/** The page that holds every section piece (src/app/(site)/blocks/sections/page.tsx) and the files Next writes for it. */
+export const SECTION_PAGE_FILES = ["blocks/sections.html", "blocks/sections.txt", "blocks/sections"];
+
+const unescapeAttr = (text) => text.replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/** Every top-level `<template data-hl-section data-hl-variant>` in the page's HTML as { type, variant, html } (inner HTML; nested templates stay inside). */
+export function cutTemplates(html) {
+  const found = [];
+  const tag = /<(\/?)template\b([^>]*)>/g;
+  let depth = 0;
+  let start = 0;
+  let head = null;
+  for (let m = tag.exec(html); m !== null; m = tag.exec(html)) {
+    if (m[1] === "") {
+      if (depth === 0) {
+        const attrs = Object.fromEntries([...m[2].matchAll(/([a-z-]+)="([^"]*)"/g)].map((a) => [a[1], unescapeAttr(a[2])]));
+        head = attrs["data-hl-section"] !== undefined ? attrs : null;
+        start = m.index + m[0].length;
+      }
+      depth += 1;
+    } else {
+      depth -= 1;
+      if (depth === 0 && head !== null) found.push({ type: head["data-hl-section"], variant: head["data-hl-variant"] ?? "", html: html.slice(start, m.index) });
+    }
+  }
+  return found;
+}
+
+/**
+ * Edit mode's section pieces (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S2): cuts every template out of
+ * <outDir>/blocks/sections.html and writes <outDir>/_sections/pieces.json when `owner`, and <outDir>/_try-it/sections.json
+ * (no list blocks, no business details) when `tryIt`. The page's own files are always removed, so a build that writes
+ * neither ships nothing new. A first-position block (a new page's hero) is a piece with `pickable: false`.
+ * Throws when a file is wanted and the page holds no pieces.
+ */
+export function writeSectionPieces(outDir, { owner, tryIt, registry = blockRegistry }) {
+  const page = join(outDir, "blocks", "sections.html");
+  try {
+    if (!owner && !tryIt) return { owner: 0, tryIt: 0 };
+    if (!existsSync(page)) throw new Error("The section pieces page (out/blocks/sections.html) was not built, so Edit mode has no sections to offer.");
+    const cut = cutTemplates(readFileSync(page, "utf8"));
+    const defs = new Map(registry.map((def) => [def.type, def]));
+    const sections = cut.map(({ type, variant, html }) => {
+      const def = defs.get(type);
+      if (def === undefined) throw new Error(`The section piece "${type}" is not a registered block.`);
+      return {
+        type,
+        variant,
+        title: def.title,
+        description: def.description,
+        rhythm: def.placement.rhythm,
+        joinsHero: def.placement.joinsHero === true,
+        position: def.placement.position,
+        maxPerPage: def.placement.maxPerPage,
+        pickable: def.placement.position !== "first",
+        html,
+      };
+    });
+    if (sections.length === 0) throw new Error("The section pieces page holds no sections, so Edit mode has nothing to offer.");
+    const write = (dir, name, list) => {
+      mkdirSync(join(outDir, dir), { recursive: true });
+      writeFileSync(join(outDir, dir, name), `${JSON.stringify({ sections: list })}\n`);
+    };
+    if (owner) write("_sections", "pieces.json", sections);
+    const shown = sections.filter((section) => defs.get(section.type)?.collection === undefined && section.type !== "business-details");
+    if (tryIt) write(TRY_IT_DIR, "sections.json", shown);
+    return { owner: owner ? sections.length : 0, tryIt: tryIt ? shown.length : 0 };
+  } finally {
+    for (const name of SECTION_PAGE_FILES) rmSync(join(outDir, name), { recursive: true, force: true });
+  }
+}
+
 /**
  * Setting names that only site.config.ts holds. A browser file that names one carries the whole config object (STATUS item
  * 40, fixed by src/edit-mode/marker-flag.ts): the site never needs those values in the browser, so the build stops.
@@ -98,6 +171,11 @@ export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFo
     if (showcaseRemoved || env.WORKERS_CI) throw new Error(`${FIXTURE_ENV}=1 is for local test builds only and must not be set on a Workers Builds build.`);
     if (siteConfig) writeFileSync(join(outDir, "_headers"), headersText({ ...siteConfig, tracking: FIXTURE_TRACKING }));
   }
+  // Section pieces (build 4, S2) are cut out before /blocks is removed (the page lives under it); the page itself never ships.
+  const tryItWritten = siteConfig?.editor !== undefined && tryItFor({ ...siteConfig, domain: { ...siteConfig.domain, productionBranch } }, env);
+  const cfg = siteConfig?.editor !== undefined ? { ...siteConfig, domain: { ...siteConfig.domain, productionBranch } } : null;
+  const ownerPieces = cfg !== null && editMarkersFor(cfg, env) && (!showcaseRemoved || (cfg.editor.enabled === true && cfg.editor.editMode?.enabled === true));
+  writeSectionPieces(outDir, { owner: ownerPieces, tryIt: tryItWritten, registry });
   if (showcaseRemoved) {
     for (const name of ["blocks.html", "blocks.txt", "blocks"]) rmSync(join(outDir, name), { recursive: true, force: true });
   }
@@ -118,7 +196,6 @@ export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFo
     if (existsSync(join(outDir, "booking")) && readdirSync(join(outDir, "booking")).length === 0) rmSync(join(outDir, "booking"), { recursive: true });
   }
   // Try-it mode (design T2, T4): only a build that carries it ships its files; `siteConfig` is optional, and without it try-it counts as off.
-  const tryItWritten = siteConfig?.editor !== undefined && tryItFor({ ...siteConfig, domain: { ...siteConfig.domain, productionBranch } }, env);
   if (tryItWritten) writeTryItFiles(outDir, siteConfig, showcaseRemoved, pagesDir, registry);
   return { commit, showcaseRemoved, drafts, giftCardsRemoved, bookingRemoved, tryItWritten };
 }

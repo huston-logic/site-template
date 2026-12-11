@@ -14,6 +14,7 @@ export const bookingDefinition = defineBlock({
   },
   variants: [{ name: "panel", description: "One centred column: the heading and introduction above the booking panel, with the policy and the way to get in touch inside it." }],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
+  notInPicker: "It needs booking set up first.",
   motion: { entrance: "default" },
   example: {
     heading: "A short heading that invites someone to book",
