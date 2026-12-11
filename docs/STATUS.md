@@ -9,8 +9,8 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #67, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** #PR2 (Edit mode build 4), auto-merge queued.
-- **Edit mode (#61, #63, #65, #67, #PR2), off by default:** tap words, photos, posts and business details; add, move and remove sections and
+- **Merged:** PRs #1 to #67, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** #68 (Edit mode build 4), auto-merge queued.
+- **Edit mode (#61, #63, #65, #67, #68), off by default:** tap words, photos, posts and business details; add, move and remove sections and
   make pages; the ask box (`editor.editMode.ai`) and try-it mode (`editor.editMode.tryIt`, `?try-it`, saves nothing). Mocks and a fake AI only.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
@@ -18,7 +18,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 ## Needs Grant
 
-In order. First: read "Needs your eyes" on #PR2 (AGENTS.md) and #67 (AGENTS.md), then on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
+In order. First: read "Needs your eyes" on #68 (AGENTS.md) and #67 (AGENTS.md), then on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
 
 0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site and to hustonlogic.com
    (ghuston/huston-tech-website), one PR each, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
@@ -122,7 +122,7 @@ In order. First: read "Needs your eyes" on #PR2 (AGENTS.md) and #67 (AGENTS.md),
    `contact.turnstileSiteKey` set; `tryIt.ai.enabled: true`; sync:config; PR; one ask on a phone. Privacy page wording (copy decision).
    Mocks could not prove the real Durable Object counts, Turnstile in the ask box on Safari, or the real API.
 41. Walk build 4 on the first real site with Edit mode on (after 35), on a phone: add, edit, move, remove, take back, new page, publish; the live page matches the draft.
-42. Queued from #PR2: in try-it the words of a newly added section cannot be tapped; list items still cannot be added or removed by tapping.
+42. Queued from #68: in try-it the words of a newly added section cannot be tapped; list items still cannot be added or removed by tapping.
 
 ## For the master
 
@@ -138,13 +138,13 @@ Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 3: copy
 ## Last run: Edit mode, build 4, sections and new pages (2026-12-11)
 
 Cloud process run, no new dependency; two PRs: #67 (`site.config.ts` out of browser files, with a build check; tapping posts, team photos,
-business details, emptying a line), merged green; #PR2 (build 4), auto-merge queued. Spike: option A (ready-made pieces cut from a build-time page).
+business details, emptying a line), merged 03:49 with every required check green; #68 (build 4), auto-merge queued. Spike: option A (ready-made pieces cut from a build-time page).
 Opus planned, reviewed, integrated; five Sonnet implementers, Haiku docs. Proof: Edit mode off, production HTML 51/51 identical to `main`; on,
 visitor pages 60/60 identical, 0 bytes added (owner-only: `editor.js` 44 to 73 KB, a 57 KB pieces file).
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | TIMING |
-| Commits | COMMITS |
-| Time in checks | CHECKS |
-| Time waiting on CI | CIWAIT |
+| Wall-clock time | about 1 hour 30 minutes to #68 opening (02:55 to 04:17 UTC) |
+| Commits | 5 on #67; 17 on #68 (plus worktree and `main` merges); 7 Sonnet and 1 Haiku agent runs, 6 review runs |
+| Time in checks | about 30 minutes (`check:fast` per commit, 4 full checks, 9 builds incl. 4 production, 2 `--all` screenshot gates, a11y suite 3.5 min) |
+| Time waiting on CI | #67: about 7 minutes (03:42 to 03:49 merge), watched to green while #68 was built; #68: auto-merge queued, see the PR |
