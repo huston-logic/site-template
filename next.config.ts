@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { siteConfig } from "./site.config";
 import { bookingForBuild } from "./src/booking/config";
+import { editMarkersFor } from "./src/edit-mode/build";
 import { isProductionBuild } from "./src/lib/build-target";
 import { redemptionForBuild } from "./src/gift-cards/redeem-config";
 import { paymentsForBuild } from "./src/payments/config";
@@ -22,13 +23,17 @@ const bookingAlias: Record<string, string> = bookingOn ? { "@/blocks/library/boo
 const redeemOn = redemptionForBuild(siteConfig, process.env) || !isProductionBuild(process.env, siteConfig.domain.productionBranch);
 const giftCodeAlias: Record<string, string> = redeemOn ? { "@/components/hl/booking/gift-code-slot": "./src/components/hl/booking/gift-code-slot-on.tsx" } : {};
 
+// Edit mode's field markers: the flag the blocks read is false unless this build carries them (src/edit-mode/marker-flag.ts),
+// so no browser file needs site.config.ts to know.
+const markerAlias: Record<string, string> = editMarkersFor(siteConfig, process.env) ? { "@/edit-mode/marker-flag": "./src/edit-mode/marker-flag-on.ts" } : {};
+
 const nextConfig: NextConfig = {
   output: "export",
   images: { unoptimized: true },
   poweredByHeader: false,
   reactStrictMode: true,
   turbopack: {
-    resolveAlias: { ...tagsAlias, ...giftCardAlias, ...bookingAlias, ...giftCodeAlias },
+    resolveAlias: { ...tagsAlias, ...giftCardAlias, ...bookingAlias, ...giftCodeAlias, ...markerAlias },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

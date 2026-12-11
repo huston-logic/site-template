@@ -1,8 +1,9 @@
 // The one helper blocks use to mark an editable field for Edit mode (design E2). A block spreads `field(pointer)` on the
 // element that holds exactly that field's text, or passes it to a primitive (HeroContent, Button, Photo) that does. The
 // pointer is relative to the block's `content`, written as RFC 6901: "/heading", "/items/0/title", "/action/label",
-// "/image". A build without markers (production with Edit mode off) gets `{}`, so its HTML is unchanged. Server only.
-import { EDIT_MARKERS } from "./build.ts";
+// "/image". A build without markers (production with Edit mode off) gets `{}`, so its HTML is unchanged. Client components
+// use it too, so it imports only the flag, which next.config.ts picks per build (marker-flag.ts).
+import { EDIT_MARKERS } from "@/edit-mode/marker-flag";
 
 export type FieldMark = { "data-hl-f"?: string };
 
@@ -29,4 +30,9 @@ export function pageMark(path: string): { "data-hl-page"?: string } {
 
 export function blockMark(index: number | undefined): { "data-hl-b"?: string } {
   return EDIT_MARKERS && index !== undefined ? { "data-hl-b": String(index) } : {};
+}
+
+/** On the element that holds a document's fields (a post's page, a team card, the business details): its key, `item:<kind>/<slug>` or `settings:business`. Fields inside use `field(pointer)` relative to that document. */
+export function docMark(key: string): { "data-hl-doc"?: string } {
+  return EDIT_MARKERS ? { "data-hl-doc": key } : {};
 }

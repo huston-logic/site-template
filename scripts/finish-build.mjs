@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
+import { tryItDocs } from "../src/edit-mode/try-it-docs.ts";
 import { tryItPage } from "../src/edit-mode/try-it-pages.ts";
 import { tryItEditorJs, tryItOptionsFor } from "../worker/editor/edit-mode/try-it/editor-js.ts";
 import { TRY_IT_DIR } from "../worker/editor/edit-mode/try-it/contract.ts";
@@ -17,6 +18,9 @@ import { FIXTURE_ENV, FIXTURE_TRACKING } from "../src/tracking/config.ts";
 import { headersText } from "./headers-text.mjs";
 
 const PAGES_DIR = fileURLToPath(new URL("../src/content/pages/", import.meta.url));
+const CONTENT_DIR = fileURLToPath(new URL("../src/content/", import.meta.url));
+/** The item kinds whose documents try-it mode can change (src/edit-mode/doc-fields.ts). */
+const TRY_IT_ITEM_KINDS = ["posts", "team"];
 const CERTIFICATE_FONTS_DIR = fileURLToPath(new URL("../src/brand/certificate-fonts/", import.meta.url));
 
 /**
@@ -42,16 +46,56 @@ export function copyCertificateFonts(outDir, brandFonts, sourceDir = CERTIFICATE
 
 /**
  * Try-it mode's static files (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T4): <outDir>/_try-it/editor.js and
- * <outDir>/_try-it/pages/<page file name>.json for every live page file. `pagesDir` and `registry` are for tests.
+ * <outDir>/_try-it/pages/<page file name>.json for every live page file, and <outDir>/_try-it/docs.json: the editable fields of the
+ * live posts and team members and the business details a visitor can already see (design E15). `pagesDir`, `registry` and
+ * `contentDir` (the folder holding collections/ and business.json) are for tests.
  */
-export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES_DIR, registry = blockRegistry) {
+export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES_DIR, registry = blockRegistry, contentDir = CONTENT_DIR) {
   const target = join(outDir, TRY_IT_DIR);
   mkdirSync(join(target, "pages"), { recursive: true });
   writeFileSync(join(target, "editor.js"), tryItEditorJs(tryItOptionsFor(siteConfig, production)));
+  const blockTypes = new Set();
   for (const name of readdirSync(pagesDir).filter((entry) => entry.endsWith(".json"))) {
-    const page = tryItPage(JSON.parse(readFileSync(join(pagesDir, name), "utf8")), registry);
+    const file = JSON.parse(readFileSync(join(pagesDir, name), "utf8"));
+    if (file?.status === "live" && Array.isArray(file.blocks)) for (const block of file.blocks) if (typeof block?.type === "string") blockTypes.add(block.type);
+    const page = tryItPage(file, registry);
     if (page !== null) writeFileSync(join(target, "pages", name), `${JSON.stringify(page)}\n`);
   }
+  const items = [];
+  for (const kind of TRY_IT_ITEM_KINDS) {
+    const dir = join(contentDir, "collections", kind);
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".json")).sort()) {
+      items.push({ kind, slug: name.replace(/\.json$/, ""), data: JSON.parse(readFileSync(join(dir, name), "utf8")) });
+    }
+  }
+  const businessFile = join(contentDir, "business.json");
+  const business = existsSync(businessFile) ? JSON.parse(readFileSync(businessFile, "utf8")) : null;
+  writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business, { blockTypes }))}\n`);
+}
+
+/**
+ * Setting names that only site.config.ts holds. A browser file that names one carries the whole config object (STATUS item
+ * 40, fixed by src/edit-mode/marker-flag.ts): the site never needs those values in the browser, so the build stops.
+ */
+export const CONFIG_ONLY_KEYS = ["ownerEmails", "rateLimitIds", "pageColors", "dailyChangeLimit", "productionBranch", "sheetTabs", "workerName"];
+
+/** The files a browser reads (scripts, pages and their RSC payloads, anywhere under outDir) that name a CONFIG_ONLY_KEYS setting, as paths relative to outDir. */
+export function browserFilesWithConfig(outDir) {
+  const found = [];
+  const walk = (dir) => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(js|html|txt)$/.test(entry.name)) {
+        const text = readFileSync(path, "utf8");
+        if (CONFIG_ONLY_KEYS.some((key) => text.includes(key))) found.push(path.slice(outDir.length + 1));
+      }
+    }
+  };
+  walk(outDir);
+  return found.sort();
 }
 
 /**
@@ -61,8 +105,13 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
  * While payments (`siteConfig.payments`, or PAYMENTS_FIXTURE=1) are off, removes the gift card thank-you page's files from <outDir>/gift-cards (and the folder if that leaves it empty).
  * While booking (`siteConfig.booking`, or BOOKING_FIXTURE=1) is off, removes the booking thank-you page's files from <outDir>/booking the same way.
  * In a build that carries try-it mode (`tryItFor`, with a `siteConfig`), writes <outDir>/_try-it/ (see writeTryItFiles); otherwise nothing.
+ * First it throws if a browser file carries site.config.ts (browserFilesWithConfig).
  */
 export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFonts, pagesDir, registry }) {
+  const leaked = browserFilesWithConfig(outDir);
+  if (leaked.length > 0) {
+    throw new Error(`site.config.ts reached a browser file (${leaked.join(", ")}). Pass the browser only the values it needs, as src/edit-mode/marker-flag.ts does.`);
+  }
   const commit = env.WORKERS_CI_COMMIT_SHA || env.GITHUB_SHA || null;
   const showcaseRemoved = isProductionBuild(env, productionBranch);
   // Drafts are built everywhere except production (src/lib/drafts.ts uses the same rule), so a build that says drafts: true is not a production build.

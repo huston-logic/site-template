@@ -41,7 +41,7 @@ change a pixel (`report:changes -- --all`).
 `text` field, the label of every `action` field, and every `image` field (its `src`, `alt` and `focus`), inside objects
 and lists, where the content holds a value. Nothing else: links, videos, lists' length, variants, page titles. The
 Worker re-lists the fields from the page file and the registry for every save and refuses any other pointer. Collection
-items and business details are queued (E14).
+items and business details are built in E15.
 
 **E5. Drafts (the brief's pick, adapted).** A draft is a list of edits, not a proposal: proposals in KV expire in 3 days
 and must not change after the change list is shown. One draft per owner in `EDITOR_KV` at `editdraft:<ownerKey>`
@@ -99,9 +99,53 @@ build 2's ask box goes.
 `editor.enabled` is false. Photos also need `editor.uploads.enabled`. Nothing in `wrangler.jsonc` changes: the routes are
 under `/owner`, which the editor already runs first.
 
-**E14. Queued, not built.** Collection items (a post's title, summary and photo; team photos) and business details (in
+**E14. Queued, not built (built in E15).** Collection items (a post's title, summary and photo; team photos) and business details (in
 the header and footer): the protocol already names its target, but each needs its own marking and a Worker target, so
 they are queued in STATUS.md. Removing an optional line and editing link addresses stay chat tasks.
+
+**E15. Documents (added 2026-12-11).** E14's queue, built. Edit mode (and try-it mode) can also change a post's title, summary
+(`description`) and photo (`image`), a team member's photo (`photo`), and the business details a page shows (`phone`,
+`email`, each `address` line, `hoursNote`), with the same rules as build 1, and an optional text can be emptied.
+A later build depends on this contract.
+
+- *Markers.* `docMark(key)` in `src/edit-mode/markers.ts` returns `{ "data-hl-doc": key }` when markers are on and `{}`
+  otherwise, like `blockMark`. A key is `item:<kind>/<slug>` (`item:posts/example`, `item:team/example`) or
+  `settings:business` (`src/edit-mode/doc-keys.ts` builds them). Inside an element that carries `data-hl-doc`, a field is
+  `field(pointer)` with an RFC 6901 pointer relative to the document: `/title`, `/description`, `/image`, `/photo`,
+  `/phone`, `/email`, `/address/0`, `/hoursNote`. The element is the post's `article`, a team card's `li` and the contact
+  list in the footer and the grid in a business details section. A field inside a document is not a block field, so the
+  script and the showcase check ignore it for its block. `markers.ts` still imports only `marker-flag`.
+- *Which fields.* `docEditableFields(key, doc)` in `src/edit-mode/doc-fields.ts` (import-free apart from the shared rules)
+  reuses `editableFields` with an allow-list: posts give title, description, image; team gives photo; the business gives
+  phone (at most 20 characters), email (120), each address line (80) and the hours note (120, optional), from
+  `src/settings/business.ts`. Only fields the document holds a value for, only a `live` item, and an unknown key gives none.
+  `parseDocKey(key)` reads a key. The business name, the hours, the social links and the logo stay chat tasks.
+- *Drafts.* `Edit.page` is the target: a page path, or a document key. For a document `pointer` is the document's own
+  pointer, not `/blocks/...`. `operationsFor` maps a page to `{ op: "set", page, ... }`, `item:posts/x` to
+  `{ op: "set", item: "posts/x", ... }` and `settings:business` to `{ op: "set", settings: "business", ... }`; the editor's own
+  `build` judges them like a chat change (items and settings come from the Snapshot). Stale checks, `before`, the cap of 40
+  edits and `lastAsk` all work on targets. The cap of 5 pages counts page targets only; the editor's own cap of 10 items
+  applies to documents. The review summary names pages and "other details" ("Edit mode: 3 changes on the home page and 2
+  other details").
+- *Emptying.* A text whose definition has `required: false` may be saved empty (blank or spaces only). The draft stores `""`;
+  the Worker sends `value: null` in the `set`, which deletes the key. A required text still refuses empty, on a page and on a
+  document. In the draft the browser shows the slot as "This line will be removed" (`data-hl-empty`, italic), still tappable
+  and focusable; editing it starts from nothing; typing the original words drops the edit. The owner cannot tap a line that
+  is already gone from the file, so adding it back is a chat task.
+- *State.* `GET /owner/edit/state?path=<page>&docs=<comma-separated keys>` adds `docs: [{ key, fields: EditorField[] }]` (at
+  most 20 keys; an unknown, draft or archived key, or one with no editable field, is left out). The status route is
+  unchanged. `POST /owner/edit/draft` takes `{ page: <target>, pointer, value }`. A page with no page file (a post) answers
+  `page: null` with its `docs`, and then has no ask box.
+- *Script.* Slots come from every `[data-hl-f]` in the document: those inside `[data-hl-doc]` (the header and footer are
+  outside the page root) are the document's, those inside a block of the page root are the block's. The script asks for the
+  keys it finds and shows and paints edits whose target is this page's path or one of those keys. A field shown twice on a
+  page (the phone in the footer and in a business details section) paints in both places. Bold, limits, counter, Enter and
+  Escape, the photo dialog, 44 px targets, `textContent` only and the shadow root are build 1's code. Editing the phone or
+  email changes the text only until publish; the link's address is made from the published value at build time.
+- *Try-it.* `scripts/finish-build.mjs` writes `out/_try-it/docs.json` (`{ key, fields }[]`, `src/edit-mode/try-it-docs.ts`):
+  the live posts and team members and the business details, only values the site shows (an empty line is left out), never a
+  draft or archived item. The try-it layer answers the state's `docs` from it and checks a local save by the same rules
+  (limits, required, empty optional allowed). Its only fetches are still GETs under `/_try-it/`.
 
 ## Routes
 

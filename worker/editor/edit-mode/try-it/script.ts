@@ -17,7 +17,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_ACTION = "try-it-ask";
   var TRY_TS_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
   var BREAK = /[\r\n\u2028\u2029]/;
-  var T = { noEdit: false, pending: null, loading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null };
+  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null };
 
   function tryFileName(path) {
     return path === "/" ? "home" : path.slice(1).split("/").join("--");
@@ -32,6 +32,20 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return page && typeof page === "object" && Array.isArray(page.blocks) ? page : null;
     }).catch(function () { return null; });
     return T.loading;
+  }
+  /* The documents a page shows (posts, team members, the business details), once: every live one a visitor can already see. */
+  function tryDocs() {
+    if (T.docsLoading) return T.docsLoading;
+    T.docsLoading = fetch("/_try-it/docs.json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
+      return response.ok ? response.json() : null;
+    }).then(function (list) {
+      return Array.isArray(list) ? list : [];
+    }).catch(function () { return []; });
+    return T.docsLoading;
+  }
+  function tryDocFor(docs, key) {
+    for (var i = 0; i < docs.length; i++) if (docs[i] && docs[i].key === key) return docs[i];
+    return null;
   }
   function tryRefuse(problems) {
     var list = Array.isArray(problems) ? problems : [problems];
@@ -51,11 +65,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryUsedUp() {
     return !!T.status && (!T.status.siteLeft || T.status.visitorLeft === 0);
   }
-  function tryState(page) {
+  function tryState(page, docs) {
     var list = Object.keys(T.edits).map(function (k) { return T.edits[k]; });
     var last = T.lastAsk ? { count: T.lastAsk.items.length } : null;
     var res = { ok: true, draft: { edits: list, count: list.length, review: null, published: null, lastAsk: last }, publishedDone: null, change: null, undoable: false, uploadsOn: true };
     if (page !== undefined) res.page = page;
+    if (docs !== undefined) res.docs = docs;
     if (BOOT.ask) res.ask = { credits: tryCredits(), lastAsk: last };
     return res;
   }
@@ -79,7 +94,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (typeof value !== "string") return { problems: [label + " takes text."] };
       if (BREAK.test(value)) return { problems: [label + " has to be on one line."] };
       if (value.length > field.max) return { problems: [label + " can hold at most " + plural(field.max, "character") + "."] };
-      if (field.required && value.replace(/\s/g, "") === "") return { problems: [label + " needs some text."] };
+      var blank = value.replace(/\s/g, "") === "";
+      if (blank && field.required) return { problems: [label + " needs some text."] };
+      if (blank) return { value: "" };
       if (value.length < field.min) return { problems: [label + " needs at least " + plural(field.min, "character") + "."] };
       return { value: value };
     }
@@ -100,9 +117,22 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return { value: kept };
   }
   /* Keeps a checked value as this tab's change, or drops the change when it puts the original back. */
-  function tryKeep(full, field, value) {
-    if (same(value, field.value)) delete T.edits[full];
-    else T.edits[full] = { page: pagePath, pointer: full, value: value, before: field.value, label: field.label };
+  function tryKeep(full, field, value, target) {
+    var at = target || pagePath;
+    var key = at === pagePath ? full : at + full;
+    if (same(value, field.value)) delete T.edits[key];
+    else T.edits[key] = { page: at, pointer: full, value: value, before: field.value, label: field.label };
+  }
+  /* A document's field (a post's title, the business phone), saved in this tab only, by the same rules. */
+  function trySaveDoc(docs, body) {
+    var doc = tryDocFor(docs, body.page);
+    var field = null;
+    if (doc) doc.fields.forEach(function (f) { if (f.pointer === body.pointer) field = f; });
+    if (!field) return tryRefuse("That can't be changed on this page.");
+    var checked = tryCheck(field, body.value);
+    if (checked.problems) return tryRefuse(checked.problems);
+    tryKeep(body.pointer, field, checked.value, body.page);
+    return { ok: true, count: tryCount() };
   }
   function trySave(page, body) {
     if (!body || body.page !== pagePath) return tryRefuse("That isn't this page.");
@@ -116,9 +146,20 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
 
   api = function (method, url, body) {
     var name = String(url).split("?")[0].split("/edit/")[1] || "";
-    if (method === "GET" && name === "state") return tryPage().then(function (page) { return tryState(page); });
+    if (method === "GET" && name === "state") {
+      var asked = (/[?&]docs=([^&]*)/.exec(String(url)) || ["", ""])[1];
+      var keys = asked === "" ? [] : decodeURIComponent(asked).split(",").slice(0, 20);
+      return Promise.all([tryPage(), keys.length ? tryDocs() : Promise.resolve([])]).then(function (got) {
+        var docs = [];
+        keys.forEach(function (key) { var d = tryDocFor(got[1], key); if (d && docs.indexOf(d) < 0) docs.push(d); });
+        return tryState(got[0], docs);
+      });
+    }
     if (method === "GET" && name === "status") return Promise.resolve(tryState());
-    if (method === "POST" && name === "draft") return tryPage().then(function (page) { return trySave(page, body); });
+    if (method === "POST" && name === "draft") {
+      if (body && typeof body.page === "string" && body.page !== pagePath && /^(item|settings):/.test(body.page)) return tryDocs().then(function (docs) { return trySaveDoc(docs, body); });
+      return tryPage().then(function (page) { return trySave(page, body); });
+    }
     if (method === "POST" && name === "discard") { T.edits = {}; T.lastAsk = null; T.question = null; return Promise.resolve({ ok: true }); }
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : Promise.resolve(tryDemo());
@@ -241,7 +282,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     fetch(TRY_ASK_URL, { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
       return response.ok ? response.json() : null;
     }).then(function (answer) {
-      if (!answer || answer.ok !== true || typeof answer.visitorLeft !== "number" || T.noEdit) return;
+      if (!answer || answer.ok !== true || typeof answer.visitorLeft !== "number" || T.noEdit || noAskHere) return;
       tryTake(answer);
       ask.credits = tryCredits();
       ui.slot.hidden = false;
@@ -319,7 +360,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* The visitor's words that differ from the page's file: a text's words, a photo's description only (never its picture). */
   function tryEditsToSend() {
-    return Object.keys(T.edits).slice(0, 200).map(function (k) {
+    return Object.keys(T.edits).filter(function (k) { return T.edits[k].page === pagePath; }).slice(0, 200).map(function (k) {
       var v = T.edits[k].value;
       return { pointer: k, value: typeof v === "string" ? v : { alt: v.alt } };
     });

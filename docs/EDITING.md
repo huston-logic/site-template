@@ -62,20 +62,25 @@ Edit mode can change:
 - Text in a section, such as a heading, a paragraph, a question or an answer.
 - The words on a button.
 - A photo in a section: the photo itself, its description, and which part is kept when it is cropped.
+- On a blog post's own page: the post's title, its summary (the line under the title) and its photo.
+- A team member's photo, where the team section shows it.
+- Business details, where the site shows them: the phone number and email address (in the footer and in a business details section), each address line, and the hours note. Changing the words of a phone number or email keeps its link right: the link is made from the new words when the change is published. On the page you are editing, only the words change until then.
+- An optional line can be emptied: delete all its words and save. The line then shows "This line will be removed" until the change is published, and it is still tappable, so the owner can type the words back (typing the original words, or **Discard**, puts it back as it was). Published, the line is removed from the page. A line that is already gone cannot be tapped, so it is added back by chat.
 
 Edit mode does not change these. Ask by chat for them, or wait for a later build:
 
 - Links, videos, page titles and page descriptions (for search).
 - Adding or removing sections, or adding or removing items in a list.
-- Removing an optional line.
-- Blog posts and other collection items, such as a post's title, summary or photo, and team photos. These are queued for a later build.
-- Business details, such as the phone number, email address and hours in the header and footer. These are queued for a later build.
+- A post's date and body, and other collection items such as videos, episodes and testimonials.
+- The business name, the opening hours (the days and times) and the social links.
+- Removing a required line: a title, a heading or a phone number cannot be saved empty.
 
 ### Limits
 
 - Each text box has the length limit of its section. A counter appears at 80% of the limit.
 - Text is plain text. The only formatting is **bold**. Line breaks are not allowed, and pasted formatting is removed.
-- A required text box cannot be saved empty.
+- A required text box cannot be saved empty. An optional one can (see above).
+- A document change (a post, a team photo, the business details) counts toward the 40 changes but not toward the 5 pages; one publish can hold up to 10 items.
 - One publish holds up to 40 changes on up to 5 pages.
 - Only one change can be on its way at a time. A new publish is refused until the first change is live or stopped.
 - Edit mode counts toward the same daily limit as chat (`editor.dailyChangeLimit`, 10 a day by default).
@@ -125,7 +130,7 @@ The ask box is an optional part of Edit mode. The owner types what they want in 
 
 #### What it will not do
 
-- It changes only what tap edits can change, on the page you are viewing: text, the words on a button, and a photo's description. It does not change the photo itself.
+- It changes only what tap edits can change, on the page you are viewing: text, the words on a button, and a photo's description. It does not change the photo itself. It works on a page's sections only, so it does not change a post, a team photo or the business details (tap those instead), and it is hidden on a post's own page.
 - It does not change the structure of the site. It cannot add, move or remove sections or items, make new pages, change links, swap photos, change settings or change other pages. The owner can send those requests to Huston Logic.
 - It never publishes. Only the **Publish** button does.
 
@@ -248,7 +253,7 @@ Set-up, for Huston Logic:
 #### Known limits
 
 - The demo ask runs on the live site only. A preview offers tapping, not asking.
-- Collection items and business details cannot be edited in the demo, as in Edit mode.
+- The demo tap-edits the live posts' title and summary and photo, the live team members' photo and the business phone, email, address lines and hours note that the site shows, from `/_try-it/docs.json` (written by the build from the same files the pages are built from; never a draft or archived item). The demo ask box does not change them.
 - If the demo ask is turned off after a deploy, keep its entries in the migrations list in `wrangler.jsonc` by hand, as for booking. A storage class that has shipped cannot be dropped without a delete step.
 - Some private browsing modes block `sessionStorage`. The demo then works on the `?try-it` page itself and ends on the next page.
 

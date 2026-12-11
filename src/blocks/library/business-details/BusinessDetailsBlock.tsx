@@ -2,10 +2,12 @@ import { Container } from "@/components/hl/Container";
 import { HlLink } from "@/components/hl/HlLink";
 import { Text } from "@/components/ui/Text";
 import { chrome } from "@/content/chrome";
-import { field } from "@/edit-mode/markers";
+import { BUSINESS_KEY } from "@/edit-mode/doc-keys";
+import { docMark, field } from "@/edit-mode/markers";
+import { Marked } from "@/edit-mode/Marked";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
-import { businessDetailsView } from "@/lib/chrome-view";
+import { businessDetailsView, contactLines } from "@/lib/chrome-view";
 import { getBusiness } from "@/lib/settings";
 import type { businessDetailsDefinition } from "./definition";
 
@@ -13,7 +15,18 @@ const labelClass = "font-ui text-small font-semibold uppercase tracking-wide tex
 
 /** The business's address, contact lines and opening hours, read from business.json. Empty parts are left out. */
 export function BusinessDetailsBlock({ content, variant, anchor, headingId, business }: BlockProps<ContentOf<typeof businessDetailsDefinition.fields>>) {
-  const view = businessDetailsView(business ?? getBusiness());
+  const shown = business ?? getBusiness();
+  const view = businessDetailsView(shown);
+  // The showcase passes example details, which are not the site's file, so only the site's own details carry Edit mode marks.
+  const real = business === undefined;
+  const mark = (pointer: string) => (real ? field(pointer) : {});
+  const { phone, email } = contactLines(shown);
+  const contact = [
+    { line: phone, pointer: "/phone" },
+    { line: email, pointer: "/email" },
+  ].filter((entry): entry is { line: NonNullable<typeof phone>; pointer: string } => entry.line !== null);
+  // Each address line keeps its place in the file, so a tap changes the right one even when a blank line is left out.
+  const address = shown.address.flatMap((line, index) => (line.trim() === "" ? [] : [{ text: line.trim(), index }]));
   const columns = variant === "columns";
   const hasHours = view.hours.length > 0 || view.hoursNote !== null;
   return (
@@ -22,31 +35,35 @@ export function BusinessDetailsBlock({ content, variant, anchor, headingId, busi
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
-        <div className={`mt-10 grid gap-10 ${columns ? "md:grid-cols-3" : "max-w-measure"}`}>
-          {view.address.length > 0 ? (
+        <div className={`mt-10 grid gap-10 ${columns ? "md:grid-cols-3" : "max-w-measure"}`} {...(real ? docMark(BUSINESS_KEY) : {})}>
+          {address.length > 0 ? (
             <div>
               <h3 className={labelClass}>{chrome.addressHeading}</h3>
               <address className="mt-3 text-body not-italic">
-                {view.address.map((line, index) => (
-                  <p key={index}>
-                    <Text>{line}</Text>
+                {address.map((line) => (
+                  <p key={line.index} {...mark(`/address/${line.index}`)}>
+                    <Text>{line.text}</Text>
                   </p>
                 ))}
               </address>
             </div>
           ) : null}
-          {view.contact.length > 0 ? (
+          {contact.length > 0 ? (
             <div>
               <h3 className={labelClass}>{chrome.contactHeading}</h3>
               <ul className="mt-3 text-body">
-                {view.contact.map((line) => (
-                  <li key={line.text}>
+                {contact.map(({ line, pointer }) => (
+                  <li key={pointer}>
                     {line.href ? (
                       <HlLink href={line.href} className="inline-flex min-h-11 items-center underline underline-offset-4">
-                        <Text>{line.text}</Text>
+                        <Marked mark={mark(pointer)}>
+                          <Text>{line.text}</Text>
+                        </Marked>
                       </HlLink>
                     ) : (
-                      <Text>{line.text}</Text>
+                      <Marked mark={mark(pointer)}>
+                        <Text>{line.text}</Text>
+                      </Marked>
                     )}
                   </li>
                 ))}
@@ -67,7 +84,7 @@ export function BusinessDetailsBlock({ content, variant, anchor, headingId, busi
                 </dl>
               ) : null}
               {view.hoursNote ? (
-                <p className="mt-3 text-small text-ink-2">
+                <p className="mt-3 text-small text-ink-2" {...mark("/hoursNote")}>
                   <Text>{view.hoursNote}</Text>
                 </p>
               ) : null}

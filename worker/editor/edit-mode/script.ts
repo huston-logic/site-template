@@ -18,7 +18,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   var FOCUS = [["center", "Middle"], ["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"]];
   var STATUS = { "checking": "checking", "stuck": "stuck", "going live": "going live", "live": "live", "stopped": "stopped" };
   var pageEl = document.querySelector("[data-hl-page]");
-  var pagePath = pageEl ? pageEl.getAttribute("data-hl-page") : "";
+  /* A page with no page file (a post, for one) has no data-hl-page; its address stands in, and only documents on it can be edited. */
+  var pagePath = pageEl ? pageEl.getAttribute("data-hl-page") : location.pathname;
+  var EMPTY_LINE = "This line will be removed";
+  var noAskHere = false;
   var st = null;
   var slots = [];
   var edits = {};
@@ -182,8 +185,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var changed = !same(value, slot.field.value);
     if (changed || slot.painted) {
       if (slot.field.kind === "text") {
-        if (changed) renderText(slot.node, visible(slot, value));
+        if (changed && value === "") {
+          clear(slot.node);
+          slot.node.textContent = EMPTY_LINE;
+        } else if (changed) renderText(slot.node, visible(slot, value));
         else restoreText(slot);
+        if (changed && value === "") slot.node.setAttribute("data-hl-empty", "");
+        else slot.node.removeAttribute("data-hl-empty");
       } else paintImage(slot, value);
       slot.painted = changed;
     }
@@ -193,35 +201,75 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (edits[slot.full]) return edits[slot.full].before;
     return pubs[slot.full] ? pubs[slot.full].value : slot.field.value;
   }
+  /* A field can show in two places on one page (the phone in the footer and in a business details section): paint both. */
+  function paintSame(slot) {
+    slots.forEach(function (s) { if (s.full === slot.full) paint(s); });
+  }
   function paintAll() {
     slots.forEach(paint);
     layoutPhotoButtons();
   }
 
+  function addSlot(node, field, full, target, ptr) {
+    var slot = { node: node, field: field, full: full, target: target, ptr: ptr, orig: null, button: null, painted: false, arrow: field.kind === "text" ? node.getAttribute("data-hl-arrow") || "" : "" };
+    if (field.kind === "text") slot.orig = Array.prototype.map.call(node.childNodes, function (child) { return child.cloneNode(true); });
+    slots.push(slot);
+    if (field.kind === "text") makeEditable(slot);
+    else makePhotoButton(slot);
+  }
+  /* A field inside a [data-hl-doc] belongs to that document (header and footer included); any other belongs to its block on the page. */
   function collect() {
     var byKey = {};
-    st.page.blocks.forEach(function (b) {
-      b.fields.forEach(function (f) { byKey[b.index + "|" + b.type + "|" + f.pointer] = f; });
+    if (st.page) {
+      st.page.blocks.forEach(function (b) {
+        b.fields.forEach(function (f) { byKey[b.index + "|" + b.type + "|" + f.pointer] = f; });
+      });
+    }
+    var docFields = {};
+    (st.docs || []).forEach(function (d) {
+      d.fields.forEach(function (f) { docFields[d.key + "|" + f.pointer] = f; });
     });
-    pageEl.querySelectorAll("[data-hl-b] [data-hl-f]").forEach(function (node) {
-      var wrap = node.closest("[data-hl-b]");
-      var index = wrap.getAttribute("data-hl-b");
+    document.querySelectorAll("[data-hl-f]").forEach(function (node) {
       var pointer = node.getAttribute("data-hl-f");
+      var doc = node.closest("[data-hl-doc]");
+      if (doc) {
+        var key = doc.getAttribute("data-hl-doc");
+        var df = docFields[key + "|" + pointer];
+        if (df) addSlot(node, df, key + pointer, key, pointer);
+        return;
+      }
+      var wrap = pageEl ? node.closest("[data-hl-b]") : null;
+      if (!wrap || !pageEl.contains(wrap)) return;
+      var index = wrap.getAttribute("data-hl-b");
       var field = byKey[index + "|" + wrap.getAttribute("data-block") + "|" + pointer];
       if (!field) return;
-      var slot = { node: node, field: field, full: "/blocks/" + index + "/content" + pointer, orig: null, button: null, painted: false, arrow: field.kind === "text" ? node.getAttribute("data-hl-arrow") || "" : "" };
-      if (field.kind === "text") slot.orig = Array.prototype.map.call(node.childNodes, function (child) { return child.cloneNode(true); });
-      slots.push(slot);
-      if (field.kind === "text") makeEditable(slot);
-      else makePhotoButton(slot);
+      var full = "/blocks/" + index + "/content" + pointer;
+      addSlot(node, field, full, pagePath, full);
     });
   }
+  function docKeys() {
+    var seen = {};
+    var keys = [];
+    document.querySelectorAll("[data-hl-doc]").forEach(function (node) {
+      var key = node.getAttribute("data-hl-doc");
+      if (key && !seen[key] && keys.length < 20) { seen[key] = true; keys.push(key); }
+    });
+    return keys;
+  }
+  /* The edits this page shows: those on the page itself and on the documents the server listed for it. */
+  function editKey(e, known) {
+    if (e.page === pagePath) return e.pointer;
+    return known[e.page] ? e.page + e.pointer : null;
+  }
   function ingest(res) {
+    if (st && !res.docs) res.docs = st.docs;
     st = res;
     edits = {};
     pubs = {};
-    res.draft.edits.forEach(function (e) { if (e.page === pagePath) edits[e.pointer] = e; });
-    if (res.draft.published) res.draft.published.edits.forEach(function (e) { if (e.page === pagePath) pubs[e.pointer] = e; });
+    var known = {};
+    (res.docs || []).forEach(function (d) { known[d.key] = true; });
+    res.draft.edits.forEach(function (e) { var k = editKey(e, known); if (k !== null) edits[k] = e; });
+    if (res.draft.published) res.draft.published.edits.forEach(function (e) { var k = editKey(e, known); if (k !== null) pubs[k] = e; });
   }
 
   /* ---------- the bar and the shadow root ---------- */
@@ -278,7 +326,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "[data-hl-f][data-hl-editable]:hover,[data-hl-f][data-hl-editable]:focus-visible{outline:2px dashed " + C.green + ";outline-offset:3px;box-shadow:0 0 0 6px rgba(255,255,255,.9)}" +
       "[data-hl-f][data-hl-editable]:focus-visible{outline-style:solid;outline-width:3px}" +
       "[data-hl-f][data-hl-changed]{outline:2px dashed " + C.rust + ";outline-offset:3px;box-shadow:0 0 0 6px rgba(255,255,255,.9)}" +
-      "[data-hl-f][data-hl-editing]{outline:3px solid " + C.green + ";outline-offset:3px;box-shadow:0 0 0 6px rgba(255,255,255,.9)}";
+      "[data-hl-f][data-hl-editing]{outline:3px solid " + C.green + ";outline-offset:3px;box-shadow:0 0 0 6px rgba(255,255,255,.9)}" +
+      "[data-hl-f][data-hl-empty]{font-style:italic}" +
+      "[data-hl-f][data-hl-editing]:empty{display:block;min-height:1.5em;min-width:3em}";
     document.head.appendChild(style);
     var hints = el("div", "");
     hints.hidden = true;
@@ -471,6 +521,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var node = slot.node;
     slot.painted = true;
     node.textContent = raw;
+    node.removeAttribute("data-hl-empty");
     node.setAttribute("data-hl-editing", "");
     node.setAttribute("contenteditable", "plaintext-only");
     if (node.contentEditable !== "plaintext-only") node.setAttribute("contenteditable", "true");
@@ -498,7 +549,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     node.removeAttribute("aria-label");
     node.removeAttribute("aria-invalid");
     node.removeAttribute("data-hl-editing");
-    paint(slot);
+    paintSame(slot);
     closeToolbar();
     update();
     node.focus({ preventScroll: true });
@@ -511,17 +562,18 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (!save) { endEdit(); return; }
     var raw = readRaw(slot.node);
     if (raw === session.raw) { endEdit(); return; }
-    if (raw.replace(/\s/g, "") === "" && field.required) { toolbarError("This needs some text."); return; }
-    if (raw.length < field.min) { toolbarError("Use at least " + plural(field.min, "character") + "."); return; }
+    var blank = raw.replace(/\s/g, "") === "";
+    if (blank && field.required) { toolbarError("This needs some text."); return; }
+    if (!blank && raw.length < field.min) { toolbarError("Use at least " + plural(field.min, "character") + "."); return; }
     toolbarError("");
-    var posted = slot.arrow ? raw.trimEnd() + " " + slot.arrow : raw;
+    var posted = blank ? "" : slot.arrow ? raw.trimEnd() + " " + slot.arrow : raw;
     session.saving = true;
-    api("POST", "/owner/edit/draft", { page: pagePath, pointer: slot.full, value: posted }).then(function (res) {
+    api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: posted }).then(function (res) {
       session.saving = false;
       if (!res.ok) { toolbarError(words(res.problems, res.message)); return; }
       var before = beforeOf(slot);
       if (same(posted, before)) delete edits[slot.full];
-      else edits[slot.full] = { page: pagePath, pointer: slot.full, value: posted, before: before, label: field.label };
+      else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: posted, before: before, label: field.label };
       st.draft.count = res.count;
       endEdit();
     }).catch(function (err) {
@@ -870,17 +922,17 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         var picked = fs.querySelector("input:checked");
         var value = { src: chosen.id ? "upload:" + chosen.id : current.src, alt: text, focus: picked ? picked.value : "center" };
         c.busy(true);
-        api("POST", "/owner/edit/draft", { page: pagePath, pointer: slot.full, value: value }).then(function (res) {
+        api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: value }).then(function (res) {
           c.busy(false);
           if (!res.ok) { c.error(words(res.problems, res.message)); return; }
           var before = beforeOf(slot);
           var shownValue = { src: value.src, alt: value.alt };
           if (value.focus !== "center" || before.focus) shownValue.focus = value.focus;
           if (same(shownValue, before)) delete edits[slot.full];
-          else edits[slot.full] = { page: pagePath, pointer: slot.full, value: shownValue, before: before, label: slot.field.label };
+          else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: shownValue, before: before, label: slot.field.label };
           st.draft.count = res.count;
           c.close();
-          paint(slot);
+          paintSame(slot);
           update();
         }).catch(function (err) {
           c.busy(false);
@@ -953,11 +1005,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function start() {
     buildUi();
-    if (!pageEl) { noEdit(); return; }
-    api("GET", "/owner/edit/state?path=" + encodeURIComponent(pagePath)).then(function (res) {
+    var keys = docKeys();
+    if (!pageEl && keys.length === 0) { noEdit(); return; }
+    api("GET", "/owner/edit/state?path=" + encodeURIComponent(pagePath) + (keys.length ? "&docs=" + encodeURIComponent(keys.join(",")) : "")).then(function (res) {
       if (!res.ok) { say(res.message); return; }
       ingest(res);
-      if (!res.page) { noEdit(); return; }
+      if (!res.page && (!res.docs || res.docs.length === 0)) { noEdit(); return; }
+      /* The ask box works on a page file's sections; a page with none (a post) has nothing to aim it at. */
+      if (!res.page) { noAskHere = true; ui.slot.hidden = true; }
       collect();
       paintAll();
       update();

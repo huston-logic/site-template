@@ -78,9 +78,9 @@ describe("the try-it layer", () => {
     assert.ok(TRY_IT_LOADER.includes(`'${TRY_IT_FLAG}'`) && TRY_IT_LOADER.includes(TRY_IT_PARAM) && TRY_IT_LOADER.includes(TRY_IT_SCRIPT_PATH));
   });
 
-  it("only ever fetches the page files and the demo ask route", () => {
+  it("only ever fetches the page files, the documents file and the demo ask route", () => {
     const calls = TRY_IT_SCRIPT.match(/fetch\([^,)]*/g) ?? [];
-    assert.deepEqual([...new Set(calls)].sort(), ['fetch("/_try-it/pages/" + tryFileName(pagePath', "fetch(TRY_ASK_URL"].sort());
+    assert.deepEqual([...new Set(calls)].sort(), ['fetch("/_try-it/docs.json"', 'fetch("/_try-it/pages/" + tryFileName(pagePath', "fetch(TRY_ASK_URL"].sort());
     assert.ok(!TRY_IT_SCRIPT.includes("XMLHttpRequest"));
     assert.ok(!TRY_IT_SCRIPT.includes("sendBeacon"));
   });

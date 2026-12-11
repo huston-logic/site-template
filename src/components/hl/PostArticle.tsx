@@ -9,6 +9,8 @@ import type { LoadedItem } from "@/collections/schema";
 import { blog } from "@/content/blog";
 import { BLOG_PATH, formatDate, postData, postJsonLd, postPath } from "@/lib/blog";
 import { absoluteUrl } from "@/lib/metadata";
+import { itemKey } from "@/edit-mode/doc-keys";
+import { docMark, field } from "@/edit-mode/markers";
 
 /** One post page: the hero (the date as the eyebrow, the title, the summary as the lede, a link back to the blog), an optional photo and the body in a reading-width column. */
 export function PostArticle({ post }: { post: LoadedItem }) {
@@ -26,9 +28,9 @@ export function PostArticle({ post }: { post: LoadedItem }) {
     </>
   );
   return (
-    <article className="relative overflow-x-clip pb-16 md:pb-24">
+    <article className="relative overflow-x-clip pb-16 md:pb-24" {...docMark(itemKey("posts", post.slug))}>
       {jsonLd ? <JsonLd data={jsonLd} /> : null}
-      <PageHero eyebrow={eyebrow} title={data.title} intro={data.description}>
+      <PageHero eyebrow={eyebrow} title={data.title} intro={data.description} marks={{ title: field("/title"), intro: field("/description") }}>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           {/* At the top, not after the body: scrolled to the end of a short post, a link there sat under the sticky header. */}
           <HlLink href={BLOG_PATH} className="inline-flex min-h-11 items-center font-ui font-medium text-green">
@@ -39,7 +41,7 @@ export function PostArticle({ post }: { post: LoadedItem }) {
       </PageHero>
       <Container>
         <div className="max-w-measure">
-          {data.image ? <Photo image={data.image} shape="3:2" sizes="(min-width: 1024px) 700px, 100vw" lead /> : null}
+          {data.image ? <Photo image={data.image} shape="3:2" sizes="(min-width: 1024px) 700px, 100vw" lead mark={field("/image")} /> : null}
           <div className={data.image ? "mt-10" : ""}>
             <PostBody parts={data.body} />
           </div>

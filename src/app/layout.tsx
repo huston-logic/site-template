@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { siteConfig } from "@/content/site";
 import { fontVariables } from "@/lib/fonts";
 import { OG_IMAGE_PATH, ogImages, siteName } from "@/lib/metadata";
-import { EDIT_MARKERS } from "@/edit-mode/build";
+import { EDIT_MARKERS } from "@/edit-mode/marker-flag";
 import { TRY_IT } from "@/edit-mode/try-it-build";
 import { EDIT_LOADER, TRY_IT_LOADER } from "@/edit-mode/loader";
 import { getBrand } from "@/lib/settings";

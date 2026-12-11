@@ -1,0 +1,36 @@
+// The documents try-it mode serves (docs/superpowers/specs/2026-12-10-edit-mode-build-1-design.md, E15): for the live posts and
+// team members and the business details, each editable field and its value, in the shape of the state answer's `docs`. Only what a
+// visitor can already see on the site: a live item, and a text the site shows (an empty line is not shown). Import-free apart from
+// the field rules, so scripts/finish-build.mjs and the tests share it.
+import type { TryItDoc } from "../../worker/editor/edit-mode/try-it/contract.ts";
+import { BUSINESS_KEY, docEditableFields, itemKey } from "./doc-fields.ts";
+import { valueAt } from "./fields.ts";
+
+export type TryItItemFile = { kind: string; slug: string; data: unknown };
+
+/** What the live pages show: the block types on live pages. Posts have their own pages; team members show only in a team block; the footer shows the phone and email, and only a business details block shows the address and the hours note. */
+export type TryItShown = { blockTypes: ReadonlySet<string> };
+
+const FOOTER_FIELDS = ["/phone", "/email"];
+
+function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = () => true): TryItDoc | null {
+  const fields = docEditableFields(key, doc)
+    .filter((field) => keep(field.pointer))
+    .filter((field) => field.kind !== "text" || (typeof valueAt(doc, field.pointer) === "string" && String(valueAt(doc, field.pointer)).trim() !== ""))
+    .map((field) => ({ ...field, value: valueAt(doc, field.pointer) }));
+  return fields.length === 0 ? null : { key, fields };
+}
+
+/** The live items (in the order given) and then the business details, each with its editable fields, only where a live page shows them (`shown`); documents with nothing to edit are left out. */
+export function tryItDocs(items: readonly TryItItemFile[], business: unknown, shown: TryItShown): TryItDoc[] {
+  const out: TryItDoc[] = [];
+  for (const item of items) {
+    if (item.kind === "team" && !shown.blockTypes.has("team")) continue;
+    const doc = docOf(itemKey(item.kind, item.slug), item.data);
+    if (doc !== null) out.push(doc);
+  }
+  const detailsBlock = shown.blockTypes.has("business-details");
+  const details = docOf(BUSINESS_KEY, business, (pointer) => detailsBlock || FOOTER_FIELDS.includes(pointer));
+  if (details !== null) out.push(details);
+  return out;
+}
