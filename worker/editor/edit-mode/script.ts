@@ -3,25 +3,24 @@
 // Plain ES2020, no libraries, no inline handlers. Every node is made with createElement and textContent; owner or server
 // text is never assigned as HTML. The bar and dialogs live in a shadow root, so the site's CSS cannot change them.
 // Keep this file free of backticks and dollar-brace: it is one raw template string.
+// Build 5: one tap, one sheet (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md).
 
 export const EDIT_SCRIPT = String.raw`"use strict";
 (function () {
   if (window.__hlEditLoaded) return;
   window.__hlEditLoaded = true;
   var BOOT = HL_EDIT_BOOT;
-  var HEX = /^#[0-9a-fA-F]{3,8}$/;
-  function color(key, fallback) {
-    var v = BOOT.colors && BOOT.colors[key];
-    return typeof v === "string" && HEX.test(v) ? v : fallback;
-  }
-  var C = { white: color("white", "#ffffff"), ink: color("ink", "#1c1917"), ink2: color("ink2", "#44403c"), silver: color("silver", "#f5f5f4"), line: color("line", "#d6d3d1"), green: color("green", "#1e4fa3"), greenDeep: color("greenDeep", "#173b7a"), rust: color("rust", "#9a3412"), tint: color("tint", "#e8eefa") };
+  /* The editor's own look: one fixed palette, apart from the site's brand (build 5, P8). */
+  var C = { ink: "#1f1b2d", muted: "#4b4560", white: "#ffffff", soft: "#f3f0ff", line: "#d9d3ea", edge: "#7c7396", acc: "#6d28d9", acc2: "#5b21b6", warn: "#b42318", good: "#067647" };
   var FOCUS = [["center", "Middle"], ["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"]];
   var STATUS = { "checking": "checking", "stuck": "stuck", "going live": "going live", "live": "live", "stopped": "stopped" };
   var pageEl = document.querySelector("[data-hl-page]");
   /* A page with no page file (a post, for one) has no data-hl-page; its address stands in, and only documents on it can be edited. */
   var pagePath = pageEl ? pageEl.getAttribute("data-hl-page") : location.pathname;
   var EMPTY_LINE = "This line will be removed";
+  var CHANGED = "Changed, not published.";
   var noAskHere = false;
+  var dead = false;
   var st = null;
   var slots = [];
   var edits = {};
@@ -32,9 +31,15 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   var timer = null;
   var openDialogs = 0;
   var pendingReload = false;
+  var lastPointer = "";
+  var marks = {};
   var NETWORK = "Couldn't reach the site. Check your connection and try again.";
   var LIMIT = "That's the most this text can hold.";
   var ui = {};
+  /* The ask box (ask-script.ts) plugs in here when it is spliced in; with it off nothing about it shows. */
+  var ASKHOOK = null;
+  /* Try-it mode's layer plugs in here: extra nodes for a view that waits on the server, and what to do when that view is left. */
+  var EXTRA = { nodes: function () { return []; }, leave: function () {}, fileOnly: false };
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -54,6 +59,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var ka = Object.keys(a);
     if (ka.length !== Object.keys(b).length) return false;
     return ka.every(function (k) { return same(a[k], b[k]); });
+  }
+  function reduced() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
   /* A button label's arrow is drawn by the page, outside the marked span (it says which in data-hl-arrow): show and edit the words only. */
   function visible(slot, value) {
@@ -174,7 +182,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var n = slot.node;
     if (kind) n.setAttribute("data-hl-changed", kind);
     else n.removeAttribute("data-hl-changed");
-    var ids = (slot.field.kind === "text" ? "hl-edit-hint " : "") + (kind ? "hl-edit-" + kind : "");
+    var ids = (slot.field.kind === "text" ? "hl-edit-hint " : "hl-edit-photo-hint ") + (kind ? "hl-edit-" + kind : "");
     if (ids.trim()) n.setAttribute("aria-describedby", ids.trim());
     else n.removeAttribute("aria-describedby");
   }
@@ -207,23 +215,27 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function paintAll() {
     slots.forEach(paint);
-    layoutPhotoButtons();
+    positionMarks();
+  }
+  /* A saved change glows once, so the owner sees where it landed. */
+  function pop(node) {
+    if (!node || reduced()) return;
+    node.removeAttribute("data-hl-pop");
+    void node.offsetWidth;
+    node.setAttribute("data-hl-pop", "");
+    window.setTimeout(function () { node.removeAttribute("data-hl-pop"); }, 800);
   }
 
   function addSlot(node, field, full, target, ptr) {
-    var slot = { node: node, field: field, full: full, target: target, ptr: ptr, orig: null, button: null, painted: false, arrow: field.kind === "text" ? node.getAttribute("data-hl-arrow") || "" : "" };
+    var slot = { node: node, field: field, full: full, target: target, ptr: ptr, orig: null, painted: false, arrow: field.kind === "text" ? node.getAttribute("data-hl-arrow") || "" : "" };
     if (field.kind === "text") slot.orig = Array.prototype.map.call(node.childNodes, function (child) { return child.cloneNode(true); });
     slots.push(slot);
     if (field.kind === "text") makeEditable(slot);
-    else makePhotoButton(slot);
+    else makePhotoSlot(slot);
   }
   /* A field inside a [data-hl-doc] belongs to that document (header and footer included); any other belongs to its block on the page. */
   function collect() {
-    slots = slots.filter(function (s) {
-      if (s.node.isConnected) return true;
-      if (s.button) s.button.remove();
-      return false;
-    });
+    slots = slots.filter(function (s) { return s.node.isConnected; });
     var have = slots.map(function (s) { return s.node; });
     var byKey = {};
     if (st.page) {
@@ -287,60 +299,100 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   /* ---------- the bar and the shadow root ---------- */
 
   function css() {
-    var btn = "button{font:600 16px/1.2 system-ui,sans-serif;min-height:44px;min-width:44px;padding:8px 14px;border-radius:8px;border:1px solid " + C.ink2 + ";background:" + C.white + ";color:" + C.ink + ";cursor:pointer}";
+    var A = C.acc;
     return [
       "*{box-sizing:border-box}",
-      btn,
-      "button.primary{background:" + C.green + ";border-color:" + C.green + ";color:" + C.white + "}",
-      "button.primary:hover{background:" + C.greenDeep + "}",
+      "button{font:600 16px/1.2 system-ui,sans-serif;min-height:44px;min-width:44px;padding:8px 14px;border-radius:12px;border:1px solid " + C.edge + ";background:" + C.white + ";color:" + C.ink + ";cursor:pointer;transition:transform 120ms ease,background-color 120ms ease}",
+      "button:active{transform:scale(.97)}",
+      "button.primary{background:" + A + ";border-color:" + A + ";color:" + C.white + "}",
+      "button.primary:hover{background:" + C.acc2 + "}",
       "button[aria-pressed=true]{background:" + C.ink + ";color:" + C.white + "}",
       "button:disabled{opacity:.6;cursor:default}",
-      "button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid " + C.rust + ";outline-offset:2px}",
+      "button[aria-disabled=true]{opacity:.65;cursor:default}",
+      "button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid " + A + ";outline-offset:3px}",
       "[hidden]{display:none!important}",
       ".sr,.err:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
-      ".bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;max-height:50vh;overflow:auto;background:" + C.white + ";color:" + C.ink + ";border-top:2px solid " + C.green + ";padding:8px 12px calc(8px + env(safe-area-inset-bottom));font:16px/1.4 system-ui,sans-serif}",
+      ".bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;max-height:50vh;overflow:auto;background:" + C.white + ";color:" + C.ink + ";border-top:2px solid " + A + ";padding:8px 12px calc(8px + env(safe-area-inset-bottom));font:16px/1.4 system-ui,sans-serif}",
       ".title:focus{outline:none}",
       ".row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
       ".grow{flex:1 1 12rem;min-width:0}",
       ".title{font-weight:700}",
-      ".note{color:" + C.ink2 + "}",
-      ".err{color:" + C.rust + ";font-weight:600;margin:6px 0 0}",
+      ".note{color:" + C.muted + "}",
+      ".err{color:" + C.warn + ";font-weight:600;margin:6px 0 0}",
       ".err.note{color:" + C.ink + "}",
-      ".tb{position:absolute;width:max-content;z-index:2147482999;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:calc(100vw - 16px);background:" + C.white + ";color:" + C.ink + ";border:2px solid " + C.green + ";border-radius:10px;padding:8px;font:16px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.25)}",
+      ".slot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
+      ".hintpill{position:fixed;left:50%;transform:translateX(-50%);z-index:2147482999;max-width:calc(100vw - 24px);padding:8px 16px;border-radius:999px;background:" + C.ink + ";color:" + C.white + ";font:600 16px/1.3 system-ui,sans-serif;pointer-events:none;box-shadow:0 2px 10px rgba(31,27,45,.3)}",
+      ".burst{position:fixed;left:50%;z-index:2147483001;width:0;height:0;pointer-events:none}",
+      ".burst i{position:absolute;left:0;top:0;width:8px;height:8px;border-radius:50%;background:" + A + ";opacity:0;animation:hl-dot 900ms ease-out}",
+      ".burst i:nth-child(even){background:" + C.good + "}",
+      "@keyframes hl-dot{0%{opacity:1;transform:translate(0,0)}100%{opacity:0;transform:translate(var(--dx),var(--dy))}}",
+      ".tb{position:absolute;width:max-content;z-index:2147482999;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:calc(100vw - 16px);background:" + C.white + ";color:" + C.ink + ";border:2px solid " + A + ";border-radius:16px;padding:8px;font:16px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(31,27,45,.25)}",
       ".tb.dock{position:fixed;left:8px;right:8px;width:auto}",
       ".tb .err{flex:1 1 100%;margin:0}",
-      ".photo{position:absolute;z-index:2147482998}",
-      "dialog{max-width:min(40rem,calc(100vw - 24px));width:100%;border:2px solid " + C.green + ";border-radius:12px;padding:20px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.5 system-ui,sans-serif}",
-      "dialog::backdrop{background:rgba(0,0,0,.5)}",
-      "h2{font-size:1.25rem;margin:0 0 12px}",
-      "pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto;background:" + C.silver + ";border:1px solid " + C.line + ";padding:12px;border-radius:8px;font:14px/1.5 ui-monospace,monospace}",
-      "textarea{width:100%;min-height:5rem;font:inherit;padding:8px;border:1px solid " + C.ink2 + ";border-radius:8px}",
-      "fieldset{border:1px solid " + C.line + ";border-radius:8px;margin:12px 0;padding:8px 12px}",
+      /* The quiet mark of a section: out of sight and out of the way of taps until the keyboard reaches it. */
+      ".qm{position:absolute;z-index:2147482998;width:1px;height:1px;min-width:0;min-height:0;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;opacity:0}",
+      ".qm:focus-visible{width:auto;height:auto;min-width:44px;min-height:44px;padding:8px 14px;margin:0;overflow:visible;clip:auto;opacity:1;border:2px solid " + C.white + ";border-radius:999px;background:" + A + ";color:" + C.white + ";box-shadow:0 2px 10px rgba(31,27,45,.35)}",
+      ".otag{position:absolute;z-index:2147482997;pointer-events:none;padding:4px 10px;border-radius:999px;background:" + A + ";color:" + C.white + ";font:600 14px/1.2 system-ui,sans-serif}",
+      "dialog.m{max-width:min(40rem,calc(100vw - 24px));width:100%;max-height:calc(100vh - 24px);overflow:auto;border:2px solid " + A + ";border-radius:16px;padding:20px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.5 system-ui,sans-serif}",
+      "dialog.m::backdrop{background:rgba(31,27,45,.5)}",
+      "h2{font-size:1.25rem;line-height:1.3;margin:0 0 12px}",
+      "pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto;background:" + C.soft + ";border:1px solid " + C.line + ";padding:12px;border-radius:12px;font:14px/1.5 ui-monospace,monospace}",
+      "textarea{width:100%;min-height:5rem;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
+      "fieldset{border:1px solid " + C.line + ";border-radius:12px;margin:12px 0;padding:8px 12px}",
       "label.opt{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-right:12px}",
       "input[type=radio]{width:20px;height:20px}",
-      "img.prev{display:block;max-width:100%;max-height:14rem;border-radius:8px;margin-bottom:12px}",
-      ".help{color:" + C.ink2 + ";font-size:.9375rem;margin:4px 0}",
+      "img.prev{display:block;max-width:100%;max-height:14rem;border-radius:12px;margin-bottom:12px}",
+      ".help{color:" + C.muted + ";font-size:.9375rem;margin:4px 0}",
       ".acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}",
-      "button[aria-disabled=true]{opacity:.6;cursor:default}",
-      "a{color:" + C.green + ";display:inline-flex;align-items:center;min-height:44px;padding:0 6px;font-weight:600}",
+      "a{color:" + A + ";display:inline-flex;align-items:center;min-height:44px;padding:0 6px;font-weight:600}",
       "label.fld{display:block;font-weight:600;margin:12px 0 4px}",
-      "input[type=text]{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid " + C.ink2 + ";border-radius:8px}",
+      "input[type=text]{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
       "input[type=checkbox]{width:20px;height:20px}",
-      "dialog{max-height:calc(100vh - 24px);overflow:auto}",
-      ".sbar{background:" + C.silver + ";color:" + C.ink + ";border:2px solid " + C.line + ";border-radius:10px;margin:8px 12px;padding:8px 12px;font:16px/1.4 system-ui,sans-serif}",
-      ".sbar.fresh{border-style:dashed;border-color:" + C.green + "}",
-      ".sbar.gone{border-style:dashed;border-color:" + C.rust + "}",
+      ".sbar{background:" + C.soft + ";color:" + C.ink + ";border:2px solid " + C.line + ";border-radius:16px;margin:8px 12px;padding:8px 12px;font:16px/1.4 system-ui,sans-serif}",
+      ".sbar.fresh{border-style:dashed;border-color:" + A + "}",
+      ".sbar.gone{border-style:dashed;border-color:" + C.warn + "}",
       ".lab{font-weight:700}",
-      ".lab:focus{outline:3px solid " + C.rust + ";outline-offset:2px}",
-      ".tag{color:" + C.ink2 + ";font-weight:600}",
-      ".why{margin:4px 0 0;font-size:.9375rem;color:" + C.ink2 + "}",
-      ".addrow{margin:8px 12px}",
+      ".lab:focus{outline:3px solid " + A + ";outline-offset:2px}",
+      ".tag{color:" + C.muted + ";font-weight:600}",
+      ".why{margin:2px 0 8px;padding:0 4px;font-size:.9375rem;color:" + C.muted + "}",
       ".picks{list-style:none;margin:0;padding:0;display:grid;gap:12px}",
       "button.pick{display:grid;gap:6px;width:100%;text-align:left;padding:10px;font-weight:400}",
       ".ptitle{font-weight:700}",
-      ".pdesc{color:" + C.ink2 + "}",
-      ".pic{display:block;position:relative;overflow:hidden;height:150px;border:1px solid " + C.line + ";border-radius:6px;background:" + C.white + "}",
-      "nav.pages{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}",
+      ".pdesc{color:" + C.muted + "}",
+      ".pic{display:block;position:relative;overflow:hidden;height:150px;border:1px solid " + C.line + ";border-radius:8px;background:" + C.white + "}",
+      /* The sheet: one dialog from the bottom of the screen. */
+      "dialog.sheet{position:fixed;inset:auto 0 0 0;margin:auto auto 0;width:min(36rem,100vw);max-width:100vw;max-height:70vh;padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:20px 20px 0 0;background:" + C.white + ";color:" + C.ink + ";font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 30px rgba(31,27,45,.28);overflow:hidden;transform:translateY(100%);transition:transform 320ms cubic-bezier(.22,1.25,.36,1)}",
+      "dialog.sheet[open]{display:flex;flex-direction:column}",
+      "dialog.sheet.in{transform:none}",
+      "dialog.sheet::backdrop{background:rgba(31,27,45,.12)}",
+      ".shead{position:relative;flex:none;height:44px;touch-action:none;cursor:grab}",
+      ".grab{position:absolute;left:50%;top:10px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:" + C.edge + "}",
+      ".sclose{position:absolute;right:4px;top:0;border-color:transparent;background:transparent;color:" + A + "}",
+      ".stitle{flex:none;padding:0 16px 4px}",
+      ".stitle h2{margin:0}",
+      ".ssub{margin:2px 0 0;color:" + C.muted + "}",
+      ".sbody{flex:1 1 auto;overflow:auto;padding:8px 16px 16px;-webkit-overflow-scrolling:touch}",
+      ".snote{margin:4px 0 12px;color:" + C.ink + "}",
+      "button.act,button.disc{display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:48px;margin:0 0 6px;text-align:left;border-color:" + C.line + ";background:" + C.white + "}",
+      "button.disc{justify-content:space-between;background:" + C.soft + "}",
+      "button.backbtn{margin:0 0 12px;border-color:transparent;background:transparent;color:" + A + "}",
+      ".panel{margin:4px 0 10px 4px;padding-left:10px;border-left:3px solid " + C.line + "}",
+      ".chipgroup{margin:2px 0 8px}",
+      ".cl{margin:0 0 4px;color:" + C.muted + ";font-size:.9375rem}",
+      ".chips{display:flex;flex-wrap:wrap;gap:8px}",
+      "button.chip{border-radius:999px;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
+      ".quiet{margin:4px 0 8px;color:" + C.muted + "}",
+      "button.opt2{display:block;width:100%;margin:0 0 8px;text-align:left;font-weight:400}",
+      ".askstatus{margin:12px 0 0}",
+      ".askstatus p{margin:0 0 6px}",
+      ".askstatus ul{margin:0 0 6px;padding-left:1.25rem}",
+      ".sendus{margin:4px 0 8px}",
+      /* The touch card: fixed to the top of the screen while typing. */
+      "dialog.card{position:fixed;inset:auto;top:calc(8px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;width:min(36rem,calc(100vw - 16px));max-height:none;padding:12px;border:2px solid " + A + ";border-radius:16px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(31,27,45,.3)}",
+      "dialog.card::backdrop{background:transparent}",
+      "dialog.card textarea{font-size:16px;min-height:4.5rem}",
+      "dialog.card label.fld{margin:0 0 4px}",
+      "dialog.card .acts{margin-top:8px}",
       "@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}"
     ].join("\n");
   }
@@ -356,19 +408,25 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var style = el("style", "");
     style.id = "hl-edit-style";
     style.textContent = "[data-hl-f][data-hl-editable]{cursor:text}" +
-      "[data-hl-f][data-hl-editable]:hover,[data-hl-f][data-hl-editable]:focus-visible{outline:2px dashed " + C.green + ";outline-offset:3px;box-shadow:0 0 0 6px rgba(255,255,255,.9)}" +
+      "[data-hl-f][data-hl-photo]{cursor:pointer}" +
+      "[data-hl-f][data-hl-editable]:hover,[data-hl-f][data-hl-editable]:focus-visible{outline:2px dashed " + C.acc + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}" +
       "[data-hl-f][data-hl-editable]:focus-visible{outline-style:solid;outline-width:3px}" +
-      "[data-hl-f][data-hl-changed]{outline:2px dashed " + C.rust + ";outline-offset:3px;box-shadow:0 0 0 6px rgba(255,255,255,.9)}" +
-      "[data-hl-f][data-hl-editing]{outline:3px solid " + C.green + ";outline-offset:3px;box-shadow:0 0 0 6px rgba(255,255,255,.9)}" +
+      "[data-hl-f][data-hl-changed]{outline:2px dashed " + C.acc2 + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}" +
+      "[data-hl-f][data-hl-editing]{outline:3px solid " + C.acc + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}" +
       "[data-hl-f][data-hl-empty]{font-style:italic}" +
       "[data-hl-f][data-hl-editing]:empty{display:block;min-height:1.5em;min-width:3em}" +
+      "[data-hl-target]{outline:3px solid " + C.acc + "!important;outline-offset:3px!important;box-shadow:0 0 0 6px " + C.white + "!important}" +
+      "[data-hl-target][data-hl-b]{outline-offset:-3px!important;box-shadow:inset 0 0 0 6px " + C.white + "!important}" +
+      "[data-hl-pop]{animation:hl-pop 700ms ease-out}" +
+      "@keyframes hl-pop{0%{box-shadow:0 0 0 0 rgba(109,40,217,.6)}100%{box-shadow:0 0 0 16px rgba(109,40,217,0)}}" +
       "[data-hl-sect=removed]{display:none!important}" +
-      "[data-hl-sect=new]::after,[data-hl-sect=moved]::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border:3px dashed " + C.green + ";box-shadow:inset 0 0 0 1px " + C.white + "}" +
-      "[data-hl-sect=moved]::after{border-style:dotted}";
+      "[data-hl-sect=new]::after,[data-hl-sect=moved]::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border:3px dashed " + C.acc + ";box-shadow:inset 0 0 0 1px " + C.white + "}" +
+      "[data-hl-sect=moved]::after{border-style:dotted}" +
+      "@media (prefers-reduced-motion: reduce){[data-hl-pop]{animation:none}}";
     document.head.appendChild(style);
     var hints = el("div", "");
     hints.hidden = true;
-    [["hl-edit-hint", "Press Enter to change this text"], ["hl-edit-draft", "Unpublished change"], ["hl-edit-publishing", "Change being published"]].forEach(function (pair) {
+    [["hl-edit-hint", "Press Enter for ways to change this"], ["hl-edit-photo-hint", "Press Enter to change this photo"], ["hl-edit-draft", "Unpublished change"], ["hl-edit-publishing", "Change being published"]].forEach(function (pair) {
       var d = el("div", "", pair[1]);
       d.id = pair[0];
       hints.appendChild(d);
@@ -385,8 +443,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.host = host;
     ui.root = host.attachShadow({ mode: "open" });
     ui.root.appendChild(el("style", "", css()));
-    ui.photos = el("div", "");
-    ui.root.appendChild(ui.photos);
+    ui.marks = el("div", "");
+    ui.root.appendChild(ui.marks);
 
     var bar = el("div", "bar");
     bar.setAttribute("role", "region");
@@ -409,13 +467,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.discard = button("Discard", "", askDiscard);
     ui.undo = button("Undo last change", "", undoLast);
     ui.exit = button("Exit", "", exitEdit);
-    ui.newPage = button("New page", "", openNewPageDialog);
-    [ui.toggle, ui.undo, ui.discard, ui.newPage, ui.review, ui.exit].forEach(function (b) { row.appendChild(b); });
+    [ui.toggle, ui.undo, ui.discard, ui.review, ui.exit].forEach(function (b) { row.appendChild(b); });
     bar.appendChild(row);
-    ui.pages = el("nav", "pages");
-    ui.pages.setAttribute("aria-label", "Your new pages");
-    ui.pages.hidden = true;
-    bar.appendChild(ui.pages);
     ui.alert = el("p", "err");
     ui.alert.setAttribute("role", "alert");
     bar.appendChild(ui.alert);
@@ -424,13 +477,15 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     bar.appendChild(ui.sr);
     ui.bar = bar;
     ui.root.appendChild(bar);
+    buildSheet();
     document.body.appendChild(host);
     ui.basePad = parseFloat(window.getComputedStyle(document.body).paddingBottom) || 0;
     fitBody();
-    if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); layoutPhotoButtons(); }).observe(document.body);
-    window.addEventListener("resize", function () { fitBody(); layoutPhotoButtons(); placeToolbar(); });
-    document.addEventListener("click", guardClicks, true);
-    window.addEventListener("popstate", function () { location.reload(); });
+    if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); positionMarks(); }).observe(document.body);
+    window.addEventListener("resize", function () { fitBody(); positionMarks(); placeToolbar(); });
+    document.addEventListener("click", onTap, true);
+    document.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType || ""; }, true);
+    window.addEventListener("popstate", onPop);
   }
   /* The page keeps clear of the bar (and of a toolbar docked above it), and a field scrolled into view stops above both. */
   function fitBody() {
@@ -438,6 +493,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var dock = ui.tb && ui.tb.classList.contains("dock") ? ui.tb.offsetHeight + 16 : 0;
     document.body.style.paddingBottom = ui.basePad + bar + "px";
     document.documentElement.style.scrollPaddingBottom = bar + dock + "px";
+    if (ui.hint) ui.hint.style.bottom = bar + 12 + "px";
   }
 
   /* A refusal is in the warning color; good news (published, live) is in the text color, so it never reads as a failure. */
@@ -468,8 +524,6 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length === 0;
     ui.undo.hidden = !(st && n === 0 && st.undoable);
     ui.status.textContent = statusText();
-    ui.newPage.disabled = !!session || lay.frozen;
-    drawNewPages();
     fitBody();
   }
 
@@ -479,7 +533,43 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     paintAll();
   }
 
-  /* ---------- editing text ---------- */
+  /* The first time on a device: one line that says what to do. It goes on the first tap or key press and does not come back. */
+  function showFirstHint() {
+    var seen = false;
+    try { seen = window.localStorage.getItem("hl-edit-hint") === "1"; } catch (e) { seen = false; }
+    if (seen) return;
+    try { window.localStorage.setItem("hl-edit-hint", "1"); } catch (e) { /* no storage */ }
+    ui.hint = el("div", "hintpill", "Tap anything to change it.");
+    ui.root.appendChild(ui.hint);
+    fitBody();
+    var gone = function () {
+      document.removeEventListener("pointerdown", gone, true);
+      document.removeEventListener("keydown", gone, true);
+      if (ui.hint) ui.hint.remove();
+      ui.hint = null;
+    };
+    document.addEventListener("pointerdown", gone, true);
+    document.addEventListener("keydown", gone, true);
+  }
+  /* A change that reached the live site: the bar says so, with a small burst of dots (none under reduced motion). */
+  function celebrate(change) {
+    say("Live! Change " + change + " is on your site.", true);
+    if (reduced()) return;
+    var burst = el("span", "burst");
+    burst.setAttribute("aria-hidden", "true");
+    burst.style.bottom = ui.bar.offsetHeight + "px";
+    for (var i = 0; i < 10; i++) {
+      var dot = el("i", "");
+      var angle = (i / 10) * Math.PI;
+      dot.style.setProperty("--dx", Math.round(Math.cos(angle) * 70) + "px");
+      dot.style.setProperty("--dy", "-" + Math.round(20 + Math.sin(angle) * 50) + "px");
+      burst.appendChild(dot);
+    }
+    ui.root.appendChild(burst);
+    window.setTimeout(function () { burst.remove(); }, 1200);
+  }
+
+  /* ---------- editing text in place (a fine pointer and a real keyboard) ---------- */
 
   function makeEditable(slot) {
     var node = slot.node;
@@ -488,12 +578,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     node.setAttribute("aria-describedby", "hl-edit-hint");
     node.addEventListener("keydown", function (e) {
       if (!session || session.slot !== slot) {
-        if (e.key === "Enter" || e.key === " ") {
+        if (!session && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
-          startEdit(slot);
+          openFor(slot);
         }
         return;
       }
+      if (session.card) return;
       if (e.key === "Enter") { e.preventDefault(); finishEdit(true); }
       else if (e.key === "Escape") { e.preventDefault(); finishEdit(false); }
       else if (e.key === "Tab" && !e.shiftKey && ui.tbBold) { e.preventDefault(); ui.tbBold.focus(); }
@@ -540,21 +631,6 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     e.stopPropagation();
     location.assign(url.href);
   }
-  function guardClicks(e) {
-    var target = e.target;
-    if (!target || !target.closest) return;
-    var node = target.closest("[data-hl-f][data-hl-editable]");
-    if (!node) { fullNavigation(e, target.closest("a[href]")); return; }
-    e.preventDefault();
-    var slot = slots.filter(function (s) { return s.node === node; })[0];
-    if (!slot) return;
-    if (session) {
-      if (session.slot !== slot) session.slot.node.focus();
-      return;
-    }
-    e.stopPropagation();
-    startEdit(slot);
-  }
 
   function startEdit(slot) {
     if (session) return;
@@ -598,27 +674,45 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     node.focus({ preventScroll: true });
     afterClose();
   }
+  /* Saves words through the draft route (build 1's checks); the answer says whether they were kept. */
+  function commitText(slot, posted) {
+    return api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: posted }).then(function (res) {
+      if (!res.ok) return { ok: false, message: words(res.problems, res.message || "That could not be saved.") };
+      var before = beforeOf(slot);
+      if (same(posted, before)) delete edits[slot.full];
+      else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: posted, before: before, label: slot.field.label };
+      st.draft.count = res.count;
+      return { ok: true };
+    });
+  }
+  /* What to post for the words typed: blank is an emptied line, and a button's arrow goes back on the end. */
+  function postedFor(slot, raw) {
+    var blank = raw.replace(/\s/g, "") === "";
+    return blank ? "" : slot.arrow ? raw.trimEnd() + " " + slot.arrow : raw;
+  }
+  function checkWords(slot, raw) {
+    var field = slot.field;
+    var blank = raw.replace(/\s/g, "") === "";
+    if (blank && field.required) return "This needs some text.";
+    if (!blank && raw.length < field.min) return "Use at least " + plural(field.min, "character") + ".";
+    return "";
+  }
   function finishEdit(save) {
     if (!session || session.saving) return;
     var slot = session.slot;
-    var field = slot.field;
     if (!save) { endEdit(); return; }
     var raw = readRaw(slot.node);
     if (raw === session.raw) { endEdit(); return; }
-    var blank = raw.replace(/\s/g, "") === "";
-    if (blank && field.required) { toolbarError("This needs some text."); return; }
-    if (!blank && raw.length < field.min) { toolbarError("Use at least " + plural(field.min, "character") + "."); return; }
+    var problem = checkWords(slot, raw);
+    if (problem) { toolbarError(problem); return; }
     toolbarError("");
-    var posted = blank ? "" : slot.arrow ? raw.trimEnd() + " " + slot.arrow : raw;
     session.saving = true;
-    api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: posted }).then(function (res) {
+    commitText(slot, postedFor(slot, raw)).then(function (r) {
       session.saving = false;
-      if (!res.ok) { toolbarError(words(res.problems, res.message)); return; }
-      var before = beforeOf(slot);
-      if (same(posted, before)) delete edits[slot.full];
-      else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: posted, before: before, label: field.label };
-      st.draft.count = res.count;
+      if (!r.ok) { toolbarError(r.message); return; }
       endEdit();
+      pop(slot.node);
+      announce(CHANGED);
     }).catch(function (err) {
       if (session) session.saving = false;
       failed(err, toolbarError);
@@ -693,6 +787,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function announce(text) {
     ui.sr.textContent = "";
     ui.sr.textContent = text;
+    if (sh.live) {
+      sh.live.textContent = "";
+      sh.live.textContent = text;
+    }
   }
   function updateCounter() {
     if (!session || !ui.counter) return;
@@ -725,10 +823,705 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     tb.style.left = Math.max(8, Math.min(rect.left - origin.left, window.innerWidth - tb.offsetWidth - 8)) + "px";
   }
 
-  /* ---------- dialogs ---------- */
+  /* ---------- the touch card: the words are typed in a card fixed to the top of the screen, so nothing covers them ---------- */
+
+  function useCard() {
+    var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    return coarse || lastPointer === "touch" || lastPointer === "pen";
+  }
+  function openCard(slot) {
+    if (session) return;
+    if (showBefore) toggleBefore();
+    var raw = visible(slot, shown(slot));
+    var d = el("dialog", "card");
+    d.setAttribute("aria-labelledby", "hl-card-label");
+    var lab = el("label", "fld", slot.field.label);
+    lab.id = "hl-card-label";
+    lab.setAttribute("for", "hl-card-text");
+    var ta = el("textarea", "");
+    ta.id = "hl-card-text";
+    ta.setAttribute("rows", "3");
+    ta.setAttribute("maxlength", String(room(slot)));
+    ta.setAttribute("enterkeyhint", "done");
+    ta.setAttribute("autocapitalize", "sentences");
+    ta.setAttribute("aria-describedby", "hl-card-count hl-card-err");
+    ta.value = raw;
+    var count = el("p", "help");
+    count.id = "hl-card-count";
+    var err = el("p", "err");
+    err.id = "hl-card-err";
+    err.setAttribute("role", "alert");
+    var acts = el("div", "acts");
+    var bold = button("Bold", "", function () { cardBold(); });
+    var done = button("Done", "primary", function () { cardDone(); });
+    var cancel = button("Cancel", "", function () { cardCancel(); });
+    [bold, done, cancel].forEach(function (b) { acts.appendChild(b); });
+    [lab, ta, count, err, acts].forEach(function (n) { d.appendChild(n); });
+    session = { slot: slot, raw: raw, saving: false, level: 0, limitShown: false, card: d, ta: ta, count: count, err: err, off: [] };
+    var node = slot.node;
+    slot.painted = true;
+    node.removeAttribute("data-hl-empty");
+    node.setAttribute("data-hl-editing", "");
+    ta.addEventListener("input", function () {
+      var clean = ta.value.replace(/[\r\n]+/g, " ");
+      if (clean !== ta.value) ta.value = clean;
+      err.textContent = "";
+      cardPaint();
+      cardPlace();
+    });
+    ta.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); cardDone(); }
+    });
+    d.addEventListener("cancel", function (e) { e.preventDefault(); cardCancel(); });
+    var vv = window.visualViewport;
+    if (vv) {
+      var follow = function () { if (session && session.card === d) d.style.transform = "translateY(" + vv.offsetTop + "px)"; };
+      var resize = function () { follow(); cardPlace(); };
+      vv.addEventListener("resize", resize);
+      vv.addEventListener("scroll", follow);
+      session.off.push(function () { vv.removeEventListener("resize", resize); vv.removeEventListener("scroll", follow); });
+    }
+    ui.root.appendChild(d);
+    openDialogs += 1;
+    d.showModal();
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    cardPaint();
+    update();
+    window.requestAnimationFrame(cardPlace);
+    window.setTimeout(cardPlace, 350);
+  }
+  function cardCount() {
+    if (!session || !session.card) return;
+    var max = room(session.slot);
+    var n = session.ta.value.length;
+    session.count.textContent = n >= max * 0.8 ? n + " of " + max : "";
+    var level = n >= max ? 2 : n >= max * 0.8 ? 1 : 0;
+    if (level > session.level) announce(level === 2 ? LIMIT : n + " of " + max + " characters.");
+    session.level = level;
+  }
+  /* The words show in the page as they are typed. */
+  function cardPaint() {
+    if (!session || !session.card) return;
+    var node = session.slot.node;
+    if (session.ta.value === "") clear(node);
+    else renderText(node, session.ta.value);
+    cardCount();
+  }
+  /* The edited words sit just below the card; the card itself follows the visible area, never the keyboard's height. */
+  function cardPlace() {
+    if (!session || !session.card) return;
+    var vv = window.visualViewport;
+    if (vv) session.card.style.transform = "translateY(" + vv.offsetTop + "px)";
+    var cr = session.card.getBoundingClientRect();
+    var nr = session.slot.node.getBoundingClientRect();
+    var dy = nr.top - (cr.bottom + 12);
+    if (Math.abs(dy) > 2) window.scrollBy(0, dy);
+  }
+  function closeCard() {
+    if (!session || !session.card) return;
+    var s = session;
+    var slot = s.slot;
+    s.off.forEach(function (fn) { fn(); });
+    s.card.close();
+    s.card.remove();
+    openDialogs -= 1;
+    session = null;
+    slot.node.removeAttribute("data-hl-editing");
+    paintSame(slot);
+    update();
+    slot.node.focus({ preventScroll: true });
+    afterClose();
+  }
+  function cardCancel() {
+    if (!session || !session.card || session.saving) return;
+    closeCard();
+  }
+  function cardBold() {
+    if (!session || !session.card) return;
+    var ta = session.ta;
+    var a = ta.selectionStart;
+    var b = ta.selectionEnd;
+    var next = ta.value.slice(0, a) + "**" + ta.value.slice(a, b) + "**" + ta.value.slice(b);
+    if (next.length > room(session.slot)) { session.err.textContent = "There is no room for bold marks in this text."; return; }
+    session.err.textContent = "";
+    ta.value = next;
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(a + 2, b + 2);
+    cardPaint();
+  }
+  function cardDone() {
+    if (!session || !session.card || session.saving) return;
+    var slot = session.slot;
+    var raw = session.ta.value.replace(/[\r\n]+/g, " ");
+    if (raw === session.raw) { closeCard(); return; }
+    var problem = checkWords(slot, raw);
+    if (problem) { session.err.textContent = problem; session.ta.focus({ preventScroll: true }); return; }
+    session.err.textContent = "";
+    session.saving = true;
+    var s = session;
+    commitText(slot, postedFor(slot, raw)).then(function (r) {
+      s.saving = false;
+      if (!r.ok) { s.err.textContent = r.message; return; }
+      closeCard();
+      pop(slot.node);
+      announce(CHANGED);
+    }).catch(function (err) {
+      s.saving = false;
+      if (isSignin(err)) { closeCard(); signedOut(); } else s.err.textContent = NETWORK;
+    });
+  }
+
+  /* ---------- the sheet: one tap, one dialog from the bottom of the screen ---------- */
+
+  var sh = { dlg: null, head: null, title: null, sub: null, body: null, live: null, err: null, ctx: null, open: false, pushed: false, ignorePop: 0, leave: null, view: "", keepFocus: "", drag: null, opener: null, file: null };
+
+  function buildSheet() {
+    var d = el("dialog", "sheet");
+    d.setAttribute("aria-labelledby", "hl-sheet-title");
+    var head = el("div", "shead");
+    var grab = el("span", "grab");
+    grab.setAttribute("aria-hidden", "true");
+    head.appendChild(grab);
+    var close = button("Close", "sclose", function () { closeSheet({}); });
+    close.setAttribute("aria-label", "Close");
+    head.appendChild(close);
+    var titles = el("div", "stitle");
+    sh.title = el("h2", "");
+    sh.title.id = "hl-sheet-title";
+    sh.sub = el("p", "ssub");
+    titles.appendChild(sh.title);
+    titles.appendChild(sh.sub);
+    sh.body = el("div", "sbody");
+    sh.live = el("div", "sr");
+    sh.live.setAttribute("aria-live", "polite");
+    [head, titles, sh.body, sh.live].forEach(function (n) { d.appendChild(n); });
+    sh.dlg = d;
+    sh.head = head;
+    d.addEventListener("close", function () { if (!d.open) teardown({}); });
+    d.addEventListener("click", function (e) {
+      if (e.target !== d) return;
+      var r = d.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+      retarget(e.clientX, e.clientY);
+    });
+    head.addEventListener("pointerdown", function (e) {
+      if (e.target.closest && e.target.closest("button")) return;
+      sh.drag = { y: e.clientY, t: Date.now(), dy: 0 };
+      if (head.setPointerCapture) head.setPointerCapture(e.pointerId);
+      d.style.transition = "none";
+    });
+    head.addEventListener("pointermove", function (e) {
+      if (!sh.drag) return;
+      sh.drag.dy = Math.max(0, e.clientY - sh.drag.y);
+      d.style.transform = "translateY(" + sh.drag.dy + "px)";
+    });
+    var drop = function () {
+      if (!sh.drag) return;
+      var g = sh.drag;
+      sh.drag = null;
+      d.style.transition = "";
+      var fast = g.dy > 20 && g.dy / Math.max(1, Date.now() - g.t) > 0.6;
+      if (g.dy > 80 || fast) closeSheet({});
+      else d.style.transform = "";
+    };
+    head.addEventListener("pointerup", drop);
+    head.addEventListener("pointercancel", drop);
+    ui.root.appendChild(d);
+  }
+  function setTarget(node) {
+    clearTarget();
+    if (node) { node.setAttribute("data-hl-target", ""); sh.marked = node; }
+  }
+  function clearTarget() {
+    if (sh.marked) sh.marked.removeAttribute("data-hl-target");
+    sh.marked = null;
+  }
+  function leaveView() {
+    var fn = sh.leave;
+    sh.leave = null;
+    if (fn) fn();
+    EXTRA.leave();
+  }
+  function openSheet(ctx) {
+    if (session) return;
+    if (showBefore) toggleBefore();
+    var was = sh.open;
+    if (was) leaveView();
+    sh.ctx = ctx;
+    setTarget(ctx.mark);
+    if (!was) {
+      sh.opener = ctx.node;
+      if (!sh.pushed) { window.history.pushState({ hlSheet: 1 }, ""); sh.pushed = true; }
+      sh.open = true;
+      openDialogs += 1;
+      sh.dlg.showModal();
+      window.requestAnimationFrame(function () { if (sh.open) sh.dlg.classList.add("in"); });
+    }
+    sh.keepFocus = "";
+    renderMain();
+  }
+  /* A sheet closes for one of: its Close button, Escape (the dialog's own), the phone's Back (popstate), a swipe down or a tap on the page behind it. */
+  function closeSheet(opts) {
+    if (sh.dlg.open) sh.dlg.close();
+    teardown(opts || {});
+  }
+  function teardown(opts) {
+    if (!sh.open) return;
+    sh.open = false;
+    leaveView();
+    clearTarget();
+    sh.dlg.classList.remove("in");
+    sh.dlg.style.transform = "";
+    sh.dlg.style.transition = "";
+    sh.drag = null;
+    openDialogs -= 1;
+    if (sh.pushed && !opts.keepHistory) dropHistory();
+    if (!opts.noFocus) focusBack();
+    afterClose();
+  }
+  function dropHistory() {
+    if (!sh.pushed) return;
+    sh.pushed = false;
+    sh.ignorePop += 1;
+    window.history.back();
+  }
+  function onPop() {
+    if (sh.open) {
+      /* The entry we pushed is already behind us. */
+      sh.pushed = false;
+      closeSheet({ fromPop: true });
+      return;
+    }
+    if (sh.ignorePop > 0) { sh.ignorePop -= 1; return; }
+    location.reload();
+  }
+  function focusBack() {
+    var n = sh.opener;
+    var ok = n && n.isConnected && n.matches && n.matches("a[href],button,input,select,textarea,summary,[tabindex]") && n.getClientRects().length > 0;
+    if (ok) { n.focus({ preventScroll: true }); return; }
+    var key = sh.ctx && sh.ctx.sectionKey;
+    var m = key !== null && key !== undefined ? marks[key] : null;
+    if (m && m.btn.isConnected) { m.btn.focus({ preventScroll: true }); return; }
+    ui.heading.focus({ preventScroll: true });
+  }
+  /* A tap behind the sheet closes it and opens it again for what is under the finger, so there is never a second sheet. */
+  function retarget(x, y) {
+    closeSheet({ keepHistory: true, noFocus: true });
+    var t = document.elementFromPoint(x, y);
+    var ctx = t && t !== ui.host ? ctxFor(t) : null;
+    if (ctx) openSheet(ctx);
+    else dropHistory();
+  }
+  /* The tapped thing sits above the sheet, whatever the sheet's height. */
+  function reveal() {
+    if (!sh.open || !sh.ctx) return;
+    window.requestAnimationFrame(function () {
+      var n = sh.ctx && sh.ctx.mark;
+      if (!sh.open || !n || !n.isConnected) return;
+      var avail = window.innerHeight - sh.dlg.offsetHeight;
+      var r = n.getBoundingClientRect();
+      var dy = 0;
+      if (r.height > avail - 16) dy = r.top - 8;
+      else if (r.bottom > avail - 8) dy = r.bottom - (avail - 8);
+      else if (r.top < 8) dy = r.top - 8;
+      if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: reduced() ? "auto" : "smooth" });
+    });
+  }
+  function sheetSay(text) {
+    if (sh.open && sh.err) sh.err.textContent = text || "";
+    else say(text);
+  }
+  /* Shows one view in the sheet in place of the main one (never a second dialog); Back returns to the main view. */
+  function showView(spec) {
+    leaveView();
+    sh.view = spec.id;
+    sh.leave = spec.onLeave || null;
+    sh.err = null;
+    clear(sh.body);
+    sh.title.textContent = spec.title;
+    sh.sub.textContent = spec.sub || "";
+    sh.sub.hidden = !spec.sub;
+    var back = button("Back", "backbtn", function () { renderMain(); });
+    sh.body.appendChild(back);
+    spec.nodes.forEach(function (n) { sh.body.appendChild(n); });
+    announce(spec.title);
+    reveal();
+    var f = spec.focus || back;
+    window.setTimeout(function () { if (sh.open && sh.view === spec.id && f.isConnected) f.focus({ preventScroll: true }); }, 0);
+  }
+
+  /* ---------- what was tapped, in plain words ---------- */
+
+  function typeName(type) {
+    var s = String(type || "section").replace(/[-_]+/g, " ").trim();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function slotOf(node) {
+    for (var i = 0; i < slots.length; i++) if (slots[i].node === node) return slots[i];
+    return null;
+  }
+  function isDoc(slot) {
+    return /^(item|settings):/.test(String(slot.target));
+  }
+  /* The name the sheet gives a field, and which suggestions fit it. */
+  function fieldName(slot) {
+    var f = slot.field;
+    var ptr = String(f.pointer || "");
+    var label = String(f.label || "");
+    if (f.kind !== "text") return { name: "This photo", kind: "photo" };
+    if (isDoc(slot)) {
+      if (/\/phone$/.test(ptr)) return { name: "This phone number", kind: "other" };
+      if (/\/email$/.test(ptr)) return { name: "This email address", kind: "other" };
+      if (/^\/address\/\d+$/.test(ptr)) return { name: "This address line", kind: "other" };
+      if (/\/hoursNote$/.test(ptr)) return { name: "This hours note", kind: "other" };
+      if (/\/title$/.test(ptr)) return { name: "This post title", kind: "headline" };
+      if (/\/description$/.test(ptr)) return { name: "This summary", kind: "other" };
+      return { name: "These words", kind: "other" };
+    }
+    var tag = slot.node.tagName;
+    if (/^H[1-3]$/.test(tag) || /\/(title|heading|headline)$/.test(ptr)) return { name: "This headline", kind: "headline" };
+    if (/\/label$/.test(ptr) || slot.arrow) return { name: "This button", kind: "button" };
+    if (/question/i.test(label)) return { name: "This question", kind: "other" };
+    if (/answer/i.test(label)) return { name: "This answer", kind: "other" };
+    if (tag === "P") return { name: "This paragraph", kind: "other" };
+    return { name: "These words", kind: "other" };
+  }
+  function sectionName(wrap, key) {
+    var e = entryByKey(key);
+    return e ? nameOf(e) : typeName(wrap.getAttribute("data-block"));
+  }
+  function sameSite(link) {
+    try { return new URL(link.href, location.href).origin === location.origin; } catch (e) { return false; }
+  }
+  var WORDS_TAGS = "p,h1,h2,h3,h4,h5,h6,li,span,figcaption,blockquote,dt,dd,label";
+  var FIXED_WORDS = "These words are part of the section's design, so they can't be changed here.";
+  var FIXED_PHOTO = "This photo is part of the section's design, so it can't be changed here.";
+  var EVERY_PAGE = "This is part of every page. Huston Logic can change it for you.";
+
+  /* Names a tapped element and what the sheet will say about it; null means the tap is left alone (a summary that is not a field). */
+  function ctxFor(t) {
+    if (!t || !t.closest) return null;
+    var fnode = t.closest("[data-hl-f]");
+    var slot = fnode ? slotOf(fnode) : null;
+    var wrap = pageEl ? t.closest("[data-hl-b]") : null;
+    if (wrap && !pageEl.contains(wrap)) wrap = null;
+    var key = wrap ? wrap.getAttribute("data-hl-b") : null;
+    var ctx = { node: t, mark: t, kind: "", slot: null, heading: "", sub: "", note: "", sectionKey: key, sectionName: wrap ? sectionName(wrap, key) : "", open: null, href: "" };
+    if (slot) {
+      var fn = fieldName(slot);
+      ctx.slot = slot;
+      ctx.node = slot.node;
+      ctx.mark = slot.node;
+      ctx.kind = slot.field.kind === "text" ? "text" : "photo";
+      ctx.heading = fn.name;
+      if (ctx.sectionName) ctx.sub = "In: " + ctx.sectionName;
+      return ctx;
+    }
+    if (t.closest("summary")) return null;
+    var link = t.closest("a[href]");
+    if (link && sameSite(link)) {
+      ctx.kind = "link";
+      ctx.node = link;
+      ctx.mark = link;
+      ctx.href = link.href;
+      ctx.heading = "This link";
+      if (ctx.sectionName) ctx.sub = "In: " + ctx.sectionName;
+      if (!wrap) { ctx.note = EVERY_PAGE; ctx.open = "page"; }
+      return ctx;
+    }
+    if (wrap) {
+      if (t.tagName === "IMG") {
+        ctx.kind = "fixed";
+        ctx.mark = t;
+        ctx.heading = "This photo";
+        ctx.note = FIXED_PHOTO;
+        ctx.sub = "In: " + ctx.sectionName;
+        return ctx;
+      }
+      var words1 = t.closest(WORDS_TAGS);
+      if (words1 && wrap.contains(words1) && words1.textContent.trim() !== "") {
+        ctx.kind = "fixed";
+        ctx.mark = words1;
+        ctx.heading = "These words";
+        ctx.note = FIXED_WORDS;
+        ctx.sub = "In: " + ctx.sectionName;
+        return ctx;
+      }
+      ctx.kind = "section";
+      ctx.mark = wrap;
+      ctx.heading = "This section";
+      ctx.sub = ctx.sectionName;
+      ctx.open = "section";
+      return ctx;
+    }
+    ctx.kind = "page";
+    ctx.mark = t.closest("a,button,img,p,h1,h2,h3,h4,h5,h6,li,span") || t;
+    ctx.heading = "This page";
+    ctx.note = EVERY_PAGE;
+    ctx.open = "page";
+    return ctx;
+  }
+  function openFor(slot) {
+    var ctx = ctxFor(slot.node);
+    if (ctx) openSheet(ctx);
+  }
+  /* The one click listener: a tap on the page opens the sheet for what is under the finger. */
+  function onTap(e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t === ui.host || t.closest("#hl-edit-host") || t.hasAttribute("data-hl-strip")) return;
+    var link = t.closest("a[href]");
+    if (dead || !st) { fullNavigation(e, link); return; }
+    if (session) {
+      var node = t.closest("[data-hl-f][data-hl-editable]");
+      if (!node) { fullNavigation(e, link); return; }
+      e.preventDefault();
+      var slot = slotOf(node);
+      if (slot && session.slot !== slot && !session.card) session.slot.node.focus();
+      return;
+    }
+    if (e.detail === 0 && link && !t.closest("[data-hl-f]")) { fullNavigation(e, link); return; }
+    var ctx = ctxFor(t);
+    if (!ctx) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openSheet(ctx);
+  }
+
+  /* ---------- the sheet's main view ---------- */
+
+  var FROZEN = "This change is being published, so sections can't change until it is live.";
+
+  function addAct(parent, label, run, reason, key) {
+    var b = button(label, "act", null);
+    if (key) b.setAttribute("data-act", key);
+    parent.appendChild(b);
+    if (reason) {
+      var p = el("p", "why", reason);
+      sh.n = (sh.n || 0) + 1;
+      p.id = "hl-why-" + sh.n;
+      b.setAttribute("aria-disabled", "true");
+      b.setAttribute("aria-describedby", p.id);
+      b.addEventListener("click", function () { announce(reason); });
+      parent.appendChild(p);
+    } else b.addEventListener("click", run);
+    return b;
+  }
+  function askOn() { return !!ASKHOOK && ASKHOOK.on(); }
+  function askCredits() { return askOn() ? ASKHOOK.credits() : null; }
+  function askLeft() {
+    var c = askCredits();
+    return !!c && c.left > 0 && c.dailyLeft > 0;
+  }
+  function askRowsOk() { return askOn() && askLeft() && !!st && !!st.page && !noAskHere; }
+  function suggestOk(slot) {
+    if (!askRowsOk() || isDoc(slot) || slot.target !== pagePath) return false;
+    return !EXTRA.fileOnly || /^\/blocks\/\d+\//.test(slot.full);
+  }
+  function lastAddable() {
+    var live = liveEntries();
+    for (var i = live.length - 1; i >= 0; i--) {
+      if ((pieceFor(live[i].type, null) || {}).position !== "last") return live[i];
+    }
+    return null;
+  }
+  function aimFor(ctx) {
+    var n = ctx.sectionKey !== null && /^\d+$/.test(ctx.sectionKey) ? parseInt(ctx.sectionKey, 10) : null;
+    if (ctx.kind === "text" && n !== null) return { block: n, text: "About: " + ctx.heading + ", in " + ctx.sectionName };
+    if (ctx.kind === "text") return { block: null, text: "About: the whole page" };
+    if (ctx.kind === "page") return { block: null, text: "About: the whole page" };
+    return { block: n, text: n === null ? "About: the whole page" : "About: this section" };
+  }
+  function renderMain() {
+    var ctx = sh.ctx;
+    if (!ctx) return;
+    leaveView();
+    sh.view = "main";
+    sh.n = 0;
+    clear(sh.body);
+    sh.title.textContent = ctx.heading;
+    sh.sub.textContent = ctx.sub || "";
+    sh.sub.hidden = !ctx.sub;
+    var body = sh.body;
+    if (ctx.note) body.appendChild(el("p", "snote", ctx.note));
+    if (ctx.kind === "text") {
+      var slot = ctx.slot;
+      addAct(body, "Change the words", function () { changeWords(slot); }, "", "words");
+      if (suggestOk(slot)) suggestChips(body, ctx);
+      if (askRowsOk() && !isDoc(slot)) addAct(body, "Something else", function () { askAbout(aimFor(ctx)); }, "", "else");
+    } else if (ctx.kind === "photo") {
+      var ps = ctx.slot;
+      if (BOOT.uploadsOn) addAct(body, "Swap photo", function () { swapPhoto(ps); }, "", "swap");
+      else addAct(body, "Swap photo", null, "Photo uploads aren't set up on this site yet.", "swap");
+      addAct(body, "Choose what shows", function () { focusView(ps); }, "", "focus");
+      addAct(body, "Change its description", function () { altView(ps); }, "", "alt");
+    } else if (ctx.kind === "link") {
+      addAct(body, "Go to this page", function () { closeSheet({ noFocus: true }); location.assign(ctx.href); }, "", "go");
+    }
+    var c = askCredits();
+    if (askOn() && !noAskHere && c && !askLeft() && st && st.page) body.appendChild(el("p", "quiet", "Suggestions are back " + c.renews + "."));
+    var secPanel = el("div", "panel");
+    secPanel.id = "hl-panel-section";
+    var pagePanel = el("div", "panel");
+    pagePanel.id = "hl-panel-page";
+    if (ctx.sectionKey !== null) sectionRows(secPanel, ctx);
+    pageRows(pagePanel);
+    var secBtn = null;
+    var pageBtn = null;
+    var show = function () {
+      if (secBtn) { secBtn.setAttribute("aria-expanded", String(ctx.open === "section")); secPanel.hidden = ctx.open !== "section"; }
+      if (pageBtn) { pageBtn.setAttribute("aria-expanded", String(ctx.open === "page")); pagePanel.hidden = ctx.open !== "page"; }
+    };
+    var disc = function (label, which, panel) {
+      var b = button("", "disc", function () { ctx.open = ctx.open === which ? null : which; show(); });
+      b.appendChild(el("span", "", label));
+      var chev = el("span", "", "▾");
+      chev.setAttribute("aria-hidden", "true");
+      b.appendChild(chev);
+      b.setAttribute("aria-controls", panel.id);
+      body.appendChild(b);
+      body.appendChild(panel);
+      return b;
+    };
+    if (secPanel.childNodes.length > 0) secBtn = disc("This section: " + ctx.sectionName, "section", secPanel);
+    else secPanel.hidden = true;
+    if (pagePanel.childNodes.length > 0) pageBtn = disc("This page", "page", pagePanel);
+    else pagePanel.hidden = true;
+    show();
+    sh.err = el("p", "err");
+    sh.err.setAttribute("role", "alert");
+    body.appendChild(sh.err);
+    reveal();
+    var f = sh.keepFocus ? body.querySelector('[data-act="' + sh.keepFocus + '"]') : null;
+    sh.keepFocus = "";
+    if (!f) f = body.querySelector("button");
+    window.setTimeout(function () { if (sh.open && sh.view === "main" && f && f.isConnected) f.focus({ preventScroll: true }); }, 0);
+  }
+  function suggestChips(parent, ctx) {
+    var kind = fieldName(ctx.slot).kind;
+    var all = { punchier: "Punchier", shorter: "Shorter", friendlier: "Friendlier", typos: "Fix typos" };
+    var order = kind === "headline" ? ["punchier", "shorter", "friendlier", "typos"] : kind === "button" ? ["punchier", "shorter", "typos"] : ["shorter", "friendlier", "typos"];
+    var group = el("div", "chipgroup");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-labelledby", "hl-chips-label");
+    var lab = el("p", "cl", "Suggestions");
+    lab.id = "hl-chips-label";
+    group.appendChild(lab);
+    var chips = el("div", "chips");
+    order.forEach(function (style) {
+      chips.appendChild(button(all[style], "chip", function () { suggestView(ctx, style, all[style]); }));
+    });
+    group.appendChild(chips);
+    parent.appendChild(group);
+  }
+  function sectionRows(panel, ctx) {
+    var key = ctx.sectionKey;
+    var e = entryByKey(key);
+    if (e && !e.removed && st.layout) {
+      var why = lay.frozen ? FROZEN : "";
+      var closes = (pieceFor(e.type, null) || {}).position === "last" ? "This section closes the page, so nothing can go after it." : "";
+      addAct(panel, "Add a section below", function () { openPickerView(e, false); }, why || closes, "add");
+      addAct(panel, "Move up", function () { moveSection(e, "up"); }, why || e.up, "up");
+      addAct(panel, "Move down", function () { moveSection(e, "down"); }, why || e.down, "down");
+      addAct(panel, "Remove", function () { removeSection(e); }, why || e.keep, "remove");
+    }
+    if (askRowsOk() && /^\d+$/.test(key)) addAct(panel, "Change this section", function () { askAbout({ block: parseInt(key, 10), text: "About: this section" }); }, "", "asksec");
+  }
+  function pageRows(panel) {
+    if (st && st.layout) {
+      var why = lay.frozen ? FROZEN : "";
+      var after = lastAddable();
+      if (after) addAct(panel, "Add a section", function () { openPickerView(after, true); }, why, "addpage");
+      addAct(panel, "New page", function () { newPageView(); }, why, "newpage");
+    }
+    ((st && st.newPages) || []).forEach(function (p) {
+      if (lay.shell && p.path === pagePath) return;
+      addAct(panel, "Go to: " + p.name, function () { closeSheet({ noFocus: true }); gotoNewPage(p.path); }, "", "goto");
+    });
+    if (askRowsOk()) addAct(panel, "Change this page", function () { askAbout({ block: null, text: "About: the whole page" }); }, "", "askpage");
+  }
+  function askAbout(aim) {
+    if (!ASKHOOK) return;
+    showView(ASKHOOK.view(aim));
+  }
+
+  /* ---------- words: the card on a touch screen, in place with a mouse and keyboard ---------- */
+
+  function changeWords(slot) {
+    var card = useCard();
+    closeSheet({ noFocus: true });
+    if (card) openCard(slot);
+    else startEdit(slot);
+  }
+
+  /* ---------- suggestions: the AI proposes, the owner picks, nothing is saved until then ---------- */
+
+  function stripArrow(slot, text) {
+    var s = String(text).trim();
+    if (!slot.arrow) return s;
+    var a = slot.arrow;
+    if (s.slice(-a.length) === a) s = s.slice(0, s.length - a.length).trimEnd();
+    return s;
+  }
+  function suggestView(ctx, style, styleName) {
+    var slot = ctx.slot;
+    var status = el("p", "snote", "Working on it");
+    status.setAttribute("role", "status");
+    var list = el("div", "");
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var spec = { id: "suggest", title: styleName, sub: ctx.heading + (ctx.sectionName ? ", in " + ctx.sectionName : ""), nodes: [status, list, err].concat(EXTRA.nodes()), focus: null };
+    showView(spec);
+    sh.err = err;
+    if (!ASKHOOK) return;
+    var mineView = sh.view;
+    ASKHOOK.suggest(slot, style).then(function (res) {
+      if (!sh.open || sh.view !== mineView || sh.ctx !== ctx) return;
+      status.textContent = res && res.message ? res.message : "That did not work. Try again.";
+      if (!res || res.outcome !== "options" || !Array.isArray(res.options)) return;
+      var opts = [];
+      res.options.forEach(function (o) {
+        if (typeof o !== "string") return;
+        var words2 = stripArrow(slot, o);
+        if (words2 === "" || words2.length > room(slot) || opts.indexOf(words2) >= 0) return;
+        opts.push(words2);
+      });
+      if (opts.length === 0) { status.textContent = "Those suggestions didn't fit here. Try another."; return; }
+      status.textContent = "Pick one";
+      clear(list);
+      opts.forEach(function (words2) {
+        var b = button(words2, "opt2", function () {
+          b.setAttribute("aria-disabled", "true");
+          err.textContent = "";
+          commitText(slot, postedFor(slot, words2)).then(function (r) {
+            if (!r.ok) { err.textContent = r.message; b.removeAttribute("aria-disabled"); return; }
+            closeSheet({ noFocus: true });
+            paintSame(slot);
+            update();
+            slot.node.focus({ preventScroll: true });
+            pop(slot.node);
+            announce(CHANGED);
+          }).catch(function (e2) {
+            b.removeAttribute("aria-disabled");
+            if (isSignin(e2)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+          });
+        });
+        list.appendChild(b);
+      });
+      list.appendChild(button("Keep mine", "opt2", function () { renderMain(); }));
+      var first = list.querySelector("button");
+      if (first) first.focus({ preventScroll: true });
+    }).catch(function (e3) {
+      if (!sh.open || sh.view !== mineView) return;
+      if (isSignin(e3)) { closeSheet({ noFocus: true }); signedOut(); } else status.textContent = NETWORK;
+    });
+  }
+
+  /* ---------- dialogs (review, discard and the like: centered, asked from the bar) ---------- */
 
   function dialog(title, body, buttons) {
-    var d = el("dialog", "");
+    var d = el("dialog", "m");
     var back = ui.root.activeElement || document.activeElement;
     var h = el("h2", "", title);
     h.id = "hl-dlg-title";
@@ -877,8 +1670,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         stopPolling();
         watching = false;
         if (done.state === "live") {
-          try { sessionStorage.setItem("hl-edit-note", "Change " + done.change + " is live."); } catch (e) { /* no storage */ }
-          reloadSoon();
+          celebrate(done.change);
+          window.setTimeout(reloadSoon, reduced() ? 0 : 1500);
           return;
         }
         var ended = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
@@ -896,68 +1689,130 @@ export const EDIT_SCRIPT = String.raw`"use strict";
 
   /* ---------- photos ---------- */
 
-  function makePhotoButton(slot) {
-    var b = button("Change photo", "photo", function () { openPhoto(slot); });
-    b.setAttribute("aria-label", "Change photo: " + slot.field.label);
-    slot.button = b;
-    ui.photos.appendChild(b);
-  }
-  function layoutPhotoButtons() {
-    var origin = ui.host.getBoundingClientRect();
-    var photos = slots.filter(function (slot) { return slot.button; });
-    var rects = photos.map(function (slot) { return slot.node.getBoundingClientRect(); });
-    photos.forEach(function (slot, i) {
-      var r = rects[i];
-      slot.button.hidden = r.width < 8 || r.height < 8;
-      slot.button.style.top = r.top - origin.top + 8 + "px";
-      slot.button.style.left = r.left - origin.left + 8 + "px";
+  /* A photo is a slot the keyboard can reach; Enter or Space (like a tap) opens the sheet for it. */
+  function makePhotoSlot(slot) {
+    var node = slot.node;
+    node.setAttribute("data-hl-editable", "");
+    node.setAttribute("data-hl-photo", "");
+    node.setAttribute("tabindex", "0");
+    node.setAttribute("role", "button");
+    node.setAttribute("aria-label", "Change photo: " + slot.field.label);
+    node.setAttribute("aria-describedby", "hl-edit-photo-hint");
+    node.addEventListener("keydown", function (e) {
+      if (session) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openFor(slot);
+      }
     });
   }
   function megabytes(bytes) {
     return Math.round(bytes / 100000) / 10 + " MB";
   }
-  function openPhoto(slot) {
-    if (session) return;
+  /* The description field every photo view uses: required, counted, and described for people who can't see the photo. */
+  function altBlock(slot, value) {
+    var label = el("label", "fld", "Describe the photo");
+    label.setAttribute("for", "hl-photo-alt");
+    var alt = el("textarea", "");
+    alt.id = "hl-photo-alt";
+    alt.setAttribute("maxlength", String(slot.field.altMax));
+    alt.setAttribute("aria-describedby", "hl-alt-help hl-alt-count");
+    alt.value = value;
+    var help = el("p", "help", "Say what the photo shows, for people who can't see it.");
+    help.id = "hl-alt-help";
+    var count = el("p", "help");
+    count.id = "hl-alt-count";
+    var n = function () { count.textContent = alt.value.length + " of " + slot.field.altMax; };
+    alt.addEventListener("input", n);
+    n();
+    return { nodes: [label, alt, help, count], alt: alt };
+  }
+  function needAlt(alt, err) {
+    var text = alt.value.trim();
+    if (text) return text;
+    err.textContent = "Describe the photo so people who can't see it know what it shows.";
+    alt.setAttribute("aria-invalid", "true");
+    alt.focus({ preventScroll: true });
+    return "";
+  }
+  /* Saves a photo value in build 1's shape: { src, alt, focus }. */
+  function savePhoto(slot, value, err, busy) {
+    busy(true);
+    err.textContent = "";
+    api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: value }).then(function (res) {
+      busy(false);
+      if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); return; }
+      var before = beforeOf(slot);
+      var shownValue = { src: value.src, alt: value.alt };
+      if (value.focus !== "center" || before.focus) shownValue.focus = value.focus;
+      if (same(shownValue, before)) delete edits[slot.full];
+      else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: shownValue, before: before, label: slot.field.label };
+      st.draft.count = res.count;
+      closeSheet({ noFocus: true });
+      paintSame(slot);
+      update();
+      slot.node.focus({ preventScroll: true });
+      pop(slot.node);
+      announce(CHANGED);
+    }).catch(function (e) {
+      busy(false);
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+    });
+  }
+  function busyOf(button2) {
+    return function (on) {
+      if (on) button2.setAttribute("aria-disabled", "true");
+      else button2.removeAttribute("aria-disabled");
+    };
+  }
+  /* The file chooser opens inside the tap that asked for it; the rest of the swap waits for the file. */
+  function swapPhoto(slot) {
+    if (sh.file) sh.file.remove();
+    var input = el("input", "");
+    input.setAttribute("type", "file");
+    input.setAttribute("accept", "image/*");
+    input.setAttribute("tabindex", "-1");
+    input.hidden = true;
+    sh.body.appendChild(input);
+    sh.file = input;
+    input.addEventListener("change", function () {
+      if (!input.files || !input.files[0] || !sh.open) return;
+      swapView(slot, input);
+    });
+    input.click();
+  }
+  function swapView(slot, input) {
     var current = shown(slot);
     var chosen = { id: null };
     var prev = el("img", "prev");
     prev.setAttribute("alt", "");
     prev.setAttribute("src", previewUrl(current.src));
     var note = el("p", "help");
-    note.setAttribute("aria-live", "polite");
-    var body = [prev];
-    var input = null;
-    if (BOOT.uploadsOn) {
-      var pick = el("label", "", "Choose a photo");
-      pick.style.display = "block";
-      pick.style.fontWeight = "600";
-      input = el("input", "");
-      input.setAttribute("type", "file");
-      input.setAttribute("accept", "image/*");
-      pick.appendChild(el("br", ""));
-      pick.appendChild(input);
-      body.push(pick);
-    } else {
-      body.push(el("p", "help", "Photo uploads aren't set up on this site yet."));
-    }
-    body.push(note);
-    var altLabel = el("label", "", "Describe the photo");
-    altLabel.style.fontWeight = "600";
-    altLabel.style.display = "block";
-    altLabel.style.marginTop = "12px";
-    var alt = el("textarea", "");
-    alt.setAttribute("maxlength", String(slot.field.altMax));
-    alt.setAttribute("aria-describedby", "hl-alt-help");
-    alt.setAttribute("data-base", "hl-alt-help");
-    alt.value = current.alt;
-    altLabel.appendChild(alt);
-    var help = el("p", "help", "Say what the photo shows, for people who can't see it.");
-    help.id = "hl-alt-help";
-    var altCount = el("p", "help");
-    function countAlt() { altCount.textContent = alt.value.length + " of " + slot.field.altMax; }
-    alt.addEventListener("input", countAlt);
-    countAlt();
-    body.push(altLabel, help, altCount);
+    note.setAttribute("role", "status");
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var block = altBlock(slot, current.alt);
+    var save = button("Save", "primary", null);
+    var uploading = false;
+    var ctl = {
+      error: function (text) { err.textContent = text || ""; },
+      busy: function (on) { uploading = on; },
+      close: function () { closeSheet({}); }
+    };
+    save.addEventListener("click", function () {
+      if (save.getAttribute("aria-disabled") === "true") return;
+      if (!chosen.id) { err.textContent = uploading ? "The photo is still being added." : "Choose a photo first."; return; }
+      var text = needAlt(block.alt, err);
+      if (!text) return;
+      savePhoto(slot, { src: "upload:" + chosen.id, alt: text, focus: current.focus || "center" }, err, busyOf(save));
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(save);
+    showView({ id: "swap", title: "Swap photo", sub: slot.field.label, nodes: [prev, note].concat(block.nodes, [err, acts]), focus: block.alt });
+    upload(input, ctl, prev, note, chosen);
+  }
+  function focusView(slot) {
+    var current = shown(slot);
     var fs = el("fieldset", "");
     fs.appendChild(el("legend", "", "Which part to keep when it's cropped"));
     FOCUS.forEach(function (pair) {
@@ -971,36 +1826,29 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       lab.appendChild(document.createTextNode(pair[1]));
       fs.appendChild(lab);
     });
-    body.push(fs);
-    var ctl = dialog("Change photo", body, [
-      { label: "Save", cls: "primary", run: function (c) {
-        var text = alt.value.trim();
-        if (!text) { c.error("Describe the photo so people who can't see it know what it shows.", alt); alt.focus(); return; }
-        var picked = fs.querySelector("input:checked");
-        var value = { src: chosen.id ? "upload:" + chosen.id : current.src, alt: text, focus: picked ? picked.value : "center" };
-        c.busy(true);
-        api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: value }).then(function (res) {
-          c.busy(false);
-          if (!res.ok) { c.error(words(res.problems, res.message)); return; }
-          var before = beforeOf(slot);
-          var shownValue = { src: value.src, alt: value.alt };
-          if (value.focus !== "center" || before.focus) shownValue.focus = value.focus;
-          if (same(shownValue, before)) delete edits[slot.full];
-          else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: shownValue, before: before, label: slot.field.label };
-          st.draft.count = res.count;
-          c.close();
-          paintSame(slot);
-          update();
-        }).catch(function (err) {
-          c.busy(false);
-          if (isSignin(err)) { c.close(); signedOut(); } else c.error(NETWORK);
-        });
-      } },
-      { label: "Cancel", cls: "", run: function (c) { c.close(); } }
-    ]);
-    if (input) {
-      input.addEventListener("change", function () { upload(input, ctl, prev, note, chosen); });
-    }
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var save = button("Save", "primary", function () {
+      var picked = fs.querySelector("input:checked");
+      savePhoto(slot, { src: current.src, alt: current.alt, focus: picked ? picked.value : "center" }, err, busyOf(save));
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(save);
+    showView({ id: "focus", title: "Choose what shows", sub: slot.field.label, nodes: [fs, err, acts], focus: fs.querySelector("input:checked") });
+  }
+  function altView(slot) {
+    var current = shown(slot);
+    var block = altBlock(slot, current.alt);
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var save = button("Save", "primary", function () {
+      var text = needAlt(block.alt, err);
+      if (!text) return;
+      savePhoto(slot, { src: current.src, alt: text, focus: current.focus || "center" }, err, busyOf(save));
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(save);
+    showView({ id: "alt", title: "Change its description", sub: slot.field.label, nodes: block.nodes.concat([err, acts]), focus: block.alt });
   }
   function upload(input, ctl, prev, note, chosen) {
     var file = input.files && input.files[0];
@@ -1156,20 +2004,16 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return { host: host, root: root };
   }
   function removeBars() {
-    Object.keys(lay.bars).forEach(function (k) {
-      var b = lay.bars[k];
-      b.host.remove();
-      if (b.addHost) b.addHost.remove();
-    });
+    Object.keys(lay.bars).forEach(function (k) { lay.bars[k].host.remove(); });
     lay.bars = {};
   }
 
-  /* One bar above each section (move, remove) and one "add" button below it. A refused control stays focusable and says why. */
-  function makeBar(e, no, total) {
+  /* A removed section is folded to one strip, in the page, with Take back. Everything else about a section is in the sheet. */
+  function makeStrip(e) {
     var h = barHost(e.key);
     var name = nameOf(e);
-    var box = el("div", "sbar" + (e.removed ? " gone" : e.isNew ? " fresh" : ""));
-    var text = e.removed ? "Section removed, not published: " + name : "Section " + no + " of " + total + ": " + name;
+    var text = "Section removed, not published: " + name;
+    var box = el("div", "sbar gone");
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", text);
     var top = el("div", "row");
@@ -1177,79 +2021,85 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     label.setAttribute("tabindex", "-1");
     top.appendChild(label);
     if (lay.frozen) top.appendChild(el("span", "tag", "Being published"));
-    else if (!e.removed && e.isNew) top.appendChild(el("span", "tag", "New section, not published"));
-    else if (!e.removed && e.moved) top.appendChild(el("span", "tag", "Moved"));
     box.appendChild(top);
-    var bar = { host: h.host, label: label, key: e.key };
+    var strip = { host: h.host, label: label, restore: null };
     if (!lay.frozen) {
       var acts = el("div", "row");
-      var reasons = el("div", "");
-      var seq = 0;
-      var act = function (words1, aria, reason, run) {
-        var b = button(words1, "", null);
-        b.setAttribute("aria-label", aria);
-        if (reason) {
-          seq += 1;
-          var p = el("p", "why", words1 + ": " + reason);
-          p.id = "why" + seq;
-          reasons.appendChild(p);
-          b.setAttribute("aria-disabled", "true");
-          b.setAttribute("aria-describedby", p.id);
-        }
-        b.addEventListener("click", function () {
-          if (reason) { announce(reason); return; }
-          run();
-        });
-        acts.appendChild(b);
-        return b;
-      };
-      if (e.removed) {
-        bar.restore = act("Take back", "Take back: " + name, null, function () { restoreSection(e); });
-      } else {
-        bar.up = act("Move up", "Move up: " + name, e.up, function () { moveSection(e, "up"); });
-        bar.down = act("Move down", "Move down: " + name, e.down, function () { moveSection(e, "down"); });
-        bar.remove = act("Remove", "Remove: " + name, e.keep, function () { removeSection(e); });
-      }
+      strip.restore = button("Take back", "", function () { restoreSection(e); });
+      strip.restore.setAttribute("aria-label", "Take back: " + name);
+      acts.appendChild(strip.restore);
       box.appendChild(acts);
-      box.appendChild(reasons);
     }
     h.root.appendChild(box);
-    return bar;
+    return strip;
   }
-  function makeAdd(e, bar) {
-    var h = barHost(e.key + "+");
-    var row = el("div", "addrow");
-    var b = button("Add a section after " + nameOf(e), "", function () { openPicker(e); });
-    /* The plus is a picture of the action; the name is the words, so the name and the visible words match. */
-    var plus = el("span", "", "+ ");
-    plus.setAttribute("aria-hidden", "true");
-    b.insertBefore(plus, b.firstChild);
-    row.appendChild(b);
-    h.root.appendChild(row);
-    bar.addHost = h.host;
-    bar.add = b;
+  function wrapOf(key) {
+    return pageEl ? pageEl.querySelector('[data-hl-b="' + key + '"]') : null;
+  }
+  function sectionCtx(wrap, key) {
+    var name = sectionName(wrap, key);
+    return { node: wrap, mark: wrap, kind: "section", slot: null, heading: "This section", sub: name, note: "", sectionKey: key, sectionName: name, open: "section", href: "" };
+  }
+  /* One quiet mark per section in the editor's layer: out of sight until the keyboard reaches it, then a pill that says where it is. */
+  function drawMarks() {
+    clear(ui.marks);
+    marks = {};
+    if (!st || !st.layout || !pageEl) return;
+    var live = liveEntries();
+    live.forEach(function (e, i) {
+      var wrap = wrapOf(e.key);
+      if (!wrap) return;
+      var text = "Section " + (i + 1) + " of " + live.length + ": " + nameOf(e) + (e.isNew ? ", new, not published" : e.moved ? ", moved" : "");
+      var b = button(text, "qm", function () { openSheet(sectionCtx(wrap, e.key)); });
+      ui.marks.appendChild(b);
+      var tag = null;
+      if (e.isNew || e.moved) {
+        tag = el("span", "otag", e.isNew ? "New, not published" : "Moved");
+        tag.setAttribute("aria-hidden", "true");
+        ui.marks.appendChild(tag);
+      }
+      marks[e.key] = { btn: b, tag: tag };
+    });
+    positionMarks();
+  }
+  function positionMarks() {
+    var keys = Object.keys(marks);
+    if (keys.length === 0) return;
+    var origin = ui.host.getBoundingClientRect();
+    keys.forEach(function (k) {
+      var m = marks[k];
+      var wrap = wrapOf(k);
+      var r = wrap ? wrap.getBoundingClientRect() : null;
+      var ok = !!r && r.width > 8 && r.height > 8;
+      m.btn.hidden = !ok;
+      if (m.tag) m.tag.hidden = !ok;
+      if (!ok) return;
+      m.btn.style.top = r.top - origin.top + 8 + "px";
+      m.btn.style.left = r.left - origin.left + 8 + "px";
+      if (m.tag) {
+        m.tag.style.top = r.top - origin.top + 8 + "px";
+        m.tag.style.left = Math.max(8, r.right - origin.left - m.tag.offsetWidth - 8) + "px";
+      }
+    });
   }
 
-  /* Puts the page's sections in the draft's order, folds the removed ones, draws the new ones and rebuilds every bar. */
+  /* Puts the page's sections in the draft's order, folds the removed ones, draws the new ones and rebuilds the strips and marks. */
   function applyLayout() {
     removeBars();
-    if (!pageEl || !st || !st.layout) return;
+    if (!pageEl || !st || !st.layout) { drawMarks(); return; }
     var list = entries();
     var existing = {};
     Array.prototype.forEach.call(pageEl.children, function (n) {
       var k = n.getAttribute("data-hl-b");
       if (k !== null && k.charAt(0) !== "@") existing[k] = n;
     });
-    var total = liveEntries().length;
     var seq = [];
-    var no = 0;
     var prev = null;
     var wanted = {};
     list.forEach(function (e) {
       var wrap = e.isNew ? newWrap(e) : existing[e.key] || null;
       if (e.isNew) wanted[e.key.slice(1)] = true;
-      if (!e.removed) no += 1;
-      var item = { entry: e, wrap: wrap, bar: null };
+      var item = { entry: e, wrap: wrap, strip: null };
       if (wrap) {
         var kind = e.removed ? "removed" : e.isNew ? "new" : e.moved ? "moved" : "";
         if (kind) wrap.setAttribute("data-hl-sect", kind);
@@ -1258,10 +2108,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
           var info = pieceFor(e.type, e.isNew ? e.variant : null);
           if (info) setSpacing(wrap, info, info.joinsHero === true && prev !== null && rhythmOf(prev.type) === "hero");
           prev = e;
+        } else {
+          item.strip = makeStrip(e);
+          lay.bars[e.key] = item.strip;
         }
-        item.bar = makeBar(e, no, total);
-        lay.bars[e.key] = item.bar;
-        if (!e.removed && !lay.frozen && !((pieceFor(e.type, null) || {}).position === "last")) makeAdd(e, item.bar);
       }
       seq.push(item);
     });
@@ -1276,20 +2126,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     };
     seq.forEach(function (item) {
       if (!item.wrap) return;
-      put(item.bar.host);
+      if (item.strip) put(item.strip.host);
       put(item.wrap);
-      if (item.bar.addHost) put(item.bar.addHost);
     });
-  }
-  function focusBar(key, what) {
-    var b = lay.bars[key];
-    if (!b) return null;
-    var node = b[what] || b.label;
-    return node;
-  }
-  function refocus(key, what) {
-    var node = focusBar(key, what);
-    if (node) node.focus();
+    drawMarks();
   }
 
   /* One change at a time: ask the Worker, then take its answer (the whole state again) and draw it. */
@@ -1306,37 +2146,45 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       update();
     });
   }
-  function layoutCall(body, done) {
+  function layoutCall(body, done, fail) {
     if (lay.busy || lay.frozen) return;
+    var report = fail || say;
     lay.busy = true;
-    say("");
+    report("");
     api("POST", LAYOUT_URL, Object.assign({ page: pagePath }, body)).then(function (res) {
-      if (!res.ok) { lay.busy = false; say(words(res.problems, res.message || "That could not be changed.")); return null; }
+      if (!res.ok) { lay.busy = false; report(words(res.problems, res.message || "That could not be changed.")); return null; }
       return refresh().then(function () { lay.busy = false; done(res); });
-    }).catch(function (err) { lay.busy = false; failed(err); });
+    }).catch(function (err) { lay.busy = false; failed(err, report); });
   }
   function moveSection(e, dir) {
     layoutCall({ action: "move", block: e.key, direction: dir }, function (res) {
       var at = typeof res.position === "number" ? res.position : sectionNo(e.key);
       var of = typeof res.total === "number" ? res.total : liveEntries().length;
       announce("Moved " + nameOf(e) + " " + dir + ", now section " + at + " of " + of);
-      refocus(e.key, dir);
-    });
+      if (sh.open) {
+        sh.keepFocus = dir;
+        renderMain();
+      }
+    }, sheetSay);
   }
   function removeSection(e) {
     layoutCall({ action: "remove", block: e.key }, function () {
-      announce("Removed " + nameOf(e) + ", not published. Take back is on its bar.");
-      refocus(e.key, "restore");
-    });
+      closeSheet({ noFocus: true });
+      announce("Removed " + nameOf(e) + ", not published. Take back is where it was.");
+      var strip = lay.bars[e.key];
+      var target = strip ? strip.restore || strip.label : null;
+      if (target) target.focus();
+    }, sheetSay);
   }
   function restoreSection(e) {
     layoutCall({ action: "restore", block: e.key }, function () {
       announce("Took back " + nameOf(e) + ", not published.");
-      refocus(e.key, "label");
+      var m = marks[e.key];
+      if (m) m.btn.focus();
     });
   }
 
-  /* ---------- the picker ---------- */
+  /* ---------- the picker (a sheet view) ---------- */
 
   function fillPicture(pic, piece) {
     var go = function () {
@@ -1356,11 +2204,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     });
     io.observe(pic);
   }
-  function openPicker(after) {
+  function openPickerView(after, atEndOfPage) {
     if (lay.busy || lay.frozen || session) return;
     loadPieces().then(function (pieces) {
+      if (!sh.open) return;
       var offered = pieces.filter(function (p) { return p.pickable; });
-      if (offered.length === 0) { say("There are no sections to add here."); return; }
+      if (offered.length === 0) { sheetSay("There are no sections to add here."); return; }
       var counts = {};
       var variants = {};
       liveEntries().forEach(function (e) { counts[e.type] = (counts[e.type] || 0) + 1; });
@@ -1369,9 +2218,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var atEnd = live.length > 0 && live[live.length - 1].key === after.key;
       var intro = el("p", "help", "Choose a section to add after " + nameOf(after) + ". It starts as a draft; nothing is live until you publish.");
       var ul = el("ul", "picks");
+      var err = el("p", "err");
+      err.setAttribute("role", "alert");
       var firstPick = null;
-      var ctl = null;
-      offered.forEach(function (p, i) {
+      offered.forEach(function (p) {
         var li = el("li", "");
         var pick = button("", "pick", null);
         var pic = el("span", "pic");
@@ -1384,49 +2234,48 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         if (typeof p.maxPerPage === "number" && (counts[p.type] || 0) >= p.maxPerPage) reason = "This page already has the most of this section it can hold.";
         else if (p.position === "last" && !atEnd) reason = "This section closes the page, so it can only go at the end.";
         if (reason) {
-          var why = el("span", "why", reason);
-          pick.appendChild(why);
+          pick.appendChild(el("span", "why", reason));
           pick.setAttribute("aria-disabled", "true");
         }
         pick.addEventListener("click", function () {
           if (reason) { announce(reason); return; }
-          addSection(after, p, ctl);
+          addSection(after, p, err);
         });
         li.appendChild(pick);
         ul.appendChild(li);
         if (!firstPick && !reason) firstPick = pick;
         fillPicture(pic, p);
       });
-      ctl = dialog("Add a section", [intro, ul], [{ label: "Cancel", cls: "", run: function (c) { c.close(); } }]);
-      if (firstPick) firstPick.focus();
+      void atEndOfPage;
+      showView({ id: "picker", title: "Add a section", sub: "After: " + nameOf(after), nodes: [intro, ul, err], focus: firstPick });
+      sh.err = err;
     });
   }
-  function addSection(after, piece, ctl) {
+  function addSection(after, piece, err) {
     if (lay.busy) return;
     lay.busy = true;
-    ctl.busy(true);
-    ctl.error("");
+    err.textContent = "";
     var known = {};
     entries().forEach(function (e) { known[e.key] = true; });
     api("POST", LAYOUT_URL, { page: pagePath, action: "add", after: after.key, type: piece.type, variant: piece.variant }).then(function (res) {
-      if (!res.ok) { lay.busy = false; ctl.busy(false); ctl.error(words(res.problems, res.message || "That section could not be added.")); return null; }
+      if (!res.ok) { lay.busy = false; err.textContent = words(res.problems, res.message || "That section could not be added."); return null; }
       return refresh().then(function () {
         lay.busy = false;
         var key = typeof res.id === "string" ? (res.id.charAt(0) === "@" ? res.id : "@" + res.id) : "";
         if (!key) entries().forEach(function (e) { if (!known[e.key]) key = e.key; });
-        ctl.focusAfter = function () { return focusBar(key, "label"); };
-        ctl.then = function () {
-          announce("Added " + piece.title + ", not published");
-          var wrap = lay.wraps[key.slice(1)];
-          if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ block: "start" });
-          refocus(key, "label");
-        };
-        ctl.close();
+        closeSheet({ noFocus: true });
+        announce("Added " + piece.title + ", not published");
+        var wrap = lay.wraps[key.slice(1)];
+        if (wrap) {
+          if (wrap.scrollIntoView) wrap.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
+          pop(wrap);
+        }
+        var m = marks[key];
+        if (m) m.btn.focus({ preventScroll: true });
       });
-    }).catch(function (err) {
+    }).catch(function (e) {
       lay.busy = false;
-      ctl.busy(false);
-      if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(NETWORK);
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
     });
   }
 
@@ -1436,13 +2285,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var plain = String(name).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
     return (plain.match(/[a-z0-9]+/g) || []).join("-");
   }
-  function openNewPageDialog() {
+  function newPageView() {
     if (lay.busy || lay.frozen || session) return;
     var nameIn = el("input", "");
     nameIn.id = "hl-np-name";
     nameIn.setAttribute("type", "text");
     nameIn.setAttribute("maxlength", "60");
-    nameIn.setAttribute("data-base", "hl-np-addr");
     nameIn.setAttribute("aria-describedby", "hl-np-addr");
     var addr = el("p", "help");
     addr.id = "hl-np-addr";
@@ -1454,7 +2302,6 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     titleIn.id = "hl-np-title";
     titleIn.setAttribute("type", "text");
     titleIn.setAttribute("maxlength", "60");
-    titleIn.setAttribute("data-base", "hl-np-title-n");
     titleIn.setAttribute("aria-describedby", "hl-np-title-n");
     var titleN = el("p", "help", "0 of 60");
     titleN.id = "hl-np-title-n";
@@ -1462,7 +2309,6 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var descIn = el("textarea", "");
     descIn.id = "hl-np-desc";
     descIn.setAttribute("maxlength", "160");
-    descIn.setAttribute("data-base", "hl-np-desc-n");
     descIn.setAttribute("aria-describedby", "hl-np-desc-n");
     var descN = el("p", "help", "0 of 160, at least 50");
     descN.id = "hl-np-desc-n";
@@ -1480,41 +2326,48 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       wrap.appendChild(input);
       return wrap;
     };
-    var body = [
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var invalid = null;
+    var fail = function (text, input) {
+      if (invalid) invalid.removeAttribute("aria-invalid");
+      invalid = input || null;
+      err.textContent = text || "";
+      if (input) { input.setAttribute("aria-invalid", "true"); input.focus({ preventScroll: true }); }
+    };
+    var make = button("Make the page", "primary", function () {
+      var name = nameIn.value.trim();
+      var title = titleIn.value.trim();
+      var desc = descIn.value.trim();
+      if (!name) { fail("Type a name for the page.", nameIn); return; }
+      if (!slugOf(name)) { fail("Use letters or numbers in the name, so it can make an address.", nameIn); return; }
+      if (menuIn.checked && name.length > 24) { fail("A name shown in the menu can be at most 24 characters. Use a shorter name, or leave the page out of the menu.", nameIn); return; }
+      if (!title) { fail("Type a title for search.", titleIn); return; }
+      if (title.length > 60) { fail("The title can be at most 60 characters.", titleIn); return; }
+      if (desc.length < 50 || desc.length > 160) { fail("The description needs 50 to 160 characters. It has " + desc.length + ".", descIn); return; }
+      fail("");
+      make.setAttribute("aria-disabled", "true");
+      api("POST", "/owner/edit/page", { name: name, title: title, description: desc, menu: menuIn.checked }).then(function (res) {
+        if (!res.ok) { make.removeAttribute("aria-disabled"); fail(words(res.problems, res.message || NEW_PAGE_PROBLEM)); return null; }
+        if (st) st.draft.count = res.count;
+        return Promise.resolve(gotoNewPage(res.path)).then(function () {
+          closeSheet({ noFocus: true });
+          if (lay.newFocus) lay.newFocus.focus();
+        });
+      }).catch(function (e) {
+        make.removeAttribute("aria-disabled");
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else fail(NETWORK);
+      });
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(make);
+    showView({ id: "newpage", title: "New page", nodes: [
       el("p", "help", "A new page starts with a top section. You can add more sections to it, then publish."),
       field("Page name", nameIn), addr,
       field("Title for search (max 60)", titleIn), titleN,
       field("Description for search (50 to 160)", descIn), descN,
-      menuLab
-    ];
-    dialog("New page", body, [
-      { label: "Make the page", cls: "primary", run: function (c) {
-        var name = nameIn.value.trim();
-        var title = titleIn.value.trim();
-        var desc = descIn.value.trim();
-        if (!name) { c.error("Type a name for the page.", nameIn); nameIn.focus(); return; }
-        if (!slugOf(name)) { c.error("Use letters or numbers in the name, so it can make an address.", nameIn); nameIn.focus(); return; }
-        if (menuIn.checked && name.length > 24) { c.error("A name shown in the menu can be at most 24 characters. Use a shorter name, or leave the page out of the menu.", nameIn); nameIn.focus(); return; }
-        if (!title) { c.error("Type a title for search.", titleIn); titleIn.focus(); return; }
-        if (title.length > 60) { c.error("The title can be at most 60 characters.", titleIn); titleIn.focus(); return; }
-        if (desc.length < 50 || desc.length > 160) { c.error("The description needs 50 to 160 characters. It has " + desc.length + ".", descIn); descIn.focus(); return; }
-        c.busy(true);
-        c.error("");
-        api("POST", "/owner/edit/page", { name: name, title: title, description: desc, menu: menuIn.checked }).then(function (res) {
-          if (!res.ok) { c.busy(false); c.error(words(res.problems, res.message || NEW_PAGE_PROBLEM)); return null; }
-          if (st) st.draft.count = res.count;
-          return Promise.resolve(gotoNewPage(res.path)).then(function () {
-            c.busy(false);
-            c.focusAfter = function () { return lay.newFocus; };
-            c.close();
-          });
-        }).catch(function (err) {
-          c.busy(false);
-          if (isSignin(err)) { c.close(); signedOut(); } else c.error(NETWORK);
-        });
-      } },
-      { label: "Cancel", cls: "", run: function (c) { c.close(); } }
-    ]);
+      menuLab, err, acts
+    ], focus: nameIn });
   }
   /* The static host answers a new page's address with its 404 page, and Edit mode loads on it and draws the page from the draft. */
   function gotoNewPage(path) {
@@ -1573,6 +2426,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     pageEl = lay.home.page;
     pagePath = lay.home.path;
     lay.home = null;
+    noAskHere = !st || !st.page;
     refresh().then(function () { if (ui.heading) ui.heading.focus(); });
   }
   function askDropPage(np) {
@@ -1595,26 +2449,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (lay.home) leaveNewPage();
     say("Discarded " + np.name + ".", true);
   }
-  function drawNewPages() {
-    if (!ui.pages) return;
-    var list = st && st.newPages ? st.newPages : [];
-    clear(ui.pages);
-    ui.pages.hidden = list.length === 0;
-    if (list.length === 0) return;
-    ui.pages.appendChild(el("span", "note", "Your new pages:"));
-    list.forEach(function (p) {
-      var b = button(p.name, "", function () { gotoNewPage(p.path); });
-      b.setAttribute("aria-label", "Open new page: " + p.name);
-      ui.pages.appendChild(b);
-    });
-  }
 
 /*HL_ASK*/
   /* ---------- start ---------- */
 
   function noEdit() {
     say("");
-    [ui.toggle, ui.review, ui.discard, ui.undo, ui.newPage].forEach(function (b) { b.hidden = true; });
+    dead = true;
+    [ui.toggle, ui.review, ui.discard, ui.undo].forEach(function (b) { b.hidden = true; });
     ui.count.textContent = "This page can't be edited here.";
   }
   /* The page's own scripts hydrate it after load; changing its text or adding to the body before they finish makes React
@@ -1668,10 +2510,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var note = null;
     try { note = sessionStorage.getItem("hl-edit-note"); sessionStorage.removeItem("hl-edit-note"); } catch (e) { note = null; }
     var done = res.publishedDone;
-    if (done && done.state === "live") note = "Change " + done.change + " is live.";
-    else if (done) note = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
-    if (note) say(note, done ? done.state === "live" : true);
+    if (done && done.state === "live") celebrate(done.change);
+    else {
+      if (done) note = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
+      if (note) say(note, !done);
+    }
     if (res.draft.published) { watching = true; startPolling(); poll(); }
+    showFirstHint();
   }
   afterHydration(start, 0);
 })();
