@@ -1,7 +1,7 @@
 // Try-it mode's browser layer (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T5, T6, T9). Spliced into build 1's
 // script at ASK_MARKER (contract.ts), after the ask box's code when that is on, so it runs inside build 1's function before
 // `start` and reassigns its function declarations (api, upload, previewUrl, exitEdit, askDiscard, buildUi, update and, with the
-// ask box, askRender, openAsk, dialog). Nothing is saved anywhere: the page's own file is read once from /_try-it/pages/, every
+// ask box, askRender, and the EXTRA hooks the sheet reads). Nothing is saved anywhere: the page's own file is read once from /_try-it/pages/, every
 // change lives in memory in this tab, and the only other requests are the demo ask box's own route and the Turnstile script.
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace, every node built with createElement and textContent.
 // Do not write the owner routes' address in this file: a test checks the script never names it.
@@ -17,7 +17,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_ACTION = "try-it-ask";
   var TRY_TS_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
   var BREAK = /[\r\n\u2028\u2029]/;
-  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, nextId: 1 };
+  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1 };
   /* The first words of an address that belong to the site (RESERVED_FIRST_SEGMENTS in src/blocks/schema.ts; a test keeps the two equal). */
   var RESERVED = ["blocks", "api", "_next", "mcp", "owner", "oauth", "booking", "gift-cards", "files", "images", "brand"];
   var TOP_WHY = "This is the top of the page. It holds the page's main heading, so it has to stay.";
@@ -149,7 +149,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     T.pieces = fetch("/_try-it/sections.json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
       return response.ok ? response.json() : null;
     }).then(function (file) {
-      return file && Array.isArray(file.sections) ? { sections: file.sections } : { sections: [] };
+      var got = file && Array.isArray(file.sections) ? { sections: file.sections } : { sections: [] };
+      T.sec = got.sections;
+      return got;
     }).catch(function () { return { sections: [] }; });
     return T.pieces;
   }
@@ -268,12 +270,29 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryUsedUp() {
     return !!T.status && (!T.status.siteLeft || T.status.visitorLeft === 0);
   }
+  /* The page file's blocks, then each added section's (index "@id", its fields from the piece); a new page's top headline holds the page's name. */
+  function tryBlocks(path, page) {
+    var blocks = page && Array.isArray(page.blocks) ? page.blocks.slice() : [];
+    (T.lay[path] || []).forEach(function (e) {
+      if (!e.isNew || e.removed) return;
+      var piece = null;
+      T.sec.forEach(function (x) { if (x.type === e.type && x.variant === e.variant) piece = x; });
+      if (!piece || !Array.isArray(piece.fields)) return;
+      var fields = piece.fields.map(function (f) {
+        var copy = Object.assign({}, f);
+        if (T.pages[path] && e.position === "first" && f.pointer === "/title") copy.value = T.pages[path].name;
+        return copy;
+      });
+      blocks.push({ index: e.key, type: e.type, fields: fields });
+    });
+    return blocks;
+  }
   function tryState(page, docs) {
     var list = Object.keys(T.edits).map(function (k) { return T.edits[k]; });
     var last = T.lastAsk ? { count: T.lastAsk.items.length } : null;
     var res = { ok: true, draft: { edits: list, count: tryCount(), review: null, published: null, lastAsk: last }, publishedDone: null, change: null, undoable: false, uploadsOn: true, newPages: tryNewPages() };
     if (page !== undefined) {
-      res.page = page;
+      res.page = page ? Object.assign({}, page, { blocks: tryBlocks(page.path, page) }) : page;
       res.newPage = null;
       res.layout = page && Array.isArray(page.layout) ? (tryEnsure(page), tryLayoutOf(page.path)) : null;
     }
@@ -281,15 +300,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (BOOT.ask) res.ask = { credits: tryCredits(), lastAsk: last };
     return res;
   }
-  /* A pointer from the page ("/blocks/<n>/content/..."): the field it names in the page's file, or null. */
+  /* A pointer from the page ("/blocks/<n or @id>/content/..."): the field it names in the page's file or an added section, or null. */
   function tryField(page, full) {
-    var m = /^\/blocks\/(\d+)\/content(.*)$/.exec(String(full));
-    if (!m || !page) return null;
-    var index = parseInt(m[1], 10);
-    for (var i = 0; i < page.blocks.length; i++) {
-      if (page.blocks[i].index !== index) continue;
-      for (var j = 0; j < page.blocks[i].fields.length; j++) {
-        if (page.blocks[i].fields[j].pointer === m[2]) return page.blocks[i].fields[j];
+    var m = /^\/blocks\/(@[a-z0-9]+|\d+)\/content(.*)$/.exec(String(full));
+    if (!m) return null;
+    var blocks = tryBlocks(pagePath, page);
+    for (var i = 0; i < blocks.length; i++) {
+      if (String(blocks[i].index) !== m[1]) continue;
+      for (var j = 0; j < blocks[i].fields.length; j++) {
+        if (blocks[i].fields[j].pointer === m[2]) return blocks[i].fields[j];
       }
     }
     return null;
@@ -360,14 +379,16 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (method === "GET" && name === "state") {
       var want = decodeURIComponent((/[?&]path=([^&]*)/.exec(String(url)) || ["", ""])[1]);
       if (T.pages[want]) {
-        var made = tryState({ path: want, blocks: [] }, []);
-        made.layout = tryLayoutOf(want);
-        made.newPage = T.pages[want];
-        return Promise.resolve(made);
+        return trySections().then(function () {
+          var made = tryState({ path: want, blocks: [] }, []);
+          made.layout = tryLayoutOf(want);
+          made.newPage = T.pages[want];
+          return made;
+        });
       }
       var asked = (/[?&]docs=([^&]*)/.exec(String(url)) || ["", ""])[1];
       var keys = asked === "" ? [] : decodeURIComponent(asked).split(",").slice(0, 20);
-      return Promise.all([tryPage(), keys.length ? tryDocs() : Promise.resolve([])]).then(function (got) {
+      return Promise.all([tryPage(), keys.length ? tryDocs() : Promise.resolve([]), trySections()]).then(function (got) {
         var docs = [];
         keys.forEach(function (key) { var d = tryDocFor(got[1], key); if (d && docs.indexOf(d) < 0) docs.push(d); });
         return tryState(got[0], docs);
@@ -381,6 +402,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (method === "POST" && name === "discard") { T.edits = {}; T.lastAsk = null; T.question = null; return Promise.resolve({ ok: true }); }
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : Promise.resolve(tryDemo());
+    if (method === "POST" && name === "ask/suggest") return BOOT.ask ? tryAskSuggest(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/drop") return Promise.resolve(tryDrop());
     return Promise.reject(new Error("demo"));
   };
@@ -430,6 +452,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
 
   /* The page is shown in this tab with a Back button; its top section carries the page's name. */
   gotoNewPage = function (path) {
+    /* The page is drawn here, not loaded: the sheet's history entry is dropped (its popstate is consumed) and the page stays. */
+    closeSheet({ noFocus: true });
     return api("GET", stateUrl(path)).then(function (res) {
       if (!res.ok || !res.newPage) { say("That page can't be shown here."); return; }
       ingest(res);
@@ -441,8 +465,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         collect();
         paintAll();
         update();
-        var title = pageEl.querySelector('[data-hl-f="/title"]');
-        if (title) title.textContent = res.newPage.name;
       });
     });
   };
@@ -484,7 +506,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       tryAskStatus();
     }
     fitBody();
-    window.setTimeout(function () { announce("Demo. Choose any text or photo on the page to change it. Nothing is saved."); }, 400);
+    window.setTimeout(function () { announce("Demo. Tap anything on the page to change it. Nothing is saved."); }, 400);
   };
   var tryBaseNoEdit = noEdit;
   noEdit = function () {
@@ -599,7 +621,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* The visitor's words that differ from the page's file: a text's words, a photo's description only (never its picture). */
   function tryEditsToSend() {
-    return Object.keys(T.edits).filter(function (k) { return T.edits[k].page === pagePath; }).slice(0, 200).map(function (k) {
+    return Object.keys(T.edits).filter(function (k) { return T.edits[k].page === pagePath && /^\/blocks\/\d+\//.test(k); }).slice(0, 200).map(function (k) {
       var v = T.edits[k].value;
       return { pointer: k, value: typeof v === "string" ? v : { alt: v.alt } };
     });
@@ -622,6 +644,44 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         return tryAskFail("The check that you are a person did not finish. Try again.");
       });
     });
+  }
+  /* One suggestion for one field of the page file: the same route, check and meter as an ask; the options are only shown, never kept. */
+  function tryAskSuggest(body) {
+    return tryPage().then(function (page) {
+      var field = tryField(page, body && body.pointer);
+      if (!field || field.kind !== "text" || !/^\/blocks\/\d+\//.test(String(body.pointer))) return { ok: false, outcome: "unusable", message: "That can't be changed here.", credits: tryCredits() };
+      return tryToken().then(function (token) {
+        return fetch(TRY_ASK_URL, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { accept: "application/json", "content-type": "application/json" },
+          body: JSON.stringify({ page: body.page, suggest: { pointer: body.pointer, style: body.style }, edits: tryEditsToSend(), token: token })
+        }).then(function (response) {
+          return response.json().catch(function () { return null; });
+        }).then(function (answer) {
+          return trySuggestAnswer(answer);
+        });
+      }, function () {
+        return tryAskFail("The check that you are a person did not finish. Try again.");
+      });
+    });
+  }
+  function trySuggestAnswer(a) {
+    if (!a || typeof a.outcome !== "string") return tryAskFail("Asking is not available right now. Try again later.");
+    if (a.status) tryTake(a.status);
+    var out = { ok: !!a.ok, outcome: a.outcome, message: typeof a.message === "string" ? a.message : "", credits: tryCredits() };
+    if (a.outcome === "options") {
+      out.options = Array.isArray(a.options) ? a.options.filter(function (o) { return typeof o === "string"; }) : [];
+      if (!out.message) out.message = "Pick one";
+    } else if (a.outcome === "cannot") {
+      out.message = "That can't be improved here. " + (typeof a.reason === "string" ? a.reason : "");
+    } else if (a.outcome === "used-up" || a.outcome === "visitor-used-up") {
+      out.outcome = "no-credits";
+    } else if (Array.isArray(a.problems)) {
+      out.problems = a.problems.filter(function (p) { return typeof p === "string"; });
+    }
+    if (!out.message) out.message = "That did not work. Try again.";
+    return out;
   }
   /* Applies an answer's changes in this tab and turns the Worker's answer into the ask box's own. */
   function tryAnswer(page, a, text) {
@@ -677,46 +737,24 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return { ok: true, count: tryCount(), message: message };
   }
 
+  /* The ask box is in the sheet. Its credits are the demo's own, read fresh each time; the Turnstile widget is slotted into whatever view waits on the server. */
   if (BOOT.ask) {
-    var tryBaseAskRender = askRender;
-    askRender = function () {
-      if (T.status) ask.credits = tryCredits();
-      tryBaseAskRender();
-      if (!T.status || !ui.ask) return;
-      var out = tryUsedUp();
-      ui.ask.textContent = out ? "Demo asks used up today" : "Ask";
-      if (out) { ui.ask.setAttribute("aria-disabled", "true"); ui.ask.removeAttribute("aria-haspopup"); }
-      else { ui.ask.removeAttribute("aria-disabled"); ui.ask.setAttribute("aria-haspopup", "dialog"); }
-      if (!out) ui.askLeft.textContent = plural(T.status.visitorLeft, "demo ask") + " left today";
-      else ui.askLeft.textContent = T.status.siteLeft ? "You've used your demo asks for today." : "The demo's asks are used up for today.";
-      fitBody();
-    };
-    var tryBaseOpenAsk = openAsk;
-    openAsk = function () {
-      if (tryUsedUp()) {
-        var words = T.status.siteLeft ? "You've used your demo asks for today." : "The demo's asks are used up for today.";
-        /* Cleared first, so a second press is read out again. */
-        say("");
-        window.setTimeout(function () { say(words); }, 50);
-        return;
-      }
-      tryBaseOpenAsk();
-    };
-    /* The Turnstile widget is a child of the page's host element; a slot in the ask dialog shows it inside the modal. */
-    var tryBaseDialog = dialog;
-    dialog = function (title, body, buttons) {
-      if (title !== "Ask for a change") return tryBaseDialog(title, body, buttons);
+    ASKHOOK.credits = function () { return T.status ? tryCredits() : null; };
+    EXTRA.fileOnly = true;
+    EXTRA.nodes = function () {
       var hint = el("p", "help", "Cloudflare needs you to confirm you are a person. Complete the check below, then wait.");
       hint.hidden = true;
       T.tsHint = hint;
       var slot = document.createElement("slot");
       slot.setAttribute("name", "hl-try-ts");
-      var ctl = tryBaseDialog(title, body.concat([hint, slot]), buttons);
-      ctl.dlg.addEventListener("close", function () {
-        if (T.pending) T.pending();
-        if (T.tsHint === hint) T.tsHint = null;
-      });
-      return ctl;
+      return [hint, slot];
+    };
+    /* Leaving the view (Back, close) stops a check that has no widget to show it in. */
+    EXTRA.leave = function () { if (T.pending) T.pending(); };
+    var tryBaseAskRender = askRender;
+    askRender = function () {
+      if (T.status) ask.credits = tryCredits();
+      tryBaseAskRender();
     };
   }
 

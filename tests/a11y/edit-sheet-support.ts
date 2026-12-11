@@ -1,0 +1,197 @@
+import { readFileSync, readdirSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type BrowserContext, type FileChooser, type Locator, type Page, type Request as PwRequest, type TestInfo } from "@playwright/test";
+
+// Shared by the Edit mode browser specs (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md): the owner rig's routing,
+// the axe check, and the few moves every spec makes through the sheet (tap or press Enter on a thing, then a row of the sheet).
+export const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
+export const BASE = "http://localhost:4822";
+export const RIG_SITE = "https://example.test";
+export const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+// A real 1 by 1 PNG, so a browser can decode it (try-it reads a photo in the browser and checks that it decodes).
+export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+// The Worker's fakes are loaded by a variable path, so the site's type check (which leaves worker/ to its own tsconfig) does not read them.
+export interface OwnerRig {
+  t: { github: { merge(change: number): void; pulls: readonly { mergeCommitSha: string | null }[] }; assets: { commit: string | null } };
+  handle(request: Request | globalThis.Request): Promise<Response>;
+}
+export interface RigOptions {
+  ai?: { monthlyCredits?: number; dailyCredits?: number };
+  assets?: { fetch(request: Request | globalThis.Request): Promise<Response> };
+}
+interface Rigs {
+  makeOwnerRig(pages: Record<string, string>, options?: RigOptions): Promise<OwnerRig>;
+  accessToken(): Promise<string>;
+}
+const RIG_PATH = "../../worker/editor/edit-mode-rig";
+const SUPPORT_PATH = "../../worker/editor/test-support";
+export const rigs = (): Promise<Rigs> => import(RIG_PATH) as Promise<Rigs>;
+export const support = (): Promise<{ blogFiles(): Record<string, string> }> => import(SUPPORT_PATH) as Promise<{ blogFiles(): Record<string, string> }>;
+
+export const pageFiles = (): Record<string, string> =>
+  Object.fromEntries(
+    readdirSync("src/content/pages")
+      .filter((name) => name.endsWith(".json") && name !== "blog.json")
+      .map((name) => [`src/content/pages/${name}`, readFileSync(`src/content/pages/${name}`, "utf8")]),
+  );
+
+/** The Worker's ASSETS binding for the one file the section route reads. */
+export const assets = {
+  fetch: async (request: Request | globalThis.Request): Promise<Response> =>
+    new URL(request.url).pathname === "/_sections/pieces.json" ? new Response(readFileSync("out/_sections/pieces.json"), { headers: { "content-type": "application/json" } }) : new Response("not found", { status: 404 }),
+};
+
+/**
+ * WebKit applies the site's `upgrade-insecure-requests` and HSTS headers to http://localhost (Chromium exempts localhost), so the
+ * editor script would load over https and fail. The test server is plain http; production is https, where both are right. So in
+ * WebKit only, the headers are taken off here. Call it BEFORE routeOwner: the last route registered wins, so /owner/** still goes
+ * to the rig.
+ */
+export async function webkitHeaders(page: Page, browserName: string): Promise<void> {
+  if (browserName !== "webkit") return;
+  await page.route("**/*", async (route) => {
+    const response = await route.fetch();
+    const headers = { ...response.headers() };
+    delete headers["strict-transport-security"];
+    if (headers["content-security-policy"]) headers["content-security-policy"] = headers["content-security-policy"].replace(/upgrade-insecure-requests;?\s*/g, "");
+    await route.fulfill({ response, headers });
+  });
+}
+
+interface ChosenFile {
+  name: string;
+  mimeType: string;
+  buffer: Buffer;
+}
+const chosen = new WeakMap<Page, ChosenFile>();
+
+/**
+ * Hands a file to the file chooser and remembers it. WebKit hands a route the upload's multipart text without the file's bytes, so the
+ * upload to the rig is rebuilt from the remembered file in every browser (the rig then sees the same upload everywhere).
+ */
+export async function chooseFile(page: Page, chooser: FileChooser, file: ChosenFile): Promise<void> {
+  chosen.set(page, file);
+  await chooser.setFiles(file);
+}
+
+export async function routeOwner(page: Page, rig: OwnerRig): Promise<void> {
+  const { accessToken } = await rigs();
+  await page.route("**/owner/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const headers: Record<string, string> = { ...req.headers() };
+    for (const name of ["host", "content-length", "origin", "referer", "sec-fetch-site"]) delete headers[name];
+    headers["cf-access-jwt-assertion"] = await accessToken();
+    const method = req.method();
+    if (method !== "GET" && method !== "HEAD") {
+      headers.origin = RIG_SITE;
+      headers["sec-fetch-site"] = "same-origin";
+    }
+    let body = method === "GET" || method === "HEAD" ? undefined : (req.postDataBuffer() ?? undefined);
+    const file = chosen.get(page);
+    const boundary = /boundary=(.+)$/.exec(headers["content-type"] ?? "")?.[1];
+    if (file && boundary && method === "POST" && url.pathname === "/owner/uploads") {
+      const head = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\nContent-Type: ${file.mimeType}\r\n\r\n`;
+      body = Buffer.concat([Buffer.from(head), file.buffer, Buffer.from(`\r\n--${boundary}--\r\n`)]);
+    }
+    const response = await rig.handle(new globalThis.Request(`${RIG_SITE}${url.pathname}${url.search}`, { method, headers, ...(body ? { body: new Uint8Array(body) } : {}) }));
+    const out: Record<string, string> = {};
+    response.headers.forEach((value, name) => {
+      if (name !== "set-cookie" && name !== "content-length") out[name] = value;
+    });
+    await route.fulfill({ status: response.status, headers: out, body: Buffer.from(await response.arrayBuffer()) });
+  });
+}
+
+/** A signed-in owner with a rig, on a page that is routed to it. */
+export async function ownerSession(page: Page, context: BrowserContext, browserName: string, pages: Record<string, string> = pageFiles(), options: RigOptions = {}): Promise<OwnerRig> {
+  const rig = await (await rigs()).makeOwnerRig(pages, options);
+  await context.addCookies([{ name: "hl_edit", value: "1", url: BASE }]);
+  await webkitHeaders(page, browserName);
+  await routeOwner(page, rig);
+  return rig;
+}
+
+export async function axeClean(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+/** A phone project (or WebKit) uses touch; the desktop project uses the mouse and keyboard. */
+export const isTouch = (testInfo: TestInfo): boolean => testInfo.project.name !== "desktop";
+
+/** A tap on a touch screen, a click with the mouse. */
+export async function press(target: Locator, touch: boolean): Promise<void> {
+  if (touch) await target.tap();
+  else await target.click();
+}
+
+/** The way the project opens a control: by tap on a touch screen, by keyboard (focus, then Enter) on desktop. */
+export async function activate(page: Page, target: Locator, touch: boolean): Promise<void> {
+  if (touch) await target.tap();
+  else {
+    await target.focus();
+    await page.keyboard.press("Enter");
+  }
+}
+
+/** The sheet (and every view in it) is one dialog whose name follows its view. */
+export const sheet = (page: Page, name?: string | RegExp): Locator => (name === undefined ? page.getByRole("dialog") : page.getByRole("dialog", { name }));
+export const headline = (page: Page): Locator => page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
+
+/** Taps (or presses Enter on) a thing on the page and waits for the sheet. */
+export async function openSheet(page: Page, thing: Locator, touch: boolean, name?: string | RegExp): Promise<Locator> {
+  await thing.scrollIntoViewIfNeeded();
+  await activate(page, thing, touch);
+  const dlg = sheet(page, name);
+  await expect(dlg).toBeVisible();
+  // The sheet puts focus on its first row a moment after it is up; a move made before that would be undone by it.
+  await expect(dlg.locator(":focus")).toHaveCount(1);
+  return dlg;
+}
+
+/** The sheet's "Change the words" row, then the words: in the top card on a touch screen, in place with the keyboard on desktop. */
+export async function startWords(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
+  const dlg = await openSheet(page, thing, touch);
+  await activate(page, dlg.getByRole("button", { name: "Change the words", exact: true }), touch);
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  if (touch) {
+    const card = page.getByRole("dialog").filter({ has: page.locator("textarea") });
+    await expect(card).toBeVisible();
+    return card.getByRole("textbox");
+  }
+  const field = page.locator("[contenteditable]");
+  await expect(field).toBeFocused();
+  return field;
+}
+
+/** Changes a thing's words through the sheet. `text` null leaves the words as typed so far. */
+export async function changeWords(page: Page, thing: Locator, touch: boolean, text: string): Promise<void> {
+  const box = await startWords(page, thing, touch);
+  if (touch) {
+    await box.fill(text);
+    await box.press("Enter");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } else {
+    await page.keyboard.press("Control+A");
+    if (text === "") await page.keyboard.press("Delete");
+    else await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  }
+}
+
+/** Every request the page makes, to prove a demo reads and writes nothing on the site. */
+export function watch(page: Page): PwRequest[] {
+  const seen: PwRequest[] = [];
+  page.on("request", (request) => seen.push(request));
+  return seen;
+}
+export function expectNoWrites(seen: PwRequest[]): void {
+  expect(seen.filter((r) => new URL(r.url()).pathname.startsWith("/owner/")).map((r) => r.url())).toEqual([]);
+  expect(seen.filter((r) => r.method() !== "GET" && r.method() !== "HEAD").map((r) => `${r.method()} ${r.url()}`)).toEqual([]);
+}
+
+/** The page's visible sections, by block type, in the order they show. */
+export const order = (page: Page): Promise<string[]> =>
+  page.locator("[data-hl-page] > [data-hl-b]").evaluateAll((nodes) => nodes.filter((n) => getComputedStyle(n).display !== "none").map((n) => n.getAttribute("data-block") ?? ""));

@@ -9,6 +9,10 @@ either file is out of date.
 A page is one file in `src/content/pages/` with an ordered list of blocks. Each block is a designed section: pick a
 type, optionally a variant, and fill in its content.
 
+An image the owner can change in Edit mode must be an `image` field in the block's definition, rendered through the
+field marker. An image written into a component is part of the design and the owner cannot change it;
+`npm run report:fixed-images` lists those after a build.
+
 ## Page rules
 
 - **Page file.** One file per page in src/content/pages/. home.json is the home page (/); every other file is named after its path (services.json is /services; services--residential.json is /services/residential, a page under another). Paths are lowercase words joined by hyphens, one or two levels deep, and each is used once. A two-level path cannot start with /blog, the catalog page or another address the site keeps, and the catalog block stays on a one-level page.

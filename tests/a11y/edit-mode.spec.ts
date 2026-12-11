@@ -1,38 +1,13 @@
-import { readFileSync, readdirSync } from "node:fs";
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { editableFields } from "../../src/edit-mode/fields";
+import { JPEG, activate, axeClean, changeWords, chooseFile, headline, isTouch, openSheet, ownerSession, pageFiles, press, rigs, routeOwner, sheet, startWords, webkitHeaders, type OwnerRig } from "./edit-sheet-support";
 
 // Edit mode in a real browser: the built site, with every /owner/** request answered by the real Worker route code over the
-// editor's fakes (a fake sign-in, fake GitHub, KV and uploads).
-const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
-const BASE = "http://localhost:4822";
-const RIG_SITE = "https://example.test";
-const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
-
-// The Worker's fakes are loaded by a variable path, so the site's type check (which leaves worker/ to its own tsconfig) does not read them.
-interface OwnerRig {
-  t: { github: { merge(change: number): void; pulls: readonly { mergeCommitSha: string | null }[] }; assets: { commit: string | null } };
-  handle(request: Request): Promise<Response>;
-}
-interface Rigs {
-  makeOwnerRig(pages: Record<string, string>): Promise<OwnerRig>;
-  accessToken(): Promise<string>;
-}
-const RIG_PATH = "../../worker/editor/edit-mode-rig";
-const rigs = (): Promise<Rigs> => import(RIG_PATH) as Promise<Rigs>;
-const makeOwnerRig = async (pages: Record<string, string>): Promise<OwnerRig> => (await rigs()).makeOwnerRig(pages);
-const accessToken = async (): Promise<string> => (await rigs()).accessToken();
-
-const pageFiles = (): Record<string, string> =>
-  Object.fromEntries(
-    readdirSync("src/content/pages")
-      .filter((name) => name.endsWith(".json") && name !== "blog.json")
-      .map((name) => [`src/content/pages/${name}`, readFileSync(`src/content/pages/${name}`, "utf8")]),
-  );
+// editor's fakes (a fake sign-in, fake GitHub, KV and uploads). Since build 5 every change starts with a tap (or Enter) on the thing,
+// which opens the sheet; the words are then typed in the top card on a touch screen and in place with the keyboard on desktop.
 
 /** The showcase gives a repeated heading its block and variant; the first block to use a heading keeps it. */
 function exampleFor(def: AnyBlockDefinition, variantName: string, seen: Set<string>): Record<string, unknown> {
@@ -51,108 +26,68 @@ function showcaseContents(): { type: string; content: Record<string, unknown> }[
   return list;
 }
 
-async function routeOwner(page: Page, rig: OwnerRig): Promise<void> {
-  await page.route("**/owner/**", async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    const headers: Record<string, string> = { ...req.headers() };
-    for (const name of ["host", "content-length", "origin", "referer", "sec-fetch-site"]) delete headers[name];
-    headers["cf-access-jwt-assertion"] = await accessToken();
-    const method = req.method();
-    if (method !== "GET" && method !== "HEAD") {
-      headers.origin = RIG_SITE;
-      headers["sec-fetch-site"] = "same-origin";
-    }
-    const body = method === "GET" || method === "HEAD" ? undefined : (req.postDataBuffer() ?? undefined);
-    const response = await rig.handle(new Request(`${RIG_SITE}${url.pathname}${url.search}`, { method, headers, ...(body ? { body: new Uint8Array(body) } : {}) }));
-    const out: Record<string, string> = {};
-    response.headers.forEach((value, name) => {
-      if (name !== "set-cookie" && name !== "content-length") out[name] = value;
-    });
-    await route.fulfill({ status: response.status, headers: out, body: Buffer.from(await response.arrayBuffer()) });
-  });
-}
-
-async function setCookie(context: BrowserContext): Promise<void> {
-  await context.addCookies([{ name: "hl_edit", value: "1", url: BASE }]);
-}
-
-async function axeClean(page: Page): Promise<void> {
-  const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
-}
-
-/** Opens a control the way the project does: by keyboard on desktop, by tap on the phone. */
-async function activate(page: Page, target: Locator, mobile: boolean): Promise<void> {
-  if (mobile) await target.tap();
-  else {
-    await target.focus();
-    await page.keyboard.press("Enter");
-  }
-}
-
 test.describe("Edit mode on the home page", () => {
   let rig: OwnerRig;
-  test.beforeEach(async ({ page, context }) => {
-    rig = await makeOwnerRig(pageFiles());
-    await setCookie(context);
-    await routeOwner(page, rig);
+  test.beforeEach(async ({ page, context, browserName }) => {
+    rig = await ownerSession(page, context, browserName);
   });
 
-  test("change a headline, review, publish, go live and undo", async ({ page, isMobile }) => {
+  test("change a headline, review, publish, go live and undo", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar).toBeVisible();
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     await axeClean(page);
 
-    const headline = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
-    await expect(headline).toHaveAttribute("tabindex", "0");
-    const original = await headline.innerText();
-    await activate(page, headline, isMobile);
-    await expect(page.locator('[contenteditable][aria-label="Headline"]')).toBeFocused();
+    const node = headline(page);
+    await expect(node).toHaveAttribute("tabindex", "0");
+    const original = await node.innerText();
+
+    // Tap (or Enter) opens the sheet; Change the words starts the edit: in the top card on a touch screen, in place with the keyboard.
+    const box = await startWords(page, node, touch);
     await axeClean(page);
-    // The text being edited is never under the bar.
-    const box = await headline.boundingBox();
-    const barBox = await bar.boundingBox();
-    expect(box!.y + box!.height).toBeLessThanOrEqual(barBox!.y);
-
-    // Escape puts the words back, ends the edit and leaves focus on the text.
-    await page.keyboard.type("scrap");
-    await page.keyboard.press("Escape");
-    await expect(headline).not.toHaveAttribute("contenteditable", /.*/);
-    await expect(headline).toHaveText(original);
-    await expect(headline).toBeFocused();
+    if (touch) {
+      await box.fill("scrap");
+      // Cancel puts the words back, ends the edit and leaves focus on the text.
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).tap();
+    } else {
+      // The text being edited is never under the bar.
+      const nodeBox = await node.boundingBox();
+      const barBox = await bar.boundingBox();
+      expect(nodeBox!.y + nodeBox!.height).toBeLessThanOrEqual(barBox!.y);
+      await page.keyboard.type("scrap");
+      await page.keyboard.press("Escape");
+      await expect(node).not.toHaveAttribute("contenteditable", /.*/);
+    }
+    await expect(node).toHaveText(original);
+    await expect(node).toBeFocused();
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
-    await activate(page, headline, isMobile);
-    await expect(page.locator('[contenteditable][aria-label="Headline"]')).toBeFocused();
 
-    await page.keyboard.press("Control+A");
-    await page.keyboard.type("A headline I typed");
-    await page.keyboard.press("Enter");
-    await expect(headline).toBeFocused();
+    await changeWords(page, node, touch, "A headline I typed");
+    await expect(node).toBeFocused();
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
-    await expect(headline).toHaveText("A headline I typed");
-    await expect(headline).toHaveAttribute("data-hl-changed", "draft");
+    await expect(node).toHaveText("A headline I typed");
+    await expect(node).toHaveAttribute("data-hl-changed", "draft");
 
     await page.reload();
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
-    await expect(headline).toHaveText("A headline I typed");
+    await expect(node).toHaveText("A headline I typed");
 
     const before = bar.getByRole("button", { name: "Show before" });
-    await activate(page, before, isMobile);
+    await activate(page, before, touch);
     await expect(before).toHaveAttribute("aria-pressed", "true");
-    await expect(headline).not.toHaveText("A headline I typed");
-    await activate(page, before, isMobile);
-    await expect(headline).toHaveText("A headline I typed");
+    await expect(node).not.toHaveText("A headline I typed");
+    await activate(page, before, touch);
+    await expect(node).toHaveText("A headline I typed");
 
-    await activate(page, bar.getByRole("button", { name: "Review and publish" }), isMobile);
+    await activate(page, bar.getByRole("button", { name: "Review and publish" }), touch);
     const dialog = page.getByRole("dialog", { name: "Review your changes" });
     await expect(dialog).toContainText("A headline I typed");
     await axeClean(page);
     // The script polls every 15 seconds, from a timer made when it publishes: fake the clock from here on.
     await page.clock.install();
-    await activate(page, dialog.getByRole("button", { name: "Publish" }), isMobile);
+    await activate(page, dialog.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText("Change 1: checking")).toBeVisible();
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
 
@@ -161,27 +96,35 @@ test.describe("Edit mode on the home page", () => {
     await expect(bar.getByText("Change 1: going live")).toBeVisible();
     rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
     await page.clock.fastForward(16_000);
-    await expect(bar.getByText("Change 1 is live.")).toBeVisible();
+    await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();
 
-    await activate(page, bar.getByRole("button", { name: "Undo last change" }), isMobile);
+    await activate(page, bar.getByRole("button", { name: "Undo last change" }), touch);
     const undo = page.getByRole("dialog", { name: "Review your changes" });
     await expect(undo.locator("pre")).toContainText("Hero headline");
-    await activate(page, undo.getByRole("button", { name: "Publish" }), isMobile);
+    await activate(page, undo.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText("Change 2: checking")).toBeVisible();
   });
 
-  test("a link to another page loads it whole, so it can be edited there too", async ({ page, isMobile }) => {
+  test("a link to another page loads it whole, so it can be edited there too", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();
-    await activate(page, page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "About" }), isMobile);
+    // A tap on a link opens the sheet ("This link"); its Go to this page row leaves for the page, which loads whole.
+    const about = page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "About" });
+    // (Enter on a link follows it as usual; only a tap or click opens the sheet.)
+    await about.scrollIntoViewIfNeeded();
+    await press(about, touch);
+    await expect(sheet(page, "This link")).toBeVisible();
+    await activate(page, sheet(page).getByRole("button", { name: "Go to this page" }), touch);
     await expect(page).toHaveURL(/\/about$/);
     await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();
-    await expect(page.locator('[data-block="hero"] [data-hl-f="/title"]').first()).toHaveAttribute("tabindex", "0");
+    await expect(headline(page)).toHaveAttribute("tabindex", "0");
   });
 });
 
 test.describe("Edit mode on a photo", () => {
-  test("change a photo with its description and crop", async ({ page, context, isMobile }) => {
+  test("change a photo with its description and crop", async ({ page, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
     const contents = showcaseContents();
     const hero = contents[0];
     const photo = contents.find((entry) => entry.type === "photo-text")!;
@@ -194,9 +137,9 @@ test.describe("Edit mode on a photo", () => {
       blocks: [hero, photo, cta],
     };
     const src = (photo.content.image as { src: string }).src;
-    const rig = await makeOwnerRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" });
+    const rig = await (await rigs()).makeOwnerRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" });
+    await webkitHeaders(page, browserName);
     await routeOwner(page, rig);
-    void context;
 
     await page.goto("/blocks");
     await page.waitForLoadState("networkidle");
@@ -212,31 +155,45 @@ test.describe("Edit mode on a photo", () => {
 
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
-    const change = page.getByRole("button", { name: /Change photo/ });
-    await expect(change).toBeVisible();
-    await activate(page, change, isMobile);
-    const dialog = page.getByRole("dialog", { name: "Change photo" });
-    await expect(dialog).toBeVisible();
+    // The photo is tapped like any other thing; the old "Change photo" button is gone.
+    const holder = page.locator('[data-block="photo-text"] [data-hl-f="/image"]');
+    await expect(holder).toHaveAttribute("tabindex", "0");
+    await expect(page.locator("button[aria-label^='Change photo']")).toHaveCount(0);
+    await openSheet(page, holder, touch, "This photo");
+    // The sheet is one dialog whose name follows its view, so it is found by role alone from here on.
+    const dlg = sheet(page);
     await axeClean(page);
 
-    await dialog.getByLabel("Choose a photo").setInputFiles({ name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
-    await expect(dialog.getByText("Photo added.")).toBeVisible();
+    const chooser = page.waitForEvent("filechooser");
+    await press(dlg.getByRole("button", { name: "Swap photo" }), touch);
+    await chooseFile(page, await chooser, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
+    await expect(dlg.getByText("Photo added.")).toBeVisible();
+    await axeClean(page);
 
-    const description = dialog.getByLabel("Describe the photo");
+    // The description is required.
+    const description = dlg.getByLabel("Describe the photo");
     await description.fill("");
-    await activate(page, dialog.getByRole("button", { name: "Save" }), isMobile);
-    await expect(dialog.getByRole("alert")).toContainText("Describe the photo");
+    await press(dlg.getByRole("button", { name: "Save" }), touch);
+    await expect(dlg.getByRole("alert").filter({ hasText: "Describe the photo" })).toBeVisible();
     await description.fill("The team on the shop steps");
-    await dialog.getByLabel("Top").check();
-    await activate(page, dialog.getByRole("button", { name: "Save" }), isMobile);
-    await expect(dialog).toBeHidden();
+    await press(dlg.getByRole("button", { name: "Save" }), touch);
+    await expect(dlg).toBeHidden();
 
     const img = page.locator('[data-block="photo-text"] [data-hl-f="/image"] img');
     await expect(img).toHaveAttribute("src", /\/owner\/uploads\/up\d{6}\/preview$/);
     await expect(img).toHaveAttribute("alt", "The team on the shop steps");
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
 
-    await activate(page, bar.getByRole("button", { name: "Review and publish" }), isMobile);
+    // The crop is its own row: Choose what shows.
+    await openSheet(page, holder, touch, "This photo");
+    await press(dlg.getByRole("button", { name: "Choose what shows" }), touch);
+    await axeClean(page);
+    await dlg.getByLabel("Top").check();
+    await press(dlg.getByRole("button", { name: "Save" }), touch);
+    await expect(dlg).toBeHidden();
+    await expect(img).toHaveCSS("object-position", /50% 0%|center top|top/);
+
+    await activate(page, bar.getByRole("button", { name: "Review and publish" }), touch);
     const review = page.getByRole("dialog", { name: "Review your changes" });
     await expect(review.locator("pre")).toContainText("The team on the shop steps");
   });

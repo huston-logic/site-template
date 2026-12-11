@@ -11,6 +11,7 @@ import { editMarkersFor } from "../src/edit-mode/build.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
 import { tryItDocs } from "../src/edit-mode/try-it-docs.ts";
 import { tryItPage } from "../src/edit-mode/try-it-pages.ts";
+import { editableFields, valueAt } from "../src/edit-mode/fields.ts";
 import { tryItEditorJs, tryItOptionsFor } from "../worker/editor/edit-mode/try-it/editor-js.ts";
 import { TRY_IT_DIR } from "../worker/editor/edit-mode/try-it/contract.ts";
 import { bookingForBuild } from "../src/booking/config.ts";
@@ -143,7 +144,12 @@ export function writeSectionPieces(outDir, { owner, tryIt, registry = blockRegis
     };
     if (owner) write("_sections", "pieces.json", sections);
     const shown = sections.filter((section) => defs.get(section.type)?.collection === undefined && section.type !== "business-details");
-    if (tryIt) write(TRY_IT_DIR, "sections.json", shown);
+    // Try-it keeps no server, so each section carries its tappable fields with the example's values (same shape as a try-it page's block fields).
+    const withFields = shown.map((section) => {
+      const def = defs.get(section.type);
+      return { ...section, fields: editableFields(def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) })) };
+    });
+    if (tryIt) write(TRY_IT_DIR, "sections.json", withFields);
     return { owner: owner ? sections.length : 0, tryIt: tryIt ? shown.length : 0 };
   } finally {
     for (const name of SECTION_PAGE_FILES) rmSync(join(outDir, name), { recursive: true, force: true });

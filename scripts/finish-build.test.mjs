@@ -6,6 +6,8 @@ import { test } from "node:test";
 import { siteConfig } from "../site.config.ts";
 import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, finishBuild, writeTryItFiles } from "./finish-build.mjs";
 import { headersText } from "./headers-text.mjs";
+import { registry as blockRegistry } from "../src/blocks/definitions.ts";
+import { editableFields, valueAt } from "../src/edit-mode/fields.ts";
 import { FIXTURE_TRACKING } from "../src/tracking/config.ts";
 
 // What the pieces page (src/app/(site)/blocks/sections/page.tsx) builds, in small: a hero, a plain section and a list block.
@@ -259,7 +261,7 @@ test("a production build with booking set keeps the page", () => {
   assert.equal(existsSync(join(outDir, "booking", "thanks.html")), true);
 });
 
-const withTryIt = (tryIt) => ({ ...siteConfig, editor: { ...siteConfig.editor, editMode: { ...siteConfig.editor.editMode, tryIt: { ...siteConfig.editor.editMode.tryIt, ...tryIt } } } });
+const withTryIt = (tryIt, base = siteConfig) => ({ ...base, editor: { ...base.editor, editMode: { ...base.editor.editMode, tryIt: { ...base.editor.editMode.tryIt, ...tryIt } } } });
 const PROD = { WORKERS_CI: "1", WORKERS_CI_BRANCH: "main" };
 const PREVIEW = { WORKERS_CI: "1", WORKERS_CI_BRANCH: "feat/x" };
 const tryItFiles = (outDir) => join(outDir, "_try-it");
@@ -389,6 +391,21 @@ test("a try-it build writes sections.json without list blocks or business detail
   const { sections } = readJson(join(outDir, "_try-it", "sections.json"));
   assert.deepEqual(sections.map((s) => [s.type, s.pickable]), [["hero", false], ["faq", true]]);
   assert.equal(piecesGone(outDir), true);
+});
+
+test("try-it sections carry their tappable fields with the example's values; the owner's pieces do not", () => {
+  const outDir = fakeOut();
+  finishBuild({ outDir, env: PREVIEW, productionBranch: "main", siteConfig: withTryIt({ enabled: true, previews: true }, withEditMode(true)) });
+  const { sections } = readJson(join(outDir, "_try-it", "sections.json"));
+  for (const type of ["hero", "faq"]) {
+    const def = blockRegistry.find((d) => d.type === type);
+    const section = sections.find((s) => s.type === type);
+    const expected = editableFields(def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) }));
+    assert.ok(expected.length > 0, type);
+    assert.deepEqual(section.fields, expected);
+  }
+  const owner = readJson(join(outDir, "_sections", "pieces.json")).sections;
+  assert.ok(owner.every((s) => !("fields" in s)));
 });
 
 test("a production try-it build without Edit mode writes only the try-it file", () => {

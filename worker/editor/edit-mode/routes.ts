@@ -32,7 +32,7 @@ const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
 const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop"]);
-const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send"]);
+const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest"]);
 
 /** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
 export function sameSitePath(value: string | null): string | null {
@@ -96,7 +96,7 @@ async function latestChange(editor: Editor): Promise<number | null> {
 }
 
 async function postAsk(name: string, body: Record<string, unknown>, ask: AskService, owner: Owner): Promise<Response> {
-  const done = name === "ask" ? await ask.ask(owner, body) : name === "ask/drop" ? await ask.drop(owner) : await ask.send(owner);
+  const done = name === "ask" ? await ask.ask(owner, body) : name === "ask/suggest" ? await ask.suggest(owner, body) : name === "ask/drop" ? await ask.drop(owner) : await ask.send(owner);
   return jsonResponse(done.status, done.body);
 }
 

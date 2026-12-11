@@ -131,13 +131,21 @@ export interface TryItAskRequest {
   token: string;
 }
 
+/** POST /api/try-it/ask for a suggestion (build 5, P6): `suggest` in place of `block` and `ask`. Same checks, same meter. */
+export interface TryItSuggestRequest {
+  page: string;
+  suggest: { pointer: string; style: "shorter" | "friendlier" | "punchier" | "typos" };
+  edits: TryItEdit[];
+  token: string;
+}
+
 /**
  * done (200): `changes` to apply in the tab. question (200): `question`. cannot (200): `reason`. unusable (200) and
  * refused (200, `problems`): the AI answered, nothing changes. Before the AI (no ask used): bad (400), not-checked (403,
  * Turnstile), too-fast (429), visitor-used-up (429), used-up (429, the site's day). unavailable (502): no answer, the ask
  * was given back.
  */
-export type TryItOutcome = "done" | "question" | "cannot" | "unusable" | "refused" | "bad" | "not-checked" | "too-fast" | "visitor-used-up" | "used-up" | "unavailable";
+export type TryItOutcome = "done" | "question" | "cannot" | "unusable" | "refused" | "options" | "bad" | "not-checked" | "too-fast" | "visitor-used-up" | "used-up" | "unavailable";
 
 export interface TryItAskAnswer {
   ok: boolean;
@@ -151,4 +159,6 @@ export interface TryItAskAnswer {
   question?: string;
   reason?: string;
   problems?: string[];
+  /** options (200), for a suggestion: one to three versions, already within the field's limits. */
+  options?: string[];
 }

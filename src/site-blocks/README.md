@@ -64,6 +64,14 @@ import { field } from "@/edit-mode/markers";
   field list by the accessibility test. List blocks that show collection items (posts, team, testimonials) mark only their
   own content fields, never the items.
 
+## Images the owner can change
+
+An image the owner should be able to change in Edit mode must be an `image` field in the block's definition, and the
+component must render it through the field marker (`Photo` with `mark={field("/image")}`, as described above for text).
+An image written into the component itself, such as a fixed file path, is part of the design: the owner cannot tap it to
+change it, and Edit mode tells them so. To see which images in your sections are fixed, run `npm run build` and then
+`npm run report:fixed-images`. It lists them by block type and changes nothing.
+
 ## Appearing in Edit mode's section picker
 
 In Edit mode the owner can add a section to a page from a picker of this site's own section designs. A site section

@@ -763,3 +763,31 @@ production `out/` 66/66 and 20/20 screens identical to `main`, a11y 261 passed, 
 34. Edit mode, queued (not built in #61): a post's title, summary and photo, team photos and business details by tapping; emptying
    an optional line. The protocol already names its target; each needs its own markers and a Worker target.
 40. Queued fix: all of `site.config.ts` reaches a browser chunk (Arrow, markers, `src/edit-mode/build.ts`) since #61; no secret, no effect.
+
+## Record: For the master lines from Edit mode, build 4 (moved from STATUS.md unchanged, 2026-12-11)
+
+- Edit mode build 4 is built and off by default: the owner adds, moves and removes sections and makes new pages by tapping, no AI needed.
+- The owner picks only from the sections designed for their own site, each shown as a picture in the site's own style; nothing can look home-made.
+- A new section shows with example words, marked as not published; sections a page needs cannot be removed, and the editor says why.
+- The ask box can now add, move or remove a section when asked; anything else still goes to Huston Logic with one button.
+- Edit mode can also change a blog post's title, summary and photo, team photos and the business details, and empty an optional line.
+- Visitors get nothing new: with Edit mode on or off, their pages are unchanged; the new parts load only for the signed-in owner.
+
+## Last run (moved 2026-12-11): Edit mode, build 4, sections and new pages (2026-12-11)
+
+Cloud process run, no new dependency; two PRs: #67 (`site.config.ts` out of browser files, with a build check; tapping posts, team photos,
+business details, emptying a line), merged 03:49 with every required check green; #68 (build 4), auto-merge queued. Spike: option A (ready-made pieces cut from a build-time page).
+Opus planned, reviewed, integrated; five Sonnet implementers, Haiku docs. Proof: Edit mode off, production HTML 51/51 identical to `main`; on,
+visitor pages 60/60 identical, 0 bytes added (owner-only: `editor.js` 44 to 73 KB, a 57 KB pieces file).
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 1 hour 30 minutes to #68 opening (02:55 to 04:17 UTC) |
+| Commits | 5 on #67; 17 on #68 (plus worktree and `main` merges); 7 Sonnet and 1 Haiku agent runs, 6 review runs |
+| Time in checks | about 30 minutes (`check:fast` per commit, 4 full checks, 9 builds incl. 4 production, 2 `--all` screenshot gates, a11y suite 3.5 min) |
+| Time waiting on CI | #67: about 7 minutes (03:42 to 03:49 merge), watched to green while #68 was built; #68: auto-merge queued, see the PR |
+
+
+## Record: Needs Grant item 42 (its try-it half done in build 5, moved from STATUS.md unchanged, 2026-12-11)
+
+42. Queued from #68: in try-it the words of a newly added section cannot be tapped; list items still cannot be added or removed by tapping.

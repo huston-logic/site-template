@@ -4,9 +4,10 @@
 import { PAGE_PATH_RE, fileForPath } from "../../src/blocks/schema.ts";
 import type { EditorConfig, TryItConfig } from "../config.ts";
 import { log, resolveMode, type ContactEnv } from "../env.ts";
-import { ASK_LIMITS, ASK_TOOLS } from "../editor/edit-mode/ask/contract.ts";
+import { ASK_LIMITS, ASK_TOOLS, SUGGEST_STYLES, SUGGEST_TOOLS, type SuggestStyle } from "../editor/edit-mode/ask/contract.ts";
 import { buildPrompt, type AskField } from "../editor/edit-mode/ask/prompt.ts";
 import { callAsk } from "../editor/edit-mode/ask/provider.ts";
+import { buildSuggestPrompt, checkedOptions, suggestTools, type SuggestField } from "../editor/edit-mode/ask/suggest.ts";
 import type { Edit } from "../editor/edit-mode/drafts.ts";
 import { isObject } from "../editor/json.ts";
 import {
@@ -72,6 +73,11 @@ const WORDS = {
   refused: "That change can't be made as asked, so nothing changed.",
   question: "I have one question before I change anything.",
   cannot: "That needs something this demo can't do.",
+  options: "Pick one.",
+  suggestUnusable: "That didn't work, and nothing changed. Try again.",
+  suggestNoField: "Those words can't be changed here.",
+  suggestNotText: "Only words can get suggestions. Tap the words you mean.",
+  suggestEmpty: "There are no words here yet, so there is nothing to make shorter or friendlier. Type some first.",
 } as const;
 
 /** The site's own meter: one Durable Object, named "site", told the site's time zone with each call. */
@@ -91,7 +97,7 @@ export function durableMeter(namespace: DurableObjectNamespace, timeZone: string
 
 function reply(status: number, outcome: TryItOutcome, message: string, extra: Omit<TryItAskAnswer, "ok" | "outcome" | "message"> = {}): Response {
   log("try_it_ask", { outcome, status });
-  const ok = outcome === "done" || outcome === "question" || outcome === "cannot";
+  const ok = outcome === "done" || outcome === "question" || outcome === "cannot" || outcome === "options";
   const body: TryItAskAnswer = { ok, outcome, message, ...extra };
   return jsonResponse(status, body, CSP);
 }
@@ -158,6 +164,19 @@ interface Body {
   token: string;
 }
 
+function parseEdits(edits: unknown): TryItEdit[] | null {
+  if (!Array.isArray(edits) || edits.length > TRY_IT_LIMITS.maxEdits) return null;
+  const list: TryItEdit[] = [];
+  for (const edit of edits) {
+    if (!isObject(edit) || typeof edit.pointer !== "string") return null;
+    const value = edit.value;
+    if (typeof value === "string") list.push({ pointer: edit.pointer, value });
+    else if (isObject(value) && typeof value.alt === "string") list.push({ pointer: edit.pointer, value: { alt: value.alt } });
+    else return null;
+  }
+  return list;
+}
+
 function parseBody(raw: unknown): Body | null {
   if (!isObject(raw)) return null;
   const { page, block, ask, earlier, edits, token } = raw;
@@ -172,17 +191,28 @@ function parseBody(raw: unknown): Body | null {
     if (earlier.ask.length > MAX_EARLIER_ASK || earlier.question.length > MAX_EARLIER_QUESTION) return null;
     before = { ask: earlier.ask, question: earlier.question };
   }
-  if (!Array.isArray(edits) || edits.length > TRY_IT_LIMITS.maxEdits) return null;
-  const list: TryItEdit[] = [];
-  for (const edit of edits) {
-    if (!isObject(edit) || typeof edit.pointer !== "string") return null;
-    const value = edit.value;
-    if (typeof value === "string") list.push({ pointer: edit.pointer, value });
-    else if (isObject(value) && typeof value.alt === "string") list.push({ pointer: edit.pointer, value: { alt: value.alt } });
-    else return null;
-  }
+  const list = parseEdits(edits);
+  if (list === null) return null;
   if (typeof token !== "string" || token.length > MAX_TOKEN) return null;
   return { page, block, ask: trimmed, earlier: before, edits: list, token };
+}
+
+interface SuggestBody {
+  page: string;
+  pointer: string;
+  style: SuggestStyle;
+  edits: TryItEdit[];
+  token: string;
+}
+
+function parseSuggestBody(raw: Record<string, unknown>): SuggestBody | null {
+  const { page, suggest, edits, token } = raw;
+  if (typeof page !== "string" || !PAGE_PATH_RE.test(page) || !isObject(suggest) || "ask" in raw) return null;
+  const { pointer, style } = suggest;
+  if (typeof pointer !== "string" || !/^\/blocks\/\d+\/content\/.+/.test(pointer) || typeof style !== "string" || !(SUGGEST_STYLES as readonly string[]).includes(style)) return null;
+  const list = parseEdits(edits);
+  if (list === null || typeof token !== "string" || token.length > MAX_TOKEN) return null;
+  return { page, pointer, style: style as SuggestStyle, edits: list, token };
 }
 
 async function loadPage(env: ContactEnv, url: URL, path: string): Promise<TryItPage | null> {
@@ -256,6 +286,93 @@ function problemsOf(changes: { field: AskField; text: string }[], pageFields: Ma
   return problems;
 }
 
+/** The checks every ask and suggestion passes after the free ones and before the AI: the rate limit, Turnstile, then the meter takes one ask. */
+async function admit(env: ContactEnv, url: URL, token: string, ip: string | null, visitor: string, limits: MeterLimits, meter: TryItMeter, verify?: typeof realVerifyTurnstile): Promise<Response | Extract<TakeResult, { ok: true }>> {
+  if (env.CONTACT_RATE_LIMIT) {
+    const { success } = await env.CONTACT_RATE_LIMIT.limit({ key: `try-it:${visitor}` });
+    if (!success) return reply(429, "too-fast", WORDS.tooFast);
+  } else {
+    log("rate_limit_binding_missing");
+  }
+
+  if (!env.TURNSTILE_SECRET_KEY) {
+    log("turnstile_config_missing");
+    return reply(502, "unavailable", WORDS.unavailable);
+  }
+  if (token === "") return reply(403, "not-checked", WORDS.notChecked);
+  const check = await (verify ?? realVerifyTurnstile)(env.TURNSTILE_SECRET_KEY, token, ip);
+  if (check.unavailable) {
+    log("turnstile_unavailable");
+    return reply(502, "unavailable", WORDS.unavailable);
+  }
+  if (!check.success || check.hostname !== url.hostname || check.action !== TRY_IT_TURNSTILE_ACTION) return reply(403, "not-checked", WORDS.notChecked);
+
+  const taken = await meter.take(visitor, limits);
+  if (!taken.ok) {
+    const message = taken.reason === "too-fast" ? WORDS.tooFast : taken.reason === "visitor-used-up" ? WORDS.visitorUsedUp : WORDS.usedUp;
+    return reply(429, taken.reason, message, { status: taken.status });
+  }
+  return taken;
+}
+
+/** A suggestion (build 5, P6): the checks of an ask in the same order, then one AI call with the two suggestion tools. Nothing is written. */
+async function suggestion(raw: Record<string, unknown>, env: ContactEnv, url: URL, ip: string | null, visitor: string, limits: MeterLimits, meter: TryItMeter, tryIt: TryItConfig, options: TryItAskOptions): Promise<Response> {
+  const body = parseSuggestBody(raw);
+  if (body === null) return reply(400, "bad", WORDS.bad);
+  const page = await loadPage(env, url, body.page);
+  if (page === null) return reply(400, "bad", WORDS.noPage);
+  const draftEdits = draftEditsOf(page, body.edits);
+  if (draftEdits === null) return reply(400, "bad", WORDS.bad);
+  let found: TryItField | null = null;
+  for (const block of page.blocks) for (const field of block.fields) if (fullPointer(block.index, field) === body.pointer) found = field;
+  if (found === null) return reply(400, "bad", WORDS.suggestNoField);
+  if (found.kind !== "text") return reply(400, "bad", WORDS.suggestNotText);
+  const edited = draftEdits.find((edit) => edit.pointer === body.pointer);
+  const value = edited ? edited.value : found.value;
+  const current = typeof value === "string" ? value : "";
+  if (current.trim() === "") return reply(400, "bad", WORDS.suggestEmpty);
+  const field: SuggestField = { label: found.label, max: found.max, min: found.min, current };
+  const prompt = buildSuggestPrompt({ style: body.style, field, voice: null });
+
+  const admitted = await admit(env, url, body.token, ip, visitor, limits, meter, options.verifyTurnstile);
+  if (admitted instanceof Response) return admitted;
+  const taken = admitted;
+
+  let answered = false;
+  let refunded = false;
+  try {
+    const result = await callAsk({ apiKey: env.TRY_IT_ANTHROPIC_API_KEY ?? "", model: tryIt.ai.model, system: prompt.system, user: prompt.user, fieldIds: [], tools: suggestTools(), ...(options.fetch ? { fetch: options.fetch } : {}) });
+    if (result.kind === "no-answer") {
+      log("try_it_no_answer", { status: result.status });
+      if (result.status === 0) {
+        answered = true;
+        return reply(502, "unavailable", WORDS.noReply, { status: taken.status });
+      }
+      refunded = true;
+      await meter.give(taken.receipt);
+      return reply(502, "unavailable", WORDS.unavailable, { status: await meter.peek(visitor, limits) });
+    }
+    answered = true;
+    const status = taken.status;
+    if (result.kind === "unusable") return reply(200, "unusable", WORDS.suggestUnusable, { status });
+    if (result.name === SUGGEST_TOOLS.cannot) {
+      const reason = oneLine(stringField(result.input, "reason"), ASK_LIMITS.maxReasonChars);
+      return reason === null ? reply(200, "unusable", WORDS.suggestUnusable, { status }) : reply(200, "cannot", WORDS.cannot, { status, reason });
+    }
+    if (result.name !== SUGGEST_TOOLS.offer) return reply(200, "unusable", WORDS.suggestUnusable, { status });
+    const checked = checkedOptions(result.input, field);
+    return checked === null ? reply(200, "unusable", WORDS.suggestUnusable, { status }) : reply(200, "options", WORDS.options, { status, options: checked });
+  } catch {
+    let status: MeterStatus = taken.status;
+    if (!answered && !refunded) {
+      await meter.give(taken.receipt).catch(() => undefined);
+      status = await meter.peek(visitor, limits).catch(() => taken.status);
+    }
+    log("try_it_failed");
+    return reply(502, "unavailable", WORDS.unavailable, { status });
+  }
+}
+
 export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: TryItAskContext, options: TryItAskOptions = {}): Promise<Response> {
   const url = new URL(request.url);
   const { tryIt } = ctx;
@@ -295,6 +412,7 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
   } catch {
     return reply(400, "bad", WORDS.bad);
   }
+  if (isObject(raw) && "suggest" in raw) return suggestion(raw, env, url, ip, visitor, limits, meter, tryIt, options);
   const body = parseBody(raw);
   if (body === null) return reply(400, "bad", WORDS.bad);
 
@@ -309,30 +427,9 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
   const prompt = buildPrompt({ ask: askText, path: page.path, blocks: page.blocks, draftEdits, block: body.block, voice: null });
   if (prompt.fields.length === 0 || prompt.pageDataChars > ASK_LIMITS.maxPageDataChars) return reply(400, "bad", WORDS.tapFirst);
 
-  if (env.CONTACT_RATE_LIMIT) {
-    const { success } = await env.CONTACT_RATE_LIMIT.limit({ key: `try-it:${visitor}` });
-    if (!success) return reply(429, "too-fast", WORDS.tooFast);
-  } else {
-    log("rate_limit_binding_missing");
-  }
-
-  if (!env.TURNSTILE_SECRET_KEY) {
-    log("turnstile_config_missing");
-    return reply(502, "unavailable", WORDS.unavailable);
-  }
-  if (body.token === "") return reply(403, "not-checked", WORDS.notChecked);
-  const check = await (options.verifyTurnstile ?? realVerifyTurnstile)(env.TURNSTILE_SECRET_KEY, body.token, ip);
-  if (check.unavailable) {
-    log("turnstile_unavailable");
-    return reply(502, "unavailable", WORDS.unavailable);
-  }
-  if (!check.success || check.hostname !== url.hostname || check.action !== TRY_IT_TURNSTILE_ACTION) return reply(403, "not-checked", WORDS.notChecked);
-
-  const taken = await meter.take(visitor, limits);
-  if (!taken.ok) {
-    const message = taken.reason === "too-fast" ? WORDS.tooFast : taken.reason === "visitor-used-up" ? WORDS.visitorUsedUp : WORDS.usedUp;
-    return reply(429, taken.reason, message, { status: taken.status });
-  }
+  const admitted = await admit(env, url, body.token, ip, visitor, limits, meter, options.verifyTurnstile);
+  if (admitted instanceof Response) return admitted;
+  const taken = admitted;
 
   // An ask is given back only while no answer has come back: once the AI has answered, it was paid for.
   let answered = false;
