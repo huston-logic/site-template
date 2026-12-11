@@ -77,8 +77,8 @@ stores nothing and returns the problems in plain words. A removed block's edits 
 the contact page, the catalog on the catalog page and the post list on `/blog`. Their **Remove** is disabled and says why.
 **Move up** is disabled for the block under the first one; **Move down** for a block placed last (closing call to action).
 
-**S7. Counting.** Each added, moved or removed section and each new page counts as one change, as does each text or photo
-edit. The caps hold: 40 operations and 5 pages per publish (a new page counts), one change in flight, the daily cap.
+**S7. Counting.** Each added, moved or removed section and each new page counts as one change (a new page with its
+sections is one), as does each text or photo edit. The caps hold: 40 operations and 5 pages per publish (a new page counts), one change in flight, the daily cap.
 
 **S8. Routes (under `/owner/edit`, build 1's checks, 404 while Edit mode is off).** `GET /owner/edit/sections` (the pieces);
 `POST /owner/edit/layout` `{ page, action: "add" | "move" | "remove" | "restore", at?, type?, variant?, block?, direction? }`;

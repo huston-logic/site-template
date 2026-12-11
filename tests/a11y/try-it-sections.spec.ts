@@ -155,6 +155,7 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     await note.getByRole("button", { name: "Back" }).click();
     await expect(page.locator('[data-hl-page="/our-process"]')).toHaveCount(0);
     await expect(page.locator('[data-hl-page="/"] [data-block="hero"]')).toBeVisible();
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    // A new page counts as one change, with its sections, as the Worker counts it (spec S7).
+    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
   });
 });
