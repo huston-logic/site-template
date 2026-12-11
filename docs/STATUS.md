@@ -9,7 +9,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #64, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** #65, auto-merge queued.
+- **Merged:** PRs #1 to #65, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** this STATUS follow-up only.
 - **Edit mode (#61, #63, #65), off by default:** tap text or a photo and publish with one button; the ask box (`editor.editMode.ai`, needs
   `ANTHROPIC_API_KEY`) turns a typed ask into draft edits, credits capped in code; try-it mode (`editor.editMode.tryIt`) lets anyone
   try the editor with `?try-it`, saving nothing, with an optional demo ask box capped per visitor and per day. Mocks and a fake AI only.
@@ -138,13 +138,13 @@ Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 2: copy
 
 ## Last run: Edit mode, build 3, try-it mode (2026-12-11)
 
-Cloud process run, no new dependency; one PR, #65, auto-merge queued, checks watched to green (rule 18). Opus planned and reviewed, two
+Cloud process run, no new dependency; one PR, #65, merged 01:48 UTC with every required check and CodeQL green (rule 18). Opus planned and reviewed, two
 Sonnet implementers in worktrees, Haiku docs. Reviews fixed timeout refunds, IPv6 /64, the earlier question, Turnstile, Exit. Proof:
 production `out/` 66/66 and 20/20 screens identical to `main`, a11y 261 passed, try-it writes refused. Flaky PayPal test fixed.
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 1 hour (00:40 to 01:40 UTC, PR opened 01:37; merge time in the run summary) |
+| Wall-clock time | about 1 hour 10 minutes (00:40 to 01:48 UTC, #65 merged) |
 | Commits | 17 on the branch, plus 2 worktree merges |
 | Time in checks | about 25 minutes (`check:fast` per commit, 3 full checks, 6 builds, an `--all` screenshot gate, a11y suite 3.6 min) |
-| Time waiting on CI | watched to green after this push (rule 18); minutes in the run summary |
+| Time waiting on CI | about 11 minutes (01:37 PR to 01:48 merge; the STATUS push at 01:40 restarted it), watched to green |
