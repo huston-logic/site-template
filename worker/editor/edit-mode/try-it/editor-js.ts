@@ -1,0 +1,52 @@
+// The try-it editor script (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T4), written to out/_try-it/editor.js by
+// scripts/finish-build.mjs: a boot line, then build 1's script with its ask marker replaced by the try-it layer (and the ask box
+// before it, only while the demo ask is on). EDIT_SCRIPT itself is untouched, so the owner's editor.js stays as it is.
+import { ALT_MAX } from "../../../../src/edit-mode/fields.ts";
+import { ASK_LIMITS, ASK_MARKER } from "../ask/contract.ts";
+import { ASK_SCRIPT } from "../ask-script.ts";
+import { EDIT_SCRIPT } from "../script.ts";
+import { TRY_IT_LIMITS } from "./contract.ts";
+import { TRY_IT_SCRIPT } from "./script.ts";
+import type { ThemeColors } from "../../owner-page.ts";
+
+export interface TryItEditorOptions {
+  /** The owner page's colors (`editor.pageColors`). */
+  colors: ThemeColors;
+  photoBytes: number;
+  /** The demo ask box is on (production build, `tryIt.ai.enabled`). */
+  ai: boolean;
+  /** `contact.turnstileSiteKey`; the demo ask needs it (a local host uses Cloudflare's test key). */
+  turnstileSiteKey: string | null;
+}
+
+/** The boot line: JSON on one line, with "<" and the two line separators escaped. Public values only. */
+function bootLine(opts: TryItEditorOptions): string {
+  const boot = {
+    colors: opts.colors,
+    uploadsOn: true,
+    photoBytes: opts.photoBytes,
+    altMax: ALT_MAX,
+    ...(opts.ai ? { ask: { maxAskChars: ASK_LIMITS.maxAskChars } } : {}),
+    tryIt: { ai: opts.ai, turnstileSiteKey: opts.turnstileSiteKey },
+  };
+  const json = JSON.stringify(boot).replace(/</g, "\\u003c").replace(new RegExp("[" + String.fromCharCode(0x2028, 0x2029) + "]", "g"), (c) => "\\u" + c.charCodeAt(0).toString(16));
+  return `var HL_EDIT_BOOT = ${json};\n`;
+}
+
+export function tryItEditorJs(opts: TryItEditorOptions): string {
+  return bootLine(opts) + EDIT_SCRIPT.replace(ASK_MARKER + "\n", () => (opts.ai ? ASK_SCRIPT + "\n" : "") + TRY_IT_SCRIPT + "\n");
+}
+
+/** The options the build uses: the site's own colors and Turnstile key, and the demo ask only on a production build with it on. */
+export function tryItOptionsFor(config: {
+  editor: { pageColors: ThemeColors; editMode: { tryIt: { enabled: boolean; ai: { enabled: boolean } } } };
+  contact: { turnstileSiteKey: string | null };
+}, production: boolean): TryItEditorOptions {
+  const tryIt = config.editor.editMode.tryIt;
+  return {
+    colors: config.editor.pageColors,
+    photoBytes: TRY_IT_LIMITS.maxPhotoBytes,
+    ai: production && tryIt.enabled && tryIt.ai.enabled,
+    turnstileSiteKey: config.contact.turnstileSiteKey,
+  };
+}

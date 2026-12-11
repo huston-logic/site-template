@@ -70,7 +70,7 @@ test("nothing is removed when neither variable is set, or when productionBranch 
 test("a CI build (GITHUB_SHA, no Workers Builds branch) keeps the showcase", () => {
   const outDir = fakeOut();
   const result = finishBuild({ outDir, env: { GITHUB_SHA: "ccc" }, productionBranch: "main" });
-  assert.deepEqual(result, { commit: "ccc", showcaseRemoved: false, drafts: true, giftCardsRemoved: true, bookingRemoved: true });
+  assert.deepEqual(result, { commit: "ccc", showcaseRemoved: false, drafts: true, giftCardsRemoved: true, bookingRemoved: true, tryItWritten: false });
   assert.equal(existsSync(join(outDir, "blocks", "index.txt")), true);
 });
 
@@ -251,4 +251,52 @@ test("a production build with booking set keeps the page", () => {
   const result = finishBuild({ outDir, env: { WORKERS_CI: "1", WORKERS_CI_BRANCH: "main" }, productionBranch: "main", siteConfig: { ...siteConfig, booking: calendar } });
   assert.equal(result.bookingRemoved, false);
   assert.equal(existsSync(join(outDir, "booking", "thanks.html")), true);
+});
+
+const withTryIt = (tryIt) => ({ ...siteConfig, editor: { ...siteConfig.editor, editMode: { ...siteConfig.editor.editMode, tryIt: { ...siteConfig.editor.editMode.tryIt, ...tryIt } } } });
+const PROD = { WORKERS_CI: "1", WORKERS_CI_BRANCH: "main" };
+const PREVIEW = { WORKERS_CI: "1", WORKERS_CI_BRANCH: "feat/x" };
+const tryItFiles = (outDir) => join(outDir, "_try-it");
+
+test("a local build writes try-it's script and one page file per live page", () => {
+  const outDir = fakeOut();
+  const pagesDir = mkdtempSync(join(tmpdir(), "try-it-pages-"));
+  const hero = { type: "hero", content: { title: "A headline", intro: "An intro", eyebrow: "An eyebrow", action: { label: "Go", href: "/contact" } } };
+  writeFileSync(join(pagesDir, "home.json"), JSON.stringify({ path: "/", status: "live", blocks: [hero] }));
+  writeFileSync(join(pagesDir, "old--page.json"), JSON.stringify({ path: "/old/page", status: "archived", blocks: [hero] }));
+  writeFileSync(join(pagesDir, "services--big.json"), JSON.stringify({ path: "/services/big", status: "live", blocks: [hero] }));
+  const result = finishBuild({ outDir, env: {}, productionBranch: "main", siteConfig, pagesDir });
+  assert.equal(result.tryItWritten, true);
+  const script = readFileSync(join(tryItFiles(outDir), "editor.js"), "utf8");
+  assert.match(script, /^var HL_EDIT_BOOT = /);
+  assert.match(script, /try-it mode/);
+  assert.deepEqual(readdirSync(join(tryItFiles(outDir), "pages")).sort(), ["home.json", "services--big.json"]);
+  const home = JSON.parse(readFileSync(join(tryItFiles(outDir), "pages", "home.json"), "utf8"));
+  assert.equal(home.path, "/");
+  assert.equal(home.blocks[0].fields.find((f) => f.pointer === "/title").value, "A headline");
+});
+
+test("a production build without tryIt.enabled writes no try-it files", () => {
+  const outDir = fakeOut();
+  assert.equal(finishBuild({ outDir, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: false, previews: true }) }).tryItWritten, false);
+  assert.equal(existsSync(tryItFiles(outDir)), false);
+});
+
+test("a production build with tryIt.enabled writes them, and the demo ask only with tryIt.ai.enabled", () => {
+  const plain = fakeOut();
+  assert.equal(finishBuild({ outDir: plain, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: true }) }).tryItWritten, true);
+  assert.doesNotMatch(readFileSync(join(tryItFiles(plain), "editor.js"), "utf8"), /askBuildUi/);
+  const asking = fakeOut();
+  finishBuild({ outDir: asking, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: true, ai: { ...siteConfig.editor.editMode.tryIt.ai, enabled: true } }) });
+  assert.match(readFileSync(join(tryItFiles(asking), "editor.js"), "utf8"), /askBuildUi/);
+});
+
+test("a preview build writes try-it files only with tryIt.previews, and never the demo ask", () => {
+  const off = fakeOut();
+  assert.equal(finishBuild({ outDir: off, env: PREVIEW, productionBranch: "main", siteConfig: withTryIt({ enabled: true, previews: false }) }).tryItWritten, false);
+  assert.equal(existsSync(tryItFiles(off)), false);
+  const on = fakeOut();
+  const ai = { ...siteConfig.editor.editMode.tryIt.ai, enabled: true };
+  assert.equal(finishBuild({ outDir: on, env: PREVIEW, productionBranch: "main", siteConfig: withTryIt({ enabled: true, previews: true, ai }) }).tryItWritten, true);
+  assert.doesNotMatch(readFileSync(join(tryItFiles(on), "editor.js"), "utf8"), /askBuildUi/);
 });
