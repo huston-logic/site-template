@@ -54,8 +54,11 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   const target = join(outDir, TRY_IT_DIR);
   mkdirSync(join(target, "pages"), { recursive: true });
   writeFileSync(join(target, "editor.js"), tryItEditorJs(tryItOptionsFor(siteConfig, production)));
+  const blockTypes = new Set();
   for (const name of readdirSync(pagesDir).filter((entry) => entry.endsWith(".json"))) {
-    const page = tryItPage(JSON.parse(readFileSync(join(pagesDir, name), "utf8")), registry);
+    const file = JSON.parse(readFileSync(join(pagesDir, name), "utf8"));
+    if (file?.status === "live" && Array.isArray(file.blocks)) for (const block of file.blocks) if (typeof block?.type === "string") blockTypes.add(block.type);
+    const page = tryItPage(file, registry);
     if (page !== null) writeFileSync(join(target, "pages", name), `${JSON.stringify(page)}\n`);
   }
   const items = [];
@@ -68,7 +71,7 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   }
   const businessFile = join(contentDir, "business.json");
   const business = existsSync(businessFile) ? JSON.parse(readFileSync(businessFile, "utf8")) : null;
-  writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business))}\n`);
+  writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business, { blockTypes }))}\n`);
 }
 
 /**
@@ -77,7 +80,7 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
  */
 export const CONFIG_ONLY_KEYS = ["ownerEmails", "rateLimitIds", "pageColors", "dailyChangeLimit", "productionBranch", "sheetTabs", "workerName"];
 
-/** The script files under <outDir>/_next/static that name a CONFIG_ONLY_KEYS setting, as paths relative to outDir. */
+/** The files a browser reads (scripts, pages and their RSC payloads, anywhere under outDir) that name a CONFIG_ONLY_KEYS setting, as paths relative to outDir. */
 export function browserFilesWithConfig(outDir) {
   const found = [];
   const walk = (dir) => {
@@ -85,13 +88,13 @@ export function browserFilesWithConfig(outDir) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
-      else if (entry.name.endsWith(".js")) {
+      else if (/\.(js|html|txt)$/.test(entry.name)) {
         const text = readFileSync(path, "utf8");
         if (CONFIG_ONLY_KEYS.some((key) => text.includes(key))) found.push(path.slice(outDir.length + 1));
       }
     }
   };
-  walk(join(outDir, "_next", "static"));
+  walk(outDir);
   return found.sort();
 }
 

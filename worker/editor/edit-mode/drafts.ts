@@ -305,6 +305,11 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     for (const edit of edits) {
       // An edit made while a change is publishing starts from that change's text, which the page file only has once it is live.
       const publishing = held.some((h) => h.page === edit.page && h.pointer === edit.pointer && deepEqual(h.value, edit.before));
+      // A document must still be one Edit mode changes (a live item, a field it offers): an item archived since is not published.
+      if (!isPageTarget(edit.page) && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer)) {
+        problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Use Discard and make your other changes again.`);
+        continue;
+      }
       if (!publishing && !deepEqual(valueAt(rootOf(snapshot, edit.page), edit.pointer), edit.before)) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} has changed since you edited it. Use Discard and make that change again.`);
       }
