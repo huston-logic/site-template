@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { siteConfig } from "../site.config.ts";
-import { copyCertificateFonts, finishBuild } from "./finish-build.mjs";
+import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, finishBuild } from "./finish-build.mjs";
 import { headersText } from "./headers-text.mjs";
 import { FIXTURE_TRACKING } from "../src/tracking/config.ts";
 
@@ -299,4 +299,20 @@ test("a preview build writes try-it files only with tryIt.previews, and never th
   const ai = { ...siteConfig.editor.editMode.tryIt.ai, enabled: true };
   assert.equal(finishBuild({ outDir: on, env: PREVIEW, productionBranch: "main", siteConfig: withTryIt({ enabled: true, previews: true, ai }) }).tryItWritten, true);
   assert.doesNotMatch(readFileSync(join(tryItFiles(on), "editor.js"), "utf8"), /askBuildUi/);
+});
+
+test("a browser file that carries site.config.ts stops the build, and names the file", () => {
+  const outDir = fakeOut();
+  mkdirSync(join(outDir, "_next", "static", "chunks"), { recursive: true });
+  writeFileSync(join(outDir, "_next", "static", "chunks", "clean.js"), "export const EDIT_MARKERS=!0;");
+  assert.deepEqual(browserFilesWithConfig(outDir), []);
+  assert.equal(finishBuild({ outDir, env: {}, productionBranch: "main" }).drafts, true);
+  writeFileSync(join(outDir, "_next", "static", "chunks", "leak.js"), `const c=${JSON.stringify({ editor: { ownerEmails: [] } })};`);
+  assert.deepEqual(browserFilesWithConfig(outDir), [join("_next", "static", "chunks", "leak.js")]);
+  assert.throws(() => finishBuild({ outDir, env: {}, productionBranch: "main" }), /site\.config\.ts reached a browser file \(_next\/static\/chunks\/leak\.js\)/);
+});
+
+test("every setting name the browser check looks for is one site.config.ts holds", () => {
+  const text = readFileSync(new URL("../site.config.ts", import.meta.url), "utf8");
+  for (const key of CONFIG_ONLY_KEYS) assert.match(text, new RegExp(`\\b${key}:`), key);
 });

@@ -55,14 +55,40 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
 }
 
 /**
+ * Setting names that only site.config.ts holds. A browser file that names one carries the whole config object (STATUS item
+ * 40, fixed by src/edit-mode/marker-flag.ts): the site never needs those values in the browser, so the build stops.
+ */
+export const CONFIG_ONLY_KEYS = ["ownerEmails", "rateLimitIds", "pageColors", "dailyChangeLimit", "productionBranch", "sheetTabs", "workerName"];
+
+/** The script files under <outDir>/_next/static that name a CONFIG_ONLY_KEYS setting, as paths relative to outDir. */
+export function browserFilesWithConfig(outDir) {
+  const found = [];
+  const walk = (dir) => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith(".js") && CONFIG_ONLY_KEYS.some((key) => readFileSync(path, "utf8").includes(key))) found.push(path.slice(outDir.length + 1));
+    }
+  };
+  walk(join(outDir, "_next", "static"));
+  return found.sort();
+}
+
+/**
  * Writes <outDir>/site-version.json and, when env.WORKERS_CI_BRANCH is the production branch, removes the showcase.
  * With TRACKING_FIXTURE=1 (local test builds) and a `siteConfig`, <outDir>/_headers is rewritten with the CSP the fixture
  * IDs need, so the page can load the fake tags in a browser; the committed public/_headers is never touched.
  * While payments (`siteConfig.payments`, or PAYMENTS_FIXTURE=1) are off, removes the gift card thank-you page's files from <outDir>/gift-cards (and the folder if that leaves it empty).
  * While booking (`siteConfig.booking`, or BOOKING_FIXTURE=1) is off, removes the booking thank-you page's files from <outDir>/booking the same way.
  * In a build that carries try-it mode (`tryItFor`, with a `siteConfig`), writes <outDir>/_try-it/ (see writeTryItFiles); otherwise nothing.
+ * First it throws if a browser file carries site.config.ts (browserFilesWithConfig).
  */
 export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFonts, pagesDir, registry }) {
+  const leaked = browserFilesWithConfig(outDir);
+  if (leaked.length > 0) {
+    throw new Error(`site.config.ts reached a browser file (${leaked.join(", ")}). Pass the browser only the values it needs, as src/edit-mode/marker-flag.ts does.`);
+  }
   const commit = env.WORKERS_CI_COMMIT_SHA || env.GITHUB_SHA || null;
   const showcaseRemoved = isProductionBuild(env, productionBranch);
   // Drafts are built everywhere except production (src/lib/drafts.ts uses the same rule), so a build that says drafts: true is not a production build.
