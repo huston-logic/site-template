@@ -574,12 +574,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (reduced()) return;
     var burst = el("span", "burst");
     burst.setAttribute("aria-hidden", "true");
-    /* Centred on the words in the bar. */
+    /* Centred across the words, starting just above them so the dots rise away from the sentence and never cross it. */
     var range = document.createRange();
     range.selectNodeContents(ui.good);
     var box = range.getBoundingClientRect();
     burst.style.left = Math.round(box.left + box.width / 2) + "px";
-    burst.style.top = Math.round(box.top + box.height / 2) + "px";
+    burst.style.top = Math.round(box.top - 8) + "px";
     for (var i = 0; i < 10; i++) {
       var dot = el("i", "");
       var angle = (i / 10) * Math.PI;
