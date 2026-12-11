@@ -736,3 +736,30 @@ refunds, a lost question, focus and a fast Enter. Proof: 25 tests over a fake AI
 
 32. Optional, later: an expired site notice comes down only at the next publish; a daily scheduled rebuild would fix it (an account step, not
    built).
+
+## Record: For the master lines from Edit mode, build 3 (moved from STATUS.md unchanged, 2026-12-11)
+
+- Edit mode build 3, try-it mode, is built and off by default: anyone can try the real editor on a site by adding ?try-it to an address.
+- Try-it mode saves nothing and cannot publish: changes live in that browser tab, photos never leave the phone, and Reset puts it back.
+- It needs no accounts or setup on the site, so it fits a sample site, hustonlogic.com, or a prospect's preview before they pay.
+- An optional demo ask box lets visitors ask the AI for a change: live site only, its own key and spend limit, 5 asks per visitor and 50 a day by default.
+- While someone is trying it, no ad or analytics tag loads, and a signed-in owner always gets the real editor.
+
+## Last run (moved 2026-12-11): Edit mode, build 3, try-it mode (2026-12-11)
+
+Cloud process run, no new dependency; one PR, #65, merged 01:48 UTC with every required check and CodeQL green (rule 18). Opus planned and reviewed, two
+Sonnet implementers in worktrees, Haiku docs. Reviews fixed timeout refunds, IPv6 /64, the earlier question, Turnstile, Exit. Proof:
+production `out/` 66/66 and 20/20 screens identical to `main`, a11y 261 passed, try-it writes refused. Flaky PayPal test fixed.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 1 hour 10 minutes (00:40 to 01:48 UTC, #65 merged) |
+| Commits | 17 on the branch, plus 2 worktree merges |
+| Time in checks | about 25 minutes (`check:fast` per commit, 3 full checks, 6 builds, an `--all` screenshot gate, a11y suite 3.6 min) |
+| Time waiting on CI | about 11 minutes (01:37 PR to 01:48 merge; the STATUS push at 01:40 restarted it), watched to green |
+
+## Record: Needs Grant items 34 and 40 (done in #67, moved from STATUS.md unchanged, 2026-12-11)
+
+34. Edit mode, queued (not built in #61): a post's title, summary and photo, team photos and business details by tapping; emptying
+   an optional line. The protocol already names its target; each needs its own markers and a Worker target.
+40. Queued fix: all of `site.config.ts` reaches a browser chunk (Arrow, markers, `src/edit-mode/build.ts`) since #61; no secret, no effect.

@@ -9,17 +9,16 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #65, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** this STATUS follow-up only.
-- **Edit mode (#61, #63, #65), off by default:** tap text or a photo and publish with one button; the ask box (`editor.editMode.ai`, needs
-  `ANTHROPIC_API_KEY`) turns a typed ask into draft edits, credits capped in code; try-it mode (`editor.editMode.tryIt`) lets anyone
-  try the editor with `?try-it`, saving nothing, with an optional demo ask box capped per visitor and per day. Mocks and a fake AI only.
+- **Merged:** PRs #1 to #67, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** #PR2 (Edit mode build 4), auto-merge queued.
+- **Edit mode (#61, #63, #65, #67, #PR2), off by default:** tap words, photos, posts and business details; add, move and remove sections and
+  make pages; the ask box (`editor.editMode.ai`) and try-it mode (`editor.editMode.tryIt`, `?try-it`, saves nothing). Mocks and a fake AI only.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
-- **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults.
+- **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults (item 31).
 
 ## Needs Grant
 
-In order. First: read "Needs your eyes" on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
+In order. First: read "Needs your eyes" on #PR2 (AGENTS.md) and #67 (AGENTS.md), then on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
 
 0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site and to hustonlogic.com
    (ghuston/huston-tech-website), one PR each, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
@@ -110,8 +109,6 @@ In order. First: read "Needs your eyes" on #63 (AGENTS.md, package.json, site.co
 31. Decide the AGENTS.md question from `docs/TEMPLATE.md` section E: which Huston content rules stay as template defaults.
 33. For each new client repo made from this template: turn on "Allow auto-merge", apply the ruleset, set the Worker secrets yourself
    (`docs/pipeline/client-onboarding-checklist.md`, `docs/SECRETS.md`, `docs/ruleset-protect-main.json`, `docs/LAUNCH-CHECKLIST.md`).
-34. Edit mode, queued (not built in #61): a post's title, summary and photo, team photos and business details by tapping; emptying
-   an optional line. The protocol already names its target; each needs its own markers and a Worker target.
 35. Turn Edit mode on for hustonlogic.com later (accounts, so yours): after the editor (item 20) and uploads (item 22) work there,
    port #61, set `editor.editMode.enabled: true`, `npm run check:config`, PR, merge; then walk it on a phone (`docs/EDITING.md`, "Edit mode").
 36. Ask box on hustonlogic.com later (after 35; port #63; `docs/EDITING.md`, "The ask box"): an Anthropic workspace with a monthly spend
@@ -124,27 +121,30 @@ In order. First: read "Needs your eyes" on #63 (AGENTS.md, package.json, site.co
 39. Its demo ask, optional: a demo-only Anthropic workspace with a spend limit and key; `npx wrangler secret put TRY_IT_ANTHROPIC_API_KEY`;
    `contact.turnstileSiteKey` set; `tryIt.ai.enabled: true`; sync:config; PR; one ask on a phone. Privacy page wording (copy decision).
    Mocks could not prove the real Durable Object counts, Turnstile in the ask box on Safari, or the real API.
-40. Queued fix: all of `site.config.ts` reaches a browser chunk (Arrow, markers, `src/edit-mode/build.ts`) since #61; no secret, no effect.
+41. Walk build 4 on the first real site with Edit mode on (after 35), on a phone: add, edit, move, remove, take back, new page, publish; the live page matches the draft.
+42. Queued from #PR2: in try-it the words of a newly added section cannot be tapped; list items still cannot be added or removed by tapping.
 
 ## For the master
 
-Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 2: copy those five first if not done yet).
+Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 3: copy those five first if not done yet).
 
-- Edit mode build 3, try-it mode, is built and off by default: anyone can try the real editor on a site by adding ?try-it to an address.
-- Try-it mode saves nothing and cannot publish: changes live in that browser tab, photos never leave the phone, and Reset puts it back.
-- It needs no accounts or setup on the site, so it fits a sample site, hustonlogic.com, or a prospect's preview before they pay.
-- An optional demo ask box lets visitors ask the AI for a change: live site only, its own key and spend limit, 5 asks per visitor and 50 a day by default.
-- While someone is trying it, no ad or analytics tag loads, and a signed-in owner always gets the real editor.
+- Edit mode build 4 is built and off by default: the owner adds, moves and removes sections and makes new pages by tapping, no AI needed.
+- The owner picks only from the sections designed for their own site, each shown as a picture in the site's own style; nothing can look home-made.
+- A new section shows with example words, marked as not published; sections a page needs cannot be removed, and the editor says why.
+- The ask box can now add, move or remove a section when asked; anything else still goes to Huston Logic with one button.
+- Edit mode can also change a blog post's title, summary and photo, team photos and the business details, and empty an optional line.
+- Visitors get nothing new: with Edit mode on or off, their pages are unchanged; the new parts load only for the signed-in owner.
 
-## Last run: Edit mode, build 3, try-it mode (2026-12-11)
+## Last run: Edit mode, build 4, sections and new pages (2026-12-11)
 
-Cloud process run, no new dependency; one PR, #65, merged 01:48 UTC with every required check and CodeQL green (rule 18). Opus planned and reviewed, two
-Sonnet implementers in worktrees, Haiku docs. Reviews fixed timeout refunds, IPv6 /64, the earlier question, Turnstile, Exit. Proof:
-production `out/` 66/66 and 20/20 screens identical to `main`, a11y 261 passed, try-it writes refused. Flaky PayPal test fixed.
+Cloud process run, no new dependency; two PRs: #67 (`site.config.ts` out of browser files, with a build check; tapping posts, team photos,
+business details, emptying a line), merged green; #PR2 (build 4), auto-merge queued. Spike: option A (ready-made pieces cut from a build-time page).
+Opus planned, reviewed, integrated; five Sonnet implementers, Haiku docs. Proof: Edit mode off, production HTML 51/51 identical to `main`; on,
+visitor pages 60/60 identical, 0 bytes added (owner-only: `editor.js` 44 to 73 KB, a 57 KB pieces file).
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 1 hour 10 minutes (00:40 to 01:48 UTC, #65 merged) |
-| Commits | 17 on the branch, plus 2 worktree merges |
-| Time in checks | about 25 minutes (`check:fast` per commit, 3 full checks, 6 builds, an `--all` screenshot gate, a11y suite 3.6 min) |
-| Time waiting on CI | about 11 minutes (01:37 PR to 01:48 merge; the STATUS push at 01:40 restarted it), watched to green |
+| Wall-clock time | TIMING |
+| Commits | COMMITS |
+| Time in checks | CHECKS |
+| Time waiting on CI | CIWAIT |
