@@ -35,7 +35,7 @@ The first time a change is seen live, the Worker stores the time. Later answers 
 
 ## Edit mode
 
-Edit mode lets the owner change the site by tapping it. The owner taps a piece of text or a photo, changes it, and sees the change on the page before it goes live. Tapping does not use AI. An optional ask box does: the owner types what they want, and an AI makes the edits (see "The ask box" below). Edits from either way run the same checks, show the same change list, publish the same way and have the same undo as a chat change. Edit mode is off until Huston Logic turns it on for the site (see "Set it up on one site" below).
+Edit mode lets the owner change the site by tapping it. The owner taps a piece of text or a photo, changes it, and sees the change on the page before it goes live. Tapping does not use AI. An optional ask box does: the owner types what they want, and an AI makes the edits (see "The ask box" below). Edits from either way run the same checks, show the same change list, publish the same way and have the same undo as a chat change. Edit mode is off until Huston Logic turns it on for the site (see "Set it up on one site" below). A visitor with no account can also try Edit mode in a demo, where nothing is saved (see "Try-it mode" below).
 
 ### What it does
 
@@ -172,6 +172,85 @@ Edit mode must be on first (`editor.editMode.enabled` is `true`). The ask box is
 - Credit counts are not exact. Two asks sent in the same instant can both pass the last credit, so the most it can go over is the per-minute cap (4 asks). The spending limit on the AI account is the real backstop (see [SECRETS.md](SECRETS.md)).
 - The AI writes in your voice only as well as the voice guide is filled in. Until then the AI is told the guide is not filled in yet.
 - A change of model in settings needs a deploy.
+
+### Try-it mode
+
+Try-it mode is a demo of Edit mode for a visitor with no account. The visitor tries the editor on the site. Nothing is saved, and nothing can be published. It is off until Huston Logic turns it on (see "Set it up for a sample site" below).
+
+#### What it is
+
+- A visitor taps a headline and types over it, swaps a photo, presses **Show before**, and sees the change on the page.
+- It is the same editor an owner gets. The bar's title says **Demo**. Its count says "No changes yet" or "N changes, only in this tab".
+- In place of **Review and publish**, the bar says "This is a demo. On your own site, this is where you publish."
+- The bar has **Reset** and **Exit**. **Reset** puts the page back as it was. It reloads the page and asks nothing. **Exit** ends the demo.
+- **Undo last change** never shows.
+- Text editing works as it does for an owner: the length limits, the counter at 80%, **bold**, Enter and Escape.
+- A chosen photo shows in its place and stays in the browser. A photo the browser cannot show, such as HEIC outside Safari, is refused with a plain message.
+- Changes live only in that browser tab. A reload, **Reset**, **Exit** or a move to another page clears them.
+
+#### How a visitor turns it on
+
+- Add `?try-it` to any page's address, for example `https://[[Site domain]]/?try-it`.
+- A site can show a button or a link to try it. Its link is the page's path followed by `?try-it`, for example `/services?try-it`. The content check accepts only that form. The button's words are the page's own copy, as for any button.
+- A signed-in owner with Edit mode always gets the real editor, not the demo.
+
+#### What it never does
+
+- It never saves anything on the site and never publishes.
+- It never uploads a photo.
+- It never writes to the owner's drafts or to the repo.
+- It never calls the owner's routes, the contact routes or any other write route. The owner's routes still refuse a visitor who has no owner sign-in.
+- Visitor text is shown as plain text. It stays in that browser tab. The one exception is an ask: its words go to the AI (see "The demo ask box" below). The Worker logs only fixed event names and numbers.
+- No ad or analytics tag loads while the demo is on, so no edit, tap or page view is counted.
+- It needs no GitHub App, no sign-in gate, no KV storage and no upload storage.
+
+#### Set it up for a sample site (Huston Logic)
+
+The demo does not need `editor.enabled` or `editor.editMode.enabled`. To turn it on for the live site:
+
+1. Open `site.config.ts` and set `editor.editMode.tryIt.enabled` to `true`.
+2. Run `npm run check:config`.
+3. Open a pull request, and merge it once its checks pass.
+
+Optional: add a button or link to `/?try-it` on a page (see "How a visitor turns it on"). With the demo on, the live site's pages carry the field markers, a longer loader and the demo's files under `/_try-it/`. With it off, the live site is unchanged.
+
+#### Set it up for previews
+
+Set `editor.editMode.tryIt.previews` to `true`. Every branch preview then offers the demo, for example a prospect's preview site. The live site does not offer it unless `enabled` is also `true`. Local runs and CI builds always carry the demo, so the checks test it. With both settings off, the live site and the previews are unchanged.
+
+#### The demo ask box
+
+The demo ask box is an optional part of the demo. A visitor types what they want, and an AI (Claude, made by Anthropic) proposes edits to the fields on that page. The edits show in the tab, marked as demo changes. Nothing is published.
+
+- It is off unless `tryIt.ai.enabled` is `true` and the key is set. It runs on the live site only, never on a preview.
+- Without it, no **Ask** button shows. There is never a scripted or fake answer.
+- A visitor passes a Turnstile check first. Turnstile is Cloudflare's "are you a person" check.
+- If the AI asks a question back, or says it cannot do the request here, the box shows that. A "cannot" answer has no **Send** button. It gives the reason in plain words.
+- If the AI gives no answer, the ask is given back.
+
+The caps are counted in code before any AI call. A refused ask costs nothing.
+
+- Per visitor: 2 asks a minute, and `visitorAsks` a day (default 5, from 1 to 20).
+- For the whole site: `dailyAsks` a day (default 50, from 1 to 1,000). The day is the business's day, in its time zone.
+- When the site's asks for the day are used up, the **Ask** button says "Demo asks used up today".
+- A visitor is counted by a scrambled form of their internet address. The scramble uses a random key that changes every day. The address itself is never stored.
+- The counts are kept in a small Cloudflare storage object (a Durable Object: a storage unit that holds state for one site). Cloudflare sets it up from `wrangler.jsonc` when the site deploys.
+
+Set-up, for Huston Logic:
+
+1. In the Anthropic console, create a workspace just for the demo. Set a monthly spending limit on it. Create an API key in that workspace. A key is a secret code that lets the Worker call the AI.
+2. In the repo folder, run `npx wrangler secret put TRY_IT_ANTHROPIC_API_KEY` and paste the key when asked. This sets it for the production Worker only. The value is never put in chat, a pull request or a log.
+3. Open `site.config.ts`. Set `editor.editMode.tryIt.enabled` to `true` if it is not already on, and `editor.editMode.tryIt.ai.enabled` to `true`. The ask box needs `tryIt.enabled`. You can also set `model` (`claude-haiku-5-5` by default, or `claude-sonnet-5-5`), `dailyAsks` (50 by default) and `visitorAsks` (5 by default).
+4. Run `npm run sync:config`. It lists the secret's name in `wrangler.jsonc`, with the storage binding and its migration. Then run `npm run check:config`.
+5. Open a pull request, and merge it once its checks pass.
+6. Test one ask on a phone, on the live site. Ask for a small change, and check that it shows in the tab only.
+
+#### Known limits
+
+- The demo ask runs on the live site only. A preview offers tapping, not asking.
+- Collection items and business details cannot be edited in the demo, as in Edit mode.
+- If the demo ask is turned off after a deploy, keep its entries in the migrations list in `wrangler.jsonc` by hand, as for booking. A storage class that has shipped cannot be dropped without a delete step.
+- Some private browsing modes block `sessionStorage`. The demo then works on the `?try-it` page itself and ends on the next page.
 
 ## Collections, business details, brand and the notice
 

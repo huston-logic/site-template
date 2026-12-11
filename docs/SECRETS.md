@@ -1,8 +1,8 @@
 # Secrets and settings for the contact form and the site editor
 
 Every secret and public setting the contact form uses, in one place. **Names and places only, never values.** The site owner sets
-every secret personally, in their own Terminal or in the Cloudflare and Google dashboards (one exception: `ANTHROPIC_API_KEY`, the ask box's key, is
-Huston Logic's own, because Huston Logic pays for the AI). Claude, CI and the repo never see them,
+every secret personally, in their own Terminal or in the Cloudflare and Google dashboards (two exceptions: `ANTHROPIC_API_KEY`, the ask box's key, and
+`TRY_IT_ANTHROPIC_API_KEY`, the demo ask's key, are Huston Logic's own, because Huston Logic pays for the AI). Claude, CI and the repo never see them,
 and nothing here should be pasted into chat, a pull request, an issue or a log.
 
 The destination decides which Worker secrets you need, first. It is one setting, `contact.destination` in `site.config.ts`:
@@ -31,12 +31,15 @@ After changing `destination` or `sheetWriter`, run `npm run sync:config` and com
 | `GOOGLE_SHEET_ID` | The Sheet ID (between `/d/` and `/edit` in its URL). | `sheet` with `service-account` | `npx wrangler secret put GOOGLE_SHEET_ID` | `npx wrangler preview base-config secret put GOOGLE_SHEET_ID` |
 | `GITHUB_APP_PRIVATE_KEY` | The private key file (`.pem`) of the site's GitHub App, for the site editor. | Only when `editor.enabled` is true | `npx wrangler secret put GITHUB_APP_PRIVATE_KEY < path/to/key.pem` | Never: the editor is off on previews |
 | `ANTHROPIC_API_KEY` | The Anthropic API key the ask box uses, from a workspace with a monthly spend limit. Set by Huston Logic. With it missing the ask box does not appear. | Only when `editor.editMode.ai.enabled` is true in `site.config.ts` | `npx wrangler secret put ANTHROPIC_API_KEY` | Never: the ask box is off on previews |
+| `TRY_IT_ANTHROPIC_API_KEY` | The Anthropic API key the demo ask box in try-it mode uses, from its own workspace with its own monthly spend limit, separate from the owner's ask box key. Set by Huston Logic. With it missing the demo has no Ask button. | Only when `editor.editMode.tryIt.ai.enabled` is true in `site.config.ts` | `npx wrangler secret put TRY_IT_ANTHROPIC_API_KEY` | Never: the demo ask runs on the live site only |
 | `STRIPE_SECRET_KEY` | The Stripe restricted key (`rk_live_...` in production, `rk_test_...` in previews), with only Checkout Sessions write, PaymentIntents write and Charges read, plus Customers write and Products write while `giftCardRedemption` is `true` (see [PAYMENTS.md](PAYMENTS.md), "Permissions the restricted key needs"). The Worker refuses a key whose mode does not match the site. | Only when `payments.provider` is `"stripe"` in `site.config.ts` | `npx wrangler secret put STRIPE_SECRET_KEY` | `npx wrangler preview base-config secret put STRIPE_SECRET_KEY` (a test key) |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the site's Stripe webhook endpoint (`whsec_...`), for `https://<site domain>/api/payments/stripe`. Test mode has its own endpoint and secret. | Only when `payments.provider` is `"stripe"` in `site.config.ts` | `npx wrangler secret put STRIPE_WEBHOOK_SECRET` | `npx wrangler preview base-config secret put STRIPE_WEBHOOK_SECRET` (the test endpoint's secret) |
 | `PAYPAL_CLIENT_ID` | The client ID of the client's PayPal REST app: the Live app's in production, the Sandbox app's in previews. The Worker talks to live PayPal only in production and to the sandbox only in previews, so keys of the wrong kind are refused and nothing is made. | Only when `payments.provider` is `"paypal"` (then neither Stripe secret is used) | `npx wrangler secret put PAYPAL_CLIENT_ID` | `npx wrangler preview base-config secret put PAYPAL_CLIENT_ID` (the sandbox one) |
 | `PAYPAL_CLIENT_SECRET` | The same app's secret. | As above | `npx wrangler secret put PAYPAL_CLIENT_SECRET` | `npx wrangler preview base-config secret put PAYPAL_CLIENT_SECRET` (the sandbox one) |
 
 `ANTHROPIC_API_KEY` is the one secret the ask box adds (see [docs/EDITING.md](EDITING.md), "The ask box"). Set a monthly spending limit on the Anthropic workspace that holds it. That limit is the backstop to the code's credit caps.
+
+`TRY_IT_ANTHROPIC_API_KEY` is the key for the demo ask box in try-it mode (see [docs/EDITING.md](EDITING.md), "Try-it mode"). It is a separate key in its own workspace, with its own monthly spending limit, so the demo has its own spend limit. Set that limit too.
 
 Setup for payments is in [docs/PAYMENTS.md](PAYMENTS.md). Setup for booking, including its calendar, is in [docs/BOOKING.md](BOOKING.md).
 
