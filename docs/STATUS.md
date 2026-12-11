@@ -9,8 +9,8 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #68, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** [[PR]] (Edit mode build 5).
-- **Edit mode (#61, #63, #65, #67, #68, build 5 in [[PR]]), off by default:** one tap opens one sheet; tap words, photos, posts and business details; add, move and remove sections and
+- **Merged:** PRs #1 to #68, except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR). **Open:** #69 (Edit mode build 5).
+- **Edit mode (#61, #63, #65, #67, #68, build 5 in #69), off by default:** one tap opens one sheet; tap words, photos, posts and business details; add, move and remove sections and
   make pages; the ask box (`editor.editMode.ai`) and try-it mode (`editor.editMode.tryIt`, `?try-it`, saves nothing). Mocks and a fake AI only.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
@@ -115,7 +115,6 @@ In order. First: read "Needs your eyes" on #68 (AGENTS.md) and #67 (AGENTS.md), 
    limit and a key; `npx wrangler secret put ANTHROPIC_API_KEY`; `editor.editMode.ai.enabled: true`, `sync:config`, PR; one ask on a phone.
 37. Run `npm run test:asks` once with the key set on your Mac (cents). Mocks could not prove the real API takes the request, how often each
    model's answers are valid, or the real cost; then pick the default model.
-
 38. Try-it on hustonlogic.com (`docs/EDITING.md`, "Try-it mode"), after item 25: port #65; `tryIt.enabled: true`, check:config, PR, merge; a
    "Try editing this site" button to `/<page>?try-it` (copy decision); walk it on a phone. Previews of a prospect's repo: `tryIt.previews: true`.
 39. Its demo ask, optional: a demo-only Anthropic workspace with a spend limit and key; `npx wrangler secret put TRY_IT_ANTHROPIC_API_KEY`;
@@ -123,8 +122,7 @@ In order. First: read "Needs your eyes" on #68 (AGENTS.md) and #67 (AGENTS.md), 
    Mocks could not prove the real Durable Object counts, Turnstile in the ask box on Safari, or the real API.
 41. Walk build 4 on the first real site with Edit mode on (after 35), on a phone: add, edit, move, remove, take back, new page, publish; the live page matches the draft.
 42. List items (a post, a team member) still cannot be added or removed by tapping (queued from #68; the try-it half of 42 is fixed in build 5).
-43. Walk build 5 on your own iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (15 steps, address bar at the bottom, then at the top).
-   Browser tests cannot show where iOS puts the typing card with the keyboard and its bar up. Then `npm run test:sheet` on the Mac (`npx playwright install webkit` once).
+43. Walk build 5 on your iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (tests cannot show iOS keyboards); then `npm run test:sheet` on the Mac.
 44. Decide whether CI's `a11y` job should also run the sheet specs in WebKit (owner-only `ci.yml` edit: install webkit, run `npm run test:sheet`; about 1 minute more).
 
 ## For the master
@@ -139,3 +137,14 @@ Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 4: copy
 - Images a section draws itself cannot be changed by the owner; a site build now lists them, so we can make them changeable before handover.
 - Visitors get nothing new: with Edit mode off, every page is byte-identical; the editor files load only for the signed-in owner or the demo tab.
 
+## Last run: Edit mode, build 5, the tap sheet and phone polish (2026-12-11)
+
+One PR, #69 (auto-merge queued), no new dependency; WebKit via a new personal cloud environment (`site-template`, adds `cdn.playwright.dev`). Opus planned and reviewed;
+five Sonnet runs, Haiku docs, three reviews, 18 fixes. Proof: production `out/` 67/67 and all screens identical to `main`; a11y 316 passed; WebKit sheet specs 19/19.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 2 hours to #69 opening (08:03 to 10:04 UTC) |
+| Commits | 27 on the branch, plus 3 worktree merges |
+| Time in checks | about 45 minutes (`check:fast` per commit, 3 full checks, 6 builds incl. 2 production, an `--all` screenshot gate, a11y suite 4 times at 3.7 min) |
+| Time waiting on CI | auto-merge queued on #69; see the PR |
