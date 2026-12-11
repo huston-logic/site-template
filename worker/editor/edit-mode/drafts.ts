@@ -2,6 +2,7 @@
 // list of edits, never a proposal: each save runs the editor's own build (the same operations, validator and change list as
 // the chat tools) and stores nothing but the draft. Review stores an ordinary proposal; publishing goes through the editor.
 import { IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
+import { MAX_DOC_KEYS, docEditableFields, parseDocKey } from "../../../src/edit-mode/doc-fields.ts";
 import { editableFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
 import { GitHubError } from "../github.ts";
 import { isObject } from "../json.ts";
@@ -16,8 +17,9 @@ const UPLOAD_SRC_RE = /^upload:[a-z0-9]{8}$/;
 const SUMMARY_MAX = 100;
 
 export interface Edit {
+  /** The target: a page path, or a document key (`item:<kind>/<slug>`, `settings:business`). */
   page: string;
-  /** The full pointer on the page file: /blocks/<n>/content<field>. */
+  /** On a page, the full pointer on the page file (/blocks/<n>/content<field>); on a document, the document's own pointer (/title). */
   pointer: string;
   value: unknown;
   before: unknown;
@@ -41,9 +43,17 @@ interface Draft {
 
 export type EditorField = EditableField & { value: unknown };
 
+/** A document's editable fields (state answer): see src/edit-mode/doc-fields.ts. */
+export interface EditorDoc {
+  key: string;
+  fields: EditorField[];
+}
+
 export interface EditStateData {
   /** The page's editable fields; null when there is no live page file there; absent from a status answer, which never reads the site. */
   page?: { path: string; blocks: { index: number; type: string; fields: EditorField[] }[] } | null;
+  /** The documents asked for with `docs`, only those that are live and have editable fields; absent from a status answer. */
+  docs?: EditorDoc[];
   draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null };
   /** Set once, when a published change reaches live, stopped or stuck and its edits stop being shown as publishing. */
   publishedDone: { change: number; state: string } | null;
@@ -85,7 +95,8 @@ export interface DraftDeps {
 
 export interface DraftMethods {
   /** `path` null is the light status answer: the draft and the change states without reading the site. */
-  editState(owner: Owner, path: string | null): Promise<ToolResult<EditStateData | null>>;
+  editState(owner: Owner, path: string | null, docs?: readonly string[]): Promise<ToolResult<EditStateData | null>>;
+  /** `page` is the target: a page path or a document key. */
   editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
@@ -143,6 +154,26 @@ function livePage(snapshot: Snapshot, path: string): { blocks: unknown[] } | nul
   return { blocks: page.blocks };
 }
 
+/** A target is a page path or the key of a document Edit mode changes. */
+const isTarget = (value: unknown): value is string => typeof value === "string" && (PAGE_PATH_RE.test(value) || parseDocKey(value) !== null);
+const isPageTarget = (target: string): boolean => PAGE_PATH_RE.test(target);
+
+/** The file a target names, as the site holds it now: a page file, an item file or a settings file. */
+function rootOf(snapshot: Snapshot, target: string): unknown {
+  if (isPageTarget(target)) return snapshot.pages.get(target);
+  const doc = parseDocKey(target);
+  if (doc === null) return undefined;
+  return doc.type === "item" ? snapshot.items.get(`${doc.kind}/${doc.slug}`) : snapshot.settings.get(doc.name);
+}
+
+/** The target in the owner's words, for a stale-edit message. */
+function whereIs(target: string): string {
+  if (isPageTarget(target)) return target;
+  const doc = parseDocKey(target);
+  if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
+  return "your business details";
+}
+
 function fieldsOf(registry: readonly AnyBlockDefinition[], block: unknown): { type: string; fields: EditableField[] } | null {
   if (!isObject(block) || typeof block.type !== "string") return null;
   const definition = registry.find((entry) => entry.type === block.type);
@@ -159,7 +190,10 @@ function normalizeImage(value: Record<string, unknown>, current: unknown): Recor
 
 function checkShape(field: EditableField, value: unknown, current: unknown): { ok: true; value: unknown } | { ok: false; problem: string } {
   if (field.kind === "text") {
-    return typeof value === "string" ? { ok: true, value } : { ok: false, problem: `"${field.label}" takes text.` };
+    if (typeof value !== "string") return { ok: false, problem: `"${field.label}" takes text.` };
+    // An optional line may be emptied (the editor then removes it); a required one keeps some text.
+    if (field.required && value.trim() === "") return { ok: false, problem: `"${field.label}" needs some text.` };
+    return { ok: true, value: value.trim() === "" ? "" : value };
   }
   if (!isObject(value)) return { ok: false, problem: `"${field.label}" takes a photo with a description.` };
   const keys = Object.keys(value);
@@ -179,8 +213,16 @@ type Located = { ok: true; field: EditableField; current: unknown; value: unknow
 
 const CANNOT = "That part of the page can't be changed here. Ask your AI app instead.";
 
-/** The field a pointer names on a live page, its current value, and the value checked for shape (build 1's per-field checks). */
+/** The field a pointer names on a live page or in a live document, its current value, and the value checked for shape (build 1's per-field checks). */
 function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown): Located {
+  if (!isPageTarget(page)) {
+    const doc = rootOf(snapshot, page);
+    const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
+    if (!found) return { ok: false, problem: CANNOT };
+    const current = valueAt(doc, pointer);
+    const shaped = checkShape(found, value, current);
+    return shaped.ok ? { ok: true, field: found, current, value: shaped.value } : { ok: false, problem: shaped.problem };
+  }
   const live = livePage(snapshot, page);
   const match = POINTER_RE.exec(pointer);
   if (!live || !match) return { ok: false, problem: CANNOT };
@@ -214,14 +256,25 @@ function forgetAsk(draft: Draft, page: unknown, pointer: unknown): void {
 }
 
 const summaryFor = (edits: Edit[]): string => {
-  const pages = [...new Set(edits.map((edit) => edit.page))];
+  const pages = [...new Set(edits.map((edit) => edit.page).filter(isPageTarget))];
+  const docs = new Set(edits.map((edit) => edit.page).filter((target) => !isPageTarget(target))).size;
   const count = `${edits.length} ${edits.length === 1 ? "change" : "changes"}`;
   const where = pages[0] === "/" ? "the home page" : pages[0];
-  const text = pages.length === 1 ? `Edit mode: ${count} on ${where}` : `Edit mode: ${count} on ${pages.length} pages`;
+  const onPages = pages.length === 1 ? where : `${pages.length} pages`;
+  const other = `${docs} other ${docs === 1 ? "detail" : "details"}`;
+  const text = pages.length === 0 ? `Edit mode: ${count} on ${other}` : docs === 0 ? `Edit mode: ${count} on ${onPages}` : `Edit mode: ${count} on ${onPages} and ${other}`;
   return text.slice(0, SUMMARY_MAX);
 };
 
-const operationsFor = (edits: Edit[]): unknown[] => edits.map((edit) => ({ op: "set", page: edit.page, pointer: edit.pointer, value: edit.value }));
+/** An emptied optional line is "set to nothing", which removes the key from its file. */
+const operationsFor = (edits: Edit[]): unknown[] =>
+  edits.map((edit) => {
+    const value = edit.value === "" ? null : edit.value;
+    if (isPageTarget(edit.page)) return { op: "set", page: edit.page, pointer: edit.pointer, value };
+    const doc = parseDocKey(edit.page);
+    if (doc?.type === "settings") return { op: "set", settings: doc.name, pointer: edit.pointer, value };
+    return { op: "set", item: doc?.type === "item" ? `${doc.kind}/${doc.slug}` : "", pointer: edit.pointer, value };
+  });
 
 export function createDrafts(deps: DraftDeps): DraftMethods {
   const { kv, registry } = deps;
@@ -252,8 +305,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     for (const edit of edits) {
       // An edit made while a change is publishing starts from that change's text, which the page file only has once it is live.
       const publishing = held.some((h) => h.page === edit.page && h.pointer === edit.pointer && deepEqual(h.value, edit.before));
-      if (!publishing && !deepEqual(valueAt(snapshot.pages.get(edit.page), edit.pointer), edit.before)) {
-        problems.push(`"${edit.label}" on ${edit.page} has changed since you edited it. Use Discard and make that change again.`);
+      if (!publishing && !deepEqual(valueAt(rootOf(snapshot, edit.page), edit.pointer), edit.before)) {
+        problems.push(`"${edit.label}" on ${whereIs(edit.page)} has changed since you edited it. Use Discard and make that change again.`);
       }
     }
     return problems;
@@ -264,7 +317,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     if (edits.length > MAX_OPERATIONS) {
       return [`You have ${MAX_OPERATIONS} unpublished changes, the most one publish can hold. Review and publish these first, then keep going.`];
     }
-    if (new Set(edits.map((edit) => edit.page)).size > MAX_PAGES) {
+    if (new Set(edits.map((edit) => edit.page).filter(isPageTarget)).size > MAX_PAGES) {
       return [`One publish can change at most ${MAX_PAGES} pages. Publish these first, then change the next page.`];
     }
     if (edits.length === 0) return null;
@@ -278,7 +331,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
   }
 
   return {
-    async editState(owner, path) {
+    async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
         const draft = await load(owner);
         const [snapshot, listed] = await Promise.all([path === null ? Promise.resolve(null) : deps.readSite(), deps.changes(draft.published?.change)]);
@@ -292,6 +345,14 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
           const content = isObject(block) ? block.content : undefined;
           blocks.push({ index, type: fields.type, fields: fields.fields.map((field) => ({ ...field, value: valueAt(content, field.pointer) })) });
         });
+        const docs: EditorDoc[] = [];
+        if (snapshot !== null) {
+          for (const key of [...new Set(docKeys)].slice(0, MAX_DOC_KEYS)) {
+            const doc = rootOf(snapshot, key);
+            const fields = docEditableFields(key, doc);
+            if (fields.length > 0) docs.push({ key, fields: fields.map((field) => ({ ...field, value: valueAt(doc, field.pointer) })) });
+          }
+        }
         let publishedDone: EditStateData["publishedDone"] = null;
         if (draft.published && listed !== null) {
           const held = changes.find((entry) => entry.change === draft.published?.change);
@@ -303,7 +364,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
           }
         }
         const data: EditStateData = {
-          ...(path === null ? {} : { page: found ? { path, blocks } : null }),
+          ...(path === null ? {} : { page: found ? { path, blocks } : null, docs }),
           draft: { edits: draft.edits, count: draft.edits.length, review: draft.review ?? null, published: draft.published ?? null, lastAsk: draft.lastAsk ? { count: draft.lastAsk.items.length } : null },
           publishedDone,
           change: latest ? { change: latest.change, state: latest.state, title: latest.title } : null,
@@ -316,7 +377,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
     async editSave(owner, input) {
       const { page, pointer, value } = input;
-      if (typeof page !== "string" || !PAGE_PATH_RE.test(page) || typeof pointer !== "string") return problemsOf(["Say which page and which text to change."]);
+      if (!isTarget(page) || typeof pointer !== "string") return problemsOf(["Say which page and which text to change."]);
       return guarded<EditSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const located = locate(registry, snapshot, page, pointer, value);

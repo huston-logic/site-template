@@ -3,6 +3,7 @@
 import type { EditorConfig } from "../../config.ts";
 import { BASE_HEADERS, jsonResponse } from "../../http.ts";
 import { readBody } from "../../read-body.ts";
+import { MAX_DOC_KEYS } from "../../../src/edit-mode/doc-fields.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { isObject } from "../json.ts";
 import type { ThemeColors } from "../owner-page.ts";
@@ -172,7 +173,9 @@ export async function handleEditMode(
   }
   if (sub === "state") {
     if (method !== "GET") return no(405, "That is not something this page does.");
-    const state = await ctx.editor.editState(owner, new URL(request.url).searchParams.get("path") ?? "/");
+    const params = new URL(request.url).searchParams;
+    const docs = (params.get("docs") ?? "").split(",").filter((key) => key !== "");
+    const state = await ctx.editor.editState(owner, params.get("path") ?? "/", docs.slice(0, MAX_DOC_KEYS));
     return answer(state, await askExtra(ctx, state));
   }
   const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;

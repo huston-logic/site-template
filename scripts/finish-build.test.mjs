@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { siteConfig } from "../site.config.ts";
-import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, finishBuild } from "./finish-build.mjs";
+import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, finishBuild, writeTryItFiles } from "./finish-build.mjs";
 import { headersText } from "./headers-text.mjs";
 import { FIXTURE_TRACKING } from "../src/tracking/config.ts";
 
@@ -392,4 +392,25 @@ test("a build that needs pieces fails loudly when the page is missing or empty",
   writeFileSync(join(empty, "blocks", "sections.html"), "<html></html>");
   assert.throws(() => finishBuild({ outDir: empty, env: PREVIEW, productionBranch: "main", siteConfig: noTryIt(siteConfig) }), /no sections/);
   assert.equal(piecesGone(empty), true);
+});
+
+test("a local build writes docs.json: the live posts and team members and the business details a visitor can already see", () => {
+  const outDir = fakeOut();
+  const pagesDir = mkdtempSync(join(tmpdir(), "try-it-pages-"));
+  const contentDir = mkdtempSync(join(tmpdir(), "try-it-content-"));
+  mkdirSync(join(contentDir, "collections", "posts"), { recursive: true });
+  mkdirSync(join(contentDir, "collections", "team"), { recursive: true });
+  mkdirSync(join(contentDir, "collections", "videos"), { recursive: true });
+  const photo = { src: "/images/a.jpg", alt: "A table by a window" };
+  writeFileSync(join(contentDir, "collections", "posts", "out.json"), JSON.stringify({ status: "live", title: "Out now", description: "Read me.", date: "2026-03-27", body: [] }));
+  writeFileSync(join(contentDir, "collections", "posts", "later.json"), JSON.stringify({ status: "draft", title: "Secret draft", description: "Soon.", date: "2026-03-27", body: [] }));
+  writeFileSync(join(contentDir, "collections", "team", "sam.json"), JSON.stringify({ status: "live", name: "Sam", role: "Owner", photo, order: 1 }));
+  writeFileSync(join(contentDir, "collections", "videos", "v.json"), JSON.stringify({ status: "live", title: "A video" }));
+  writeFileSync(join(contentDir, "business.json"), JSON.stringify({ name: "Acme", phone: "555 0142", email: "", address: ["1 Main Street"], hours: null, social: [], listings: [], staffedLocation: false }));
+  writeTryItFiles(outDir, siteConfig, false, pagesDir, undefined, contentDir);
+  const raw = readFileSync(join(tryItFiles(outDir), "docs.json"), "utf8");
+  const docs = JSON.parse(raw);
+  assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "settings:business"]);
+  assert.deepEqual(docs[2].fields.map((f) => f.pointer), ["/phone", "/address/0"]);
+  assert.ok(!raw.includes("Secret draft") && !raw.includes("A video"));
 });
