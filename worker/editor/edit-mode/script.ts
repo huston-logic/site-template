@@ -1681,6 +1681,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         stopPolling();
         watching = false;
         if (done.state === "live") {
+          update();
           celebrate(done.change);
           /* The page reloads to show what is live (at once under reduced motion), so the words are kept for the page that comes back. */
           try { sessionStorage.setItem("hl-edit-note", "Live! Change " + done.change + " is on your site."); } catch (e) { /* no storage */ }
