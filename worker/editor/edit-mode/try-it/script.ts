@@ -452,6 +452,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
 
   /* The page is shown in this tab with a Back button; its top section carries the page's name. */
   gotoNewPage = function (path) {
+    /* The page is drawn here, not loaded: the sheet's history entry is dropped (its popstate is consumed) and the page stays. */
+    closeSheet({ noFocus: true });
     return api("GET", stateUrl(path)).then(function (res) {
       if (!res.ok || !res.newPage) { say("That page can't be shown here."); return; }
       ingest(res);
@@ -492,7 +494,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     ui.bar.setAttribute("aria-label", "Edit mode demo");
     ui.discard.textContent = "Reset";
     /* Beside the title it fills the row's spare width; on a phone it takes a line of its own and the three buttons share the next. */
-    ui.demo = el("span", "note grow", "Nothing you change here is saved.");
+    ui.demo = el("span", "note grow", DEMO);
     ui.slot.parentNode.insertBefore(ui.demo, ui.slot);
     if (!BOOT.ask) ui.slot.hidden = true;
     ui.review.hidden = true;

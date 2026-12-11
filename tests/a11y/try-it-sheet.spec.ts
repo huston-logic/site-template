@@ -46,7 +46,7 @@ function showcaseContents(): { type: string; content: Record<string, unknown> }[
   return list;
 }
 
-const NOTE = "Nothing you change here is saved.";
+const NOTE = "This is a demo. On your own site, this is where you publish.";
 
 test.describe("the try-it walk, no sign-in, at 390 wide", () => {
   test.beforeEach(async ({ page, browserName }) => {

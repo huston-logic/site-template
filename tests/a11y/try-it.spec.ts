@@ -50,7 +50,7 @@ test("a visitor opens ?try-it, changes a headline, resets, and exits; nothing is
   await expect(bar.getByText("Demo", { exact: true })).toBeVisible();
   await expect(bar.getByText("No changes yet")).toBeVisible();
   // The demo says nothing is saved, where the owner's bar has Review and publish (which a demo never has).
-  await expect(bar.getByText("Nothing you change here is saved.")).toBeVisible();
+  await expect(bar.getByText("This is a demo. On your own site, this is where you publish.")).toBeVisible();
   await expect(bar.getByRole("button", { name: "Review and publish" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Undo last change" })).toBeHidden();
   await axeClean(page);
