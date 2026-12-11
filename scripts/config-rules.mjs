@@ -149,6 +149,44 @@ function askProblems(c, mode) {
   return problems;
 }
 
+const TRY_IT_KEYS = ["enabled", "previews", "ai"];
+const TRY_IT_AI_KEYS = ["enabled", "model", "dailyAsks", "visitorAsks"];
+const TRY_IT_MAX_VISITOR_ASKS = 20; // TRY_IT_LIMITS.maxVisitorAsks in worker/editor/edit-mode/try-it/contract.ts
+
+/**
+ * Try-it mode (`editor.editMode.tryIt`): a visitor tries the editor with nothing saved. It needs neither the editor nor Edit
+ * mode, so it is checked whether or not they are on. The demo ask box (`ai`) runs on the live site only, so it needs `enabled`.
+ */
+function tryItProblems(c) {
+  const t = c.editor?.editMode?.tryIt;
+  if (t === undefined) return [];
+  const where = "site.config.ts  editor.editMode.tryIt";
+  if (typeof t !== "object" || t === null || Array.isArray(t)) return [`${where} must be { enabled, previews, ai }`];
+  const problems = [];
+  for (const key of Object.keys(t)) {
+    if (!TRY_IT_KEYS.includes(key)) problems.push(`${where}.${key} is not a try-it setting. The settings are: ${TRY_IT_KEYS.join(", ")}`);
+  }
+  for (const key of ["enabled", "previews"]) {
+    if (typeof t[key] !== "boolean") problems.push(`${where}.${key} must be true or false`);
+  }
+  const ai = t.ai;
+  if (ai === undefined) return problems;
+  if (typeof ai !== "object" || ai === null || Array.isArray(ai)) return [...problems, `${where}.ai must be { enabled, model, dailyAsks, visitorAsks }`];
+  for (const key of Object.keys(ai)) {
+    if (!TRY_IT_AI_KEYS.includes(key)) problems.push(`${where}.ai.${key} is not a demo ask box setting. The settings are: ${TRY_IT_AI_KEYS.join(", ")}`);
+  }
+  if (typeof ai.enabled !== "boolean") problems.push(`${where}.ai.enabled must be true or false`);
+  else if (ai.enabled && t.enabled === false) problems.push(`${where}.ai.enabled is true, but tryIt.enabled is not. The demo ask box runs on the live site only, so turn tryIt.enabled on first`);
+  if (!ASK_MODELS.includes(ai.model)) problems.push(`${where}.ai.model must be one of ${ASK_MODELS.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(ai.model)}`);
+  if (!askCredits(ai.dailyAsks)) problems.push(`${where}.ai.dailyAsks must be a whole number from 1 to 1000, not ${JSON.stringify(ai.dailyAsks)}`);
+  const visitorOk = Number.isInteger(ai.visitorAsks) && ai.visitorAsks >= 1 && ai.visitorAsks <= TRY_IT_MAX_VISITOR_ASKS;
+  if (!visitorOk) problems.push(`${where}.ai.visitorAsks must be a whole number from 1 to ${TRY_IT_MAX_VISITOR_ASKS}, not ${JSON.stringify(ai.visitorAsks)}`);
+  else if (askCredits(ai.dailyAsks) && ai.visitorAsks > ai.dailyAsks) {
+    problems.push(`${where}.ai.visitorAsks (${ai.visitorAsks}) is more than dailyAsks (${ai.dailyAsks}), so one visitor could use the whole day`);
+  }
+  return problems;
+}
+
 /** Edit mode (`editor.editMode`) is a front door on the owner's editor, so it needs the editor on. Nothing is checked while it is off. */
 function editModeProblems(c) {
   const mode = c.editor?.editMode;
@@ -225,7 +263,15 @@ export function wranglerText(c) {
   const payments = c.payments ? c.payments : null;
   const booking = c.booking ? c.booking : null;
   const askOn = editor !== null && editor.editMode?.enabled === true && editor.editMode.ai?.enabled === true;
-  const secrets = [...secretsFor(c.contact, payments, booking), ...(editor ? ["GITHUB_APP_PRIVATE_KEY"] : []), ...(askOn ? ["ANTHROPIC_API_KEY"] : [])];
+  // The demo ask box (try-it mode) needs neither the editor nor Edit mode, and runs on the live site only.
+  const tryIt = c.editor?.editMode?.tryIt;
+  const tryItAskOn = tryIt?.enabled === true && tryIt.ai?.enabled === true;
+  const secrets = [
+    ...secretsFor(c.contact, payments, booking),
+    ...(editor ? ["GITHUB_APP_PRIVATE_KEY"] : []),
+    ...(askOn ? ["ANTHROPIC_API_KEY"] : []),
+    ...(tryItAskOn ? ["TRY_IT_ANTHROPIC_API_KEY"] : []),
+  ];
   const rate = (name, id, lim, period) => `{ "name": "${name}", "namespace_id": "${id}", "simple": { "limit": ${lim}, "period": ${period} } }`;
   const contactRate = (id) => rate("CONTACT_RATE_LIMIT", id, limit, periodSeconds);
   const paths = ["/api/*", ...(editor ? EDITOR_PATHS : [])].map((p) => `"${p}"`).join(", ");
@@ -251,17 +297,29 @@ export function wranglerText(c) {
   "images": { "binding": "IMAGES" },
 `
       : "";
-  // The booking lock is a Durable Object. A class that has shipped cannot be dropped without a "deleted_classes" migration
-  // (which erases its data), so the migration below is kept even if booking is later turned off (docs/BOOKING.md).
+  // Durable Objects: the booking lock and the demo ask box's meter. A class that has shipped cannot be dropped without a
+  // "deleted_classes" migration (which erases its data), so each migration is kept even if its feature is later turned off.
+  // The list only ever grows at the end, booking's first, so a site that adds the other feature keeps the same list (try-it design T10).
+  const durableBindings = [
+    ...(booking ? ['{ "name": "BOOKING_LOCK", "class_name": "BookingLock" }'] : []),
+    ...(tryItAskOn ? ['{ "name": "TRY_IT_METER", "class_name": "TryItMeter" }'] : []),
+  ];
+  const durableMigrations = [
+    ...(booking ? ['{ "tag": "booking-lock-v1", "new_sqlite_classes": ["BookingLock"] }'] : []),
+    ...(tryItAskOn ? ['{ "tag": "try-it-meter-v1", "new_sqlite_classes": ["TryItMeter"] }'] : []),
+  ];
+  const durableObjects =
+    durableBindings.length === 0
+      ? ""
+      : `${booking ? "  // Serialises booking checkouts per calendar so two visitors cannot take one time (docs/BOOKING.md).\n" : ""}${tryItAskOn ? "  // Counts the try-it demo ask box's asks per visitor and per day, atomically (docs/EDITING.md, \"Try-it mode\").\n" : ""}  "durable_objects": { "bindings": [${durableBindings.join(", ")}] },
+  // Once deployed, ${durableBindings.length > 1 ? "a class" : "this class"} cannot be removed without a delete migration, which erases its data.
+  "migrations": [${durableMigrations.join(", ")}],
+`;
   const bookingBindings = booking
-    ? `  // Serialises booking checkouts per calendar so two visitors cannot take one time (docs/BOOKING.md).
-  "durable_objects": { "bindings": [{ "name": "BOOKING_LOCK", "class_name": "BookingLock" }] },
-  // Once deployed, this class cannot be removed without a delete migration, which erases its data.
-  "migrations": [{ "tag": "booking-lock-v1", "new_sqlite_classes": ["BookingLock"] }],
-  // Every 15 minutes: releases the holds of checkouts that were never paid and finishes bookings whose webhook was missed.
+    ? `${durableObjects}  // Every 15 minutes: releases the holds of checkouts that were never paid and finishes bookings whose webhook was missed.
   "triggers": { "crons": ["*/15 * * * *"] },
 `
-    : "";
+    : durableObjects;
   // A PayPal site uses no webhook, so without booking's timer it needs its own (docs/PAYMENTS.md, "PayPal").
   const paypalTimer =
     payments?.provider === "paypal" && !booking
@@ -428,7 +486,7 @@ function contactPathProblems(c) {
 
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...fixedBrandProblems(c), ...trackingProblems(c.tracking)];
+  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...fixedBrandProblems(c), ...tryItProblems(c), ...trackingProblems(c.tracking)];
 }
 
 function siteProblems(c) {
