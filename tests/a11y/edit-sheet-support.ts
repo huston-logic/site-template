@@ -146,6 +146,8 @@ export async function openSheet(page: Page, thing: Locator, touch: boolean, name
   await activate(page, thing, touch);
   const dlg = sheet(page, name);
   await expect(dlg).toBeVisible();
+  // The sheet puts focus on its first row a moment after it is up; a move made before that would be undone by it.
+  await expect(dlg.locator(":focus")).toHaveCount(1);
   return dlg;
 }
 
