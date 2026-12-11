@@ -19,6 +19,8 @@ export interface ProviderInput {
   fieldIds: string[];
   /** When set, the add, move and remove section tools are offered too (Edit mode, build 4). */
   sections?: SectionTools;
+  /** Replaces the ask's tools (a suggestion offers its own two). */
+  tools?: unknown[];
   fetch?: typeof fetch;
 }
 
@@ -108,12 +110,12 @@ export function askTools(fieldIds: string[], sections?: SectionTools): unknown[]
 }
 
 /** The request body: no sampling parameters and no thinking setting (the API version refuses the first, and the model's default is fine). */
-export function askBody(input: Pick<ProviderInput, "model" | "system" | "user" | "fieldIds" | "sections">): Record<string, unknown> {
+export function askBody(input: Pick<ProviderInput, "model" | "system" | "user" | "fieldIds" | "sections" | "tools">): Record<string, unknown> {
   return {
     model: input.model,
     max_tokens: ASK_LIMITS.maxOutputTokens,
     system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
-    tools: askTools(input.fieldIds, input.sections),
+    tools: input.tools ?? askTools(input.fieldIds, input.sections),
     tool_choice: { type: "auto", disable_parallel_tool_use: true },
     output_config: { effort: "low" },
     messages: [{ role: "user", content: input.user }],
