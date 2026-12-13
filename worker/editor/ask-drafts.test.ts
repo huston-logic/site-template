@@ -94,7 +94,7 @@ test("a photo description changes only the alt text, and a photo swap is refused
     title: "About",
     description: "About the shop.",
     status: "live",
-    blocks: [{ type: "hero", content: { title: "About us" } }, { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: ["We have been here a while."] } }],
+    blocks: [{ type: "hero", content: { title: "About us" } }, { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: [{ text: "We have been here a while." }] } }],
   };
   const t = makeTestEditor({ github: seedSite({ "src/content/pages/about.json": JSON.stringify(about, null, 2) + "\n" }) });
   const pointer = "/blocks/1/content/image";

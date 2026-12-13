@@ -69,9 +69,14 @@
         "rule": "A lowercase name (letters, digits, hyphens; starts with a letter; at most 40 characters) that links can point to as /page#name. Unique on the page."
       },
       {
+        "key": "hidden",
+        "required": false,
+        "rule": "true hides the section: it stays in the file but visitors do not get it. Leave it out to show the section. Set it with a set on /blocks/<index>/hidden (null shows it again). The editor never hides the page's first section or the contact form."
+      },
+      {
         "key": "content",
         "required": true,
-        "rule": "The block's fields, as listed in its entry."
+        "rule": "The block's fields, as listed in its entry. Any entry of a list of objects may also have \"hidden\": true, which keeps it in the file but not on the page (a list still needs its minimum of entries that are not hidden)."
       }
     ],
     "status": {
@@ -392,18 +397,30 @@
             "max": 8
           },
           "of": {
-            "kind": "text",
+            "kind": "object",
             "label": "Paragraph",
             "required": true,
-            "max": 900
+            "fields": [
+              {
+                "name": "text",
+                "kind": "text",
+                "label": "Paragraph",
+                "required": true,
+                "max": 900
+              }
+            ]
           }
         }
       ],
       "example": {
         "heading": "A short heading that says what this section covers",
         "paragraphs": [
-          "A paragraph of plain text that describes itself.",
-          "A second paragraph, also plain text, that continues the thought."
+          {
+            "text": "A paragraph of plain text that describes itself."
+          },
+          {
+            "text": "A second paragraph, also plain text, that continues the thought."
+          }
         ]
       }
     },
@@ -1068,10 +1085,18 @@
             "max": 4
           },
           "of": {
-            "kind": "text",
+            "kind": "object",
             "label": "Paragraph",
             "required": true,
-            "max": 600
+            "fields": [
+              {
+                "name": "text",
+                "kind": "text",
+                "label": "Paragraph",
+                "required": true,
+                "max": 600
+              }
+            ]
           }
         },
         {
@@ -1089,8 +1114,12 @@
         },
         "heading": "A short heading that says what the photo is about",
         "paragraphs": [
-          "A few sentences that tell the story behind the photo in plain words.",
-          "A second paragraph for the detail a visitor would ask about next."
+          {
+            "text": "A few sentences that tell the story behind the photo in plain words."
+          },
+          {
+            "text": "A second paragraph for the detail a visitor would ask about next."
+          }
         ],
         "action": {
           "label": "A short button label",

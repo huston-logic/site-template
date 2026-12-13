@@ -8,7 +8,7 @@ export const photoTextDefinition = defineBlock({
   fields: {
     image: { kind: "image", shape: "4:3", label: "Photo", help: "Cropped to a 4 by 3 shape." },
     heading: { kind: "text", label: "Heading", max: 90 },
-    paragraphs: { kind: "list", label: "Paragraphs", min: 1, max: 4, of: { kind: "text", label: "Paragraph", max: 600 } },
+    paragraphs: { kind: "list", label: "Paragraphs", min: 1, max: 4, of: { kind: "object", label: "Paragraph", fields: { text: { kind: "text", label: "Paragraph", max: 600 } } } },
     action: { kind: "action", label: "Button", labelMax: 40, required: false },
   },
   variants: [
@@ -24,8 +24,8 @@ export const photoTextDefinition = defineBlock({
     },
     heading: "A short heading that says what the photo is about",
     paragraphs: [
-      "A few sentences that tell the story behind the photo in plain words.",
-      "A second paragraph for the detail a visitor would ask about next.",
+      { text: "A few sentences that tell the story behind the photo in plain words." },
+      { text: "A second paragraph for the detail a visitor would ask about next." },
     ],
     action: { label: "A short button label", href: CONTACT_PATH },
   },

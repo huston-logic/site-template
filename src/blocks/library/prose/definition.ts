@@ -7,13 +7,13 @@ export const proseDefinition = defineBlock({
   source: "library",
   fields: {
     heading: { kind: "text", label: "Heading", max: 90 },
-    paragraphs: { kind: "list", label: "Paragraphs", min: 1, max: 8, of: { kind: "text", label: "Paragraph", max: 900 } },
+    paragraphs: { kind: "list", label: "Paragraphs", min: 1, max: 8, of: { kind: "object", label: "Paragraph", fields: { text: { kind: "text", label: "Paragraph", max: 900 } } } },
   },
   variants: [{ name: "default", description: "Paragraphs in a comfortable reading width." }],
   placement: { position: "any", maxPerPage: 4, rhythm: "section", joinsHero: true },
   motion: { entrance: "default" },
   example: {
     heading: "A short heading that says what this section covers",
-    paragraphs: ["A paragraph of plain text that describes itself.", "A second paragraph, also plain text, that continues the thought."],
+    paragraphs: [{ text: "A paragraph of plain text that describes itself." }, { text: "A second paragraph, also plain text, that continues the thought." }],
   },
 });

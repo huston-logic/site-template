@@ -7,7 +7,7 @@ import type { ToolResult } from "./types.ts";
 import { PREVIEW_SAFETY_CAP } from "./service.ts";
 
 const OWNER = { email: "owner@example.test" };
-const friday = (value: string) => [{ op: "set", page: "/hours", pointer: "/blocks/1/content/paragraphs/1", value }];
+const friday = (value: string) => [{ op: "set", page: "/hours", pointer: "/blocks/1/content/paragraphs/1/text", value }];
 const idOf = (result: ToolResult) => (result.data as { proposal_id: string }).proposal_id;
 const changeOf = (result: ToolResult) => (result.data as { change: number }).change;
 

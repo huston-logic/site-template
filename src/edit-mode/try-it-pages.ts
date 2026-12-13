@@ -42,6 +42,7 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
         position: definition.placement.position,
         ...(typeof maxPerPage === "number" ? { maxPerPage } : {}),
         keep: mustKeep({ page: path, type, index, contactPath: context.contactPath, catalogPath: context.catalogPath }),
+        ...(block["hidden"] === true ? { hidden: true as const } : {}),
       });
     }
     const content = block["content"];
@@ -56,7 +57,8 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
       for (const [name, field] of Object.entries(definition.fields)) {
         const items = content[name];
         if (field.kind === "list" && field.of.kind === "object" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(name) && Array.isArray(items)) {
-          lists.push({ block: index, pointer: `/${name}`, label: field.label, itemLabel: field.of.label, min: field.min, max: field.max, live: items.length });
+          const hidden = items.flatMap((item, at) => (isRecord(item) && item["hidden"] === true ? [at] : []));
+          lists.push({ block: index, pointer: `/${name}`, label: field.label, itemLabel: field.of.label, min: field.min, max: field.max, live: items.length, ...(hidden.length > 0 ? { hidden } : {}) });
         }
       }
     }

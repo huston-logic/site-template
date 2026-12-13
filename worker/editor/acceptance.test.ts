@@ -76,7 +76,7 @@ test("Change Friday hours to 9 to 3.", async () => {
   const read = await ai("get_page", { path: "/hours" });
   assert.match(read.text, /Friday: 9 to 5/);
 
-  const proposed = await ai("propose_change", { summary: "Friday hours 9 to 3", operations: [set("/hours", "/blocks/1/content/paragraphs/1", "Friday: 9 to 3")] });
+  const proposed = await ai("propose_change", { summary: "Friday hours 9 to 3", operations: [set("/hours", "/blocks/1/content/paragraphs/1/text", "Friday: 9 to 3")] });
   assert.equal(proposed.isError, false);
   assert.equal(
     proposed.text,
@@ -84,7 +84,7 @@ test("Change Friday hours to 9 to 3.", async () => {
       "Proposal p0000001: Friday hours 9 to 3",
       "",
       'Page /hours ("Opening hours"):',
-      '  Block 2 (Text section), Paragraphs, entry 2:',
+      '  Block 2 (Text section), Paragraphs, entry 2, Paragraph:',
       '    was: "Friday: 9 to 5"',
       '    now: "Friday: 9 to 3"',
       "",
@@ -241,7 +241,7 @@ test("Archive the Careers page. ... Bring it back.", async () => {
 test("Undo that.", async () => {
   const t = site();
   const ai = aiApp(t);
-  const proposed = await ai("propose_change", { summary: "Friday hours 9 to 3", operations: [set("/hours", "/blocks/1/content/paragraphs/1", "Friday: 9 to 3")] });
+  const proposed = await ai("propose_change", { summary: "Friday hours 9 to 3", operations: [set("/hours", "/blocks/1/content/paragraphs/1/text", "Friday: 9 to 3")] });
   await ai("publish_change", { proposal_id: proposalId(proposed), owner_confirmation: "Yes" });
   t.github.merge(1);
 

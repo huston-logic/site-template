@@ -18,12 +18,17 @@ may want to change must be content fields in the block's definition, so they can
 Words that are only decoration (never read as content) stay in the design. The same report lists the words drawn inside
 a section's picture that no field marks.
 
+Repeated items are a list. Any items a block repeats (steps, cards, bullets, questions, logos, paragraphs) are one list field
+of objects, never numbered fields (`step1`, `step2`) and never a list of plain words. The owner can then add to the list, take
+from it, move an item up or down and hide an item or the whole section, all by tapping, with no AI. A hidden section or item
+stays in the file with `hidden: true` and visitors do not get it. `npm run report:lists` lists every block that breaks this.
+
 ## Page rules
 
 - **Page file.** One file per page in src/content/pages/. home.json is the home page (/); every other file is named after its path (services.json is /services; services--residential.json is /services/residential, a page under another). Paths are lowercase words joined by hyphens, one or two levels deep, and each is used once. A two-level path cannot start with /blog, the catalog page or another address the site keeps, and the catalog block stays on a one-level page.
 - **Page keys.** `path`: "/", a one-level path like "/services" or a two-level path like "/services/residential". Must match the file name. `title`: The page's search-result title, 1 to 70 characters. `description`: The page's search-result description, 1 to 170 characters. `status`: "live" or "archived". `menu` (optional): Where the page appears in the menu: { label, order, places }. `blocks`: The page's sections, in order: at most 20.
 - **Menu.** `label`: The words in the menu, 1 to 24 characters. `order`: A number; lower numbers come first. `places`: Any of "header", "footer", "legal". A page appears in the menu only if it has a menu entry. At most 6 live pages may be in the header.
-- **Block keys.** `type`: The name of a block in this catalog. `variant` (optional): One of the block's variants; the first is used when it is left out. `anchor` (optional): A lowercase name (letters, digits, hyphens; starts with a letter; at most 40 characters) that links can point to as /page#name. Unique on the page. `content`: The block's fields, as listed in its entry.
+- **Block keys.** `type`: The name of a block in this catalog. `variant` (optional): One of the block's variants; the first is used when it is left out. `anchor` (optional): A lowercase name (letters, digits, hyphens; starts with a letter; at most 40 characters) that links can point to as /page#name. Unique on the page. `hidden` (optional): true hides the section: it stays in the file but visitors do not get it. Leave it out to show the section. Set it with a set on /blocks/<index>/hidden (null shows it again). The editor never hides the page's first section or the contact form. `content`: The block's fields, as listed in its entry. Any entry of a list of objects may also have "hidden": true, which keeps it in the file but not on the page (a list still needs its minimum of entries that are not hidden).
 - **Status.** `live`: the page is built, listed in the menu places it asks for, and in the sitemap. `archived`: the page leaves the build, the menu and the sitemap. The file and its content stay, and setting it back to live restores it. A link to an archived page fails the check.
 - **Required pages.** `/` and `/contact` must exist and stay live. Reserved paths no page may take: `/blocks`, `/api`, `/contact/thanks`, `/gift-cards/thanks`, `/booking/thanks`, `/og.png`, `/icon.svg`, `/sitemap.xml`, `/robots.txt`, `/404`, `/index`, `/_not-found`, `/_next`, `/mcp`, `/owner`, `/oauth`.
 - **The first block.** The first block must be a block whose position is "first" (the hero). It carries the page's one H1, so a page has exactly one.
@@ -487,7 +492,8 @@ A heading with a few paragraphs under it. Good for a story, a background or a lo
 | Field | What it is | Required | Limits |
 | --- | --- | --- | --- |
 | `heading` | Heading | yes | up to 90 characters |
-| `paragraphs` | Paragraphs | yes | 1 to 8 items, each up to 900 characters |
+| `paragraphs` | Paragraphs | yes | 1 to 8 items |
+| `paragraphs[].text` | Paragraph | yes | up to 900 characters |
 
 **Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
 
@@ -497,8 +503,12 @@ A heading with a few paragraphs under it. Good for a story, a background or a lo
 {
   "heading": "A short heading that says what this section covers",
   "paragraphs": [
-    "A paragraph of plain text that describes itself.",
-    "A second paragraph, also plain text, that continues the thought."
+    {
+      "text": "A paragraph of plain text that describes itself."
+    },
+    {
+      "text": "A second paragraph, also plain text, that continues the thought."
+    }
   ]
 }
 ```
@@ -823,7 +833,8 @@ One photo beside a heading, a few paragraphs and an optional button. Good for an
 | --- | --- | --- | --- |
 | `image` | Photo. Cropped to a 4 by 3 shape. | yes | a picture under /images/ with real alt text, shape 4:3 |
 | `heading` | Heading | yes | up to 90 characters |
-| `paragraphs` | Paragraphs | yes | 1 to 4 items, each up to 600 characters |
+| `paragraphs` | Paragraphs | yes | 1 to 4 items |
+| `paragraphs[].text` | Paragraph | yes | up to 600 characters |
 | `action` | Button | no | button words up to 40 characters, and a link |
 
 **Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
@@ -838,8 +849,12 @@ One photo beside a heading, a few paragraphs and an optional button. Good for an
   },
   "heading": "A short heading that says what the photo is about",
   "paragraphs": [
-    "A few sentences that tell the story behind the photo in plain words.",
-    "A second paragraph for the detail a visitor would ask about next."
+    {
+      "text": "A few sentences that tell the story behind the photo in plain words."
+    },
+    {
+      "text": "A second paragraph for the detail a visitor would ask about next."
+    }
   ],
   "action": {
     "label": "A short button label",

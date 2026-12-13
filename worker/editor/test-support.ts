@@ -162,7 +162,7 @@ const hours = (extra: string[] = []) => ({
   menu: { label: "Hours", order: 40, places: ["footer"] },
   blocks: [
     { type: "hero", content: { title: "Opening hours" } },
-    { type: "prose", content: { heading: "This week", paragraphs: ["Monday to Thursday: 9 to 5", "Friday: 9 to 5", ...extra] } },
+    { type: "prose", content: { heading: "This week", paragraphs: [{ text: "Monday to Thursday: 9 to 5" }, { text: "Friday: 9 to 5" }, ...extra.map((text) => ({ text }))] } },
   ],
 });
 
@@ -174,7 +174,7 @@ const pages = {
     status: "live",
     blocks: [
       { type: "hero", content: { eyebrow: "Welcome", title: "Things done well", intro: "A short line about the shop." } },
-      { type: "prose", content: { heading: "Who we are", paragraphs: ["We have been here a while."] } },
+      { type: "prose", content: { heading: "Who we are", paragraphs: [{ text: "We have been here a while." }] } },
       { type: "closing-cta", content: { heading: "Say hello", action: { label: "Get in touch", href: "/contact" } } },
     ],
   },
@@ -218,7 +218,7 @@ const pages = {
     menu: { label: "Careers", order: 20, places: ["header"] },
     blocks: [
       { type: "hero", content: { title: "Join us" } },
-      { type: "prose", content: { heading: "Open roles", paragraphs: ["There are none right now."] } },
+      { type: "prose", content: { heading: "Open roles", paragraphs: [{ text: "There are none right now." }] } },
     ],
   },
   "hours.json": hours(),
