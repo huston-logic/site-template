@@ -60,7 +60,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 export function userMessageOf(body: unknown): string {
   const messages = isRecord(body) && Array.isArray(body.messages) ? body.messages : [];
   const first = messages[0];
-  return isRecord(first) && typeof first.content === "string" ? first.content : "";
+  if (!isRecord(first)) return "";
+  if (typeof first.content === "string") return first.content;
+  // A request with pictures sends the text as the first of its content blocks.
+  const block = Array.isArray(first.content) ? first.content[0] : undefined;
+  return isRecord(block) && typeof block.text === "string" ? block.text : "";
 }
 
 /** The owner's words in a request body the ask service sent (the user message's <owner_ask> JSON). */
@@ -145,6 +149,8 @@ export interface OwnerRig {
   handle(request: Request): Promise<Response>;
   /** The request bodies the fake AI received, in order. */
   requests: unknown[];
+  /** The x-api-key header of each request the fake AI received, in order. */
+  keys: (string | null)[];
   /** Replies used before the keyword script, first in first out (a test scripts a failure or an attack with these). */
   queue: Replier[];
   /** The ask box's clock: starts at the editor's own start time, then follows real time; `advance` jumps it. */
@@ -163,12 +169,14 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, ask, workersSubdomain: "rig-account" },
   });
   const requests: unknown[] = [];
+  const apiKeys: (string | null)[] = [];
   const queue: Replier[] = [];
   const started = { real: Date.now(), at: t.now.value.getTime(), jump: 0 };
   const clock = { advance: (ms: number): void => void (started.jump += ms) };
   const fakeAi = (async (_url: unknown, init?: RequestInit) => {
     const body: unknown = JSON.parse(String(init?.body ?? "null"));
     requests.push(body);
+    apiKeys.push(new Headers(init?.headers).get("x-api-key"));
     const next = queue.shift();
     return next ? next(body) : scripted(body);
   }) as typeof fetch;
@@ -183,6 +191,6 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     fetch: (async () => Response.json({ keys: [jwk] })) as typeof fetch,
     ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, env: { ANTHROPIC_API_KEY: "test-key" }, fetch: fakeAi, now }) } : {}),
   };
-  return { t, ctx, handle: async (request) => handleOwner(request, ctx), requests, queue, clock };
+  return { t, ctx, handle: async (request) => handleOwner(request, ctx), requests, keys: apiKeys, queue, clock };
 }
 

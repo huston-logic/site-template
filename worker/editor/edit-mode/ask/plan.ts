@@ -351,11 +351,12 @@ export async function runPlan(ops: PlanOps, owner: Owner, plan: ReadPlan, ctx: P
               ? { page: step.page, action: "move", block: at?.key, to: step.to }
               : { page: step.page, action: "remove", block: at?.key };
         const done = await ops.layoutSave(owner, input);
-        const what = step.action === "add_section" ? `a ${ctx.choices.find((c) => c.type === step.type && c.variant === step.variant)?.title ?? "new"} section on ${name}` : step.action === "move_section" ? `moving the ${at?.title ?? ""} section on ${name}` : `removing the ${at?.title ?? ""} section on ${name}`;
-        if (done.isError) refuse(what, done.data, done.text);
+        const title = step.action === "add_section" ? (ctx.choices.find((c) => c.type === step.type && c.variant === step.variant)?.title ?? "a new section") : (at?.title ?? "a section");
+        const verb = step.action === "add_section" ? ["adding", "Added"] : step.action === "move_section" ? ["moving", "Moved"] : ["removing", "Removed"];
+        if (done.isError) refuse(`${verb[0]} "${title}" on ${name}`, done.data, done.text);
         else {
           run.landed += 1;
-          run.did.push(step.action === "add_section" ? `Added ${what}` : step.action === "move_section" ? `Moved the ${at?.title ?? ""} section on ${name}` : `Removed the ${at?.title ?? ""} section on ${name}`);
+          run.did.push(`${verb[1]} "${title}" on ${name}`);
         }
         break;
       }
