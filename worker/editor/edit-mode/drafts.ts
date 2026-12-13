@@ -1405,13 +1405,17 @@ function build(deps: DraftDeps): Built {
   }
 
 
-  const NO_NAMES: ReadonlyMap<string, string> = new Map();
-
-  /** The change list (build 9, F2): one row per change, newest first, each with the request that takes it back. Without the site, titles are generic. */
-  function rowsOf(snapshot: Snapshot | null, draft: Draft): ChangeRow[] {
+  /** The pages' names in the owner's words (their menu names): the live pages when the site was read, and the pages the draft makes. */
+  function namesFor(snapshot: Snapshot | null, draft: Draft): Map<string, string> {
     const names = new Map<string, string>();
     if (snapshot) for (const entry of listPages(snapshot.pages.values())) names.set(entry.path, entry.name);
     for (const [path, info] of Object.entries(draft.pages)) names.set(path, info.name);
+    return names;
+  }
+
+  /** The change list (build 9, F2): one row per change, newest first, each with the request that takes it back. Without the site, titles are generic. */
+  function rowsOf(snapshot: Snapshot | null, draft: Draft): ChangeRow[] {
+    const names = namesFor(snapshot, draft);
     const where = (target: string): string => whereWords(target, names);
     const stamps = draft.stamps ?? {};
     const rows: ChangeRow[] = [];
@@ -1459,9 +1463,18 @@ function build(deps: DraftDeps): Built {
    * Records one step of history for a draft-changing call: the draft as it was before, labelled in plain words. Nothing is recorded if the call changed nothing or failed.
    * The call runs against a buffered copy of the store, so the draft key and the history key are each put once.
    */
-  async function tracked<T>(owner: Owner, page: string, run: (methods: InnerMethods) => Promise<ToolResult<T>>, labelOf: (before: Draft, after: Draft, result: ToolResult<T>) => string): Promise<ToolResult<T>> {
+  async function tracked<T>(owner: Owner, page: string, run: (methods: InnerMethods) => Promise<ToolResult<T>>, labelOf: (before: Draft, after: Draft, result: ToolResult<T>, names: ReadonlyMap<string, string>) => string): Promise<ToolResult<T>> {
     const buffer = new BufferedKv(kv);
-    const scoped = build({ ...deps, kv: buffer as unknown as DraftKv });
+    // The site is read by the call itself; its page names, when it was read, put the labels in the owner's words.
+    let seen: Snapshot | null = null;
+    const scoped = build({
+      ...deps,
+      kv: buffer as unknown as DraftKv,
+      readSite: async () => {
+        seen = await deps.readSite();
+        return seen;
+      },
+    });
     const before = await scoped.load(owner);
     const result = await run(scoped.inner);
     if (!result.isError) {
@@ -1474,7 +1487,7 @@ function build(deps: DraftDeps): Built {
         for (const [id, sig] of now) stamps[id] = was.get(id) === sig ? (after.stamps?.[id] ?? 0) : at;
         after.stamps = stamps;
         const history = await scoped.loadHistory(owner);
-        history.undo = pushed(history.undo, { label: labelOf(before, after, result).slice(0, 120), page, at: new Date(at).toISOString(), snapshot: snapOf(before) });
+        history.undo = pushed(history.undo, { label: labelOf(before, after, result, namesFor(seen, after)).slice(0, 120), page, at: new Date(at).toISOString(), snapshot: snapOf(before) });
         history.redo = [];
         const kept = trimmedHistory(history);
         after.top = topOf(kept);
@@ -1490,18 +1503,18 @@ function build(deps: DraftDeps): Built {
   const edited = (draft: Draft, page: string, pointer: string): Edit | undefined => draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
 
   /** "headline on Home", "your business facts", "look Classic": what a text, photo, brand or business change was, in the owner's words. */
-  function editLabel(before: Draft, after: Draft, page: string, pointer: string): string {
+  function editLabel(before: Draft, after: Draft, page: string, pointer: string, names: ReadonlyMap<string, string>): string {
     if (page === BRAND_TARGET && pointer === "/look") return after.look ? `look ${after.look.name}` : "your look";
     const edit = edited(after, page, pointer) ?? edited(before, page, pointer);
     const label = lowerFirst(edit?.label ?? "text");
     if (page === BUSINESS_KEY) return "your business facts";
     if (page === VOICE_KEY) return "your voice";
     if (page === BRAND_TARGET) return `your ${label}`;
-    return `${label} on ${whereWords(page, NO_NAMES)}`;
+    return `${label} on ${whereWords(page, names)}`;
   }
 
-  function layoutLabel(input: LayoutInput, data: unknown): string {
-    const where = whereWords(pageOf(input.page), NO_NAMES);
+  function layoutLabel(input: LayoutInput, data: unknown, names: ReadonlyMap<string, string>): string {
+    const where = whereWords(pageOf(input.page), names);
     const shown = isObject(data) ? data : {};
     if (typeof input.action === "string" && LIST_ACTIONS.has(input.action)) {
       const list = isObject(shown.list) ? shown.list : {};
@@ -1925,21 +1938,21 @@ function build(deps: DraftDeps): Built {
     ...inner,
     editHistory: stepHistory,
     historyLabels: async (owner) => nextLabels((await load(owner)).top),
-    editSave: (owner, input) => tracked(owner, pageOf(input.page), (m) => m.editSave(owner, input), (before, after) => editLabel(before, after, pageOf(input.page), String(input.pointer))),
+    editSave: (owner, input) => tracked(owner, pageOf(input.page), (m) => m.editSave(owner, input), (before, after, _result, names) => editLabel(before, after, pageOf(input.page), String(input.pointer), names)),
     editRevert: (owner, input) =>
       tracked(
         owner,
         pageOf(input.page),
         (m) => m.editRevert(owner, input),
-        (before) => {
+        (before, _after, _result, names) => {
           if (input.page === BRAND_TARGET && input.pointer === "/look") return `took back look ${before.look?.name ?? ""}`.trim();
           const edit = edited(before, pageOf(input.page), String(input.pointer));
-          return `took back ${lowerFirst(edit?.label ?? "a change")}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), NO_NAMES)}` : ""}`;
+          return `took back ${lowerFirst(edit?.label ?? "a change")}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), names)}` : ""}`;
         },
       ),
     editApplyAsk: (owner, page, items, options = {}) => tracked(owner, pageOf(page), (m) => m.editApplyAsk(owner, page, items, options), () => options.label ?? "your ask"),
     editDropAsk: (owner) => tracked(owner, "/", (m) => m.editDropAsk(owner), () => "dropped your last ask"),
-    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (_before, _after, result) => options.label ?? layoutLabel(input, result.data)),
+    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (_before, _after, result, names) => options.label ?? layoutLabel(input, result.data, names)),
     pageSave: (owner, input) => tracked(owner, "/", (m) => m.pageSave(owner, input), () => `new page ${String(input.name).trim()}`),
     pageDrop: (owner, path) => tracked(owner, pageOf(path), (m) => m.pageDrop(owner, path), (before) => `dropped new page ${own(before.pages, pageOf(path))?.name ?? ""}`.trim()),
   };

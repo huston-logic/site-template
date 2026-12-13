@@ -530,6 +530,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;max-height:50vh;overflow:auto;background:" + C.white + ";color:" + C.ink + ";border-top:2px solid " + A + ";padding:8px 12px calc(8px + env(safe-area-inset-bottom));font:16px/1.4 system-ui,sans-serif}",
       ".title:focus{outline:none}",
       ".row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
+      ".hbtn{max-width:min(24rem,100%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".grow{flex:1 1 12rem;min-width:0}",
       ".title{font-weight:700}",
       ".note{color:" + C.muted + "}",
@@ -765,8 +766,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.review = button("Review and publish", "primary", reviewDraft);
     ui.discard = button("Discard", "", askDiscard);
     ui.undo = button("Undo last change", "", undoLast);
-    ui.hundo = button("Undo", "", function () { stepHistory("undo"); });
-    ui.hredo = button("Redo", "", function () { stepHistory("redo"); });
+    ui.hundo = button("Undo", "hbtn", function () { stepHistory("undo"); });
+    ui.hredo = button("Redo", "hbtn", function () { stepHistory("redo"); });
     ui.hundo.hidden = true;
     ui.hredo.hidden = true;
     ui.exit = button("Exit", "", exitEdit);
@@ -789,7 +790,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.baseTop = parseFloat(window.getComputedStyle(document.body).paddingTop) || 0;
     fitBody();
     if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); positionMarks(); }).observe(document.body);
-    window.addEventListener("resize", function () { fitBody(); positionMarks(); placeToolbar(); });
+    window.addEventListener("resize", function () { update(); positionMarks(); placeToolbar(); });
     document.addEventListener("click", onTap, true);
     document.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType || ""; }, true);
     window.addEventListener("popstate", onPop);
@@ -837,8 +838,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.hredo.hidden = ui.hundo.hidden;
     ui.hundo.disabled = !hist.undo || busy;
     ui.hredo.disabled = !hist.redo || busy;
+    /* Wide enough, the button says its whole step; on a narrow phone it says Undo or Redo and the step is in its name, which starts with what is shown. */
+    var wide = window.innerWidth > 480;
     [["hundo", "Undo", hist.undo], ["hredo", "Redo", hist.redo]].forEach(function (p) {
       var full = p[2] ? p[1] + ": " + p[2] : p[1];
+      ui[p[0]].textContent = wide ? full : p[1];
       ui[p[0]].setAttribute("aria-label", full);
       ui[p[0]].setAttribute("title", full);
     });
@@ -1619,7 +1623,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       sh.peekText.textContent = text;
       sh.dlg.classList.add("peek");
       if (sh.peekTimer) window.clearTimeout(sh.peekTimer);
-      sh.peekTimer = window.setTimeout(function () { endPeek(true); }, 4000);
+      sh.peekTimer = window.setTimeout(function () { endPeek("timer"); }, 4000);
       sh.peekBtn.focus({ preventScroll: true });
     }
     bringIntoView(n);
@@ -1629,8 +1633,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (sh.peekTimer) window.clearTimeout(sh.peekTimer);
     sh.peekTimer = 0;
     if (!sh.dlg || !sh.dlg.classList.contains("peek")) return;
+    var held = ui.root.activeElement === sh.peekBtn;
     sh.dlg.classList.remove("peek");
     if (!restore || !sh.open) return;
+    /* When the four seconds run out, focus moves only if it is still on Show the sheet; where the owner has gone, the sheet just comes back up. */
+    if (restore === "timer" && !held) { bringIntoView(sh.shown); return; }
     var f = (sh.peekKey ? sh.body.querySelector('[data-act="' + sh.peekKey + '"]') : null) || sh.body.querySelector("button:not([aria-disabled=true]),input,textarea,select") || sh.back;
     if (f && f.isConnected) f.focus({ preventScroll: true });
     bringIntoView(sh.shown);
@@ -3631,7 +3638,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function showRow(row) {
     if (row.href === pagePath) {
       closeSheet({ noFocus: true });
-      showFound(row.target);
+      var shown = showFound(row.target);
+      var node = shown ? ui.found : null;
+      if (node) {
+        if (!node.matches("a[href],button,input,select,textarea,summary,[tabindex]")) node.setAttribute("tabindex", "-1");
+        node.focus({ preventScroll: true });
+      } else if (ui.changesBtn.hidden) ui.heading.focus({ preventScroll: true });
+      else ui.changesBtn.focus({ preventScroll: true });
       return;
     }
     try { sessionStorage.setItem("hl-edit-show", JSON.stringify({ path: row.href, target: row.target })); } catch (e) { /* no storage */ }
@@ -3644,8 +3657,17 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     api("POST", "/owner/edit/" + row.back.route, row.back.body).then(function (res) {
       if (!res.ok) { btn.removeAttribute("aria-disabled"); sheetSay(words(res.problems, res.message || "That could not be taken back.")); return null; }
       if (gone) { try { sessionStorage.setItem("hl-edit-note", "Took back: " + row.text + "."); } catch (e) { /* no storage */ } if (lay.inPlace) location.reload(); else location.assign("/"); return null; }
+      var items = btn.closest ? btn.closest("ul") : null;
+      var buttons = items ? Array.prototype.slice.call(items.querySelectorAll("li button")) : [];
+      var at = buttons.indexOf(btn);
       return refresh().then(function () {
-        if (sh.open && sh.view === "changes") changesView();
+        if (sh.open && sh.view === "changes") {
+          changesView();
+          /* Focus goes to the row that took its place: the next Take back, else the one before, else the list's heading. */
+          var left = Array.prototype.slice.call(sh.body.querySelectorAll("li button"));
+          var next = left.length === 0 ? null : left[Math.min(Math.max(at, 0), left.length - 1)];
+          (next || sh.body.querySelector("a,button") || sh.back).focus({ preventScroll: true });
+        }
         announce("Took back: " + row.text + ".");
         sheetSay("");
       });
@@ -3675,14 +3697,26 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       changesView();
     }).catch(function (err) { failed(err); });
   }
-  /* Undo or Redo the newest step of the unpublished changes. */
+  /* After Undo or Redo the pressed button may be disabled or gone: focus goes to the other history button, else the count button, else the bar's heading. */
+  function afterStep(pressed) {
+    var usable = function (b) { return b && b.isConnected && !b.hidden && !b.disabled; };
+    if (usable(pressed)) return;
+    var other = pressed === ui.hundo ? ui.hredo : ui.hundo;
+    var to = usable(other) ? other : usable(ui.changesBtn) ? ui.changesBtn : ui.heading;
+    to.focus({ preventScroll: true });
+  }
+  /* Undo or Redo the newest step of the unpublished changes. The step the button showed goes with the request, so another window's newer step is never taken by mistake. */
   function stepHistory(action) {
-    if (session || lay.busy) return;
+    if (session || lay.busy || ui.stepping) return;
+    ui.stepping = true;
     say("");
     if (showBefore) toggleBefore();
+    var pressed = action === "undo" ? ui.hundo : ui.hredo;
+    var hist = st && st.history ? st.history : {};
+    var expect = action === "undo" ? hist.undoAt : hist.redoAt;
     var here = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
-    api("POST", "/owner/edit/history", { action: action }).then(function (res) {
-      if (!res.ok) { say(res.message || "That could not be changed."); return refresh(); }
+    api("POST", "/owner/edit/history", expect ? { action: action, expect: expect } : { action: action }).then(function (res) {
+      if (!res.ok) { say(res.message || "That could not be changed."); return refresh().then(function () { afterStep(pressed); }); }
       var text = (action === "undo" ? "Undid: " : "Redid: ") + res.label + ".";
       return refresh().then(function () {
         var still = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
@@ -3691,10 +3725,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
           if (lay.inPlace) location.reload(); else location.assign("/");
           return;
         }
+        /* One live region speaks: the bar's status line. */
         say(text, true);
-        announce(text);
+        afterStep(pressed);
       });
-    }).catch(function (err) { failed(err); });
+    }).catch(function (err) { failed(err); }).then(function () { ui.stepping = false; });
   }
   function reviewDraft() {
     say("");

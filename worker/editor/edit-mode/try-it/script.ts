@@ -81,6 +81,42 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     });
     return out;
   }
+  /* A draft's changes, read back by the rules a save keeps; the saved draft and every Undo and Redo step come through here. */
+  function tryAdopt(d) {
+    /* Read back with the same rules a save keeps: a link is one of the site's paths or an https address, a photo a data:image. */
+    if (d.edits && typeof d.edits === "object") {
+      Object.keys(d.edits).forEach(function (k) {
+        var e = d.edits[k];
+        if (!e || typeof e !== "object" || typeof e.pointer !== "string") return;
+        if (/\/href$/.test(e.pointer) && !(typeof e.value === "string" && /^(\/[a-z0-9\/-]*|https:\/\/[^\s]+)$/.test(e.value))) return;
+        T.edits[k] = e;
+      });
+    }
+    if (d.items && typeof d.items === "object" && !Array.isArray(d.items)) {
+      Object.keys(d.items).forEach(function (k) {
+        var it = d.items[k];
+        if (!/^[^|]+\|\d+\|\/[A-Za-z][A-Za-z0-9_-]*$/.test(k) || !it || typeof it !== "object" || !Array.isArray(it.removed) || !Array.isArray(it.added)) return;
+        /* Read back by the save's rules: whole-number indexes, and an added item's fields are its own words or photos only. */
+        var whole = function (n) { return typeof n === "number" && n >= 0 && Math.floor(n) === n; };
+        var fieldOk = function (f, id) {
+          if (!f || typeof f.pointer !== "string" || f.pointer.indexOf("/@" + id + "/") < 0) return false;
+          if (f.kind === "text") return typeof f.value === "string";
+          if (f.kind !== "image") return false;
+          var src = f.value && typeof f.value === "object" ? f.value.src : null;
+          return typeof src === "string" && (/^upload:t\d+$/.test(src) || /^\/[A-Za-z0-9._\/-]+$/.test(src));
+        };
+        if (!it.removed.every(whole)) return;
+        if (!it.added.every(function (a) { return a && whole(a.id) && Array.isArray(a.fields) && a.fields.every(function (f) { return fieldOk(f, a.id); }); })) return;
+        T.items[k] = { removed: it.removed, added: it.added, nextId: typeof it.nextId === "number" ? it.nextId : 1 };
+      });
+    }
+    if (d.lay && typeof d.lay === "object") T.lay = d.lay;
+    if (d.pages && typeof d.pages === "object") T.pages = d.pages;
+    if (Array.isArray(d.order)) T.order = d.order;
+    if (typeof d.nextId === "number") T.nextId = d.nextId;
+    T.look = tryReadLook(d.look, 1);
+    if (d.stamps && typeof d.stamps === "object") Object.keys(d.stamps).forEach(function (k) { if (typeof d.stamps[k] === "number") T.stamps[k] = d.stamps[k]; });
+  }
   function tryLoadDraft() {
     var raw = null;
     try { raw = sessionStorage.getItem(TRY_DRAFT); } catch (e) { return; }
@@ -88,15 +124,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     try {
       var d = JSON.parse(raw);
       if (!d || typeof d !== "object") return;
-      /* Read back with the same rules a save keeps: a link is one of the site's paths or an https address, a photo a data:image. */
-      if (d.edits && typeof d.edits === "object") {
-        Object.keys(d.edits).forEach(function (k) {
-          var e = d.edits[k];
-          if (!e || typeof e !== "object" || typeof e.pointer !== "string") return;
-          if (/\/href$/.test(e.pointer) && !(typeof e.value === "string" && /^(\/[a-z0-9\/-]*|https:\/\/[^\s]+)$/.test(e.value))) return;
-          T.edits[k] = e;
-        });
-      }
       if (d.photos && typeof d.photos === "object") {
         Object.keys(d.photos).forEach(function (k) {
           if (typeof d.photos[k] === "string" && PHOTO_DATA.test(d.photos[k])) T.photos[k] = d.photos[k];
@@ -109,31 +136,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           if (f.kind === "pdf" || (f.kind === "photo" && T.photos[f.id])) T.files.push({ id: f.id, name: f.name, kind: f.kind });
         });
       }
-      if (d.items && typeof d.items === "object" && !Array.isArray(d.items)) {
-        Object.keys(d.items).forEach(function (k) {
-          var it = d.items[k];
-          if (!/^[^|]+\|\d+\|\/[A-Za-z][A-Za-z0-9_-]*$/.test(k) || !it || typeof it !== "object" || !Array.isArray(it.removed) || !Array.isArray(it.added)) return;
-          /* Read back by the save's rules: whole-number indexes, and an added item's fields are its own words or photos only. */
-          var whole = function (n) { return typeof n === "number" && n >= 0 && Math.floor(n) === n; };
-          var fieldOk = function (f, id) {
-            if (!f || typeof f.pointer !== "string" || f.pointer.indexOf("/@" + id + "/") < 0) return false;
-            if (f.kind === "text") return typeof f.value === "string";
-            if (f.kind !== "image") return false;
-            var src = f.value && typeof f.value === "object" ? f.value.src : null;
-            return typeof src === "string" && (/^upload:t\d+$/.test(src) || /^\/[A-Za-z0-9._\/-]+$/.test(src));
-          };
-          if (!it.removed.every(whole)) return;
-          if (!it.added.every(function (a) { return a && whole(a.id) && Array.isArray(a.fields) && a.fields.every(function (f) { return fieldOk(f, a.id); }); })) return;
-          T.items[k] = { removed: it.removed, added: it.added, nextId: typeof it.nextId === "number" ? it.nextId : 1 };
-        });
-      }
-      if (d.lay && typeof d.lay === "object") T.lay = d.lay;
-      if (d.pages && typeof d.pages === "object") T.pages = d.pages;
-      if (Array.isArray(d.order)) T.order = d.order;
-      if (typeof d.nextId === "number") T.nextId = d.nextId;
-      T.look = tryReadLook(d.look, 1);
+      tryAdopt(d);
       T.hist = tryReadHist(d.hist);
-      if (d.stamps && typeof d.stamps === "object") Object.keys(d.stamps).forEach(function (k) { if (typeof d.stamps[k] === "number") T.stamps[k] = d.stamps[k]; });
     } catch (e) { /* an unreadable draft is no draft */ }
   }
   tryLoadDraft();
@@ -1082,17 +1086,18 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     delete d.stamps;
     return JSON.stringify(d);
   }
+  /* A step's draft comes back through the same checks the saved draft has (tryAdopt), so a step changed in storage cannot bring in what a save would refuse. */
   function tryRestore(snap) {
     var d = JSON.parse(snap);
-    T.edits = d.edits || {};
-    T.lay = d.lay || {};
-    T.pages = d.pages || {};
-    T.order = d.order || [];
-    T.nextId = typeof d.nextId === "number" ? d.nextId : T.nextId;
-    T.items = d.items || {};
-    T.look = d.look || null;
-    T.lastAsk = d.lastAsk || null;
-    T.stamps = d.stamps || {};
+    T.edits = {};
+    T.lay = {};
+    T.pages = {};
+    T.order = [];
+    T.items = {};
+    T.stamps = {};
+    T.look = null;
+    tryAdopt(d);
+    T.lastAsk = d.lastAsk && typeof d.lastAsk === "object" && Array.isArray(d.lastAsk.items) ? d.lastAsk : null;
   }
   function tryRowTexts() {
     var out = {};

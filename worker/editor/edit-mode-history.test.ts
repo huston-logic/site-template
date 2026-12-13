@@ -292,6 +292,14 @@ test("a button only takes the step it showed: another step on top is refused wit
   ok(await t.editor.editHistory(owner, "redo", redoAt));
 });
 
+test("a step names the page by its menu name once the site was read, and by its path words otherwise", async () => {
+  const t = makeUploadsEditor({ github: seedSite({ "src/content/pages/help.json": help.replace('"label": "Help"', '"label": "Questions"') }), config: { uploads: { ...DEFAULT_UPLOADS, enabled: true } } });
+  ok(await save(t, TITLE, "Plain"));
+  assert.equal((await state(t)).history.undo, "headline on Questions");
+  ok(await layout(t, { action: "add", after: "0", type: "prose" }));
+  assert.match((await state(t)).history.undo ?? "", /^added .+ on Questions$/);
+});
+
 test("the change list: newest first, plain words, the page, and a take-back request per row that works", async () => {
   const t = make();
   ok(await save(t, TITLE, "Fresh help"));

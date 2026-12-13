@@ -90,9 +90,12 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     await expect(hero).toHaveText(original);
 
     // Undo all the way: both texts are as the page had them, and Redo walks forward again.
-    await activate(page, bar.getByRole("button", { name: /^Undo: / }), touch);
-    await activate(page, bar.getByRole("button", { name: /^Undo: / }), touch);
-    await activate(page, bar.getByRole("button", { name: /^Undo: / }), touch);
+    for (let i = 0; i < 3; i++) {
+      // One step at a time: the next press waits for the draft to be read again.
+      const read = page.waitForResponse((r) => r.url().includes("/owner/edit/state"));
+      await activate(page, bar.getByRole("button", { name: /^Undo: / }), touch);
+      await read;
+    }
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     await expect(hero).toHaveText(original);
     await expect(second).toHaveText(secondOriginal);
@@ -173,5 +176,21 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     const after = await page.locator("[data-hl-page] > [data-hl-b]").evaluateAll((nodes) => nodes.filter((n) => getComputedStyle(n).display !== "none").map((n) => n.getAttribute("data-block")));
     expect(after).toEqual(before);
+  });
+
+  test("wide screens say the whole step; Undo hands focus to Redo when it has nothing left", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await page.setViewportSize({ width: 800, height: 844 });
+    await page.goto("/");
+    const bar = page.getByRole("region", { name: "Edit mode" });
+    await changeWords(page, headline(page), touch, NEW_HEADLINE);
+    const undo = bar.getByRole("button", { name: "Undo: headline on Home" });
+    await expect(undo).toHaveText("Undo: headline on Home");
+    await activate(page, undo, touch);
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    // Nothing left to undo: focus moved to Redo, not lost.
+    await expect(bar.getByRole("button", { name: "Redo: headline on Home" })).toBeFocused();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(bar.getByRole("button", { name: "Redo: headline on Home" })).toHaveText("Redo");
   });
 });
