@@ -36,6 +36,7 @@ const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
 const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history"]);
+const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
 const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
 
 /** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
@@ -46,7 +47,7 @@ export function sameSitePath(value: string | null): string | null {
 
 /** The boot line: JSON on one line, with "<" and the two line separators escaped. No secrets. */
 function bootLine(ctx: EditRouteContext): string {
-  const ask: { ask: AskBoot } | Record<string, never> = askService(ctx) ? { ask: { maxAskChars: ASK_LIMITS.maxAskChars } } : {};
+  const ask: { ask: AskBoot } | Record<string, never> = askService(ctx) ? { ask: { maxAskChars: ASK_LIMITS.maxAskChars, ...(askService(ctx)?.big ? { big: true } : {}) } } : {};
   const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX, ...ask };
   const json = JSON.stringify(boot).replace(/</g, "\\u003c").replace(new RegExp("[" + String.fromCharCode(0x2028, 0x2029) + "]", "g"), (c) => "\\u" + c.charCodeAt(0).toString(16));
   return `var HL_EDIT_BOOT = ${json};\n`;
@@ -230,6 +231,20 @@ export async function handleEditMode(
     const docs = (params.get("docs") ?? "").split(",").filter((key) => key !== "");
     const state = await ctx.editor.editState(owner, params.get("path") ?? "/", docs.slice(0, MAX_DOC_KEYS));
     return answer(state, await askExtra(ctx, state));
+  }
+  if (sub.startsWith("ask/big/")) {
+    const big = askService(ctx)?.big;
+    const route = sub.slice("ask/big/".length);
+    if (!big || !BIG_ROUTES.has(route)) return no(404, NOT_FOUND);
+    if (method !== (route === "status" ? "GET" : "POST")) return no(405, "That is not something this page does.", {});
+    if (route === "status") {
+      const found = await big.status(owner);
+      return jsonResponse(found.status, found.body);
+    }
+    const sent = await readJson(request, ctx.config);
+    if (sent instanceof Response) return sent;
+    const done = route === "start" ? await big.start(owner) : route === "accept" ? await big.accept(owner) : await big.drop(owner);
+    return jsonResponse(done.status, done.body);
   }
   const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;
   if (!POSTS.has(sub) && !ask) return no(404, NOT_FOUND);

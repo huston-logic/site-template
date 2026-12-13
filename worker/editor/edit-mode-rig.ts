@@ -3,6 +3,7 @@
 import { DEFAULT_UPLOADS } from "../config.ts";
 import { resetAccessKeyCache } from "./access.ts";
 import { DEFAULT_ASK_SETTINGS } from "./edit-mode/ask/contract.ts";
+import type { MockRunner } from "./edit-mode/ask/big-build.ts";
 import { createAsk } from "./edit-mode/ask/service.ts";
 import { FakeGitHub } from "./fake-github.ts";
 import { handleOwner, type OAuthHelpersLike, type OwnerContext } from "./owner-routes.ts";
@@ -159,7 +160,9 @@ type Replier = (body: unknown) => Response | Promise<Response>;
 
 export interface RigOptions {
   /** Turns the ask box on with a fake AI and these credits (defaults 100 a month, 30 a day). */
-  ai?: { monthlyCredits?: number; dailyCredits?: number };
+  ai?: { monthlyCredits?: number; dailyCredits?: number; bigAsks?: { perMonth: number; selfServe?: boolean } };
+  /** Wires a scripted mock big build runner (only with `ai.bigAsks.perMonth` above 0); the rig exposes it as `big`. */
+  bigRunner?: MockRunner;
   /** Makes the fake KV refuse a second write to one key within a request, as Workers KV can. */
   strictKv?: boolean;
   /** The Worker's static assets; with none, Edit mode's section pieces are not found. */
@@ -177,6 +180,8 @@ export interface OwnerRig {
   keys: (string | null)[];
   /** Replies used before the keyword script, first in first out (a test scripts a failure or an attack with these). */
   queue: Replier[];
+  /** The mock runner behind the big routes, when the rig was given one. */
+  big?: MockRunner;
   /** The ask box's clock: starts at the editor's own start time, then follows real time; `advance` jumps it. */
   clock: { advance(ms: number): void };
 }
@@ -187,7 +192,7 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
   resetAccessKeyCache();
   const files = Object.fromEntries(Object.entries(seedFiles()).filter(([path]) => !path.startsWith("src/content/pages/")));
   const ai = options.ai;
-  const ask = { ...DEFAULT_ASK_SETTINGS, enabled: ai !== undefined, ...(ai?.monthlyCredits !== undefined ? { monthlyCredits: ai.monthlyCredits } : {}), ...(ai?.dailyCredits !== undefined ? { dailyCredits: ai.dailyCredits } : {}) };
+  const ask = { ...DEFAULT_ASK_SETTINGS, enabled: ai !== undefined, ...(ai?.monthlyCredits !== undefined ? { monthlyCredits: ai.monthlyCredits } : {}), ...(ai?.dailyCredits !== undefined ? { dailyCredits: ai.dailyCredits } : {}), ...(ai?.bigAsks ? { bigAsks: { perMonth: ai.bigAsks.perMonth, selfServe: ai.bigAsks.selfServe === true } } : {}) };
   const t = makeUploadsEditor({
     github: new FakeGitHub({ ...files, ...pages }),
     config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, ask, workersSubdomain: "rig-account" },
@@ -214,11 +219,11 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     theme: THEME,
     ...(options.assets ? { assets: options.assets } : {}),
     fetch: (async () => Response.json({ keys: [jwk] })) as typeof fetch,
-    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, env: { ANTHROPIC_API_KEY: "test-key" }, fetch: fakeAi, now }) } : {}),
+    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, env: { ANTHROPIC_API_KEY: "test-key" }, fetch: fakeAi, now, ...(options.bigRunner ? { bigRunner: options.bigRunner } : {}) }) } : {}),
   };
   return { t, ctx, handle: async (request) => {
       t.kv.resetRequest();
       return handleOwner(request, ctx);
-    }, requests, keys: apiKeys, queue, clock };
+    }, requests, keys: apiKeys, queue, clock, ...(options.bigRunner ? { big: options.bigRunner } : {}) };
 }
 
