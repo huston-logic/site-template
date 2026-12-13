@@ -8,9 +8,11 @@ import { ownerKey } from "../../owner-id.ts";
 import type { Editor, Owner } from "../../types.ts";
 import { GITHUB_DOWN } from "../../types.ts";
 import type { EditStateData, LayoutInput, LayoutSaveData, SectionChoice } from "../drafts.ts";
-import { sendRequest } from "../request.ts";
+import { cleanNote, noteLine, REQUEST_NOTE_MAX, sendRequest } from "../request.ts";
 import {
   ASK_COSTS,
+  REACHES,
+  type Reach,
   ASK_LIMITS,
   ASK_SECTION_TOOLS,
   ASK_TOOLS,
@@ -65,11 +67,12 @@ export interface AskService {
   /** One suggestion for one text field: nothing is saved (design P6). */
   suggest(owner: Owner, body: unknown): Promise<{ status: number; body: SuggestAnswer }>;
   /** Build, after a say-back: takes the rest of the credits, asks the plan model and puts the plan in the draft as one step (build 9, A3). */
-  build(owner: Owner): Promise<{ status: number; body: AskAnswer }>;
+  /** `body.reach` is the owner's choice in the say-back ("page" or "the whole site"); absent keeps what the AI said. */
+  build(owner: Owner, body?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }>;
   /** Cancel or Change my ask: forgets the say-back. Nothing was spent beyond the first ask. */
   cancel(owner: Owner): Promise<{ status: number; body: AskDropAnswer }>;
   drop(owner: Owner): Promise<{ status: number; body: AskDropAnswer }>;
-  send(owner: Owner): Promise<{ status: number; body: AskSendAnswer }>;
+  send(owner: Owner, body?: Record<string, unknown>): Promise<{ status: number; body: AskSendAnswer }>;
   /** The state answer's `ask` key; `lastAsk` is what the draft already reported. */
   state(lastAsk: { count: number } | null): Promise<AskState>;
   usage(): Promise<AskUsage>;
@@ -82,10 +85,11 @@ const NO_PAGE = "That page can't be changed here.";
 const EXPIRED_QUESTION = "That question has timed out. Say the whole thing again.";
 const NOTHING_TO_SEND = "There is nothing to send. Ask again first.";
 const SAY_BACK_GONE = "That timed out, so nothing was spent. Say the whole thing again.";
-const PLAN_UNUSABLE = "I couldn't make a plan for that, so nothing changed and the extra asks were given back.";
+const KEPT = "The assistant did answer, so the extra asks are spent.";
+const PLAN_UNUSABLE = `I couldn't make a plan for that, so nothing changed. ${KEPT} Ask again from the start (that takes 1 ask).`;
 const UNAVAILABLE_BUILD = "The assistant could not be reached, so nothing changed and the extra asks were given back.";
 const BUILD_RUNNING = "Your changes are still being built.";
-const NOTHING_LANDED = "None of those changes could be made, so nothing changed and the extra asks were given back. Your first ask is spent and this plan is gone: ask again from the start (that takes 1 ask).";
+const NOTHING_LANDED = `None of those changes could be made, so nothing changed. ${KEPT} This plan is gone: ask again from the start (that takes 1 ask).`;
 
 const SUGGEST_UNUSABLE = "That didn't work, and nothing changed. Try again.";
 const SUGGEST_NOT_TEXT = "Only words can get suggestions. Tap the words you mean.";
@@ -461,28 +465,34 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     needs: string;
     pages: string[];
     photos: string[];
+    reach: Reach;
   }
 
-  /** size_up's input: exactly its five keys, a size from the list, one to three understood lines; the rest cleaned to what the plan may use. */
-  function parseSize(input: unknown): SizeInput | null {
-    if (!isObject(input) || Object.keys(input).sort().join(",") !== "needs,pages,photos,size,understood") return null;
-    const { size, understood, needs, pages, photos } = input;
+  /** size_up's input: its five keys (and `reach`), a size from the list, one to three understood lines; the rest cleaned to what the plan may use. */
+  function parseSize(input: unknown, page: string): SizeInput | null {
+    if (!isObject(input)) return null;
+    const keys = Object.keys(input).filter((key) => key !== "reach").sort().join(",");
+    if (keys !== "needs,pages,photos,size,understood" || Object.keys(input).length > 6) return null;
+    const { size, understood, needs, pages, photos, reach } = input;
+    if (reach !== undefined && !(REACHES as readonly unknown[]).includes(reach)) return null;
     if (typeof size !== "string" || !(SIZES as readonly string[]).includes(size) || !Array.isArray(understood) || typeof needs !== "string" || !Array.isArray(pages) || !Array.isArray(photos)) return null;
     const lines = understood.map((line) => oneLine(line, ASK_LIMITS.maxUnderstoodChars)).filter((line): line is string => line !== null).slice(0, 3);
     if (lines.length === 0) return null;
     const unique = (list: unknown[], ok: (value: string) => boolean, max: number): string[] => [...new Set(list.filter((item): item is string => typeof item === "string" && ok(item)))].slice(0, max);
+    const listed = unique(pages, (value) => PAGE_PATH_RE.test(value), ASK_LIMITS.maxPlanPages);
     return {
       size: size as SizeInput["size"],
       understood: lines,
       needs: oneLine(needs, ASK_LIMITS.maxNeedsChars) ?? "",
-      pages: unique(pages, (value) => PAGE_PATH_RE.test(value), ASK_LIMITS.maxPlanPages),
+      reach: (reach as Reach | undefined) ?? (listed.some((path) => path !== page) ? "site" : "page"),
+      pages: listed,
       photos: unique(photos, (value) => /^[a-z0-9]{8}$/.test(value), ASK_LIMITS.maxPlanPhotos),
     };
   }
 
   /** A medium ask is held for Build; a big or Huston Logic ask is held for Send. */
   async function sizeOutcome(key: string, body: Body, earlier: { ask: string; question: string } | undefined, input: unknown, data: EditStateData, structure: Structure | null): Promise<{ status: number; body: AskAnswer }> {
-    const parsed = parseSize(input);
+    const parsed = parseSize(input, body.page);
     if (parsed === null) {
       log("ask_unusable");
       return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
@@ -490,8 +500,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     await kv.delete(`askq:${key}`);
     const asked = earlier ? `${earlier.ask}\n${body.ask}` : body.ask;
     if (parsed.size === "medium") {
-      await kv.put(`asksize:${key}`, JSON.stringify({ sid: crypto.randomUUID().slice(0, 8), page: body.page, ask: asked, understood: parsed.understood, photos: parsed.photos }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
-      return reply(200, { ok: true, outcome: "say-back", message: "Here is what I think you want:", understood: parsed.understood, cost: ASK_COSTS.medium });
+      await kv.put(`asksize:${key}`, JSON.stringify({ sid: crypto.randomUUID().slice(0, 8), page: body.page, ask: asked, understood: parsed.understood, photos: parsed.photos, reach: parsed.reach }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
+      return reply(200, { ok: true, outcome: "say-back", message: "Here is what I think you want:", understood: parsed.understood, cost: ASK_COSTS.medium, reach: parsed.reach });
     }
     const pageName = data.pages?.find((page) => page.path === body.page)?.name ?? body.page;
     const section = body.block === null ? undefined : (structure?.sections.find((entry) => entry.key === String(body.block))?.title ?? data.layout?.entries.find((entry) => entry.key === String(body.block))?.title);
@@ -506,13 +516,15 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     return btoa(binary);
   };
 
-  async function build(owner: Owner): Promise<{ status: number; body: AskAnswer }> {
+  async function build(owner: Owner, chosen?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }> {
     const key = await ownerKey(owner.email);
     const sayBack = await kv.get(`asksize:${key}`, "json");
     if (!isObject(sayBack) || typeof sayBack.sid !== "string" || typeof sayBack.page !== "string" || typeof sayBack.ask !== "string" || !Array.isArray(sayBack.understood) || !Array.isArray(sayBack.photos)) return refuse(SAY_BACK_GONE);
     const { sid, page, ask: asked } = sayBack;
     const understood = sayBack.understood.filter((line): line is string => typeof line === "string");
     const photoIds = sayBack.photos.filter((id): id is string => typeof id === "string");
+    const held = sayBack.reach === "site" ? "site" : "page";
+    const reach: Reach = chosen?.reach === "page" || chosen?.reach === "site" ? chosen.reach : held;
 
     // One Build at a time for a say-back, and at most `maxBuildAttempts` tries. The claim is written once, before the plan call, straight
     // to KV; a try that ends with a retry left writes `askbuilt` (once) to release it, and one that ends the say-back deletes `asksize`.
@@ -536,7 +548,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     }
     await real.put(`askbuild:${key}`, JSON.stringify({ sid, attempt, until: now().getTime() + ASK_LIMITS.planTimeoutMs + 15_000 }), { expirationTtl: 300 });
 
-    // The extra asks are given back unless the plan landed something: a failed, empty or refused plan costs nothing more (design A3).
+    // The extra asks are given back only when the service itself failed (no answer, a timeout, a non-2xx) or our own side did (the outline,
+    // GitHub, an exception). A plan the AI answered but we could not use keeps them (build 10, C1).
     let paid = true;
     const giveBack = async (): Promise<void> => {
       if (!paid) return;
@@ -557,7 +570,10 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         return reply(502, { ok: false, outcome: "unavailable", message: outline.isError ? outline.text : GITHUB_DOWN });
       }
       const offered = await editor.editSections();
-      const ctx = buildPlanContext(outline.data, !offered.isError && Array.isArray(offered.data) ? offered.data : [], page);
+      const wide = outline.data;
+      // "This page" shows the plan only the page the ask was made on (when the outline holds it), so nothing else can be changed.
+      const shown = reach === "page" && wide.pages.some((entry) => entry.path === page) ? { ...wide, pages: wide.pages.filter((entry) => entry.path === page) } : wide;
+      const ctx = buildPlanContext(shown, !offered.isError && Array.isArray(offered.data) ? offered.data : [], page);
       const images: string[] = [];
       const sent: string[] = [];
       for (const id of photoIds.slice(0, ASK_LIMITS.maxPlanPhotos)) {
@@ -568,7 +584,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
           sent.push(id);
         }
       }
-      const prompt = buildPlanPrompt({ ask: asked, understood, ctx, voice: await voiceGuide(), files: filesBlock(outline.data), context: await editor.aiContext(owner), photoIds: sent });
+      const prompt = buildPlanPrompt({ ask: asked, understood, ctx, voice: await voiceGuide(), files: filesBlock(outline.data), reach, context: await editor.aiContext(owner), photoIds: sent });
       const result = await callAsk({ apiKey: askKey(deps.env), model: settings.planModel, system: prompt.system, user: prompt.user, fieldIds: [], tools: planTools(ctx), forceTool: PLAN_TOOL, maxTokens: ASK_LIMITS.maxPlanOutputTokens, timeoutMs: ASK_LIMITS.planTimeoutMs, images, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await giveBack();
@@ -579,13 +595,11 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       await meter.addUsage(settings.planModel, result.usage);
       const plan = result.kind === "tool" && result.name === PLAN_TOOL ? readPlan(result.input, ctx) : null;
       if (plan === null) {
-        await giveBack();
-        await failed(false);
+        await failed(true);
         log("plan_unusable");
-        return reply(200, { ok: false, outcome: "unusable", message: `${PLAN_UNUSABLE}${retry}` });
+        return reply(200, { ok: false, outcome: "unusable", message: PLAN_UNUSABLE });
       }
       if (plan.steps.length === 0) {
-        await giveBack();
         await failed(true);
         log("plan_empty");
         return reply(200, { ok: false, outcome: "refused", message: NOTHING_LANDED, ...(plan.notDone.length > 0 ? { problems: plan.notDone } : {}) });
@@ -601,7 +615,6 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       }
       const { value: run, count } = applied.data;
       if (run.landed === 0) {
-        await giveBack();
         await failed(true);
         return reply(200, { ok: false, outcome: "refused", message: NOTHING_LANDED, ...(run.notDone.length > 0 ? { problems: run.notDone } : {}), count });
       }
@@ -637,7 +650,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return { status: 200, body: { ok: true, count, message: "Put back the words from before your last ask." } };
     },
 
-    async send(owner: Owner): Promise<{ status: number; body: AskSendAnswer }> {
+    async send(owner: Owner, body?: Record<string, unknown>): Promise<{ status: number; body: AskSendAnswer }> {
+      const note = cleanNote(body?.note);
+      if (note === false) return { status: 400, body: { ok: false, message: `Your note can be at most ${REQUEST_NOTE_MAX} characters.` } };
       const key = await ownerKey(owner.email);
       const held = await kv.get(`askout:${key}`, "json");
       if (!isObject(held) || typeof held.ask !== "string" || typeof held.page !== "string") return { status: 400, body: { ok: false, message: NOTHING_TO_SEND } };
@@ -650,8 +665,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         `What the AI understood: ${understood === "" ? "(not given)" : understood}`,
         `Pages and sections: ${where}`,
         `What would need building: ${needs === "" ? "(not given)" : needs}`,
-      ].join("\n").slice(0, 2000);
-      const sent = await sendRequest(editor, kv, owner, now(), writeUp, `Asked in Edit mode's ask box. ${needs === "" ? "" : `The AI said: ${needs}`}`.trim().slice(0, 500));
+      ].join("\n");
+      const extra = noteLine(note);
+      const sent = await sendRequest(editor, kv, owner, now(), `${writeUp.slice(0, 2000 - extra.length)}${extra}`, `Asked in Edit mode's ask box. ${needs === "" ? "" : `The AI said: ${needs}`}`.trim().slice(0, 500));
       if (!sent.ok) return { status: sent.status, body: { ok: false, message: sent.message } };
       await kv.delete(`askout:${key}`);
       await meter.recordEnd("sent");
@@ -684,10 +700,10 @@ export function createAsk(given: AskDeps): AskService {
     ...(big ? { big } : {}),
     ask: (owner, body) => within((session) => session.ask(owner, body)),
     suggest: (owner, body) => within((session) => session.suggest(owner, body)),
-    build: (owner) => within((session) => session.build(owner)),
+    build: (owner, body) => within((session) => session.build(owner, body)),
     cancel: (owner) => within((session) => session.cancel(owner)),
     drop: (owner) => within((session) => session.drop(owner)),
-    send: (owner) => within((session) => session.send(owner)),
+    send: (owner, body) => within((session) => session.send(owner, body)),
     state: (lastAsk) => within((session) => session.state(lastAsk)),
     usage: () => within((session) => session.usage()),
   };
