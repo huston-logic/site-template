@@ -2,8 +2,6 @@
 // as the owner sees it. Shared by the Worker's state answer and the build's try-it files, so both judge a color with the same
 // functions the operation uses (`roleFailures`, `deriveFromBrand`, `nearestPassing`). Import-free apart from src/brand.
 import { CURATED_FONTS, FONT_ROLES, type FontRole } from "../brand/fonts.ts";
-import { deriveFromBrand, nearestPassing, roleFailures, type Role } from "../brand/derive.ts";
-import type { Palette } from "../brand/contrast-pairs.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -39,11 +37,6 @@ export function listPages(pages: Iterable<unknown>): PageEntry[] {
   return found.map((item) => item.entry);
 }
 
-/** What the operation does to the palette for a brand or accent color (applyBrandOp): the brand re-derives its companions, the accent is `rust`. */
-export function withColor(palette: Palette, role: Role, value: string): Palette {
-  return role === "brand" ? deriveFromBrand(palette, value) : { ...palette, rust: value.toLowerCase() };
-}
-
 export type FontOptions = Record<FontRole, { id: string; name: string }[]>;
 
 export function fontOptions(): FontOptions {
@@ -58,20 +51,4 @@ export function logoOf(brand: unknown): { src: string; alt: string } | null {
   return isRecord(logo) && typeof logo.src === "string" && typeof logo.alt === "string" ? { src: logo.src, alt: logo.alt } : null;
 }
 
-export interface Swatch {
-  value: string;
-  ok: boolean;
-  /** The whole palette this color would give (only when ok). */
-  palette?: Palette;
-  /** Why it is refused, in the owner's words (only when not ok). */
-  reason?: string;
-  /** The nearest shade that stays readable, when there is one (only when not ok). */
-  nearest?: string;
-}
-
-/** One swatch judged against the site's palette, as the operation would judge it. */
-export function judgeSwatch(palette: Palette, role: Role, value: string): Swatch {
-  if (roleFailures(palette, role, value).length === 0) return { value, ok: true, palette: withColor(palette, role, value) };
-  const nearest = nearestPassing(palette, role, value);
-  return { value, ok: false, reason: `That color is too hard to read on this site.${nearest === null ? "" : ` Try ${nearest}.`}`, ...(nearest === null ? {} : { nearest }) };
-}
+export { judgeSwatch, withColor, type Swatch } from "./judge.ts";

@@ -276,7 +276,8 @@ test("a local build writes try-it's script and one page file per live page", () 
   const result = finishBuild({ outDir, env: {}, productionBranch: "main", siteConfig, pagesDir });
   assert.equal(result.tryItWritten, true);
   const script = readFileSync(join(tryItFiles(outDir), "editor.js"), "utf8");
-  assert.match(script, /^var HL_EDIT_BOOT = /);
+  assert.match(script, /^\(function \(\) \{/);
+  assert.ok(script.indexOf("window.HLJudge") < script.indexOf("var HL_EDIT_BOOT = "), "the judge comes before the editor");
   assert.match(script, /try-it mode/);
   assert.deepEqual(readdirSync(join(tryItFiles(outDir), "pages")).sort(), ["home.json", "services--big.json"]);
   const home = JSON.parse(readFileSync(join(tryItFiles(outDir), "pages", "home.json"), "utf8"));
