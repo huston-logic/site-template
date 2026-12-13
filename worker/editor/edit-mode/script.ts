@@ -4,6 +4,7 @@
 // text is never assigned as HTML. The bar and dialogs live in a shadow root, so the site's CSS cannot change them.
 // Keep this file free of backticks and dollar-brace: it is one raw template string.
 // Build 5: one tap, one sheet (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md).
+// Build 6: the sheet opens on big one-word tiles, each with its own screen (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md).
 
 export const EDIT_SCRIPT = String.raw`"use strict";
 (function () {
@@ -12,6 +13,24 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   var BOOT = HL_EDIT_BOOT;
   /* The editor's own look: one fixed palette, apart from the site's brand (build 5, P8). */
   var C = { ink: "#1f1b2d", muted: "#4b4560", white: "#ffffff", soft: "#f3f0ff", line: "#d9d3ea", edge: "#7c7396", acc: "#6d28d9", acc2: "#5b21b6", warn: "#b42318", good: "#067647" };
+  /* The tiles' colors (build 6, D1): white bold text on each, all at least 5.5 to 1. */
+  var TILE = { text: "#6d28d9", image: "#0f766e", button: "#1d4ed8", section: "#4338ca", page: "#067647", "new": "#be123c", files: "#9a3412", style: "#86198f" };
+  var SVGNS = "http://www.w3.org/2000/svg";
+  var ICONS = {
+    text: "M5 6h14M12 6v13M9 19h6",
+    image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9.5h.01",
+    button: "M3 8h18v8H3zM8 12h8",
+    section: "M4 5h16v6H4zM4 13h16v6H4z",
+    page: "M7 3h8l4 4v14H7zM15 3v4h4",
+    "new": "M12 5v14M5 12h14",
+    files: "M3 7h7l2 2h9v10H3z",
+    style: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z",
+    back: "M15 5l-7 7 7 7",
+    check: "M5 12l5 5 9-10"
+  };
+  var EVERY_LINE = "This shows on every page. A change here changes them all.";
+  /* Files (the upload inbox) is built behind this and stays off in this release. */
+  var FILES_ON = false;
   var FOCUS = [["center", "Middle"], ["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"]];
   var STATUS = { "checking": "checking", "stuck": "stuck", "going live": "going live", "live": "live", "stopped": "stopped" };
   var pageEl = document.querySelector("[data-hl-page]");
@@ -25,6 +44,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   var slots = [];
   var edits = {};
   var pubs = {};
+  var brandEdits = {};
   var showBefore = false;
   var session = null;
   var watching = false;
@@ -215,7 +235,41 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function paintAll() {
     slots.forEach(paint);
+    slots.forEach(paintHref);
+    paintBrand();
     positionMarks();
+  }
+  /* A button's link, changed in the draft, shows on the page's own link (the change is a draft until it is published). */
+  function hrefPointer(slot) {
+    return /\/label$/.test(String(slot.ptr)) ? slot.ptr.replace(/\/label$/, "/href") : "";
+  }
+  function paintHref(slot) {
+    if (slot.hrefOrig === null || slot.hrefOrig === undefined) return;
+    var a = slot.node.closest("a[href]");
+    var hp = hrefPointer(slot);
+    if (!a || !hp) return;
+    var e = edits[hp] || pubs[hp];
+    var value = e ? (showBefore ? e.before : e.value) : slot.hrefOrig;
+    if (typeof value === "string" && value !== "") a.setAttribute("href", value);
+  }
+  function kebab(key) {
+    return String(key).replace(/([a-z0-9])([A-Z0-9])/g, "$1-$2").toLowerCase();
+  }
+  /* A color changed in the draft shows at once: the draft's palette is set on the page as the site's own --hl variables. Show before and Discard take them off. */
+  function paintBrand() {
+    var root = document.documentElement;
+    (ui.brandVars || []).forEach(function (n) { root.style.removeProperty(n); });
+    ui.brandVars = [];
+    var b = st && st.brand;
+    var changed = Object.keys(brandEdits).some(function (k) { return /^\/colors\//.test(k); });
+    if (!b || !b.palette || showBefore || !changed) return;
+    Object.keys(b.palette).forEach(function (token) {
+      var v = b.palette[token];
+      if (typeof v !== "string" || !/^#[0-9a-fA-F]{6}$/.test(v)) return;
+      var name = "--hl-" + kebab(token);
+      root.style.setProperty(name, v);
+      ui.brandVars.push(name);
+    });
   }
   /* A saved change glows once, so the owner sees where it landed. */
   function pop(node) {
@@ -227,7 +281,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
 
   function addSlot(node, field, full, target, ptr) {
-    var slot = { node: node, field: field, full: full, target: target, ptr: ptr, orig: null, painted: false, arrow: field.kind === "text" ? node.getAttribute("data-hl-arrow") || "" : "" };
+    var slot = { node: node, field: field, full: full, target: target, ptr: ptr, orig: null, painted: false, arrow: field.kind === "text" ? node.getAttribute("data-hl-arrow") || "" : "", hrefOrig: null };
+    if (field.kind === "text" && /\/label$/.test(String(ptr))) {
+      var anchor = node.closest("a[href]");
+      if (anchor) slot.hrefOrig = anchor.getAttribute("href");
+    }
     if (field.kind === "text") slot.orig = Array.prototype.map.call(node.childNodes, function (child) { return child.cloneNode(true); });
     slots.push(slot);
     if (field.kind === "text") makeEditable(slot);
@@ -286,13 +344,18 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return known[e.page] ? e.page + e.pointer : null;
   }
   function ingest(res) {
-    if (st) ["docs", "layout", "newPage", "newPages"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     st = res;
     edits = {};
     pubs = {};
+    brandEdits = {};
     var known = {};
     (res.docs || []).forEach(function (d) { known[d.key] = true; });
-    res.draft.edits.forEach(function (e) { var k = editKey(e, known); if (k !== null) edits[k] = e; });
+    res.draft.edits.forEach(function (e) {
+      var k = editKey(e, known);
+      if (k !== null) edits[k] = e;
+      if (e.page === "settings:brand") brandEdits[e.pointer] = e;
+    });
     if (res.draft.published) res.draft.published.edits.forEach(function (e) { var k = editKey(e, known); if (k !== null) pubs[k] = e; });
   }
 
@@ -360,25 +423,38 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".ptitle{font-weight:700}",
       ".pdesc{color:" + C.muted + "}",
       ".pic{display:block;position:relative;overflow:hidden;height:150px;border:1px solid " + C.line + ";border-radius:8px;background:" + C.white + "}",
-      /* The sheet: one dialog from the bottom of the screen. */
-      "dialog.sheet{position:fixed;inset:auto 0 0 0;margin:auto auto 0;width:min(36rem,100vw);max-width:100vw;max-height:70vh;padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:20px 20px 0 0;background:" + C.white + ";color:" + C.ink + ";font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 30px rgba(31,27,45,.28);overflow:hidden;transform:translateY(100%);transition:transform 320ms cubic-bezier(.22,1.25,.36,1)}",
+      /* The sheet: one dialog from the bottom of the screen, at most about half of it (build 6). */
+      "dialog.sheet{position:fixed;inset:auto 0 0 0;margin:auto auto 0;width:min(36rem,100vw);max-width:100vw;max-height:52vh;max-height:min(52dvh,640px);padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:20px 20px 0 0;background:" + C.white + ";color:" + C.ink + ";font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 30px rgba(31,27,45,.28);overflow:hidden;transform:translateY(100%);transition:transform 320ms cubic-bezier(.22,1.25,.36,1)}",
       "dialog.sheet[open]{display:flex;flex-direction:column}",
       "dialog.sheet.in{transform:none}",
       "dialog.sheet::backdrop{background:rgba(31,27,45,.12)}",
-      ".shead{position:relative;flex:none;height:44px;touch-action:none;cursor:grab}",
-      ".grab{position:absolute;left:50%;top:10px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:" + C.edge + "}",
-      ".sclose{position:absolute;right:4px;top:0;border-color:transparent;background:transparent;color:" + A + "}",
-      ".stitle{flex:none;padding:0 16px 4px}",
-      ".stitle h2{margin:0}",
-      ".ssub{margin:2px 0 0;color:" + C.muted + "}",
-      ".sbody{flex:1 1 auto;overflow:auto;padding:8px 16px 16px;-webkit-overflow-scrolling:touch}",
-      ".snote{margin:4px 0 12px;color:" + C.ink + "}",
-      "button.act,button.disc{display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:48px;margin:0 0 6px;text-align:left;border-color:" + C.line + ";background:" + C.white + "}",
-      "button.disc{justify-content:space-between;background:" + C.soft + "}",
-      ".chev{display:inline-block;transition:transform 120ms ease}",
-      "button.disc[aria-expanded=true] .chev{transform:rotate(180deg)}",
-      "button.backbtn{margin:0 0 12px;border-color:transparent;background:transparent;color:" + A + "}",
-      ".panel{margin:4px 0 10px 4px;padding-left:10px;border-left:3px solid " + C.line + "}",
+      ".shead{position:relative;flex:none;display:flex;align-items:center;gap:4px;min-height:52px;padding:8px 4px 0 16px;touch-action:none;cursor:grab}",
+      ".grab{position:absolute;left:50%;top:6px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:" + C.edge + "}",
+      ".shead h2{flex:1 1 auto;min-width:0;margin:0;font-size:1.125rem;line-height:1.25}",
+      ".sclose{flex:none;margin-left:auto;border-color:transparent;background:transparent;color:" + A + "}",
+      "button.backbtn{flex:none;display:inline-flex;align-items:center;gap:2px;margin-left:-12px;padding:8px 10px 8px 6px;border-color:transparent;background:transparent;color:" + A + "}",
+      ".stitle{flex:none;padding:0 16px}",
+      ".ssub{margin:0 0 4px;color:" + C.muted + "}",
+      ".sbody{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 16px 12px;-webkit-overflow-scrolling:touch}",
+      ".sbody.slide>*{animation:hl-slide 220ms cubic-bezier(.22,1,.36,1) both}",
+      "@keyframes hl-slide{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}",
+      ".snote{margin:2px 0 8px;color:" + C.ink + "}",
+      "button.act{display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:48px;margin:0 0 6px;text-align:left;border-color:" + C.line + ";background:" + C.white + "}",
+      "button.act[aria-pressed=true]{background:" + C.soft + ";color:" + C.ink + ";border:2px solid " + A + "}",
+      "button.act[aria-current=page]{background:" + C.soft + ";font-weight:700}",
+      "button.act .tag{margin-left:auto;padding-left:8px}",
+      "button.askrow{justify-content:center;border-color:" + A + ";color:" + C.acc2 + ";font-weight:600}",
+      "button.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:64px;margin:0;padding:8px;border:0;border-radius:16px;color:" + C.white + ";font:700 1rem/1.2 system-ui,sans-serif;box-shadow:inset 0 0 0 2px " + C.white + "}",
+      "button.tile:hover{filter:brightness(.94)}",
+      "button.tile.hero{flex-direction:row;gap:12px;min-height:72px;margin:0 0 8px;font-size:1.25rem}",
+      "button.tile svg{flex:none}",
+      ".tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
+      ".swatches{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}",
+      "button.swatch{width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;border:2px solid " + C.edge + ";display:inline-flex;align-items:center;justify-content:center}",
+      "button.swatch[aria-pressed=true]{border-color:" + C.ink + ";box-shadow:0 0 0 3px " + C.white + ",0 0 0 5px " + C.ink + "}",
+      "input[type=color]{width:56px;height:44px;padding:2px;border:1px solid " + C.edge + ";border-radius:12px;background:" + C.white + "}",
+      "input[type=url]{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
+      ".grp{margin:0 0 8px}",
       ".chipgroup{margin:2px 0 8px}",
       ".cl{margin:0 0 4px;color:" + C.muted + ";font-size:.9375rem}",
       /* An even grid, never a wrapping row: the labels fit whatever font system-ui turns out to be on the owner's device. */
@@ -398,7 +474,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "dialog.card label.fld{margin:0 0 4px}",
       "dialog.card .acts{margin-top:8px}",
       "@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}button:active{transform:none}}"
-    ].join("\n");
+    ].concat(Object.keys(TILE).map(function (k) { return "button.t-" + k + "{background:" + TILE[k] + "}"; })).join("\n");
   }
 
   function button(label, cls, onClick) {
@@ -530,7 +606,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.count.textContent = n === 0 ? "No unpublished changes" : plural(n, "unpublished change");
     ui.review.disabled = n === 0 || !!session;
     ui.discard.hidden = n === 0;
-    ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length === 0;
+    ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length + Object.keys(brandEdits).length === 0;
     ui.undo.hidden = !(st && n === 0 && st.undoable);
     ui.status.textContent = statusText();
     fitBody();
@@ -1021,7 +1097,25 @@ export const EDIT_SCRIPT = String.raw`"use strict";
 
   /* ---------- the sheet: one tap, one dialog from the bottom of the screen ---------- */
 
-  var sh = { dlg: null, head: null, title: null, sub: null, body: null, live: null, err: null, ctx: null, open: false, pushed: false, ignorePop: 0, leave: null, view: "", keepFocus: "", drag: null, opener: null, file: null };
+  var sh = { dlg: null, head: null, back: null, title: null, sub: null, body: null, live: null, err: null, ctx: null, open: false, pushed: false, ignorePop: 0, leave: null, view: "", keepFocus: "", tile: "", drag: null, opener: null, file: null };
+
+  function icon(name) {
+    var svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "24");
+    svg.setAttribute("height", "24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var path = document.createElementNS(SVGNS, "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.appendChild(path);
+    return svg;
+  }
 
   function buildSheet() {
     var d = el("dialog", "sheet");
@@ -1030,14 +1124,19 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var grab = el("span", "grab");
     grab.setAttribute("aria-hidden", "true");
     head.appendChild(grab);
+    sh.back = button("", "backbtn", function () { backToMain(); });
+    sh.back.appendChild(icon("back"));
+    sh.back.appendChild(el("span", "", "Back"));
+    sh.back.hidden = true;
+    head.appendChild(sh.back);
+    sh.title = el("h2", "");
+    sh.title.id = "hl-sheet-title";
+    head.appendChild(sh.title);
     var close = button("Close", "sclose", function () { closeSheet({}); });
     close.setAttribute("aria-label", "Close");
     head.appendChild(close);
     var titles = el("div", "stitle");
-    sh.title = el("h2", "");
-    sh.title.id = "hl-sheet-title";
     sh.sub = el("p", "ssub");
-    titles.appendChild(sh.title);
     titles.appendChild(sh.sub);
     sh.body = el("div", "sbody");
     sh.live = el("div", "sr");
@@ -1110,6 +1209,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     }
     sh.keepFocus = "";
     sh.lastAct = "";
+    sh.tile = "";
     renderMain();
   }
   /* A sheet closes for one of: its Close button, Escape (the dialog's own), the phone's Back (popstate), a swipe down or a tap on the page behind it. */
@@ -1183,27 +1283,29 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (sh.open && sh.err) sh.err.textContent = text || "";
     else say(text);
   }
-  /* Back from a view: focus returns to the row that opened it. */
+  /* Back from a screen: always to the tiles (two levels, never more), with focus on the tile that opened the screen. */
   function backToMain() {
-    sh.keepFocus = sh.lastAct || "";
+    sh.keepFocus = sh.tile || "";
     renderMain();
   }
-  /* Shows one view in the sheet in place of the main one (never a second dialog); Back returns to the main view. */
+  /* Shows one screen in the sheet in place of the tiles (never a second dialog); Back returns to the tiles. A screen shown again in place (after a move, say) does not slide in a second time. */
   function showView(spec) {
     leaveView();
+    var again = sh.view === spec.id;
     sh.view = spec.id;
     sh.leave = spec.onLeave || null;
     sh.err = null;
+    sh.n = 0;
     clear(sh.body);
+    sh.body.classList.toggle("slide", !again);
+    sh.back.hidden = false;
     sh.title.textContent = spec.title;
     sh.sub.textContent = spec.sub || "";
     sh.sub.hidden = !spec.sub;
-    var back = button("Back", "backbtn", function () { backToMain(); });
-    sh.body.appendChild(back);
     spec.nodes.forEach(function (n) { sh.body.appendChild(n); });
-    announce(spec.title);
+    if (!again) announce(spec.title);
     reveal();
-    var f = spec.focus || back;
+    var f = spec.focus || sh.body.querySelector("button:not([aria-disabled=true]),input,textarea,select") || sh.back;
     window.setTimeout(function () { if (sh.open && sh.view === spec.id && f.isConnected) f.focus({ preventScroll: true }); }, 0);
   }
 
@@ -1263,7 +1365,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var wrap = pageEl ? t.closest("[data-hl-b]") : null;
     if (wrap && !pageEl.contains(wrap)) wrap = null;
     var key = wrap ? wrap.getAttribute("data-hl-b") : null;
-    var ctx = { node: t, mark: t, kind: "", slot: null, heading: "", sub: "", note: "", sectionKey: key, sectionName: wrap ? sectionName(wrap, key) : "", open: null, href: "" };
+    var ctx = { node: t, mark: t, kind: "", slot: null, heading: "", note: "", sectionKey: key, sectionName: wrap ? sectionName(wrap, key) : "", href: "" };
     if (slot) {
       var fn = fieldName(slot);
       ctx.slot = slot;
@@ -1271,7 +1373,6 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ctx.mark = slot.node;
       ctx.kind = slot.field.kind === "text" ? "text" : "photo";
       ctx.heading = fn.name;
-      if (ctx.sectionName) ctx.sub = "In: " + ctx.sectionName;
       return ctx;
     }
     if (t.closest("summary")) return null;
@@ -1282,8 +1383,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ctx.mark = link;
       ctx.href = link.href;
       ctx.heading = "This link";
-      if (ctx.sectionName) ctx.sub = "In: " + ctx.sectionName;
-      if (!wrap) { ctx.note = EVERY_PAGE; ctx.open = "page"; }
+      if (!wrap) ctx.note = EVERY_PAGE;
       return ctx;
     }
     if (wrap) {
@@ -1292,7 +1392,6 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         ctx.mark = t;
         ctx.heading = "This photo";
         ctx.note = FIXED_PHOTO;
-        ctx.sub = "In: " + ctx.sectionName;
         return ctx;
       }
       var words1 = t.closest(WORDS_TAGS);
@@ -1301,21 +1400,17 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         ctx.mark = words1;
         ctx.heading = "These words";
         ctx.note = FIXED_WORDS;
-        ctx.sub = "In: " + ctx.sectionName;
         return ctx;
       }
       ctx.kind = "section";
       ctx.mark = wrap;
       ctx.heading = "This section";
-      ctx.sub = ctx.sectionName;
-      ctx.open = "section";
       return ctx;
     }
     ctx.kind = "page";
     ctx.mark = t.closest("a,button,img,p,h1,h2,h3,h4,h5,h6,li,span") || t;
     ctx.heading = "This page";
     ctx.note = EVERY_PAGE;
-    ctx.open = "page";
     return ctx;
   }
   function openFor(slot) {
@@ -1352,7 +1447,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     openSheet(ctx);
   }
 
-  /* ---------- the sheet's main view ---------- */
+  /* ---------- the sheet's first screen: the tiles (build 6) ---------- */
 
   var FROZEN = "This change is being published, so sections can't change until it is live.";
 
@@ -1369,6 +1464,16 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       b.addEventListener("click", function () { announce(reason); });
       parent.appendChild(p);
     } else b.addEventListener("click", function () { sh.lastAct = key || ""; run(); });
+    return b;
+  }
+  /* A big one-word tile: an icon, the word, its own color. One word, so its name is the word. */
+  function addTile(parent, label, kind, key, run, hero) {
+    var b = button("", "tile t-" + kind + (hero ? " hero" : ""), null);
+    b.appendChild(icon(kind));
+    b.appendChild(el("span", "", label));
+    b.setAttribute("data-act", key);
+    b.addEventListener("click", function () { sh.tile = key; sh.lastAct = key; run(); });
+    parent.appendChild(b);
     return b;
   }
   function askOn() { return !!ASKHOOK && ASKHOOK.on(); }
@@ -1396,6 +1501,34 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (ctx.kind === "page") return { block: null, text: "About: the whole page" };
     return { block: n, text: n === null ? "About: the whole page" : "About: this section" };
   }
+  /* The small heading of the tiles: one or two words for what was tapped. */
+  function headWord(ctx) {
+    if (ctx.kind === "page") return "Edit";
+    if (ctx.kind === "section") return "Section";
+    var w = String(ctx.heading).replace(/^(This|These) /, "");
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }
+  /* What a request to Huston Logic says was tapped: the heading word and the section's name. */
+  function whatOf(ctx) {
+    return headWord(ctx) + (ctx.sectionName ? ", in " + ctx.sectionName : "");
+  }
+  /* A thing that cannot change here: no hero tile, one plain line, and a way to ask Huston Logic. */
+  function unchangeable(ctx) {
+    return ctx.kind === "fixed" || ctx.kind === "page";
+  }
+  function askRow(parent, ctx, label) {
+    var on = askRowsOk();
+    var text = on && label ? label : "Ask for something else";
+    var b = button(text, "act askrow", null);
+    b.setAttribute("data-act", "ask");
+    b.addEventListener("click", function () { sh.lastAct = "ask"; if (on) askAbout(aimFor(ctx)); else sendView(ctx); });
+    parent.appendChild(b);
+    return b;
+  }
+  function creditNote(parent) {
+    var c = askCredits();
+    if (askOn() && !noAskHere && c && !askLeft() && st && st.page) parent.appendChild(el("p", "quiet", "Suggestions are back " + c.renews + "."));
+  }
   function renderMain() {
     var ctx = sh.ctx;
     if (!ctx) return;
@@ -1403,58 +1536,41 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     sh.view = "main";
     sh.n = 0;
     clear(sh.body);
-    sh.title.textContent = ctx.heading;
-    sh.sub.textContent = ctx.sub || "";
-    sh.sub.hidden = !ctx.sub;
+    sh.body.classList.remove("slide");
+    sh.back.hidden = true;
+    sh.title.textContent = headWord(ctx);
+    sh.sub.textContent = "";
+    sh.sub.hidden = true;
     var body = sh.body;
+    var slot = ctx.slot;
     if (ctx.note) body.appendChild(el("p", "snote", ctx.note));
+    if (slot && slot.target === "settings:business") body.appendChild(el("p", "snote", EVERY_LINE));
     if (ctx.kind === "section" && ctx.mark && ctx.mark.querySelectorAll && Array.prototype.some.call(ctx.mark.querySelectorAll("img"), function (i) { return !i.closest("[data-hl-f]"); })) {
       body.appendChild(el("p", "snote", "Some photos in this section are part of its design and can't be changed here."));
     }
     if (ctx.kind === "text") {
-      var slot = ctx.slot;
-      addAct(body, "Change the words", function () { changeWords(slot); }, "", "words");
-      if (suggestOk(slot)) suggestChips(body, ctx);
-      if (askRowsOk() && !isDoc(slot)) addAct(body, "Something else", function () { askAbout(aimFor(ctx)); }, "", "else");
+      if (fieldName(slot).kind === "button") addTile(body, "Button", "button", "hero", function () { buttonView(ctx); }, true);
+      else addTile(body, "Text", "text", "hero", function () { if (askRowsOk() && !isDoc(slot)) textView(ctx); else changeWords(slot); }, true);
     } else if (ctx.kind === "photo") {
-      var ps = ctx.slot;
-      if (BOOT.uploadsOn) addAct(body, "Swap photo", function () { swapPhoto(ps); }, "", "swap");
-      else addAct(body, "Swap photo", null, "Photo uploads aren't set up on this site yet.", "swap");
-      addAct(body, "Choose what shows", function () { focusView(ps); }, "", "focus");
-      addAct(body, "Change its description", function () { altView(ps); }, "", "alt");
+      addTile(body, "Image", "image", "hero", function () { imageView(ctx); }, true);
     } else if (ctx.kind === "link") {
       addAct(body, "Go to this page", function () { leaveTo(ctx.href); }, "", "go");
     }
-    var c = askCredits();
-    if (askOn() && !noAskHere && c && !askLeft() && st && st.page) body.appendChild(el("p", "quiet", "Suggestions are back " + c.renews + "."));
-    var secPanel = el("div", "panel");
-    secPanel.id = "hl-panel-section";
-    var pagePanel = el("div", "panel");
-    pagePanel.id = "hl-panel-page";
-    if (ctx.sectionKey !== null) sectionRows(secPanel, ctx);
-    pageRows(pagePanel);
-    var secBtn = null;
-    var pageBtn = null;
-    var show = function () {
-      if (secBtn) { secBtn.setAttribute("aria-expanded", String(ctx.open === "section")); secPanel.hidden = ctx.open !== "section"; }
-      if (pageBtn) { pageBtn.setAttribute("aria-expanded", String(ctx.open === "page")); pagePanel.hidden = ctx.open !== "page"; }
-    };
-    var disc = function (label, which, panel) {
-      var b = button("", "disc", function () { ctx.open = ctx.open === which ? null : which; show(); });
-      b.appendChild(el("span", "", label));
-      var chev = el("span", "chev", "▾");
-      chev.setAttribute("aria-hidden", "true");
-      b.appendChild(chev);
-      b.setAttribute("aria-controls", panel.id);
-      body.appendChild(b);
-      body.appendChild(panel);
-      return b;
-    };
-    if (secPanel.childNodes.length > 0) secBtn = disc("This section: " + ctx.sectionName, "section", secPanel);
-    else secPanel.hidden = true;
-    if (pagePanel.childNodes.length > 0) pageBtn = disc("This page", "page", pagePanel);
-    else pagePanel.hidden = true;
-    show();
+    var grid = el("div", "tiles");
+    var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
+    if (entry && !entry.removed && st && st.layout) addTile(grid, "Section", "section", "section", function () { sectionView(ctx); });
+    addTile(grid, "Page", "page", "page", function () { pageView(ctx); });
+    if (st && st.layout) addTile(grid, "New", "new", "new", function () { newView(ctx); });
+    if (FILES_ON) addTile(grid, "Files", "files", "files", function () { filesView(ctx); });
+    addTile(grid, "Style", "style", "style", function () { styleView(ctx); });
+    body.appendChild(grid);
+    if (unchangeable(ctx)) {
+      var send = button("Send this to Huston Logic", "act askrow", function () { sh.lastAct = "send"; sendView(ctx); });
+      send.setAttribute("data-act", "send");
+      body.appendChild(send);
+      if (askRowsOk()) askRow(body, ctx);
+    } else askRow(body, ctx);
+    creditNote(body);
     sh.err = el("p", "err");
     sh.err.setAttribute("role", "alert");
     body.appendChild(sh.err);
@@ -1483,35 +1599,482 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     group.appendChild(chips);
     parent.appendChild(group);
   }
-  function sectionRows(panel, ctx) {
-    var key = ctx.sectionKey;
-    var e = entryByKey(key);
-    if (e && !e.removed && st.layout) {
-      var why = lay.frozen ? FROZEN : "";
-      var closes = (pieceFor(e.type, null) || {}).position === "last" ? "This section closes the page, so nothing can go after it." : "";
-      addAct(panel, "Add a section below", function () { openPickerView(e, false); }, why || closes, "add");
-      addAct(panel, "Move up", function () { moveSection(e, "up"); }, why || e.up, "up");
-      addAct(panel, "Move down", function () { moveSection(e, "down"); }, why || e.down, "down");
-      addAct(panel, "Remove", function () { removeSection(e); }, why || e.keep, "remove");
-    }
-    if (askRowsOk() && /^\d+$/.test(key)) addAct(panel, "Change this section", function () { askAbout({ block: parseInt(key, 10), text: "About: this section" }); }, "", "asksec");
-  }
-  function pageRows(panel) {
-    if (st && st.layout) {
-      var why = lay.frozen ? FROZEN : "";
-      var after = lastAddable();
-      if (after) addAct(panel, "Add a section", function () { openPickerView(after, true); }, why, "addpage");
-      addAct(panel, "New page", function () { newPageView(); }, why, "newpage");
-    }
-    ((st && st.newPages) || []).forEach(function (p) {
-      if (lay.shell && p.path === pagePath) return;
-      addAct(panel, "Go to: " + p.name, function () { gotoNewPage(p.path); }, "", "goto");
-    });
-    if (askRowsOk()) addAct(panel, "Change this page", function () { askAbout({ block: null, text: "About: the whole page" }); }, "", "askpage");
-  }
   function askAbout(aim) {
     if (!ASKHOOK) return;
     showView(ASKHOOK.view(aim));
+  }
+
+  /* ---------- the screens: one for each tile ---------- */
+
+  function screenNodes(host, ctx, askLabel) {
+    askRow(host, ctx, askLabel);
+    creditNote(host);
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    return [host, err];
+  }
+  /* Text, with the ask box on: the words, the suggestions and the free rewrite. With the box off the Text tile types at once. */
+  function textView(ctx) {
+    var slot = ctx.slot;
+    var host = el("div", "");
+    addAct(host, "Change the words", function () { changeWords(slot); }, "", "words");
+    if (suggestOk(slot)) suggestChips(host, ctx);
+    if (askRowsOk() && !isDoc(slot)) addAct(host, "Rewrite it for me", function () { askAbout(aimFor(ctx)); }, "", "else");
+    showView({ id: "text", title: "Text", sub: slot.field.label, nodes: screenNodes(host, ctx) });
+  }
+  function imageView(ctx) {
+    var ps = ctx.slot;
+    var host = el("div", "");
+    if (BOOT.uploadsOn) addAct(host, "Take or choose a photo", function () { swapPhoto(ps); }, "", "swap");
+    else addAct(host, "Take or choose a photo", null, "Photo uploads aren't set up on this site yet.", "swap");
+    if (FILES_ON) addAct(host, "Pick from your files", function () { filesView(ctx); }, "", "files");
+    addAct(host, "Choose what shows", function () { focusView(ps); }, "", "focus");
+    addAct(host, "Change its description", function () { altView(ps); }, "", "alt");
+    showView({ id: "image", title: "Image", sub: ps.field.label, nodes: screenNodes(host, ctx) });
+  }
+  function linkable(slot) {
+    return /\/label$/.test(String(slot.ptr)) && slot.target === pagePath && slot.hrefOrig !== null;
+  }
+  function buttonView(ctx) {
+    var slot = ctx.slot;
+    var host = el("div", "");
+    addAct(host, "Change the words", function () { changeWords(slot); }, "", "words");
+    if (linkable(slot)) addAct(host, "Change where it goes", function () { linkView(ctx); }, "", "goes");
+    if (suggestOk(slot)) suggestChips(host, ctx);
+    if (askRowsOk() && !isDoc(slot)) addAct(host, "Rewrite it for me", function () { askAbout(aimFor(ctx)); }, "", "else");
+    showView({ id: "button", title: "Button", sub: slot.field.label, nodes: screenNodes(host, ctx) });
+  }
+  function currentHref(slot) {
+    var e = edits[hrefPointer(slot)];
+    return e ? e.value : slot.hrefOrig;
+  }
+  /* Where a button goes: one of this site's pages or a web address, saved as a draft change of the button's link. */
+  function linkView(ctx) {
+    var slot = ctx.slot;
+    var now = currentHref(slot) || "";
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var go = el("p", "snote", "Goes to: " + now);
+    var host = el("div", "");
+    var save = function (value, control) {
+      err.textContent = "";
+      if (control) control.setAttribute("aria-disabled", "true");
+      api("POST", "/owner/edit/draft", { page: slot.target, pointer: hrefPointer(slot), value: value }).then(function (res) {
+        if (control) control.removeAttribute("aria-disabled");
+        if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); return; }
+        var hp = hrefPointer(slot);
+        var before = edits[hp] ? edits[hp].before : pubs[hp] ? pubs[hp].value : slot.hrefOrig;
+        if (same(value, before)) delete edits[hp];
+        else edits[hp] = { page: slot.target, pointer: hp, value: value, before: before, label: slot.field.label + " link" };
+        st.draft.count = res.count;
+        closeSheet({ noFocus: true });
+        paintAll();
+        update();
+        slot.node.focus({ preventScroll: true });
+        pop(slot.node);
+        announce(CHANGED);
+      }).catch(function (e) {
+        if (control) control.removeAttribute("aria-disabled");
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+      });
+    };
+    var pages = (st && st.pages) || [];
+    if (pages.length > 0) {
+      var group = el("div", "grp");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-labelledby", "hl-goes-label");
+      var lab = el("p", "cl", "One of your pages");
+      lab.id = "hl-goes-label";
+      group.appendChild(lab);
+      pages.forEach(function (p) {
+        var b = button(p.name, "act", function () { save(p.path, b); });
+        b.setAttribute("aria-pressed", String(p.path === now));
+        group.appendChild(b);
+      });
+      host.appendChild(group);
+    }
+    var url = el("input", "");
+    url.id = "hl-goes-url";
+    url.setAttribute("type", "url");
+    url.setAttribute("maxlength", "300");
+    url.setAttribute("placeholder", "https://");
+    url.setAttribute("autocomplete", "off");
+    var ulab = el("label", "fld", "Web address");
+    ulab.setAttribute("for", url.id);
+    if (/^https:\/\//.test(now)) url.value = now;
+    var use = button("Use this address", "primary", function () {
+      var v = url.value.trim();
+      if (!/^https:\/\/\S+$/.test(v) || v.length > 300) { err.textContent = "Type a web address that starts with https:// and is at most 300 characters."; url.setAttribute("aria-invalid", "true"); url.focus({ preventScroll: true }); return; }
+      url.removeAttribute("aria-invalid");
+      save(v, use);
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(use);
+    host.appendChild(ulab);
+    host.appendChild(url);
+    host.appendChild(acts);
+    showView({ id: "goes", title: "Change where it goes", sub: slot.field.label, nodes: [go, host, err] });
+  }
+  function sectionView(ctx, focusKey) {
+    var host = el("div", "");
+    var e = entryByKey(ctx.sectionKey);
+    if (e && !e.removed && st.layout) {
+      var why = lay.frozen ? FROZEN : "";
+      addAct(host, "Move up", function () { moveSection(e, "up"); }, why || e.up, "up");
+      addAct(host, "Move down", function () { moveSection(e, "down"); }, why || e.down, "down");
+      addAct(host, "Remove", function () { removeSection(e); }, why || e.keep, "remove");
+    } else host.appendChild(el("p", "snote", "This section can't change here."));
+    var nodes = screenNodes(host, ctx, "Ask for a change to this section");
+    showView({ id: "section", title: "Section", sub: ctx.sectionName, nodes: nodes, focus: focusKey ? host.querySelector('[data-act="' + focusKey + '"]') : null });
+    sh.err = nodes[1];
+  }
+  function newView(ctx) {
+    var host = el("div", "");
+    var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
+    var after = entry && !entry.removed && (pieceFor(entry.type, null) || {}).position !== "last" ? entry : lastAddable();
+    var why = lay.frozen ? FROZEN : "";
+    if (after) addAct(host, "Section", function () { openPickerView(after, !entry); }, why, "section");
+    else addAct(host, "Section", null, "There is no place to add a section on this page.", "section");
+    addAct(host, "Page", function () { newPageView(); }, why, "page");
+    var nodes = screenNodes(host, ctx);
+    showView({ id: "new", title: "New", nodes: nodes });
+    sh.err = nodes[1];
+  }
+
+  /* ---------- the Page screen: your pages, and this page's name and search words ---------- */
+
+  var META_LIMITS = { "/title": { min: 1, max: 60 }, "/description": { min: 50, max: 160 }, "/menu/label": { min: 1, max: 24 } };
+  function metaFields() {
+    return st && st.meta && Array.isArray(st.meta.fields) ? st.meta.fields : [];
+  }
+  function pageHref(path) {
+    return path;
+  }
+  function pageList() {
+    var list = [];
+    ((st && st.pages) || []).forEach(function (p) { list.push({ path: p.path, name: p.name, isNew: false }); });
+    ((st && st.newPages) || []).forEach(function (p) { list.push({ path: p.path, name: p.name + " (new, not published)", isNew: true }); });
+    return list;
+  }
+  function pageView(ctx) {
+    var host = el("div", "");
+    var list = pageList();
+    if (list.length > 0) {
+      var group = el("div", "grp");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-labelledby", "hl-pages-label");
+      var lab = el("p", "cl", "Your pages");
+      lab.id = "hl-pages-label";
+      group.appendChild(lab);
+      list.forEach(function (p) {
+        var here = p.path === pagePath;
+        var b = button(p.name, "act", null);
+        b.setAttribute("data-act", "go");
+        if (here) {
+          b.setAttribute("aria-current", "page");
+          b.setAttribute("aria-disabled", "true");
+          var tag = el("span", "tag", "You are here");
+          tag.setAttribute("aria-hidden", "true");
+          b.appendChild(tag);
+        } else b.addEventListener("click", function () { if (p.isNew) gotoNewPage(p.path); else leaveTo(pageHref(p.path)); });
+        group.appendChild(b);
+      });
+      host.appendChild(group);
+    }
+    var fields = metaFields();
+    if (fields.length > 0) {
+      var meta = el("div", "grp");
+      meta.setAttribute("role", "group");
+      meta.setAttribute("aria-labelledby", "hl-meta-label");
+      var ml = el("p", "cl", "This page");
+      ml.id = "hl-meta-label";
+      meta.appendChild(ml);
+      fields.forEach(function (f) {
+        var text = String(f.value === null || f.value === undefined ? "" : f.value);
+        var shownText = text.length > 40 ? text.slice(0, 40).trimEnd() + "..." : text;
+        addAct(meta, f.label + ": " + shownText, function () { metaView(ctx, f.pointer); }, "", "meta" + f.pointer);
+      });
+      host.appendChild(meta);
+    }
+    var nodes = screenNodes(host, ctx, "Ask for a change to this page");
+    showView({ id: "page", title: "Page", nodes: nodes });
+    sh.err = nodes[1];
+  }
+  /* One form for the page's name in the menu, its title and its description for search. Each changed field is saved through the draft route, one after another. */
+  function metaView(ctx, focusPtr) {
+    var fields = metaFields();
+    var rows = [];
+    var nodes = [];
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    fields.forEach(function (f, i) {
+      var lim = META_LIMITS[f.pointer] || { min: 0, max: 200 };
+      var min = typeof f.min === "number" ? f.min : lim.min;
+      var max = typeof f.max === "number" ? f.max : lim.max;
+      var long = f.pointer === "/description";
+      var input = el(long ? "textarea" : "input", "");
+      input.id = "hl-meta-" + i;
+      if (!long) input.setAttribute("type", "text");
+      else input.setAttribute("rows", "3");
+      input.setAttribute("maxlength", String(max));
+      input.value = String(f.value === null || f.value === undefined ? "" : f.value);
+      var label = el("label", "fld", f.label);
+      label.setAttribute("for", input.id);
+      var count = el("p", "help");
+      count.id = "hl-meta-n" + i;
+      var describedBy = [count.id];
+      var n = function () { count.textContent = input.value.length + " of " + max + (min > 1 ? ", at least " + min : ""); };
+      input.addEventListener("input", n);
+      n();
+      nodes.push(label);
+      if (f.pointer === "/menu/label") {
+        var every = el("p", "help", EVERY_LINE);
+        every.id = "hl-meta-every";
+        describedBy.push(every.id);
+        nodes.push(every);
+      }
+      input.setAttribute("aria-describedby", describedBy.join(" "));
+      nodes.push(input);
+      nodes.push(count);
+      rows.push({ f: f, input: input, min: min, max: max });
+    });
+    var save = button("Save", "primary", function () {
+      if (save.getAttribute("aria-disabled") === "true") return;
+      err.textContent = "";
+      rows.forEach(function (r) { r.input.removeAttribute("aria-invalid"); });
+      var todo = [];
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i];
+        var v = r.input.value.trim();
+        if (v === String(r.f.value === null || r.f.value === undefined ? "" : r.f.value)) continue;
+        if (v.length < r.min || v.length > r.max) {
+          err.textContent = r.f.label + " needs " + (r.min === r.max ? r.min : r.min + " to " + r.max) + " characters. It has " + v.length + ".";
+          r.input.setAttribute("aria-invalid", "true");
+          r.input.focus({ preventScroll: true });
+          return;
+        }
+        todo.push({ r: r, v: v });
+      }
+      if (todo.length === 0) { closeSheet({}); return; }
+      save.setAttribute("aria-disabled", "true");
+      var next = function () {
+        var t = todo.shift();
+        if (!t) return refresh().then(function () {
+          save.removeAttribute("aria-disabled");
+          closeSheet({ noFocus: true });
+          ui.heading.focus({ preventScroll: true });
+          announce(CHANGED);
+        });
+        return api("POST", "/owner/edit/draft", { page: pagePath, pointer: t.r.f.pointer, value: t.v }).then(function (res) {
+          if (!res.ok) {
+            save.removeAttribute("aria-disabled");
+            err.textContent = words(res.problems, res.message || "That could not be saved.");
+            t.r.input.setAttribute("aria-invalid", "true");
+            t.r.input.focus({ preventScroll: true });
+            return refresh();
+          }
+          if (st) st.draft.count = res.count;
+          return next();
+        });
+      };
+      next().catch(function (e) {
+        save.removeAttribute("aria-disabled");
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+      });
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(save);
+    var focus = null;
+    rows.forEach(function (r) { if (r.f.pointer === focusPtr) focus = r.input; });
+    showView({ id: "meta", title: "This page", sub: "Its name and what search shows", nodes: nodes.concat([err, acts]), focus: focus });
+  }
+
+  /* ---------- the Style screen: colors, fonts and the logo ---------- */
+
+  function brandOf() {
+    return st && st.brand ? st.brand : null;
+  }
+  function swatchHex(s) {
+    return typeof s === "string" ? s : s && (s.hex || s.value || s.color) ? String(s.hex || s.value || s.color) : "";
+  }
+  function fontName(role) {
+    var b = brandOf();
+    var cur = b && b.fonts ? b.fonts[role] : null;
+    var id = cur && typeof cur === "object" ? cur.id : cur;
+    var opts = b && b.fontOptions && b.fontOptions[role] ? b.fontOptions[role] : [];
+    for (var i = 0; i < opts.length; i++) if (opts[i].id === id) return opts[i].name;
+    return cur && typeof cur === "object" && cur.name ? cur.name : String(id || "");
+  }
+  function saveBrand(pointer, value, err, control, after) {
+    err.textContent = "";
+    if (control) control.setAttribute("aria-disabled", "true");
+    api("POST", "/owner/edit/draft", { page: "settings:brand", pointer: pointer, value: value }).then(function (res) {
+      if (control) control.removeAttribute("aria-disabled");
+      if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); return null; }
+      if (st) st.draft.count = res.count;
+      return refresh().then(function () { after(); });
+    }).catch(function (e) {
+      if (control) control.removeAttribute("aria-disabled");
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+    });
+  }
+  function colorGroup(host, role, title, err, ctx) {
+    var b = brandOf();
+    var group = el("div", "grp");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-labelledby", "hl-col-" + role);
+    var lab = el("p", "cl", title);
+    lab.id = "hl-col-" + role;
+    group.appendChild(lab);
+    var row = el("div", "swatches");
+    var current = String(b.colors && b.colors[role] ? b.colors[role] : "").toLowerCase();
+    var list = b.swatches && b.swatches[role] ? b.swatches[role] : [];
+    list.forEach(function (s) {
+      var hex = swatchHex(s);
+      if (!hex) return;
+      var sw = button("", "swatch", function () { saveBrand("/colors/" + role, hex.toLowerCase(), err, sw, function () { sh.lastAct = "sw-" + role + hex; styleView(ctx, "sw-" + role + hex.toLowerCase()); announce(title + " changed, not published."); }); });
+      sw.style.background = hex;
+      sw.setAttribute("aria-label", title + " " + hex);
+      sw.setAttribute("aria-pressed", String(hex.toLowerCase() === current));
+      sw.setAttribute("data-act", "sw-" + role + hex.toLowerCase());
+      if (hex.toLowerCase() === current) {
+        var mark = icon("check");
+        mark.style.color = "#ffffff";
+        mark.style.filter = "drop-shadow(0 0 1px #000)";
+        sw.appendChild(mark);
+      }
+      row.appendChild(sw);
+    });
+    group.appendChild(row);
+    if (!EXTRA.noOtherColor) {
+      var other = el("input", "");
+      other.id = "hl-other-" + role;
+      other.setAttribute("type", "color");
+      other.value = /^#[0-9a-fA-F]{6}$/.test(current) ? current : "#000000";
+      var ol = el("label", "fld", "Other " + title.toLowerCase());
+      ol.setAttribute("for", other.id);
+      var use = button("Use this color", "", function () { saveBrand("/colors/" + role, other.value.toLowerCase(), err, use, function () { styleView(ctx, "other-" + role); announce(title + " changed, not published."); }); });
+      use.setAttribute("data-act", "other-" + role);
+      use.setAttribute("aria-label", "Use this color for " + title.toLowerCase());
+      group.appendChild(ol);
+      var line = el("div", "row");
+      line.appendChild(other);
+      line.appendChild(use);
+      group.appendChild(line);
+    }
+    host.appendChild(group);
+  }
+  function styleView(ctx, focusKey) {
+    var b = brandOf();
+    var host = el("div", "");
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    if (!b) host.appendChild(el("p", "snote", "Colors and fonts can't be changed on this page."));
+    else if (b.fixed) host.appendChild(el("p", "snote", "Your brand is set by Huston Logic."));
+    else {
+      host.appendChild(el("p", "snote", EVERY_LINE));
+      colorGroup(host, "brand", "Brand color", err, ctx);
+      colorGroup(host, "accent", "Accent color", err, ctx);
+      var fonts = el("div", "grp");
+      fonts.setAttribute("role", "group");
+      fonts.setAttribute("aria-labelledby", "hl-fonts-label");
+      var fl = el("p", "cl", "Fonts");
+      fl.id = "hl-fonts-label";
+      fonts.appendChild(fl);
+      [["display", "Headings"], ["body", "Body"], ["accent", "Accent"]].forEach(function (pair) {
+        addAct(fonts, pair[1] + ": " + fontName(pair[0]), function () { fontsView(ctx, pair[0], pair[1]); }, "", "font-" + pair[0]);
+      });
+      fonts.appendChild(el("p", "help", "New fonts show on the page once published."));
+      host.appendChild(fonts);
+      var logo = b.logo && b.logo.alt ? "Logo: " + b.logo.alt : "Logo: your business name as text";
+      host.appendChild(el("p", "snote", logo));
+      addAct(host, "Ask for a new logo", function () { sendView(ctx, "Logo"); }, "", "logo");
+    }
+    var nodes = [host, err];
+    var tail = el("div", "");
+    askRow(tail, ctx);
+    nodes.splice(1, 0, tail);
+    showView({ id: "style", title: "Style", nodes: nodes, focus: focusKey ? host.querySelector('[data-act="' + focusKey + '"]') : null });
+    sh.err = err;
+  }
+  function fontsView(ctx, role, title) {
+    var b = brandOf();
+    var opts = b && b.fontOptions && b.fontOptions[role] ? b.fontOptions[role] : [];
+    var cur = b && b.fonts ? b.fonts[role] : null;
+    var id = cur && typeof cur === "object" ? cur.id : cur;
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var host = el("div", "");
+    opts.forEach(function (o) {
+      var btn = button(o.name, "act", function () {
+        saveBrand("/fonts/" + role, o.id, err, btn, function () { styleView(ctx, "font-" + role); announce(title + " font changed, not published. New fonts show on the page once published."); });
+      });
+      btn.setAttribute("aria-pressed", String(o.id === id));
+      host.appendChild(btn);
+    });
+    showView({ id: "fonts", title: title + " font", nodes: [el("p", "help", "New fonts show on the page once published."), host, err] });
+  }
+  function filesView(ctx) {
+    showView({ id: "files", title: "Files", nodes: [el("p", "snote", "Photos you have added will show here.")] });
+    void ctx;
+  }
+
+  /* ---------- Send this to Huston Logic: a short request that reaches a person, never changes the site ---------- */
+
+  var SEND_HELP = "Huston Logic reads it and replies. Nothing on your site changes.";
+  var SEND_MAX = 1000;
+  function sendRequest(text, what) {
+    return api("POST", "/owner/edit/request", { words: text, page: pagePath, what: what });
+  }
+  function sendView(ctx, whatOverride) {
+    var what = whatOverride || whatOf(ctx);
+    var box = el("textarea", "");
+    box.id = "hl-send-text";
+    box.setAttribute("maxlength", String(SEND_MAX));
+    box.setAttribute("rows", "4");
+    box.setAttribute("aria-describedby", "hl-send-help hl-send-count");
+    var label = el("label", "fld", "What would you like Huston Logic to do?");
+    label.setAttribute("for", box.id);
+    var help = el("p", "help", SEND_HELP);
+    help.id = "hl-send-help";
+    var count = el("p", "help");
+    count.id = "hl-send-count";
+    var status = el("p", "snote");
+    status.setAttribute("role", "status");
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var level = 0;
+    box.addEventListener("input", function () {
+      box.removeAttribute("aria-invalid");
+      var n = box.value.length;
+      count.textContent = n >= SEND_MAX * 0.8 ? n + " of " + SEND_MAX : "";
+      var now = n >= SEND_MAX ? 2 : n >= SEND_MAX * 0.8 ? 1 : 0;
+      if (now > level) announce(now === 2 ? "That's the most you can send." : n + " of " + SEND_MAX + " characters.");
+      level = now;
+    });
+    var busy = false;
+    var send = button("Send this to Huston Logic", "primary", function () {
+      if (busy) return;
+      var text = box.value.trim();
+      status.textContent = "";
+      err.textContent = "";
+      if (text.length < 1 || text.length > SEND_MAX) { err.textContent = "Type what you need, in up to " + SEND_MAX + " characters."; box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
+      busy = true;
+      send.setAttribute("aria-disabled", "true");
+      sendRequest(text, what).then(function (res) {
+        busy = false;
+        send.removeAttribute("aria-disabled");
+        if (res && res.ok) { status.textContent = res.message || "Sent."; box.value = ""; count.textContent = ""; box.focus({ preventScroll: true }); return; }
+        err.textContent = (res && (words(res.problems, res.message))) || "That could not be sent. Try again.";
+      }).catch(function (e) {
+        busy = false;
+        send.removeAttribute("aria-disabled");
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+      });
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(send);
+    showView({ id: "send", title: "Send this to Huston Logic", sub: what, nodes: [label, box, help, count, status, err, acts], focus: box });
   }
 
   /* ---------- words: the card on a touch screen, in place with a mouse and keyboard ---------- */
@@ -1648,12 +2211,47 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return ctl;
   }
 
+  var BRAND_LABELS = { "/colors/brand": "Brand color", "/colors/accent": "Accent color", "/fonts/display": "Headings font", "/fonts/body": "Body font", "/fonts/accent": "Accent font" };
+  /* D4: the changes that show on every page (the business details, the menu names and the brand), in one line above the change list. */
+  function everyPageLine() {
+    var all = [];
+    var add = function (e) { if (e) all.push(e); };
+    ((st && st.draft && st.draft.edits) || []).forEach(add);
+    Object.keys(edits).forEach(function (k) { add(edits[k]); });
+    Object.keys(brandEdits).forEach(function (k) { add(brandEdits[k]); });
+    var labels = [];
+    all.forEach(function (e) {
+      var every = e.page === "settings:business" || e.page === "settings:brand" || /\/menu\/label$/.test(String(e.pointer));
+      if (!every) return;
+      var name = e.label || BRAND_LABELS[e.pointer] || (/\/menu\/label$/.test(String(e.pointer)) ? "Name in the menu" : "");
+      if (name && labels.indexOf(name) < 0) labels.push(name);
+    });
+    return labels.length ? "Shows on every page: " + labels.join(", ") + "." : "";
+  }
   function openReview(res, intro) {
     var list = el("pre", "", res.changeList);
     /* A long list scrolls, so it takes focus to be scrolled with the keyboard. */
     list.setAttribute("tabindex", "0");
     list.setAttribute("aria-label", "The change list");
-    dialog("Review your changes", [el("p", "", intro), list], [
+    var every = everyPageLine();
+    var parts = [el("p", "", intro)];
+    if (every) parts.push(el("p", "", every));
+    /* A brand change is published only after a preview exists: the review made it, and says where it is. */
+    if (res.preview) {
+      var note = el("p", "", "Brand changes show on a preview first.");
+      parts.push(note);
+      if (typeof res.preview.link === "string") {
+        var link = el("a", "", "Open the preview (opens in a new tab)");
+        link.setAttribute("href", res.preview.link);
+        link.setAttribute("target", "_blank");
+        link.setAttribute("rel", "noopener noreferrer");
+        var holder = el("p", "");
+        holder.appendChild(link);
+        parts.push(holder);
+      } else if (res.preview.text) parts.push(el("p", "", String(res.preview.text)));
+    }
+    parts.push(list);
+    dialog("Review your changes", parts, [
       { label: "Publish", cls: "primary", run: function (ctl) { publish(res.proposal, ctl); } },
       { label: "Keep editing", cls: "", run: function (ctl) { ctl.close(); } }
     ]);
@@ -2113,7 +2711,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function sectionCtx(wrap, key) {
     var name = sectionName(wrap, key);
-    return { node: wrap, mark: wrap, kind: "section", slot: null, heading: "This section", sub: name, note: "", sectionKey: key, sectionName: name, open: "section", href: "" };
+    return { node: wrap, mark: wrap, kind: "section", slot: null, heading: "This section", note: "", sectionKey: key, sectionName: name, href: "" };
   }
   /* One quiet mark per section, in reading order: a zero-height host just before the section holds a pill that is out of sight until the keyboard reaches it, then says where it is. */
   function markHost(key) {
@@ -2247,10 +2845,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var at = typeof res.position === "number" ? res.position : sectionNo(e.key);
       var of = typeof res.total === "number" ? res.total : liveEntries().length;
       announce("Moved " + nameOf(e) + " " + dir + ", now section " + at + " of " + of);
-      if (sh.open) {
-        sh.keepFocus = dir;
-        renderMain();
-      }
+      if (sh.open && sh.view === "section") sectionView(sh.ctx, dir);
     }, sheetSay);
   }
   function removeSection(e) {

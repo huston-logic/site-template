@@ -151,10 +151,31 @@ export async function openSheet(page: Page, thing: Locator, touch: boolean, name
   return dlg;
 }
 
-/** The sheet's "Change the words" row, then the words: in the top card on a touch screen, in place with the keyboard on desktop. */
+/** A tile (or a row) of the sheet, by its word. */
+export const tile = (dlg: Locator, name: string): Locator => dlg.getByRole("button", { name, exact: true });
+
+/** Taps a tile of the sheet and waits for its screen, which the sheet names after the tile (or `screen`), with focus inside it. */
+export async function openScreen(page: Page, dlg: Locator, name: string, touch: boolean, screen: string = name): Promise<Locator> {
+  await activate(page, tile(dlg, name), touch);
+  const view = sheet(page, screen);
+  await expect(view).toBeVisible();
+  await expect(view.locator(":focus")).toHaveCount(1);
+  return view;
+}
+
+/**
+ * The sheet's hero tile (Text, or Button for a button's label), then the words: with the ask box off the tile types at once, with it
+ * on a screen opens first and "Change the words" is its first row. In the top card on a touch screen, in place with the keyboard on desktop.
+ */
 export async function startWords(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
   const dlg = await openSheet(page, thing, touch);
-  await activate(page, dlg.getByRole("button", { name: "Change the words", exact: true }), touch);
+  await activate(page, dlg.getByRole("button", { name: /^(Text|Button)$/ }), touch);
+  const words = dlg.getByRole("button", { name: "Change the words", exact: true });
+  await expect(async () => {
+    const closed = await page.locator("dialog.sheet").isHidden();
+    expect(closed || (await words.isVisible())).toBe(true);
+  }).toPass();
+  if (await words.isVisible()) await activate(page, words, touch);
   await expect(page.locator("dialog.sheet")).toBeHidden();
   if (touch) {
     const card = page.getByRole("dialog").filter({ has: page.locator("textarea") });

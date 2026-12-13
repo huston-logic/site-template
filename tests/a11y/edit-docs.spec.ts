@@ -30,11 +30,11 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     await axeClean(page);
 
     // A post page has no page file, so its sheet offers no ask and no suggestions.
-    const dlg = await openSheet(page, title, touch, "This post title");
-    await expect(dlg.getByRole("button", { name: "Change the words", exact: true })).toBeVisible();
-    await expect(dlg.getByRole("button", { name: "Something else" })).toHaveCount(0);
+    const dlg = await openSheet(page, title, touch, "Post title");
+    await expect(dlg.getByRole("button", { name: "Text", exact: true })).toBeVisible();
     await expect(dlg.getByRole("group", { name: "Suggestions" })).toHaveCount(0);
-    await expect(dlg.getByRole("button", { name: "Change this page" })).toHaveCount(0);
+    // The ask row has nothing to aim at, so it leads to the Send screen.
+    await expect(dlg.getByRole("button", { name: "Rewrite it for me" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
     await expect(title).not.toHaveAttribute("data-hl-target", /.*/);

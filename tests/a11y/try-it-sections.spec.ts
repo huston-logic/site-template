@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, isTouch, order, press, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, isTouch, openScreen, order, press, sheet, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Sections in try-it mode (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S11), at phone width, as the sheet shows
 // them since build 5: add a section from the picker, move it, remove one and take it back, make a new page and go back, and Reset
@@ -7,31 +7,18 @@ import { activate, axeClean, isTouch, order, press, sheet, watch, webkitHeaders 
 
 const headingOf = (page: Page, block: string): Locator => page.locator(`[data-block="${block}"] [data-hl-f="/heading"]`).first();
 
-/** Opens the sheet on a thing and the "This section" rows. */
-async function sectionRows(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
+async function openOn(page: Page, thing: Locator, touch: boolean, tileName: string): Promise<Locator> {
   await thing.scrollIntoViewIfNeeded();
   await activate(page, thing, touch);
   const dlg = sheet(page);
   await expect(dlg).toBeVisible();
   await expect(dlg.locator(":focus")).toHaveCount(1);
-  const disclosure = dlg.getByRole("button", { name: /^This section:/ });
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
-  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
-  return dlg;
+  return openScreen(page, dlg, tileName, touch);
 }
-
-/** Opens the sheet on a thing and the "This page" rows. */
-async function pageRows(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
-  await thing.scrollIntoViewIfNeeded();
-  await activate(page, thing, touch);
-  const dlg = sheet(page);
-  await expect(dlg).toBeVisible();
-  await expect(dlg.locator(":focus")).toHaveCount(1);
-  const disclosure = dlg.getByRole("button", { name: "This page", exact: true });
-  if ((await disclosure.getAttribute("aria-expanded")) !== "true") await disclosure.click();
-  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
-  return dlg;
-}
+/** Opens the sheet on a thing and its Section screen (Move up, Move down, Remove). */
+const sectionRows = (page: Page, thing: Locator, touch: boolean): Promise<Locator> => openOn(page, thing, touch, "Section");
+/** Opens the sheet on a thing and its New screen (Section, Page). */
+const newRows = (page: Page, thing: Locator, touch: boolean): Promise<Locator> => openOn(page, thing, touch, "New");
 
 test.describe("sections in try-it mode, at 390 wide", () => {
   test.beforeEach(async ({ page, browserName }) => {
@@ -61,8 +48,11 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     // Add a section after the second one.
     const second = before[1]!;
     dlg = await sectionRows(page, headingOf(page, second), touch);
-    const secondName = ((await dlg.getByRole("button", { name: /^This section:/ }).locator("span").first().innerText()) ?? "").replace(/^This section:\s*/, "").trim();
-    await press(dlg.getByRole("button", { name: "Add a section below", exact: true }), touch);
+    const secondName = (await dlg.locator(".ssub").innerText()).trim();
+    await page.keyboard.press("Escape");
+    await expect(dlg).toBeHidden();
+    dlg = await newRows(page, headingOf(page, second), touch);
+    await press(dlg.getByRole("button", { name: "Section", exact: true }), touch);
     const picker = sheet(page, "Add a section");
     await expect(picker).toBeVisible();
     await expect(picker.getByRole("button", { name: /^Questions and answers/ })).toBeVisible();
@@ -136,8 +126,8 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const heroHeading = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
-    const rows = await pageRows(page, heroHeading, touch);
-    await press(rows.getByRole("button", { name: "New page", exact: true }), touch);
+    const rows = await newRows(page, heroHeading, touch);
+    await press(rows.getByRole("button", { name: "Page", exact: true }), touch);
     const dialog = sheet(page, "New page");
     await expect(dialog).toBeVisible();
     await axeClean(page);
@@ -170,8 +160,8 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     await expect(newHero).toHaveText("Our process");
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
 
-    const newRows = await pageRows(page, newHero, touch);
-    await press(newRows.getByRole("button", { name: "Add a section", exact: true }), touch);
+    const newScreen = await newRows(page, newHero, touch);
+    await press(newScreen.getByRole("button", { name: "Section", exact: true }), touch);
     const picker = sheet(page, "Add a section");
     await press(picker.getByRole("button", { name: /^Questions and answers/ }), touch);
     await expect(page.getByRole("button", { name: /^Section 2 of 2: Questions and answers, new, not published$/ })).toBeAttached();
@@ -183,7 +173,7 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     await expect(page.locator('[data-hl-page="/"] [data-block="hero"]')).toBeVisible();
     // A new page counts as one change, with its sections, as the Worker counts it (spec S7); the sheet offers the way back to it.
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
-    const home = await pageRows(page, heroHeading, touch);
-    await expect(home.getByRole("button", { name: "Go to: Our process" })).toBeVisible();
+    const home = await openOn(page, heroHeading, touch, "Page");
+    await expect(home.getByRole("button", { name: /^Our process/ })).toBeVisible();
   });
 });
