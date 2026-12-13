@@ -56,6 +56,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   var openDialogs = 0;
   var pendingReload = false;
   var lastPointer = "";
+  var PANEL_QUERY = "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
+  var HOVER_QUERY = "(hover: hover) and (pointer: fine)";
+  function panelMode() { return !!(window.matchMedia && window.matchMedia(PANEL_QUERY).matches); }
   var marks = {};
   var NETWORK = "Couldn't reach the site. Check your connection and try again.";
   var LIMIT = "That's the most this text can hold.";
@@ -684,6 +687,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".ftext p{margin:0}",
       ".fname{font-weight:600}",
       ".fdesc,.fused{font-size:.9375rem;color:" + C.ink + "}",
+      /* On a computer (wide, a mouse): the sheet is a side panel on the right, and the page keeps its width minus the panel (PANEL_QUERY). */
+      "@media " + PANEL_QUERY + "{dialog.sheet{inset:0 0 0 auto;margin:0 0 0 auto;width:24rem;max-width:24rem;height:100vh;height:100dvh;max-height:none;padding:0;border-radius:0;box-shadow:-6px 0 30px rgba(31,27,45,.28);transform:translateX(100%)}dialog.sheet.in{transform:none}dialog.sheet.peek{height:auto}.grab{display:none}.shead{cursor:default;touch-action:auto}dialog.sheet::backdrop{background:transparent}}",
       /* The touch card: fixed to the top of the screen while typing. */
       "dialog.card{position:fixed;inset:auto;top:calc(8px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;width:min(36rem,calc(100vw - 16px));max-height:none;padding:12px;border:2px solid " + A + ";border-radius:16px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(31,27,45,.3)}",
       "dialog.card::backdrop{background:transparent}",
@@ -708,6 +713,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "[data-hl-f][data-hl-photo]{cursor:pointer}" +
       "[data-hl-f][data-hl-editable]:hover,[data-hl-f][data-hl-editable]:focus-visible{outline:2px dashed " + C.acc + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}" +
       "[data-hl-f][data-hl-editable]:focus-visible{outline-style:solid;outline-width:3px}" +
+      "@media " + HOVER_QUERY + "{[data-hl-hover]{outline:2px dashed " + C.acc + ";outline-offset:3px}[data-hl-hover][data-hl-b]{outline-offset:-3px}}" +
       "[data-hl-f][data-hl-changed]{outline:2px dashed " + C.acc2 + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}" +
       "[data-hl-f][data-hl-editing]{outline:3px solid " + C.acc + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}" +
       "[data-hl-f][data-hl-empty]{font-style:italic}" +
@@ -803,6 +809,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); positionMarks(); }).observe(document.body);
     window.addEventListener("resize", function () { update(); positionMarks(); placeToolbar(); });
     document.addEventListener("click", onTap, true);
+    document.addEventListener("pointerover", onHover, true);
+    document.documentElement.addEventListener("mouseleave", clearHover);
     document.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType || ""; }, true);
     window.addEventListener("popstate", onPop);
   }
@@ -1413,6 +1421,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       retarget(e.clientX, e.clientY);
     });
     head.addEventListener("pointerdown", function (e) {
+      if (panelMode()) return;
       if (e.target.closest && e.target.closest("button")) return;
       sh.drag = { y: e.clientY, t: Date.now(), dy: 0 };
       if (head.setPointerCapture) head.setPointerCapture(e.pointerId);
@@ -1450,8 +1459,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (fn) fn();
     EXTRA.leave();
   }
+  /* The page keeps its width minus the panel, so the thing being changed is never under it. */
+  function panelRoom(on) {
+    document.documentElement.style.paddingRight = on && panelMode() ? "24rem" : "";
+  }
   function openSheet(ctx) {
     if (session) return;
+    clearHover();
     if (showBefore) toggleBefore();
     var was = sh.open;
     if (was) leaveView();
@@ -1462,6 +1476,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (!sh.pushed && sh.ignorePop === 0) { window.history.pushState({ hlSheet: 1 }, ""); sh.pushed = true; }
       sh.open = true;
       openDialogs += 1;
+      panelRoom(true);
       sh.dlg.showModal();
       window.requestAnimationFrame(function () { if (sh.open) sh.dlg.classList.add("in"); });
     }
@@ -1487,6 +1502,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     sh.dlg.style.transition = "";
     sh.drag = null;
     openDialogs -= 1;
+    if (!opts.keepRoom) panelRoom(false);
     if (sh.pushed && !opts.keepHistory) dropHistory();
     if (!opts.noFocus) focusBack();
     if (!opts.quiet) afterClose();
@@ -1518,11 +1534,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   /* A tap behind the sheet closes it and opens it again for what is under the finger, so there is never a second sheet. */
   function retarget(x, y) {
-    closeSheet({ keepHistory: true, noFocus: true });
+    closeSheet({ keepHistory: true, noFocus: true, keepRoom: true });
     var t = document.elementFromPoint(x, y);
     var ctx = t && t !== ui.host ? ctxFor(t) : null;
     if (ctx) openSheet(ctx);
-    else dropHistory();
+    else { panelRoom(false); dropHistory(); }
   }
   /* The tapped thing sits above the sheet, whatever the sheet's height. */
   function reveal() {
@@ -1530,7 +1546,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     window.requestAnimationFrame(function () {
       var n = sh.ctx && sh.ctx.mark;
       if (!sh.open || !n || !n.isConnected) return;
-      var avail = window.innerHeight - sh.dlg.offsetHeight;
+      var avail = panelMode() ? window.innerHeight - ui.bar.offsetHeight : window.innerHeight - sh.dlg.offsetHeight;
       var r = n.getBoundingClientRect();
       var dy = 0;
       if (r.height > avail - 16) dy = r.top - 8;
@@ -1799,6 +1815,22 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function openFor(slot) {
     var ctx = ctxFor(slot.node);
     if (ctx) openSheet(ctx);
+  }
+  /* With a mouse, the thing a click would pick is outlined before the click (never a change to the site's own styles: one attribute the editor's style reads). */
+  var hovered = null;
+  function clearHover() {
+    if (hovered) hovered.removeAttribute("data-hl-hover");
+    hovered = null;
+  }
+  function onHover(e) {
+    if (e.pointerType !== "mouse" || !window.matchMedia || !window.matchMedia(HOVER_QUERY).matches) return;
+    var t = e.target;
+    if (!t || !t.closest || session || sh.open || dead || !st || t === ui.host || t.closest("#hl-edit-host") || t.hasAttribute("data-hl-strip")) { clearHover(); return; }
+    var ctx = ctxFor(t);
+    var mark = ctx ? ctx.mark : null;
+    if (mark === hovered) return;
+    clearHover();
+    if (mark && mark.setAttribute) { mark.setAttribute("data-hl-hover", ""); hovered = mark; }
   }
   /* The one click listener: a tap on the page opens the sheet for what is under the finger. */
   /* Leaving the page from the sheet: its pushed history entry is replaced by the target, so Back from there returns to this page. */
@@ -4509,7 +4541,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function makeClone(template, list, added) {
     var c = template.cloneNode(true);
-    ["data-hl-item", "data-hl-off", "data-hl-target", "data-hl-pop"].forEach(function (a) { c.removeAttribute(a); });
+    ["data-hl-item", "data-hl-off", "data-hl-target", "data-hl-pop", "data-hl-hover"].forEach(function (a) { c.removeAttribute(a); });
     var all = [c].concat(Array.prototype.slice.call(c.querySelectorAll("*")));
     all.forEach(function (n) {
       if (n.tagName === "DETAILS") n.setAttribute("open", "");
