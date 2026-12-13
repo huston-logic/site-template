@@ -35,8 +35,10 @@
 }
 
 /* v3 utilities: bg-silver, text-ink-2, border-hairline, text-green, text-rust, bg-tint ...
-   `ink` is set in globals.css. `hairline` is the guide's `line`. */
+   `hairline` is the guide's `line`. Every color utility reads its `--hl-*` variable (so bg-ink and text-ink follow the brand
+   like the rest), which is how the dark fixture on /blocks/dark re-colors every block. */
 @theme inline {
+  --color-ink: var(--hl-ink);
   --color-silver: var(--hl-silver);
   --color-silver-2: var(--hl-silver-2);
   --color-ink-2: var(--hl-ink-2);

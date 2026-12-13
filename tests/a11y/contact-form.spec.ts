@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { type Page, type Route } from "@playwright/test";
+import { expect, test } from "./palette-test";
 import { CONTACT_PATH, THANKS_PATH } from "../../src/blocks/schema";
 import { noteForm, thanks } from "../../src/content/contact";
 import { needOptions } from "../../src/content/contact-fields";

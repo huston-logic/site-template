@@ -318,7 +318,7 @@ The colors, fonts and logo. src/app/palette.css and src/lib/fonts.ts are generat
 - **accent:** `rust`. The accent color is `rust`.
 - **neutrals:** `silver`, `silver2`, `white`, `ink`, `ink2`, `line`. Text and background colors that Huston Logic sets; they are not changed by chat.
 
-**Contrast rule.** Every foreground and background pair the design puts together must keep its contrast: 15 text pairs need 4.5 to 1, and 7 pairs (large text, icons, control edges, the focus ring) need 3 to 1. A color that fails is refused with the nearest one that works.
+**Contrast rule.** Every foreground and background pair the design puts together must keep its contrast: 16 text pairs need 4.5 to 1, and 7 pairs (large text, icons, control edges, the focus ring) need 3 to 1. A color that fails is refused with the nearest one that works.
 
 **Fonts** (`fonts`). Each role takes one of its listed fonts, by id. The first of each role is the template default.
 

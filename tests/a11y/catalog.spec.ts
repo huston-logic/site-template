@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { type CDPSession, type Page } from "@playwright/test";
+import { expect, layoutOf, test } from "./palette-test";
 import { matchingPositions, selectedOf, type CardValues } from "../../src/blocks/catalog-filtering";
 import { exampleCatalog } from "../../src/catalog/example";
 import { cardPathFor } from "../../src/catalog/schema";
@@ -45,7 +46,7 @@ async function open(page: Page) {
 
 test.describe("with JavaScript", () => {
   test("a filter panel opens from the keyboard and Escape closes it and returns focus", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "The row of filter buttons is the desktop layout.");
+    test.skip(layoutOf(testInfo) !== "desktop", "The row of filter buttons is the desktop layout.");
     const block = await open(page);
     const type = block.getByRole("button", { name: /^Type/ });
     await type.focus();
@@ -58,7 +59,7 @@ test.describe("with JavaScript", () => {
   });
 
   test("choosing two filters updates the count and the address, and the page is clean with a panel open", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "The row of filter buttons is the desktop layout.");
+    test.skip(layoutOf(testInfo) !== "desktop", "The row of filter buttons is the desktop layout.");
     const block = await open(page);
     await block.getByRole("button", { name: /^Type/ }).click();
     await block.getByRole("checkbox", { name: /^Jugs/ }).check();
@@ -111,7 +112,7 @@ test.describe("with JavaScript", () => {
   });
 
   test("on a phone one Filter button opens every group, and Show N pieces closes it", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "The single Filter button is the phone layout.");
+    test.skip(layoutOf(testInfo) !== "mobile", "The single Filter button is the phone layout.");
     const block = await open(page);
     const filter = block.getByRole("button", { name: /^Filter/ });
     await filter.click();
@@ -169,7 +170,7 @@ async function markSecondImages(page: Page, requests: string[]) {
 
 test.describe("photo views", () => {
   test("a card's second photo is not requested until the card is hovered", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "Hover is the desktop behaviour.");
+    test.skip(layoutOf(testInfo) !== "desktop", "Hover is the desktop behaviour.");
     expect(manyPhotos.length).toBe(4);
     const requests: string[] = [];
     await markSecondImages(page, requests);
@@ -191,7 +192,7 @@ test.describe("photo views", () => {
   });
 
   test("a card's second photo shows, and is requested, when its link has keyboard focus", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "Keyboard focus on the cards is checked once.");
+    test.skip(layoutOf(testInfo) !== "desktop", "Keyboard focus on the cards is checked once.");
     const requests: string[] = [];
     await markSecondImages(page, requests);
     await page.goto("/blocks", { waitUntil: "networkidle" });
@@ -208,7 +209,7 @@ test.describe("photo views", () => {
   });
 
   test("on a touch screen no card's second photo is requested", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "Touch is the phone behaviour.");
+    test.skip(layoutOf(testInfo) !== "mobile", "Touch is the phone behaviour.");
     const requests: string[] = [];
     await markSecondImages(page, requests);
     await page.goto("/blocks", { waitUntil: "networkidle" });
@@ -230,7 +231,7 @@ test.describe("photo views", () => {
   });
 
   test("swiping the photos moves the pressed thumbnail, and a thumbnail press moves the photos", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "Swiping is the phone behaviour.");
+    test.skip(layoutOf(testInfo) !== "mobile", "Swiping is the phone behaviour.");
     await page.goto(manyRoute, { waitUntil: "networkidle" });
     const strip = page.locator(".hl-strip");
     const thumbs = page.getByRole("button", { name: /^Photo \d of 4: / });

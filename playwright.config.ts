@@ -9,6 +9,9 @@ if (!existsSync("out/index.html")) {
 
 const baseURL = "http://localhost:4822";
 
+/** The specs that scan a block in its states; each runs again under the dark fixture palette (the `*-dark` projects below). */
+const DARK_SPECS = ["booking", "catalog", "gift-card", "contact-form", "form-block"].map((name) => new RegExp(`${name}\\.spec\\.ts$`));
+
 export default defineConfig({
   testDir: "tests/a11y",
   forbidOnly: !!process.env.CI,
@@ -29,6 +32,10 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { browserName: "chromium", viewport: { width: 1280, height: 720 } } },
     { name: "mobile", use: { browserName: "chromium", viewport: { width: 375, height: 812 }, hasTouch: true } },
+    // The state specs again under the dark fixture palette (tests/a11y/palette-test.ts): the same flows, so every state a
+    // block can be in is scanned on a dark brand too. Only these specs run in them.
+    { name: "desktop-dark", testMatch: DARK_SPECS, use: { browserName: "chromium", viewport: { width: 1280, height: 720 } } },
+    { name: "mobile-dark", testMatch: DARK_SPECS, use: { browserName: "chromium", viewport: { width: 375, height: 812 }, hasTouch: true } },
   ],
   webServer: {
     command: "npm run preview",
