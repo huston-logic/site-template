@@ -20,8 +20,16 @@ export const YOUTUBE = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 export async function addSections(page: Page): Promise<void> {
   const sections = KINDS.map((k) => ({ type: k.type, block: k.block, heading: k.heading, key: k.key, field: k.field, text: k.text }));
   await page.route(/\/(_try-it|owner\/edit)\/editor\.js/, async (route) => {
-    await page.waitForTimeout(1500);
+    // Wait for React to hydrate the page (it marks each node it owns with a __reactFiber key) instead of a fixed pause.
+    await page.waitForFunction(() => {
+      const main = document.querySelector("main");
+      return !!main && Object.keys(main).some((key) => key.startsWith("__reactFiber"));
+    });
     await page.evaluate((list) => {
+      // The editor waits until every marked node is hydrated (up to 10 seconds); these stand-in sections never will be, so they say they are.
+      const standIn = (node: Element): void => {
+        (node as unknown as Record<string, unknown>)["__reactFiber$standIn"] = {};
+      };
       const wrap = document.querySelector("[data-hl-page]");
       if (!wrap) return;
       document.querySelector('[data-block="closing-cta"]')?.setAttribute("data-hl-b", String(2 + list.length));
@@ -39,6 +47,7 @@ export async function addSections(page: Page): Promise<void> {
         p.textContent = k.text;
         doc.append(p);
         section.append(h, doc);
+        for (const node of [section, p]) standIn(node);
         (document.querySelector('[data-block="closing-cta"]') ?? null)?.before(section) ?? wrap.append(section);
       }
     }, sections);
