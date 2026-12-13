@@ -5893,13 +5893,15 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     });
     var acts = el("div", "acts");
     acts.appendChild(make);
-    showView({ id: "newpage", title: "New page", nodes: [
+    var npNodes = [
       el("p", "help", "A new page starts with a top section. You can add more sections to it, then publish."),
       field("Page name", nameIn), addr,
       field("Title for search (max 60)", titleIn), titleN,
-      field("Description for search (50 to 160)", descIn), descN,
-      menuLab, err, acts
-    ], focus: nameIn });
+      field("Description for search (50 to 160)", descIn), descN
+    ];
+    if (!BOOT.fixedMenu) npNodes.push(menuLab);
+    npNodes.push(err, acts);
+    showView({ id: "newpage", title: "New page", nodes: npNodes, focus: nameIn });
   }
   /* The static host answers a new page's address with its 404 page, and Edit mode loads on it and draws the page from the draft. */
   function gotoNewPage(path) {

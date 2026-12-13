@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { type Locator, type Page, type Route } from "@playwright/test";
+import { expect, test } from "./palette-test";
 import { giftCardWords } from "../../src/content/gift-cards";
 import { exampleGiftCards } from "../../src/gift-cards/example";
 

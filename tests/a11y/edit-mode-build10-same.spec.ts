@@ -1,17 +1,17 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, isTouch, openScreen, openSheet, ownerSession, pageFiles, sheet, startWords } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, HEADLINE_RAW, OTHER_PAGE, SECOND_TEXT, isTouch, openScreen, openSheet, ownerSession, pageFiles, sheet, startWords } from "./edit-sheet-support";
 
 // Edit mode, build 10 (PR C) in a real browser at 390 wide, signed in as the owner, over the Worker's real routes and the editor's fakes:
 // "Just this one, or everywhere" (E1), a medium ask's reach (E2) and the optional note before a request goes (B1).
 // The built Home headline: Contact's is made the same words in the rig, which is what the editor reads (the built page itself is not rewritten).
-const SAME = "[[Hero headline]]";
+const SAME = HEADLINE_RAW;
 
 /** The built pages, with Contact's headline the same words as Home's, so the words stand in two places. */
 function twoPlaces(): Record<string, string> {
   const files = pageFiles();
-  const contact = JSON.parse(files["src/content/pages/contact.json"]) as { blocks: { content: Record<string, unknown> }[] };
-  contact.blocks[0].content.title = SAME;
-  return { ...files, "src/content/pages/contact.json": JSON.stringify(contact, null, 2) + "\n" };
+  const other = JSON.parse(files[OTHER_PAGE.file]) as { blocks: { content: Record<string, unknown> }[] };
+  other.blocks[0].content[OTHER_PAGE.text.pointer.slice(1)] = SAME;
+  return { ...files, [OTHER_PAGE.file]: JSON.stringify(other, null, 2) + "\n" };
 }
 
 async function ready(page: Page): Promise<Locator> {
@@ -48,7 +48,7 @@ test.describe("just this one, or everywhere, signed in, at 390 wide", () => {
     const ask = question(page);
     await expect(ask).toBeVisible();
     await expect(ask.getByText("These words are in 1 other place:")).toBeVisible();
-    await expect(ask.getByRole("listitem")).toHaveText(["Headline on Contact"]);
+    await expect(ask.getByRole("listitem")).toHaveText([`${OTHER_PAGE.text.label} on ${OTHER_PAGE.name}`]);
     for (const name of ["Just this one", "Everywhere it appears (2 places)", "Keep editing"]) {
       const b = ask.getByRole("button", { name, exact: true });
       await expect(b).toBeVisible();
@@ -61,13 +61,13 @@ test.describe("just this one, or everywhere, signed in, at 390 wide", () => {
     await expect(ask).toBeHidden();
     await expect(headline(page)).toHaveText("Welcome in");
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
-    const undo = bar.getByRole("button", { name: /^Undo: everywhere: \[\[Hero headline\]\] \u2192 Welcome in/ });
+    const undo = bar.getByRole("button", { name: /^Undo: everywhere: .+ \u2192 Welcome in/ });
     await expect(undo).toBeVisible();
     // Both places are rows of the change list.
     await activate(page, bar.getByRole("button", { name: "2 unpublished changes" }), touch);
     const list = sheet(page, "Your changes");
     await expect(list.getByRole("listitem")).toHaveCount(2);
-    await expect(list.getByText("Contact", { exact: true })).toBeVisible();
+    await expect(list.getByText(OTHER_PAGE.name, { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
 
@@ -75,7 +75,7 @@ test.describe("just this one, or everywhere, signed in, at 390 wide", () => {
     await expect(headline(page)).toHaveText(SAME);
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     // The other page was put back too.
-    await page.goto("/contact");
+    await page.goto(OTHER_PAGE.path);
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
   });
 
@@ -86,10 +86,10 @@ test.describe("just this one, or everywhere, signed in, at 390 wide", () => {
     await typeWords(page, box, touch, "Come on in");
     await activate(page, question(page).getByRole("button", { name: /^Everywhere it appears/ }), touch);
     await expect(headline(page)).toHaveText("Come on in");
-    await page.goto("/contact");
+    await page.goto(OTHER_PAGE.path);
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
-    await expect(headline(page)).toHaveText("Come on in");
+    await expect(page.locator(OTHER_PAGE.text.selector).first()).toHaveText("Come on in");
     await expect(bar.getByRole("button", { name: /^Undo: everywhere: / })).toBeVisible();
   });
 
@@ -132,7 +132,7 @@ test.describe("just this one, or everywhere, signed in, at 390 wide", () => {
   test("a change on a page whose words stand nowhere else is not asked about", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const bar = await ready(page, );
-    const other = page.locator('[data-block="highlights"] [data-hl-f="/heading"]').first();
+    const other = page.locator(SECOND_TEXT.selector).first();
     await other.scrollIntoViewIfNeeded();
     const box = await startWords(page, other, touch);
     await typeWords(page, box, touch, "Things we do");
@@ -150,7 +150,7 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
   async function sayBack(page: Page, words: string, touch: boolean): Promise<Locator> {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
-    const dlg = await openSheet(page, headline(page), touch, "Headline");
+    const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
     const text = await openScreen(page, dlg, "Text", touch);
     await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
     const view = sheet(page, "Something else");
@@ -201,7 +201,7 @@ test.describe("the note before a request goes, signed in, at 390 wide", () => {
   async function bigAsk(page: Page, touch: boolean): Promise<Locator> {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
-    const dlg = await openSheet(page, headline(page), touch, "Headline");
+    const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
     const text = await openScreen(page, dlg, "Text", touch);
     await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
     const view = sheet(page, "Something else");
@@ -251,7 +251,7 @@ test.describe("the note on the sheet's own Send screen, signed in, at 390 wide",
   async function sendScreen(page: Page, touch: boolean): Promise<Locator> {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
-    const dlg = await openSheet(page, headline(page), touch, "Headline");
+    const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
     const view = await openScreen(page, dlg, "Ask for something else", touch, "Send this to Huston Logic");
     await view.getByLabel("What would you like Huston Logic to do?").fill("Please add a gallery.");
     await activate(page, view.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);

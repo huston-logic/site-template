@@ -478,7 +478,7 @@ export function createEditor(deps: EditorDeps): Editor {
     const bad = checkSummary(summary);
     if (bad || typeof summary !== "string") return refused(error(bad ?? "The summary must be 1 to 100 characters."));
     const snapshot = given ?? (await readSite(github));
-    const applied = applyOperations(snapshot.pages, operations, snapshot, config.fixedBrand);
+    const applied = applyOperations(snapshot.pages, operations, snapshot, config.fixedBrand, config.fixedMenu);
     if (!applied.ok) return refused(refusal(applied.problems));
     const touched = { pages: applied.touched, items: applied.touchedItems, settings: applied.touchedSettings, forms: applied.touchedForms };
     if (touched.pages.length + touched.items.length + touched.settings.length + touched.forms.length === 0) return refused(refusal(["The operations change nothing on the site."]));
@@ -573,6 +573,7 @@ export function createEditor(deps: EditorDeps): Editor {
     registry,
     uploadsOn: inbox !== undefined,
     fixedBrand: config.fixedBrand,
+    fixedMenu: config.fixedMenu,
     photoBytes: config.uploads.maxPhotoBytes,
     today,
     readSite: () => readSite(github),

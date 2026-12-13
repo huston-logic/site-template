@@ -82,6 +82,9 @@ export const auditRoutes: string[] = [...pageRoutes, ...blog.posts.slice(0, 1), 
 /** The block showcase: every block and variant with its example content. Built, scanned and audited, never indexed. */
 export const showcaseRoute = "/blocks";
 
+/** The same showcase under a dark fixture palette (src/brand/dark-fixture.ts), so a block that takes a color outside the checked contrast pairs fails the accessibility run. Built and removed with /blocks. */
+export const darkShowcaseRoute = `${showcaseRoute}/dark`;
+
 /** Every example piece of the showcase has a page at /blocks/catalog/<slug> (built outside production, like /blocks). */
 export const showcaseItemRoutes: string[] = exampleCatalog.items.map((item) => `${showcaseRoute}/catalog/${item.slug}`);
 /** The one example item page the accessibility scan covers (the others are the same design with other data). */
@@ -94,4 +97,4 @@ const giftCardThanks = ["/gift-cards/thanks"].filter(() => existsSync(join(proce
 const bookingThanks = ["/booking/thanks"].filter(() => existsSync(join(process.cwd(), "out", "booking", "thanks.html")));
 
 /** Real pages that stay out of the sitemap (noindex): the thanks page, the showcase, one example item page, draft posts and draft catalog items. The other example item pages are `showcaseItemRoutes`. */
-export const noindexRoutes = [THANKS_PATH, ...giftCardThanks, ...bookingThanks, showcaseRoute, exampleItemRoute, ...blog.draftPosts, ...catalogItemRoutes.drafts];
+export const noindexRoutes = [THANKS_PATH, ...giftCardThanks, ...bookingThanks, showcaseRoute, darkShowcaseRoute, exampleItemRoute, ...blog.draftPosts, ...catalogItemRoutes.drafts];

@@ -489,6 +489,13 @@ function redemptionProblems(c) {
   return problems;
 }
 
+/** Problems with the `fixedMenu` setting. Missing or false is off (each page file's `menu` entry is the menu). */
+function fixedMenuProblems(c) {
+  const f = c.fixedMenu;
+  if (f === undefined || f === true || f === false) return [];
+  return [`site.config.ts  fixedMenu must be true or false, not ${JSON.stringify(f)}`];
+}
+
 /** Problems with the `fixedBrand` setting. Missing or false is off (the palette and fonts come from brand.json). */
 function fixedBrandProblems(c) {
   const f = c.fixedBrand;
@@ -523,7 +530,7 @@ function contactPathProblems(c) {
 
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...fixedBrandProblems(c), ...tryItProblems(c), ...trackingProblems(c.tracking)];
+  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...tryItProblems(c), ...trackingProblems(c.tracking)];
 }
 
 function siteProblems(c) {

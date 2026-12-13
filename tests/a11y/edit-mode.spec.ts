@@ -3,7 +3,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { editableFields } from "../../src/edit-mode/fields";
-import { JPEG, activate, axeClean, changeWords, chooseFile, headline, isTouch, openScreen, openSheet, ownerSession, pageFiles, press, rigs, routeOwner, sheet, startWords, webkitHeaders, type OwnerRig } from "./edit-sheet-support";
+import { activate, axeClean, changeWords, chooseFile, headline, HEADLINE_WORDS, isTouch, JPEG, makeRig, openScreen, openSheet, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, routeOwner, sheet, startWords, type OwnerRig, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode in a real browser: the built site, with every /owner/** request answered by the real Worker route code over the
 // editor's fakes (a fake sign-in, fake GitHub, KV and uploads). Since build 5 every change starts with a tap (or Enter) on the thing,
@@ -100,7 +100,7 @@ test.describe("Edit mode on the home page", () => {
 
     await activate(page, bar.getByRole("button", { name: "Undo last change" }), touch);
     const undo = page.getByRole("dialog", { name: "Review your changes" });
-    await expect(undo.locator("pre")).toContainText("Hero headline");
+    await expect(undo.locator("pre")).toContainText(HEADLINE_WORDS);
     await activate(page, undo.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText("Change 2: checking")).toBeVisible();
   });
@@ -110,13 +110,13 @@ test.describe("Edit mode on the home page", () => {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();
     // A tap on a link opens the sheet ("This link"); its Go to this page row leaves for the page, which loads whole.
-    const about = page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "About" });
+    const about = page.locator(`a[href="${OTHER_PAGE.path}"]`).last();
     // (Enter on a link follows it as usual; only a tap or click opens the sheet.)
     await about.scrollIntoViewIfNeeded();
     await press(about, touch);
     await expect(sheet(page, "Link")).toBeVisible();
     await activate(page, sheet(page).getByRole("button", { name: "Go to this page" }), touch);
-    await expect(page).toHaveURL(/\/about$/);
+    await expect(page).toHaveURL(otherPageUrl());
     await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();
     await expect(headline(page)).toHaveAttribute("tabindex", "0");
   });
@@ -137,7 +137,7 @@ test.describe("Edit mode on a photo", () => {
       blocks: [hero, photo, cta],
     };
     const src = (photo.content.image as { src: string }).src;
-    const rig = await (await rigs()).makeOwnerRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" });
+    const rig = await makeRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" });
     await webkitHeaders(page, browserName);
     await routeOwner(page, rig);
 

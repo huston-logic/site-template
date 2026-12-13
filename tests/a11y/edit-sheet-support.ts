@@ -1,8 +1,11 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
+import { siteConfig } from "../../site.config";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
+import { CONTACT_PATH } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
+import { tryItPage } from "../../src/edit-mode/try-it-pages";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type BrowserContext, type FileChooser, type Locator, type Page, type Request as PwRequest, type TestInfo } from "@playwright/test";
 
@@ -22,6 +25,7 @@ export interface OwnerRig {
 }
 export interface RigOptions {
   ai?: { monthlyCredits?: number; dailyCredits?: number; bigAsks?: { perMonth: number; selfServe?: boolean } };
+  site?: { fixedBrand?: boolean; fixedMenu?: boolean };
   /** A scripted mock big build runner (worker/editor/edit-mode/ask/big-build.ts). */
   bigRunner?: unknown;
   assets?: { fetch(request: Request | globalThis.Request): Promise<Response> };
@@ -110,9 +114,12 @@ export async function routeOwner(page: Page, rig: OwnerRig): Promise<void> {
   });
 }
 
+/** An owner rig that behaves as this site's editor: its own fixedBrand and fixedMenu settings. */
+export const makeRig = async (pages: Record<string, string>, options: RigOptions = {}): Promise<OwnerRig> => (await rigs()).makeOwnerRig(pages, { site: SITE, ...options });
+
 /** A signed-in owner with a rig, on a page that is routed to it. */
 export async function ownerSession(page: Page, context: BrowserContext, browserName: string, pages: Record<string, string> = pageFiles(), options: RigOptions = {}): Promise<OwnerRig> {
-  const rig = await (await rigs()).makeOwnerRig(pages, options);
+  const rig = await makeRig(pages, options);
   await context.addCookies([{ name: "hl_edit", value: "1", url: BASE }]);
   await webkitHeaders(page, browserName);
   await routeOwner(page, rig);
@@ -144,7 +151,166 @@ export async function activate(page: Page, target: Locator, touch: boolean): Pro
 
 /** The sheet (and every view in it) is one dialog whose name follows its view. */
 export const sheet = (page: Page, name?: string | RegExp): Locator => (name === undefined ? page.getByRole("dialog") : page.getByRole("dialog", { name }));
-export const headline = (page: Page): Locator => page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
+/**
+ * What this site's settings and its own page files make of the things the specs tap. The specs never hard-code the template's
+ * words, blocks or fields: they read the site's Home page file for its first section and that section's definition for the
+ * words the owner taps first (the headline), so a port to a site with other sections passes with no edit.
+ */
+export const SITE = { fixedBrand: siteConfig.fixedBrand === true, fixedMenu: siteConfig.fixedMenu === true };
+
+export interface TappableText {
+  /** The block type that holds it (the `data-block` of its section). */
+  block: string;
+  /** The field's pointer inside the block, such as "/title". */
+  pointer: string;
+  /** The field's label in the block definition: the name the sheet shows for it. */
+  label: string;
+  /** Finds it on the page that has the block (the first one). */
+  selector: string;
+}
+
+const textFieldsOf = (block: string): [string, { label: string; required?: boolean }][] => {
+  const def = registry.find((d) => d.type === block);
+  if (!def) throw new Error(`The block "${block}" is not in this site's registry (src/blocks/definitions.ts).`);
+  return Object.entries(def.fields).flatMap(([name, field]) => (field.kind === "text" ? [[name, field as { label: string; required?: boolean }] as [string, { label: string; required?: boolean }]] : []));
+};
+
+const tappable = (block: string, pointer: string, label: string): TappableText => ({ block, pointer, label, selector: `[data-block="${block}"] [data-hl-f="${pointer}"]` });
+
+/** The first text field of `block` that is required (a headline), or optional when `optional` (an introduction). */
+export function firstTextOf(block: string, optional = false): TappableText {
+  const found = textFieldsOf(block).find(([, field]) => (field.required === false) === optional);
+  if (!found) throw new Error(`The block "${block}" has no ${optional ? "optional" : "required"} text field for the specs to tap.`);
+  return tappable(block, `/${found[0]}`, found[1].label);
+}
+
+const homeFile: { blocks?: { type?: unknown; content?: Record<string, unknown> }[] } = JSON.parse(readFileSync("src/content/pages/home.json", "utf8"));
+const homeFirst = homeFile.blocks?.[0]?.type;
+if (typeof homeFirst !== "string") throw new Error("src/content/pages/home.json has no first block.");
+/** The words the owner taps first: the first required text field of the Home page's first section (the template's hero headline). */
+export const HEADLINE: TappableText = firstTextOf(homeFirst);
+export const HEADLINE_LABEL = HEADLINE.label;
+/** The headline's words exactly as the Home page file holds them (a template's placeholder keeps its brackets). */
+export const HEADLINE_RAW: string = String(homeFile.blocks?.[0]?.content?.[HEADLINE.pointer.slice(1)] ?? "");
+/** The headline's words in the Home page file, without placeholder brackets. */
+export const HEADLINE_WORDS: string = String(homeFile.blocks?.[0]?.content?.[HEADLINE.pointer.slice(1)] ?? "").replace(/\[\[|\]\]/g, "");
+/** Home's page file with its headline set to `words`: the Worker's copy of the page when a spec needs real words where the template has a [[placeholder]]. */
+export function withHeadline(files: Record<string, string>, words: string): Record<string, string> {
+  const home = JSON.parse(files["src/content/pages/home.json"]!) as { blocks: { content: Record<string, unknown> }[] };
+  home.blocks[0]!.content[HEADLINE.pointer.slice(1)] = words;
+  return { ...files, "src/content/pages/home.json": `${JSON.stringify(home, null, 2)}\n` };
+}
+/**
+ * Whether the Home page's first section has the parts the tap-what-I-meant specs build their cards from: a headline at /title, an
+ * introduction at /intro and a button at /action (the template's hero). A site whose first section has other fields is tested for the
+ * plain behaviour instead (build10-tap-cases.ts).
+ */
+export const CARD_PARTS: boolean = (() => {
+  const def = registry.find((d) => d.type === homeFirst);
+  return !!def && def.fields.title?.kind === "text" && def.fields.intro?.kind === "text" && def.fields.action?.kind === "action";
+})();
+/** The section type's title, as the ask view names it ("This headline, in Hero"). */
+export const HEADLINE_BLOCK_TITLE: string = registry.find((d) => d.type === homeFirst)?.title ?? homeFirst;
+/** An optional line the Home page actually shows (the template's hero introduction): the first optional text field that has words in home.json; null when Home has none. */
+export const OPTIONAL_LINE: TappableText | null = (() => {
+  for (const block of homeFile.blocks ?? []) {
+    if (typeof block.type !== "string") continue;
+    const field = textFieldsOf(block.type).find(([name, f]) => f.required === false && typeof block.content?.[name] === "string" && block.content[name] !== "");
+    if (field) return tappable(block.type, `/${field[0]}`, field[1].label);
+  }
+  return null;
+})();
+
+/** The next thing on Home with words of its own: the first later section's first required text field (the template's highlights heading). */
+const homeBlocks = (homeFile.blocks ?? []) as { type: string; variant?: string }[];
+const secondBlock = homeBlocks.slice(1).find((b) => textFieldsOf(b.type).some(([, f]) => f.required !== false));
+if (!secondBlock) throw new Error("src/content/pages/home.json needs a second section with a required text field for the specs to tap.");
+export const SECOND_TEXT: TappableText = firstTextOf(secondBlock.type);
+export const SECOND_LABEL = SECOND_TEXT.label;
+/** The type of Home's last section (the template's closing call to action). */
+export const HOME_LAST: string = String(homeBlocks[homeBlocks.length - 1]?.type);
+/** Where that section sits on Home (0 is the top one), and its title as the sheet names it. */
+export const SECOND_INDEX = homeBlocks.indexOf(secondBlock);
+export const SECOND_TITLE: string = registry.find((d) => d.type === secondBlock.type)?.title ?? secondBlock.type;
+/** A section the specs add to Home: the first of these library sections that the picker still offers there (not on Home already, or allowed more than once). */
+const homeTypes = homeBlocks.map((b) => b.type);
+const addType = ["faq", "prose", "highlights", "steps"].find((type) => {
+  const def = registry.find((d) => d.type === type);
+  return !!def && (!homeTypes.includes(type) || def.placement.maxPerPage > 1);
+});
+if (!addType) throw new Error("Every library section the specs add is already on Home at its limit.");
+export const ADD = { type: addType, title: registry.find((d) => d.type === addType)!.title };
+
+/** How the sheet names a design: the variant's name in words (the Design screen's own rule). */
+export const designName = (variant: string): string => variant.charAt(0).toUpperCase() + variant.slice(1).replace(/-/g, " ");
+/** A Home section (after the first) that lists two or more designs and has words to tap; null when this site's Home has none. */
+const variedBlock = homeBlocks.slice(1).find((b) => (registry.find((d) => d.type === b.type)?.variants.length ?? 0) >= 2 && textFieldsOf(b.type).some(([, f]) => f.required !== false));
+export const DESIGNED: { text: TappableText; now: string; others: string[] } | null = variedBlock
+  ? (() => {
+      const names = (registry.find((d) => d.type === variedBlock.type)?.variants ?? []).map((v) => v.name);
+      const now = variedBlock.variant ?? names[0];
+      return { text: firstTextOf(variedBlock.type), now, others: names.filter((n) => n !== now) };
+    })()
+  : null;
+
+/** Another live page of this site: the first page file that is not Home and has a section with words. `name` is what the editor calls it (its menu name, else its title). */
+interface PageFile { path?: string; title?: string; status?: string; menu?: { label?: string }; blocks?: { type?: unknown }[] }
+const liveFiles = readdirSync("src/content/pages")
+  .filter((file) => file.endsWith(".json"))
+  .map((file) => ({ ...(JSON.parse(readFileSync(`src/content/pages/${file}`, "utf8")) as PageFile), file }))
+  .filter((file) => file.status === "live" && typeof file.path === "string");
+const otherFile = liveFiles.find((file) => file.path !== "/" && typeof file.blocks?.[0]?.type === "string" && textFieldsOf(file.blocks[0].type as string).some(([, f]) => f.required !== false));
+if (!otherFile) throw new Error("The specs need a second live page with a section that has words, besides Home.");
+export const OTHER_PAGE = { file: `src/content/pages/${otherFile.file}`, path: otherFile.path as string, name: otherFile.menu?.label ?? otherFile.title ?? (otherFile.path as string), text: firstTextOf(otherFile.blocks?.[0]?.type as string) };
+/** The address pattern of that page, as a RegExp that allows a trailing slash. */
+export const otherPageUrl = (suffix = ""): RegExp => new RegExp(`${OTHER_PAGE.path.replace(/[/.]/g, "\\$&")}/?${suffix}$`);
+
+/** This site's blog: whether the build has the template's example post page. A site whose blog is off (its page file is archived) has none, and says so. */
+export const BLOG_BUILT = existsSync("out/blog/example.html");
+
+/**
+ * The site's own brand colors as the Style screen offers them: the live brand color and another of the approved ones to change to,
+ * read from src/content/brand.json (a fixed-brand site has none and never reaches a color pick: it shows the refusal instead).
+ */
+export function brandColors(): { current: string; other: string; currentName: RegExp; otherName: RegExp } {
+  const brand = JSON.parse(readFileSync("src/content/brand.json", "utf8")) as { colors: { green: string }; approved?: { brand?: string[] } };
+  const current = brand.colors.green.toLowerCase();
+  const other = (brand.approved?.brand ?? []).map((c) => c.toLowerCase()).find((c) => c !== current);
+  if (!other) throw new Error("src/content/brand.json needs a second approved brand color for the specs to pick.");
+  const named = (hex: string): RegExp => new RegExp(`^Brand color: .*\\(${hex}\\), approved$`);
+  return { current, other, currentName: named(current), otherName: named(other) };
+}
+
+/** The first section of a page the editor makes (a block placed "first" in the registry) and its headline. */
+const newPageFirst = registry.find((d) => d.placement.position === "first");
+export const NEW_PAGE_HEADLINE: TappableText = firstTextOf(newPageFirst ? newPageFirst.type : homeFirst);
+
+/** The Home page's first section is the first thing on the page: the headline the specs tap, wherever the site puts it. */
+export const headline = (page: Page): Locator => page.locator(HEADLINE.selector).first();
+
+/**
+ * The demo's "Make this headline shorter" sample: a placeholder headline gets the prepared words; real words are cut at a word to
+ * their first clause or first words (the demo's own rule), which is never a different wording.
+ */
+export async function expectShortened(hero: Locator, original: string): Promise<void> {
+  if (original.includes("[[")) {
+    await expect(hero).toHaveText("Short and clear");
+    return;
+  }
+  await expect(hero).not.toHaveText(original);
+  const shorter = (await hero.innerText()).trim();
+  expect(shorter.length).toBeLessThan(original.length);
+  expect(original.startsWith(shorter.replace(/[.,;:]$/, ""))).toBe(true);
+}
+
+/** What the Style screen of a fixed-brand site says, and shows nothing else: the refusal. Returns true when this site's brand is fixed (the caller ends its test there). */
+export async function brandFixedRefusal(style: Locator): Promise<boolean> {
+  if (!SITE.fixedBrand) return false;
+  await expect(style.getByText("Your brand is set by Huston Logic.")).toBeVisible();
+  await expect(style.getByRole("button", { name: /^(Logo:|Headings:|Body:|Accent:)/ })).toHaveCount(0);
+  await expect(style.getByRole("group", { name: /Brand color|Accent color|Fonts|Your style now/ })).toHaveCount(0);
+  return true;
+}
 
 /** Taps (or presses Enter on) a thing on the page and waits for the sheet. */
 export async function openSheet(page: Page, thing: Locator, touch: boolean, name?: string | RegExp): Promise<Locator> {
@@ -301,3 +467,77 @@ export function makePng(width: number, height: number): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0))]);
 }
 export const SVG = Buffer.from('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="600" height="200"><rect width="600" height="200" fill="#1e4fa3"/></svg>');
+
+// ---- demo pages: sections of the template's block library on a page the specs make, so they never depend on a site's own pages ----
+
+function exampleOf(def: AnyBlockDefinition, variantName: string, seen: Set<string>): Record<string, unknown> {
+  const content = def.example as Record<string, unknown>;
+  if (typeof content.heading !== "string") return content;
+  const heading = seen.has(content.heading) ? `${content.heading} (${def.type}, ${variantName})` : content.heading;
+  seen.add(content.heading);
+  return { ...content, heading };
+}
+
+/** The showcase's own top section, then each of `types` as /blocks draws it first (its example content). */
+export function showcaseBlocksOf(types: readonly string[]): { type: string; content: Record<string, unknown> }[] {
+  const seen = new Set<string>();
+  const all: { type: string; content: Record<string, unknown> }[] = [{ type: "hero", content: { title: showcase.title, intro: showcase.intro } }];
+  for (const def of registry) for (const variant of def.variants) all.push({ type: def.type, content: exampleOf(def, variant.name, seen) });
+  return ["hero", ...types].map((type) => {
+    const found = all.find((entry) => entry.type === type);
+    if (!found) throw new Error(`The block "${type}" is not in this site's registry.`);
+    return found;
+  });
+}
+
+/** How many items the block's example list holds (the demo page's list has that many). */
+export function exampleItems(type: string, list: string): number {
+  const content = registry.find((d) => d.type === type)?.example as Record<string, unknown> | undefined;
+  const items = content?.[list];
+  if (!Array.isArray(items)) throw new Error(`The block "${type}" has no example list "${list}".`);
+  return items.length;
+}
+
+/** Pulls the demo's sections out of /blocks into one page the editor sees as `path`. */
+async function rearrangeDemo(page: Page, types: readonly string[], path: string): Promise<void> {
+  await page.goto("/blocks");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(([list, to]) => {
+    const wraps = (list as string[]).map((type) => document.querySelector(`[data-block="${type}"][data-hl-b]`)!);
+    const root = wraps[0]!.parentElement!;
+    root.replaceChildren(...wraps);
+    wraps.forEach((wrap, i) => wrap.setAttribute("data-hl-b", String(i)));
+    root.setAttribute("data-hl-page", to as string);
+  }, [["hero", ...types], path] as [string[], string]);
+}
+
+/** The owner's editor on a made-up page of `types` (after a hero), over the rig, with nothing of the site's own pages involved. */
+export async function openOwnerDemo(page: Page, browserName: string, types: readonly string[], options: RigOptions & { /** Changes the Worker's copy of the sections (not the page's HTML). */ fileBlocks?: (blocks: { type: string; content: Record<string, unknown> }[]) => unknown[]; /** Changes the page's DOM after the sections are gathered and before the editor starts. */ domTweak?: (page: Page) => Promise<void> } = {}): Promise<OwnerRig> {
+  const { fileBlocks, domTweak, ...rigOptions } = options;
+  const blocks = showcaseBlocksOf(types);
+  const demo = { path: "/edit-demo", title: "Edit demo", description: "A page made to try Edit mode.", status: "live", blocks: fileBlocks ? fileBlocks(blocks) : blocks };
+  const rig = await makeRig({ ...pageFiles(), "src/content/pages/edit-demo.json": `${JSON.stringify(demo, null, 2)}\n` }, { assets, ...rigOptions });
+  await webkitHeaders(page, browserName);
+  await routeOwner(page, rig);
+  await rearrangeDemo(page, types, "/edit-demo");
+  if (domTweak) await domTweak(page);
+  await page.addScriptTag({ url: "/owner/edit/editor.js" });
+  return rig;
+}
+
+/** The same page in try-it mode: no sign-in, the page's data comes from the tab's own copy. */
+export async function openTryDemo(page: Page, browserName: string, types: readonly string[]): Promise<void> {
+  await webkitHeaders(page, browserName);
+  const file = tryItPage({ path: "/try-demo", title: "Try demo", description: "A page made to try the demo.", status: "live", blocks: showcaseBlocksOf(types) }, registry, { contactPath: CONTACT_PATH, catalogPath: null });
+  if (!file) throw new Error("The demo page did not build.");
+  await page.route("**/_try-it/pages/try-demo.json", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(file) }));
+  // The demo page is one of the site's pages as far as the tab knows, so its structure (sections, list items, new pages) can change.
+  await page.route("**/_try-it/site.json", async (route) => {
+    const response = await route.fetch();
+    const site = (await response.json()) as { pages: { path: string; name: string; title: string; description: string; menuLabel: string | null }[] };
+    site.pages.push({ path: "/try-demo", name: "Try demo", title: "Try demo", description: "A page made to try the demo.", menuLabel: null });
+    await route.fulfill({ response, json: site });
+  });
+  await rearrangeDemo(page, types, "/try-demo");
+  await page.addScriptTag({ url: "/_try-it/editor.js" });
+}

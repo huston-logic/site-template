@@ -1,10 +1,6 @@
 @import "tailwindcss";
 @import "./hl.css";
 
-@theme {
-  --color-ink: #29332d;
-}
-
 /* Motion timing that Tailwind's default transitions and the mobile menu (.panel in hl.css) share. */
 @theme static {
   --ease-site: cubic-bezier(0.22, 1, 0.36, 1);

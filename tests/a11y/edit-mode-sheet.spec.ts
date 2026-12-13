@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
-import { JPEG, assets, axeClean, chooseFile, headline, openScreen, order, pageFiles, press, rigs, routeOwner, sheet, startWords, tile, webkitHeaders, type OwnerRig } from "./edit-sheet-support";
+import { assets, axeClean, chooseFile, headline, HEADLINE_BLOCK_TITLE, HEADLINE_LABEL, JPEG, makeRig, openScreen, order, pageFiles, press, routeOwner, sheet, startWords, tile, type OwnerRig, webkitHeaders, withHeadline } from "./edit-sheet-support";
 
 // Edit mode build 5 in a real browser (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md), as the sheet shows it since
 // build 6 (big one-word tiles, a screen for each): one tap opens one sheet from the bottom; words are typed in a card at the top on a touch screen and in place with a mouse; photos, sections, the page and the
@@ -33,9 +33,8 @@ test.describe("the tap sheet on the home page", () => {
     if (testInfo.project.name !== "desktop") await page.setViewportSize({ width: 390, height: 844 });
     // The template's page files hold [[placeholders]], which a suggestion never offers; the Worker's copy of the home page has real
     // words for the headline, so the fake AI has something to shorten (the page's HTML still shows the placeholder until it is changed).
-    const files = pageFiles();
-    files["src/content/pages/home.json"] = files["src/content/pages/home.json"]!.replace("[[Hero headline]]", WORDS);
-    rig = await (await rigs()).makeOwnerRig(files, { assets, ai: {} });
+    const files = withHeadline(pageFiles(), WORDS);
+    rig = await makeRig(files, { assets, ai: {} });
     await setCookie(context);
     await webkitHeaders(page, browserName);
     await routeOwner(page, rig);
@@ -53,7 +52,7 @@ test.describe("the tap sheet on the home page", () => {
     const node = headline(page);
     await expect(node).toHaveAttribute("tabindex", "0");
     await press(node, mobile);
-    const dlg = sheet(page, "Headline");
+    const dlg = sheet(page, HEADLINE_LABEL);
     await expect(dlg).toBeVisible();
     await expect(node).toHaveAttribute("data-hl-target", "");
     // The first screen is tiles: Text first, then the grid, then the ask row.
@@ -80,9 +79,9 @@ test.describe("the tap sheet on the home page", () => {
     await press(sheet(page).getByRole("button", { name: "Change the words", exact: true }), mobile);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     if (mobile) {
-      const card = page.getByRole("dialog", { name: "Headline" });
+      const card = page.getByRole("dialog", { name: HEADLINE_LABEL });
       await expect(card).toBeVisible();
-      const ta = card.getByRole("textbox", { name: "Headline" });
+      const ta = card.getByRole("textbox", { name: HEADLINE_LABEL });
       await expect(ta).toBeFocused();
       await axeClean(page);
       await ta.fill("Fresh words for the top");
@@ -95,7 +94,7 @@ test.describe("the tap sheet on the home page", () => {
       await card.getByRole("button", { name: "Done" }).tap();
       await expect(card).toBeHidden();
     } else {
-      await expect(page.locator('[contenteditable][aria-label="Headline"]')).toBeFocused();
+      await expect(page.locator(`[contenteditable][aria-label="${HEADLINE_LABEL}"]`)).toBeFocused();
       await page.keyboard.press("Control+A");
       await page.keyboard.type("Fresh words for the top");
       await page.keyboard.press("Enter");
@@ -148,7 +147,7 @@ test.describe("the tap sheet on the home page", () => {
 
     // New, then Section: the picker is a screen of the same sheet.
     await press(headline(page), mobile);
-    const top = sheet(page, "Headline");
+    const top = sheet(page, HEADLINE_LABEL);
     await openScreen(page, top, "New", mobile);
     await press(sheet(page, "New").getByRole("button", { name: "Section", exact: true }), mobile);
     await expect(page.getByRole("dialog")).toHaveCount(1);
@@ -166,7 +165,7 @@ test.describe("the tap sheet on the home page", () => {
     const fresh = page.locator('[data-hl-sect="new"] [data-hl-f]').first();
     await fresh.scrollIntoViewIfNeeded();
     await press(fresh, mobile);
-    const dlg = sheet(page, "Headline");
+    const dlg = sheet(page, HEADLINE_LABEL);
     await expect(dlg).toBeVisible();
     const screen = await openScreen(page, dlg, "Section", mobile);
     // The section was added right after the top one, so it can go down but not up.
@@ -193,7 +192,7 @@ test.describe("the tap sheet on the home page", () => {
     const kept = (): Promise<number | undefined> => page.evaluate(() => (window as unknown as { __kept?: number }).__kept);
     const open = async (): Promise<Locator> => {
       await press(headline(page), mobile);
-      const dlg = sheet(page, "Headline");
+      const dlg = sheet(page, HEADLINE_LABEL);
       await expect(dlg).toBeVisible();
       return dlg;
     };
@@ -232,7 +231,7 @@ test.describe("the tap sheet on the home page", () => {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
     await press(headline(page), mobile);
-    const dlg = sheet(page, "Headline");
+    const dlg = sheet(page, HEADLINE_LABEL);
     await expect(dlg).toBeVisible();
     const sheetTop = (await dlg.boundingBox())!.y;
     // A spot above the sheet that is not the headline: the top of the page, which is the header.
@@ -305,7 +304,7 @@ test.describe("the tap sheet on the home page", () => {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
     await press(headline(page), true);
-    await openScreen(page, sheet(page, "Headline"), "Text", true);
+    await openScreen(page, sheet(page, HEADLINE_LABEL), "Text", true);
     const chips = sheet(page, "Text").locator("button.chip");
     await expect(chips).toHaveCount(4);
     const boxes = await chips.evaluateAll((all) =>
@@ -329,11 +328,11 @@ test.describe("the tap sheet on the home page", () => {
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     await press(headline(page), mobile);
-    const dlg = sheet(page, "Headline");
+    const dlg = sheet(page, HEADLINE_LABEL);
     const text = await openScreen(page, dlg, "Text", mobile);
     await press(text.getByRole("button", { name: "Rewrite it for me" }), mobile);
     const ask = page.getByRole("dialog", { name: "Something else" });
-    await expect(ask.getByText("About: This headline, in Hero")).toBeVisible();
+    await expect(ask.getByText(`About: This ${HEADLINE_LABEL.toLowerCase()}, in ${HEADLINE_BLOCK_TITLE}`)).toBeVisible();
     await expect(ask.getByRole("textbox")).toBeFocused();
     await axeClean(page);
     await ask.getByRole("textbox").fill("which days");
@@ -359,7 +358,7 @@ test.describe("the tap sheet on the home page", () => {
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     await press(headline(page), mobile);
-    const dlg = sheet(page, "Headline");
+    const dlg = sheet(page, HEADLINE_LABEL);
     const text = await openScreen(page, dlg, "Text", mobile);
     await expect(text.getByRole("group", { name: "Suggestions" })).toBeVisible();
     await expect(text.getByRole("button", { name: "Punchier" })).toBeVisible();
@@ -368,8 +367,8 @@ test.describe("the tap sheet on the home page", () => {
     await expect(refused.getByText("This is already short.")).toBeVisible();
     await press(refused.getByRole("button", { name: "Back" }), mobile);
     // Back always returns to the tiles, with focus on the tile that opened the screen.
-    await expect(tile(sheet(page, "Headline"), "Text")).toBeFocused();
-    await openScreen(page, sheet(page, "Headline"), "Text", mobile);
+    await expect(tile(sheet(page, HEADLINE_LABEL), "Text")).toBeFocused();
+    await openScreen(page, sheet(page, HEADLINE_LABEL), "Text", mobile);
     await press(sheet(page, "Text").getByRole("button", { name: "Shorter" }), mobile);
     const view = page.getByRole("dialog", { name: "Shorter" });
     await expect(view.getByText("Pick one")).toBeVisible();
@@ -399,7 +398,7 @@ test.describe("the tap sheet on the home page", () => {
     const left = await creditsLeft(page);
 
     await press(node, mobile);
-    const dlg = await openScreen(page, sheet(page, "Headline"), "Text", mobile);
+    const dlg = await openScreen(page, sheet(page, HEADLINE_LABEL), "Text", mobile);
     await expect(dlg.getByRole("group", { name: "Suggestions" })).toBeVisible();
     await press(dlg.getByRole("button", { name: "Shorter" }), mobile);
     // The sheet is one dialog whose name follows its view: this one is "Shorter".
@@ -428,14 +427,14 @@ test.describe("the tap sheet on the home page", () => {
     await changeWords(page, node, mobile, "A notypos headline");
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await press(node, mobile);
-    const typos = await openScreen(page, sheet(page, "Headline"), "Text", mobile);
+    const typos = await openScreen(page, sheet(page, HEADLINE_LABEL), "Text", mobile);
     await press(typos.getByRole("button", { name: "Fix typos" }), mobile);
     const view = sheet(page, "Fix typos");
     await expect(view.getByText("No typos found.")).toBeVisible();
     await expect(view.locator("button.opt2")).toHaveCount(0);
     await axeClean(page);
     await press(view.getByRole("button", { name: "Back" }), mobile);
-    await expect(sheet(page, "Headline")).toBeVisible();
+    await expect(sheet(page, HEADLINE_LABEL)).toBeVisible();
     await expect(node).toHaveText("A notypos headline");
   });
 
@@ -470,14 +469,14 @@ test.describe("the tap sheet on the home page", () => {
 test.describe("the sheet with the ask box off", () => {
   test("Text types at once, no Suggestions show, and the ask row opens the Send screen", async ({ page, context, browserName }, testInfo) => {
     const mobile = testInfo.project.name !== "desktop";
-    const rig = await (await rigs()).makeOwnerRig(pageFiles(), { assets });
+    const rig = await makeRig(pageFiles(), { assets });
     await setCookie(context);
     await webkitHeaders(page, browserName);
     await routeOwner(page, rig);
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
     await press(headline(page), mobile);
-    const dlg = sheet(page, "Headline");
+    const dlg = sheet(page, HEADLINE_LABEL);
     await expect(tile(dlg, "Text")).toBeVisible();
     await expect(dlg.getByRole("group", { name: "Suggestions" })).toHaveCount(0);
     await expect(dlg.getByRole("button", { name: "Shorter" })).toHaveCount(0);
@@ -491,7 +490,7 @@ test.describe("the sheet with the ask box off", () => {
     // Text, with the ask box off, goes straight to typing.
     await press(tile(dlg, "Text"), mobile);
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    if (mobile) await expect(page.getByRole("dialog", { name: "Headline" }).getByRole("textbox")).toBeFocused();
+    if (mobile) await expect(page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox")).toBeFocused();
     else await expect(page.locator("[contenteditable]")).toBeFocused();
   });
 });
@@ -520,7 +519,7 @@ test("a photo: Swap photo opens the chooser, then the description is required an
   const cta = contents.find((entry) => entry.type === "closing-cta")!;
   const demo = { path: "/edit-demo", title: "Edit demo", description: "A page made to try Edit mode.", status: "live", blocks: [hero, photo, cta] };
   const src = (photo.content.image as { src: string }).src;
-  const rig = await (await rigs()).makeOwnerRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" });
+  const rig = await makeRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" });
   // No hl_edit cookie: the editor is loaded by hand, after the showcase is rearranged into a page of three sections.
   await webkitHeaders(page, browserName);
   await routeOwner(page, rig);

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { assets, axeClean, chooseFile, headline, isTouch, makePng, openScreen, ownerSession, press, sheet, webkitHeaders } from "./edit-sheet-support";
+import { assets, axeClean, brandColors, brandFixedRefusal, chooseFile, headline, HEADLINE_LABEL, isTouch, makePng, openScreen, ownerSession, press, sheet, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 9 (F3, F4): the Style screen's "Your style now", and every control on Style and Looks showing its change at once with
 // the sheet out of the way: a short peek (heading, the picked row, Show the sheet) for four seconds or until tapped, and the changed
@@ -44,11 +44,12 @@ for (const mode of MODES) {
       await expect(page.getByRole("region", { name: mode.bar }).getByText(mode.ready, { exact: true })).toBeVisible();
       await headline(page).scrollIntoViewIfNeeded();
       await press(headline(page), touch);
-      return openScreen(page, sheet(page, "Headline"), "Style", touch);
+      return openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
     };
 
     test("Your style now names each color and font in plain words, at most twelve words a line", async ({ page }, testInfo) => {
       const style = await toStyle(page, isTouch(testInfo));
+      if (await brandFixedRefusal(style)) return;
       const group = style.getByRole("group", { name: "Your style now" });
       await expect(group).toBeVisible();
       const lines = await group.getByRole("listitem").allInnerTexts();
@@ -72,8 +73,9 @@ for (const mode of MODES) {
       test("a color pick lowers the sheet to a peek, shows the change above it, and the sheet comes back after four seconds with focus on the swatch", async ({ page }, testInfo) => {
         const touch = isTouch(testInfo);
         const style = await toStyle(page, touch);
+        if (await brandFixedRefusal(style)) return;
         const before = await green(page);
-        const target = style.getByRole("button", { name: "Brand color: forest green (#1f6b3a), approved" });
+        const target = style.getByRole("button", { name: brandColors().otherName });
         await press(target, touch);
         await expect(peeking(page)).toBeVisible();
         const sheetNow = peeking(page);
@@ -94,13 +96,14 @@ for (const mode of MODES) {
         await expect(peeking(page)).toHaveCount(0, { timeout: 7000 });
         await expect(sheet(page, "Style").getByRole("group", { name: "Your style now" })).toBeVisible();
         await expect(sheet(page, "Style").locator(":focus")).toHaveCount(1);
-        await expect(sheet(page, "Style").getByRole("button", { name: "Brand color: forest green (#1f6b3a), approved" })).toBeFocused();
+        await expect(sheet(page, "Style").getByRole("button", { name: brandColors().otherName })).toBeFocused();
         expect(await green(page)).toBe(after);
       });
 
       test("Show the sheet brings the sheet back at once; Any color and Accent show the same way", async ({ page }, testInfo) => {
         const touch = isTouch(testInfo);
         const style = await toStyle(page, touch);
+        if (await brandFixedRefusal(style)) return;
         const before = await rust(page);
         await press(style.getByRole("button", { name: /^Accent color: red \(#b91c1c\)/ }), touch);
         await expect(peeking(page)).toBeVisible();
@@ -123,6 +126,7 @@ for (const mode of MODES) {
       test("each of the three fonts shows in the page's own words, with the changed part above the peek", async ({ page }, testInfo) => {
         const touch = isTouch(testInfo);
         let style = await toStyle(page, touch);
+        if (await brandFixedRefusal(style)) return;
         for (const [row, screen] of [["Headings", "Headings font"], ["Body", "Body font"], ["Accent", "Accent font"]]) {
           await press(style.getByRole("button", { name: new RegExp(`^${row}:`) }), touch);
           const fonts = sheet(page, screen);
@@ -144,6 +148,7 @@ for (const mode of MODES) {
       test("a look, and Take it back, show at once", async ({ page }, testInfo) => {
         const touch = isTouch(testInfo);
         const style = await toStyle(page, touch);
+        if (await brandFixedRefusal(style)) return;
         const original = await green(page);
         const group = style.getByRole("group", { name: "Looks" });
         await press(group.getByRole("button", { name: /^Try the look / }).first(), touch);
@@ -163,6 +168,7 @@ for (const mode of MODES) {
       test("a logo shows in the header above the peek", async ({ page }, testInfo) => {
         const touch = isTouch(testInfo);
         const style = await toStyle(page, touch);
+        if (await brandFixedRefusal(style)) return;
         await press(style.getByRole("button", { name: /^Logo:/ }), touch);
         const logo = sheet(page, "Logo");
         const chooser = page.waitForEvent("filechooser");
@@ -183,7 +189,8 @@ for (const mode of MODES) {
       test("the peek is a real control: targets are 44 px and the page is axe clean", async ({ page }, testInfo) => {
         const touch = isTouch(testInfo);
         const style = await toStyle(page, touch);
-        await press(style.getByRole("button", { name: "Brand color: forest green (#1f6b3a), approved" }), touch);
+        if (await brandFixedRefusal(style)) return;
+        await press(style.getByRole("button", { name: brandColors().otherName }), touch);
         const sheetNow = peeking(page);
         await expect(sheetNow).toBeVisible();
         const boxes = await sheetNow.locator("button:visible").evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect()));
@@ -201,8 +208,9 @@ for (const mode of MODES) {
       test("there is no peek: the sheet stays, and the changed part is brought above it", async ({ page }, testInfo) => {
         const touch = isTouch(testInfo);
         const style = await toStyle(page, touch);
+        if (await brandFixedRefusal(style)) return;
         const before = await green(page);
-        await press(style.getByRole("button", { name: "Brand color: forest green (#1f6b3a), approved" }), touch);
+        await press(style.getByRole("button", { name: brandColors().otherName }), touch);
         await expect.poll(() => green(page)).not.toBe(before);
         await expect(peeking(page)).toHaveCount(0);
         await expect(sheet(page, "Style")).toBeVisible();

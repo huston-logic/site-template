@@ -250,6 +250,14 @@ export const siteConfig = {
    * palette.css and fonts.ts owner files. Owner-only file: no chat tool can turn it on.
    */
   fixedBrand: false as boolean,
+  /**
+   * A site whose menu is code, not page data (it lists its pages in src/content/nav.ts, or draws its own header, instead
+   * of reading each page file's `menu` entry; docs/TEMPLATE.md, "G. A fixed menu"). false (the default) means each page's
+   * `menu` entry in its JSON file is the menu and the site editor may change a page's menu name and put a new page in it.
+   * true means the site editor refuses every menu change (a page's `/menu/...`, a new page's menu entry) with one plain
+   * message and the Edit mode sheet offers none. Owner-only file: no chat tool can turn it on.
+   */
+  fixedMenu: false as boolean,
   /** Published price text. Empty means none is published (not a launch blocker). */
   prices: { website: "" },
   /** Extra origins appended to the CSP in public/_headers. */

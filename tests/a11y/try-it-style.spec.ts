@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type FileChooser, type Locator, type Page } from "@playwright/test";
 import { LOGO_WORDS } from "../../src/edit-mode/logo-rules";
-import { SVG, axeClean, changeWords, chooseFile, expectNoWrites, headline, isTouch, makePng, openScreen, press, sheet, tile, watch, webkitHeaders } from "./edit-sheet-support";
+import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, expectNoWrites, headline, HEADLINE_LABEL, isTouch, makePng, openScreen, press, sheet, SVG, tile, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 7 in try-it mode (the demo), at 390 wide with no sign-in: the same Style and Logo screens, colors judged in the
 // browser (window.HLJudge), a logo that stays in the tab as a data: URL, fonts that show at once, and nothing sent to /owner/**.
@@ -36,7 +36,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await headline(page).scrollIntoViewIfNeeded();
     await press(headline(page), touch);
-    const style = await openScreen(page, sheet(page, "Headline"), "Style", touch);
+    const style = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
     return { bar, style };
   };
   const chooseLogo = async (page: Page, logo: Locator, file: { name: string; mimeType: string; buffer: Buffer }, touch: boolean): Promise<void> => {
@@ -55,6 +55,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     const { bar, style } = await toStyle(page, touch);
+    if (await brandFixedRefusal(style)) return;
     await snap(page, "demo-style-screen.png");
     const logo = await openLogo(style, page, touch);
     await expect(logo.getByText("This shows on every page. A change here changes them all.")).toBeVisible();
@@ -82,7 +83,8 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await bar.getByRole("button", { name: "Show before" }).click();
     await expect(header.locator("img")).toHaveCount(1);
     await press(headline(page), touch);
-    const again = await openScreen(page, sheet(page, "Headline"), "Style", touch);
+    const again = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
+    if (await brandFixedRefusal(again)) return;
     const logo2 = await openLogo(again, page, touch);
     await press(logo2.getByRole("button", { name: "Use my business name instead" }), touch);
     await expect(sheet(page, "Style")).toBeVisible();
@@ -94,6 +96,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
   test("an SVG, a PNG that is too small, a PDF and a missing description are refused with their words", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const { style } = await toStyle(page, touch);
+    if (await brandFixedRefusal(style)) return;
     const logo = await openLogo(style, page, touch);
     const alert = logo.getByRole("alert").filter({ hasText: /\S/ }).first();
     await chooseLogo(page, logo, { name: "logo.svg", mimeType: "image/svg+xml", buffer: SVG }, touch);
@@ -114,6 +117,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
   test("a picked font shows on the page at once, and Show before takes it off", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const { bar, style } = await toStyle(page, touch);
+    if (await brandFixedRefusal(style)) return;
     expect(await page.locator("h1").first().evaluate((h) => getComputedStyle(h).fontFamily)).not.toContain("HL Edit");
     await press(style.getByRole("button", { name: /^Headings:/ }), touch);
     const fonts = sheet(page, "Headings font");
@@ -133,19 +137,20 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     const { bar, style } = await toStyle(page, touch);
+    if (await brandFixedRefusal(style)) return;
     const status = style.getByRole("status").filter({ hasText: WARNING });
     await expect(status).toHaveCount(0);
     await expect(style.getByText("Approved colors")).toHaveCount(2);
     await expect(style.getByText("Other colors")).toHaveCount(2);
     await expect(style.getByLabel("Any brand color")).toBeVisible();
     await expect(style.getByLabel("Any accent color")).toBeVisible();
-    await expect(style.getByRole("button", { name: "Brand color: blue (#1e4fa3), approved" })).toHaveAttribute("aria-pressed", "true");
+    await expect(style.getByRole("button", { name: brandColors().currentName })).toHaveAttribute("aria-pressed", "true");
     await snap(page, "demo-style-colors.png");
     await expectTargets(style);
     await axeClean(page);
-    await press(style.getByRole("button", { name: "Brand color: forest green (#1f6b3a), approved" }), touch);
+    await press(style.getByRole("button", { name: brandColors().otherName }), touch);
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
-    await expect.poll(() => green(page)).toBe("#1f6b3a");
+    await expect.poll(() => green(page)).toBe(brandColors().other);
     await expect(status).toHaveCount(0);
     await press(style.getByRole("button", { name: "Brand color: violet (#6d28d9)" }), touch);
     await expect(status).toBeVisible();
@@ -189,24 +194,25 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
     await headline(page).focus();
     await page.keyboard.press("Enter");
-    const dlg = sheet(page, "Headline");
+    const dlg = sheet(page, HEADLINE_LABEL);
     await expect(dlg).toBeVisible();
     await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
     await tile(dlg, "Style").focus();
     await page.keyboard.press("Enter");
     const style = sheet(page, "Style");
+    if (await brandFixedRefusal(style)) return;
     await expect(style).toBeVisible();
     await expect(style.locator(":focus")).toHaveCount(1);
     const key = async (target: Locator): Promise<void> => {
       await target.focus();
       await page.keyboard.press("Enter");
     };
-    await key(style.getByRole("button", { name: "Brand color: forest green (#1f6b3a), approved" }));
-    await expect.poll(() => green(page)).toBe("#1f6b3a");
+    await key(style.getByRole("button", { name: brandColors().otherName }));
+    await expect.poll(() => green(page)).toBe(brandColors().other);
     await key(style.getByRole("button", { name: "Brand color: pale yellow (#f5e663), hard to read" }));
     await expect(style.getByRole("button", { name: /^Use .* instead$/ })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect.poll(() => green(page)).not.toBe("#1f6b3a");
+    await expect.poll(() => green(page)).not.toBe(brandColors().other);
     await key(style.getByRole("button", { name: /^Headings:/ }));
     const fonts = sheet(page, "Headings font");
     await expect(fonts).toBeVisible();
@@ -237,6 +243,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await expect(name).toContainText("Acme Plumbing");
     await press(headline(page), touch);
     const style = await openScreen(page, sheet(page), "Style", touch);
+    if (await brandFixedRefusal(style)) return;
     const logo = await openLogo(style, page, touch);
     await chooseLogo(page, logo, { name: "logo.png", mimeType: "image/png", buffer: makePng(600, 200) }, touch);
     await expect(logo.getByText("Logo file added. Describe it, then choose Use this logo.")).toBeVisible();
@@ -245,6 +252,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await page.keyboard.press("Escape");
     await press(headline(page), touch);
     const again = await openScreen(page, sheet(page), "Style", touch);
+    if (await brandFixedRefusal(again)) return;
     const logo2 = await openLogo(again, page, touch);
     await press(logo2.getByRole("button", { name: "Use my business name instead" }), touch);
     await expect(page.locator('header a[href="/"] img')).toHaveCount(0);
