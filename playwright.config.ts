@@ -15,7 +15,9 @@ export default defineConfig({
   retries: 0,
   // Two workers on CI (Grant, 2026-12-13, Needs Grant 51): on one worker 381 tests outgrew the 10 minute cap below. Each
   // test opens its own page and owner rig, so files run side by side safely.
-  workers: process.env.CI ? 2 : undefined,
+  // Build 10 (judgment call, Needs Grant): the suite outgrew 10 minutes on two workers, so CI runs three (the public runner
+  // has 4 cores); the cap and the job limit stay. One line to change back.
+  workers: process.env.CI ? 3 : undefined,
   // A cap for a run that hangs, not a speed target: each test still has its own 30 second limit. On one worker 354 tests
   // took 9.2 minutes on the runner (December 2026); two workers keep the suite well inside 10 minutes, which leaves room
   // inside the a11y job's 15 minute limit in ci.yml.

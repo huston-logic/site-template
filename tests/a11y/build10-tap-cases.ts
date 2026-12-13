@@ -168,7 +168,7 @@ export function registerCases(mode: Mode): void {
         await expect(format).toHaveAttribute("aria-expanded", "false");
         await editor.fill("Hello brave new world");
         // Select "brave" by keyboard, then Format, then Bold.
-        await page.keyboard.press("Home");
+        await page.keyboard.press("Control+Home"); // the field's start, not the line's: the words may wrap
         for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
         for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+ArrowRight");
         await press(format, touch);
@@ -196,7 +196,7 @@ export function registerCases(mode: Mode): void {
         await expect(editor).toBeFocused();
         await page.keyboard.press("Control+A");
         await page.keyboard.type("Hello brave new world");
-        await page.keyboard.press("Home");
+        await page.keyboard.press("Control+Home"); // the field's start, not the line's: the words may wrap
         for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
         for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+ArrowRight");
         const toolbar = page.getByRole("region", { name: "Edit text" });
