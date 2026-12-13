@@ -87,18 +87,18 @@ test("try A, then B, then take it back: A is on; take it back again: nothing", a
   assert.equal(none.brand?.look, null);
 });
 
-test("a look that is the published look is no change, and taking it back returns to the look before", async () => {
+test("the offers hold still while a look is tried: the same looks, without the one on the page", async () => {
   const t = make();
+  const first = (await state(t)).brand?.looks?.offers.map((l) => l.id) ?? [];
+  assert.equal(first.length, 4);
+  assert.ok(first.includes(CLASSIC));
   ok(await save(t, "/look", CLASSIC));
-  const published = (await state(t)).brand?.looks?.offers.find((l) => l.fonts.display === "outfit" && l.colors.brand === "#1e4fa3");
-  assert.ok(published);
-  ok(await save(t, "/look", published.id));
-  const s = await state(t);
-  assert.equal(s.draft.count, 0);
-  assert.equal(s.brand?.look?.id, published.id);
+  const after = (await state(t)).brand?.looks?.offers.map((l) => l.id) ?? [];
+  assert.equal(after.length, 4);
+  assert.ok(!after.includes(CLASSIC));
+  for (const id of first.filter((id) => id !== CLASSIC)) assert.ok(after.includes(id), `${id} is still offered`);
   ok(await takeBack(t));
-  assert.equal((await state(t)).brand?.look?.id, CLASSIC);
-  assert.equal((await state(t)).draft.count, 1);
+  assert.deepEqual((await state(t)).brand?.looks?.offers.map((l) => l.id), first);
 });
 
 test("a hand edit of a color or font ends the look: each edit counts on its own", async () => {

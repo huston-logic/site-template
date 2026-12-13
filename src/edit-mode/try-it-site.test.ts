@@ -79,6 +79,6 @@ test("font options carry their editor file, and the logo rules carry the words",
 test("the brand file carries the looks offered against the published palette, none on a fixed brand", () => {
   const file = tryItBrand(brand, false);
   assert.ok(file);
-  assert.deepEqual(file.looks.map((l) => l.id), ["classic:#1f6b3a:#9a3412", "friendly:#1f6b3a:#b91c1c", "modern:#0f766e:#9a3412", "bookish:#0f766e:#b91c1c"]);
+  assert.deepEqual(file.looks.map((l) => l.id), ["classic:#1f6b3a:#9a3412", "friendly:#1f6b3a:#b91c1c", "modern:#0f766e:#9a3412", "bookish:#0f766e:#b91c1c", "simple:#1e4fa3:#b91c1c"]);
   assert.deepEqual(tryItBrand(brand, true)?.looks, []);
 });

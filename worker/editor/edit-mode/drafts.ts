@@ -939,6 +939,15 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     return { src, alt, ...(typeof width === "number" && typeof height === "number" ? { width, height } : {}) };
   }
 
+  /** The looks offered (build 8, L1): made from the published look, so they hold still while the owner tries them, without the one on the page now. */
+  function offersFor(file: Record<string, unknown>, now: LookView): LookView[] {
+    const live = file.colors as unknown as Palette;
+    const fontsFile = file.fonts as Record<string, unknown>;
+    const published = lookNow(live, { display: String(fontsFile.display), body: String(fontsFile.body), accent: String(fontsFile.accent) });
+    const same = (a: LookView, b: LookView): boolean => deepEqual(a.colors, b.colors) && deepEqual(a.fonts, b.fonts);
+    return looksFor(live, file, published, 5).filter((offer) => !same(offer, now)).slice(0, 4);
+  }
+
   /** The brand with the draft's brand edits applied. */
   function brandState(snapshot: Snapshot, draft: Draft, uploads: StateUpload[] | null): BrandState | null {
     const file = snapshot.settings.get("brand");
@@ -960,7 +969,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       logoRules: logoRulesState(deps.photoBytes ?? DEFAULT_PHOTO_BYTES),
       approved: { brand: rejudged(approvedSwatches(file, live, "brand"), "brand"), accent: rejudged(approvedSwatches(file, live, "accent"), "accent") },
       swatches: { brand: rejudged(otherSwatches(file, live, "brand"), "brand"), accent: rejudged(otherSwatches(file, live, "accent"), "accent") },
-      looks: deps.fixedBrand ? null : { now, offers: looksFor(live, file, now) },
+      looks: deps.fixedBrand ? null : { now, offers: offersFor(file, now) },
       look: tried ? { id: tried.id, name: tried.name } : null,
     };
   }
@@ -1041,7 +1050,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     const file = snapshot.settings.get("brand");
     if (!isObject(file) || !isObject(file.colors) || !isObject(file.fonts)) return problemsOf([NOT_OFFERED]);
     const { palette, fonts } = draftBrand(file, draft);
-    const offer = typeof id === "string" ? looksFor(file.colors as unknown as Palette, file, lookNow(palette, fonts)).find((item) => item.id === id) : undefined;
+    const offer = typeof id === "string" ? offersFor(file, lookNow(palette, fonts)).find((item) => item.id === id) : undefined;
     const values = offer ? lookValues(offer.id) : null;
     if (!offer || !values) return problemsOf([NOT_OFFERED]);
     const stale = staleProblems(snapshot, draft);

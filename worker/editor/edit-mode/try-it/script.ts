@@ -450,7 +450,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       now = { id: "now", name: "Your look now", colors: { brand: colors.brand, accent: colors.accent }, fonts: { display: fonts.display, body: fonts.body, accent: fonts.accent }, fontNames: names, palette: palette };
       offers = (Array.isArray(file.looks) ? file.looks : []).filter(function (l) {
         return !(l.colors.brand === now.colors.brand && l.colors.accent === now.colors.accent && l.fonts.display === now.fonts.display && l.fonts.body === now.fonts.body && l.fonts.accent === now.fonts.accent);
-      });
+      }).slice(0, 4);
     }
     return {
       looks: now ? { now: now, offers: offers } : null,

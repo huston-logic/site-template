@@ -43,6 +43,6 @@ export function tryItBrand(brand: unknown, fixed: boolean, photoBytes: number = 
     logoRules: logoRulesState(photoBytes),
     approved: { brand: approvedSwatches(brand, colors, "brand"), accent: approvedSwatches(brand, colors, "accent") },
     swatches: { brand: otherSwatches(brand, colors, "brand"), accent: otherSwatches(brand, colors, "accent") },
-    looks: fixed ? [] : looksFor(colors, brand, lookNow(colors, fonts)),
+    looks: fixed ? [] : looksFor(colors, brand, lookNow(colors, fonts), 5),
   };
 }
