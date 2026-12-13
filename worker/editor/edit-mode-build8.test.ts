@@ -8,6 +8,8 @@ import { judgeSwatch } from "../../src/edit-mode/judge.ts";
 import { tryItBrand } from "../../src/edit-mode/try-it-site.ts";
 import { BRAND_TARGET, operationsFor, type EditReviewData, type EditStateData } from "./edit-mode/drafts.ts";
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
+import { EDIT_SCRIPT } from "./edit-mode/script.ts";
+import { lookColorWord } from "../../src/edit-mode/looks.ts";
 import { seedFiles, seedSite } from "./test-support.ts";
 import { OWNER, makeUploadsEditor, type UploadsEditor } from "./uploads-test-support.ts";
 
@@ -212,4 +214,20 @@ describe("the demo's in-tab looks", () => {
     assert.deepEqual(hand, { ok: true, count: 5 });
     assert.equal(brandOf(ctx).look, null);
   });
+});
+
+test("tapping the look that is already on says so, and changes nothing", async () => {
+  const t = make();
+  ok(await save(t, "/look", CLASSIC));
+  const again = await save(t, "/look", CLASSIC);
+  assert.equal(again.isError, true);
+  assert.match(again.text, /already on your site/);
+  assert.equal((await state(t)).draft.count, 1);
+});
+
+test("the look names use the same color words as the Style screen's swatches", () => {
+  const table = /var COLOR_WORDS = (\{[^}]+\})/.exec(EDIT_SCRIPT);
+  assert.ok(table, "the Style screen's color words are found");
+  const words = new Function(`return ${table[1]};`)() as Record<string, string>;
+  for (const [hex, word] of Object.entries(words)) assert.equal(lookColorWord(hex), word, hex);
 });

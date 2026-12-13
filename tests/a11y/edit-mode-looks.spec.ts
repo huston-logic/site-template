@@ -73,6 +73,11 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await expect(sheet(page, "Style").locator("p.snote", { hasText: /is on every page, not published\./ })).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
     await expect.poll(() => headingFont(page)).toContain("HL Edit " + family);
+    // The tried look is the look now: its card is pressed and has the focus, and exactly one card is pressed.
+    const nowCard = group.getByRole("button", { name: /^Your look now/ });
+    await expect(nowCard).toHaveAttribute("aria-pressed", "true");
+    if (!touch) await expect(nowCard).toBeFocused();
+    await expect(group.locator('button.look[aria-pressed="true"]')).toHaveCount(1);
     await page.keyboard.press("Escape");
     await bar.getByRole("button", { name: "Show before" }).click();
     await expect.poll(() => green(page)).toBe(original);

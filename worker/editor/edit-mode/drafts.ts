@@ -941,11 +941,15 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
   /** The looks offered (build 8, L1): made from the published look, so they hold still while the owner tries them, without the one on the page now. */
   function offersFor(file: Record<string, unknown>, now: LookView): LookView[] {
+    const same = (a: LookView, b: LookView): boolean => deepEqual(a.colors, b.colors) && deepEqual(a.fonts, b.fonts);
+    return publishedOffers(file).filter((offer) => !same(offer, now)).slice(0, 4);
+  }
+
+  /** Every look made from the published look, the one on the page now included (so a second tap can be told it is already on). */
+  function publishedOffers(file: Record<string, unknown>): LookView[] {
     const live = file.colors as unknown as Palette;
     const fontsFile = file.fonts as Record<string, unknown>;
-    const published = lookNow(live, { display: String(fontsFile.display), body: String(fontsFile.body), accent: String(fontsFile.accent) });
-    const same = (a: LookView, b: LookView): boolean => deepEqual(a.colors, b.colors) && deepEqual(a.fonts, b.fonts);
-    return looksFor(live, file, published, 5).filter((offer) => !same(offer, now)).slice(0, 4);
+    return looksFor(live, file, lookNow(live, { display: String(fontsFile.display), body: String(fontsFile.body), accent: String(fontsFile.accent) }), 5);
   }
 
   /** The brand with the draft's brand edits applied. */
@@ -1050,7 +1054,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     const file = snapshot.settings.get("brand");
     if (!isObject(file) || !isObject(file.colors) || !isObject(file.fonts)) return problemsOf([NOT_OFFERED]);
     const { palette, fonts } = draftBrand(file, draft);
-    const offer = typeof id === "string" ? offersFor(file, lookNow(palette, fonts)).find((item) => item.id === id) : undefined;
+    const offer = typeof id === "string" ? publishedOffers(file).find((item) => item.id === id) : undefined;
     const values = offer ? lookValues(offer.id) : null;
     if (!offer || !values) return problemsOf([NOT_OFFERED]);
     const stale = staleProblems(snapshot, draft);

@@ -2284,10 +2284,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var tried = b.look && b.look.id ? b.look.id : "now";
     var pressed = look.id === tried || (now && !(b.looks.offers || []).some(function (o) { return o.id === tried; }));
     var card = button("", "look", function () {
+      if (card.getAttribute("aria-disabled") === "true") return;
       if (now) { announce("This is your look now."); return; }
       saveBrand("/look", look.id, err, card, function () {
-        sh.lastAct = "look-" + look.id;
-        styleView(ctx, "look-" + look.id);
+        /* The tried look is the look now, so it leaves the offers: focus goes to Your look now, which is pressed. */
+        sh.lastAct = "look-now";
+        styleView(ctx, "look-now");
         announce(look.name + " is on every page, not published.");
       });
     });
@@ -2323,7 +2325,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     status.setAttribute("role", "status");
     if (b.look && b.look.name) {
       status.appendChild(el("p", "snote", b.look.name + " is on every page, not published."));
-      var back = button("Take it back", "act", function () {
+      var back = button("", "act", function () {
         if (back.getAttribute("aria-disabled") === "true") return;
         back.setAttribute("aria-disabled", "true");
         api("POST", "/owner/edit/revert", { page: "settings:brand", pointer: "/look" }).then(function (res) {
@@ -2335,6 +2337,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
           if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
         });
       });
+      back.appendChild(el("span", "", "Take it back"));
+      back.appendChild(el("span", "lk-vh", ": " + b.look.name));
       back.setAttribute("data-act", "look-back");
       status.appendChild(back);
     }
