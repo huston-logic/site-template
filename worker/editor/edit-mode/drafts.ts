@@ -149,7 +149,7 @@ export interface EditorDoc {
   key: string;
   fields: EditorField[];
   /** A video's or an episode's address (build 9, T2): the screen that changes it checks the address on the embed allowlist. */
-  link?: { pointer: string; label: string; kind: "video" | "audio"; value: string };
+  link?: { pointer: string; label: string; kind: "video" | "audio"; value: string; max: number };
 }
 
 /** A section that shows a collection (build 9, T1): what the New screen offers there. */
@@ -161,6 +161,8 @@ export interface CollectionView {
   canAdd: boolean;
   /** Why an item can't be added here, in plain words. */
   why?: string;
+  /** The items of this kind the draft takes out ("<kind>/<slug>"), so the page can offer Take back and not their words. */
+  out: string[];
   /** The short form (empty when nothing can be added). */
   fields: { name: string; label: string; kind: "text" | "video" | "audio"; max: number; help?: string }[];
 }
@@ -396,6 +398,8 @@ export interface DraftDeps {
   uploadList: () => Promise<StateUpload[] | null>;
   /** The most a photo upload may weigh, for the logo screen's own check (defaults to the template's). */
   photoBytes?: number;
+  /** Today (YYYY-MM-DD) in the site's business time zone; a new item's date. Defaults to today in UTC. */
+  today?: () => string;
 }
 
 export interface DraftMethods {
@@ -843,6 +847,8 @@ function locateVariant(registry: readonly AnyBlockDefinition[], snapshot: Snapsh
 }
 
 /** A video's or an episode's address, the one field of an item that is a link rather than words (build 9, T2). */
+const itemIsLive = (doc: unknown): boolean => isObject(doc) && doc.status === "live";
+
 function isLinkEdit(page: string, pointer: string): boolean {
   const doc = parseDocKey(page);
   return pointer === "/url" && doc?.type === "item" && ITEM_LINK[doc.kind] !== undefined;
@@ -860,7 +866,7 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
       if (!isObject(doc) || doc.status !== "live") return { ok: false, problem: CANNOT };
       const problem = linkProblem(named.kind, value);
       if (problem) return { ok: false, problem };
-      const link: EditableText = { pointer, kind: "text", label: ITEM_LINK[named.kind]?.label ?? "Address", max: 300, min: 1, required: true };
+      const link: EditableText = { pointer, kind: "text", label: ITEM_LINK[named.kind]?.label ?? "Address", max: ITEM_LINK[named.kind]?.max ?? 300, min: 1, required: true };
       return { ok: true, field: link, current: valueAt(doc, pointer), value: String(value).trim() };
     }
     const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
@@ -919,7 +925,7 @@ const changesIn = (content: Content): number => {
 const summaryFor = (content: Content): string => {
   const live = content.edits.filter((edit) => isLive(edit, content));
   const pages = [...new Set([...live.map((edit) => edit.page).filter(isPageTarget), ...Object.keys(content.layouts), ...Object.keys(content.pages), ...Object.keys(listsOf(content))])];
-  const docs = new Set(live.map((edit) => edit.page).filter((target) => !isPageTarget(target))).size;
+  const docs = new Set([...live.map((edit) => edit.page).filter((target) => !isPageTarget(target)), ...Object.keys(content.items ?? {}).map((key) => `item:${key}`)]).size;
   const total = changesIn(content);
   const count = `${total} ${total === 1 ? "change" : "changes"}`;
   const where = pages[0] === "/" ? "the home page" : pages[0];
@@ -1195,7 +1201,7 @@ function build(deps: DraftDeps): Built {
   }
 
   /** The problems for any edit whose text moved on the page since it was made (by a chat change, or a change that went live). */
-  function staleProblems(snapshot: Snapshot, draft: Draft): string[] {
+  function staleProblems(snapshot: Snapshot, draft: Draft, except?: string): string[] {
     const held = draft.published?.edits ?? [];
     const problems: string[] = [];
     for (const edit of draft.edits) {
@@ -1205,7 +1211,7 @@ function build(deps: DraftDeps): Built {
       const publishing = held.some((h) => h.page === edit.page && h.pointer === edit.pointer && deepEqual(h.value, edit.before));
       // A document must still be one Edit mode changes (a live item, a field it offers): an item archived since is not published.
       const wholeFact = edit.page === BUSINESS_KEY && factField(edit.pointer) !== undefined;
-      if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !wholeFact && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer) && !isLinkEdit(edit.page, edit.pointer)) {
+      if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !wholeFact && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer) && !(isLinkEdit(edit.page, edit.pointer) && itemIsLive(rootOf(snapshot, edit.page)))) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Use Discard and make your other changes again.`);
         continue;
       }
@@ -1230,6 +1236,8 @@ function build(deps: DraftDeps): Built {
       }
     }
     for (const [key, entry] of Object.entries(draft.items)) {
+      // The action that fixes an item's own problem is never held up by it.
+      if (key === except) continue;
       const live = snapshot.items.get(key);
       if (isAdded(entry) && live !== undefined) problems.push(`"${key}" now exists on the site. Use Discard and add yours again.`);
       if (!isAdded(entry) && !(isObject(live) && live.status === "live")) problems.push(`"${key}" has changed since you took it out. Use Discard and start again.`);
@@ -1276,6 +1284,7 @@ function build(deps: DraftDeps): Built {
   /** The sections of a live page that show a collection, and what the owner may add in each. */
   function collectionViews(blocks: unknown[], draft: Draft): CollectionView[] {
     const out: CollectionView[] = [];
+    const takenOut = (kind: string): string[] => Object.entries(draft.items).filter(([key, entry]) => key.startsWith(`${kind}/`) && !isAdded(entry)).map(([key]) => key);
     blocks.forEach((block, index) => {
       const kind = isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined;
       if (kind === undefined) return;
@@ -1283,7 +1292,7 @@ function build(deps: DraftDeps): Built {
       if (word === undefined) return;
       const form = ITEM_ADD[kind];
       const why = draft.published ? PUBLISHING : kind === "testimonials" ? TESTIMONIAL_WHY : undefined;
-      out.push({ block: index, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), fields: form && why === undefined ? form.fields : [] });
+      out.push({ block: index, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), fields: form && why === undefined ? form.fields : [] });
     });
     return out;
   }
@@ -1738,7 +1747,7 @@ function build(deps: DraftDeps): Built {
             const named = parseDocKey(key);
             const rule = named?.type === "item" ? ITEM_LINK[named.kind] : undefined;
             const url = isObject(doc) && doc.status === "live" ? valueAt(doc, "/url") : undefined;
-            const link = rule && typeof url === "string" ? { pointer: "/url", label: rule.label, kind: rule.kind, value: heldAndDraft(draft).find((edit) => edit.page === key && edit.pointer === "/url")?.value ?? url } : undefined;
+            const link = rule && typeof url === "string" ? { pointer: "/url", label: rule.label, kind: rule.kind, max: rule.max, value: heldAndDraft(draft).find((edit) => edit.page === key && edit.pointer === "/url")?.value ?? url } : undefined;
             if (fields.length > 0 || link) docs.push({ key, fields: fields.map((field) => ({ ...field, value: valueAt(doc, field.pointer) ?? missingValue(key, field.pointer) })), ...(link ? { link: { ...link, value: String(link.value) } } : {}) });
           }
         }
@@ -2002,22 +2011,25 @@ function build(deps: DraftDeps): Built {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
         if (draft.published) return problemsOf([PUBLISHING]);
-        const stale = staleProblems(snapshot, draft);
+        const target = action === "add-doc" ? null : parseItemKey(input.item);
+        const stale = staleProblems(snapshot, draft, target ? `${target.kind}/${target.slug}` : undefined);
         if (stale.length > 0) return problemsOf(stale);
         const items = { ...draft.items };
         let key = "";
+        // The items one publish would change: those added or taken out and those whose words changed.
+        const touched = new Set<string>(Object.keys(items));
+        for (const edit of draft.edits) {
+          const doc = parseDocKey(edit.page);
+          if (doc?.type === "item") touched.add(`${doc.kind}/${doc.slug}`);
+        }
+        const capped = (word: string, next: string): string[] => [`One publish can change at most ${MAX_ITEMS} items. Publish these first, then ${next} ${word}.`];
         let word = "item";
         if (action === "add-doc") {
           const kind = typeof input.kind === "string" ? input.kind : "";
           if (kind === "testimonials") return problemsOf([TESTIMONIAL_WHY]);
           if (!ITEM_ADD[kind]) return problemsOf(["That kind of item can't be added here."]);
           word = ITEM_WORD[kind] ?? "item";
-          const touched = new Set<string>(Object.keys(items));
-          for (const edit of draft.edits) {
-            const doc = parseDocKey(edit.page);
-            if (doc?.type === "item") touched.add(`${doc.kind}/${doc.slug}`);
-          }
-          if (touched.size >= MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items. Publish these first, then add the next ${word}.`]);
+          if (touched.size >= MAX_ITEMS) return problemsOf(capped(word, `add the next`));
           const taken = new Set<string>();
           let top = 0;
           for (const [name, json] of snapshot.items) {
@@ -2030,7 +2042,7 @@ function build(deps: DraftDeps): Built {
             taken.add(name.slice(kind.length + 1));
             if (isAdded(entry) && typeof entry.added.order === "number" && entry.added.order > top) top = entry.added.order;
           }
-          const made = newItemFor(kind, input.values, new Date().toISOString().slice(0, 10), Math.min(top + 1, 999), taken);
+          const made = newItemFor(kind, input.values, deps.today?.() ?? new Date().toISOString().slice(0, 10), Math.min(top + 1, 999), taken);
           if (!made.ok) return problemsOf(made.problems);
           key = `${kind}/${made.slug}`;
           items[key] = { added: made.item };
@@ -2045,6 +2057,7 @@ function build(deps: DraftDeps): Built {
             if (here && isAdded(here)) delete items[key];
             else if (here) return problemsOf([`That ${word} is already taken out.`]);
             else if (!isObject(live) || live.status !== "live") return problemsOf([`That ${word} isn't on the site.`]);
+            else if (!touched.has(key) && touched.size >= MAX_ITEMS) return problemsOf(capped(word, `take out`));
             else items[key] = { out: true };
           } else {
             if (!here || isAdded(here)) return problemsOf([`That ${word} isn't taken out.`]);

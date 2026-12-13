@@ -721,6 +721,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "[data-hl-item=removed]:not([data-hl-off]){display:none!important}" +
       "[data-hl-item=new][data-hl-off]{display:none!important}" +
       "[data-hl-item=new]:not([data-hl-off]){outline:3px dashed " + C.acc + ";outline-offset:3px}" +
+      "[data-hl-docout]:not([data-hl-off]){outline:2px dashed " + C.warn + ";outline-offset:3px}" +
+      "[data-hl-docout]:not([data-hl-off])>*{opacity:.5}" +
+      "[data-hl-docout]:not([data-hl-off])::before{content:'Taken out, not published';display:block;padding:4px 10px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.warn + ";background:" + C.white + "}" +
       "[data-hl-sect=new]::after,[data-hl-sect=moved]::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border:3px dashed " + C.acc + ";box-shadow:inset 0 0 0 1px " + C.white + "}" +
       "[data-hl-sect=moved]::after{border-style:dotted}" +
       "@media (prefers-reduced-motion: reduce){[data-hl-pop]{animation:none}}";
@@ -1733,7 +1736,18 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var wrap = pageEl ? t.closest("[data-hl-b]") : null;
     if (wrap && !pageEl.contains(wrap)) wrap = null;
     var key = wrap ? wrap.getAttribute("data-hl-b") : null;
-    var ctx = { node: t, mark: t, kind: "", slot: null, heading: "", note: "", sectionKey: key, sectionName: wrap ? sectionName(wrap, key) : "", href: "" };
+    var ctx = { node: t, mark: t, kind: "", slot: null, heading: "", note: "", sectionKey: key, sectionName: wrap ? sectionName(wrap, key) : "", href: "", outDoc: null };
+    var outNode = t.closest("[data-hl-docout]");
+    var outItem = outNode ? docItemOfNode(outNode) : null;
+    if (outItem) {
+      ctx.kind = "outdoc";
+      ctx.node = slot ? slot.node : t;
+      ctx.mark = outNode;
+      ctx.outDoc = outItem;
+      ctx.heading = "This " + outItem.word;
+      ctx.note = "This " + outItem.word + " is taken out and not published. It leaves the page when you publish. Take it back to change its words.";
+      return ctx;
+    }
     if (slot) {
       var fn = fieldName(slot);
       ctx.slot = slot;
@@ -1924,6 +1938,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       addTile(body, "Image", "image", "hero", function () { imageView(ctx); }, true);
     } else if (ctx.kind === "link") {
       addAct(body, "Go to this page", function () { leaveTo(ctx.href); }, "", "go");
+    } else if (ctx.kind === "outdoc") {
+      addAct(body, "Take back this " + ctx.outDoc.word, function () { restoreDoc(ctx.outDoc); }, lay.frozen ? FROZEN : "", "doc-back");
     }
     var grid = el("div", "tiles");
     var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
@@ -2103,10 +2119,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var itemWhy = lay.frozen ? FROZEN : inItem.list.canRemove ? "" : "This section needs at least " + inItem.list.min + " " + (inItem.list.min === 1 ? inItem.list.itemLabel.toLowerCase() : inItem.list.label.toLowerCase()) + ", so this one can't be taken out.";
       addAct(host, "Take out this item", function () { removeItem(inItem.list, inItem.ref); }, itemWhy, "item-out");
     }
-    var docItem = docItemOf(ctx.slot);
-    if (docItem) {
+    var docItem = docItemOf(ctx.slot) || ctx.outDoc;
+    if (docItem && docIsOut(docItem.key)) {
+      addAct(host, "Take back this " + docItem.word, function () { restoreDoc(docItem); }, lay.frozen ? FROZEN : "", "doc-back");
+    } else if (docItem) {
       var docWhy = lay.frozen ? FROZEN : "";
-      addAct(host, "Take out this " + docItem.word, function () { takeOutDoc(docItem); }, docWhy, "doc-out");
+      addAct(host, "Take out this " + docItem.word, function () { takeOutDoc(docItem, ctx.sectionKey); }, docWhy, "doc-out");
       var docLink = docLinkOf(docItem);
       if (docLink) addAct(host, "Change the " + (docLink.kind === "video" ? "video" : "episode") + " address", function () { docLinkView(docItem, docLink); }, "", "doc-link");
     }
@@ -4548,10 +4566,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     Object.keys(lay.clones).forEach(function (key) {
       if (!wanted[key]) { lay.clones[key].remove(); delete lay.clones[key]; }
     });
+    paintDocOut();
   }
   /* Show before hides the added items and unfolds the taken-out ones. */
   function paintLists() {
-    document.querySelectorAll("[data-hl-item]").forEach(function (n) {
+    document.querySelectorAll("[data-hl-item],[data-hl-docout]").forEach(function (n) {
       if (showBefore) n.setAttribute("data-hl-off", "");
       else n.removeAttribute("data-hl-off");
     });
@@ -4611,32 +4630,67 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return st.collections.filter(function (c) { return c.block === n; });
   }
   /* The collection item a tapped field belongs to, with the owner's word for it, or null. */
-  function docItemOf(slot) {
-    var m = slot ? ITEM_KEY.exec(String(slot.target)) : null;
+  function docItemOfKey(target) {
+    var m = ITEM_KEY.exec(String(target));
     if (!m || !st || !Array.isArray(st.collections)) return null;
     var word = "";
     st.collections.forEach(function (c) { if (c.kind === m[1]) word = c.word; });
     return word ? { kind: m[1], key: m[1] + "/" + m[2], word: word } : null;
   }
-  function takeOutDoc(item) {
+  function docItemOf(slot) {
+    return slot ? docItemOfKey(slot.target) : null;
+  }
+  function docItemOfNode(node) {
+    return docItemOfKey(node.getAttribute("data-hl-doc"));
+  }
+  /* Whether the draft takes this item ("<kind>/<slug>") out. */
+  function docIsOut(key) {
+    var out = false;
+    ((st && st.collections) || []).forEach(function (c) { if (Array.isArray(c.out) && c.out.indexOf(key) >= 0) out = true; });
+    return out;
+  }
+  /* A taken-out item stays drawn, dimmed and labelled, until the owner publishes. */
+  function paintDocOut() {
+    document.querySelectorAll("[data-hl-doc]").forEach(function (n) {
+      var m = ITEM_KEY.exec(n.getAttribute("data-hl-doc") || "");
+      if (m && docIsOut(m[1] + "/" + m[2])) n.setAttribute("data-hl-docout", "");
+      else n.removeAttribute("data-hl-docout");
+    });
+  }
+  function docNode(item) {
+    return document.querySelector('[data-hl-doc="item:' + item.key + '"]');
+  }
+  function takeOutDoc(item, sectionKey) {
     layoutCall({ action: "remove-doc", item: item.key }, function () {
       closeSheet({ noFocus: true });
-      announce("Took out this " + item.word + ", not published. It leaves the page when you publish. Take back is in your changes.");
+      announce("Took out this " + item.word + ", not published. It leaves the page when you publish. Take back is on the " + item.word + ".");
+      focusMark(sectionKey);
+    }, sheetSay);
+  }
+  function restoreDoc(item) {
+    var sectionKey = sh.ctx ? sh.ctx.sectionKey : null;
+    layoutCall({ action: "restore-doc", item: item.key }, function () {
+      closeSheet({ noFocus: true });
+      announce("Took back this " + item.word + ", not published.");
+      var n = docNode(item);
+      var first = n ? firstSlotIn(n) : null;
+      if (first) first.node.focus({ preventScroll: true });
+      else focusMark(sectionKey);
     }, sheetSay);
   }
   /* The short form of one kind: the first fields its collection needs, and nothing invented. */
   function addDocView(c) {
     var err = el("p", "err");
     err.setAttribute("role", "alert");
+    err.id = "hl-doc-err";
     var host = el("div", "");
     var inputs = {};
+    var helps = {};
     c.fields.forEach(function (f) {
       var id = "hl-doc-" + f.name;
-      var long = f.name === "body";
-      var inp = el(long ? "textarea" : "input", "");
+      var inp = el("input", "");
       inp.id = id;
-      if (!long) inp.setAttribute("type", "text");
-      if (long) inp.setAttribute("rows", "3");
+      inp.setAttribute("type", "text");
       inp.setAttribute("maxlength", String(f.max));
       inp.setAttribute("autocomplete", "off");
       if (f.kind !== "text") { inp.setAttribute("inputmode", "url"); inp.setAttribute("autocapitalize", "off"); }
@@ -4646,23 +4700,41 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (f.help) {
         var h = el("p", "help", f.help);
         h.id = id + "-h";
-        inp.setAttribute("aria-describedby", h.id);
         host.appendChild(h);
+        helps[f.name] = h.id;
       }
       host.appendChild(inp);
       inputs[f.name] = inp;
     });
     var go = button("Add this " + c.word, "primary", function () {
       var values = {};
-      c.fields.forEach(function (f) { values[f.name] = inputs[f.name].value; });
+      c.fields.forEach(function (f) { values[f.name] = inputs[f.name].value.replace(/[\r\n\u2028\u2029]+/g, " "); });
       err.textContent = "";
-      layoutCall({ action: "add-doc", kind: c.kind, values: values }, function () {
+      c.fields.forEach(function (f) {
+        inputs[f.name].removeAttribute("aria-invalid");
+        if (helps[f.name]) inputs[f.name].setAttribute("aria-describedby", helps[f.name]);
+        else inputs[f.name].removeAttribute("aria-describedby");
+      });
+      layoutCall({ action: "add-doc", kind: c.kind, values: values }, function (res) {
         closeSheet({ noFocus: true });
         announce("Added the new " + c.word + ", not published. It shows on the page when you publish.");
+        focusMark(c.block);
       }, function (t) {
         err.textContent = t;
-        var first = c.fields[0] && inputs[c.fields[0].name];
-        if (t && first) first.focus({ preventScroll: true });
+        if (!t) return;
+        /* The field at fault: the first one the message names, else the address. */
+        var at = null;
+        var atIndex = -1;
+        c.fields.forEach(function (f) {
+          var i = t.indexOf('"' + f.label + '"');
+          if (i >= 0 && (atIndex < 0 || i < atIndex)) { at = f; atIndex = i; }
+        });
+        if (!at) c.fields.forEach(function (f) { if (!at && f.kind !== "text") at = f; });
+        var bad = inputs[(at || c.fields[0]).name];
+        if (!bad) return;
+        bad.setAttribute("aria-invalid", "true");
+        bad.setAttribute("aria-describedby", (helps[(at || c.fields[0]).name] ? helps[(at || c.fields[0]).name] + " " : "") + err.id);
+        bad.focus({ preventScroll: true });
       });
     });
     var acts = el("div", "acts");
@@ -4732,17 +4804,22 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var inp = el("input", "");
     inp.id = "hl-doc-link";
     inp.setAttribute("type", "url");
-    inp.setAttribute("maxlength", "300");
+    inp.setAttribute("maxlength", String(link.max || 300));
     inp.setAttribute("autocomplete", "off");
     inp.setAttribute("autocapitalize", "off");
     inp.value = now;
     var lab = el("label", "fld", link.label);
     lab.setAttribute("for", inp.id);
+    var hint = el("p", "help", link.kind === "video" ? "A YouTube or Vimeo address." : "A Spotify or Apple Podcasts episode address.");
+    hint.id = "hl-doc-link-h";
+    err.id = "hl-doc-link-err";
+    inp.setAttribute("aria-describedby", hint.id);
     var save = button("Use this address", "primary", function () {
       err.textContent = "";
       inp.removeAttribute("aria-invalid");
+      inp.setAttribute("aria-describedby", hint.id);
       api("POST", "/owner/edit/draft", { page: key, pointer: link.pointer, value: inp.value }).then(function (res) {
-        if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); inp.setAttribute("aria-invalid", "true"); inp.focus({ preventScroll: true }); return null; }
+        if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); inp.setAttribute("aria-invalid", "true"); inp.setAttribute("aria-describedby", hint.id + " " + err.id); inp.focus({ preventScroll: true }); return null; }
         return refresh().then(function () {
           closeSheet({ noFocus: true });
           announce("Changed the address, not published. It plays from the new address once you publish.");
@@ -4753,6 +4830,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     acts.appendChild(save);
     var host = el("div", "");
     host.appendChild(lab);
+    host.appendChild(hint);
     host.appendChild(inp);
     host.appendChild(acts);
     showView({ id: "doc-link", title: link.label, sub: "A " + (link.kind === "video" ? "YouTube or Vimeo" : "Spotify or Apple Podcasts") + " address", nodes: [host, err], focus: inp });

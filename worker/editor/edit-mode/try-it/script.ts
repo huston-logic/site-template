@@ -298,26 +298,50 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryNewPages() {
     return T.order.map(function (path) { return { path: path, name: T.pages[path].name }; });
   }
+  /* Today (YYYY-MM-DD) in the site's business time zone, the date of a new item. */
+  function tryToday() {
+    try {
+      var parts = new Intl.DateTimeFormat("en-US", { timeZone: BOOT.timeZone || "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+      var get = function (type) { for (var i = 0; i < parts.length; i++) if (parts[i].type === type) return parts[i].value; return ""; };
+      return get("year") + "-" + get("month") + "-" + get("day");
+    } catch (e) { return new Date().toISOString().slice(0, 10); }
+  }
+  /* The items one publish would change, as the Worker counts them: those added or taken out and those whose words changed. */
+  function tryTouched() {
+    var seen = {};
+    Object.keys(T.dx).forEach(function (k) { seen[k] = true; });
+    Object.keys(T.edits).forEach(function (k) {
+      var m = /^item:([a-z]+\/[a-z0-9-]+)$/.exec(String(T.edits[k].page));
+      if (m) seen[m[1]] = true;
+    });
+    return seen;
+  }
   /* Add, take out and take back a collection item in this tab only (build 9, T1): the same short forms and words the Worker uses (window.HLItems). */
   function tryDocAction(body) {
     var H = window.HLItems;
     if (!H) return Promise.resolve(tryRefuse("That can't be changed in the demo."));
-    return tryPage().then(function (page) {
+    return Promise.all([tryPage(), tryDocs()]).then(function (got) {
+      var page = got[0];
+      var docs = got[1];
       var cols = page && page.collections ? page.collections : [];
       var answer = function (key, word) { return { ok: true, count: tryCount(), item: key, word: word }; };
+      var cap = function (word, next) { return "One publish can change at most 10 items. Publish these first, then " + next + " " + word + "."; };
+      var touched = tryTouched();
       if (body.action === "add-doc") {
         var kind = String(body.kind || "");
         var col = null;
         cols.forEach(function (c) { if (c.kind === kind) col = c; });
         if (!col) return tryRefuse("That can't be added on this page.");
         if (!col.canAdd) return tryRefuse(col.why || "That can't be added here.");
-        var taken = {};
         var takenSet = new Set();
         document.querySelectorAll('[data-hl-doc^="item:' + kind + '/"]').forEach(function (n) { takenSet.add(String(n.getAttribute("data-hl-doc")).split("/")[1]); });
         Object.keys(T.dx).forEach(function (k) { if (k.indexOf(kind + "/") === 0) takenSet.add(k.split("/")[1]); });
-        void taken;
-        if (Object.keys(T.dx).length >= 10) return tryRefuse("One publish can change at most 10 items. Publish these first, then add the next " + col.word + ".");
-        var made = H.newItemFor(kind, body.values, new Date().toISOString().slice(0, 10), takenSet.size + 1, takenSet);
+        if (Object.keys(touched).length >= 10) return tryRefuse(cap(col.word, "add the next"));
+        /* The place after the highest one, as the Worker works it out. */
+        var top = 0;
+        docs.forEach(function (d) { if (d && String(d.key).indexOf("item:" + kind + "/") === 0 && typeof d.order === "number" && d.order > top) top = d.order; });
+        Object.keys(T.dx).forEach(function (k) { if (k.indexOf(kind + "/") === 0 && T.dx[k].added && typeof T.dx[k].added.order === "number" && T.dx[k].added.order > top) top = T.dx[k].added.order; });
+        var made = H.newItemFor(kind, body.values, tryToday(), Math.min(top + 1, 999), takenSet);
         if (!made.ok) return tryRefuse(made.problems);
         T.dx[kind + "/" + made.slug] = { added: made.item };
         return answer(kind + "/" + made.slug, col.word);
@@ -331,6 +355,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (here && here.added) delete T.dx[key];
         else if (here) return tryRefuse("That " + word + " is already taken out.");
         else if (!document.querySelector('[data-hl-doc="item:' + key + '"]')) return tryRefuse("That " + word + " isn't on this page.");
+        else if (!touched[key] && Object.keys(touched).length >= 10) return tryRefuse(cap(word, "take out"));
         else T.dx[key] = { out: true };
         return answer(key, word);
       }
@@ -646,7 +671,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       res.newPage = null;
       res.layout = page && Array.isArray(page.layout) ? (tryEnsure(page), tryLayoutOf(page.path)) : null;
       res.lists = tryLists(page);
-      res.collections = page && Array.isArray(page.collections) ? page.collections : [];
+      res.collections = page && Array.isArray(page.collections) ? page.collections.map(function (c) {
+        var out = [];
+        Object.keys(T.dx).forEach(function (k) { if (T.dx[k].out && k.indexOf(c.kind + "/") === 0) out.push(k); });
+        return Object.assign({}, c, { out: out });
+      }) : [];
       res.uploads = T.files.map(tryUpload);
     }
     if (docs !== undefined) res.docs = docs;

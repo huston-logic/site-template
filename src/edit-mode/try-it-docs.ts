@@ -29,8 +29,9 @@ function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = (
   const kind = /^item:([a-z]+)\//.exec(key)?.[1] ?? "";
   const rule = ITEM_LINK[kind];
   const url = isRecord(doc) && doc["status"] === "live" ? doc["url"] : undefined;
-  const link = rule && typeof url === "string" ? { pointer: "/url", label: rule.label, kind: rule.kind, value: url } : undefined;
-  return fields.length === 0 && !link ? null : { key, fields, ...(link ? { link } : {}) };
+  const link = rule && typeof url === "string" ? { pointer: "/url", label: rule.label, kind: rule.kind, value: url, max: rule.max } : undefined;
+  const order = isRecord(doc) && kind === "team" && typeof doc["order"] === "number" ? doc["order"] : undefined;
+  return fields.length === 0 && !link ? null : { key, fields, ...(link ? { link } : {}), ...(order !== undefined ? { order } : {}) };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
