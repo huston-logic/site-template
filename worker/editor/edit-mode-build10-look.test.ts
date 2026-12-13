@@ -14,7 +14,7 @@ const about = page({
   menu: { label: "About", order: 5, places: ["header"] },
   blocks: [
     { type: "hero", content: { title: "About us", eyebrow: "Our story" } },
-    { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: ["We have been here a while."], action: { label: "Get in touch", href: "/contact" } } },
+    { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: [{ text: "We have been here a while." }], action: { label: "Get in touch", href: "/contact" } } },
     { type: "closing-cta", content: { heading: "Ready?", action: { label: "Start now", href: "/contact", style: "link" } } },
   ],
 });
@@ -68,4 +68,21 @@ test("a block's text offers Format bold; a button's label does not", async () =>
   assert.deepEqual((heading as { format?: string[] } | undefined)?.format, ["bold"]);
   const label = fields.find((f) => f.pointer === "/action/label");
   assert.equal((label as { format?: string[] } | undefined)?.format, undefined);
+});
+
+test("Everywhere for a look: only buttons that store the same look match, and the group saves them all", async () => {
+  const t = make();
+  const at = { page: "/about", pointer: "/blocks/2/content/action/style" };
+  const found = await t.editor.editSame(owner, { value: "link", ...at });
+  assert.deepEqual((found.data as { places: unknown[] }).places, []);
+  await save(t, "/blocks/1/content/action/style", "link");
+  const now = await t.editor.editSame(owner, { value: "link", ...at });
+  const places = (now.data as { places: { pointer: string }[] }).places;
+  assert.deepEqual(places.map((p) => p.pointer), ["/blocks/1/content/action/style"]);
+  // A button with no stored look never matches, whatever the block draws by default.
+  assert.deepEqual(((await t.editor.editSame(owner, { value: "button", ...at })).data as { places: unknown[] }).places, []);
+  const saved = await t.editor.editSaveGroup(owner, { targets: [at, ...places.map((p) => ({ page: "/about", pointer: p.pointer }))], value: "button", was: "link" });
+  assert.equal(saved.isError, undefined, saved.text);
+  const s = await state(t);
+  assert.deepEqual(s.draft.edits.map((e) => [e.pointer, e.value]).sort(), [["/blocks/1/content/action/style", "button"], ["/blocks/2/content/action/style", "button"]]);
 });

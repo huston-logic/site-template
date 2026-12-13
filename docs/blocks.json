@@ -69,9 +69,14 @@
         "rule": "A lowercase name (letters, digits, hyphens; starts with a letter; at most 40 characters) that links can point to as /page#name. Unique on the page."
       },
       {
+        "key": "hidden",
+        "required": false,
+        "rule": "true hides the section: it stays in the file but visitors do not get it. Leave it out to show the section. Set it with a set on /blocks/<index>/hidden (null shows it again). The editor never hides the page's first section or the contact form."
+      },
+      {
         "key": "content",
         "required": true,
-        "rule": "The block's fields, as listed in its entry."
+        "rule": "The block's fields, as listed in its entry. Any entry of a list of objects may also have \"hidden\": true, which keeps it in the file but not on the page (a list still needs its minimum of entries that are not hidden)."
       }
     ],
     "status": {
@@ -392,18 +397,30 @@
             "max": 8
           },
           "of": {
-            "kind": "text",
+            "kind": "object",
             "label": "Paragraph",
             "required": true,
-            "max": 900
+            "fields": [
+              {
+                "name": "text",
+                "kind": "text",
+                "label": "Paragraph",
+                "required": true,
+                "max": 900
+              }
+            ]
           }
         }
       ],
       "example": {
         "heading": "A short heading that says what this section covers",
         "paragraphs": [
-          "A paragraph of plain text that describes itself.",
-          "A second paragraph, also plain text, that continues the thought."
+          {
+            "text": "A paragraph of plain text that describes itself."
+          },
+          {
+            "text": "A second paragraph, also plain text, that continues the thought."
+          }
         ]
       }
     },
@@ -1068,10 +1085,18 @@
             "max": 4
           },
           "of": {
-            "kind": "text",
+            "kind": "object",
             "label": "Paragraph",
             "required": true,
-            "max": 600
+            "fields": [
+              {
+                "name": "text",
+                "kind": "text",
+                "label": "Paragraph",
+                "required": true,
+                "max": 600
+              }
+            ]
           }
         },
         {
@@ -1089,8 +1114,12 @@
         },
         "heading": "A short heading that says what the photo is about",
         "paragraphs": [
-          "A few sentences that tell the story behind the photo in plain words.",
-          "A second paragraph for the detail a visitor would ask about next."
+          {
+            "text": "A few sentences that tell the story behind the photo in plain words."
+          },
+          {
+            "text": "A second paragraph for the detail a visitor would ask about next."
+          }
         ],
         "action": {
           "label": "A short button label",
@@ -1824,6 +1853,67 @@
         "heading": "A short heading that invites someone to book",
         "intro": "A sentence that says what happens when they choose a time."
       }
+    },
+    {
+      "type": "event-list",
+      "title": "Events",
+      "description": "The upcoming events from your Events collection, soonest first, each with its day, time, place and a short description. Events that have passed leave the list when the site is next published. Add events in the collection; this block shows them.",
+      "source": "library",
+      "variants": [
+        {
+          "name": "list",
+          "description": "One row per event, divided by soft lines, with its day and time above its name, place and description.",
+          "default": true
+        },
+        {
+          "name": "cards",
+          "description": "The events are cards in a grid, each with its day and time, name, place and description.",
+          "default": false
+        }
+      ],
+      "placement": {
+        "position": "any",
+        "maxPerPage": 1,
+        "rhythm": "section",
+        "joinsHero": false
+      },
+      "motion": {
+        "entrance": "default",
+        "reason": null,
+        "signature": null
+      },
+      "fixedAnchor": null,
+      "interactive": null,
+      "fields": [
+        {
+          "name": "heading",
+          "kind": "text",
+          "label": "Heading",
+          "help": "Names the list of events for everyone, including screen reader users.",
+          "required": true,
+          "max": 90
+        },
+        {
+          "name": "intro",
+          "kind": "text",
+          "label": "Intro",
+          "required": false,
+          "max": 240
+        },
+        {
+          "name": "emptyText",
+          "kind": "text",
+          "label": "Text while there are no events",
+          "help": "Shown when no event is coming up.",
+          "required": true,
+          "max": 160
+        }
+      ],
+      "example": {
+        "heading": "A short heading that introduces the events",
+        "intro": "A sentence about what is coming up.",
+        "emptyText": "No events yet"
+      }
     }
   ],
   "collections": [
@@ -2267,6 +2357,68 @@
           "size"
         ],
         "order": 1
+      }
+    },
+    {
+      "kind": "events",
+      "title": "Events",
+      "singular": "event",
+      "description": "Events with a day, a time and a place. The list shows the upcoming ones, soonest first, and leaves out events that have passed (at the next publish: the site is static).",
+      "file": "src/content/collections/events/<slug>.json",
+      "slug": "Lowercase words and digits joined by hyphens, 1 to 60 characters. It is the file name and, for a post, the address (/blog/<slug>).",
+      "status": "Every item has a status: draft (built only outside production), live, or archived (never shown, never deleted).",
+      "fields": [
+        {
+          "name": "name",
+          "kind": "text",
+          "label": "Name",
+          "required": true,
+          "max": 90
+        },
+        {
+          "name": "start",
+          "kind": "datetime",
+          "label": "Starts",
+          "help": "The day and time it begins, in your business's time zone, like 2026-03-27T18:30.",
+          "required": true
+        },
+        {
+          "name": "end",
+          "kind": "datetime",
+          "label": "Ends",
+          "required": false
+        },
+        {
+          "name": "place",
+          "kind": "text",
+          "label": "Place",
+          "required": true,
+          "max": 120
+        },
+        {
+          "name": "description",
+          "kind": "text",
+          "label": "Description",
+          "required": true,
+          "max": 300
+        },
+        {
+          "name": "link",
+          "kind": "link",
+          "label": "Link",
+          "help": "A page with more about the event, like tickets or a sign-up.",
+          "required": false
+        }
+      ],
+      "sort": "Soonest start first.",
+      "labelField": "name",
+      "example": {
+        "status": "live",
+        "name": "Open evening",
+        "start": "2099-03-27T18:30",
+        "end": "2099-03-27T20:00",
+        "place": "At the shop",
+        "description": "Come in, look around and ask me anything."
       }
     }
   ],

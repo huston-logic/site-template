@@ -20,6 +20,7 @@ import { postIndexDefinition } from "./library/post-index/definition.ts";
 import { proseDefinition } from "./library/prose/definition.ts";
 import { quoteBuilderDefinition } from "./library/quote-builder/definition.ts";
 import { stepsDefinition } from "./library/steps/definition.ts";
+import { eventListDefinition } from "./library/event-list/definition.ts";
 import { teamDefinition } from "./library/team/definition.ts";
 import { testimonialsDefinition } from "./library/testimonials/definition.ts";
 import { videoDefinition } from "./library/video/definition.ts";
@@ -52,6 +53,7 @@ export const libraryBlocks: AnyBlockDefinition[] = [
   quoteBuilderDefinition,
   giftCardDefinition,
   bookingDefinition,
+  eventListDefinition,
 ];
 
 export const registry: AnyBlockDefinition[] = [...libraryBlocks, ...siteBlocks];

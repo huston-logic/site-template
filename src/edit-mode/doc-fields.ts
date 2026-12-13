@@ -22,6 +22,7 @@ const ITEM_FIELDS: Partial<Record<CollectionKind, readonly string[]>> = {
   videos: ["title", "caption"],
   episodes: ["title", "summary"],
   team: ["name", "role", "bio", "photo"],
+  events: ["name", "place", "description"],
 };
 
 /** The business details a page shows as text. The limits match src/settings/business.ts (phone: 7 to 20 characters, the build judges the rest). */

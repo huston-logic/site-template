@@ -17,7 +17,7 @@ export function ActionLink({ action, fallback, mark }: ActionLinkProps) {
   const look = actionLook(action, fallback);
   const Look = look === "link" ? TextLink : Button;
   return (
-    <Look href={resolveHref(action.href)} mark={mark} look={lookMark(look)}>
+    <Look href={resolveHref(action.href)} mark={mark} look={lookMark(look, action.style !== undefined)}>
       {action.label}
     </Look>
   );

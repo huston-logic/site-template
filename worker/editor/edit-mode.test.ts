@@ -15,7 +15,7 @@ const about = page({
   menu: { label: "About", order: 5, places: ["header"] },
   blocks: [
     { type: "hero", content: { title: "About us", eyebrow: "Our story" } },
-    { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: ["We have been here a while."], action: { label: "Get in touch", href: "/contact" } } },
+    { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: [{ text: "We have been here a while." }], action: { label: "Get in touch", href: "/contact" } } },
   ],
 });
 const faqPage = (path: string) =>
@@ -75,7 +75,7 @@ test("state lists the page's editable fields per block with their values, the dr
   const image = photo?.fields.find((f) => f.kind === "image");
   assert.equal(image?.pointer, "/image");
   assert.deepEqual(image?.value, { src: "/images/team.png", alt: "The whole team outside the shop" });
-  assert.deepEqual(photo?.fields.map((f) => f.pointer), ["/image", "/heading", "/paragraphs/0", "/action/label"]);
+  assert.deepEqual(photo?.fields.map((f) => f.pointer), ["/image", "/heading", "/paragraphs/0/text", "/action/label"]);
   assert.equal(photo?.fields.find((f) => f.pointer === "/heading")?.value, "Who we are");
   assert.equal(s.uploadsOn, true);
   assert.equal(s.change, null);

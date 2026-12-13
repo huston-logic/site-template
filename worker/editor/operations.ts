@@ -96,7 +96,7 @@ const OP_KEYS: Record<string, string[]> = {
   archive_page: ["op", "page"],
   restore_page: ["op", "page"],
 };
-const BLOCK_KEYS = ["type", "variant", "anchor", "content"];
+const BLOCK_KEYS = ["type", "variant", "anchor", "hidden", "content"];
 const UNSAFE_KEYS = ["__proto__", "constructor", "prototype"];
 
 export function deepEqual(a: unknown, b: unknown): boolean {
@@ -141,11 +141,11 @@ function checkAllowed(tokens: string[], page: Json, pointer: string): void {
     if (!isIndex(tokens[1]) || Number(tokens[1]) >= blocks.length) {
       refuse(`${pointer} names a block that does not exist (the page has ${blocks.length}; indexes run from 0 to ${blocks.length - 1}).`);
     }
-    if (tokens.length === 2) refuse("name what to change inside the block: content, variant or anchor.");
+    if (tokens.length === 2) refuse("name what to change inside the block: content, variant, anchor or hidden.");
     if (tokens[2] === "type") refuse("a block's type cannot be changed; remove the block and insert a new one.");
-    if (tokens[2] === "content" || ((tokens[2] === "variant" || tokens[2] === "anchor") && tokens.length === 3)) return;
+    if (tokens[2] === "content" || ((tokens[2] === "variant" || tokens[2] === "anchor" || tokens[2] === "hidden") && tokens.length === 3)) return;
   }
-  refuse(`${pointer} is not allowed; a pointer must start with /title, /description, /menu, /blocks/<index>/content, /blocks/<index>/variant or /blocks/<index>/anchor.`);
+  refuse(`${pointer} is not allowed; a pointer must start with /title, /description, /menu, /blocks/<index>/content, /blocks/<index>/variant, /blocks/<index>/anchor or /blocks/<index>/hidden.`);
 }
 
 function walk(root: unknown, tokens: string[], pointer: string): unknown {
@@ -322,7 +322,7 @@ function applyOne(raw: unknown, scope: Scope, ids: Map<string, (string | null)[]
     const at = checkAt(raw.at, blocks.length + 1, "at");
     const block = raw.block;
     if (!isObject(block)) return refuse("the block must be an object with type and content.");
-    for (const key of Object.keys(block)) if (!BLOCK_KEYS.includes(key)) refuse(`"${key}" is not a field of a block; use type, variant, anchor and content.`);
+    for (const key of Object.keys(block)) if (!BLOCK_KEYS.includes(key)) refuse(`"${key}" is not a field of a block; use type, variant, anchor, hidden and content.`);
     if (typeof block.type !== "string" || !isObject(block.content)) return refuse("the block needs a type (text) and a content (object).");
     blocks.splice(at - 1, 0, structuredClone(block));
     blockIds.splice(at - 1, 0, null);

@@ -21,6 +21,7 @@ const WHOLE_STRUCTURE = /^\/(hours|social)$/;
 export const STATE_ONLY = {
   "contact-form": { "/buttonLabel": "the booking button shows only when the site has a booking link" },
   "post-index": { "/emptyText": "shown only while there are no posts" },
+  "event-list": { "/emptyText": "shown only while there are no events" },
 };
 
 const decode = (text) => text.replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");

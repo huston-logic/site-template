@@ -10,6 +10,8 @@ import type { Editor, Owner } from "../types.ts";
 export const REQUEST_DAILY_CAP = 5;
 export const REQUEST_WORDS_MAX = 1000;
 export const REQUEST_WHAT_MAX = 120;
+/** The optional "Anything else you want Grant to know?" box (build 10, B1). */
+export const REQUEST_NOTE_MAX = 500;
 const COUNT_TTL = 2 * 24 * 60 * 60;
 const LANE_REASON = "Sent from Edit mode's sheet.";
 export const REQUEST_CAP_MESSAGE = `You've sent ${REQUEST_DAILY_CAP} requests to Huston Logic today. Send more tomorrow.`;
@@ -25,6 +27,20 @@ async function read(kv: KVNamespace, key: string): Promise<number> {
   const held = Number(await kv.get(key));
   return Number.isInteger(held) && held > 0 ? held : 0;
 }
+
+/**
+ * The optional note: undefined, null or empty is no note; a string up to REQUEST_NOTE_MAX is kept; anything else is `false` (refused).
+ * Newlines become spaces, so the note stays one block of the owner's own words and cannot pose as another line of the request.
+ */
+export function cleanNote(value: unknown): string | false {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") return false;
+  const one = value.replace(/\s+/g, " ").trim();
+  return one.length > REQUEST_NOTE_MAX ? false : one;
+}
+
+/** The line that carries the note into a request, or nothing when there is none. */
+export const noteLine = (note: string): string => (note === "" ? "" : `\nOwner's note: ${note}`);
 
 /** What the daily cap let through: the issue's number, or why it did not go. */
 export type SentRequest = { ok: true; message: string; left: number; request?: number } | { ok: false; status: number; message: string };
@@ -61,10 +77,12 @@ export async function postRequest(body: Record<string, unknown>, page: string | 
   if (words.length < 1 || words.length > REQUEST_WORDS_MAX) return no(400, `Write between 1 and ${REQUEST_WORDS_MAX.toLocaleString("en-US")} characters.`);
   if (page === null) return no(400, "That page isn't one of this site's.");
   if (what === null || what.length > REQUEST_WHAT_MAX) return no(400, `What you tapped can be at most ${REQUEST_WHAT_MAX} characters.`);
+  const note = cleanNote(body.note);
+  if (note === false) return no(400, `Your note can be at most ${REQUEST_NOTE_MAX} characters.`);
 
   // KV has no atomic increment, so two sends in the same instant can both pass the last place: the cap is best-effort, and the
   // per-owner rate limit in front of every /owner route bounds what that can cost (a few extra issues).
-  const sent = await sendRequest(editor, kv, owner, now, `${words}\nPage: ${page}\nTapped: ${what === "" ? "(nothing named)" : what}`, LANE_REASON);
+  const sent = await sendRequest(editor, kv, owner, now, `${words}\nPage: ${page}\nTapped: ${what === "" ? "(nothing named)" : what}${noteLine(note)}`, LANE_REASON);
   if (!sent.ok) return no(sent.status, sent.message, sent.status === 429 ? { left: 0 } : {});
   return jsonResponse(200, { ok: true, message: sent.message, left: sent.left });
 }

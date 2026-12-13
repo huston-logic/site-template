@@ -100,6 +100,8 @@ export type ListField = FieldBase & Optionality & {
 export type ObjectField = FieldBase & Optionality & { kind: "object"; fields: Fields };
 /** A calendar date written YYYY-MM-DD. */
 export type DateField = FieldBase & Optionality & { kind: "date" };
+/** A calendar date and a time of day written YYYY-MM-DDTHH:MM, in the site's time zone. */
+export type DateTimeField = FieldBase & Optionality & { kind: "datetime" };
 /** A whole number from `min` to `max`. */
 export type NumberField = FieldBase & Optionality & { kind: "number"; min: number; max: number };
 /** The id of a live form (src/content/forms/<id>.json) other than the contact form. */
@@ -128,6 +130,7 @@ export type Field =
   | ListField
   | ObjectField
   | DateField
+  | DateTimeField
   | NumberField
   | AudioField
   | BodyField
@@ -157,7 +160,7 @@ type Simplify<T> = { [K in keyof T]: T[K] } & {};
 type RequiredKeys<F> = { [K in keyof F]: F[K] extends { required: false } ? never : K }[keyof F];
 type OptionalKeys<F> = { [K in keyof F]: F[K] extends { required: false } ? K : never }[keyof F];
 
-type ValueOf<T> = T extends { kind: "text" | "link" | "video" | "date" | "audio" | "form" | "catalog-item" }
+type ValueOf<T> = T extends { kind: "text" | "link" | "video" | "date" | "datetime" | "audio" | "form" | "catalog-item" }
   ? string
   : T extends { kind: "price" }
     ? { low: number; high: number } | "ask"
@@ -221,6 +224,8 @@ export type BlockDefinition<F extends Fields = Fields> = {
   interactive?: string;
   /** The collection a list block reads its items from; the renderer resolves them. */
   collection?: CollectionKind;
+  /** A list block that shows its own empty text, so it stays on the page (and in the picker) with no items. */
+  showsWhenEmpty?: true;
   example: ContentOf<F>;
 };
 
@@ -236,6 +241,8 @@ export type BlockInstance = {
   type: string;
   variant?: string;
   anchor?: string;
+  /** `true` keeps the section in the file but out of the built page (Edit mode build 10, L3). */
+  hidden?: true;
   content: Record<string, unknown>;
 };
 

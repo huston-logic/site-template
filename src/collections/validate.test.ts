@@ -119,7 +119,7 @@ describe("definitions", () => {
     assert.equal((f("testimonials", "order") as { max: number }).max, 999);
     assert.equal((f("team", "bio") as { max: number }).max, 400);
     assert.equal((f("team", "photo") as { shape: string }).shape, "4:5");
-    assert.deepEqual(collections.map((c) => c.sort), ["date", "date", "date", "order", "order", "order"]);
+    assert.deepEqual(collections.map((c) => c.sort), ["date", "date", "date", "order", "order", "order", "start"]);
   });
 
   it("carries three live example items per kind that pass the item check", () => {
@@ -143,7 +143,8 @@ describe("definitions", () => {
       // the uncompressed test server (docs/proposals/lighthouse-compression.md). The showcase example keeps its photo.
       const { image: _lead, ...withoutLead } = first.data;
       void _lead;
-      assert.deepEqual(data, { status: "live", ...(def.kind === "posts" ? withoutLead : first.data) }, path);
+      // Events ships archived: no page uses the Events list, so nothing shows until the owner adds one.
+      assert.deepEqual(data, { status: def.kind === "events" ? "archived" : "live", ...(def.kind === "posts" ? withoutLead : first.data) }, path);
       assert.deepEqual(validateItems([{ kind: def.kind, slug: "example", data }], real), [], path);
     }
   });

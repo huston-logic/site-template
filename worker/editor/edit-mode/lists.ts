@@ -22,6 +22,8 @@ export interface ListDraft {
   added: AddedItem[];
   /** The list as the page file held it when the first change was made; a different list later makes the draft stale. */
   base: unknown[];
+  /** The owner's order, when they moved an item (build 10, L2): every item, taken out ones too, as its original index or "@<id>". Absent while the order is the page file's. */
+  order?: (number | string)[];
 }
 
 /** Per page, per list ("<block>|<pointer of the list in the block's content>", the block's original index), what the owner changed. */
@@ -49,6 +51,13 @@ export interface ListView {
   live: number;
   removed: number[];
   added: { id: number; fields: ValuedField[] }[];
+  /** The items the list shows, in the owner's order (taken out ones left out; hidden ones in): an original index or "@<id>". */
+  refs: (number | string)[];
+  /** True when the owner moved an item (the order is not the page file's). */
+  moved: boolean;
+  /** The original indexes of the items hidden once the draft is applied, and of those the page file already hides. */
+  hidden: number[];
+  fileHidden: number[];
   canAdd: boolean;
   canRemove: boolean;
 }
@@ -76,6 +85,7 @@ export function listSpecs(definition: AnyBlockDefinition): ListSpec[] {
 // ---- Parsing a stored draft defensively ----
 
 const isIndex = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+const REF_RE = /^@[1-9][0-9]*$/;
 
 function parseListDraft(value: unknown): ListDraft | null {
   if (!isObject(value) || !Array.isArray(value.removed) || !Array.isArray(value.added) || !Array.isArray(value.base)) return null;
@@ -87,8 +97,9 @@ function parseListDraft(value: unknown): ListDraft | null {
     added.push({ id: item.id, content: item.content });
   }
   const removed = [...new Set(value.removed as number[])].sort((a, b) => a - b);
-  if (removed.length === 0 && added.length === 0) return null;
-  return { removed, added, base: value.base };
+  const order = Array.isArray(value.order) && value.order.every((ref) => isIndex(ref) || (typeof ref === "string" && REF_RE.test(ref))) ? (value.order as (number | string)[]) : undefined;
+  if (removed.length === 0 && added.length === 0 && order === undefined) return null;
+  return { removed, added, base: value.base, ...(order === undefined ? {} : { order }) };
 }
 
 export function parseLists(value: unknown): Lists {
@@ -182,16 +193,32 @@ export interface ShownItem {
   content: unknown;
 }
 
-/** The items the list shows once the draft is applied, in order: the live items not taken out, then the added ones. */
-export function shownItems(live: readonly unknown[], draft: ListDraft | undefined, page: string, block: number, list: string, edits: readonly EditLike[]): ShownItem[] {
-  const shown: ShownItem[] = [];
-  live.forEach((item, index) => {
-    if (draft?.removed.includes(index)) return;
-    shown.push({ ref: index, content: editedItem(item, page, block, list, index, edits) });
-  });
-  for (const item of draft?.added ?? []) shown.push({ ref: `@${item.id}`, content: foldedItem(item, page, block, list, edits) });
-  return shown;
+/** Every item of the list in the page file's order, then the added ones: the order nothing has been moved from. */
+const naturalOrder = (liveCount: number, draft: ListDraft | undefined): (number | string)[] => [
+  ...Array.from({ length: liveCount }, (_, index) => index),
+  ...(draft?.added ?? []).map((item) => `@${item.id}`),
+];
+
+/** The refs of the items the list shows, in the owner's order: not the ones taken out. */
+export function shownRefs(liveCount: number, draft: ListDraft | undefined): (number | string)[] {
+  const all = naturalOrder(liveCount, draft);
+  const present = new Set(all.map(String));
+  const first = (draft?.order ?? []).filter((ref) => present.has(String(ref)));
+  const seen = new Set(first.map(String));
+  const full = [...first, ...all.filter((ref) => !seen.has(String(ref)))];
+  return full.filter((ref) => typeof ref === "string" || !draft?.removed.includes(ref));
 }
+
+/** The items the list shows once the draft is applied, in the owner's order: the live items not taken out and the added ones. */
+export function shownItems(live: readonly unknown[], draft: ListDraft | undefined, page: string, block: number, list: string, edits: readonly EditLike[]): ShownItem[] {
+  return shownRefs(live.length, draft).flatMap((ref): ShownItem[] => {
+    if (typeof ref === "number") return [{ ref, content: editedItem(live[ref], page, block, list, ref, edits) }];
+    const item = draft?.added.find((entry) => `@${entry.id}` === ref);
+    return item ? [{ ref, content: foldedItem(item, page, block, list, edits) }] : [];
+  });
+}
+
+const isHiddenContent = (content: unknown): boolean => isObject(content) && content.hidden === true;
 
 /** An added item's fields, with the pointers a draft edit uses (`/<list>/@<id>/question`, relative to the block's content) and labels numbered by its place. */
 export function addedFields(spec: ListSpec, id: number, place: number, content: unknown): EditableField[] {
@@ -221,7 +248,7 @@ export function listViews(
       if (!Array.isArray(live)) continue;
       const draft = listDraftFor(lists, page, index, spec.pointer);
       const shown = shownItems(live, draft, page, index, spec.pointer, edits);
-      const base = shown.length - (draft?.added.length ?? 0);
+      const visible = shown.filter((item) => !isHiddenContent(item.content)).length;
       out.push({
         block: index,
         pointer: spec.pointer,
@@ -231,11 +258,16 @@ export function listViews(
         max: spec.field.max,
         live: live.length,
         removed: draft?.removed ?? [],
-        added: (draft?.added ?? []).map((item, at) => {
-          const content = shown[base + at].content;
+        moved: draft?.order !== undefined,
+        refs: shown.map((item) => item.ref),
+        hidden: shown.flatMap((item) => (typeof item.ref === "number" && isHiddenContent(item.content) ? [item.ref] : [])).sort((a, b) => a - b),
+        fileHidden: live.flatMap((item, at) => (isHiddenContent(item) ? [at] : [])),
+        added: (draft?.added ?? []).map((item) => {
+          const place = shown.findIndex((entry) => entry.ref === `@${item.id}`);
+          const content = shown[place].content;
           return {
             id: item.id,
-            fields: addedFields(spec, item.id, base + at + 1, content).map((field) => ({
+            fields: addedFields(spec, item.id, place + 1, content).map((field) => ({
               ...field,
               pointer: `/blocks/${index}/content${field.pointer}`,
               value: valueAt(content, field.pointer.slice(`${spec.pointer}/@${item.id}`.length)),
@@ -243,7 +275,7 @@ export function listViews(
           };
         }),
         canAdd: !publishing && shown.length < spec.field.max,
-        canRemove: !publishing && shown.length > spec.field.min,
+        canRemove: !publishing && visible > spec.field.min,
       });
     }
   });
@@ -255,7 +287,9 @@ export function listViews(
 export type ListAction =
   | { action: "add-item"; block: number; list: string }
   | { action: "remove-item"; block: number; list: string; index: number | string }
-  | { action: "restore-item"; block: number; list: string; index: number };
+  | { action: "restore-item"; block: number; list: string; index: number }
+  | { action: "move-item"; block: number; list: string; index: number | string; direction: "up" | "down" }
+  | { action: "reset-order"; block: number; list: string };
 
 export type ListResult = { ok: true; draft: ListDraft | null; id?: string } | { ok: false; problem: string };
 
@@ -268,14 +302,21 @@ const lower = (text: string): string => text.charAt(0).toLowerCase() + text.slic
 export function applyListAction(current: ListDraft | undefined, action: ListAction, spec: ListSpec, live: readonly unknown[], shown: readonly ShownItem[], example: unknown): ListResult {
   const draft: ListDraft = current ? structuredClone(current) : { removed: [], added: [], base: structuredClone([...live]) };
   const noun = lower(spec.field.label);
-  const finish = (id?: string): ListResult => ({ ok: true, draft: draft.removed.length === 0 && draft.added.length === 0 ? null : draft, ...(id === undefined ? {} : { id }) });
+  const finish = (id?: string): ListResult => {
+    // An order that is the page file's own is no order at all.
+    if (draft.order && draft.order.every((ref, at) => ref === naturalOrder(live.length, draft)[at]) && draft.order.length === naturalOrder(live.length, draft).length) delete draft.order;
+    return { ok: true, draft: draft.removed.length === 0 && draft.added.length === 0 && draft.order === undefined ? null : draft, ...(id === undefined ? {} : { id }) };
+  };
 
   if (action.action === "add-item") {
     if (shown.length >= spec.field.max) return no(`This section can show at most ${spec.field.max} ${noun}. Take one out before adding another.`);
     const last = shown[shown.length - 1]?.content ?? (Array.isArray(example) ? example[0] : undefined);
     if (last === undefined) return no(`There is no ${lower(spec.item.label)} here to start from, so one can't be added.`);
     const id = draft.added.reduce((top, item) => Math.max(top, item.id), 0) + 1;
-    draft.added.push({ id, content: structuredClone(last) });
+    const copy = structuredClone(last);
+    if (isObject(copy)) delete copy.hidden;
+    draft.added.push({ id, content: copy });
+    if (draft.order) draft.order.push(`@${id}`);
     return finish(`@${id}`);
   }
 
@@ -286,17 +327,41 @@ export function applyListAction(current: ListDraft | undefined, action: ListActi
     return finish();
   }
 
+  if (action.action === "reset-order") {
+    delete draft.order;
+    return finish();
+  }
+
+  if (action.action === "move-item") {
+    const at = shown.findIndex((item) => item.ref === action.index);
+    if (at === -1) return no(NOT_THERE);
+    const step = action.direction === "up" ? -1 : 1;
+    let next = at + step;
+    while (next >= 0 && next < shown.length && isHiddenContent(shown[next].content)) next += step;
+    if (next < 0 || next >= shown.length) return no(`This ${lower(spec.item.label)} is already ${action.direction === "up" ? "first" : "last"}.`);
+    const order = draft.order ? [...draft.order] : naturalOrder(live.length, draft);
+    const from = order.indexOf(action.index);
+    const to = order.indexOf(shown[next].ref);
+    if (from === -1 || to === -1) return no(NOT_THERE);
+    [order[from], order[to]] = [order[to], order[from]];
+    draft.order = order;
+    return finish();
+  }
+
   const tooFew = `This section needs at least ${spec.field.min} ${spec.field.min === 1 ? lower(spec.item.label) : noun}, so this one can't be taken out.`;
+  const visible = shown.filter((item) => !isHiddenContent(item.content)).length;
   if (typeof action.index === "string") {
     const id = /^@([1-9][0-9]*)$/.exec(action.index);
     if (!id || !draft.added.some((item) => item.id === Number(id[1]))) return no(NOT_THERE);
-    if (shown.length <= spec.field.min) return no(tooFew);
+    if (visible <= spec.field.min) return no(tooFew);
     draft.added = draft.added.filter((item) => item.id !== Number(id[1]));
+    if (draft.order) draft.order = draft.order.filter((ref) => ref !== action.index);
     return finish();
   }
   if (action.index >= live.length) return no(NOT_THERE);
   if (draft.removed.includes(action.index)) return no(`That ${lower(spec.item.label)} is already taken out.`);
-  if (shown.length <= spec.field.min) return no(tooFew);
+  const target = shown.find((item) => item.ref === action.index);
+  if (visible <= spec.field.min && !(target && isHiddenContent(target.content))) return no(tooFew);
   draft.removed = [...draft.removed, action.index].sort((a, b) => a - b);
   return finish();
 }
@@ -316,9 +381,36 @@ export function listOperations(lists: Lists, layouts: Layouts, skipPages: (page:
       draft.added.forEach((item, at) => {
         ops.push({ op: "insert_item", page, pointer, at: draft.base.length - draft.removed.length + at + 1, value: foldedItem(item, page, named.block, named.pointer, edits) });
       });
+      ops.push(...moveOperations(draft, page, named.block, named.pointer, pointer, edits));
     }
   }
   return ops;
+}
+
+/** The moves of a list: one `remove_item` and one `insert_item` (the same content) for each item that is not where the owner's order wants it, after the removals and additions. */
+function moveOperations(draft: ListDraft, page: string, block: number, list: string, pointer: string, edits: readonly EditLike[]): unknown[] {
+  if (!draft.order) return [];
+  const wanted = shownRefs(draft.base.length, draft);
+  const now = shownRefs(draft.base.length, { ...draft, order: undefined });
+  const contentOf = (ref: number | string): unknown => {
+    if (typeof ref === "number") return editedItem(draft.base[ref], page, block, list, ref, edits);
+    const item = draft.added.find((entry) => `@${entry.id}` === ref);
+    return item ? foldedItem(item, page, block, list, edits) : null;
+  };
+  const ops: unknown[] = [];
+  wanted.forEach((ref, place) => {
+    if (now[place] === ref) return;
+    const from = now.indexOf(ref);
+    ops.push({ op: "remove_item", page, pointer, at: from + 1 }, { op: "insert_item", page, pointer, at: place + 1, value: contentOf(ref) });
+    now.splice(from, 1);
+    now.splice(place, 0, ref);
+  });
+  return ops;
+}
+
+/** How many items the draft moves. */
+export function movedCount(draft: ListDraft): number {
+  return moveOperations(draft, "/", 0, "/x", "/x", []).length / 2;
 }
 
 /** The changes lists add to the owner's count: each item taken out and each item added, on a section that is still on the page. */
@@ -328,7 +420,7 @@ export function countListChanges(lists: Lists, layouts: Layouts, skipPages: (pag
     if (skipPages(page)) continue;
     for (const [key, draft] of Object.entries(byKey)) {
       const named = parseListKey(key);
-      if (named && !blockRemoved(layouts, page, named.block)) count += draft.removed.length + draft.added.length;
+      if (named && !blockRemoved(layouts, page, named.block)) count += draft.removed.length + draft.added.length + movedCount(draft);
     }
   }
   return count;

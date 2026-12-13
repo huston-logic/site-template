@@ -27,8 +27,8 @@ export function PhotoTextBlock({ content, variant, anchor, headingId }: BlockPro
             </h2>
             <div className="mt-6 space-y-5 text-body">
               {content.paragraphs.map((paragraph, index) => (
-                <p key={index} {...field(`/paragraphs/${index}`)}>
-                  <Text>{paragraph}</Text>
+                <p key={index} {...field(`/paragraphs/${index}/text`)}>
+                  <Text>{paragraph.text}</Text>
                 </p>
               ))}
             </div>

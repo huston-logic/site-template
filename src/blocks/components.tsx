@@ -18,6 +18,7 @@ import { PostIndexBlock } from "./library/post-index/PostIndexBlock";
 import { ProseBlock } from "./library/prose/ProseBlock";
 import { QuoteBuilderBlock } from "./library/quote-builder/QuoteBuilderBlock";
 import { StepsBlock } from "./library/steps/StepsBlock";
+import { EventListBlock } from "./library/event-list/EventListBlock";
 import { TeamBlock } from "./library/team/TeamBlock";
 import { TestimonialsBlock } from "./library/testimonials/TestimonialsBlock";
 import { VideoBlock } from "./library/video/VideoBlock";
@@ -49,6 +50,7 @@ export const blockComponents: Record<string, BlockComponent> = {
   "episode-list": EpisodeListBlock,
   testimonials: TestimonialsBlock,
   team: TeamBlock,
+  "event-list": EventListBlock,
   catalog: CatalogBlock,
   "quote-builder": QuoteBuilderBlock,
   "gift-card": GiftCardBlock,

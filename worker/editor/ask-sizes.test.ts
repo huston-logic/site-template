@@ -10,6 +10,7 @@ import { buildPlanContext } from "./edit-mode/ask/plan.ts";
 import type { PlanOutline } from "./edit-mode/drafts.ts";
 import { accessToken, anthropicReply, makeOwnerRig, RIG_SITE, toolReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
 import { DEFAULT_UPLOADS } from "../config.ts";
+import { GitHubError } from "./github.ts";
 import { createFakeImages } from "../uploads/fake-images.ts";
 import { createFakeR2 } from "../uploads/fake-r2.ts";
 import { createUploadStore } from "../uploads/store.ts";
@@ -25,7 +26,7 @@ const guide = JSON.stringify(
     status: "live",
     blocks: [
       { type: "hero", content: { title: "The guide" } },
-      { type: "prose", content: { heading: "Before you come", paragraphs: ["Bring your questions."] } },
+      { type: "prose", content: { heading: "Before you come", paragraphs: [{ text: "Bring your questions." }] } },
       { type: "faq", content: { heading: "Questions", items: [{ question: "Is there parking?", answer: "Yes, out the back." }, { question: "Is it quiet?", answer: "Mostly." }] } },
       { type: "closing-cta", content: { heading: "See you soon", action: { label: "Get in touch", href: "/contact" } } },
     ],
@@ -41,7 +42,7 @@ const about = JSON.stringify(
     status: "live",
     blocks: [
       { type: "hero", content: { title: "About us" } },
-      { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: ["We have been here a while."] } },
+      { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: [{ text: "We have been here a while." }] } },
     ],
   },
   null,
@@ -57,9 +58,9 @@ const ask = (r: OwnerRig, words: string, page = "/guide") => {
   r.clock.advance(61_000);
   return post<AskAnswer & { history?: { undo: string | null } }>(r, "/owner/edit/ask", { page, block: null, ask: words });
 };
-const build = (r: OwnerRig) => {
+const build = (r: OwnerRig, body: Record<string, unknown> = {}) => {
   r.clock.advance(61_000);
-  return post<AskAnswer & { history?: { undo: string | null; redo: string | null } }>(r, "/owner/edit/ask/build", {});
+  return post<AskAnswer & { history?: { undo: string | null; redo: string | null } }>(r, "/owner/edit/ask/build", body);
 };
 interface State {
   draft: { count: number; lastAsk: { count: number } | null };
@@ -70,8 +71,10 @@ const stateOf = async (r: OwnerRig): Promise<State> => (await (await r.handle(ne
 const rig = (options: { monthlyCredits?: number; dailyCredits?: number } = {}) => makeOwnerRig({ ...pagesOf(), "src/content/pages/guide.json": guide, "src/content/pages/about-us.json": about }, { ai: options, strictKv: true });
 
 interface Outline {
-  pages: { page: string; sections: { section: number; type: string; fields: { id: string; label: string; kind: string; words: string }[] }[]; lists: { id: string; section: number }[] }[];
+  pages: { page: string; sections: { section: number; type: string; fields: { id: string; label: string; kind: string; words: string }[] }[]; lists: { id: string; section: number; label?: string }[] }[];
 }
+/** The guide's questions list (its prose section has a list of paragraphs too). */
+const questionsOf = (body: unknown) => outlineOf(body).pages.find((p) => p.page === "/guide")?.lists.find((l) => l.label === "Questions");
 const outlineOf = (body: unknown): Outline => JSON.parse(/<site_outline>(.*?)<\/site_outline>/s.exec(userMessageOf(body))?.[1] ?? "{}") as Outline;
 /** The id of the field on `page` whose words are `words` in the plan request's outline. */
 function idOf(body: unknown, page: string, text: string): string {
@@ -116,7 +119,7 @@ test("a medium ask is said back, costs 1 until Build, and Build costs 4 more and
       steps: [
         step("change_text", "/guide", { field: idOf(body, "/guide", "The guide"), text: "Your friendly guide" }),
         step("change_text", "/guide", { field: idOf(body, "/guide", "Before you come"), text: "Before you visit" }),
-        step("remove_item", "/guide", { list: outlineOf(body).pages.find((p) => p.page === "/guide")?.lists[0]?.id, item: 2 }),
+        step("remove_item", "/guide", { list: questionsOf(body)?.id, item: 2 }),
       ],
       left_out: [],
     }),
@@ -155,7 +158,7 @@ test("Build writes each KV key once, however many steps the plan has (Workers KV
       steps: [
         step("change_text", "/guide", { field: idOf(body, "/guide", "The guide"), text: "Your friendly guide" }),
         step("change_text", "/guide", { field: idOf(body, "/guide", "Before you come"), text: "Before you visit" }),
-        step("remove_item", "/guide", { list: outlineOf(body).pages.find((p) => p.page === "/guide")?.lists[0]?.id, item: 2 }),
+        step("remove_item", "/guide", { list: questionsOf(body)?.id, item: 2 }),
       ],
       left_out: [],
     }),
@@ -259,7 +262,52 @@ test("sections and new pages land through the tap's own methods", async () => {
   assert.equal((await stateOf(r)).draft.count, 0);
 });
 
-test("a plan call that fails, or has no valid plan, gives the extra credits back and changes nothing; the second try ends the say-back", async () => {
+test("a medium ask says its reach, the owner can switch it before Build, and the plan's outline holds only that reach", async () => {
+  const r = await rig();
+  const outlinePages = (body: unknown): string[] => outlineOf(body).pages.map((p) => p.page).sort();
+  let n = 0;
+  const plan = (body: unknown) => {
+    n += 1;
+    const first = outlineOf(body).pages.find((p) => p.page === "/guide")?.sections[0]?.fields[0]?.id;
+    return toolReply(PLAN_TOOL, { steps: [step("change_text", "/guide", { field: first, text: `Your friendly guide ${n}` })], left_out: [] });
+  };
+
+  // The AI says the whole site (it names another page): the say-back carries it, and Build as held sends every page.
+  r.queue.push(() => medium({ pages: ["/guide", "/about-us"], reach: "site" }));
+  const wide = await ask(r, "make everything friendlier");
+  assert.equal(wide.body.reach, "site");
+  r.queue.push(plan);
+  assert.equal((await build(r)).body.outcome, "done");
+  assert.ok(outlinePages(r.requests[1]).includes("/about-us") && outlinePages(r.requests[1]).includes("/guide"));
+  assert.match(userMessageOf(r.requests[1]), /whole site/);
+
+  // The owner switches it to this page before Build: only the page's own words go to the plan.
+  r.queue.push(() => medium({ pages: ["/guide", "/about-us"], reach: "site" }));
+  await ask(r, "make everything friendlier");
+  r.queue.push(plan);
+  assert.equal((await build(r, { reach: "page" })).body.outcome, "done");
+  const narrow = r.requests[r.requests.length - 1];
+  assert.deepEqual(outlinePages(narrow), ["/guide"]);
+  assert.match(userMessageOf(narrow), /this page only/);
+
+  // A page reach from the AI, switched to the whole site by the owner.
+  r.queue.push(() => medium({ reach: "page" }));
+  const page = await ask(r, "make the guide friendlier");
+  assert.equal(page.body.reach, "page");
+  r.queue.push(plan);
+  assert.equal((await build(r, { reach: "site" })).body.outcome, "done");
+  assert.ok(outlinePages(r.requests[r.requests.length - 1]).includes("/about-us"));
+
+  // No reach from the AI: this page when it names no other page, the whole site when it does. A bad value is not a usable answer.
+  r.queue.push(() => medium());
+  assert.equal((await ask(r, "make the guide friendlier")).body.reach, "page");
+  r.queue.push(() => medium({ pages: ["/about-us"] }));
+  assert.equal((await ask(r, "make the about page friendlier")).body.reach, "site");
+  r.queue.push(() => medium({ reach: "everywhere" }));
+  assert.equal((await ask(r, "make it friendlier")).body.outcome, "unusable");
+});
+
+test("a service failure gives the extra credits back and allows one retry; a plan the AI answered but we cannot use keeps them and ends the say-back", async () => {
   const r = await rig();
   r.queue.push(() => medium());
   await ask(r, "make the whole guide friendlier");
@@ -268,17 +316,17 @@ test("a plan call that fails, or has no valid plan, gives the extra credits back
   assert.equal(down.status, 502);
   assert.equal(down.body.outcome, "unavailable");
   assert.match(down.body.message, /Press Build to try once more/);
+  assert.match(down.body.message, /extra asks were given back/);
   assert.equal(down.body.credits?.left, 99);
   assert.equal((await stateOf(r)).draft.count, 0);
 
-  // The say-back is still held for a second try, now with an answer that is not a plan.
-  r.queue.push(() => anthropicReply([{ type: "text", text: "Here you go" }], "end_turn"));
-  const unusable = await build(r);
-  assert.equal(unusable.status, 200);
-  assert.equal(unusable.body.outcome, "unusable");
-  assert.match(unusable.body.message, /extra asks were given back/);
-  assert.match(unusable.body.message, /second try, so ask again from the start \(that takes 1 ask\)/);
-  assert.equal(unusable.body.credits?.left, 99);
+  // A fetch that throws (a timeout, a network fault) is a service failure too: refunded, and the second try is still allowed.
+  r.queue.push(() => {
+    throw new Error("network down");
+  });
+  const thrown = await build(r);
+  assert.equal(thrown.status, 502);
+  assert.equal(thrown.body.credits?.left, 99);
 
   // Two tries is all there is: the say-back is gone and no third plan call is made.
   const calls = r.requests.length;
@@ -287,13 +335,49 @@ test("a plan call that fails, or has no valid plan, gives the extra credits back
   assert.equal(third.body.message, "That timed out, so nothing was spent. Say the whole thing again.");
   assert.equal(r.requests.length, calls);
 
+  // An answer that is not a plan keeps the extra credits and ends the say-back at once: no free retry.
+  r.queue.push(() => medium());
+  await ask(r, "make the whole guide friendlier");
+  r.queue.push(() => anthropicReply([{ type: "text", text: "Here you go" }], "end_turn"));
+  const unusable = await build(r);
+  assert.equal(unusable.status, 200);
+  assert.equal(unusable.body.outcome, "unusable");
+  assert.match(unusable.body.message, /extra asks are spent/);
+  assert.doesNotMatch(unusable.body.message, /given back/);
+  assert.doesNotMatch(unusable.body.message, /Press Build/);
+  assert.equal(unusable.body.credits?.left, 94, "the first two asks used 1 each, then the plan: 4 more, kept");
+  const again = await build(r);
+  assert.equal(again.status, 400, "the say-back is gone: no free retry");
+
   r.queue.push(() => medium());
   await ask(r, "make the whole guide friendlier");
   r.queue.push(() => toolReply(PLAN_TOOL, { steps: Array.from({ length: ASK_LIMITS.maxPlanSteps + 1 }, () => step("remove_section", "/guide", { section: 2 })), left_out: [] }));
   const long = await build(r);
   assert.equal(long.body.outcome, "unusable");
-  assert.equal(long.body.credits?.left, 98, "two asks of 1 each, the extra asks given back");
+  assert.equal(long.body.credits?.left, 89, "a plan that is too long is an answer we cannot use: 1 + 4 more spent");
   assert.equal((await stateOf(r)).draft.count, 0);
+});
+
+test("when our own side fails (GitHub cannot be read for the outline) the extra credits are given back and the say-back allows another Build", async () => {
+  const r = await rig();
+  r.queue.push(() => medium());
+  await ask(r, "make the whole guide friendlier");
+  const tree = r.t.github.tree.bind(r.t.github);
+  r.t.github.tree = async () => {
+    throw new GitHubError(503, "read tree");
+  };
+  const down = await build(r);
+  assert.equal(down.status, 502);
+  assert.equal(down.body.outcome, "unavailable");
+  assert.equal(down.body.credits?.left, 99, "only the first ask is spent");
+  assert.equal(r.requests.length, 1, "the plan call was never made");
+
+  // GitHub is back: the same say-back builds.
+  r.t.github.tree = tree;
+  r.queue.push((body) => toolReply(PLAN_TOOL, { steps: [step("change_text", "/guide", { field: idOf(body, "/guide", "The guide"), text: "Your friendly guide" })], left_out: [] }));
+  const built = await build(r);
+  assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
+  assert.equal(built.body.credits?.left, 95);
 });
 
 test("a second Build while one is running is refused and spends nothing", async () => {
@@ -313,17 +397,19 @@ test("a second Build while one is running is refused and spends nothing", async 
   assert.equal(first.body.credits?.left, 95);
 });
 
-test("a plan that lands nothing gives the extra asks back and the say-back is gone", async () => {
+test("a plan that lands nothing, or has no steps, keeps the extra asks and the say-back is gone", async () => {
   const r = await rig();
   r.queue.push(() => medium());
   await ask(r, "make the whole guide friendlier");
   r.queue.push(() => toolReply(PLAN_TOOL, { steps: [step("change_text", "/guide", { field: "f999", text: "Nope" })], left_out: [] }));
   const none = await build(r);
   assert.equal(none.body.outcome, "refused");
-  assert.match(none.body.message, /nothing changed and the extra asks were given back/);
+  assert.match(none.body.message, /nothing changed/);
+  assert.match(none.body.message, /extra asks are spent/);
+  assert.doesNotMatch(none.body.message, /given back/);
   assert.match(none.body.message, /plan is gone/);
-  assert.equal(none.body.credits?.left, 99);
-  assert.equal(none.body.credits?.dailyLeft, 29);
+  assert.equal(none.body.credits?.left, 95);
+  assert.equal(none.body.credits?.dailyLeft, 25);
   const again = await build(r);
   assert.equal(again.status, 400, "the say-back is gone");
 
@@ -333,7 +419,7 @@ test("a plan that lands nothing gives the extra asks back and the say-back is go
   const empty = await build(r);
   assert.equal(empty.body.outcome, "refused");
   assert.deepEqual(empty.body.problems, ["everything"]);
-  assert.equal(empty.body.credits?.left, 98);
+  assert.equal(empty.body.credits?.left, 90);
 });
 
 test("remove_item counts the list as the outline shows it: items already taken out are skipped and added ones come last", async () => {
@@ -344,7 +430,7 @@ test("remove_item counts the list as the outline shows it: items already taken o
   r.queue.push(() => medium());
   await ask(r, "make the whole guide friendlier");
   r.queue.push((body) => {
-    const list = outlineOf(body).pages.find((p) => p.page === "/guide")?.lists[0] as { id: string; count: number } | undefined;
+    const list = questionsOf(body) as { id: string; count: number } | undefined;
     assert.equal(list?.count, 2, "the question taken out is not counted; the added one is");
     return toolReply(PLAN_TOOL, { steps: [step("remove_item", "/guide", { list: list?.id, item: 2 }), step("remove_item", "/guide", { list: list?.id, item: 3 })], left_out: [] });
   });
@@ -352,9 +438,10 @@ test("remove_item counts the list as the outline shows it: items already taken o
   assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
   assert.equal(built.body.did?.length, 1, "item 2 is the added one");
   assert.equal(built.body.notDone?.length, 1, "there is no item 3");
-  const state = (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=%2Fguide`, { headers: await headers() }))).json()) as { lists: { removed: number[]; added: unknown[] }[] };
-  assert.deepEqual(state.lists[0].removed, [0], "the live second question stays");
-  assert.equal(state.lists[0].added.length, 0);
+  const state = (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=%2Fguide`, { headers: await headers() }))).json()) as { lists: { block: number; removed: number[]; added: unknown[] }[] };
+  const questions = state.lists.find((l) => l.block === 2);
+  assert.deepEqual(questions?.removed, [0], "the live second question stays");
+  assert.equal(questions?.added.length, 0);
 });
 
 test("new pages count toward the cap of 5 pages", async () => {
@@ -388,7 +475,17 @@ test("big and Huston Logic asks are said back, then sent as one write-up, under 
   assert.match(body, /> Pages and sections: .*\/guide/);
   assert.match(body, /> What would need building: A new calculator section\./);
 
-  for (let n = 1; n < 5; n += 1) {
+  // The optional note goes on the write-up as the owner's own words; a note that is too long is refused before anything is sent.
+  r.queue.push(() => toolReply(SIZE_TOOL, { size: "big", understood: ["You want a calculator."], needs: "A calculator.", pages: [], photos: [] }));
+  await ask(r, "add a calculator");
+  const longNote = await post<{ ok: boolean; message: string }>(r, "/owner/edit/ask/send", { note: "n".repeat(501) });
+  assert.equal(longNote.status, 400);
+  assert.equal(r.t.github.issues.length, 1, "nothing was sent");
+  assert.equal((await post<{ ok: boolean }>(r, "/owner/edit/ask/send", { note: "For the spring sale.\nPlease hurry." })).status, 200);
+  assert.match(r.t.github.issues[1].body, /> Owner's note: For the spring sale\. Please hurry\./);
+  assert.ok(r.t.github.issues[1].body.indexOf("Owner's words") < r.t.github.issues[1].body.indexOf("Owner's note"));
+
+  for (let n = 2; n < 5; n += 1) {
     r.queue.push(() => toolReply(SIZE_TOOL, { size: "huston", understood: ["You want payments taken."], needs: "A payment account.", pages: [], photos: [] }));
     const h = await ask(r, "take card payments");
     assert.equal(h.body.outcome, "big");
@@ -473,6 +570,33 @@ test("one page too big for the outline is cut by whole sections, stays valid JSO
   const named = new Set(shown.flatMap((section) => section.fields.map((field) => field.id)));
   assert.equal(ctx.fields.size, named.size, "only the fields the outline shows can be named");
   assert.ok([...ctx.fields.keys()].every((id) => named.has(id)));
+});
+
+test("the outline marks a hidden section and a list's hidden items, and numbers items in the owner's order", () => {
+  const field = (pointer: string, value: string) => ({ pointer, kind: "text" as const, label: pointer, max: 90, min: 1, required: true, value });
+  const entry = (key: string, type: string, hidden = false) => ({ key, type, variant: "default", title: type, isNew: false, removed: false, moved: false, hidden, fileHidden: hidden, keep: null, up: null, down: null });
+  const ctx = buildPlanContext(
+    {
+      pages: [
+        {
+          path: "/p",
+          name: "P",
+          isNew: false,
+          blocks: [{ index: 1, type: "faq", fields: [field("/heading", "Questions")] }],
+          layout: { page: "/p", isNew: false, entries: [entry("0", "hero"), entry("1", "faq"), entry("2", "steps", true)] },
+          lists: [{ block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", min: 1, max: 5, live: 3, removed: [], added: [], refs: [2, 0, 1], moved: true, hidden: [0], fileHidden: [], canAdd: true, canRemove: true }],
+        },
+      ],
+      draftEdits: [],
+      uploads: null,
+    },
+    [],
+    "/p",
+  );
+  const parsed = JSON.parse(ctx.outline) as { pages: { section_order: { hidden?: boolean }[]; lists: { hidden_items?: number[] }[] }[] };
+  assert.deepEqual(parsed.pages[0].section_order.map((section) => section.hidden), [undefined, undefined, true]);
+  assert.deepEqual(parsed.pages[0].lists[0].hidden_items, [2], "the second item shown (index 0) is the hidden one");
+  assert.deepEqual([...ctx.lists.values()][0].refs, [2, 0, 1]);
 });
 
 test("the outcome counts are on the owner page, counts only", async () => {
