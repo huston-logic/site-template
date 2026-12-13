@@ -69,6 +69,24 @@ describe("tryItPage with a layout context (build 4)", () => {
   });
 });
 
+describe("tryItPage lists (build 6)", () => {
+  it("lists the lists of objects a block holds, with the definition's own limits, and leaves the key out of a page with none", () => {
+    const faq = registry.find((entry) => entry.type === "faq");
+    const hero = registry.find((entry) => entry.type === "hero");
+    assert.ok(faq && hero);
+    const file = { path: "/x", status: "live", blocks: [{ type: "hero", content: hero.example }, { type: "faq", content: faq.example }] };
+    const page = tryItPage(file, registry);
+    assert.ok(page?.lists);
+    const list = page.lists[0];
+    assert.ok(list);
+    const spec = faq.fields["items"];
+    assert.ok(spec && spec.kind === "list");
+    assert.deepEqual(page.lists.map((entry) => entry.block), [1]);
+    assert.deepEqual([list.pointer, list.min, list.max, list.live], ["/items", spec.min, spec.max, (faq.example as { items: unknown[] }).items.length]);
+    assert.equal(tryItPage({ path: "/y", status: "live", blocks: [{ type: "hero", content: hero.example }] }, registry)?.lists, undefined);
+  });
+});
+
 describe("tryItFileName", () => {
   it("maps a path to its page file's name", () => {
     assert.equal(tryItFileName("/"), "home");
