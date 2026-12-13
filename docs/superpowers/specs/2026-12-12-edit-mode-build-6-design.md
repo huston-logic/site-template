@@ -109,12 +109,28 @@ The top typing card. The operations, the Worker's checks, the change list, publi
 new route is D5's. Visitors: with Edit mode off a production build is byte-identical to `main`; with it on, visitors' pages
 gain nothing (the editor files load only for the signed-in owner or the demo tab).
 
-## PR 2 (same run, after PR 1 merges)
+## PR 2: files, list items, words inside pictures
 
-Files (the upload inbox in a screen, Pick from your files), list items (New > Item in this list, remove an item, take
-back before publish, existing operations only) and the rule that example words drawn inside a section's picture are
-content fields (docs/BLOCKS.md, src/site-blocks/README.md, the fixed-images report). Its decisions are added here when it
-is built.
+**F1. Files.** The **Files** tile opens the upload inbox: the state answer's `uploads` (id, name, kind, whether it is on the
+site; newest first), photos as thumbnails from the existing preview route, PDFs by name. **Add a photo or file** uses the
+existing `POST /owner/uploads` with its limits and checks. **Pick from your files** on the Image screen opens the same
+list as a picker: a photo there becomes the image's `upload:<id>` through the existing draft route (the description is
+kept, and still required). With uploads off, the tile says photos aren't set up on this site yet and offers the ask. In
+the demo, files stay in the tab (as `data:` URLs, the demo's photo rule) and are never uploaded.
+
+**F2. List items.** A list of objects in a section of a live page (a FAQ's questions, steps, a gallery's photos, highlights,
+legal sections, video cards; never a collection's posts, team or testimonials) takes three actions on the existing
+`POST /owner/edit/layout`: `add-item` (appends a copy of the list's last item, whose words are then tapped and changed
+like any others), `remove-item` and `restore-item`. They become the editor's existing `remove_item` and `insert_item`
+operations, after the sets and before the section moves; the list's own minimum and maximum are kept. **New > Item in
+this list** shows when the tapped section has such a list; the Section screen gets **Take out this item** when the tapped
+thing is inside an item. A taken-out item folds into a strip with **Take back**, like a removed section. Each added or
+taken-out item is one change. Collection items (a post, a team member) stay a chat task (STATUS, Needs Grant 42).
+
+**F3. Words inside a section's picture.** Example words an owner may want to change must be content fields in the block's
+definition, so they can be tapped and asked about (docs/BLOCKS.md, src/site-blocks/README.md). `npm run
+report:fixed-images` also lists words inside a section's picture (`svg` text, `role="img"`, `aria-hidden="true"`,
+`figure`) that no field marks. No template block draws such a picture today.
 
 ## Tests
 

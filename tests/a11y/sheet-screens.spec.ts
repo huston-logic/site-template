@@ -4,7 +4,7 @@ import { siteConfig } from "../../site.config";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
-import { assets, headline, openScreen, openSheet, ownerSession, pageFiles, rigs, routeOwner, sheet, tile, webkitHeaders, type OwnerRig } from "./edit-sheet-support";
+import { JPEG, PNG, assets, chooseFile, headline, openScreen, openSheet, ownerSession, pageFiles, rigs, routeOwner, sheet, tile, webkitHeaders, type OwnerRig } from "./edit-sheet-support";
 
 // The pictures for the pull request: the tile sheet at 390 by 844, at twice the pixels, one PNG per screen, on a light and on a dark
 // section, for the owner and for the demo, saved to docs/proposals/edit-mode-tile-screens/ (or SHEET_SCREENS_DIR). Only with SHEET_SCREENS=1, in Chromium, so CI never runs it:
@@ -44,13 +44,14 @@ test.beforeEach(({ browserName }, testInfo) => {
 
 const TURNSTILE = "window.turnstile={render(e,o){setTimeout(()=>o.callback('t'),0);return 'w'},reset(){},remove(){}};";
 
-/** The three sections the walk uses, as in the photo specs: a hero, a photo with text, and a closing call to action. */
+/** The sections the walk uses, as in the photo specs: a hero, a photo with text, some questions, and a closing call to action. */
 function demoPage(path: string): { path: string; title: string; description: string; status: string; blocks: unknown[] } {
   const contents = showcaseContents();
   const hero = contents[0]!;
   const photo = contents.find((entry) => entry.type === "photo-text")!;
+  const faq = contents.find((entry) => entry.type === "faq")!;
   const cta = contents.find((entry) => entry.type === "closing-cta")!;
-  return { path, title: "Edit demo", description: "A page made to try Edit mode, with a photo and a button.", status: "live", blocks: [hero, photo, cta] };
+  return { path, title: "Edit demo", description: "A page made to try Edit mode, with a photo and a button.", status: "live", blocks: [hero, photo, faq, cta] };
 }
 async function rearrange(page: Page, path: string): Promise<void> {
   await page.goto("/blocks");
@@ -58,7 +59,7 @@ async function rearrange(page: Page, path: string): Promise<void> {
   await page.evaluate((to) => {
     const heroWrap = document.querySelector('[data-block="hero"][data-hl-b]')!;
     const root = heroWrap.parentElement!;
-    const wraps = [heroWrap, document.querySelector('[data-block="photo-text"][data-hl-b]')!, document.querySelector('[data-block="closing-cta"][data-hl-b]')!];
+    const wraps = [heroWrap, document.querySelector('[data-block="photo-text"][data-hl-b]')!, document.querySelector('[data-block="faq"][data-hl-b]')!, document.querySelector('[data-block="closing-cta"][data-hl-b]')!];
     root.replaceChildren(...wraps);
     wraps.forEach((wrap, i) => wrap.setAttribute("data-hl-b", String(i)));
     root.setAttribute("data-hl-page", to);
@@ -81,7 +82,7 @@ interface Targets {
 }
 
 /** Every screen of the sheet, from the tiles to each tile's screen, one picture each. */
-async function walk(page: Page, prefix: string, t: Targets, ask: boolean): Promise<void> {
+async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   const snap = (name: string): Promise<void> => shot(page, `${prefix}-${name}.png`);
   const leave = async (): Promise<void> => {
     await page.keyboard.press("Escape");
@@ -160,6 +161,38 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean): Promi
   await expect(sheet(page, "Headings font")).toBeVisible();
   await snap("17-fonts");
   await leave();
+  // Files: empty, then with a photo; and the same list as a picker on an image.
+  dlg = await openSheet(page, t.words, true);
+  const files = await openScreen(page, dlg, "Files", true);
+  await snap("20-files-empty");
+  const chooser = page.waitForEvent("filechooser");
+  await files.getByRole("button", { name: "Add a photo or file" }).tap();
+  await chooseFile(page, await chooser, file);
+  await expect(files.getByText(/^Photo added: /)).toBeVisible();
+  await snap("21-files");
+  await leave();
+  dlg = await openSheet(page, t.photo, true);
+  const image = await openScreen(page, dlg, "Image", true);
+  await image.getByRole("button", { name: "Pick from your files" }).tap();
+  await expect(sheet(page, "Pick from your files").getByRole("button").nth(2)).toBeVisible();
+  await snap("22-picker");
+  await leave();
+  // List items: New offers the list, and a taken-out item folds to a strip.
+  const question = page.locator('[data-block="faq"] [data-hl-f$="/question"]').first();
+  dlg = await openSheet(page, question, true);
+  const newScreen = await openScreen(page, dlg, "New", true);
+  await expect(newScreen.getByRole("button", { name: "Item in this list" })).toBeVisible();
+  await snap("23-new-item");
+  await sheet(page).getByRole("button", { name: "Back", exact: true }).tap();
+  const section = await openScreen(page, dlg, "Section", true);
+  await snap("24-section-item");
+  await section.getByRole("button", { name: "Take out this item" }).tap();
+  const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
+  await expect(strip).toBeVisible();
+  await strip.scrollIntoViewIfNeeded();
+  await snap("25-item-strip");
+  await strip.getByRole("button", { name: /^Take back/ }).tap();
+  await expect(strip).toHaveCount(0);
 }
 
 const targets = (page: Page, variant: "light" | "dark"): Targets =>
@@ -177,10 +210,11 @@ test("the owner's tiles and screens, light and dark", async ({ page, context, br
   await rearrange(page, "/edit-demo");
   await page.addScriptTag({ url: "/owner/edit/editor.js" });
   await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
-  await walk(page, "owner-light", targets(page, "light"), true);
+  await walk(page, "owner-light", targets(page, "light"), true, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
   await darken(page, "closing-cta");
   await darken(page, "photo-text");
-  await walk(page, "owner-dark", targets(page, "dark"), true);
+  await darken(page, "faq");
+  await walk(page, "owner-dark", targets(page, "dark"), true, { name: "shop.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
   void context;
 });
 
@@ -211,10 +245,11 @@ test("the demo's tiles and screens, light and dark", async ({ page, browserName 
     await expect(page.locator("dialog.sheet")).toBeHidden();
     return there;
   }).toBe(1);
-  await walk(page, "demo-light", targets(page, "light"), true);
+  await walk(page, "demo-light", targets(page, "light"), true, { name: "team.png", mimeType: "image/png", buffer: PNG });
   await darken(page, "closing-cta");
   await darken(page, "photo-text");
-  await walk(page, "demo-dark", targets(page, "dark"), true);
+  await darken(page, "faq");
+  await walk(page, "demo-dark", targets(page, "dark"), true, { name: "shop.png", mimeType: "image/png", buffer: PNG });
 });
 
 test("the owner's hint, the top card and the live celebration", async ({ page, context, browserName }) => {

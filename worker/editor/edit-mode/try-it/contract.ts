@@ -77,11 +77,27 @@ export interface TryItLayoutEntry {
   keep: string | null;
 }
 
+/** A list of objects in a block (a FAQ's questions, the steps) the demo may add items to and take items out of (build 6, PR 2): the same limits the Worker keeps. */
+export interface TryItList {
+  /** The block's index in the page file. */
+  block: number;
+  /** The list's pointer inside the block's content ("/items"). */
+  pointer: string;
+  label: string;
+  itemLabel: string;
+  min: number;
+  max: number;
+  /** How many items the page file holds. */
+  live: number;
+}
+
 /** `/_try-it/pages/<file>.json`: a live page's editable blocks (blocks with no editable field are left out), and every block in `layout`. */
 export interface TryItPage {
   path: string;
   blocks: { index: number; type: string; fields: TryItField[] }[];
   layout?: TryItLayoutEntry[];
+  /** The lists a block holds, only when the page has one. */
+  lists?: TryItList[];
 }
 
 /** One document in `/_try-it/docs.json` (a live post or team member, the business details): build 1's state answer shape for a document. */

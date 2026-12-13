@@ -58,8 +58,8 @@ test.describe("the tap sheet on the home page", () => {
     await expect(node).toHaveAttribute("data-hl-target", "");
     // The first screen is tiles: Text first, then the grid, then the ask row.
     await expect(tile(dlg, "Text")).toBeFocused();
-    for (const name of ["Section", "Page", "New", "Style"]) await expect(tile(dlg, name)).toBeVisible();
-    await expect(tile(dlg, "Files")).toHaveCount(0);
+    for (const name of ["Section", "Page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
+    await expect(tile(dlg, "Files")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Ask for something else" })).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Close" })).toBeVisible();
     // The tapped thing sits above the sheet, not under it, and the sheet is about half the screen at most.

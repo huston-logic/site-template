@@ -574,6 +574,16 @@ export function createEditor(deps: EditorDeps): Editor {
     build: buildForDrafts,
     discardProposal: (id) => editor.discard(id),
     changes,
+    uploadList: async () => {
+      if (inbox === undefined) return null;
+      // The inbox feeds only the Files screen: if it cannot be read, the rest of Edit mode still opens.
+      try {
+        const listed = await editor.uploads();
+        return listed.isError ? null : listed.data.map((upload) => ({ id: upload.id, name: upload.name, kind: upload.kind, onSite: upload.onSite }));
+      } catch {
+        return null;
+      }
+    },
   });
 
   const statusResult = (status: ChangeStatus): ToolResult => ({ text: statusLine(status), data: status });

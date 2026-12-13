@@ -815,3 +815,33 @@ five Sonnet runs, Haiku docs, three reviews, 18 fixes. Proof: production `out/` 
 | Time waiting on CI | auto-merge queued on #69 at 10:06 UTC; merged 19:11 UTC |
 
 (moved from STATUS.md unchanged, 2026-12-11)
+
+## Record: For the master, small fixes from client sites (moved from STATUS.md unchanged, 2026-12-13)
+
+Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 5: copy those seven first if not done yet).
+
+- The launch check now ignores the words of a feature a site has switched off (booking, gift cards) and says so; switched on, they count again.
+- Before any run calls a deploy safe, it runs the exact build command the live host runs; a site's deploys failed when a run tested a different one.
+- Text that is not words on the page (link addresses, ids, screen-reader labels) is never offered for tapping in Edit mode.
+
+## Record: Last run: small fixes from client sites (moved from STATUS.md unchanged, 2026-12-13)
+
+One PR, #71 (auto-merge queued), no new dependency; Opus planned and reviewed, one Sonnet run, Haiku docs, three reviews (one finding fixed). Proof: production `out/` 10/10 html and every screen identical to `main`; a11y 316 passed twice.
+- Launch gate: features that are off are skipped and listed; only `[[...]]` in a string counts; old against new, only 5 JSON-array false positives and 6 skipped items differ; 15 tests.
+- Ported `editInPlace: false` (huston-tech-website#86). Its #88 race cannot happen in build 5's photo test (20/20), but it was in the sheet's Escape (failed `a11y` on #70, 1 in 15 here): fixed, 30/30. "Live!" dots crossed the sentence in 783 of 1101 frames, now 0 of 938.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 35 minutes to #71 opening (20:14 to 20:47 UTC) |
+| Commits | 8 on the branch |
+| Time in checks | about 30 minutes (`check:fast` per commit, 1 full check, 6 builds incl. 3 production, an `--all` screenshot gate, a11y suite twice at 3.7 min, 65 repeat runs of two tests) |
+| Time waiting on CI | auto-merge queued on #71; see the PR |
+
+## Record: Needs Grant items 42 and 43 (replaced by build 6, moved from STATUS.md unchanged, 2026-12-13)
+
+42. List items (a post, a team member) still cannot be added or removed by tapping (queued from #68; the try-it half of 42 is fixed in build 5).
+43. Walk build 5 on your iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (tests cannot show iOS keyboards); then `npm run test:sheet` on the Mac.
+
+## Record: Needs Grant item 1, done parts (moved from STATUS.md unchanged, 2026-12-13)
+
+   b, c, e. Done per the client repo's STATUS: the PayPal apps and secrets, `payments` and `giftCardRedemption` on. Five sandbox orders are on the Sheet's preview tab.

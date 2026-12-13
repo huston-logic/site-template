@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findFixedImages, renderReport } from "./fixed-images.mjs";
+import { findFixedImages, findFixedWords, renderReport, renderWordsReport } from "./fixed-images.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./fixed-images.mjs", import.meta.url));
 const section = (inner, type = "split") => `<div data-block="${type}" data-hl-b="0">${inner}</div>`;
@@ -61,4 +61,50 @@ test("the command asks for a build when out/ is missing, and reports from a buil
   assert.equal(ran.status, 0);
   assert.match(ran.stdout, /hero\n {2}\/fixed\.png {2}\(alt: "Fixed"\) {2}on \/about/);
   assert.doesNotMatch(ran.stdout, /showcase|ok\.png/);
+});
+
+test("words in a marked field are not listed, even inside a picture", () => {
+  assert.deepEqual(findFixedWords(section('<figure><div data-hl-f="/caption">A caption</div></figure><div role="img"><span data-hl-f="/n">Ada</span></div>')), []);
+  assert.deepEqual(findFixedWords(section('<div aria-hidden="true"><div data-hl-doc="item:team/ada">Ada Lovelace</div></div>')), []);
+});
+
+test("text in an svg inside a section is listed, other svg parts are not", () => {
+  const html = section('<svg viewBox="0 0 10 10"><title>Picture</title><rect width="3"/><text x="1"><tspan>Jane Doe</tspan></text><text>Booked</text></svg>', "hero");
+  assert.deepEqual(findFixedWords(html, "/").map((w) => [w.block, w.text, w.page]), [["hero", "Jane Doe", "/"], ["hero", "Booked", "/"]]);
+});
+
+test("decoration that is aria-hidden or role=img or a figure lists its words", () => {
+  const html = section('<div aria-hidden="true"><span>01</span></div><div role="img" aria-label="Card"><p>Mock card <b>12:30</b></p></div><figure><figcaption>Seen here</figcaption></figure>', "steps");
+  assert.deepEqual(findFixedWords(html).map((w) => w.text), ["Mock card", "Seen here"]);
+});
+
+test("plain body copy outside a picture, and anything outside a section, is not listed", () => {
+  assert.deepEqual(findFixedWords(section("<h2>Heading</h2><p>Body copy <a href='/x'>link</a></p><svg><path d='M0'/></svg>")), []);
+  assert.deepEqual(findFixedWords('<footer><div aria-hidden="true">Footer</div><svg><text>Logo</text></svg></footer>'), []);
+});
+
+test("scripts, styles and comments inside a picture are not words", () => {
+  assert.deepEqual(findFixedWords(section('<div aria-hidden="true"><!-- note --><script>var a = 1;</script><style>a{}</style>Real</div>')).map((w) => w.text), ["Real"]);
+});
+
+test("the words report groups by block and says so when nothing is drawn", () => {
+  assert.match(renderWordsReport([]), /^No words are drawn inside a section's picture without a field\./);
+  const text = renderWordsReport([{ page: "/", block: "hero", text: "Jane", where: "text in a drawing" }, { page: "/", block: "hero", text: "Jane", where: "text in a drawing" }]);
+  assert.match(text, /hero\n {2}"Jane" {2}\(text in a drawing\) {2}on \//);
+  assert.equal(text.match(/"Jane"/g)?.length, 1);
+});
+
+test("the command also reports words in pictures", () => {
+  const built = mkdtempSync(join(tmpdir(), "fixed-images-"));
+  mkdirSync(join(built, "out"), { recursive: true });
+  writeFileSync(join(built, "out", "index.html"), section('<svg><text>Jane Doe</text></svg><svg><text data-hl-f="/n">Ada</text></svg><p>Body</p>', "hero"));
+  const ran = spawnSync(process.execPath, [SCRIPT], { cwd: built, encoding: "utf8" });
+  assert.equal(ran.status, 0);
+  assert.match(ran.stdout, /hero\n {2}"Jane Doe" {2}\(text in a drawing\) {2}on \//);
+  assert.doesNotMatch(ran.stdout, /Ada|Body/);
+});
+
+test("a mark with no word in it (a step number, a plus sign, an arrow) is not listed", () => {
+  const html = '<div data-hl-b="0" data-block="steps"><span aria-hidden="true">1</span><span aria-hidden="true">+</span><span aria-hidden="true">→</span><figure>Ada Lovelace</figure></div>';
+  assert.deepEqual(findFixedWords(html, "/").map((w) => w.text), ["Ada Lovelace"]);
 });
