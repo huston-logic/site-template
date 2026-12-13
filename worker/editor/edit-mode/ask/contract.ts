@@ -9,11 +9,13 @@ export type AskModel = (typeof ASK_MODELS)[number];
 export interface AskSettings {
   enabled: boolean;
   model: AskModel;
+  /** The model that writes a medium ask's plan once the owner says Build (build 9, A3). */
+  planModel: AskModel;
   monthlyCredits: number;
   dailyCredits: number;
 }
 
-export const DEFAULT_ASK_SETTINGS: AskSettings = { enabled: false, model: "claude-haiku-5-5", monthlyCredits: 100, dailyCredits: 30 };
+export const DEFAULT_ASK_SETTINGS: AskSettings = { enabled: false, model: "claude-haiku-5-5", planModel: "claude-sonnet-5-5", monthlyCredits: 100, dailyCredits: 30 };
 
 /** Hard caps on one ask (A10). */
 export const ASK_LIMITS = {
@@ -24,13 +26,45 @@ export const ASK_LIMITS = {
   maxVoiceChars: 6000,
   maxOutputTokens: 3000,
   timeoutMs: 30_000,
+  /** The plan call may write up to `maxPlanOutputTokens`, so it waits longer than a small ask (a Worker is not billed for time spent waiting on a fetch). */
+  planTimeoutMs: 120_000,
+  /** Build is tried at most this many times for one say-back; after that the say-back is gone and the owner asks again. */
+  maxBuildAttempts: 2,
   asksPerMinute: 4,
   maxChanges: 20,
   maxQuestionChars: 300,
   maxReasonChars: 300,
   /** How long a question back, or a "needs Huston Logic" answer waiting for Send, is kept. */
   holdSeconds: 900,
+  /** A plan has at most this many steps, on at most `maxPlanPages` pages (build 9, A3). */
+  maxPlanSteps: 40,
+  maxPlanPages: 5,
+  maxPlanOutputTokens: 8000,
+  /** The page outline the plan call gets is cut to this many characters. */
+  maxOutlineChars: 40_000,
+  /** At most this many of the owner's photos go to the plan call, each downsized to `planPhotoPx` on its long side. */
+  maxPlanPhotos: 6,
+  planPhotoPx: 768,
+  /** How long a say-back waits for Build. */
+  sayBackHoldSeconds: 900,
+  /** Longest line of "what I understood", and of "what would need building". */
+  maxUnderstoodChars: 200,
+  maxNeedsChars: 300,
+  maxFiles: 60,
 } as const;
+
+/** What an ask costs in credits (A6): a small ask is paid on the first call, a medium ask pays the rest on Build. */
+export const ASK_COSTS = { small: 1, medium: 5 } as const;
+
+/** The triage tool offered with the small tools in the first call (A1). */
+export const SIZE_TOOL = "size_up";
+export const SIZES = ["medium", "big", "huston"] as const;
+export type AskSize = (typeof SIZES)[number];
+
+/** The one tool the plan call may use (A3). Its steps are only the operations below. */
+export const PLAN_TOOL = "make_plan";
+export const PLAN_STEPS = ["change_text", "set_photo", "add_section", "move_section", "remove_section", "add_item", "remove_item", "new_page"] as const;
+export type PlanStepName = (typeof PLAN_STEPS)[number];
 
 /** The three tools the AI may call (A3). Nothing else is ever offered. */
 export const ASK_TOOLS = { change: "change_text", question: "ask_owner", cannot: "cannot_do_here" } as const;
@@ -71,7 +105,7 @@ export interface AskRequest {
   answering?: boolean;
 }
 
-export type AskOutcome = "done" | "question" | "needs-us" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";
+export type AskOutcome = "done" | "question" | "needs-us" | "say-back" | "big" | "partial" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";
 
 /**
  * The answer to POST /owner/edit/ask. HTTP 200 for done, question, needs-us, unusable and refused (the ask reached the
@@ -96,7 +130,19 @@ export interface AskAnswer {
   reason?: string;
   /** refused: the site's checks, in plain words. */
   problems?: string[];
+  /** say-back and big: what the AI understood, one plain line each. */
+  understood?: string[];
+  /** say-back: what Build costs in all, and how many more credits Build takes now (cost minus the one already spent). */
+  cost?: number;
+  /** big: what would need building, as text. */
+  needs?: string;
+  /** done and partial after a plan: what its steps did that is not one field (a section added, moved or removed, a list item, a new page), one plain line each. */
+  did?: string[];
+  /** partial: the parts that could not be done, in plain words (the landed ones are in `changed`). */
+  notDone?: string[];
 }
+
+/** POST /owner/edit/ask/build and /owner/edit/ask/cancel take no body; both answer an AskAnswer. */
 
 /** POST /owner/edit/ask/drop answers { ok, count, message }; POST /owner/edit/ask/send answers { ok, message, request? }. */
 export interface AskDropAnswer {
@@ -132,6 +178,15 @@ export interface AskUsage {
   cacheWrite: number;
   /** Estimated cost in millionths of a US dollar. */
   costMicros: number;
+  /** How each ask ended (A7): counts only. */
+  ended: AskEnded;
+}
+
+export interface AskEnded {
+  done: number;
+  question: number;
+  partial: number;
+  sent: number;
 }
 
 /** The two tools a suggestion call may use (Edit mode, build 5, design P6). Nothing else is offered. */

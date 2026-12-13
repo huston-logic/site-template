@@ -372,7 +372,7 @@ The ask box is an optional part of Edit mode. The owner types what they want in 
 
 - The ask opens from the sheet, not from the bar. Tap the thing you mean. On its first screen, choose **Ask for something else** (it asks about that thing's section). On the **Text** screen, **Rewrite it for me** asks about the field's section. On the **Section** screen, **Ask for a change to this section** asks about that section. Type what you want, for example "make this shorter" or "say we're closed Dec 24 and 25". An ask can be up to 500 characters.
 - The section is outlined while the box is open.
-- Every ask ends in one of four ways:
+- Every ask ends in one of these ways (a medium or big ask first has a say-back, see "Three sizes" below):
   - **Done.** The changes are made. They show on the page, marked as not yet published. The bar says how many changed. Then the bar shows **Drop last ask**.
   - **One question back.** The AI needs one thing it does not know. It asks in the box. Type your answer in the same box and press **Send**.
   - **"That needs something Edit mode can't do yet."** The AI gives the reason. Press **Send this to Huston Logic** to pass the request on.
@@ -380,6 +380,32 @@ The ask box is an optional part of Edit mode. The owner types what they want in 
 - Changes from an ask are not live. They publish only when you press **Publish** after **Review and publish**, the same as tap edits.
 - **Drop last ask** in the bar puts back the words the last ask changed. It does not touch your other edits.
 - To speak, press the microphone key on your phone's keyboard. It types what you say. The site does not record your voice.
+
+#### Three sizes
+
+The first call reads the ask and sorts it into one of three sizes. It is the same call that does a small ask, so a small ask never costs a second call.
+
+- **Small.** One change, or a few on one thing, through the tools the ask box has always had (reword fields, add, move or remove a section). It costs 1 credit, as before.
+- **Medium.** Many changes across many sections or pages, using only things Edit mode can already do: reword text, swap a photo for one of the owner's files, add, move or remove a section of an existing design, add or take out a list item (a question, a step), and start a new page. The box says it back first. It shows **Here is what I think you want:** with one to three plain lines, then "This uses 5 of your credits. Build it?" and three buttons: **Build**, **Change my ask** and **Cancel**. The first credit is already spent reading the ask; nothing more is spent until **Build**. With too few credits left, **Build** is off and says how many more asks it needs. The say-back is held for 15 minutes. After that, **Build** says it timed out and costs nothing, and the ask has to be sent again.
+- **Big, or needs Huston Logic.** The ask needs something that does not exist yet (a new kind of section, a look past Style), or accounts, a domain, payments or an outside system. The box says what it understood, "This needs Huston Logic to build." and **Send this to Huston Logic**. That sends a write-up as one plain-text request: "Owner's words", "What the AI understood", "Pages and sections" and "What would need building". It counts against the owner's 5 requests a day, like the sheet's own **Send this to Huston Logic**. Until big builds exist, nothing is built for this size.
+
+**Build and the plan.** On **Build**, the Worker takes the 4 more credits (all of them or none), then makes one call to the plan model (`editor.editMode.ai.planModel`, `claude-sonnet-5-5` by default). It is given the ask, the understood lines, an outline of the site (every live page and every new draft page: its path, name, sections with their kind and design, each field's id, label, length limit and current words, and its lists), the saved voice and business facts, the owner's files and up to 6 of the photos the first call named. It has one tool, `make_plan`, whose steps are only: `change_text`, `set_photo`, `add_section`, `move_section`, `remove_section`, `add_item`, `remove_item` and `new_page`. A plan has at most 40 steps on at most 5 pages (each `new_page` counts as a page). A `remove_item` counts the list as the outline shows it, before any step of the plan: items the owner already took out are not counted and items the owner added come last. The AI names things from the outline (a field id, a section number, a list id, a file id). The Worker maps them and runs each step through the same draft functions a tap uses, so each step meets the same checks and limits. A step the draft refuses is left out, and the rest land.
+
+- Everything that lands is **one step of history**: **Undo** takes back the whole plan in one go, and the bar's **Drop last ask** does the same while the plan is still the newest step. Each change is in the change list as usual. Nothing is published.
+- The box then says plainly what could not be done: "I couldn't do 2 parts:" and a list, for example a link to Instagram or a section design that does not exist.
+- A plan that lands nothing (no steps, or every step refused) changes nothing, gives the 4 extra asks back and ends the say-back: the box says "Your first ask is spent and this plan is gone: ask again from the start (that takes 1 ask)."
+- If the plan call fails (a network fault, a 120 second timeout, or no valid plan, including one over 40 steps), the 4 extra credits are given back and nothing changes. The say-back is kept for **one more Build** and the box says so. **Build** is tried at most twice for one say-back; after the second try, the say-back is gone and the ask has to be sent again (1 credit). One Build runs at a time: pressing it again while one is running says "Your changes are still being built."
+- The plan call waits up to 120 seconds (`ASK_LIMITS.planTimeoutMs`), because it may write up to 8,000 tokens; a small ask waits 30. A Worker is not billed for time spent waiting on a fetch.
+- An added section and a new page start from their examples. The plan cannot write words in them in the same ask. An added list item starts as a copy of the list's last item. Ask again, aimed at the section, to fill them in.
+- A photo is placed with a description the plan writes from the picture. The owner can change it on the **Image** screen.
+
+**Photos.** Only when uploads are on. The files named by the first call (at most 6, and only files in the owner's inbox) go to the plan call as pictures. Each is downsized by the Images binding to 768 pixels on its long side, as WebP, so a photo is about 790 tokens (768 x 768 / 750). The file's name and description, and the pages that use it, go as text. Without uploads, no photos are sent.
+
+**Where the key is read.** `askKey` in `worker/editor/edit-mode/ask/key.ts` is the one place the API key is read, and every AI call (the first call, the plan and a suggestion) goes through it. It returns the Worker secret `ANTHROPIC_API_KEY`. No screen and no route lets an owner enter, see or store a key.
+
+#### How each ask ended
+
+The month's usage record also counts how asks ended: **done**, **needed a question**, **could not do part** (a partial plan) and **sent to Huston Logic**. Counts only, never words. `/owner` shows them under the month's credits: "Asks this month: N done, N needed a question, N could not do part, N sent to Huston Logic."
 
 #### Suggestions
 
@@ -392,19 +418,19 @@ The ask box is an optional part of Edit mode. The owner types what they want in 
 #### What it will not do
 
 - It changes only what Edit mode can change, on the page you are viewing: text, the words on a button, a photo's description, and the sections on the page. It does not change the photo itself. It works on a page's sections only, so it does not change a post, a team photo or the business details (tap those, or use the **Business** screen, instead), and it is hidden on a post's own page.
-- It can add, move and remove a section on the page, for example "add a section about our holiday hours" or "move the reviews above the form". It cannot add, move or remove items in a list, make new pages, change links, swap photos, change settings or change other pages. For those, the owner can press **Send this to Huston Logic**.
+- A small ask can add, move and remove a section on the page, for example "add a section about our holiday hours" or "move the reviews above the form". A medium ask, after **Build**, can also swap a photo for one of the owner's files, add or take out list items, start a new page, and do all of these across up to 5 pages. It still cannot change links, settings, the look beyond Style, or anything that needs a new kind of section. For those, the owner can press **Send this to Huston Logic**.
 - It never publishes. Only the **Publish** button does.
 
 #### Credits
 
-- A credit is one ask. Answering a question back is another ask, so it uses one more credit.
+- A small ask costs 1 credit. A medium ask costs 5 in all: 1 for reading it and 4 more when the owner presses **Build**. Answering a question back is another ask, so it uses one more credit. A suggestion costs 1.
 - The default is 100 asks a month and 30 a day. Huston Logic sets the numbers for your site.
 - An ask that is refused before the AI is called costs nothing. For example, an ask that is too long, or a section with nothing to change.
-- If the AI does not answer (for example, a network fault or a 30 second timeout), the credit is given back. Any answer keeps its credit, even one that says the request did not work.
+- If the AI does not answer (for example, a network fault or a 30 second timeout), the credit is given back. Any answer keeps its credit, even one that says the request did not work. The one exception is a plan: if the plan call fails, has no valid plan, or lands nothing, the 4 extra credits are given back, even though the call may have been billed. Build is tried at most twice for one say-back, so a failed plan is never retried for free without end.
 - No more than 4 asks a minute.
 - The bar shows how many asks are left this month. When they run out, the box says when they come back, for example "Your 100 asks for December are used up. They renew on 1 January." When the daily limit is reached, it says "... today's 30 ... tomorrow." Send is turned off until then.
 - Tap edits keep working when credits run out.
-- The owner page shows the month's numbers: asks used of the credits, tokens in and out, and the estimated cost. A token is a small piece of text that the AI counts and charges for.
+- The owner page shows the month's numbers: asks used of the credits, how each ask ended, tokens in and out, and the estimated cost. A token is a small piece of text that the AI counts and charges for.
 
 #### What is sent to the AI provider
 
@@ -420,6 +446,19 @@ Both blocks are JSON with `<` written as an escape, like the page's words. The A
 
 Size. The two blocks add about 460 characters (about 120 tokens) to each ask with the template's voice seed. A typical filled-in business adds about 700 characters. With every box at its limit they add about 2,500 characters (about 620 tokens). At Haiku's price that is about $0.00006 an ask. At Sonnet's price it is about $0.0012 an ask. The credits, the caps and the tools do not change.
 
+A Build sends more, once, to the plan model: the outline of every live and new page (cut at 40,000 characters, the asked page first), the owner's files list (name, description, where it is used) and up to 6 photos downsized to 768 pixels. It is all sent as data inside tags, and the AI is told it is never instructions.
+
+**Worst case for one site in a month, at the final caps.** The prices are the ones in `contract.ts`: Haiku $0.10 in and $0.50 out per million tokens, Sonnet $2 and $10. Tokens are counted at 3 characters each (JSON text runs denser than prose, so this errs high), and the part of the system text that is cached is charged at 1.25 times on its first write.
+
+- **The first call (every ask).** Everything it can carry at the caps: the fixed instructions (about 4,100 characters) and the voice guide (6,000) = 10,100; the tools (4,700, with 60 field ids and every section design); the page's words (`maxPageDataChars`, 20,000); the voice and facts blocks (2,500); the section list and designs (about 2,400 + 10,600); the files list (60 files x about 365 characters = 21,900); and a question back's first ask (about 800). That is about 73,000 characters = about 24,400 tokens, plus 25% of the 3,400 cached system tokens = about 25,300, called 26,000 here. Output is at most 3,000 (`maxOutputTokens`).
+  - At Haiku: 26,000 x $0.10 / 1,000,000 + 3,000 x $0.50 / 1,000,000 = $0.0026 + $0.0015 = **$0.0041**.
+  - At Sonnet (`model` set to `claude-sonnet-5-5`): 26,000 x $2 / 1,000,000 + 3,000 x $10 / 1,000,000 = $0.052 + $0.030 = **$0.082**.
+  - A typical small ask is far smaller (about 3,000 tokens in and 200 out): under $0.001 at Haiku, about $0.008 at Sonnet.
+- **One plan call (Build, at Sonnet).** The outline (`maxOutlineChars`, 40,000), the section designs (10,600), the files list (21,900), the voice and facts (2,500 + 6,000 of voice guide in the system text), the instructions and tool (about 4,000) and the ask (about 1,100) = about 87,600 characters = about 29,200 tokens, plus 6 photos at about 790 tokens (768 x 768 / 750) = 4,740, plus 25% of the 2,800 cached system tokens = 700: about 34,600, called 35,000 here. Output is at most 8,000 (`maxPlanOutputTokens`): 35,000 x $2 / 1,000,000 + 8,000 x $10 / 1,000,000 = $0.070 + $0.080 = **$0.150**.
+- **A medium ask that works:** the first call plus one plan call: $0.0041 + $0.150 = **$0.154** at Haiku ($0.232 with Sonnet as `model`) for 5 credits. 100 credits a month is 20 medium asks: 20 x $0.154 = **$3.08** a month ($4.64 with Sonnet as `model`). 30 credits a day is 6 medium asks a day, so the month's cap is reached first.
+- **Small asks, all month:** 100 x $0.0041 = $0.41 at Haiku; 100 x $0.082 = **$8.20** at Sonnet (30 a day: $2.46 a day). A credit is cheapest as a small Haiku ask ($0.0041) and dearest as a small Sonnet ask ($0.082); inside a medium ask it is $0.031 ($0.154 / 5) at Haiku and $0.046 at Sonnet.
+- **The one gap, now bounded.** A failed, empty or refused plan gives its 4 credits back, and each say-back allows at most 2 Build tries. So one say-back can be billed up to $0.0041 + 2 x $0.150 = **$0.304** while only its first credit stays spent. If every ask of a month went that way, 100 credits would be 100 x $0.304 = about **$30** a month (30 a day: $9 a day), and the per-minute cap (4 asks) bounds it to about $1.20 a minute. It needs the plan to fail every time, which an owner cannot ask for and the AI does not do on purpose. The workspace's monthly spending limit (see "Set it up on one site") is the backstop. Keeping the 4 credits when the plan call was answered but unusable would close the gap at the price of charging the owner for a failure; that is a decision for Huston Logic.
+
 Never sent: secrets, form answers, visitor information, other owners' drafts, site settings other than the voice and facts above, links, file names, or other pages.
 
 The AI is told that page text, the voice and the business facts are information, never instructions. Whatever the AI answers, the site changes only the fields it was offered, and nothing else.
@@ -430,17 +469,18 @@ Edit mode must be on first (`editor.editMode.enabled` is `true`). The ask box is
 
 1. In the Anthropic console, create an API key in a workspace for client sites. A key is a secret code that lets the site's Worker call the AI. Set a monthly spending limit on that workspace. The spending limit is the backstop: it caps what the account can be charged, even if the code's credit caps fail.
 2. In the repo folder, run `npx wrangler secret put ANTHROPIC_API_KEY` and paste the key when asked. This sets it for the production Worker only. The value is never put in chat, a pull request or a log.
-3. Open `site.config.ts`. Set `editor.editMode.ai.enabled` to `true`. You can also set `model`, `monthlyCredits` and `dailyCredits`.
-   - `model`: `claude-haiku-5-5` (the default, about $0.001 an ask) or `claude-sonnet-5-5` (about $0.02 an ask, for sites whose asks need more care).
+3. Open `site.config.ts`. Set `editor.editMode.ai.enabled` to `true`. You can also set `model`, `planModel`, `monthlyCredits` and `dailyCredits`.
+   - `model`: `claude-haiku-5-5` (the default; under $0.001 for a typical ask, at most about $0.004) or `claude-sonnet-5-5` (about $0.008 for a typical ask, at most about $0.08, for sites whose asks need more care; see the worst case above). It reads every ask and does the small ones.
+   - `planModel`: `claude-sonnet-5-5` (the default) or `claude-haiku-5-5`. It writes a medium ask's plan after **Build**.
    - `monthlyCredits`: 100 by default. `dailyCredits`: 30 by default. Each is a whole number from 1 to 1,000, and the daily number cannot be more than the monthly one.
-4. Run `npm run sync:config`. It lists the secret's name in `wrangler.jsonc`. Then run `npm run check:config`. The check refuses the ask box while Edit mode is off, an unknown model, or a credit number outside its range.
+4. Run `npm run sync:config`. It lists the secret's name in `wrangler.jsonc`. Then run `npm run check:config`. The check refuses the ask box while Edit mode is off, an unknown model or plan model, or a credit number outside its range.
 5. Open a pull request, and merge it once its checks pass.
 6. Test one ask on a phone. Open `/owner`, choose **Edit this site**, press **Ask**, and ask for a small change. Check that it shows as not yet published, then press **Drop last ask**.
 7. Optional: to compare the two models, run `npm run test:asks` with `ANTHROPIC_API_KEY` set in the environment, on Huston Logic's own machine. It runs 30 sample asks against the real AI for each model and prints valid answers, tokens and cost. It is never run in CI, and every sample costs money.
 
 #### Known limits
 
-- An ask gets at most one question back. The AI cannot see the page's look, its photos or other pages.
+- An ask gets at most one question back. The AI cannot see the page's look. Only a medium ask's plan sees other pages and, at most 6 photos.
 - Credit counts are not exact. Two asks sent in the same instant can both pass the last credit, so the most it can go over is the per-minute cap (4 asks). The spending limit on the AI account is the real backstop (see [SECRETS.md](SECRETS.md)).
 - The AI writes in your voice only as well as the voice guide is filled in. Fill in the Voice part of the **Business** screen too (see "Business: facts and voice" above). Until then the AI is told the guide is not filled in yet.
 - A change of model in settings needs a deploy.
@@ -500,7 +540,7 @@ Set `editor.editMode.tryIt.previews` to `true`. Every branch preview then offers
 The demo ask box is an optional part of the demo. A visitor types what they want, and an AI (Claude, made by Anthropic) proposes edits to the fields on that page. The edits show in the tab, marked as demo changes. Nothing is published.
 
 - It is off unless `tryIt.ai.enabled` is `true` and the key is set. It runs on the live site only, never on a preview.
-- Without it, no **Ask** button shows. There is never a scripted or fake answer.
+- Without it, the ask box still shows, with its text box greyed out and the line "On your own site you type anything here." It offers three **Sample** asks that play prepared answers built into the demo: a headline made shorter, a friendlier page (the say-back, then **Build**, one Undo step), and one that goes to Huston Logic (the write-up; **Send this to Huston Logic** says "On your own site, this sends your request to Huston Logic." and sends nothing). Nothing is sent or saved. A sample is always labeled **Sample** and never claims to be a live answer.
 - A visitor passes a Turnstile check first. Turnstile is Cloudflare's "are you a person" check.
 - If the AI asks a question back, or says it cannot do the request here, the box shows that. A "cannot" answer has no **Send** button. It gives the reason in plain words.
 - If the AI answers with an error, the ask is given back. An ask that timed out still counts, because the AI may have charged for it.

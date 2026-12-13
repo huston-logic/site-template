@@ -129,7 +129,7 @@ interface Draft {
   review?: string;
   published?: { change: number; edits: Edit[] };
   /** The last ask box answer's edits (and layout), so "Drop last ask" can put things back. Cleared by a discard or a publish. */
-  lastAsk?: { items: AskItem[]; layout?: AskLayout };
+  lastAsk?: { items: AskItem[]; layout?: AskLayout; /** A plan (build 9): one history step, named by its time; Drop last ask undoes that step. */ plan?: { step: string; count: number } };
   /** The look being tried, when the owner tried one and has not changed a brand color or font by hand since. */
   look?: LookRecord;
   /** Undo and Redo (build 9, F1): the words and stamp of the newest step each way. The steps themselves are under their own key (`edithist:`), so a state read never parses them. Cleared by a discard or a publish. */
@@ -294,6 +294,26 @@ export interface PageInput {
   menu: unknown;
 }
 
+/** One page of the plan call's outline (build 9, A3): where its words, sections and lists are, as a tap on it would find them. */
+export interface PlanOutlinePage {
+  path: string;
+  name: string;
+  isNew: boolean;
+  blocks: { index: number | string; type: string; fields: EditorField[] }[];
+  layout: LayoutView | null;
+  lists: ListView[];
+}
+
+export interface PlanOutline {
+  pages: PlanOutlinePage[];
+  draftEdits: Edit[];
+  /** The owner's files with where each is used; null while uploads are off. */
+  uploads: StateUpload[] | null;
+}
+
+/** The draft methods a plan's steps go through: the ones every tap uses. */
+export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave">;
+
 /** One section the owner may pick, one design of it: what the ask box is offered. */
 export interface SectionChoice {
   type: string;
@@ -364,6 +384,13 @@ export interface DraftMethods {
   pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string } | { problems: string[] } | null>>;
   /** Drops a draft new page with its sections and edits. */
   pageDrop(owner: Owner, path: unknown): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
+  /** Every live and new page with its fields, sections and lists, and the owner's files, from one read of the site (the plan call's outline). */
+  planOutline(owner: Owner): Promise<ToolResult<PlanOutline | null>>;
+  /**
+   * Runs a plan's steps through `ops` (the same methods a tap uses, over one read of the site) and makes them one step of history and one
+   * "last ask". `run` says how many steps landed; with none, the draft and its history are left as they were.
+   */
+  planApply<V>(owner: Owner, label: string, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number } | null>>;
   /** The sections the owner may pick, each design of each (the ask box's list). */
   editSections(): Promise<ToolResult<SectionChoice[] | null>>;
   editDiscard(owner: Owner): Promise<ToolResult<null>>;
@@ -430,7 +457,8 @@ function parseDraft(value: unknown): Draft {
       if (prior !== null || item.prior === null) items.push({ page: item.page, pointer: item.pointer, prior });
     }
     const layout = isObject(value.lastAsk.layout) ? parseAskLayout(value.lastAsk.layout) : null;
-    if (items.length > 0 || layout) draft.lastAsk = { items, ...(layout ? { layout } : {}) };
+    const plan = isObject(value.lastAsk.plan) && typeof value.lastAsk.plan.step === "string" && typeof value.lastAsk.plan.count === "number" ? { step: value.lastAsk.plan.step, count: value.lastAsk.plan.count } : null;
+    if (items.length > 0 || layout || plan) draft.lastAsk = { items, ...(layout ? { layout } : {}), ...(plan ? { plan } : {}) };
   }
   return draft;
 }
@@ -797,8 +825,9 @@ function forgetAsk(draft: Draft, page: unknown, pointer: unknown): void {
   if (!draft.lastAsk) return;
   const items = draft.lastAsk.items.filter((item) => !(item.page === page && item.pointer === pointer));
   const layout = draft.lastAsk.layout;
-  if (items.length === 0 && !layout) delete draft.lastAsk;
-  else draft.lastAsk = { items, ...(layout ? { layout } : {}) };
+  const plan = draft.lastAsk.plan;
+  if (items.length === 0 && !layout && !plan) delete draft.lastAsk;
+  else draft.lastAsk = { items, ...(layout ? { layout } : {}), ...(plan ? { plan } : {}) };
 }
 
 /** What the draft holds that becomes operations. `lists` may be left out where a draft has none. */
@@ -1039,7 +1068,7 @@ class BufferedKv {
   }
 }
 
-type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels">;
+type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels" | "planOutline" | "planApply">;
 
 interface Built {
   methods: DraftMethods;
@@ -1485,6 +1514,8 @@ function build(deps: DraftDeps): Built {
         const at = Math.max(Date.now(), ...Object.values(after.stamps ?? {}), 0) + 1;
         for (const [id, sig] of now) stamps[id] = was.get(id) === sig ? (after.stamps?.[id] ?? 0) : at;
         after.stamps = stamps;
+        // A later change leaves a plan's step behind: Drop last ask no longer reaches it (Undo still does).
+        if (after.lastAsk?.plan && contentKey({ ...after, lastAsk: undefined }) !== contentKey({ ...before, lastAsk: undefined })) delete after.lastAsk;
         const history = await scoped.loadHistory(owner);
         history.undo = pushed(history.undo, { label: labelOf(before, after, result, namesFor(seen, after)).slice(0, 120), page, at: new Date(at).toISOString(), snapshot: snapOf(before) });
         history.redo = [];
@@ -1612,7 +1643,7 @@ function build(deps: DraftDeps): Built {
             await write(owner, draft);
           }
         }
-        const lastAsk = draft.lastAsk ? { count: draft.lastAsk.items.length + (draft.lastAsk.layout ? 1 : 0) } : null;
+        const lastAsk = draft.lastAsk ? { count: draft.lastAsk.plan ? draft.lastAsk.plan.count : draft.lastAsk.items.length + (draft.lastAsk.layout ? 1 : 0) } : null;
         const data: EditStateData = {
           ...(path === null || snapshot === null
             ? {}
@@ -1741,6 +1772,17 @@ function build(deps: DraftDeps): Built {
     async editDropAsk(owner) {
       const draft = await load(owner);
       if (!draft.lastAsk) return fail("There is no ask to take back.", null);
+      const plan = draft.lastAsk.plan;
+      if (plan) {
+        // A plan is one history step: dropping it is undoing that step, and only while it is still the newest.
+        if (draft.top?.undo?.at !== plan.step) {
+          delete draft.lastAsk;
+          await write(owner, draft);
+          return fail("There is no ask to take back.", null);
+        }
+        const undone = await stepHistory(owner, "undo");
+        return undone.isError || !undone.data || !("count" in undone.data) ? fail(undone.text, null) : { text: undone.text, data: { count: undone.data.count } };
+      }
       let edits = draft.edits;
       for (const { page, pointer, prior } of draft.lastAsk.items) {
         const at = edits.findIndex((edit) => edit.page === page && edit.pointer === pointer);
@@ -1797,7 +1839,7 @@ function build(deps: DraftDeps): Built {
         pruneEdits(draft);
         if (options.fromAsk) draft.lastAsk = { items: [], layout: prior };
         else if (draft.lastAsk?.layout?.page === page) {
-          if (draft.lastAsk.items.length === 0) delete draft.lastAsk;
+          if (draft.lastAsk.items.length === 0 && !draft.lastAsk.plan) delete draft.lastAsk;
           else delete draft.lastAsk.layout;
         }
         await write(owner, draft);
@@ -1853,7 +1895,7 @@ function build(deps: DraftDeps): Built {
       delete draft.base[path];
       draft.edits = draft.edits.filter((edit) => edit.page !== path);
       if (draft.lastAsk?.layout?.page === path) {
-        if (draft.lastAsk.items.length === 0) delete draft.lastAsk;
+        if (draft.lastAsk.items.length === 0 && !draft.lastAsk.plan) delete draft.lastAsk;
         else delete draft.lastAsk.layout;
       }
       await write(owner, draft);
@@ -1932,9 +1974,63 @@ function build(deps: DraftDeps): Built {
     },
   };
 
+  function outlinePage(snapshot: Snapshot, draft: Draft, path: string, name: string, isNew: boolean): PlanOutlinePage {
+    const blocks: PlanOutlinePage["blocks"] = [];
+    const found = livePage(snapshot, path);
+    found?.blocks.forEach((block, index) => {
+      const fields = fieldsOf(registry, block);
+      if (!fields || fields.fields.length === 0) return;
+      const content = isObject(block) ? block.content : undefined;
+      blocks.push({ index, type: fields.type, fields: fields.fields.map((field) => ({ ...field, value: valueAt(content, field.pointer) })) });
+    });
+    blocks.push(...newBlocksOf(draft, path));
+    return { path, name, isNew, blocks, layout: layoutView(snapshot, draft, path), lists: found ? listViews(found.blocks, registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [] };
+  }
+
   // Every call that changes the draft records one step of history; an ask, whatever it changes, is one step.
   const methods: DraftMethods = {
     ...inner,
+    planOutline: (owner) =>
+      guarded<PlanOutline | null>(async () => {
+        const [snapshot, draft, uploads] = await Promise.all([deps.readSite(), load(owner), deps.uploadList()]);
+        const pages = [
+          ...listPages(snapshot.pages.values()).map((entry) => outlinePage(snapshot, draft, entry.path, entry.name, false)),
+          ...Object.entries(draft.pages).map(([path, info]) => outlinePage(snapshot, draft, path, info.name, true)),
+        ];
+        return { text: "The site's outline.", data: { pages, draftEdits: draft.edits, uploads: withUsage(uploads, snapshot, draft) } };
+      }, null),
+    async planApply(owner, label, run) {
+      let snapshot: Snapshot;
+      try {
+        snapshot = await deps.readSite();
+      } catch (caught) {
+        if (caught instanceof GitHubError) return fail(GITHUB_DOWN, null);
+        throw caught;
+      }
+      // The same methods as every tap, over the site as read once and a buffered store: the plan's many steps neither read the site
+      // again nor write a KV key more than once (Workers KV refuses a second write to a key within a second).
+      const buffer = new BufferedKv(kv);
+      const scoped = build({ ...deps, kv: buffer as unknown as DraftKv, readSite: async () => snapshot });
+      const start = await scoped.load(owner);
+      const startSnap = snapOf(start);
+      const history = await scoped.loadHistory(owner);
+      const done = await run(scoped.methods);
+      const after = await scoped.load(owner);
+      if (done.landed === 0 || contentKey(after) === contentKey(start)) {
+        // Nothing landed: the steps' own history entries are dropped with the buffer, and the stored draft and history stay as they were.
+        return { text: "Nothing changed.", data: { value: done.value, count: countOf(after) } };
+      }
+      const at = new Date().toISOString();
+      const kept = trimmedHistory({ undo: pushed(history.undo, { label: label.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
+      after.top = topOf(kept);
+      after.lastAsk = { items: [], plan: { step: at, count: done.landed } };
+      const flat = new BufferedKv(kv);
+      const out = build({ ...deps, kv: flat as unknown as DraftKv, readSite: async () => snapshot });
+      await out.write(owner, after);
+      await out.saveHistory(owner, kept);
+      await flat.flush();
+      return { text: countText(after), data: { value: done.value, count: countOf(after) } };
+    },
     editHistory: stepHistory,
     historyLabels: async (owner) => nextLabels((await load(owner)).top),
     editSave: (owner, input) => tracked(owner, pageOf(input.page), (m) => m.editSave(owner, input), (before, after, _result, names) => editLabel(before, after, pageOf(input.page), String(input.pointer), names)),

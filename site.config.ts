@@ -163,6 +163,8 @@ export const siteConfig = {
       ai: {
         enabled: false as boolean,
         model: "claude-haiku-5-5" as "claude-haiku-5-5" | "claude-sonnet-5-5",
+        /** Writes a medium ask's plan after the owner says Build (build 9). */
+        planModel: "claude-sonnet-5-5" as "claude-haiku-5-5" | "claude-sonnet-5-5",
         monthlyCredits: 100,
         dailyCredits: 30,
       },

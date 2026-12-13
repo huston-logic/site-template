@@ -1203,7 +1203,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (method === "POST" && name === "revert" && body && body.page === BRAND_PAGE && body.pointer === "/look") return Promise.resolve(tryLookBack());
     if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") { delete T.edits[tryEditKey(body.pointer, body.page)]; return Promise.resolve({ ok: true, count: tryCount() }); }
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
-    if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : Promise.resolve(tryDemo());
+    if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : body && Array.isArray(body.sample) ? trySampleApply(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/suggest") return BOOT.ask ? tryAskSuggest(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/drop") return Promise.resolve(tryDrop());
     return Promise.reject(new Error("demo"));
@@ -1577,6 +1577,178 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     var message = back > 0 ? "The last ask's changes are taken back." : "Nothing to take back: you have changed those words since.";
     return { ok: true, count: tryCount(), message: message };
+  }
+
+
+  /* ---------- sample asks (build 9, A9): with the demo AI off, three prepared answers play in this tab; nothing is sent or saved ---------- */
+
+  /* A prepared answer's edits go through the same save as a typed change, so the limits are the page's own; the api wrapper makes them one Undo step. */
+  function trySampleApply(body) {
+    return tryPage().then(function (page) {
+      var n = 0;
+      body.sample.slice(0, 5).forEach(function (s) {
+        if (s && typeof s.pointer === "string" && trySave(page, { page: pagePath, pointer: s.pointer, value: s.value }).ok) n += 1;
+      });
+      return n > 0 ? { ok: true, outcome: "done", count: tryCount(), changed: n } : tryRefuse("That can't be changed on this page.");
+    });
+  }
+  if (!BOOT.ask) {
+    var SAMPLE_CONNECT = /\s+(?:a|an|the|and|or|of|to|for|with|in|on|at|by|your|our|my|that|is|are)$/i;
+    var SAMPLE_SHORT = "Short and clear";
+    var SAMPLE_CREDITS = 5;
+    var SAMPLE_LINE = "On your own site you type anything here.";
+    var SAMPLE_WORDS = {
+      heading: ["Welcome. Glad you're here.", "Glad you're here"],
+      text: ["I'm glad you're here. Tell me what you need and I'll help you find the next step.", "I'm glad you're here. Tell me what you need.", "Tell me what you need."],
+      button: ["Say hello"]
+    };
+    /* Only a field of this page's own sections that one tap can change: one level under a block's content, never inside a list item. */
+    function sampleSlots() {
+      return slots.filter(function (s) {
+        return s.field.kind === "text" && s.target === pagePath && !isDoc(s) && /^\/blocks\/\d+\/content\/[A-Za-z]+(?:\/label)?$/.test(String(s.full));
+      });
+    }
+    function sampleFits(s, text) {
+      return text.length >= (s.field.min || 0) && text.length <= s.field.max;
+    }
+    function sampleWords(s, list) {
+      for (var i = 0; i < list.length; i++) if (sampleFits(s, list[i])) return list[i];
+      return null;
+    }
+    function sampleHeading() {
+      var found = null;
+      sampleSlots().forEach(function (s) {
+        if (!found && (/^H[1-3]$/.test(s.node.tagName) || /\/(title|heading|headline)$/.test(String(s.full)))) found = s;
+      });
+      return found;
+    }
+    /* The headline, shorter: its first clause, or its first words, cut at a word and never on a joining word. A placeholder or a short headline gets the prepared words or no sample. */
+    function sampleShorter(text) {
+      var plain = String(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+      if (plain.indexOf("[[") >= 0) return SAMPLE_SHORT.length < plain.length ? SAMPLE_SHORT : null;
+      var count = plain.split(" ").length;
+      if (count < 4) return null;
+      var clause = /^(.{8,}?)\s*[:;,–—.]\s/.exec(plain);
+      var out = clause && clause[1].length <= plain.length * 0.7 ? clause[1] : "";
+      if (!out) {
+        var cut = plain.slice(0, Math.max(8, Math.floor(plain.length * 0.55)));
+        if (plain.charAt(cut.length) !== " ") cut = cut.replace(/\s+\S*$/, "");
+        out = cut;
+      }
+      out = out.replace(/[\s,;:–—-]+$/, "");
+      while (SAMPLE_CONNECT.test(out)) out = out.replace(SAMPLE_CONNECT, "");
+      return out.split(" ").length >= 2 && out.length < plain.length ? out : null;
+    }
+    function sampleSmall() {
+      var h = sampleHeading();
+      if (!h) return null;
+      var value = sampleShorter(shown(h));
+      if (!value || !sampleFits(h, value)) return null;
+      return { ask: "Make this headline shorter", edits: [{ pointer: h.full, value: value }] };
+    }
+    function sampleMedium() {
+      var edits = [];
+      var lines = [];
+      var used = {};
+      var take = function (s, list, line) {
+        var w = s ? sampleWords(s, list) : null;
+        if (!w || used[s.full]) return;
+        used[s.full] = 1;
+        edits.push({ pointer: s.full, value: w });
+        lines.push(line);
+      };
+      take(sampleHeading(), SAMPLE_WORDS.heading, "You want the main heading to sound warmer.");
+      var para = null;
+      var button = null;
+      sampleSlots().forEach(function (s) {
+        if (!para && s.node.tagName === "P" && !/\/label$/.test(String(s.full)) && /^\/blocks\/\d+\/content\/(intro|body|text|description|subheading|summary|note)$/.test(String(s.full))) para = s;
+        if (!button && /\/label$/.test(String(s.full))) button = s;
+      });
+      take(para, SAMPLE_WORDS.text, "You want the opening words to sound like a person talking to a person.");
+      take(button, SAMPLE_WORDS.button, "You want the button to read more like an invitation.");
+      return edits.length >= 2 ? { ask: "Make the whole page friendlier", edits: edits, lines: lines } : null;
+    }
+    function sampleUs() {
+      return {
+        ask: "Add online booking with payments",
+        lines: ["You want visitors to pick a time on this site.", "You want them to pay when they book."],
+        writeup: [
+          ["Your words", "Add online booking with payments"],
+          ["What I understood", "Visitors choose a time and pay online when they book."],
+          ["Pages involved", tryWhere(pagePath) + ", and a new Book page"],
+          ["What would need building", "A booking calendar, online payments and a confirmation email."]
+        ]
+      };
+    }
+    /* A line shown and also spoken: results are announced in the editor's live region. */
+    function samplePlay(sample, open) {
+      api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sample: sample.edits }).then(function (res) {
+        if (!res || res.ok === false) { announce((res && res.message) || "That could not be played."); return; }
+        if (open) closeSheet({});
+        if (showBefore) toggleBefore();
+        refresh().then(function () {
+          announce("Sample answer played: " + plural(res.changed, "change") + " in this tab, nothing saved. Undo takes it back.");
+        });
+      });
+    }
+    function sampleSayBack(sample, aim, kind) {
+      var heading = el("p", "snote", "Here is what I think you want:");
+      heading.id = "hl-sample-head";
+      var ul = el("ul", "");
+      sample.lines.forEach(function (line) { ul.appendChild(el("li", "", line)); });
+      var nodes = [heading, ul];
+      var acts = el("div", "acts");
+      if (kind === "build") {
+        nodes.push(el("p", "snote", "This uses " + SAMPLE_CREDITS + " of your credits. Build it?"));
+        acts.appendChild(button("Build", "primary", function () { samplePlay(sample, true); }));
+        acts.appendChild(button("Change my ask", "", function () { sampleAsk(aim); }));
+        acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
+      } else {
+        nodes.push(el("p", "snote", "This needs Huston Logic to build."));
+        sample.writeup.forEach(function (row) {
+          var p = el("p", "snote");
+          p.appendChild(el("span", "tag", row[0] + ": "));
+          p.appendChild(document.createTextNode(row[1]));
+          nodes.push(p);
+        });
+        var status = el("p", "snote");
+        status.setAttribute("role", "status");
+        acts.appendChild(button("Send this to Huston Logic", "primary", function () { status.textContent = SEND_NOTE; }));
+        acts.appendChild(button("Change my ask", "", function () { sampleAsk(aim); }));
+        nodes.push(status);
+      }
+      nodes.push(acts);
+      showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: null });
+    }
+    function sampleAsk(aim) {
+      var small = sampleSmall();
+      var medium = sampleMedium();
+      var us = sampleUs();
+      var box = el("textarea", "");
+      box.id = "hl-sample-text";
+      box.setAttribute("rows", "2");
+      box.disabled = true;
+      box.setAttribute("aria-describedby", "hl-sample-line");
+      var label = el("label", "fld", "What would you like to change?");
+      label.setAttribute("for", box.id);
+      var line = el("p", "help", SAMPLE_LINE);
+      line.id = "hl-sample-line";
+      var lead = el("p", "snote", "Try a sample:");
+      var host = el("div", "");
+      var add = function (sample, key, run) {
+        var b = addAct(host, sample.ask, run, "", key);
+        b.appendChild(el("span", "tag", "Sample"));
+        return b;
+      };
+      if (small) add(small, "sample-small", function () { samplePlay(small, true); });
+      if (medium) add(medium, "sample-medium", function () { sampleSayBack(medium, aim, "build"); });
+      add(us, "sample-us", function () { sampleSayBack(us, aim, "send"); });
+      var note = el("p", "help", "These are prepared answers, not a live AI. Nothing is sent or saved.");
+      showView({ id: "ask", title: aim.block === null && aim.text.indexOf("whole page") >= 0 ? "Change this page" : "Something else", sub: aim.text, nodes: [label, box, line, lead, host, note], focus: host.querySelector("button") });
+    }
+    askRowsOk = function () { return !!st && !!st.page && !noAskHere && !T.noEdit; };
+    suggestOk = function () { return false; };
+    askAbout = function (aim) { sampleAsk(aim); };
   }
 
   EXTRA.filesLine = "Files you add stay in this browser.";
