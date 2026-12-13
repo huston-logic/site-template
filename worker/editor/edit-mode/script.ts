@@ -554,6 +554,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "h2{font-size:1.25rem;line-height:1.3;margin:0 0 12px}",
       "pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto;background:" + C.soft + ";border:1px solid " + C.line + ";padding:12px;border-radius:12px;font:14px/1.5 ui-monospace,monospace}",
       "textarea{width:100%;min-height:5rem;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
+      /* A box you cannot type in looks it: grey, with the words still dark enough to read (the demo's greyed ask box, a say-back waiting). */
+      "textarea:disabled,textarea[readonly]{background:" + C.line + ";border-style:dashed;color:" + C.muted + ";cursor:not-allowed}",
       "fieldset{border:1px solid " + C.line + ";border-radius:12px;margin:12px 0;padding:8px 12px}",
       "label.opt{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-right:12px}",
       "input[type=radio]{width:20px;height:20px}",
