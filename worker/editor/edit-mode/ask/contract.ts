@@ -26,6 +26,10 @@ export const ASK_LIMITS = {
   maxVoiceChars: 6000,
   maxOutputTokens: 3000,
   timeoutMs: 30_000,
+  /** The plan call may write up to `maxPlanOutputTokens`, so it waits longer than a small ask (a Worker is not billed for time spent waiting on a fetch). */
+  planTimeoutMs: 120_000,
+  /** Build is tried at most this many times for one say-back; after that the say-back is gone and the owner asks again. */
+  maxBuildAttempts: 2,
   asksPerMinute: 4,
   maxChanges: 20,
   maxQuestionChars: 300,

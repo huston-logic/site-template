@@ -30,6 +30,7 @@ import {
 } from "./contract.ts";
 import { askKey } from "./key.ts";
 import { createMeter } from "./meter.ts";
+import { RequestKv } from "./request-kv.ts";
 import { buildPlanContext, buildPlanPrompt, filesBlock, planTools, readPlan, runPlan } from "./plan.ts";
 import { buildPrompt, type AskField, type PageSection } from "./prompt.ts";
 import { callAsk, type ProviderResult } from "./provider.ts";
@@ -76,7 +77,10 @@ const NO_PAGE = "That page can't be changed here.";
 const EXPIRED_QUESTION = "That question has timed out. Say the whole thing again.";
 const NOTHING_TO_SEND = "There is nothing to send. Ask again first.";
 const SAY_BACK_GONE = "That timed out, so nothing was spent. Say the whole thing again.";
-const PLAN_UNUSABLE = "I couldn't make a plan for that, so nothing changed and the extra asks were given back. Try Build again, or say it another way.";
+const PLAN_UNUSABLE = "I couldn't make a plan for that, so nothing changed and the extra asks were given back.";
+const UNAVAILABLE_BUILD = "The assistant could not be reached, so nothing changed and the extra asks were given back.";
+const BUILD_RUNNING = "Your changes are still being built.";
+const NOTHING_LANDED = "None of those changes could be made, so nothing changed and the extra asks were given back. Your first ask is spent and this plan is gone: ask again from the start (that takes 1 ask).";
 
 const SUGGEST_UNUSABLE = "That didn't work, and nothing changed. Try again.";
 const SUGGEST_NOT_TEXT = "Only words can get suggestions. Tap the words you mean.";
@@ -163,10 +167,18 @@ function sectionAction(name: string, input: unknown, structure: Structure): { in
   return null;
 }
 
-export function createAsk(deps: AskDeps): AskService {
-  const { editor, kv, settings } = deps;
+/**
+ * One request's worth of the ask service. Workers KV takes one write per key per second, so a request writes each key once: its KV writes
+ * are held (`kv`, a `RequestKv`) and its meter's refunds and counts are held, and `flush` writes them all at the end. The credits taken
+ * before the AI is called and the Build claim are the two writes that must not wait, and each is written once, straight to KV.
+ */
+function createSession(deps: AskDeps) {
+  const { editor, settings } = deps;
+  const real = deps.kv;
+  const buffer = new RequestKv(real);
+  const kv = buffer as unknown as KVNamespace;
   const now = deps.now ?? (() => new Date());
-  const meter = createMeter({ kv, timeZone: deps.timeZone, settings, now });
+  const meter = createMeter({ kv: real, timeZone: deps.timeZone, settings, now });
 
   async function reply(status: number, answer: Omit<AskAnswer, "credits">, withCredits = true): Promise<{ status: number; body: AskAnswer }> {
     return { status, body: withCredits ? { ...answer, credits: await meter.credits() } : answer };
@@ -473,7 +485,7 @@ export function createAsk(deps: AskDeps): AskService {
     await kv.delete(`askq:${key}`);
     const asked = earlier ? `${earlier.ask}\n${body.ask}` : body.ask;
     if (parsed.size === "medium") {
-      await kv.put(`asksize:${key}`, JSON.stringify({ page: body.page, block: body.block, ask: asked, understood: parsed.understood, pages: parsed.pages, photos: parsed.photos }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
+      await kv.put(`asksize:${key}`, JSON.stringify({ sid: crypto.randomUUID().slice(0, 8), page: body.page, ask: asked, understood: parsed.understood, photos: parsed.photos }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
       return reply(200, { ok: true, outcome: "say-back", message: "Here is what I think you want:", understood: parsed.understood, cost: ASK_COSTS.medium });
     }
     const pageName = data.pages?.find((page) => page.path === body.page)?.name ?? body.page;
@@ -490,10 +502,23 @@ export function createAsk(deps: AskDeps): AskService {
 
   async function build(owner: Owner): Promise<{ status: number; body: AskAnswer }> {
     const key = await ownerKey(owner.email);
-    const held = await kv.get(`asksize:${key}`, "json");
-    if (!isObject(held) || typeof held.page !== "string" || typeof held.ask !== "string" || !Array.isArray(held.understood) || !Array.isArray(held.photos)) return refuse(SAY_BACK_GONE);
-    const understood = held.understood.filter((line): line is string => typeof line === "string");
-    const photoIds = held.photos.filter((id): id is string => typeof id === "string");
+    const sayBack = await kv.get(`asksize:${key}`, "json");
+    if (!isObject(sayBack) || typeof sayBack.sid !== "string" || typeof sayBack.page !== "string" || typeof sayBack.ask !== "string" || !Array.isArray(sayBack.understood) || !Array.isArray(sayBack.photos)) return refuse(SAY_BACK_GONE);
+    const { sid, page, ask: asked } = sayBack;
+    const understood = sayBack.understood.filter((line): line is string => typeof line === "string");
+    const photoIds = sayBack.photos.filter((id): id is string => typeof id === "string");
+
+    // One Build at a time for a say-back, and at most `maxBuildAttempts` tries. The claim is written once, before the plan call, straight
+    // to KV; a try that ends with a retry left writes `askbuilt` (once) to release it, and one that ends the say-back deletes `asksize`.
+    const claim = await real.get(`askbuild:${key}`, "json");
+    const released = await kv.get(`askbuilt:${key}`, "json");
+    const mine = isObject(claim) && claim.sid === sid && typeof claim.attempt === "number" && typeof claim.until === "number" ? { attempt: claim.attempt, until: claim.until } : null;
+    const attempt = (mine?.attempt ?? 0) + 1;
+    if (mine && !(isObject(released) && released.sid === sid && released.attempt === mine.attempt) && mine.until > now().getTime()) return reply(409, { ok: false, outcome: "refused", message: BUILD_RUNNING });
+    if (attempt > ASK_LIMITS.maxBuildAttempts) {
+      await kv.delete(`asksize:${key}`);
+      return refuse(SAY_BACK_GONE);
+    }
 
     const extra = ASK_COSTS.medium - ASK_COSTS.small;
     const taken = await meter.take(key, extra);
@@ -503,22 +528,30 @@ export function createAsk(deps: AskDeps): AskService {
       const have = taken.which === "month" ? `You have ${credits.left} left this month, and they renew ${credits.renews}.` : `You have ${credits.dailyLeft} left today, and they renew tomorrow.`;
       return { status: 429, body: { ok: false, outcome: "no-credits", message: `Building this takes ${extra} more asks. ${have} Nothing was spent.`, credits } };
     }
+    await real.put(`askbuild:${key}`, JSON.stringify({ sid, attempt, until: now().getTime() + ASK_LIMITS.planTimeoutMs + 15_000 }), { expirationTtl: 300 });
 
-    // The extra asks are given back unless the plan model answered with a plan: a failed or empty plan costs nothing more (design A3).
+    // The extra asks are given back unless the plan landed something: a failed, empty or refused plan costs nothing more (design A3).
     let paid = true;
     const giveBack = async (): Promise<void> => {
       if (!paid) return;
       paid = false;
       await meter.refund(taken.charged);
     };
+    // A try that did not land: the say-back stays for one more Build while tries are left, and is gone when `end` says so.
+    const failed = async (end: boolean): Promise<void> => {
+      if (end || attempt >= ASK_LIMITS.maxBuildAttempts) await kv.delete(`asksize:${key}`);
+      else await kv.put(`askbuilt:${key}`, JSON.stringify({ sid, attempt }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
+    };
+    const retry = attempt < ASK_LIMITS.maxBuildAttempts ? " Press Build to try once more, or Cancel." : " That was the second try, so ask again from the start (that takes 1 ask).";
     try {
       const outline = await editor.planOutline(owner);
       if (outline.isError || !outline.data) {
         await giveBack();
+        await failed(false);
         return reply(502, { ok: false, outcome: "unavailable", message: outline.isError ? outline.text : GITHUB_DOWN });
       }
       const offered = await editor.editSections();
-      const ctx = buildPlanContext(outline.data, !offered.isError && Array.isArray(offered.data) ? offered.data : [], held.page);
+      const ctx = buildPlanContext(outline.data, !offered.isError && Array.isArray(offered.data) ? offered.data : [], page);
       const images: string[] = [];
       const sent: string[] = [];
       for (const id of photoIds.slice(0, ASK_LIMITS.maxPlanPhotos)) {
@@ -529,36 +562,44 @@ export function createAsk(deps: AskDeps): AskService {
           sent.push(id);
         }
       }
-      const prompt = buildPlanPrompt({ ask: held.ask, understood, ctx, voice: await voiceGuide(), files: filesBlock(outline.data), context: await editor.aiContext(owner), photoIds: sent });
-      const result = await callAsk({ apiKey: askKey(deps.env), model: settings.planModel, system: prompt.system, user: prompt.user, fieldIds: [], tools: planTools(ctx), forceTool: PLAN_TOOL, maxTokens: ASK_LIMITS.maxPlanOutputTokens, images, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      const prompt = buildPlanPrompt({ ask: asked, understood, ctx, voice: await voiceGuide(), files: filesBlock(outline.data), context: await editor.aiContext(owner), photoIds: sent });
+      const result = await callAsk({ apiKey: askKey(deps.env), model: settings.planModel, system: prompt.system, user: prompt.user, fieldIds: [], tools: planTools(ctx), forceTool: PLAN_TOOL, maxTokens: ASK_LIMITS.maxPlanOutputTokens, timeoutMs: ASK_LIMITS.planTimeoutMs, images, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await giveBack();
+        await failed(false);
         log("plan_no_answer", { status: result.status });
-        return reply(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
+        return reply(502, { ok: false, outcome: "unavailable", message: `${UNAVAILABLE_BUILD}${retry}` });
       }
       await meter.addUsage(settings.planModel, result.usage);
       const plan = result.kind === "tool" && result.name === PLAN_TOOL ? readPlan(result.input, ctx) : null;
-      if (plan === null || (plan.steps.length === 0 && plan.notDone.length === 0)) {
+      if (plan === null) {
         await giveBack();
+        await failed(false);
         log("plan_unusable");
-        return reply(200, { ok: false, outcome: "unusable", message: PLAN_UNUSABLE });
+        return reply(200, { ok: false, outcome: "unusable", message: `${PLAN_UNUSABLE}${retry}` });
       }
-      const applied = await editor.planApply(owner, askLabel(held.ask), async (ops) => {
+      if (plan.steps.length === 0) {
+        await giveBack();
+        await failed(true);
+        log("plan_empty");
+        return reply(200, { ok: false, outcome: "refused", message: NOTHING_LANDED, ...(plan.notDone.length > 0 ? { problems: plan.notDone } : {}) });
+      }
+      const applied = await editor.planApply(owner, askLabel(asked), async (ops) => {
         const run = await runPlan(ops, owner, plan, ctx);
         return { landed: run.landed, value: run };
       });
       if (applied.isError || !applied.data) {
         await giveBack();
-        return reply(502, { ok: false, outcome: "unavailable", message: applied.isError ? applied.text : GITHUB_DOWN });
+        await failed(false);
+        return reply(502, { ok: false, outcome: "unavailable", message: `${applied.isError ? applied.text : GITHUB_DOWN}${retry}` });
+      }
+      const { value: run, count } = applied.data;
+      if (run.landed === 0) {
+        await giveBack();
+        await failed(true);
+        return reply(200, { ok: false, outcome: "refused", message: NOTHING_LANDED, ...(run.notDone.length > 0 ? { problems: run.notDone } : {}), count });
       }
       await kv.delete(`asksize:${key}`);
-      const run = applied.data;
-      const status = await editor.editState(owner, null);
-      const count = status.data?.draft.count ?? 0;
-      if (run.landed === 0) {
-        if (run.notDone.length === 0) return reply(200, { ok: true, outcome: "done", message: "Those changes are already on the pages, so nothing changed.", count, changed: [] });
-        return reply(200, { ok: false, outcome: "refused", message: "None of those changes could be made, so nothing changed.", problems: run.notDone });
-      }
       if (run.notDone.length > 0) {
         await meter.recordEnd("partial");
         return reply(200, { ok: true, outcome: "partial", message: `I couldn't do ${plural(run.notDone.length, "part", "parts")}:`, count, changed: run.changed, did: run.did, notDone: run.notDone });
@@ -567,8 +608,9 @@ export function createAsk(deps: AskDeps): AskService {
       return reply(200, { ok: true, outcome: "done", message: `Done: ${plural(run.landed, "change", "changes")}, not yet published.`, count, changed: run.changed, did: run.did });
     } catch {
       await giveBack();
+      await failed(false);
       log("plan_failed");
-      return reply(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
+      return reply(502, { ok: false, outcome: "unavailable", message: `${UNAVAILABLE_BUILD}${retry}` });
     }
   }
 
@@ -577,19 +619,19 @@ export function createAsk(deps: AskDeps): AskService {
     suggest,
     build,
 
-    async cancel(owner) {
+    async cancel(owner: Owner): Promise<{ status: number; body: AskDropAnswer }> {
       await kv.delete(`asksize:${await ownerKey(owner.email)}`);
       return { status: 200, body: { ok: true, count: 0, message: "Cancelled. Nothing was changed." } };
     },
 
-    async drop(owner) {
+    async drop(owner: Owner): Promise<{ status: number; body: AskDropAnswer }> {
       const result = await editor.editDropAsk(owner);
       if (result.isError) return { status: 400, body: { ok: false, count: 0, message: result.text } };
       const count = isObject(result.data) && typeof result.data.count === "number" ? result.data.count : 0;
       return { status: 200, body: { ok: true, count, message: "Put back the words from before your last ask." } };
     },
 
-    async send(owner) {
+    async send(owner: Owner): Promise<{ status: number; body: AskSendAnswer }> {
       const key = await ownerKey(owner.email);
       const held = await kv.get(`askout:${key}`, "json");
       if (!isObject(held) || typeof held.ask !== "string" || typeof held.page !== "string") return { status: 400, body: { ok: false, message: NOTHING_TO_SEND } };
@@ -610,7 +652,34 @@ export function createAsk(deps: AskDeps): AskService {
       return { status: 200, body: { ok: true, message: sent.message, ...(sent.request === undefined ? {} : { request: sent.request }) } };
     },
 
-    state: async (lastAsk) => ({ credits: await meter.credits(), lastAsk }),
+    state: async (lastAsk: { count: number } | null): Promise<AskState> => ({ credits: await meter.credits(), lastAsk }),
     usage: () => meter.usage(),
+    /** Writes what the request held, each key once. */
+    async flush(): Promise<void> {
+      await buffer.flush();
+      await meter.commit();
+    },
+  };
+}
+
+export function createAsk(deps: AskDeps): AskService {
+  /** Runs one request in its own session, and writes what it held whether it answered or threw. */
+  async function within<T>(run: (session: ReturnType<typeof createSession>) => Promise<T>): Promise<T> {
+    const session = createSession(deps);
+    try {
+      return await run(session);
+    } finally {
+      await session.flush();
+    }
+  }
+  return {
+    ask: (owner, body) => within((session) => session.ask(owner, body)),
+    suggest: (owner, body) => within((session) => session.suggest(owner, body)),
+    build: (owner) => within((session) => session.build(owner)),
+    cancel: (owner) => within((session) => session.cancel(owner)),
+    drop: (owner) => within((session) => session.drop(owner)),
+    send: (owner) => within((session) => session.send(owner)),
+    state: (lastAsk) => within((session) => session.state(lastAsk)),
+    usage: () => within((session) => session.usage()),
   };
 }

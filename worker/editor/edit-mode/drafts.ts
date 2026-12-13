@@ -390,7 +390,7 @@ export interface DraftMethods {
    * Runs a plan's steps through `ops` (the same methods a tap uses, over one read of the site) and makes them one step of history and one
    * "last ask". `run` says how many steps landed; with none, the draft and its history are left as they were.
    */
-  planApply<V>(owner: Owner, label: string, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<V | null>>;
+  planApply<V>(owner: Owner, label: string, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number } | null>>;
   /** The sections the owner may pick, each design of each (the ask box's list). */
   editSections(): Promise<ToolResult<SectionChoice[] | null>>;
   editDiscard(owner: Owner): Promise<ToolResult<null>>;
@@ -2018,7 +2018,7 @@ function build(deps: DraftDeps): Built {
       const after = await scoped.load(owner);
       if (done.landed === 0 || contentKey(after) === contentKey(start)) {
         // Nothing landed: the steps' own history entries are dropped with the buffer, and the stored draft and history stay as they were.
-        return { text: "Nothing changed.", data: done.value };
+        return { text: "Nothing changed.", data: { value: done.value, count: countOf(after) } };
       }
       const at = new Date().toISOString();
       const kept = trimmedHistory({ undo: pushed(history.undo, { label: label.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
@@ -2029,7 +2029,7 @@ function build(deps: DraftDeps): Built {
       await out.write(owner, after);
       await out.saveHistory(owner, kept);
       await flat.flush();
-      return { text: countText(after), data: done.value };
+      return { text: countText(after), data: { value: done.value, count: countOf(after) } };
     },
     editHistory: stepHistory,
     historyLabels: async (owner) => nextLabels((await load(owner)).top),

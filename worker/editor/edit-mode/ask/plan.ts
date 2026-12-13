@@ -36,6 +36,8 @@ export interface PlanList {
   label: string;
   itemLabel: string;
   count: number;
+  /** The items as the outline numbers them (item 1 is refs[0]): the live items not taken out, as their index in the page file, then the added ones as "@<id>". */
+  refs: (number | string)[];
   canAdd: boolean;
   canRemove: boolean;
 }
@@ -74,7 +76,7 @@ export function buildPlanContext(outline: PlanOutline, choices: SectionChoice[],
   const pages: PlanContext["pages"] = new Map();
   const fields: PlanContext["fields"] = new Map();
   const lists: PlanContext["lists"] = new Map();
-  const perPage: { path: string; json: (cut: number) => unknown }[] = [];
+  const perPage: { path: string; blocks: string[]; fieldIds: string[][]; listsOf: { id: string; block: string }[]; json: (cut: number, keep: number) => unknown }[] = [];
   for (const page of ordered) {
     const entries = (page.layout?.entries ?? []).filter((entry) => !entry.removed);
     const sections = entries.map((entry, at) => ({ number: at + 1, key: entry.key, type: entry.type, title: entry.title }));
@@ -92,42 +94,68 @@ export function buildPlanContext(outline: PlanOutline, choices: SectionChoice[],
       }),
     }));
     const listItems = page.lists.map((list) => {
-      const item: PlanList = { id: `l${lists.size + 1}`, page: page.path, block: list.block, pointer: list.pointer, label: list.label, itemLabel: list.itemLabel, count: list.live + list.added.length - list.removed.length, canAdd: list.canAdd, canRemove: list.canRemove };
+      const refs: (number | string)[] = [];
+      for (let at = 0; at < list.live; at += 1) if (!list.removed.includes(at)) refs.push(at);
+      for (const added of list.added) refs.push(`@${added.id}`);
+      const item: PlanList = { id: `l${lists.size + 1}`, page: page.path, block: list.block, pointer: list.pointer, label: list.label, itemLabel: list.itemLabel, count: refs.length, refs, canAdd: list.canAdd, canRemove: list.canRemove };
       lists.set(item.id, item);
       return item;
     });
     const design = (key: string): string | undefined => page.layout?.entries.find((entry) => entry.key === key)?.variant;
+    const sectionsOut = (cut: number, keep: number) =>
+      blocks.slice(0, keep).map(({ block, fields: list }) => ({ section: numberOf(block.index), type: block.type, design: design(String(block.index)), fields: list.map((f) => ({ id: f.id, label: f.label, kind: f.kind === "image" ? "photo description" : "text", max: f.max, words: words(f).slice(0, cut) })) }));
+    const shownLists = (keep: number) => listItems.filter((l) => blocks.slice(0, keep).some(({ block }) => String(block.index) === String(l.block)));
     perPage.push({
       path: page.path,
-      json: (cut) => ({
+      blocks: blocks.map(({ block }) => String(block.index)),
+      fieldIds: blocks.map(({ fields: list }) => list.map((f) => f.id)),
+      listsOf: listItems.map((l) => ({ id: l.id, block: String(l.block) })),
+      json: (cut, keep) => ({
         page: page.path,
         name: page.name,
         ...(page.isNew ? { new_page: true } : {}),
-        sections: blocks.map(({ block, fields: list }) => ({ section: numberOf(block.index), type: block.type, design: design(String(block.index)), fields: list.map((f) => ({ id: f.id, label: f.label, kind: f.kind === "image" ? "photo description" : "text", max: f.max, words: words(f).slice(0, cut) })) })),
+        sections: sectionsOut(cut, keep),
+        ...(keep < blocks.length ? { sections_not_shown: blocks.length - keep } : {}),
         section_order: sections.map((section) => ({ section: section.number, type: section.type, title: section.title })),
-        lists: listItems.map((l) => ({ id: l.id, section: numberOf(l.block), label: l.label, item: l.itemLabel, count: l.count, can_add: l.canAdd, can_remove: l.canRemove })),
+        lists: shownLists(keep).map((l) => ({ id: l.id, section: numberOf(l.block), label: l.label, item: l.itemLabel, count: l.count, can_add: l.canAdd, can_remove: l.canRemove })),
       }),
     });
   }
-  // The outline is cut to the cap: shorter quotes first, then pages from the end (the asked page comes first).
+  // The outline is cut to the cap and stays valid JSON: shorter quotes first, then whole pages from the end (the asked page comes first),
+  // then whole sections from the end of the one page left.
+  const render = (cut: number, shown: number, keep: number): string =>
+    safe({ pages: perPage.slice(0, shown).map((page, at) => page.json(cut, at === 0 ? keep : page.blocks.length)), ...(shown < perPage.length ? { not_shown: perPage.slice(shown).map((page) => page.path) } : {}) });
   let outlineJson = "";
-  let notShown: string[] = [];
+  let shownPages = perPage.length;
+  let keepFirst = perPage[0]?.blocks.length ?? 0;
   for (const cut of [200, 80, 30]) {
-    let shown = perPage.length;
+    shownPages = perPage.length;
+    keepFirst = perPage[0]?.blocks.length ?? 0;
     for (;;) {
-      outlineJson = safe({ pages: perPage.slice(0, shown).map((page) => page.json(cut)), ...(shown < perPage.length ? { not_shown: perPage.slice(shown).map((page) => page.path) } : {}) });
-      if (outlineJson.length <= ASK_LIMITS.maxOutlineChars || shown <= 1) break;
-      shown -= 1;
+      outlineJson = render(cut, shownPages, keepFirst);
+      if (outlineJson.length <= ASK_LIMITS.maxOutlineChars || shownPages <= 1) break;
+      shownPages -= 1;
     }
-    notShown = perPage.slice(shown).map((page) => page.path);
     if (outlineJson.length <= ASK_LIMITS.maxOutlineChars) break;
   }
-  if (outlineJson.length > ASK_LIMITS.maxOutlineChars) outlineJson = outlineJson.slice(0, ASK_LIMITS.maxOutlineChars);
+  while (outlineJson.length > ASK_LIMITS.maxOutlineChars && keepFirst > 0) {
+    keepFirst -= 1;
+    outlineJson = render(30, shownPages, keepFirst);
+  }
+  const notShown = perPage.slice(shownPages).map((page) => page.path);
+  // What the cut left out cannot be named: its ids are not in the outline.
+  const hiddenFields = new Set<string>();
+  const hiddenLists = new Set<string>();
+  perPage.forEach((page, at) => {
+    const keep = at >= shownPages ? 0 : at === 0 ? keepFirst : page.blocks.length;
+    page.fieldIds.slice(keep).forEach((ids) => ids.forEach((id) => hiddenFields.add(id)));
+    const kept = new Set(page.blocks.slice(0, keep));
+    for (const list of page.listsOf) if (!kept.has(list.block)) hiddenLists.add(list.id);
+  });
+  for (const id of hiddenFields) fields.delete(id);
+  for (const id of hiddenLists) lists.delete(id);
   const photos = new Map<string, string>();
   for (const upload of outline.uploads ?? []) if (upload.kind === "photo") photos.set(upload.id, upload.name);
-  // Fields on pages the cap left out cannot be named: their ids are not in the outline.
-  for (const [id, field] of fields) if (notShown.includes(field.page)) fields.delete(id);
-  for (const [id, list] of lists) if (notShown.includes(list.page)) lists.delete(id);
   return { pages, fields, lists, photos, choices, outline: outlineJson, notShown };
 }
 
@@ -168,7 +196,7 @@ export function planTools(ctx: PlanContext): unknown[] {
                 type: nullable("string", "add_section: the kind of section, from <section_choices>."),
                 variant: nullable("string", "add_section: the design of that kind, from <section_choices>."),
                 list: nullable("string", "add_item and remove_item: the list id, as in the outline."),
-                item: nullable("integer", "remove_item: the number of the item, counting from 1 as the list shows them now."),
+                item: nullable("integer", "remove_item: the number of the item in that list, counting from 1 as <site_outline> lists it, before any step of this plan is done (the first remove_item and the second both count the same list)."),
                 name: nullable("string", "new_page: the page's name."),
                 title: nullable("string", "new_page: the title search results show."),
                 description: nullable("string", "new_page: the description search results show."),
@@ -215,6 +243,7 @@ export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
   const notDone = input.left_out.filter((item): item is string => typeof item === "string").map((item) => oneLine(item, 200)).filter((item) => item !== "").slice(0, 8);
   const steps: PlanStep[] = [];
   const pages = new Set<string>();
+  let newPages = 0;
   let tooMany = 0;
   for (const raw of input.steps) {
     if (!isObject(raw) || Object.keys(raw).some((key) => !KEYS.has(key)) || typeof raw.action !== "string" || !(PLAN_STEPS as readonly string[]).includes(raw.action)) {
@@ -229,7 +258,7 @@ export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
     }
     const where = page === null ? "" : (ctx.pages.get(page)?.name ?? page);
     if (page !== null) {
-      if (!pages.has(page) && pages.size >= ASK_LIMITS.maxPlanPages) {
+      if (!pages.has(page) && pages.size + newPages >= ASK_LIMITS.maxPlanPages) {
         tooMany += 1;
         continue;
       }
@@ -288,8 +317,11 @@ export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
         const title = typeof raw.title === "string" ? raw.title : null;
         const description = typeof raw.description === "string" ? raw.description : null;
         if (name === null || title === null || description === null || typeof raw.menu !== "boolean") notDone.push("a new page I could not make");
-        else if (pages.size >= ASK_LIMITS.maxPlanPages) tooMany += 1;
-        else steps.push({ action: "new_page", name, title, description, menu: raw.menu });
+        else if (pages.size + newPages >= ASK_LIMITS.maxPlanPages) tooMany += 1;
+        else {
+          newPages += 1;
+          steps.push({ action: "new_page", name, title, description, menu: raw.menu });
+        }
       }
     }
   }
@@ -363,7 +395,13 @@ export async function runPlan(ops: PlanOps, owner: Owner, plan: ReadPlan, ctx: P
       case "add_item":
       case "remove_item": {
         const { list } = step;
-        const input = step.action === "add_item" ? { page: step.page, action: "add-item", block: list.block, list: list.pointer } : { page: step.page, action: "remove-item", block: list.block, list: list.pointer, index: step.item - 1 };
+        // The plan counts the list as the outline showed it: removed items hidden, added ones last.
+        const ref = step.action === "remove_item" ? list.refs[step.item - 1] : undefined;
+        if (step.action === "remove_item" && ref === undefined) {
+          run.notDone.push(`taking out a ${list.itemLabel.toLowerCase()} on ${name} that I could not find`);
+          break;
+        }
+        const input = step.action === "add_item" ? { page: step.page, action: "add-item", block: list.block, list: list.pointer } : { page: step.page, action: "remove-item", block: list.block, list: list.pointer, index: ref };
         const done = await ops.layoutSave(owner, input);
         const what = `${step.action === "add_item" ? "adding" : "taking out"} a ${list.itemLabel.toLowerCase()} on ${name}`;
         if (done.isError) refuse(what, done.data, done.text);

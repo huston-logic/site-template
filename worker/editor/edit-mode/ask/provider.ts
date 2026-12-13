@@ -29,6 +29,8 @@ export interface ProviderInput {
   maxTokens?: number;
   /** Makes this tool the only answer (the plan call). */
   forceTool?: string;
+  /** How long to wait for the answer; a small ask's `ASK_LIMITS.timeoutMs` when absent. */
+  timeoutMs?: number;
   fetch?: typeof fetch;
 }
 
@@ -179,7 +181,7 @@ export async function callAsk(input: ProviderInput): Promise<ProviderResult> {
       method: "POST",
       headers: { "x-api-key": input.apiKey, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" },
       body: JSON.stringify(askBody(input)),
-      signal: AbortSignal.timeout(ASK_LIMITS.timeoutMs),
+      signal: AbortSignal.timeout(input.timeoutMs ?? ASK_LIMITS.timeoutMs),
     });
   } catch {
     return { kind: "no-answer", status: 0 };

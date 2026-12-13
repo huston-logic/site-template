@@ -40,7 +40,7 @@ interface State {
 }
 const stateOf = async (r: OwnerRig, path = "/guide"): Promise<State> => (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=${encodeURIComponent(path)}`, { headers: await headers() }))).json()) as State;
 const types = async (r: OwnerRig): Promise<string[]> => ((await stateOf(r)).layout?.entries ?? []).filter((e) => !e.removed).map((e) => e.type);
-const rig = (heading = "Before you come") => makeOwnerRig({ ...pagesOf(), "src/content/pages/guide.json": guide(heading) }, { ai: {} });
+const rig = (heading = "Before you come") => makeOwnerRig({ ...pagesOf(), "src/content/pages/guide.json": guide(heading) }, { ai: {}, strictKv: true });
 
 interface Sent {
   system: { text: string }[];
