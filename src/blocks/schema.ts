@@ -238,6 +238,8 @@ export type BlockInstance = {
   type: string;
   variant?: string;
   anchor?: string;
+  /** `true` keeps the section in the file but out of the built page (Edit mode build 10, L3). */
+  hidden?: true;
   content: Record<string, unknown>;
 };
 

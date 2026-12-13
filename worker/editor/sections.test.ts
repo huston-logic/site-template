@@ -21,7 +21,7 @@ import {
 import { registry } from "./test-support.ts";
 
 const live = (n: number): LayoutEntry[] => naturalEntries(n);
-const nw = (id: string, extra: Partial<{ removed: true; type: string }> = {}): LayoutEntry => ({ id, type: extra.type ?? "prose", content: { heading: `new ${id}`, paragraphs: ["x"] }, ...(extra.removed ? { removed: true as const } : {}) });
+const nw = (id: string, extra: Partial<{ removed: true; type: string }> = {}): LayoutEntry => ({ id, type: extra.type ?? "prose", content: { heading: `new ${id}`, paragraphs: [{ text: "x" }] }, ...(extra.removed ? { removed: true as const } : {}) });
 
 /** Runs the operations on a page of `n` labelled blocks and returns the labels in order. */
 function labels(n: number, entries: LayoutEntry[], edits: { page: string; pointer: string; value: unknown }[] = []): string[] {

@@ -26,7 +26,7 @@ const guide = JSON.stringify(
     status: "live",
     blocks: [
       { type: "hero", content: { title: "The guide" } },
-      { type: "prose", content: { heading: "Before you come", paragraphs: ["Bring your questions."] } },
+      { type: "prose", content: { heading: "Before you come", paragraphs: [{ text: "Bring your questions." }] } },
       { type: "faq", content: { heading: "Questions", items: [{ question: "Is there parking?", answer: "Yes, out the back." }, { question: "Is it quiet?", answer: "Mostly." }] } },
       { type: "closing-cta", content: { heading: "See you soon", action: { label: "Get in touch", href: "/contact" } } },
     ],
@@ -42,7 +42,7 @@ const about = JSON.stringify(
     status: "live",
     blocks: [
       { type: "hero", content: { title: "About us" } },
-      { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: ["We have been here a while."] } },
+      { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: [{ text: "We have been here a while." }] } },
     ],
   },
   null,
@@ -71,8 +71,10 @@ const stateOf = async (r: OwnerRig): Promise<State> => (await (await r.handle(ne
 const rig = (options: { monthlyCredits?: number; dailyCredits?: number } = {}) => makeOwnerRig({ ...pagesOf(), "src/content/pages/guide.json": guide, "src/content/pages/about-us.json": about }, { ai: options, strictKv: true });
 
 interface Outline {
-  pages: { page: string; sections: { section: number; type: string; fields: { id: string; label: string; kind: string; words: string }[] }[]; lists: { id: string; section: number }[] }[];
+  pages: { page: string; sections: { section: number; type: string; fields: { id: string; label: string; kind: string; words: string }[] }[]; lists: { id: string; section: number; label?: string }[] }[];
 }
+/** The guide's questions list (its prose section has a list of paragraphs too). */
+const questionsOf = (body: unknown) => outlineOf(body).pages.find((p) => p.page === "/guide")?.lists.find((l) => l.label === "Questions");
 const outlineOf = (body: unknown): Outline => JSON.parse(/<site_outline>(.*?)<\/site_outline>/s.exec(userMessageOf(body))?.[1] ?? "{}") as Outline;
 /** The id of the field on `page` whose words are `words` in the plan request's outline. */
 function idOf(body: unknown, page: string, text: string): string {
@@ -117,7 +119,7 @@ test("a medium ask is said back, costs 1 until Build, and Build costs 4 more and
       steps: [
         step("change_text", "/guide", { field: idOf(body, "/guide", "The guide"), text: "Your friendly guide" }),
         step("change_text", "/guide", { field: idOf(body, "/guide", "Before you come"), text: "Before you visit" }),
-        step("remove_item", "/guide", { list: outlineOf(body).pages.find((p) => p.page === "/guide")?.lists[0]?.id, item: 2 }),
+        step("remove_item", "/guide", { list: questionsOf(body)?.id, item: 2 }),
       ],
       left_out: [],
     }),
@@ -156,7 +158,7 @@ test("Build writes each KV key once, however many steps the plan has (Workers KV
       steps: [
         step("change_text", "/guide", { field: idOf(body, "/guide", "The guide"), text: "Your friendly guide" }),
         step("change_text", "/guide", { field: idOf(body, "/guide", "Before you come"), text: "Before you visit" }),
-        step("remove_item", "/guide", { list: outlineOf(body).pages.find((p) => p.page === "/guide")?.lists[0]?.id, item: 2 }),
+        step("remove_item", "/guide", { list: questionsOf(body)?.id, item: 2 }),
       ],
       left_out: [],
     }),
@@ -428,7 +430,7 @@ test("remove_item counts the list as the outline shows it: items already taken o
   r.queue.push(() => medium());
   await ask(r, "make the whole guide friendlier");
   r.queue.push((body) => {
-    const list = outlineOf(body).pages.find((p) => p.page === "/guide")?.lists[0] as { id: string; count: number } | undefined;
+    const list = questionsOf(body) as { id: string; count: number } | undefined;
     assert.equal(list?.count, 2, "the question taken out is not counted; the added one is");
     return toolReply(PLAN_TOOL, { steps: [step("remove_item", "/guide", { list: list?.id, item: 2 }), step("remove_item", "/guide", { list: list?.id, item: 3 })], left_out: [] });
   });
@@ -436,9 +438,10 @@ test("remove_item counts the list as the outline shows it: items already taken o
   assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
   assert.equal(built.body.did?.length, 1, "item 2 is the added one");
   assert.equal(built.body.notDone?.length, 1, "there is no item 3");
-  const state = (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=%2Fguide`, { headers: await headers() }))).json()) as { lists: { removed: number[]; added: unknown[] }[] };
-  assert.deepEqual(state.lists[0].removed, [0], "the live second question stays");
-  assert.equal(state.lists[0].added.length, 0);
+  const state = (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=%2Fguide`, { headers: await headers() }))).json()) as { lists: { block: number; removed: number[]; added: unknown[] }[] };
+  const questions = state.lists.find((l) => l.block === 2);
+  assert.deepEqual(questions?.removed, [0], "the live second question stays");
+  assert.equal(questions?.added.length, 0);
 });
 
 test("new pages count toward the cap of 5 pages", async () => {
@@ -567,6 +570,33 @@ test("one page too big for the outline is cut by whole sections, stays valid JSO
   const named = new Set(shown.flatMap((section) => section.fields.map((field) => field.id)));
   assert.equal(ctx.fields.size, named.size, "only the fields the outline shows can be named");
   assert.ok([...ctx.fields.keys()].every((id) => named.has(id)));
+});
+
+test("the outline marks a hidden section and a list's hidden items, and numbers items in the owner's order", () => {
+  const field = (pointer: string, value: string) => ({ pointer, kind: "text" as const, label: pointer, max: 90, min: 1, required: true, value });
+  const entry = (key: string, type: string, hidden = false) => ({ key, type, variant: "default", title: type, isNew: false, removed: false, moved: false, hidden, fileHidden: hidden, keep: null, up: null, down: null });
+  const ctx = buildPlanContext(
+    {
+      pages: [
+        {
+          path: "/p",
+          name: "P",
+          isNew: false,
+          blocks: [{ index: 1, type: "faq", fields: [field("/heading", "Questions")] }],
+          layout: { page: "/p", isNew: false, entries: [entry("0", "hero"), entry("1", "faq"), entry("2", "steps", true)] },
+          lists: [{ block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", min: 1, max: 5, live: 3, removed: [], added: [], refs: [2, 0, 1], moved: true, hidden: [0], fileHidden: [], canAdd: true, canRemove: true }],
+        },
+      ],
+      draftEdits: [],
+      uploads: null,
+    },
+    [],
+    "/p",
+  );
+  const parsed = JSON.parse(ctx.outline) as { pages: { section_order: { hidden?: boolean }[]; lists: { hidden_items?: number[] }[] }[] };
+  assert.deepEqual(parsed.pages[0].section_order.map((section) => section.hidden), [undefined, undefined, true]);
+  assert.deepEqual(parsed.pages[0].lists[0].hidden_items, [2], "the second item shown (index 0) is the hidden one");
+  assert.deepEqual([...ctx.lists.values()][0].refs, [2, 0, 1]);
 });
 
 test("the outcome counts are on the owner page, counts only", async () => {

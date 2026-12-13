@@ -28,18 +28,18 @@ const business = {
 const files: Record<string, string> = {
   "src/content/pages/alpha.json": page("/alpha", "Alpha", [
     { type: "hero", content: { title: "Alpha" } },
-    { type: "prose", content: { heading: "Book now", paragraphs: ["Come in."] } },
-    { type: "prose", content: { heading: "Book now ", paragraphs: ["Or call."] } },
+    { type: "prose", content: { heading: "Book now", paragraphs: [{ text: "Come in." }] } },
+    { type: "prose", content: { heading: "Book now ", paragraphs: [{ text: "Or call." }] } },
   ]),
   "src/content/pages/beta.json": page("/beta", "Beta", [
     { type: "hero", content: { title: "Beta" } },
-    { type: "prose", content: { heading: "Book now", paragraphs: ["Come in."] } },
+    { type: "prose", content: { heading: "Book now", paragraphs: [{ text: "Come in." }] } },
     { type: "faq", content: { heading: "Questions", items: [{ question: "Book now", answer: "Yes." }, { question: "Is it quiet?", answer: "Mostly." }] } },
   ]),
   "src/content/pages/gamma.json": page("/gamma", "Gamma", [
     { type: "hero", content: { title: "Gamma" } },
-    { type: "prose", content: { heading: "555 0142", paragraphs: ["Call."] } },
-    { type: "prose", content: { heading: "Book now, please", paragraphs: ["Longer words are not the same."] } },
+    { type: "prose", content: { heading: "555 0142", paragraphs: [{ text: "Call." }] } },
+    { type: "prose", content: { heading: "Book now, please", paragraphs: [{ text: "Longer words are not the same." }] } },
   ]),
   "src/content/business.json": JSON.stringify(business, null, 2) + "\n",
 };
@@ -91,6 +91,33 @@ test("a section the owner took out, and a place the target names itself, are not
   assert.equal((await t.editor.layoutSave(owner, { page: "/beta", action: "remove", block: "1" })).isError, undefined);
   const places = placesOf(await same(t, "Book now", { page: "/alpha", pointer: HEADING }));
   assert.equal(places.some((entry) => entry.page === "/beta" && entry.pointer === HEADING), false);
+});
+
+test("a hidden section, and a hidden list entry, are not offered; one shown again in the draft is, and the paragraph pointers carry /text", async () => {
+  const t = make();
+  // beta's questions are block 2: hide the whole section, then check its entry hides alone too.
+  assert.equal((await t.editor.editSave(owner, { page: "/beta", pointer: "/blocks/2/hidden", value: true })).isError, undefined);
+  let places = placesOf(await same(t, "Book now", { page: "/alpha", pointer: HEADING }));
+  assert.equal(places.some((entry) => entry.page === "/beta" && entry.pointer.startsWith("/blocks/2/")), false, "a draft-hidden section");
+  assert.equal((await t.editor.editSave(owner, { page: "/beta", pointer: "/blocks/2/hidden", value: null })).isError, undefined);
+  assert.equal((await t.editor.editSave(owner, { page: "/beta", pointer: "/blocks/2/content/items/0/hidden", value: true })).isError, undefined);
+  places = placesOf(await same(t, "Book now", { page: "/alpha", pointer: HEADING }));
+  assert.equal(places.some((entry) => entry.pointer === "/blocks/2/content/items/0/question"), false, "a draft-hidden entry");
+  assert.ok(places.some((entry) => entry.page === "/beta" && entry.pointer === HEADING));
+  // Words in a paragraph are found at /paragraphs/N/text.
+  const para = placesOf(await same(t, "Come in.", { page: "/alpha", pointer: "/blocks/1/content/paragraphs/0/text" }));
+  assert.deepEqual(spots(para), ["/beta/blocks/1/content/paragraphs/0/text"]);
+});
+
+// A page file that hides things already.
+test("a section and an entry the page file hides are not offered", async () => {
+  const hidden = { ...files, "src/content/pages/beta.json": page("/beta", "Beta", [
+    { type: "hero", content: { title: "Beta" } },
+    { type: "prose", hidden: true, content: { heading: "Book now", paragraphs: [{ text: "Come in." }] } },
+    { type: "faq", content: { heading: "Questions", items: [{ question: "Book now", answer: "Yes.", hidden: true }, { question: "Is it quiet?", answer: "Mostly." }] } },
+  ]) };
+  const t = makeUploadsEditor({ github: seedSite(hidden), config: { editMode: true } });
+  assert.deepEqual(spots(placesOf(await same(t, "Book now", { page: "/alpha", pointer: HEADING }))), ["/alpha/blocks/2/content/heading"]);
 });
 
 const group = (t: UploadsEditor, targets: unknown, value: unknown, was = "Book now") => t.editor.editSaveGroup(owner, { targets, value, was });

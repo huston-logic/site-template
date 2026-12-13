@@ -44,7 +44,7 @@ const targeted = (properties: Record<string, unknown>) => ({
 const position = (what: string) => ({ type: "integer", minimum: 1, description: `${what} (1-based, as the owner sees it).` });
 const pointer = {
   type: "string",
-  description: 'JSON Pointer inside the page, such as "/blocks/1/content/paragraphs/1" (indexes here start at 0).',
+  description: 'JSON Pointer inside the page, such as "/blocks/1/content/paragraphs/1/text" (indexes here start at 0).',
 };
 const strict = (properties: Record<string, unknown>) => ({
   type: "object",
@@ -65,8 +65,8 @@ const operationSchemas: Record<string, unknown>[] = [
     block: {
       type: "object",
       description:
-        "The new section: type, content, and optionally variant and anchor. A photo is { src, alt, focus? }: use upload:<id> as src for an upload (focus is center, top, bottom, left or right: where a cropped photo keeps its focus).",
-      properties: { type: { type: "string" }, variant: { type: "string" }, anchor: { type: "string" }, content: { type: "object" } },
+        "The new section: type, content, and optionally variant, anchor and hidden (true keeps the section in the file but out of the visitors' view). A photo is { src, alt, focus? }: use upload:<id> as src for an upload (focus is center, top, bottom, left or right: where a cropped photo keeps its focus).",
+      properties: { type: { type: "string" }, variant: { type: "string" }, anchor: { type: "string" }, hidden: { const: true }, content: { type: "object" } },
       required: ["type", "content"],
       additionalProperties: false,
     },

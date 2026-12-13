@@ -14,8 +14,8 @@ export function ProseBlock({ content, anchor, headingId }: BlockProps<ContentOf<
         </h2>
         <div className="mt-8 max-w-measure space-y-5 text-body">
           {content.paragraphs.map((paragraph, index) => (
-            <p key={index} {...field(`/paragraphs/${index}`)}>
-              <Text>{paragraph}</Text>
+            <p key={index} {...field(`/paragraphs/${index}/text`)}>
+              <Text>{paragraph.text}</Text>
             </p>
           ))}
         </div>

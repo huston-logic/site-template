@@ -15,7 +15,7 @@ const guide = (heading: string) =>
       status: "live",
       blocks: [
         { type: "hero", content: { title: "The guide" } },
-        { type: "prose", content: { heading, paragraphs: ["Bring your questions."] } },
+        { type: "prose", content: { heading, paragraphs: [{ text: "Bring your questions." }] } },
         { type: "faq", content: { heading: "Questions", items: [{ question: "Is there parking?", answer: "Yes, out the back." }] } },
         { type: "closing-cta", content: { heading: "See you soon", action: { label: "Get in touch", href: "/contact" } } },
       ],

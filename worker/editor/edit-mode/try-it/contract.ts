@@ -76,6 +76,8 @@ export interface TryItLayoutEntry {
   maxPerPage?: number;
   /** Why Remove is not allowed (src/edit-mode/sections.ts, mustKeep), or null. */
   keep: string | null;
+  /** True when the page file hides the section (build 10, L3). */
+  hidden?: true;
 }
 
 /** A list of objects in a block (a FAQ's questions, the steps) the demo may add items to and take items out of (build 6, PR 2): the same limits the Worker keeps. */
@@ -90,6 +92,8 @@ export interface TryItList {
   max: number;
   /** How many items the page file holds. */
   live: number;
+  /** The indexes of the items the page file hides (build 10, L3). */
+  hidden?: number[];
 }
 
 /** `/_try-it/pages/<file>.json`: a live page's editable blocks (blocks with no editable field are left out), and every block in `layout`. */
