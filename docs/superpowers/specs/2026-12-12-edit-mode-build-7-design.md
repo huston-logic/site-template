@@ -41,7 +41,7 @@ photo rule), with the same checks; nothing is uploaded.
 **E2. Fonts show at once.** Picking a font changes the page at once, for each role (Headings, Body, Accent). The
 editor-only files: one latin woff2 per curated font and role (display and body 400 to 700, accent italic 400), fetched once
 by `node scripts/fetch-font-files.mjs` into `src/brand/edit-fonts/` (committed, listed in `src/brand/edit-font-files.ts`,
-about 490 KB in all) and copied by `scripts/finish-build.mjs` to `out/_edit-fonts/` only in a build that carries Edit mode
+about 480 KB in all) and copied by `scripts/finish-build.mjs` to `out/_edit-fonts/` only in a build that carries Edit mode
 markers or try-it mode (`editMarkersFor` or `tryItFor`). A production build with both off ships none. The state's
 `fontOptions` give each option its `file` and each role its CSS variable; the editor loads only the picked file
 (`FontFace`, `font-src 'self'`, no CSP change) and sets that role's variable (`--hl-outfit`, `--font-inter`,

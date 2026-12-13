@@ -37,6 +37,21 @@ The first time a change is seen live, the Worker stores the time. Later answers 
 
 Edit mode lets the owner change the site by tapping it. The owner taps a piece of text or a photo, changes it, and sees the change on the page before it goes live. Tapping does not use AI. An optional ask box does: the owner types what they want, and an AI makes the edits (see "The ask box" below). Edits from either way run the same checks, show the same change list, publish the same way and have the same undo as a chat change. Edit mode is off until Huston Logic turns it on for the site (see "Set it up on one site" below). A visitor with no account can also try Edit mode in a demo, where nothing is saved (see "Try-it mode" below).
 
+### The rule: empower and warn
+
+Grant decided this rule on 12 December 2026. The editor lets an owner change anything they can follow simple instructions for. Where a change is risky, the editor warns plainly. The owner can always send a request to Huston Logic with **Send this to Huston Logic**. A limit stays only where it costs AI money, protects visitors (contrast, which is how far apart the text and background colors are, accessibility, and a page that would break) or protects security.
+
+In build 7 this means:
+
+- The logo is changed by tapping **Style**, then **Logo**. The owner no longer has to ask for it.
+- A picked font shows on the page at once.
+- Approved colors come first. Any other color can be used, with a warning.
+- The contrast check stays the one hard stop. A color that is hard to read is not used, and the screen offers the nearest readable shade.
+- Previews have no limit an owner can reach.
+- The search text fields say why they have their limits.
+
+Every limit that stays, and why, is in the table in `docs/superpowers/specs/2026-12-12-edit-mode-build-7-design.md` (section R1).
+
 ### What it does
 
 - The owner opens their own site in Edit mode. They tap a piece of text and type over it, or tap a photo and swap it.
@@ -59,13 +74,20 @@ Edit mode lets the owner change the site by tapping it. The owner taps a piece o
 9. For **Section**, the screen shows **Move up**, **Move down**, **Remove** and **Ask for a change to this section**. When you tapped something inside an item of a list (a question, a step, a photo of a gallery), it also shows **Take out this item**. A move or removal that is not allowed stays on the screen, turned off, and says why.
 10. For **Page**, **Your pages** lists every live page and each new page you have started, one row each. The page you are on is marked and is not a link. A row goes to that page with Edit mode on and your unpublished changes kept. Under **This page** are three fields on one form screen: **Name in the menu** (when the page is in the menu), **Title for search** and **Description for search**. A menu name shows on every page, so the screen says: "This shows on every page. A change here changes them all."
 11. For **New**, **Section** opens the picker of this site's section designs. The new section goes after the section you tapped. If you did not tap a section, it goes after the last section that is not a closing one. **Page** opens the new-page form: a page name, a title for search, a description for search, and whether to show the page in the menu. When the section you tapped has a list, **Item in this list** adds one more item to its end (see "Files and list items" below).
-12. For **Style**, the screen starts with the line "This shows on every page. A change here changes them all." Then **Brand color** and **Accent color** show eight swatches each. A swatch that is hard to read is refused, and the screen says why. A color shows on the page at once. In the owner's editor, **Other color** opens a color picker. Then the three fonts, **Headings**, **Body** and **Accent**, each open a list of this site's allowed fonts for that role. A font shows on the page only after it is published, because only published font files are on the site, and the screen says so. **Logo** shows the logo as it is now, with **Ask for a new logo**, which opens the ask (or **Send this to Huston Logic** when the ask box is off). On a site with a fixed brand, the screen says "Your brand is set by Huston Logic." and offers the ask row, as on every screen. A brand change needs a preview before it can be published (see "Brand guardrails" below).
-13. On a keyboard, press Tab to a text or photo, then press Enter to open its sheet. Each section also has a hidden button, "Section 2 of 6: ...", that shows when you Tab to it.
-14. A tap on something that cannot change still opens the sheet and says why in one line. Close the sheet with **Close**, a swipe down, the browser's Back (on an iPhone, swipe in from the left edge), or Escape.
-15. Every screen ends with an ask row. **Ask for something else** opens the ask box when it is on. **Send this to Huston Logic** is on every screen, with or without the ask box. It opens a box of 1 to 1,000 characters and one button. You can send 5 requests a day. After that the screen says, "You've sent 5 requests to Huston Logic today. Send more tomorrow."
-16. Press **Review and publish**. The change list shows the old and new words. A change to something that shows on every page adds one line above the list: "Shows on every page: <labels>." Read it, then press **Publish** only if it is right.
-17. The bar shows **checking**, then **going live**, then **live**. These are the same status words a chat change uses. When a change reaches live, the bar shows a short "Live! Change N is on your site." message. If a check fails, the bar shows **stuck**. The owner page says which check failed.
-18. To take back the last change, press **Undo last change**. It shows its own change list. Press **Publish** to confirm it, as for any change.
+12. For **Style**, the screen starts with the line "This shows on every page. A change here changes them all." Then **Brand color** and **Accent color** each show, in this order: **Approved colors**, marked "From your brand's style guide" (the brand's own color and the colors Huston Logic approved for it); then **Other colors**; then **Any color**, a color picker with **Use this color**. A color shows on the page at once. A color that is not one of the approved ones shows one warning: "This color isn't one of your brand's approved colors. It moves your site away from your brand, and it changes every page." A color that is hard to read is marked **Hard to read** and is not used. The screen says why, and offers one button, **Use <color> instead**, for the nearest readable shade. Then the three fonts, **Headings**, **Body** and **Accent**, each open the site's list of fonts for that role. A picked font shows on the page at once. **Logo** opens the Logo screen (step 13). On a site with a fixed brand, the screen says "Your brand is set by Huston Logic." and offers the ask row, as on every screen. A brand change needs a preview before it can be published (see "Brand guardrails" below).
+13. For **Logo**, the screen shows the logo as it is now, or "Your business name, as text" when no logo is set. Under it are short tips, **Choose a logo file**, a description box (filled in with your business name) and **Use this logo**. When a logo is set, **Use my business name instead** is there too. The tips, in plain words:
+   - An SVG (a drawing file made of shapes) is the best kind of logo file. But an SVG can carry hidden code, so this site never takes one from an upload. Send it to Huston Logic with the button on the screen, and they add it.
+   - To change the logo yourself now, use a PNG (a picture file) with a clear background. JPEG and WebP work too.
+   - Wide and short works best, like a sign: at least 160 by 80 pixels. About 600 by 200 is best. The logo shows 40 pixels tall at the top of every page.
+   - Two versions help. One has your business name (upload it here). The other has only the mark, for the small icon in the browser tab (send it to Huston Logic).
+
+   Each check that fails says what is wrong and how to fix it. The checks are: an SVG, a file that is not a picture, a PDF, a file too big, too small, taller than it is wide, more than 6 times wider than it is tall, and a description that is missing. The new logo shows at the top and bottom of the page at once. It is a brand change, so it needs a preview before it can be published.
+14. On a keyboard, press Tab to a text or photo, then press Enter to open its sheet. Each section also has a hidden button, "Section 2 of 6: ...", that shows when you Tab to it.
+15. A tap on something that cannot change still opens the sheet and says why in one line. Close the sheet with **Close**, a swipe down, the browser's Back (on an iPhone, swipe in from the left edge), or Escape.
+16. Every screen ends with an ask row. **Ask for something else** opens the ask box when it is on. **Send this to Huston Logic** is on every screen, with or without the ask box. It opens a box of 1 to 1,000 characters and one button. You can send 5 requests a day. After that the screen says, "You've sent 5 requests to Huston Logic today. Send more tomorrow."
+17. Press **Review and publish**. The change list shows the old and new words. A change to something that shows on every page adds one line above the list: "Shows on every page: <labels>." Read it, then press **Publish** only if it is right.
+18. The bar shows **checking**, then **going live**, then **live**. These are the same status words a chat change uses. When a change reaches live, the bar shows a short "Live! Change N is on your site." message. If a check fails, the bar shows **stuck**. The owner page says which check failed.
+19. To take back the last change, press **Undo last change**. It shows its own change list. Press **Publish** to confirm it, as for any change.
 
 ### What it can change
 
@@ -77,7 +99,13 @@ Edit mode can change:
 - On a blog post's own page: the post's title, its summary (the line under the title) and its photo.
 - A team member's photo, where the team section shows it.
 - A page's name in the menu, and its title and description for search.
-- The brand color and the accent color, and the three fonts (headings, body and accent) from the list the site offers. A font shows once it is published.
+- The brand color and the accent color, and the three fonts (headings, body and accent) from the list the site offers. A color or a font shows on the page at once.
+- The logo, in the header and footer. Tap **Style**, then **Logo**.
+- The business name, in the header when there is no logo, and in the footer.
+- A testimonial's words: the quote, the name, the role and the business.
+- A video's title and caption.
+- An episode's title and summary.
+- A team member's name, role and bio.
 - Sections on a page: add, move and remove them, and make a new page. See "Sections and new pages" below.
 - Items in a list inside a section, such as the questions of a FAQ, steps, highlights or the photos of a gallery: add one, take one out, take it back. See "Files and list items" below.
 - Photos and files you add: the **Files** tile keeps them, and **Pick from your files** puts a photo on the page.
@@ -87,17 +115,17 @@ Edit mode can change:
 Edit mode does not change these. Ask by chat for them, or wait for a later build:
 
 - Videos.
-- The logo. Use **Ask for a new logo** on the **Style** screen, or ask by chat.
+- Videos' addresses (the YouTube or Vimeo link) and episodes' addresses (the Spotify or Apple Podcasts link). Each needs its own link screen.
 - Adding or removing the items of a collection: a post, a video, an episode, a testimonial or a team member. These are still a chat task.
-- A post's date and body, and other collection items such as videos, episodes and testimonials.
-- The business name, the opening hours (the days and times) and the social links.
+- A post's date and body.
+- The opening hours (the days and times) and the social links. These are planned. Each needs its own screen.
 - Removing a required line: a title, a heading or a phone number cannot be saved empty.
 
 ### Limits
 
 - Each text box has the length limit of its section. A counter appears at 80% of the limit.
-- A page's title for search is 1 to 60 characters. Its description for search is 50 to 160 characters.
-- A color or font change needs a preview link, set up on the site as it is for a chat change. The review shows the preview link first. Each **Review and publish** of a color or font change makes a new preview, and previews count toward the daily limit, so review once you have made all your style changes.
+- A page's title for search is 1 to 60 characters, and its description for search is 50 to 160 characters. Search results show about 60 characters of a title and about 160 of a description. A longer one gets cut off. A description under 50 characters does not tell searchers enough about the page. The screen says why when a length is refused.
+- A color, font or logo change needs a preview link, set up on the site as it is for a chat change. The review shows the preview link first.
 - **Send this to Huston Logic** sends up to 5 requests a day.
 - Text is plain text. The only formatting is **bold**. Line breaks are not allowed, and pasted formatting is removed.
 - A required text box cannot be saved empty. An optional one can (see above).
@@ -126,6 +154,7 @@ For tapping, nothing else is needed. There is no new secret and no new binding, 
 - Previews and CI builds always carry the markers and the loader, as they carry drafts. The accessibility and Lighthouse checks run with them.
 - Build 5 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. The editor's script grew from about 72 KB to 114 KB (20 KB to 31 KB compressed), or 123 KB (33 KB compressed) with the ask box; the demo's script from about 109 KB to 152 KB (41 KB compressed). Visitors never load either.
 - Build 6 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. Visitors never load them. Sizes: the editor's script grew from about 118 KB to 169 KB (32 KB to 44 KB compressed), or 127 KB to 179 KB (34 KB to 47 KB compressed) with the ask box; the demo's script from about 156 KB to 230 KB (41 KB to 60 KB compressed). Files and list items account for the last step of that growth (about 19 KB for the editor and 29 KB for the demo); the demo's page files also gain a short list of each block's lists. With Edit mode off, a production build is unchanged: every page is byte for byte the same as before.
+- Build 7 changes only the editor's own files. It also adds the editor-only font files: one per font on the site's list, about 480 KB in all. A build copies them to `/_edit-fonts/` only when it carries Edit mode or the demo. The editor loads only the one font that is picked, and visitors never load any of them. Sizes: [[EDITOR_SIZES]]. With Edit mode off, a production build is unchanged: every page and every script and style file is byte for byte the same.
 
 ### Known limits
 
@@ -153,18 +182,23 @@ On an iPhone in Safari, with the address bar at the bottom:
 11. Tap a design image (one built into a section). The sheet says why it cannot change, and it offers **Send this to Huston Logic**. In the demo, it says nothing is sent.
 12. Tap something in a section, open **Section**, and press **Move down**. Then press **Back**. You are back at the tiles.
 13. Open **Page** and choose another page. Your count of unpublished changes is kept.
-14. Open **Style** and tap a brand color swatch. The color changes on the page at once. Tap the pale yellow swatch. It is refused, and the sheet says why.
-15. Open **New** and press **Section**. The picker opens. The sheet is no taller than about half the screen, and a long screen scrolls inside it.
-16. Turn on VoiceOver (the iPhone's screen reader, which reads the screen aloud). Swipe across the tiles. Each one is read as a button with its one word. **Back** and **Close** are read too.
-17. Turn on reduced motion (Settings > Accessibility > Motion, a setting that turns off movement on screen). Open a screen. It appears without sliding.
-18. Open **Files** and press **Add a photo or file**. Choose a photo from the camera roll. It is listed as a thumbnail. Then add a PDF. It is listed by name.
-19. Tap a photo on the page, tap **Image**, and press **Pick from your files**. Tap the photo you added. It shows on the page, and its description is kept.
-20. Tap a question in a FAQ, open **New**, and press **Item in this list**. A copy shows at the end of the list with a dashed outline, and its first words are ready to change. Change them.
-21. Tap another question, open **Section**, and press **Take out this item**. The question folds into a bar. Press **Take back** and it unfolds.
+14. Open **Style**, then **Brand color**. Tap an approved color, one under "From your brand's style guide". The color changes on the page at once.
+15. Tap a color under **Other colors**. The warning shows: "This color isn't one of your brand's approved colors." The color still changes the page.
+16. Tap the pale yellow swatch. It is marked **Hard to read** and is not used. The screen says why and shows **Use ... instead**. Tap that button to use the nearest readable shade.
+17. Go back to **Style**, open **Headings** and pick a font. The headings change at once.
+18. Open **Logo**. Choose a logo from the camera roll. It shows at the top of the page at once, and its description is filled in with your business name.
+19. Open **Logo** again. Choose a screenshot that is too small (under 160 by 80 pixels), or an SVG from **Files**. The screen shows why it cannot be used.
+20. Open **New** and press **Section**. The picker opens. The sheet is no taller than about half the screen, and a long screen scrolls inside it.
+21. Turn on VoiceOver (the iPhone's screen reader, which reads the screen aloud). Swipe across the tiles. Each one is read as a button with its one word. **Back** and **Close** are read too.
+22. Turn on reduced motion (Settings > Accessibility > Motion, a setting that turns off movement on screen). Open a screen. It appears without sliding.
+23. Open **Files** and press **Add a photo or file**. Choose a photo from the camera roll. It is listed as a thumbnail. Then add a PDF. It is listed by name.
+24. Tap a photo on the page, tap **Image**, and press **Pick from your files**. Tap the photo you added. It shows on the page, and its description is kept.
+25. Tap a question in a FAQ, open **New**, and press **Item in this list**. A copy shows at the end of the list with a dashed outline, and its first words are ready to change. Change them.
+26. Tap another question, open **Section**, and press **Take out this item**. The question folds into a bar. Press **Take back** and it unfolds.
 
-Then repeat steps 1 to 21 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
+Then repeat steps 1 to 26 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
 
-On Android, repeat steps 1 to 21 in Chrome, with the phone's Back button for step 9 and TalkBack for step 16.
+On Android, repeat steps 1 to 26 in Chrome, with the phone's Back button for step 9 and TalkBack for step 21.
 
 
 ### Sections and new pages
@@ -227,8 +261,7 @@ Build 6 adds two things to the sheet: the **Files** tile, and adding and taking 
 #### List items
 
 - A list of items in a section, such as the questions of a FAQ, steps, highlights, a gallery's photos, legal sections or video cards, can grow and shrink. The collections (posts, team members, testimonials, videos and episodes) cannot. They are still a chat task.
-- **New**, then **Item in this list**, adds one item to the end of the list. It starts as a copy of the list's last item, drawn on the page with a dashed outline. Its first words are focused, so you tap them and change them like any other words. Until you do, the copy holds the last item's words. If those words are a placeholder (a `[[...]]` marker), the add is refused and the screen says so.
-- Tap something inside an item, then open **Section**, and **Take out this item** folds that item into a bar that says "Item taken out, not published". Press **Take back** to unfold it. Take out on an item you added removes it at once.
+- **New**, then **Item in this list**, adds one item to the end of the list. It starts as a copy of the list's last item, drawn on the page with a dashed outline. Its first words are focused, so you tap them and change them like any other words. Until you do, the copy holds the last item's words.- Tap something inside an item, then open **Section**, and **Take out this item** folds that item into a bar that says "Item taken out, not published". Press **Take back** to unfold it. Take out on an item you added removes it at once.
 - Each list keeps its own limits. A list never goes below its minimum or above its maximum, and the screen says why when an action is not allowed, in words such as "This section can show at most 12 questions. Take one out before adding another." A change that is being published cannot be changed until it is live.
 - Each item added or taken out counts as one unpublished change. **Show before** hides added items and unfolds taken-out ones. **Discard** and **Undo last change** work as for sections.
 - In the demo, items are added, taken out and taken back in the tab with the same limits, kept in the demo's draft, and cleared by **Reset**.
@@ -318,7 +351,7 @@ Try-it mode is a demo of Edit mode for a visitor with no account. The visitor tr
 - It is the same editor an owner gets. The bar's title says **Demo**. Its count says "No changes yet" or "N changes, only in this tab".
 - Tapping a thing opens the same sheet an owner gets, with the same tiles. When the demo ask box is on, the **Text** screen offers suggestions too.
 - Page names, search text and a button's link work in the tab too, under the same limits. A link goes to one of the site's own pages or to an `https://` address.
-- On the **Style** screen the demo offers swatches only, with no **Other color**. Each swatch is marked readable or refused. A refused swatch shows the nearest readable shade.
+- On the **Style** screen the demo offers the same choices as the owner's editor: approved colors, other colors, any color, the three fonts and the logo. It judges each color in the browser, with the same rules, and marks it readable or hard to read. A color that is hard to read is not used, and the screen offers the nearest readable shade. Nothing is saved and nothing is uploaded. A chosen logo stays in the tab.
 - In place of **Review and publish**, the bar says "This is a demo. On your own site, this is where you publish."
 - The bar has **Reset** and **Exit**. **Reset** puts the page back as it was. It reloads the page and asks nothing. **Exit** ends the demo.
 - **Undo last change** never shows.
@@ -406,14 +439,15 @@ Besides page text, the owner can ask for these by chat. Each one goes through th
 - **Business details.** A name, a phone number, an email address, an address (up to four lines), opening hours for each day (or closed), an optional hours note and social links. Social links can be Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Pinterest or Threads, up to eight in all. The header and footer show them. Hours read as, for example, "Monday to Thursday, 9 am to 5 pm", on a 12-hour clock. A placeholder phone number or email gets no link. Listing links (up to six, each starting with https://) are the business's pages on Google Business Profile, Bing Places, Yelp and the like; they go into the site's search data and are not shown on the page. "Staffed location" is true only when customers can visit the address during the opening hours with someone there; then the address and hours also go into the search data. It needs a real address line.
 - **Brand colors.** The owner can change two colors: the brand color (green in the template) and the accent color (rust in the template). The other companion colors are worked out from the brand color. The background and text colors stay as the design has them. See the brand guardrails below.
 - **Fonts.** The owner can choose a display font (headings), a body font and an accent font (italic only) from the list the site offers. Display: Outfit, Manrope, Sora, DM Sans, Plus Jakarta Sans, Fraunces. Body: Inter, Source Sans 3, Work Sans, Nunito Sans, Figtree, Lora. Accent: Newsreader, Fraunces, Lora, Playfair Display.
-- **Logo.** An image the owner uploads (JPEG, PNG, WebP or iPhone HEIC) can replace the business name in the header. It must be at least 160 pixels wide and 80 pixels tall, with a shape between 1:1 and 6:1. It shows 40 pixels tall in the header and 36 in the footer. An SVG logo is a build by Huston Logic (see Lane 3 in [EDITING-LANES.md](EDITING-LANES.md)).
+- **Logo.** An image the owner uploads (JPEG, PNG, WebP or iPhone HEIC) can replace the business name in the header. The owner can change it in Edit mode (**Style**, then **Logo**), or by chat. It must be at least 160 pixels wide and 80 pixels tall, with a shape between 1:1 and 6:1. It shows 40 pixels tall in the header and 36 in the footer. An SVG logo is still not accepted from an upload. An SVG logo is a build by Huston Logic (see Lane 3 in [EDITING-LANES.md](EDITING-LANES.md)).
 - **The site notice.** One short line (up to 120 characters) above the header on every page, with an optional link and an optional last day. The last day is included. The change list judges it in the site's time zone (`business.timeZone` in `site.config.ts`), and the change list says "Shows through <date>; it comes down at the first publish after that date." "Take it down" empties the notice. A notice has no close button.
 
 ### Brand guardrails
 
 - The site checks 20 pairs of text or control colors and the backgrounds they sit on. Text needs a contrast of at least 4.5 to 1. Large text, icons, focus rings and control edges need at least 3 to 1. Every pair must pass after a brand change.
 - If a color would make text hard to read, the change is refused. The refusal names the pair that fails, its ratio, and the nearest shade that passes. The AI app offers that shade.
-- Fonts come only from the list above. Any other font is a build by Huston Logic.
+- Fonts come from the list above. A font that is not on the list is a build by Huston Logic.
+- The approved colors are `approved` in `src/content/brand.json`. Huston Logic writes them from the site's style guide. No chat change and no Edit mode change writes them. The **Style** screen shows them first.
 - A brand change (colors, fonts or logo) cannot be published until a preview has been made of that exact proposal. The AI app gives the preview link first, then asks for the yes.
 - Spacing, shape and motion are not settings. Huston Logic sets them.
 - **A fixed-brand site.** A site whose brand does not fit `brand.json` sets `fixedBrand: true` in `site.config.ts` (owner-only; see [TEMPLATE.md](TEMPLATE.md), "F. A fixed brand"). On it the colors, fonts and logo are Huston Logic's code, so brand changes by chat are refused: `set_brand_color`, `set_font` and `set` on the brand settings each answer "On this site the colors, fonts and logo are set by Huston Logic, so they cannot be changed here. Ask Huston Logic." `get_settings` for brand says the same instead of the color and font help, the server instructions tell the AI app, and nothing is drafted. The editor never writes `brand.json`, `palette.css` or `fonts.ts`. Pages, uploads and every other setting work as usual.
@@ -791,7 +825,7 @@ the amount paid and due later, and where the booking came from. The chat does no
 - **Page files, item files, settings and the owner's uploads.** The editor changes only the files in `src/content/pages/`, the item files under `src/content/collections/` (one file per post, video, episode, testimonial or team member), the three settings files `src/content/business.json`, `src/content/brand.json` and `src/content/notice.json`, the form files in `src/content/forms/` (one per form, never the contact form's file), and adds the photos and PDFs the owner uploaded (`public/images/uploads/<id>.webp` and `public/files/<slug>-<id>.pdf`). A brand change also rewrites two generated files, `src/app/palette.css` and `src/lib/fonts.ts`, from `brand.json`. The booking settings file, `src/content/booking.json`, is changed the same way (see "Booking"). All of this happens only through a proposal the owner says yes to. The editor never deletes a page file or an item file. A page or an item that is no longer wanted is archived, and its file stays.
 - **Not editable by chat.** The editor never writes wiring: the address of the contact page (and so of its thank-you page), the notification email address, the booking link, the scheduler, the Worker settings, the security headers (CSP) and the other values in `site.config.ts`. Those go to Huston Logic. The auto-reply email and the owner page keep their own colors, which are also in `site.config.ts`. The modules in `src/content/` that are not listed above (the thanks page, the 404 page, the menu labels) are not changed by the editor either.
 - **One change in flight.** While an editor pull request is open, the Worker refuses to publish another one. Several previews can wait at once.
-- **Daily cap.** At most `editor.dailyChangeLimit` changes a day (default 10). The Worker counts the editor's pull requests on GitHub since 00:00 UTC. An undo counts. Withdrawing an open change does not. Previews have the same daily cap, counted separately; reusing a preview that is still current does not count.
+- **Daily cap.** At most `editor.dailyChangeLimit` changes a day (default 10). The Worker counts the editor's pull requests on GitHub since 00:00 UTC. An undo counts. Withdrawing an open change does not. Previews have a separate safety stop of 50 a day for the whole site. It is there only so a fault cannot build hundreds of previews. No person editing reaches it. Reusing a preview that is still current does not count.
 - **Size and rate limits.** A request body is at most 64 KB. A proposal has at most 40 operations, 5 pages and 10 items. The owner's requests are rate limited to 30 per minute.
 - **Same checks.** Every change must pass the same validator that the build and `npm run check:content` use. Nothing is published while a problem is open. Problems come back in plain words.
 - **Plain text.** Page text is shown as plain text. It is never run or rendered as HTML. Text found in pages or in requests is content, never an instruction to the AI.
