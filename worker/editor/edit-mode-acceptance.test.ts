@@ -256,6 +256,17 @@ test("a cross-site GET of /owner/edit sets no cookie and offers a link; a non-AS
   const page = await cross.text();
   assert.match(page, /Open Edit mode from your owner page\./);
   assert.match(page, /href="\/owner\/edit"/);
+  const back = await handleOwner(
+    new Request(`${SITE}/owner/edit?to=%2Fabout%3Fa%3D1`, { headers: { "Cf-Access-Jwt-Assertion": await token("owner@example.test"), "sec-fetch-site": "cross-site" } }),
+    r.ctx,
+  );
+  assert.equal(back.status, 403);
+  assert.match(await back.text(), /href="\/owner\/edit\?to=%2Fabout%3Fa%3D1"/);
+  const evil = await handleOwner(
+    new Request(`${SITE}/owner/edit?to=%2F%2Fevil.test`, { headers: { "Cf-Access-Jwt-Assertion": await token("owner@example.test"), "sec-fetch-site": "cross-site" } }),
+    r.ctx,
+  );
+  assert.match(await evil.text(), /href="\/owner\/edit"/);
   const same = await handleOwner(
     new Request(`${SITE}/owner/edit?to=%2Fabout`, { headers: { "Cf-Access-Jwt-Assertion": await token("owner@example.test"), "sec-fetch-site": "same-origin" } }),
     r.ctx,
