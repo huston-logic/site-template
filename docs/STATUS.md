@@ -9,7 +9,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #82 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), 2026-12-13, all required checks green. **Open:** build 9, PR 5 (two decisions, docs only), auto-merge queued.
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. **Open:** big asks, thin and off (Stage 6.2), auto-merge queued. #84 (big asks design) merged.
 - **Edit mode (#61 to #82; build 9 done), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
@@ -86,12 +86,11 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 26. Connect a site to a Pipeline app copy (only mocked tests so far): set `INTAKE_SECRET` in the app copy and the site, set `contact.destination`
    to `"pipeline"`, `contact.pipelineUrl` and `contact.rateLimitIds`, `npm run sync:config`, merge, then send one test note and delete the test
    lead. Optional: teach the intake a form-name field (today the form's name is the first line of the message).
-27. Rehearse `docs/OFFBOARDING.md` once on a test site, then change its status line from "Not yet rehearsed".
 29. Copy decision (yours): older client sites may still say "Websites are hosted on Cloudflare, in an account in your name". That is false under
    managed hosting.
 31. Decide the AGENTS.md question from `docs/TEMPLATE.md` section E: which Huston content rules stay as template defaults. Same kind (was item 46): Decide: README and AGENTS.md say the launch gate fails on false `decisionsConfirmed` flags; the template has none (from hustonlogic.com). Drop or port.
 33. For each new client repo made from this template: turn on "Allow auto-merge", apply the ruleset, set the Worker secrets yourself
-   (`docs/pipeline/client-onboarding-checklist.md`, `docs/SECRETS.md`, `docs/ruleset-protect-main.json`, `docs/LAUNCH-CHECKLIST.md`).
+   (`docs/pipeline/client-onboarding-checklist.md`, `docs/SECRETS.md`, `docs/ruleset-protect-main.json`, `docs/LAUNCH-CHECKLIST.md`). Also (was item 27): Rehearse `docs/OFFBOARDING.md` once on a test site, then change its status line from "Not yet rehearsed".
 35. Turn Edit mode on for hustonlogic.com later (accounts, so yours). Its code is already there, off (ghuston/huston-tech-website#86). After the
    editor (item 20) and uploads (item 22) work there, set `editor.editMode.enabled: true`, `npm run check:config`, PR, merge; then walk it on a
    phone (`docs/EDITING.md`, "Edit mode").
@@ -140,11 +139,12 @@ Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `do
 - **PR 1, fixes from the phone:** named Undo and Redo (history under its own KV key, one write per key per call, a stale step refused); the change list with Take back; Switch page; Style's peek and "Your style now"; Files with where each is used; a11y scans wait for the top. Review: 12 findings (two high: a double KV write Workers KV refuses, Undo from a second window), all fixed. Proof: production `out/` byte-identical to `main` (a leaked Tailwind class caught); a11y suite 444 passed, 0 failed; history specs 112/112 repeated. Weight: owner script 55.8 to 61.5 KB gzipped, demo 81.5 to 90.7 KB; visitors nothing.
 - **PR 2, asks in three sizes:** one Haiku call does a small ask or sizes it; a medium ask is said back (5 credits, taken on Build, given back if the plan fails) and a Sonnet plan of existing operations lands as one Undo step, each step checked like a tap; big and Huston Logic asks go out with a write-up; outcome counts on `/owner`; the key read in one place (`ask/key.ts`); three labeled Sample asks in the demo. Review: 11 findings (two high: a 30-second limit too short for plans, and several same-key KV writes per request), all fixed; the ask tests now run on a strict fake KV. Worst case at the defaults: about $3 a site a month (20 medium asks); about $30 if every plan failed (2 tries per say-back).
 - **PR 3, more by tapping:** Add a team member, post, video or episode (never a testimonial: those need the client's written OK) and Take out any of them (archived, nothing deleted), through the editor's existing `add_item` and `set_item_status`; a section's Design (its declared variants) and a video's or episode's address (the embed rules). A new page's lists before publishing stay queued (Needs Grant 48). Review: 12 findings, none high, all fixed. A padding class in a test helper that leaked into visitors' CSS was caught by the byte-compare and replaced with a style.
+- **PR 4 (#82), easy sign-in and the recorder; PR 5 (#83), the two decisions** (details in their PRs and `docs/EDITING.md`).
+- **Stage 6, big asks:** #84 the design (`docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md`: an issue the editor's App can already open starts a pinned `claude-code-action` workflow; the fence is a required `big-ask-scope` check; Grant merges the first ten). 6.2 builds it thin and off (`bigAsks.perMonth` 0): the say-back, Build a preview, progress, Accept and Drop over a `BigBuildRunner` with a mock runner; the real runner is not built and its workflow is only a proposal (`docs/proposals/big-ask-files/`). Review: no blockers; the workflow proposal hardened (no stored token, no npm scripts beside the key, unrunnable pins).
 
-- **PR 4, easy sign-in and the showcase recorder:** `editor.signInLink` (off by default) adds "Site owner? Sign in" to the footer only with the editor on, in a production build (and `sync:config` then turns the workers.dev address off, so the link can never be dead); `/owner` leads with Edit this site and a home-screen tip; a run-out sign-in says so and offers Sign in again, back to the same page; `npm run showcase:record` films the demo at 390 by 844 (H.264 mp4 about 290 KB, webm, poster, four stills, captions as data). Review: 9 findings (three medium), all fixed.
-| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 (#81) | PR 4 (#82) | PR 5 (#83) |
-|---|---|---|---|---|---|
-| Wall-clock time | 10:30 to 12:20 UTC | 11:20 to 12:50 | 12:30 to 13:35 | 12:30 to 13:50 | 13:00 to 14:00 |
-| Commits | 19 plus 6 merges | 9 plus 5 merges | 9 plus 4 merges | 8 plus 4 merges | 1 plus 3 merges |
-| Time in checks | about 45 minutes | about 35 minutes | about 30 minutes | about 25 minutes | about 2 minutes |
-| Time waiting on CI | about 30 minutes (one a11y fix) | about 15 minutes | about 35 minutes (the suite hit its cap; a test fixed) | about 15 minutes | about 12 minutes |
+| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 (#81) | PR 4 (#82) | PR 5 (#83) | Stage 6 (#84, 6.2) |
+|---|---|---|---|---|---|---|
+| Wall-clock time | 10:30 to 12:20 UTC | 11:20 to 12:50 | 12:30 to 13:35 | 12:30 to 13:50 | 13:00 to 14:00 | 14:50 to 16:05 |
+| Commits | 19 plus 6 merges | 9 plus 5 merges | 9 plus 4 merges | 8 plus 4 merges | 1 plus 3 merges | 9 plus 4 merges |
+| Time in checks | about 45 minutes | about 35 minutes | about 30 minutes | about 25 minutes | about 2 minutes | about 20 minutes |
+| Time waiting on CI | about 30 minutes (one a11y fix) | about 15 minutes | about 35 minutes (the suite hit its cap; a test fixed) | about 15 minutes | about 12 minutes | about 12 minutes (#84); 6.2 see the PR |
