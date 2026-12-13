@@ -15,6 +15,7 @@
 /playwright-report/
 /test-results/
 /change-report/
+/out-showcase/
 /.lighthouseci/
 
 # next.js

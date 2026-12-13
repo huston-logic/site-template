@@ -536,6 +536,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".note{color:" + C.muted + "}",
       ".err{color:" + C.warn + ";font-weight:600;margin:6px 0 0}",
       ".err.note{color:" + C.ink + "}",
+      ".err a{display:inline-flex;align-items:center;min-height:44px;color:inherit}",
       ".slot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
       ".hintpill{position:fixed;left:50%;transform:translateX(-50%);z-index:2147482999;max-width:calc(100vw - 24px);padding:8px 16px;border-radius:999px;background:" + C.ink + ";color:" + C.white + ";font:600 16px/1.3 system-ui,sans-serif;pointer-events:none;box-shadow:0 2px 10px rgba(31,27,45,.3)}",
       ".burst{position:fixed;z-index:2147483001;width:0;height:0;pointer-events:none}",
@@ -820,8 +821,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function signedOut() {
     clear(ui.alert);
     ui.good.textContent = "";
-    ui.alert.appendChild(document.createTextNode("Your sign-in may have ended. "));
-    var a = el("a", "", "Open /owner/edit again.");
+    ui.alert.appendChild(document.createTextNode("Your sign-in has run out. Your unpublished changes are saved. "));
+    var a = el("a", "", "Sign in again");
     a.setAttribute("href", "/owner/edit?to=" + encodeURIComponent(location.pathname));
     ui.alert.appendChild(a);
     fitBody();
