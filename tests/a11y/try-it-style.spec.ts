@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type FileChooser, type Locator, type Page } from "@playwright/test";
 import { LOGO_WORDS } from "../../src/edit-mode/logo-rules";
 import { SVG, axeClean, changeWords, chooseFile, expectNoWrites, headline, isTouch, makePng, openScreen, press, sheet, tile, watch, webkitHeaders } from "./edit-sheet-support";
 
@@ -182,6 +182,9 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
 
   test("one full flow by keyboard only: a color, a font and the Logo screen", async ({ page, browserName }, testInfo) => {
     test.skip(isTouch(testInfo) || browserName !== "chromium", "the keyboard flow runs once, in the desktop project");
+    // The file chooser is caught from the start: arming it just before Enter raced the key press now and then (STATUS watch item).
+    const choosers: FileChooser[] = [];
+    page.on("filechooser", (c) => choosers.push(c));
     await page.goto("/?try-it");
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
     await headline(page).focus();
@@ -212,9 +215,9 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await key(sheet(page, "Style").getByRole("button", { name: /^Logo:/ }));
     const logo = sheet(page, "Logo");
     await expect(logo.getByRole("button", { name: "Choose a logo file" })).toBeFocused();
-    const chooser = page.waitForEvent("filechooser");
     await page.keyboard.press("Enter");
-    await chooseFile(page, await chooser, { name: "logo.png", mimeType: "image/png", buffer: makePng(600, 200) });
+    await expect.poll(() => choosers.length).toBe(1);
+    await chooseFile(page, choosers[0] as FileChooser, { name: "logo.png", mimeType: "image/png", buffer: makePng(600, 200) });
     await expect(logo.getByText("Logo file added. Describe it, then choose Use this logo.")).toBeVisible();
     await key(logo.getByLabel("Describe your logo"));
     await page.keyboard.press("Control+A");
