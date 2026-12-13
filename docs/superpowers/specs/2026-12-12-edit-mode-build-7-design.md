@@ -83,7 +83,44 @@ characters of a description, so a longer one gets cut off. Under 50 doesn't tell
 The full inventory, one line each, is the table below: whether a limit costs AI money (AI), protects visitors (V) or
 protects security (S); "none" items become a warning plus the action with existing operations, or are queued.
 
-<!-- filled in from the inventory -->
+AI: costs AI money. V: protects visitors (contrast, accessibility, a broken or unreadable page). S: protects security.
+"Done" means build 7 turns it into a warning plus the action; "queued" means the action needs an operation or a screen
+that does not exist yet (STATUS, Needs Grant).
+
+| Where Edit mode refuses, hides or locks | Why | Build 7 |
+| --- | --- | --- |
+| The logo is asked for, not tapped | none | Done (E1) |
+| Fonts show only once published | none | Done (E2) |
+| The demo offers swatches only; colors outside the swatches | none | Done (E3): approved, other, any, with a warning |
+| A color that fails the contrast check | V | Kept: the reason and the nearest readable shade, one tap |
+| Previews counted against the daily publish limit (10) | none | Done (E4): a safety cap of 50 no person reaches |
+| Search title over 60, description outside 50 to 160 | V (what fits on a results page) | Kept, with the reason (E5) |
+| The business name (header and footer) | none | Done: tappable, with the every-page line (`set` on business) |
+| Words of testimonials, videos, episodes and team members | none | Done: tappable in their sections (`set` on the item) |
+| Opening hours (days and times) and social links | none | Queued: `set` exists, but each needs its own form screen |
+| A post's date and body; adding or removing posts, team members and other items | none | Queued (Needs Grant 42): add_item exists for chat only |
+| Videos' addresses, episode links | S (only YouTube, Vimeo, Spotify, Apple are allowed) | Queued: needs a link screen with the provider check |
+| A section's design (variant) is fixed once added | none | Queued: needs a design picker on the Section screen |
+| Free dragging, spacing and layout controls | none | Queued: no operation; spacing and shape are the design system's |
+| A design photo or words drawn into a section's picture | none | Kept as "Send this to Huston Logic": it is code, not content |
+| Fields marked `editInPlace: false` (ids, link targets, notes shown only without a booking link) | V | Kept: not words on the page |
+| A required line (title, heading, phone) cannot be emptied | V | Kept |
+| Line breaks; formatting other than bold | V, S (plain text only) | Kept |
+| Text length limits per field, the counter | V (the design's room) | Kept |
+| A photo description is required (up to 200) | V (accessibility) | Kept |
+| The top section, the contact form, the catalog and the post list cannot be removed; the top and closing sections stay in place | V (a broken page) | Kept, with the reason on the button |
+| Sections that need set-up (contact form, forms, catalog, quote builder, gift cards, booking) are not in the picker; list sections with no live item | V (a broken or empty section) | Kept; the ask row and Send this to Huston Logic stay |
+| A list's minimum and maximum items | V (the design's room) | Kept, with the reason |
+| A page name that cannot be an address, a taken or reserved address, menu name over 24 | V (a broken link, a menu that does not fit) | Kept |
+| A new page's lists and search text before it is published | none | Queued: the operations need a published page |
+| 40 changes and 5 pages per publish; one change in flight; 10 publishes a day | S, V (the Worker's checks; AGENTS.md security rules) | Kept |
+| Send this to Huston Logic: 5 a day | S (it opens GitHub issues) | Kept |
+| The ask box: credits, 4 a minute, 500 characters, what its tools may change, hidden on documents and new pages | AI | Kept |
+| Uploads: types judged by first bytes, no SVG, size limits, PDFs with active content | S | Kept; the logo screen explains each in plain words |
+| The demo never uploads, saves, sends or publishes | S | Kept |
+| A fixed-brand site's colors, fonts and logo | V (they are the site's own code) | Kept: "Your brand is set by Huston Logic." with the ask row |
+| A stale draft (the live page moved on) | V (a wrong page) | Kept: Discard and do it again |
+| EDITING.md said an added list item copying a placeholder is refused | none | Not in the code; the sentence is removed |
 
 ## What does not change
 
