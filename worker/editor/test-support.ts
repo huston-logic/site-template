@@ -5,11 +5,18 @@ import { DEFAULT_ASK_SETTINGS } from "./edit-mode/ask/contract.ts";
 import { registry as libraryRegistry } from "../../src/blocks/definitions.ts";
 import type { AnyBlockDefinition } from "../../src/blocks/schema.ts";
 import { COLLECTION_KINDS } from "../../src/collections/schema.ts";
+import { siteConfig as realSiteConfig } from "../../site.config.ts";
 import { FakeGitHub } from "./fake-github.ts";
 import { createEditor } from "./service.ts";
 import type { AssetsLike, Editor, EditorDeps } from "./types.ts";
 
 /** Fakes and a small realistic site for the editor's tests (service, MCP endpoint, owner page). Nothing touches the network. */
+
+/**
+ * The settings in this site's own site.config.ts that decide what the editor may change. A test of menu or brand changes reads
+ * them and checks what this site must do: the change when the setting is off, the one refusal when it is on. No test is skipped.
+ */
+export const SITE = { fixedBrand: realSiteConfig.fixedBrand === true, fixedMenu: realSiteConfig.fixedMenu === true };
 
 export const TEST_NOW = "2026-01-01T12:00:00.000Z";
 
@@ -29,6 +36,7 @@ export const testEditorConfig = (overrides: Partial<EditorConfig> = {}): EditorC
   productionBranch: "main",
   uploads: DEFAULT_UPLOADS,
   fixedBrand: false,
+  fixedMenu: false,
   editMode: true,
   ask: DEFAULT_ASK_SETTINGS,
   ...overrides,

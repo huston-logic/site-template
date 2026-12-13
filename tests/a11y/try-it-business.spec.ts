@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { axeClean, headline, isTouch, openScreen, openSheet, press, watch, webkitHeaders } from "./edit-sheet-support";
+import { axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, press, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 8, PR 2 in try-it mode (the demo), at 390 wide with no sign-in: the Business screen answered in the tab, hours drawn on
 // the page, the voice kept in the tab, and nothing sent to /api/** or /owner/**.
@@ -23,7 +23,7 @@ test.describe("Edit mode build 8: Business in try-it mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await headline(page).scrollIntoViewIfNeeded();
-    const dlg = await openSheet(page, headline(page), touch, "Headline");
+    const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
     return { bar, view: await openScreen(page, dlg, "Business", touch) };
   };
 

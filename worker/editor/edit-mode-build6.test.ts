@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BRAND_FIXED_MESSAGE } from "../../src/settings/brand-fixed.ts";
 import { BRAND_TARGET, operationsFor, type EditReviewData, type EditSaveData, type EditStateData } from "./edit-mode/drafts.ts";
-import { seedSite } from "./test-support.ts";
+import { MENU_FIXED_MESSAGE } from "../../src/settings/menu-fixed.ts";
+import { SITE, seedSite } from "./test-support.ts";
 import { makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
@@ -28,7 +29,7 @@ const plain = page({
 });
 
 const make = (config: Parameters<typeof makeUploadsEditor>[0] extends infer O ? (O extends { config?: infer C } ? C : never) : never = {}): UploadsEditor =>
-  makeUploadsEditor({ github: seedSite({ "src/content/pages/about.json": about, "src/content/pages/plain.json": plain }), config });
+  makeUploadsEditor({ github: seedSite({ "src/content/pages/about.json": about, "src/content/pages/plain.json": plain }), config: { fixedMenu: SITE.fixedMenu, ...config } });
 const save = (t: UploadsEditor, target: string, pointer: string, value: unknown) => t.editor.editSave(owner, { page: target, pointer, value });
 const state = async (t: UploadsEditor, path: string): Promise<EditStateData> => {
   const result = await t.editor.editState(owner, path);
@@ -42,18 +43,24 @@ test("a search title, description and menu name on a live page are accepted and 
   const t = make();
   ok(await save(t, "/about", "/title", "About our shop"));
   ok(await save(t, "/about", "/description", LONG));
-  ok(await save(t, "/about", "/menu/label", "The shop"));
+  // This site's menu setting decides: a fixed menu refuses the name with the one message, any other site saves it.
+  if (SITE.fixedMenu) {
+    const refused = await save(t, "/about", "/menu/label", "The shop");
+    assert.equal(refused.isError, true);
+    assert.deepEqual(problems(refused), [MENU_FIXED_MESSAGE]);
+  } else ok(await save(t, "/about", "/menu/label", "The shop"));
   const s = await state(t, "/about");
-  assert.equal(s.draft.count, 3);
+  const menuRows = SITE.fixedMenu ? [] : [["/menu/label", "Name in the menu", "About"]];
+  assert.equal(s.draft.count, 2 + menuRows.length);
   assert.deepEqual(s.draft.edits.map((e) => [e.pointer, e.label, e.before]), [
     ["/title", "Title for search", "About"],
     ["/description", "Description for search", "About the shop, who works in it and what we make there every week."],
-    ["/menu/label", "Name in the menu", "About"],
+    ...menuRows,
   ]);
   assert.deepEqual(operationsFor({ edits: s.draft.edits, layouts: {}, pages: {} }), [
     { op: "set", page: "/about", pointer: "/title", value: "About our shop" },
     { op: "set", page: "/about", pointer: "/description", value: LONG },
-    { op: "set", page: "/about", pointer: "/menu/label", value: "The shop" },
+    ...(SITE.fixedMenu ? [] : [{ op: "set", page: "/about", pointer: "/menu/label", value: "The shop" }]),
   ]);
   assert.equal(t.github.pulls.length, 0);
 });
@@ -83,7 +90,8 @@ test("the menu name is refused on a page with no menu entry, and meta is refused
   const t = make();
   const none = await save(t, "/plain", "/menu/label", "Plain");
   assert.equal(none.isError, true);
-  assert.match(problems(none)[0], /can't be changed here/);
+  if (SITE.fixedMenu) assert.deepEqual(problems(none), [MENU_FIXED_MESSAGE]);
+  else assert.match(problems(none)[0], /can't be changed here/);
   ok(await t.editor.pageSave(owner, { name: "Fresh", title: "Fresh page title", description: "A description for the fresh page that is long enough for search.", menu: false }));
   assert.equal((await save(t, "/fresh", "/title", "Another title")).isError, true);
 });
@@ -100,13 +108,19 @@ test("the state answer lists the pages and the meta fields with the draft's valu
   assert.deepEqual(before.meta?.fields.map((f) => [f.pointer, f.label, f.value, f.kind === "text" ? [f.min, f.max] : null]), [
     ["/title", "Title for search", "About", [1, 60]],
     ["/description", "Description for search", "About the shop, who works in it and what we make there every week.", [50, 160]],
-    ["/menu/label", "Name in the menu", "About", [1, 24]],
+    ...(SITE.fixedMenu ? [] : [["/menu/label", "Name in the menu", "About", [1, 24]]]),
   ]);
   ok(await save(t, "/about", "/title", "About our shop"));
   const after = await state(t, "/about");
   assert.equal(after.meta?.fields[0].value, "About our shop");
   assert.deepEqual((await state(t, "/plain")).meta?.fields.map((f) => f.pointer), ["/title", "/description"]);
-  ok(await t.editor.pageSave(owner, { name: "Fresh", title: "Fresh page title", description: "A description for the fresh page that is long enough for search.", menu: true }));
+  // A new page asks for a menu entry only where the site's menu can change; a fixed menu refuses it with the one message.
+  const withMenu = await t.editor.pageSave(owner, { name: "Fresh", title: "Fresh page title", description: "A description for the fresh page that is long enough for search.", menu: true });
+  if (SITE.fixedMenu) {
+    assert.equal(withMenu.isError, true);
+    assert.deepEqual(problems(withMenu), [MENU_FIXED_MESSAGE]);
+    ok(await t.editor.pageSave(owner, { name: "Fresh", title: "Fresh page title", description: "A description for the fresh page that is long enough for search.", menu: false }));
+  } else ok(withMenu);
   const fresh = await state(t, "/fresh");
   assert.equal(fresh.meta, null);
   assert.ok(fresh.pages?.length);
@@ -239,6 +253,20 @@ test("a fixed-brand site refuses every brand edit with the one message, and says
     assert.ok(problems(refused).join(" ").includes(BRAND_FIXED_MESSAGE));
   }
   assert.equal((await state(t, "/")).draft.count, 0);
+});
+
+test("this site's own brand setting decides: a color is refused with the one message when fixedBrand is true, and saved when it is false", async () => {
+  const t = make({ fixedBrand: SITE.fixedBrand });
+  assert.equal((await state(t, "/")).brand?.fixed, SITE.fixedBrand);
+  const result = await save(t, BRAND_TARGET, "/colors/brand", "#1f6b3a");
+  if (SITE.fixedBrand) {
+    assert.equal(result.isError, true);
+    assert.ok(problems(result).join(" ").includes(BRAND_FIXED_MESSAGE));
+    assert.equal((await state(t, "/")).draft.count, 0);
+  } else {
+    ok(result);
+    assert.equal((await state(t, "/")).draft.count, 1);
+  }
 });
 
 test("brand changes need a preview: without the site's preview setting the save says so", async () => {

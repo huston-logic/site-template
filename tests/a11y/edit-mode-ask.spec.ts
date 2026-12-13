@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, isTouch, openScreen, openSheet, ownerSession, sheet, tile } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, sheet, tile } from "./edit-sheet-support";
 
 // The ask box in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md, A12), as the sheet shows it since
 // build 5: tap (or Enter on) the words, then the sheet's "Something else" row. The built site, every /owner/** request answered by
@@ -18,7 +18,7 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
 
 /** The ask view of the sheet, opened from the headline: tap or Enter on it, then the "Something else" row. */
 async function openAsk(page: Page, touch: boolean): Promise<Locator> {
-  const dlg = await openSheet(page, headline(page), touch, "Headline");
+  const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   const text = await openScreen(page, dlg, "Text", touch);
   await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
   const view = sheet(page, "Something else");
@@ -48,7 +48,7 @@ test("the ask view in the sheet is accessible, and the keyboard alone can open, 
 
   await headline(page).focus();
   await page.keyboard.press("Enter");
-  const top = sheet(page, "Headline");
+  const top = sheet(page, HEADLINE_LABEL);
   await expect(top).toBeVisible();
   // The sheet puts focus on its first tile once it is up; the keyboard then moves on from there.
   await expect(tile(top, "Text")).toBeFocused();
@@ -195,7 +195,7 @@ test("out of credits: the sheet says when asks are back and offers no ask or sug
   await expect(headline(page)).toHaveText("A shorter headline");
   expect((await creditsOf(page)).left).toBe(0);
 
-  const dlg = await openSheet(page, headline(page), touch, "Headline");
+  const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   await expect(dlg.getByText(/^Suggestions are back /)).toBeVisible();
   // No suggestions and no ask: Text types at once, and the ask row leads to the Send screen.
   await expect(dlg.getByRole("group", { name: "Suggestions" })).toHaveCount(0);

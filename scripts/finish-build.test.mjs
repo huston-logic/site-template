@@ -467,7 +467,7 @@ test("a local build writes site.json (home, then live pages by menu order) and b
   assert.deepEqual(site.pages.map((p) => [p.path, p.name, p.menuLabel]), [["/", "Home", null], ["/services", "Services", "Services"], ["/about", "Who we are", "Who we are"], ["/zeta", "Title /zeta", null]]);
   assert.deepEqual(Object.keys(site.pages[0]).sort(), ["description", "menuLabel", "name", "path", "title"]);
   const brand = readJson(join(tryItFiles(outDir), "brand.json"));
-  assert.equal(brand.fixed, false);
+  assert.equal(brand.fixed, siteConfig.fixedBrand === true);
   assert.deepEqual(brand.colors, { brand: "#1e4fa3", accent: "#9a3412" });
   assert.deepEqual(brand.fonts, { display: "outfit", body: "inter", accent: "newsreader" });
   assert.equal(brand.logo, null);

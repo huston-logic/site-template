@@ -15,6 +15,8 @@ export interface TryItEditorOptions {
   photoBytes: number;
   /** The site's IANA time zone (`business.timeZone`): the date of an item the visitor adds. */
   timeZone?: string;
+  /** The site's menu is fixed (`fixedMenu`): the demo's new page form leaves out "Show it in the menu". */
+  fixedMenu?: boolean;
   /** The demo ask box is on (production build, `tryIt.ai.enabled`). */
   ai: boolean;
   /** `contact.turnstileSiteKey`; the demo ask needs it (a local host uses Cloudflare's test key). */
@@ -31,6 +33,7 @@ function bootLine(opts: TryItEditorOptions): string {
     photoBytes: opts.photoBytes,
     timeZone: opts.timeZone ?? "UTC",
     altMax: ALT_MAX,
+    ...(opts.fixedMenu ? { fixedMenu: true } : {}),
     ...(opts.ai ? { ask: { maxAskChars: ASK_LIMITS.maxAskChars } } : {}),
     tryIt: { ai: opts.ai, turnstileSiteKey: opts.turnstileSiteKey },
   };
@@ -47,12 +50,14 @@ export function tryItOptionsFor(config: {
   editor: { pageColors: ThemeColors; editMode: { tryIt: { enabled: boolean; ai: { enabled: boolean } } } };
   contact: { turnstileSiteKey: string | null };
   business?: { timeZone?: string };
+  fixedMenu?: boolean;
 }, production: boolean): TryItEditorOptions {
   const tryIt = config.editor.editMode.tryIt;
   return {
     colors: config.editor.pageColors,
     photoBytes: TRY_IT_LIMITS.maxPhotoBytes,
     timeZone: config.business?.timeZone ?? "UTC",
+    ...(config.fixedMenu === true ? { fixedMenu: true } : {}),
     ai: production && tryIt.enabled && tryIt.ai.enabled,
     turnstileSiteKey: config.contact.turnstileSiteKey,
   };

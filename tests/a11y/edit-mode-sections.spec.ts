@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, isTouch, openScreen, order, ownerSession, press, sheet, type OwnerRig } from "./edit-sheet-support";
+import { activate, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, sheet, SITE, type OwnerRig } from "./edit-sheet-support";
 
 // Edit mode's sections and new pages in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S9), at
 // phone width, as the sheet shows them since build 5: a tap on a section's words opens the sheet, whose "This section" and "This page"
@@ -53,10 +53,10 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     const before = await order(page);
-    expect(before[0]).toBe("hero");
+    expect(before[0]).toBe(HEADLINE.block);
 
     // The top section cannot move or go, and says why (in the sheet's rows, not on a bar over the section).
-    const heroHeading = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
+    const heroHeading = page.locator(HEADLINE.selector).first();
     let dlg = await sectionRows(page, heroHeading, touch);
     await expect(dlg.getByRole("button", { name: "Remove", exact: true })).toHaveAttribute("aria-disabled", "true");
     await expect(dlg.getByRole("button", { name: "Move up", exact: true })).toHaveAttribute("aria-disabled", "true");
@@ -125,14 +125,16 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await expect(form.getByText("Its address will be /our-process")).toBeVisible();
     await form.getByLabel("Title for search (max 60)").fill("Our process");
     await form.getByLabel("Description for search (50 to 160)").fill("How I work with you, from the first call to the finished job, with the steps in between.");
-    await form.getByLabel("Show it in the menu").check();
+    // A fixed menu offers no menu choice at all; any other site puts the page in its menu.
+    if (SITE.fixedMenu) await expect(form.getByLabel("Show it in the menu")).toHaveCount(0);
+    else await form.getByLabel("Show it in the menu").check();
     await axeClean(page);
     await press(form.getByRole("button", { name: "Make the page" }), touch);
     await expect(page).toHaveURL(/\/our-process$/);
     const note = page.getByRole("group", { name: "New page, not published" });
     await expect(note).toBeVisible();
     await expect(note.getByRole("link", { name: "Back to the home page" })).toBeVisible();
-    const newHero = page.locator('[data-hl-page="/our-process"] [data-block="hero"] [data-hl-f="/title"]').first();
+    const newHero = page.locator(`[data-hl-page="/our-process"] ${NEW_PAGE_HEADLINE.selector}`).first();
     await expect(newHero).toHaveText("Our process");
     await axeClean(page);
 
@@ -143,7 +145,7 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
       await expect(page.getByRole("button", { name: new RegExp(`^Section \\d+ of \\d+: ${title}, new, not published$`) })).toBeAttached();
     }
     // Each section goes right after the one that was tapped (the top one), so the last added is second.
-    expect(await order(page)).toEqual(["hero", "steps", "faq"]);
+    expect(await order(page)).toEqual([NEW_PAGE_HEADLINE.block, "steps", "faq"]);
     await axeClean(page);
 
     // Back to the home page, where the sheet offers a way to the new page; then review, publish and watch it go live.

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { JPEG, PDF, assets, axeClean, changeWords, chooseFile, drawPhotoPage, headline, isTouch, openScreen, openSheet, order, ownerSession, pageFiles, photoPage, press, rigs, routeOwner, sheet, tile, webkitHeaders } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, rigs, routeOwner, sheet, tile, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
 // the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send this to Huston Logic. Every
@@ -23,7 +23,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const bar = await ready(page);
     await headline(page).scrollIntoViewIfNeeded();
     await (touch ? headline(page).tap() : headline(page).click());
-    const dlg = sheet(page, "Headline");
+    const dlg = sheet(page, HEADLINE_LABEL);
     await expect(dlg).toBeVisible();
     await expect(tile(dlg, "Text")).toBeFocused();
     for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
@@ -39,7 +39,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     // With the ask box off, Text goes straight to typing.
     await (touch ? tile(dlg, "Text").tap() : tile(dlg, "Text").click());
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    if (touch) await expect(page.getByRole("dialog", { name: "Headline" }).getByRole("textbox")).toBeFocused();
+    if (touch) await expect(page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox")).toBeFocused();
     else await expect(page.locator("[contenteditable]")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
@@ -48,9 +48,9 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
   test("a button's words change, and where it goes is a draft change that shows on the page", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
-    const label = page.locator('[data-block="hero"] a [data-hl-f$="/label"]').first();
+    const label = page.locator('main a [data-hl-f$="/label"]').first();
     await label.scrollIntoViewIfNeeded();
-    const link = page.locator('[data-block="hero"] a:has([data-hl-f$="/label"])').first();
+    const link = page.locator('main a:has([data-hl-f$="/label"])').first();
     const before = await link.getAttribute("href");
     await changeWords(page, label, touch, "Call me now");
     await expect(label).toContainText("Call me now");
@@ -68,11 +68,11 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await goes.getByLabel("Web address").fill("http://not-secure.example");
     await goes.getByRole("button", { name: "Use this address" }).click();
     await expect(goes.getByRole("alert")).toContainText("https://");
-    const target = goes.getByRole("button", { name: /^(About|Contact)$/ }).first();
+    const target = goes.getByRole("button", { name: OTHER_PAGE.name, exact: true }).first();
     const name = (await target.textContent())!.trim();
     await target.click();
     await expect(goes).toBeHidden();
-    await expect(link).toHaveAttribute("href", name === "About" ? "/about" : "/contact");
+    await expect(link).toHaveAttribute("href", name === OTHER_PAGE.name ? OTHER_PAGE.path : "/contact");
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
   });
 
@@ -116,8 +116,8 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
 
     await (touch ? headline(page).tap() : headline(page).click());
     const again = await openScreen(page, sheet(page), "Switch page", touch);
-    await again.getByRole("button", { name: "About", exact: true }).click();
-    await expect(page).toHaveURL(/\/about$/);
+    await again.getByRole("button", { name: OTHER_PAGE.name, exact: true }).click();
+    await expect(page).toHaveURL(otherPageUrl("$"));
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
   });
 
@@ -147,6 +147,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const bar = await ready(page);
     await (touch ? headline(page).tap() : headline(page).click());
     const style = await openScreen(page, sheet(page), "Style", touch);
+    if (await brandFixedRefusal(style)) return;
     await expect(style.getByText(EVERY)).toBeVisible();
     await axeClean(page);
     const var0 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim());

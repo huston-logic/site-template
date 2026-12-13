@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { assets, axeClean, headline, isTouch, openScreen, ownerSession, pageFiles, press, sheet } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, headline, HEADLINE_LABEL, isTouch, openScreen, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, sheet } from "./edit-sheet-support";
 
 // Edit mode build 8, looks (docs/superpowers/specs/2026-12-13-edit-mode-build-8-design.md, L1 to L5), as the owner sees them at 390
 // wide: the Looks group on the Style screen, a look trying on every page, Take it back, and the review's one "New look:" line.
@@ -33,12 +33,13 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await expect(bar.getByText(/No unpublished changes|unpublished change/)).toBeVisible();
     await headline(page).scrollIntoViewIfNeeded();
     await press(headline(page), touch);
-    const style = await openScreen(page, sheet(page, "Headline"), "Style", touch);
+    const style = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
     return { bar, style };
   };
 
   test("Looks shows Your look now first and at least three offers, never an unreadable approved color", async ({ page }, testInfo) => {
     const { style } = await toStyle(page, isTouch(testInfo));
+    if (await brandFixedRefusal(style)) return;
     const group = style.getByRole("group", { name: "Looks" });
     await expect(group).toBeVisible();
     const cards = group.locator("button.look");
@@ -62,6 +63,7 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
   test("trying a look changes the colors and fonts on every page, and Take it back puts them back", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const { bar, style } = await toStyle(page, touch);
+    if (await brandFixedRefusal(style)) return;
     const original = await green(page);
     const group = style.getByRole("group", { name: "Looks" });
     const offer = group.getByRole("button", { name: /^Try the look / }).first();
@@ -85,9 +87,9 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await expect.poll(() => green(page)).toBe(brand);
 
     await press(headline(page), touch);
-    const pages = await openScreen(page, sheet(page, "Headline"), "Switch page", touch);
-    await press(pages.getByRole("button", { name: "About", exact: true }), touch);
-    await expect(page).toHaveURL(/\/about$/);
+    const pages = await openScreen(page, sheet(page, HEADLINE_LABEL), "Switch page", touch);
+    await press(pages.getByRole("button", { name: OTHER_PAGE.name, exact: true }), touch);
+    await expect(page).toHaveURL(otherPageUrl());
     await expect.poll(() => green(page)).toBe(brand);
     await expect.poll(() => headingFont(page)).toContain("HL Edit " + family);
 
@@ -96,7 +98,8 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await headline(page).scrollIntoViewIfNeeded();
     await press(headline(page), touch);
-    const again = await openScreen(page, sheet(page, "Headline"), "Style", touch);
+    const again = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
+    if (await brandFixedRefusal(again)) return;
     await press(again.getByRole("button", { name: "Take it back" }), touch);
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     await expect.poll(() => green(page)).toBe(original);
@@ -106,6 +109,7 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
   test("the review names the new look once, as one change", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const { bar, style } = await toStyle(page, touch);
+    if (await brandFixedRefusal(style)) return;
     await press(style.getByRole("group", { name: "Looks" }).getByRole("button", { name: /^Try the look / }).first(), touch);
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await page.keyboard.press("Escape");

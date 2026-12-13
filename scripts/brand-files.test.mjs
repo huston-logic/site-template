@@ -1,11 +1,11 @@
 // Tests for the files generated from src/content/brand.json: `npm run check:config` fails when src/app/palette.css or
 // src/lib/fonts.ts differ from it (scripts/config-rules.mjs: brandFiles, driftedFiles).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { siteConfig } from "../site.config.ts";
 import { GENERATED_BRAND_FILES } from "../src/brand/generated.ts";
-import { brandFiles, driftedFiles } from "./config-rules.mjs";
+import { brandFiles, driftedFiles, fixedBrandFileProblems } from "./config-rules.mjs";
 import { rules } from "./change-scope-rules.mjs";
 
 const brand = JSON.parse(readFileSync(new URL("../src/content/brand.json", import.meta.url), "utf8"));
@@ -17,17 +17,24 @@ describe("generated brand files", () => {
     assert.deepEqual([...rules.generatedFiles].sort(), [...GENERATED_BRAND_FILES].sort());
   });
 
-  // A fixed-brand site's palette.css and fonts.ts are its own hand-written code (docs/TEMPLATE.md, "A fixed brand"), so the
-  // three tests about the committed files do not apply to it; check:config checks it differently (config-rules-fixed-brand.test.mjs).
-  const own = { skip: siteConfig.fixedBrand === true && "fixedBrand: the site's own palette and fonts" };
+  // A fixed-brand site's palette.css and fonts.ts are its own hand-written code (docs/TEMPLATE.md, "A fixed brand"), so this
+  // site's setting decides what they must be: the generated files, or code that check:config accepts (config-rules-fixed-brand.test.mjs).
+  const fixed = siteConfig.fixedBrand === true;
+  const committedText = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-  test("fonts.ts says it is generated", own, () => {
-    assert.match(readFileSync(new URL("../src/lib/fonts.ts", import.meta.url), "utf8"), /^\/\/ Generated from src\/content\/brand\.json by `npm run sync:config`; do not edit by hand\.\n/);
+  test(fixed ? "fonts.ts is the site's own code and exports fontVariables" : "fonts.ts says it is generated", () => {
+    const text = committedText("src/lib/fonts.ts");
+    if (fixed) assert.match(text, /export const fontVariables\b/);
+    else assert.match(text, /^\/\/ Generated from src\/content\/brand\.json by `npm run sync:config`; do not edit by hand\.\n/);
   });
 
-  test("the committed palette.css and fonts.ts match brand.json", own, () => {
+  test(fixed ? "the committed palette.css and fonts.ts are accepted as the site's own" : "the committed palette.css and fonts.ts match brand.json", () => {
+    if (fixed) {
+      assert.deepEqual(fixedBrandFileProblems((path) => (existsSync(new URL(`../${path}`, import.meta.url)) ? committedText(path) : null)), []);
+      return;
+    }
     const generated = brandFiles(brand);
-    const committed = Object.fromEntries(Object.keys(generated).map((path) => [path, readFileSync(new URL(`../${path}`, import.meta.url), "utf8")]));
+    const committed = Object.fromEntries(Object.keys(generated).map((path) => [path, committedText(path)]));
     assert.deepEqual(driftedFiles(generated, read(committed)), []);
   });
 

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { item, YOUTUBE } from "./build9-tapping-support";
-import { axeClean, isTouch, openSheet, ownerSession, press, sheet, tile } from "./edit-sheet-support";
+import { axeClean, DESIGNED, designName, isTouch, openSheet, ownerSession, press, SECOND_TEXT, sheet, tile } from "./edit-sheet-support";
 
 // Edit mode build 9, PR 3 (T1, T2): add and take out collection items, a section's design and a video's address, by tapping.
 // Owner and demo run the same checks at 390 wide. Nothing is published; the demo writes nothing anywhere.
@@ -99,16 +99,22 @@ export function registerCases(mode: Mode): void {
 
     test("a section's design: the designs its block lists, one chosen, shown after publishing", async ({ page }, testInfo) => {
       const touch = isTouch(testInfo);
-      const dlg = await openSheet(page, page.locator('[data-block="highlights"] [data-hl-f="/heading"]').first(), touch);
+      // A section of this site's Home that lists two designs; a site whose Home has none must say its section has only one.
+      const dlg = await openSheet(page, page.locator((DESIGNED?.text ?? SECOND_TEXT).selector).first(), touch);
       await press(tile(dlg, "Section"), touch);
       await press(sheet(page, "Section").getByRole("button", { name: "Design", exact: true }), touch);
       const design = sheet(page, "Design");
       await expect(design).toBeVisible();
-      await expect(design.getByRole("button", { name: /Two column/ })).toHaveAttribute("aria-pressed", "true");
+      if (!DESIGNED) {
+        await expect(design.getByText("This section has only one design here.")).toBeVisible();
+        await axeClean(page);
+        return;
+      }
+      await expect(design.getByRole("button", { name: new RegExp(designName(DESIGNED.now)) })).toHaveAttribute("aria-pressed", "true");
       await expect(design.getByText("The page shows the new design once you publish.")).toBeVisible();
       await within(page);
       await axeClean(page);
-      await press(design.getByRole("button", { name: /Three column/ }), touch);
+      await press(design.getByRole("button", { name: new RegExp(designName(DESIGNED.others[0])) }), touch);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(bar(page).getByText(mode.one)).toBeVisible();
     });
