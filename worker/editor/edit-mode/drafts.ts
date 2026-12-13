@@ -1350,7 +1350,6 @@ function build(deps: DraftDeps): Built {
   async function lookSave(owner: Owner, snapshot: Snapshot, draft: Draft, id: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
     const file = snapshot.settings.get("brand");
     if (!isObject(file) || !isObject(file.colors) || !isObject(file.fonts)) return problemsOf([NOT_OFFERED]);
-    const { palette, fonts } = draftBrand(file, draft);
     const offer = typeof id === "string" ? publishedOffers(file).find((item) => item.id === id) : undefined;
     const values = offer ? lookValues(offer.id) : null;
     if (!offer || !values) return problemsOf([NOT_OFFERED]);
