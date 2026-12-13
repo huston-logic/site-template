@@ -142,9 +142,9 @@ Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `do
 - **PR 3, more by tapping:** Add a team member, post, video or episode (never a testimonial: those need the client's written OK) and Take out any of them (archived, nothing deleted), through the editor's existing `add_item` and `set_item_status`; a section's Design (its declared variants) and a video's or episode's address (the embed rules). A new page's lists before publishing stay queued (Needs Grant 48). Review: 12 findings, none high, all fixed. A padding class in a test helper that leaked into visitors' CSS was caught by the byte-compare and replaced with a style.
 
 - **PR 4, easy sign-in and the showcase recorder:** `editor.signInLink` (off by default) adds "Site owner? Sign in" to the footer only with the editor on, in a production build (and `sync:config` then turns the workers.dev address off, so the link can never be dead); `/owner` leads with Edit this site and a home-screen tip; a run-out sign-in says so and offers Sign in again, back to the same page; `npm run showcase:record` films the demo at 390 by 844 (H.264 mp4 about 290 KB, webm, poster, four stills, captions as data). Review: 9 findings (three medium), all fixed.
-| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 (#81) | PR 4 (#82) | PR 5 (docs) |
+| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 (#81) | PR 4 (#82) | PR 5 (#83) |
 |---|---|---|---|---|---|
-| Wall-clock time | 10:30 to 13:25 UTC | 12:00 to 14:25 | 13:20 to 15:45 | 13:20 to 16:05 | 12:00 to 16:15 |
+| Wall-clock time | 10:30 to 12:20 UTC | 11:20 to 12:50 | 12:30 to 13:35 | 12:30 to 13:50 | 13:00 to 14:00 |
 | Commits | 19 plus 6 merges | 9 plus 5 merges | 9 plus 4 merges | 8 plus 4 merges | 1 plus 3 merges |
 | Time in checks | about 45 minutes | about 35 minutes | about 30 minutes | about 25 minutes | about 2 minutes |
-| Time waiting on CI | about 35 minutes (one a11y fix) | about 25 minutes | about 40 minutes (the suite hit its cap; a test fixed) | about 15 minutes | see the PR |
+| Time waiting on CI | about 30 minutes (one a11y fix) | about 15 minutes | about 35 minutes (the suite hit its cap; a test fixed) | about 15 minutes | about 12 minutes |
