@@ -1541,11 +1541,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       accent: '[class*="text-rust"], [class*="bg-rust"], [class*="border-rust"], [class*="outline-rust"], a[href]',
       display: "h1, h2, h3",
       body: "p, li",
-      accentFont: 'em, blockquote, [class*="italic"], [class*="font-accent"], p',
+      accentFont: '[class*="font-voice"], blockquote, em, [class*="italic"]',
       look: "h1, h2, h3"
     };
     if (kind === "logo") return firstShowable("header a[data-hl-logo], footer a[data-hl-logo]") || firstShowable("header");
-    return firstShowable(by[kind] || "h1, h2, h3", main) || firstShowable("h1, h2, h3", main) || firstShowable("h1, h2, h3");
+    return firstShowable(by[kind] || "h1, h2, h3", main) || (kind === "accentFont" ? firstShowable(by.accentFont) : null) || firstShowable("h1, h2, h3", main) || firstShowable("h1, h2, h3");
   }
   function fixedAbove(n) {
     for (var a = n; a && a !== document.documentElement; a = a.parentElement) {

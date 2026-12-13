@@ -133,6 +133,7 @@ for (const mode of MODES) {
           const shown = page.locator("[data-hl-shown]");
           await expect(shown).toHaveCount(1);
           await expect.poll(() => shown.evaluate((n) => getComputedStyle(n).fontFamily)).toContain("HL Edit");
+          if (row === "Accent") expect(await shown.evaluate((n) => n.matches('[class*="font-voice"], blockquote, em, [class*="italic"]') || n.closest('[class*="font-voice"], blockquote, em') !== null), "the accent font shows on text that uses it").toBe(true);
           await expectShownAboveSheet(page);
           await press(peeking(page).getByRole("button", { name: "Show the sheet" }), touch);
           style = sheet(page, "Style");
