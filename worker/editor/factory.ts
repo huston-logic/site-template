@@ -46,7 +46,7 @@ export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, d
     kv: env.EDITOR_KV,
     settings: config.editor.ask,
     timeZone: config.timeZone,
-    apiKey: env.ANTHROPIC_API_KEY,
+    env,
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
     ...(deps.now ? { now: deps.now } : {}),
   });

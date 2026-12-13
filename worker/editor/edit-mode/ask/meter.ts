@@ -2,7 +2,7 @@
 // before the AI is called and given back when the AI gave no answer. KV is not atomic, so two asks in one instant can both pass
 // the last credit; the per-minute cap bounds that overshoot.
 import { isObject } from "../../json.ts";
-import { ASK_LIMITS, ASK_PRICES, type AskCredits, type AskModel, type AskSettings, type AskUsage } from "./contract.ts";
+import { ASK_LIMITS, ASK_PRICES, type AskCredits, type AskEnded, type AskModel, type AskSettings, type AskUsage } from "./contract.ts";
 
 const MONTH_TTL = 400 * 86_400;
 const DAY_TTL = 3 * 86_400;
@@ -18,15 +18,17 @@ export interface TokenCounts {
 }
 
 /** Where a credit was taken, so a refund gives it back to that same month and day. */
-export type Charged = { month: string; day: string };
+export type Charged = { month: string; day: string; cost: number };
 export type Taken = { ok: true; charged: Charged } | { ok: false; reason: "too-fast" } | { ok: false; reason: "no-credits"; which: "month" | "day"; monthName: string };
 
 export interface Meter {
   credits(): Promise<AskCredits>;
-  /** Checks the per-minute cap, then the month and day, and only then raises all three. */
-  take(owner: string): Promise<Taken>;
-  /** Gives the month and day credit back. The minute count stays: it bounds the rate, not the spend. */
+  /** Checks the per-minute cap, then the month and day for `cost` credits (all of them or none), and only then raises all three. */
+  take(owner: string, cost?: number): Promise<Taken>;
+  /** Gives the month and day credits back. The minute count stays: it bounds the rate, not the spend. */
   refund(charged: Charged): Promise<void>;
+  /** Counts how an ask ended (A7). */
+  recordEnd(kind: keyof AskEnded): Promise<void>;
   addUsage(model: AskModel, counts: TokenCounts): Promise<void>;
   usage(): Promise<AskUsage>;
 }
@@ -53,7 +55,12 @@ function localDate(now: Date, timeZone: string): { year: string; month: number; 
   return { year: get("year"), month: Number(get("month")), day: get("day") };
 }
 
-const emptyUsage = (month: string): AskUsage => ({ month, asks: 0, tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheWrite: 0, costMicros: 0 });
+const endedOf = (value: unknown): AskEnded => {
+  const o = isObject(value) ? value : {};
+  return { done: whole(o.done), question: whole(o.question), partial: whole(o.partial), sent: whole(o.sent) };
+};
+
+const emptyUsage = (month: string): AskUsage => ({ month, asks: 0, tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheWrite: 0, costMicros: 0, ended: { done: 0, question: 0, partial: 0, sent: 0 } });
 
 export function createMeter(deps: MeterDeps): Meter {
   const { kv, settings } = deps;
@@ -71,7 +78,7 @@ export function createMeter(deps: MeterDeps): Meter {
     try {
       const parsed: unknown = JSON.parse(raw);
       if (isObject(parsed)) {
-        return { month, asks: whole(parsed.asks), tokensIn: whole(parsed.tokensIn), tokensOut: whole(parsed.tokensOut), cacheRead: whole(parsed.cacheRead), cacheWrite: whole(parsed.cacheWrite), costMicros: whole(parsed.costMicros) };
+        return { month, asks: whole(parsed.asks), tokensIn: whole(parsed.tokensIn), tokensOut: whole(parsed.tokensOut), cacheRead: whole(parsed.cacheRead), cacheWrite: whole(parsed.cacheWrite), costMicros: whole(parsed.costMicros), ended: endedOf(parsed.ended) };
       }
     } catch {
       // A damaged record counts as empty rather than blocking the owner.
@@ -104,20 +111,25 @@ export function createMeter(deps: MeterDeps): Meter {
       return creditsFor(usage.asks, today, at.nextMonthName);
     },
 
-    async take(owner) {
+    async take(owner, cost = 1) {
       const at = stamps();
       const minuteKey = `askmin:${owner}:${at.minute}`;
       const [inMinute, usage, today] = await Promise.all([kv.get(minuteKey, "text").then((value) => whole(Number(value))), readUsage(at.month), readDay(at.day)]);
       if (inMinute >= ASK_LIMITS.asksPerMinute) return { ok: false, reason: "too-fast" };
-      if (usage.asks >= settings.monthlyCredits) return { ok: false, reason: "no-credits", which: "month", monthName: at.monthName };
-      if (today >= settings.dailyCredits) return { ok: false, reason: "no-credits", which: "day", monthName: at.monthName };
-      await Promise.all([kv.put(minuteKey, String(inMinute + 1), { expirationTtl: MINUTE_TTL }), writeUsage({ ...usage, asks: usage.asks + 1 }), writeDay(at.day, today + 1)]);
-      return { ok: true, charged: { month: at.month, day: at.day } };
+      if (usage.asks + cost > settings.monthlyCredits) return { ok: false, reason: "no-credits", which: "month", monthName: at.monthName };
+      if (today + cost > settings.dailyCredits) return { ok: false, reason: "no-credits", which: "day", monthName: at.monthName };
+      await Promise.all([kv.put(minuteKey, String(inMinute + 1), { expirationTtl: MINUTE_TTL }), writeUsage({ ...usage, asks: usage.asks + cost }), writeDay(at.day, today + cost)]);
+      return { ok: true, charged: { month: at.month, day: at.day, cost } };
     },
 
     async refund(charged) {
       const [usage, today] = await Promise.all([readUsage(charged.month), readDay(charged.day)]);
-      await Promise.all([writeUsage({ ...usage, asks: Math.max(0, usage.asks - 1) }), writeDay(charged.day, Math.max(0, today - 1))]);
+      await Promise.all([writeUsage({ ...usage, asks: Math.max(0, usage.asks - charged.cost) }), writeDay(charged.day, Math.max(0, today - charged.cost))]);
+    },
+
+    async recordEnd(kind) {
+      const usage = await readUsage(stamps().month);
+      await writeUsage({ ...usage, ended: { ...usage.ended, [kind]: usage.ended[kind] + 1 } });
     },
 
     async addUsage(model, counts) {

@@ -30,6 +30,8 @@ export interface UploadStore {
   preview(id: string): Promise<Uint8Array | null>;
   /** The 720 by 900 WebP card the catalog grid loads (photos only). */
   card(id: string): Promise<Uint8Array | null>;
+  /** A photo's stored web file downsized to at most `side` pixels on its long side, as WebP (the AI plan's pictures); null for a missing upload or anything but a photo, or when the binding cannot. */
+  resized(id: string, side: number): Promise<Uint8Array | null>;
   rename(id: string, name: string): Promise<UploadResult>;
   remove(id: string): Promise<boolean>;
   /** Deletes expired uploads' objects, at most 20 a call. Returns how many were deleted. */
@@ -260,6 +262,18 @@ export function createUploadStore(deps: UploadStoreDeps): UploadStore {
     async card(id) {
       const record = await load(id);
       return record && record.kind === "photo" ? bytesOf(cardKey(id)) : null;
+    },
+
+    async resized(id, side) {
+      const record = await load(id);
+      const bytes = record && record.kind === "photo" ? await bytesOf(fileKey(id)) : null;
+      if (!bytes) return null;
+      try {
+        const result = await deps.images.input(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream()).transform({ width: side, height: side, fit: "scale-down" }).output({ format: "image/webp", quality: 70 });
+        return new Uint8Array(await new Response(result.image()).arrayBuffer());
+      } catch {
+        return null;
+      }
     },
 
     async rename(id, name) {

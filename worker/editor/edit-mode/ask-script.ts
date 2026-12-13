@@ -93,6 +93,11 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     var acts = el("div", "acts");
     acts.appendChild(sendBtn);
     acts.appendChild(sendReq);
+    /* The say-back, the big view and the partial message (build 9): one block under the status line, in place of the acts. */
+    var sayBox = el("div", "sayback");
+    sayBox.hidden = true;
+    var sayUp = false;
+    var buildShort = false;
     var alive = function () { return ask.cur === token && sh.open; };
     /* A busy or spent Send keeps focus and says why (aria-disabled), instead of dropping focus as a disabled button does. */
     function sendOff(off) {
@@ -120,6 +125,136 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     }
     box.addEventListener("input", function () { box.removeAttribute("aria-invalid"); updateCount(); });
 
+    function forget() {
+      sayUp = false;
+      api("POST", "/owner/edit/ask/cancel", {}).catch(function () {});
+    }
+    function sayLines(head, lines) {
+      clear(sayBox);
+      var h = el("p", "sayhead", head);
+      h.setAttribute("tabindex", "-1");
+      sayBox.appendChild(h);
+      var ul = el("ul", "");
+      (lines || []).forEach(function (line) { ul.appendChild(el("li", "", line)); });
+      sayBox.appendChild(ul);
+      return h;
+    }
+    function showActs() {
+      sayUp = false;
+      sayBox.hidden = true;
+      acts.hidden = false;
+      box.focus();
+    }
+    /* A medium ask: said back with its price; nothing more is spent until Build. */
+    function showSay(res) {
+      var head = sayLines("Here is what I think you want:", res.understood);
+      var cost = res.cost || 5;
+      var more = cost - 1;
+      var credits = res.credits || ask.credits;
+      var left = credits ? Math.min(credits.left, credits.dailyLeft) : more;
+      buildShort = left < more;
+      sayBox.appendChild(el("p", "", "This uses " + cost + " of your credits. Build it?"));
+      var buildBtn = button("Build", "primary", function () { doBuild(buildBtn); });
+      var row = el("div", "acts");
+      row.appendChild(buildBtn);
+      row.appendChild(button("Change my ask", "", function () { forget(); showActs(); }));
+      row.appendChild(button("Cancel", "", function () { forget(); closeSheet({}); }));
+      if (buildShort) {
+        var why = el("p", "help", "Build needs " + more + " more asks, and you have " + left + " left.");
+        why.id = "hl-ask-short";
+        sayBox.appendChild(why);
+        buildBtn.setAttribute("aria-disabled", "true");
+        buildBtn.setAttribute("aria-describedby", "hl-ask-short");
+      }
+      sayBox.appendChild(row);
+      sayBox.hidden = false;
+      acts.hidden = true;
+      sayUp = true;
+      head.focus();
+    }
+    function doBuild(buildBtn) {
+      if (busy || buildShort) return;
+      busy = true;
+      buildBtn.setAttribute("aria-disabled", "true");
+      show(["Building your changes..."]);
+      api("POST", "/owner/edit/ask/build", {}).then(function (res) {
+        busy = false;
+        buildBtn.removeAttribute("aria-disabled");
+        onBuilt(res, buildBtn);
+      }).catch(function (err) {
+        busy = false;
+        buildBtn.removeAttribute("aria-disabled");
+        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); buildBtn.focus(); }
+      });
+    }
+    function onBuilt(res, buildBtn) {
+      if (res.credits) { ask.credits = res.credits; askRender(); }
+      var open = alive();
+      var landed = (res.changed ? res.changed.length : 0) + (res.did ? res.did.length : 0);
+      if (res.outcome === "done") {
+        if (landed > 0) ask.last = { count: res.count || landed };
+        askRender();
+        if (open) closeSheet({});
+        askRefresh(function () { announce(res.message); });
+        return;
+      }
+      if (res.outcome === "partial") {
+        ask.last = { count: res.count || landed || 1 };
+        askRender();
+        sayBox.hidden = true;
+        sayUp = false;
+        askRefresh(function () {
+          if (!alive()) return;
+          show(["Done: " + plural(landed, "change") + ", not yet published.", res.message], res.notDone);
+          acts.hidden = true;
+          var fin = button("Done", "primary", function () { closeSheet({}); });
+          clear(sayBox);
+          sayBox.appendChild(fin);
+          sayBox.hidden = false;
+          fin.focus();
+        });
+        return;
+      }
+      if (!open) return;
+      /* A plan that landed nothing, or a say-back that has run out, ends here: the next Send starts a new ask. */
+      if (res.outcome === "refused") {
+        show([res.message], res.problems);
+        showActs();
+        return;
+      }
+      show([res.message || "That did not work. Try again."]);
+      if (res.outcome === "no-credits") { buildShort = true; buildBtn.setAttribute("aria-disabled", "true"); }
+      buildBtn.focus();
+    }
+    /* A big ask, or one for Huston Logic: said back, then sent as a write-up. */
+    function showBig(res) {
+      var head = sayLines("Here is what I think you want:", res.understood);
+      if (res.needs) sayBox.appendChild(el("p", "", res.needs));
+      sayBox.appendChild(el("p", "", res.message || "This needs Huston Logic to build."));
+      var sending = false;
+      var sendBig = button("Send this to Huston Logic", "primary", function () {
+        if (sending) return;
+        sending = true;
+        sendBig.setAttribute("aria-disabled", "true");
+        api("POST", "/owner/edit/ask/send", {}).then(function (r) {
+          sending = false;
+          if (r.ok) { sayBox.hidden = true; sayUp = false; acts.hidden = false; box.value = ""; updateCount(); box.focus(); } else sendBig.removeAttribute("aria-disabled");
+          show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
+        }).catch(function (err) {
+          sending = false;
+          sendBig.removeAttribute("aria-disabled");
+          if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else show([NETWORK]);
+        });
+      });
+      var row = el("div", "acts");
+      row.appendChild(sendBig);
+      row.appendChild(button("Change my ask", "", function () { forget(); showActs(); }));
+      sayBox.appendChild(row);
+      sayBox.hidden = false;
+      acts.hidden = true;
+      sayUp = true;
+      head.focus();
+    }
     function removeSendUs() {
       if (sendUs) sendUs.remove();
       sendUs = null;
@@ -142,6 +277,8 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         boxLabel.textContent = "What would you like to change?";
       }
       if (!open) return;
+      if (res.outcome === "say-back") { show([]); showSay(res); return; }
+      if (res.outcome === "big") { show([]); showBig(res); return; }
       ask.spent = res.outcome === "no-credits";
       sendOff(ask.spent);
       var focusOn = box;
@@ -221,9 +358,10 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       id: "ask",
       title: title,
       sub: aim.text,
-      nodes: [boxLabel, box, hint, count, live, status, acts].concat(EXTRA.nodes()),
+      nodes: [boxLabel, box, hint, count, live, status, sayBox, acts].concat(EXTRA.nodes()),
       focus: box,
       onLeave: function () {
+        if (sayUp) forget();
         if (ask.cur === token) ask.cur = null;
         ask.answering = false;
         ask.spent = false;

@@ -34,6 +34,7 @@ describe("configProblems: editor.editMode.ai", () => {
 
   test("a complete enabled block has no problems, both models", () => {
     assert.deepEqual(configProblems(site({ enabled: true, ai: ai() })), []);
+    assert.deepEqual(configProblems(site({ enabled: true, ai: ai({ planModel: "claude-haiku-5-5" }) })), []);
     assert.deepEqual(configProblems(site({ enabled: true, ai: ai({ model: "claude-sonnet-5-5", monthlyCredits: 1000, dailyCredits: 1000 }) })), []);
   });
 
@@ -45,6 +46,7 @@ describe("configProblems: editor.editMode.ai", () => {
 
   test("each bad value fails with a plain message naming it", () => {
     const cases = [
+      [{ planModel: "gpt-9" }, /editor\.editMode\.ai\.planModel must be one of "claude-haiku-5-5", "claude-sonnet-5-5"/],
       [{ model: "gpt-9" }, /editor\.editMode\.ai\.model must be one of "claude-haiku-5-5", "claude-sonnet-5-5"/],
       [{ monthlyCredits: 0 }, /editor\.editMode\.ai\.monthlyCredits must be a whole number from 1 to 1000/],
       [{ monthlyCredits: 1001 }, /editor\.editMode\.ai\.monthlyCredits must be a whole number from 1 to 1000/],
