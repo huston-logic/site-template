@@ -19,7 +19,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_ACTION = "try-it-ask";
   var TRY_TS_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
   var BREAK = /[\r\n\u2028\u2029]/;
-  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1, site: null, brand: null, files: [], items: {} };
+  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1, site: null, brand: null, files: [], items: {}, look: null };
   /* The first words of an address that belong to the site (RESERVED_FIRST_SEGMENTS in src/blocks/schema.ts; a test keeps the two equal). */
   var RESERVED = ["blocks", "api", "_next", "mcp", "owner", "oauth", "booking", "gift-cards", "files", "images", "brand"];
   var TOP_WHY = "This is the top of the page. It holds the page's main heading, so it has to stay.";
@@ -27,6 +27,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_DRAFT = "hl-try-draft";
   var SEND_NOTE = "On your own site, this sends your request to Huston Logic.";
   var BRAND_PAGE = "settings:brand";
+  var LOOK_POINTERS = ["/colors/brand", "/colors/accent", "/fonts/display", "/fonts/body", "/fonts/accent"];
+  var LOOK_GONE = "That look isn't offered any more. Pick another.";
   /* The photo kinds the demo keeps, as data: URLs; never SVG. */
   var PHOTO_DATA = /^data:image\/(jpeg|png|webp|gif|heic|heif|avif)[;,]/;
   /* The same sentences the Worker gives (META_FIELDS in drafts.ts), so the demo says why a limit is there. */
@@ -38,7 +40,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return path + "?" + TRY_PARAM;
   };
   function trySaveDraft() {
-    var data = { edits: T.edits, photos: T.photos, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files, items: T.items };
+    var data = { edits: T.edits, photos: T.photos, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files, items: T.items, look: T.look };
     try {
       sessionStorage.setItem(TRY_DRAFT, JSON.stringify(data));
     } catch (e) {
@@ -48,11 +50,19 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var v = T.edits[k].value;
         if (!(v && typeof v === "object" && String(v.src).indexOf("upload:") === 0)) kept[k] = T.edits[k];
       });
-      try { sessionStorage.setItem(TRY_DRAFT, JSON.stringify({ edits: kept, photos: {}, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files.filter(function (f) { return f.kind === "pdf"; }), items: T.items })); } catch (e2) { /* in memory only */ }
+      try { sessionStorage.setItem(TRY_DRAFT, JSON.stringify({ edits: kept, photos: {}, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files.filter(function (f) { return f.kind === "pdf"; }), items: T.items, look: T.look })); } catch (e2) { /* in memory only */ }
     }
   }
   function tryClearDraft() {
     try { sessionStorage.removeItem(TRY_DRAFT); } catch (e) { /* no storage */ }
+  }
+  /* The look being tried, read back by the save's rules: its five brand edits only, one earlier look at most. */
+  function tryReadLook(l, depth) {
+    if (!l || typeof l !== "object" || typeof l.id !== "string" || typeof l.name !== "string" || !l.values || typeof l.values !== "object" || !Array.isArray(l.before)) return null;
+    var values = {};
+    LOOK_POINTERS.forEach(function (ptr) { if (typeof l.values[ptr] === "string") values[ptr] = l.values[ptr]; });
+    var before = l.before.filter(function (e) { return e && typeof e === "object" && e.page === BRAND_PAGE && LOOK_POINTERS.indexOf(e.pointer) >= 0 && typeof e.label === "string"; });
+    return { id: l.id, name: l.name, values: values, before: before, prior: depth > 0 ? tryReadLook(l.prior, depth - 1) : null };
   }
   function tryLoadDraft() {
     var raw = null;
@@ -104,6 +114,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (d.pages && typeof d.pages === "object") T.pages = d.pages;
       if (Array.isArray(d.order)) T.order = d.order;
       if (typeof d.nextId === "number") T.nextId = d.nextId;
+      T.look = tryReadLook(d.look, 1);
     } catch (e) { /* an unreadable draft is no draft */ }
   }
   tryLoadDraft();
@@ -168,7 +179,19 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         else if (e.removed || e.moved) n += 1;
       });
     });
+    /* The edits a look covers count as one change. */
+    var covered = tryLookCovered(T.look);
+    if (covered > 1) n -= covered - 1;
     return n + T.order.length;
+  }
+  function tryLookCovered(look) {
+    if (!look) return 0;
+    var n = 0;
+    LOOK_POINTERS.forEach(function (ptr) {
+      var e = T.edits[tryEditKey(ptr, BRAND_PAGE)];
+      if (e && e.value === look.values[ptr]) n += 1;
+    });
+    return n;
   }
   function tryPlace(e) {
     return { key: e.key, from: e.from, type: e.type, variant: e.variant, title: e.title, position: e.position, maxPerPage: e.maxPerPage, keep: e.keep || null, isNew: !!e.isNew, removed: false };
@@ -416,7 +439,22 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (e.pointer === "/logo") logo = e.value;
     });
     var palette = tryDraftPalette(file, "");
+    var now = null;
+    var offers = [];
+    if (!file.fixed) {
+      var names = {};
+      ["display", "body", "accent"].forEach(function (role) {
+        names[role] = fonts[role];
+        (file.fontOptions && Array.isArray(file.fontOptions[role]) ? file.fontOptions[role] : []).forEach(function (o) { if (o.id === fonts[role]) names[role] = o.name; });
+      });
+      now = { id: "now", name: "Your look now", colors: { brand: colors.brand, accent: colors.accent }, fonts: { display: fonts.display, body: fonts.body, accent: fonts.accent }, fontNames: names, palette: palette };
+      offers = (Array.isArray(file.looks) ? file.looks : []).filter(function (l) {
+        return !(l.colors.brand === now.colors.brand && l.colors.accent === now.colors.accent && l.fonts.display === now.fonts.display && l.fonts.body === now.fonts.body && l.fonts.accent === now.fonts.accent);
+      });
+    }
     return {
+      looks: now ? { now: now, offers: offers } : null,
+      look: T.look ? { id: T.look.id, name: T.look.name } : null,
       fixed: !!file.fixed,
       colors: colors,
       palette: palette,
@@ -600,6 +638,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function trySaveBrand(file, body) {
     if (!file || file.fixed) return tryRefuse("Your brand is set by Huston Logic.");
     var pointer = String(body.pointer);
+    if (pointer === "/look") return trySetLook(file, body.value);
     var value = body.value;
     var c = /^\/colors\/(brand|accent)$/.exec(pointer);
     if (c) {
@@ -612,6 +651,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       }
       var original = file.colors && file.colors[c[1]] ? file.colors[c[1]] : "";
       tryKeep(pointer, { value: original, label: c[1] === "brand" ? "Brand color" : "Accent color" }, j.value, BRAND_PAGE);
+      T.look = null;
       return { ok: true, count: tryCount() };
     }
     if (pointer === "/logo") {
@@ -632,6 +672,39 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!f || !opts.some(function (o) { return o.id === value; })) return tryRefuse("Pick one of the fonts shown.");
     var cur = file.fonts && file.fonts[f[1]];
     tryKeep(pointer, { value: cur && typeof cur === "object" ? cur.id : cur, label: (f[1] === "display" ? "Headings" : f[1] === "body" ? "Body" : "Accent") + " font" }, value, BRAND_PAGE);
+    T.look = null;
+    return { ok: true, count: tryCount() };
+  }
+  /* A look: its five brand edits are kept in the tab like a hand edit, and the look remembers what they replaced (one earlier look at most). */
+  function trySetLook(file, id) {
+    var offer = null;
+    (Array.isArray(file.looks) ? file.looks : []).forEach(function (l) { if (typeof id === "string" && l.id === id) offer = l; });
+    if (!offer) return tryRefuse(LOOK_GONE);
+    var values = { "/colors/brand": offer.colors.brand, "/colors/accent": offer.colors.accent, "/fonts/display": offer.fonts.display, "/fonts/body": offer.fonts.body, "/fonts/accent": offer.fonts.accent };
+    var published = { "/colors/brand": file.colors && file.colors.brand, "/colors/accent": file.colors && file.colors.accent, "/fonts/display": file.fonts && file.fonts.display, "/fonts/body": file.fonts && file.fonts.body, "/fonts/accent": file.fonts && file.fonts.accent };
+    var labels = { "/colors/brand": "Brand color", "/colors/accent": "Accent color", "/fonts/display": "Headings font", "/fonts/body": "Body font", "/fonts/accent": "Accent font" };
+    var before = [];
+    var changed = false;
+    LOOK_POINTERS.forEach(function (ptr) {
+      var e = T.edits[tryEditKey(ptr, BRAND_PAGE)];
+      if (e) before.push(Object.assign({}, e));
+      if ((e ? e.value : published[ptr]) !== values[ptr]) changed = true;
+    });
+    if (!changed) return tryRefuse("That look is already on your site.");
+    var prior = null;
+    if (T.look) prior = { id: T.look.id, name: T.look.name, values: T.look.values, before: T.look.before, prior: null };
+    LOOK_POINTERS.forEach(function (ptr) { tryKeep(ptr, { value: published[ptr], label: labels[ptr] }, values[ptr], BRAND_PAGE); });
+    T.look = { id: offer.id, name: offer.name, values: values, before: before, prior: prior };
+    return { ok: true, count: tryCount() };
+  }
+  /* Take it back: the five brand edits go back to what they were before the look. */
+  function tryLookBack() {
+    var look = T.look;
+    if (look) {
+      LOOK_POINTERS.forEach(function (ptr) { delete T.edits[tryEditKey(ptr, BRAND_PAGE)]; });
+      look.before.forEach(function (e) { T.edits[tryEditKey(e.pointer, BRAND_PAGE)] = e; });
+      T.look = look.prior || null;
+    }
     return { ok: true, count: tryCount() };
   }
   /* A request to Huston Logic is never sent from the demo: the screen says what happens on a real site. */
@@ -822,7 +895,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return tryPage().then(function (page) { return trySave(page, body); });
     }
     if (method === "POST" && name === "request") return Promise.resolve(tryRequest(body));
-    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.lastAsk = null; T.question = null; tryClearDraft(); return Promise.resolve({ ok: true }); }
+    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.look = null; T.lastAsk = null; T.question = null; tryClearDraft(); return Promise.resolve({ ok: true }); }
+    if (method === "POST" && name === "revert" && body && body.page === BRAND_PAGE && body.pointer === "/look") return Promise.resolve(tryLookBack());
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/suggest") return BOOT.ask ? tryAskSuggest(body) : Promise.resolve(tryDemo());
