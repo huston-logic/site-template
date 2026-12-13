@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, sheet, tile } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_BLOCK_TITLE, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, sheet, tile } from "./edit-sheet-support";
 
 // The ask box in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md, A12), as the sheet shows it since
 // build 5: tap (or Enter on) the words, then the sheet's "Something else" row. The built site, every /owner/** request answered by
@@ -57,7 +57,7 @@ test("the ask view in the sheet is accessible, and the keyboard alone can open, 
   await page.keyboard.press("Enter");
   const view = sheet(page, "Something else");
   await expect(view).toBeVisible();
-  await expect(view.getByText("About: This headline, in Hero")).toBeVisible();
+  await expect(view.getByText(`About: This ${HEADLINE_LABEL.toLowerCase()}, in ${HEADLINE_BLOCK_TITLE}`)).toBeVisible();
   await expect(view.getByLabel("What would you like to change?")).toBeFocused();
   await expect(view.getByText("You can type or use your phone's microphone key.")).toBeVisible();
   await expect(view.getByRole("status")).toBeAttached();

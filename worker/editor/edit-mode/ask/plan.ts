@@ -2,6 +2,7 @@
 // running through the same draft methods every tap uses. The AI only names things in the outline (field ids, section numbers, list ids,
 // upload ids); the Worker maps them to pointers and keys, and a step that names anything else, or that a tap would be refused, is left
 // out and said so in plain words. Nothing here publishes.
+import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
 import { isObject } from "../../json.ts";
 import type { Owner } from "../../types.ts";
@@ -473,13 +474,16 @@ export async function runPlan(ops: PlanOps, owner: Owner, plan: ReadPlan, ctx: P
         break;
       }
       case "new_page": {
-        const made = await ops.pageSave(owner, { name: step.name, title: step.title, description: step.description, menu: step.menu });
+        let made = await ops.pageSave(owner, { name: step.name, title: step.title, description: step.description, menu: step.menu });
+        // A site whose menu is fixed keeps the page and leaves it out of the menu, which is all it can do.
+        const menuFixed = made.isError === true && step.menu && made.data !== null && "problems" in made.data && made.data.problems.includes(MENU_FIXED_MESSAGE);
+        if (menuFixed) made = await ops.pageSave(owner, { name: step.name, title: step.title, description: step.description, menu: false });
         if (made.isError) refuse(`a new page called ${oneLine(step.name, 60)}`, made.data, made.text);
         else {
           const data: Record<string, unknown> = isObject(made.data) ? made.data : {};
           fresh = typeof data.path === "string" && typeof data.first === "string" ? { path: data.path, name: oneLine(step.name, 60), keys: [data.first] } : null;
           run.landed += 1;
-          run.did.push(`Started a new page called ${oneLine(step.name, 60)}`);
+          run.did.push(`Started a new page called ${oneLine(step.name, 60)}${menuFixed ? " (not in the menu: the menu is set by Huston Logic)" : ""}`);
           if (fresh) run.tour.push({ page: fresh.path, label: `New page ${oneLine(step.name, 60)}` });
         }
         break;

@@ -1,11 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, OTHER_PAGE, press, sheet, SITE, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, ADD, axeClean, HEADLINE, HOME_LAST, isTouch, NEW_PAGE_HEADLINE, openScreen, order, OTHER_PAGE, press, SECOND_INDEX, SECOND_TEXT, sheet, SITE, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Sections in try-it mode (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S11), at phone width, as the sheet shows
 // them since build 5: add a section from the picker, move it, remove one and take it back, make a new page and go back, and Reset
 // puts the page back. Nothing here is signed in, and the only requests besides the site's own are GETs of static files under /_try-it/.
 
-const headingOf = (page: Page, block: string): Locator => page.locator(`[data-block="${block}"] [data-hl-f="/heading"]`).first();
+const secondOf = (page: Page): Locator => page.locator(SECOND_TEXT.selector).first();
 
 async function openOn(page: Page, thing: Locator, touch: boolean, tileName: string): Promise<Locator> {
   await thing.scrollIntoViewIfNeeded();
@@ -34,7 +34,7 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const before = await order(page);
     expect(before[0]).toBe(HEADLINE.block);
-    expect(before[before.length - 1]).toBe("closing-cta");
+    expect(before[before.length - 1]).toBe(HOME_LAST);
 
     // The top section cannot move or go, and says why.
     const heroHeading = page.locator(HEADLINE.selector).first();
@@ -46,26 +46,25 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     await expect(dlg).toBeHidden();
 
     // Add a section after the second one.
-    const second = before[1]!;
-    dlg = await sectionRows(page, headingOf(page, second), touch);
+    dlg = await sectionRows(page, secondOf(page), touch);
     const secondName = (await dlg.locator(".ssub").innerText()).trim();
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
-    dlg = await newRows(page, headingOf(page, second), touch);
+    dlg = await newRows(page, secondOf(page), touch);
     await press(dlg.getByRole("button", { name: "Section", exact: true }), touch);
     const picker = sheet(page, "Add a section");
     await expect(picker).toBeVisible();
-    await expect(picker.getByRole("button", { name: /^Questions and answers/ })).toBeVisible();
+    await expect(picker.getByRole("button", { name: new RegExp(`^${ADD.title}`) })).toBeVisible();
     await axeClean(page);
-    await press(picker.getByRole("button", { name: /^Questions and answers/ }), touch);
+    await press(picker.getByRole("button", { name: new RegExp(`^${ADD.title}`) }), touch);
     await expect(picker).toBeHidden();
 
-    const faqMark = page.getByRole("button", { name: /^Section 3 of \d+: Questions and answers, new, not published$/ });
+    const faqMark = page.getByRole("button", { name: new RegExp(`^Section ${SECOND_INDEX + 2} of \\d+: ${ADD.title}, new, not published$`) });
     await expect(faqMark).toBeAttached();
     await expect(faqMark).toBeFocused();
-    await expect(bar.getByText("Added Questions and answers, not published")).toBeAttached();
+    await expect(bar.getByText(`Added ${ADD.title}, not published`)).toBeAttached();
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
-    expect(await order(page)).toEqual([...before.slice(0, 2), "faq", ...before.slice(2)]);
+    expect(await order(page)).toEqual([...before.slice(0, SECOND_INDEX + 1), ADD.type, ...before.slice(SECOND_INDEX + 1)]);
     await expect(page.locator('[data-hl-sect="new"]')).toHaveCount(1);
     await axeClean(page);
 
@@ -73,24 +72,26 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     const faqHeading = page.locator('[data-hl-sect="new"] [data-hl-f="/heading"]').first();
     dlg = await sectionRows(page, faqHeading, touch);
     await press(dlg.getByRole("button", { name: "Move up", exact: true }), touch);
-    await expect(bar.getByText(/^Moved Questions and answers up, now section 2 of \d+$/)).toBeAttached();
+    await expect(bar.getByText(new RegExp(`^Moved ${ADD.title} up, now section ${SECOND_INDEX + 1} of \\d+$`))).toBeAttached();
     await expect(dlg.getByRole("button", { name: "Move up", exact: true })).toBeFocused();
-    expect(await order(page)).toEqual([before[0], "faq", ...before.slice(1)]);
+    expect(await order(page)).toEqual([...before.slice(0, SECOND_INDEX), ADD.type, ...before.slice(SECOND_INDEX)]);
     // A section added in this draft and then moved is still one change.
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await axeClean(page);
 
     // The section under the top one cannot go higher, and says why instead of doing nothing.
-    const faqUp = dlg.getByRole("button", { name: "Move up", exact: true });
-    await expect(faqUp).toHaveAttribute("aria-disabled", "true");
-    await expect(dlg.getByText("Nothing can go above the top section.")).toBeVisible();
-    await faqUp.click({ force: true });
-    await expect(bar.getByText("Nothing can go above the top section.")).toBeAttached();
+    if (SECOND_INDEX === 1) {
+      const faqUp = dlg.getByRole("button", { name: "Move up", exact: true });
+      await expect(faqUp).toHaveAttribute("aria-disabled", "true");
+      await expect(dlg.getByText("Nothing can go above the top section.")).toBeVisible();
+      await faqUp.click({ force: true });
+      await expect(bar.getByText("Nothing can go above the top section.")).toBeAttached();
+    }
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
 
     // Remove one, then take it back.
-    dlg = await sectionRows(page, headingOf(page, second), touch);
+    dlg = await sectionRows(page, secondOf(page), touch);
     await press(dlg.getByRole("button", { name: "Remove", exact: true }), touch);
     await expect(dlg).toBeHidden();
     const gone = page.getByRole("group", { name: `Section removed, not published: ${secondName}` });
@@ -164,7 +165,7 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     const newScreen = await newRows(page, newHero, touch);
     await press(newScreen.getByRole("button", { name: "Section", exact: true }), touch);
     const picker = sheet(page, "Add a section");
-    await press(picker.getByRole("button", { name: /^Questions and answers/ }), touch);
+    await press(picker.getByRole("button", { name: new RegExp(`^${ADD.title}`) }), touch);
     await expect(page.getByRole("button", { name: /^Section 2 of 2: Questions and answers, new, not published$/ })).toBeAttached();
     await expect(page.locator('[data-hl-page="/our-process"] [data-block="faq"]')).toBeVisible();
     await axeClean(page);

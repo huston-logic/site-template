@@ -1,14 +1,14 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, sheet, SITE, type OwnerRig } from "./edit-sheet-support";
+import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_TEXT, SECOND_TITLE, sheet, SITE, type OwnerRig } from "./edit-sheet-support";
 
 // Edit mode's sections and new pages in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S9), at
 // phone width, as the sheet shows them since build 5: a tap on a section's words opens the sheet, whose "This section" and "This page"
 // rows add, move and remove sections and make a new page. Every /owner/** request is answered by the real Worker route code over the
 // editor's fakes, as in edit-mode.spec.ts. The rig's static assets serve the build's own out/_sections/pieces.json, as the Worker's
 // ASSETS binding does.
-const FAQ = "Questions and answers";
+const FAQ = ADD.title;
 
-const headingOf = (page: Page, block: string): Locator => page.locator(`[data-block="${block}"] [data-hl-f="/heading"]`).first();
+const secondOf = (page: Page): Locator => page.locator(SECOND_TEXT.selector).first();
 
 /** Opens the sheet on a thing and its Section screen (Move up, Move down, Remove). */
 async function sectionRows(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
@@ -65,8 +65,8 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
 
-    // Add a section from the picker, below Highlights.
-    dlg = await newRows(page, headingOf(page, "highlights"), touch);
+    // Add a section from the picker, below the second one.
+    dlg = await newRows(page, secondOf(page), touch);
     await press(dlg.getByRole("button", { name: "Section", exact: true }), touch);
     const picker = sheet(page, "Add a section");
     await expect(picker).toBeVisible();
@@ -75,7 +75,7 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await press(picker.getByRole("button", { name: new RegExp(`^${FAQ}`) }), touch);
     await expect(picker).toBeHidden();
     // The new section has no bar over it: its quiet mark says where it is and that it is new, and focus is on the mark.
-    const faqMark = page.getByRole("button", { name: new RegExp(`^Section 3 of \\d+: ${FAQ}, new, not published$`) });
+    const faqMark = page.getByRole("button", { name: new RegExp(`^Section ${SECOND_INDEX + 2} of \\d+: ${FAQ}, new, not published$`) });
     await expect(faqMark).toBeAttached();
     await expect(faqMark).toBeFocused();
     await expect(bar.getByText(`Added ${FAQ}, not published`)).toBeAttached();
@@ -94,22 +94,22 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     // Move it up: the move is announced and focus stays on Move up in the sheet.
     dlg = await sectionRows(page, headline, touch);
     await press(dlg.getByRole("button", { name: "Move up", exact: true }), touch);
-    await expect(bar.getByText(new RegExp(`^Moved ${FAQ} up, now section 2 of \\d+$`))).toBeAttached();
+    await expect(bar.getByText(new RegExp(`^Moved ${FAQ} up, now section ${SECOND_INDEX + 1} of \\d+$`))).toBeAttached();
     await expect(dlg.getByRole("button", { name: "Move up", exact: true })).toBeFocused();
-    expect(await order(page)).toEqual([before[0], "faq", ...before.slice(1)]);
+    expect(await order(page)).toEqual([...before.slice(0, SECOND_INDEX), ADD.type, ...before.slice(SECOND_INDEX)]);
     await axeClean(page);
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
 
     // Remove another section and take it back.
-    dlg = await sectionRows(page, headingOf(page, "highlights"), touch);
+    dlg = await sectionRows(page, secondOf(page), touch);
     await press(dlg.getByRole("button", { name: "Remove", exact: true }), touch);
     await expect(dlg).toBeHidden();
-    const gone = page.getByRole("group", { name: "Section removed, not published: Highlights" });
-    await expect(gone.getByRole("button", { name: "Take back: Highlights" })).toBeFocused();
+    const gone = page.getByRole("group", { name: `Section removed, not published: ${SECOND_TITLE}` });
+    await expect(gone.getByRole("button", { name: `Take back: ${SECOND_TITLE}` })).toBeFocused();
     await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(1);
     await axeClean(page);
-    await press(gone.getByRole("button", { name: "Take back: Highlights" }), touch);
+    await press(gone.getByRole("button", { name: `Take back: ${SECOND_TITLE}` }), touch);
     await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(0);
 
     // The draft is the owner's: it is still there after a reload.

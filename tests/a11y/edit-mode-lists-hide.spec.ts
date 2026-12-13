@@ -1,63 +1,64 @@
 import { expect, test } from "@playwright/test";
-import { assets, axeClean, isTouch, openScreen, openSheet, ownerSession, pageFiles, press, sheet } from "./edit-sheet-support";
+import { axeClean, exampleItems, HEADLINE, isTouch, openOwnerDemo, openScreen, openSheet, press, sheet } from "./edit-sheet-support";
 
 // Edit mode build 10 (PR B, L2 and L3) in a real browser at 390 wide, signed in as the owner: add a fifth step and take one out, move an
 // item up, hide a section and one item of a list (a thin bar, Show again), and Undo. Every /owner/** request is answered by the real
 // Worker route code over the editor's fakes.
-const pagesWithWords = (): Record<string, string> => {
-  const pages = pageFiles();
-  for (const name of ["services", "contact"]) {
-    const path = `src/content/pages/${name}.json`;
-    pages[path] = pages[path]!.replace(/\[\[([^\]]+)\]\]/g, "$1 here");
-  }
-  return pages;
-};
 const questions = (page: import("@playwright/test").Page) => page.locator('[data-block="faq"] [data-hl-f$="/question"]');
 const steps = (page: import("@playwright/test").Page) => page.locator('[data-block="steps"] [data-hl-f$="/lead"]');
 
+// The sections are the template's library blocks on a page the spec makes (hero, then the ones it names), so a site's own pages and
+// words never matter. The list sizes are the blocks' example lists.
+const STEPS = exampleItems("steps", "steps");
+
 test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () => {
-  test.beforeEach(async ({ page, context, browserName }) => {
+  test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await ownerSession(page, context, browserName, pagesWithWords(), { assets });
   });
 
-  test("a fourth step is added and a step is taken out, then Undo puts it back", async ({ page }, testInfo) => {
+  test("a fourth step is added and a step is taken out, then Undo puts it back", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
-    await page.goto("/contact");
+    await openOwnerDemo(page, browserName, ["steps"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
-    await expect(steps(page)).toHaveCount(3);
-    await steps(page).nth(2).scrollIntoViewIfNeeded();
-    const dlg = await openSheet(page, steps(page).nth(2), touch);
+    await expect(steps(page)).toHaveCount(STEPS);
+    await steps(page).nth(STEPS - 1).scrollIntoViewIfNeeded();
+    const dlg = await openSheet(page, steps(page).nth(STEPS - 1), touch);
     const add = await openScreen(page, dlg, "New", touch);
     await press(add.getByRole("button", { name: "Item in this list" }), touch);
-    await expect(steps(page)).toHaveCount(4);
+    await expect(steps(page)).toHaveCount(STEPS + 1);
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    // The library's example list is at its minimum, so another item is added to leave room to take out one and hide one.
+    await steps(page).nth(STEPS).scrollIntoViewIfNeeded();
+    const addAgain = await openScreen(page, await openSheet(page, steps(page).nth(STEPS), touch), "New", touch);
+    await press(addAgain.getByRole("button", { name: "Item in this list" }), touch);
+    await expect(steps(page)).toHaveCount(STEPS + 2);
+    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
     await steps(page).nth(0).scrollIntoViewIfNeeded();
     const first = await openSheet(page, steps(page).nth(0), touch);
     const section = await openScreen(page, first, "Section", touch);
     await press(section.getByRole("button", { name: "Take out this item" }), touch);
     await expect(page.getByRole("group", { name: /^Item taken out, not published/ })).toBeVisible();
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("3 unpublished changes")).toBeVisible();
     await press(bar.getByRole("button", { name: /^Undo/ }), touch);
     await expect(page.getByRole("group", { name: /^Item taken out, not published/ })).toHaveCount(0);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
     // A step in a numbered list is hidden to a bar that takes no number, and shown again.
-    await steps(page).nth(1).scrollIntoViewIfNeeded();
-    const hideStep = await openScreen(page, await openSheet(page, steps(page).nth(1), touch), "Section", touch);
+    await steps(page).nth(0).scrollIntoViewIfNeeded();
+    const hideStep = await openScreen(page, await openSheet(page, steps(page).nth(0), touch), "Section", touch);
     await press(hideStep.getByRole("button", { name: "Hide this item" }), touch);
     const strip = page.getByRole("group", { name: /^Hidden, not published: / });
     await expect(strip).toBeVisible();
-    await expect(steps(page).nth(1)).toBeHidden();
+    await expect(steps(page).nth(0)).toBeHidden();
     await axeClean(page);
     await press(strip.getByRole("button", { name: /^Show again/ }), touch);
-    await expect(steps(page).nth(1)).toBeVisible();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(steps(page).nth(0)).toBeVisible();
+    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
   });
 
-  test("an item moves up and down, the order shows on the page, one change, and Undo puts it back", async ({ page }, testInfo) => {
+  test("an item moves up and down, the order shows on the page, one change, and Undo puts it back", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
-    await page.goto("/services");
+    await openOwnerDemo(page, browserName, ["faq"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
     const before = await questions(page).allInnerTexts();
     expect(before).toHaveLength(2);
@@ -82,9 +83,9 @@ test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () 
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
   });
 
-  test("a section is hidden to a thin bar with Show again, and Undo and Show again both put it back", async ({ page }, testInfo) => {
+  test("a section is hidden to a thin bar with Show again, and Undo and Show again both put it back", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
-    await page.goto("/services");
+    await openOwnerDemo(page, browserName, ["highlights"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
     const heading = page.locator('[data-block="highlights"] [data-hl-f="/heading"]').first();
     await heading.scrollIntoViewIfNeeded();
@@ -98,7 +99,7 @@ test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () 
     await expect(strip).toBeVisible();
     await expect(page.locator('[data-block="highlights"]')).toBeHidden();
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
-    await expect(bar.getByRole("button", { name: /^Undo: hid .+ on Services/ })).toBeVisible();
+    await expect(bar.getByRole("button", { name: /^Undo: hid .+ on Edit demo/ })).toBeVisible();
     const show = strip.getByRole("button", { name: /^Show again/ });
     expect((await show.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(show).toBeFocused();
@@ -116,15 +117,15 @@ test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () 
     await expect(strip).toHaveCount(0);
     await expect(page.locator('[data-block="highlights"]')).toBeVisible();
     // The top section cannot be hidden, and says why.
-    const title = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
+    const title = page.locator(HEADLINE.selector).first();
     const top = await openScreen(page, await openSheet(page, title, touch), "Section", touch);
     await expect(top.getByRole("button", { name: "Hide this section" })).toHaveAttribute("aria-disabled", "true");
     await expect(top.getByText(/top of the page/).first()).toBeVisible();
   });
 
-  test("an item is hidden to a thin bar, shown again, and the last one a list needs cannot be hidden", async ({ page }, testInfo) => {
+  test("an item is hidden to a thin bar, shown again, and the last one a list needs cannot be hidden", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
-    await page.goto("/services");
+    await openOwnerDemo(page, browserName, ["faq"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
     await questions(page).nth(0).scrollIntoViewIfNeeded();
     const q = await openSheet(page, questions(page).nth(0), touch, "Question");
@@ -148,9 +149,9 @@ test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () 
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
   });
 
-  test("the change list names a hide", async ({ page }, testInfo) => {
+  test("the change list names a hide", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
-    await page.goto("/services");
+    await openOwnerDemo(page, browserName, ["highlights"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
     const heading = page.locator('[data-block="highlights"] [data-hl-f="/heading"]').first();
     await heading.scrollIntoViewIfNeeded();

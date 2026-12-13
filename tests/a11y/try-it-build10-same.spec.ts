@@ -1,19 +1,19 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, headline, isTouch, openSheet, sheet, startWords, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, headline, HEADLINE_RAW, isTouch, OTHER_PAGE, openSheet, sheet, startWords, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Try-it mode, build 10 (PR C) at 390 wide, no sign-in: "just this one, or everywhere" reads the build's own page files in the browser,
 // the medium sample says its reach and switches it, and the request step has the optional note. Nothing is sent or saved.
-const SAME = "[[Hero headline]]";
+const SAME = HEADLINE_RAW;
 
 test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
   test.beforeEach(async ({ page, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await webkitHeaders(page, browserName);
     // The template's pages share no words, so Contact's headline is made the same as Home's in the file the demo reads.
-    await page.route("**/_try-it/pages/contact.json", async (route) => {
+    await page.route(`**/_try-it/pages/${OTHER_PAGE.file.split("/").pop()}`, async (route) => {
       const response = await route.fetch();
       const file = (await response.json()) as { blocks: { index: number; fields: { pointer: string; value: unknown }[] }[] };
-      for (const field of file.blocks[0].fields) if (field.pointer === "/title") field.value = SAME;
+      for (const field of file.blocks[0].fields) if (field.pointer === OTHER_PAGE.text.pointer) field.value = SAME;
       await route.fulfill({ response, json: file });
     });
   });
@@ -38,7 +38,7 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     await typeWords(page, box, touch, "Welcome in");
     const ask = question(page);
     await expect(ask.getByText("These words are in 1 other place:")).toBeVisible();
-    await expect(ask.getByRole("listitem")).toHaveText(["Headline on Contact"]);
+    await expect(ask.getByRole("listitem")).toHaveText([`${OTHER_PAGE.text.label} on ${OTHER_PAGE.name}`]);
     for (const name of ["Just this one", "Everywhere it appears (2 places)", "Keep editing"]) {
       expect((await ask.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
@@ -46,12 +46,12 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     await activate(page, ask.getByRole("button", { name: "Everywhere it appears (2 places)", exact: true }), touch);
     await expect(headline(page)).toHaveText("Welcome in");
     await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
-    const undo = bar.getByRole("button", { name: /^Undo: everywhere: \[\[Hero headline\]\] → Welcome in/ });
+    const undo = bar.getByRole("button", { name: /^Undo: everywhere: .+ → Welcome in/ });
     await expect(undo).toBeVisible();
     // The other page carries the change when the visitor goes there (the tab's draft moves with them).
-    await page.goto("/contact?try-it");
+    await page.goto(`${OTHER_PAGE.path}?try-it`);
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("2 changes, only in this tab")).toBeVisible();
-    await expect(headline(page)).toHaveText("Welcome in");
+    await expect(page.locator(OTHER_PAGE.text.selector).first()).toHaveText("Welcome in");
     await page.goto("/?try-it");
     await activate(page, page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: /^Undo: everywhere/ }), touch);
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();

@@ -262,6 +262,16 @@ test("sections and new pages land through the tap's own methods", async () => {
   assert.equal((await stateOf(r)).draft.count, 0);
 });
 
+test("on a fixed-menu site a plan's new page lands without a menu entry and says so", async () => {
+  const r = await makeOwnerRig({ ...pagesOf(), "src/content/pages/guide.json": guide, "src/content/pages/about-us.json": about }, { ai: {}, strictKv: true, site: { fixedMenu: true } });
+  r.queue.push(() => medium({ pages: ["/guide"] }));
+  await ask(r, "a pricing page in the menu");
+  r.queue.push(() => toolReply(PLAN_TOOL, { steps: [step("new_page", null, { name: "Prices", title: "Prices", description: "What things cost, in words for search.", menu: true })], left_out: [] }));
+  const built = await build(r);
+  assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
+  assert.match(String(built.body.did?.[0]), /Started a new page called Prices \(not in the menu: the menu is set by Huston Logic\)/);
+});
+
 test("a medium ask says its reach, the owner can switch it before Build, and the plan's outline holds only that reach", async () => {
   const r = await rig();
   const outlinePages = (body: unknown): string[] => outlineOf(body).pages.map((p) => p.page).sort();

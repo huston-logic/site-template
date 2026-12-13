@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
 // the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send this to Huston Logic. Every
@@ -287,14 +287,11 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await expect(again.getByRole("listitem").filter({ hasText: "menu" }).getByText("Not used yet")).toBeVisible();
   });
 
-  test("a question is added from New, its words change, then a question is taken out and taken back", async ({ page, context, browserName }, testInfo) => {
+  test("a question is added from New, its words change, then a question is taken out and taken back", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.setViewportSize({ width: 390, height: 844 });
-    // A page with real words, so a copied question passes the placeholder check.
-    const pages = pageFiles();
-    pages["src/content/pages/services.json"] = pages["src/content/pages/services.json"]!.replace(/\[\[([^\]]+)\]\]/g, "$1 here");
-    await ownerSession(page, context, browserName, pages, { assets });
-    await page.goto("/services");
+    // A page with real words (the library's example questions), so a copied question passes the placeholder check.
+    await openOwnerDemo(page, browserName, ["faq"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     const questions = page.locator('[data-block="faq"] [data-hl-f$="/question"]');
@@ -358,11 +355,13 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await axeClean(page);
   });
 
-  test("a refused add shows its reason in the screen", async ({ page, context, browserName }, testInfo) => {
+  test("a refused add shows its reason in the screen", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.setViewportSize({ width: 390, height: 844 });
-    await ownerSession(page, context, browserName, undefined, { assets });
-    await page.goto("/services");
+    // The Worker's copy holds a [[placeholder]] question, which a copied question must refuse.
+    await openOwnerDemo(page, browserName, ["faq"], {
+      fileBlocks: (blocks) => blocks.map((b) => (b.type === "faq" ? { ...b, content: { ...b.content, items: [{ question: "[[A question]]", answer: "An answer." }, { question: "[[Another question]]", answer: "Another answer." }] } } : b)),
+    });
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
     const question = page.locator('[data-block="faq"] [data-hl-f$="/question"]').first();
     await question.scrollIntoViewIfNeeded();

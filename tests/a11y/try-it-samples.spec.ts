@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, headline, isTouch, openSheet, press, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, expectShortened, headline, isTouch, openSheet, press, sheet, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Try-it mode, build 9 (A9) at 390 wide, no sign-in, with the demo AI off: the ask box offers three prepared "Sample" answers.
 // They play in the tab; nothing is sent, nothing is saved, and none of them claims to be a live answer.
@@ -42,14 +42,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
 
     await activate(page, ask.getByRole("button", { name: /^Make this headline shorter/ }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    // A placeholder gets the prepared words; real words are cut at a word to their first clause or first words.
-    if (original.includes("[[")) await expect(hero).toHaveText("Short and clear");
-    else {
-      await expect(hero).not.toHaveText(original);
-      const shorter = (await hero.innerText()).trim();
-      expect(shorter.length).toBeLessThan(original.length);
-      expect(original.startsWith(shorter.replace(/[.,;:]$/, ""))).toBe(true);
-    }
+    await expectShortened(hero, original);
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await expect(bar.getByRole("button", { name: /^Undo: your ask: Make this headline shorter/ })).toBeVisible();
     await activate(page, bar.getByRole("button", { name: /^Undo/ }), touch);
