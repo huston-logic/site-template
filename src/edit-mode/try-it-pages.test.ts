@@ -87,6 +87,18 @@ describe("tryItPage lists (build 6)", () => {
   });
 });
 
+describe("tryItPage collections (build 9)", () => {
+  it("names each section that shows a collection with the New screen's form, and a testimonial list is never offered an add", () => {
+    const team = registry.find((entry) => entry.type === "team");
+    const reviews = registry.find((entry) => entry.type === "testimonials");
+    assert.ok(team && reviews);
+    const page = tryItPage({ path: "/x", status: "live", blocks: [{ type: "team", content: team.example }, { type: "testimonials", content: reviews.example }] }, registry);
+    assert.deepEqual(page?.collections?.map((c) => [c.block, c.kind, c.word, c.canAdd]), [[0, "team", "team member", true], [1, "testimonials", "testimonial", false]]);
+    assert.deepEqual(page?.collections?.[0].fields.map((f) => f.name), ["name", "role"]);
+    assert.match(page?.collections?.[1].why ?? "", /written OK first/);
+  });
+});
+
 describe("tryItFileName", () => {
   it("maps a path to its page file's name", () => {
     assert.equal(tryItFileName("/"), "home");

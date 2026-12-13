@@ -6,6 +6,7 @@ import type { TryItLayoutEntry, TryItList, TryItPage } from "../../worker/editor
 import { fileForPath } from "../blocks/schema.ts";
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
 import { editableFields, valueAt } from "./fields.ts";
+import { ITEM_ADD, ITEM_WORD, TESTIMONIAL_WHY } from "./item-forms.ts";
 import { mustKeep } from "./sections.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -23,6 +24,7 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
   const blocks: TryItPage["blocks"] = [];
   const layout: TryItLayoutEntry[] = [];
   const lists: TryItList[] = [];
+  const collections: NonNullable<TryItPage["collections"]> = [];
   const path = file["path"];
   file["blocks"].forEach((block: unknown, index) => {
     if (!isRecord(block) || typeof block["type"] !== "string") return;
@@ -43,6 +45,12 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
       });
     }
     const content = block["content"];
+    // The collection a list block shows, and what the New screen offers there (the same words the Worker gives).
+    const word = definition.collection === undefined ? undefined : ITEM_WORD[definition.collection];
+    if (definition.collection !== undefined && word !== undefined) {
+      const form = ITEM_ADD[definition.collection];
+      collections.push({ block: index, kind: definition.collection, word, canAdd: form !== undefined, ...(form === undefined ? { why: TESTIMONIAL_WHY } : {}), fields: form?.fields ?? [] });
+    }
     // The lists of objects the demo may add to and take from (never a collection's block); the same rule as listSpecs in the Worker.
     if (definition.collection === undefined && isRecord(content)) {
       for (const [name, field] of Object.entries(definition.fields)) {
@@ -57,7 +65,7 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
     blocks.push({ index, type, fields: fields.map((field) => ({ ...field, value: valueAt(block["content"], field.pointer) })) });
   });
   // A page with nothing to change gets no file, so the demo says the page can't be edited here.
-  const extra = lists.length > 0 ? { lists } : {};
+  const extra = { ...(lists.length > 0 ? { lists } : {}), ...(collections.length > 0 ? { collections } : {}) };
   if (context !== undefined) return { path, blocks, layout, ...extra };
   return blocks.length === 0 ? null : { path, blocks, ...extra };
 }
