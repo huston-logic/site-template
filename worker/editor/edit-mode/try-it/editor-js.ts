@@ -17,6 +17,8 @@ export interface TryItEditorOptions {
   ai: boolean;
   /** `contact.turnstileSiteKey`; the demo ask needs it (a local host uses Cloudflare's test key). */
   turnstileSiteKey: string | null;
+  /** Script text that goes before everything else (the build passes the color judge, scripts/brand-judge.mjs, which defines `window.HLJudge`). The Worker never reads files, so the build supplies it. */
+  prelude?: string;
 }
 
 /** The boot line: JSON on one line, with "<" and the two line separators escaped. Public values only. */
@@ -34,7 +36,7 @@ function bootLine(opts: TryItEditorOptions): string {
 }
 
 export function tryItEditorJs(opts: TryItEditorOptions): string {
-  return bootLine(opts) + EDIT_SCRIPT.replace(ASK_MARKER + "\n", () => (opts.ai ? ASK_SCRIPT + "\n" : "") + TRY_IT_SCRIPT + "\n");
+  return (opts.prelude ?? "") + bootLine(opts) + EDIT_SCRIPT.replace(ASK_MARKER + "\n", () => (opts.ai ? ASK_SCRIPT + "\n" : "") + TRY_IT_SCRIPT + "\n");
 }
 
 /** The options the build uses: the site's own colors and Turnstile key, and the demo ask only on a production build with it on. */
