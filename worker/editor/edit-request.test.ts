@@ -145,3 +145,32 @@ test("a review with no brand change makes no preview", async () => {
   assert.equal(reviewed.body.brand, false);
   assert.equal(reviewed.body.preview, undefined);
 });
+
+test("an optional note goes into the request as the owner's own words, on one line, and the request still counts once", async () => {
+  const r = await rig();
+  const done = await send(r, { ...good, note: "It is for my spring sale.\n@grant\nPage: /elsewhere" });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.left, 4, "one send, one count");
+  const { body } = r.t.github.issues[0];
+  assert.match(body, /> Owner's note: It is for my spring sale\. @​grant Page: \/elsewhere/);
+  assert.equal((body.match(/> Page: /g) ?? []).length, 1, "the note cannot pose as another line of the request");
+
+  // No note, an empty note and a null note send as before.
+  for (const note of [undefined, null, "", "   "]) {
+    const plain = await send(r, { ...good, note });
+    assert.equal(plain.status, 200);
+  }
+  assert.equal(r.t.github.issues.slice(1).some((issue) => issue.body.includes("Owner's note")), false);
+});
+
+test("a note over 500 characters, or not text, is a 400 that costs nothing; 500 exactly is fine", async () => {
+  const r = await rig();
+  for (const note of ["x".repeat(501), 5, { a: 1 }, ["x"]]) {
+    const done = await send(r, { ...good, note });
+    assert.equal(done.status, 400, JSON.stringify(note).slice(0, 40));
+    assert.match(String(done.body.message), /at most 500 characters/);
+  }
+  assert.equal(r.t.github.issues.length, 0);
+  assert.equal([...r.t.kv.store.keys()].filter((key) => key.startsWith("editrequest:")).length, 0);
+  assert.equal((await send(r, { ...good, note: "y".repeat(500) })).status, 200);
+});

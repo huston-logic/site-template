@@ -966,6 +966,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryRequest(body) {
     var text = body && typeof body.words === "string" ? body.words.trim() : "";
     if (text.length < 1 || text.length > 1000) return tryRefuse("Type what you need, in up to 1000 characters.");
+    if (body.note !== undefined && (typeof body.note !== "string" || body.note.length > 500)) return tryRefuse("Your note can be at most 500 characters.");
     return { ok: true, message: SEND_NOTE, left: 5 };
   }
   function trySave(page, body) {
@@ -976,6 +977,93 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (checked.problems) return tryRefuse(checked.problems);
     tryKeep(body.pointer, field, checked.value);
     return { ok: true, count: tryCount() };
+  }
+
+  /* ---------- everywhere (build 10, E1): the same words on the site's other pages, read from the build's own page files ---------- */
+
+  var TRY_SAME_MAX = 40;
+  var TRY_SAME_WORDS_MAX = 200;
+  var tryOthers = {};
+  function tryPageFile(path) {
+    if (path === pagePath) return tryPage();
+    if (!tryOthers[path]) {
+      tryOthers[path] = fetch("/_try-it/pages/" + tryFileName(path) + ".json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
+        return response.ok ? response.json() : null;
+      }).then(function (page) {
+        return page && typeof page === "object" && Array.isArray(page.blocks) ? page : null;
+      }).catch(function () { return null; });
+    }
+    return tryOthers[path];
+  }
+  /* Every text place that holds exactly these words as this tab has it (the page files with the tab's changes on, and the business details), each with its field. */
+  function trySamePlaces(wanted) {
+    return Promise.all([trySite(), tryDocs()]).then(function (got) {
+      var site = got[0];
+      return Promise.all(site.map(function (p) { return tryPageFile(p.path); })).then(function (files) {
+        var places = [];
+        files.forEach(function (file, i) {
+          if (!file) return;
+          var path = site[i].path;
+          var removed = {};
+          (T.lay[path] || []).forEach(function (x) { if (x.removed) removed[x.key] = true; });
+          file.blocks.forEach(function (b) {
+            if (removed[String(b.index)]) return;
+            b.fields.forEach(function (f) {
+              if (f.kind !== "text") return;
+              var full = "/blocks/" + b.index + "/content" + f.pointer;
+              if (tryItemGone({ page: path, pointer: full })) return;
+              var edit = T.edits[tryEditKey(full, path)];
+              var value = edit ? edit.value : f.value;
+              if (typeof value === "string" && value.trim() === wanted) places.push({ page: path, pointer: full, label: f.label, where: site[i].name, field: f });
+            });
+          });
+        });
+        var facts = tryDocFor(got[1], BUSINESS_PAGE);
+        if (facts) facts.fields.forEach(function (f) {
+          if (f.kind !== "text") return;
+          var edit = T.edits[tryEditKey(f.pointer, BUSINESS_PAGE)];
+          var value = edit ? edit.value : f.value;
+          if (typeof value === "string" && value.trim() === wanted) places.push({ page: BUSINESS_PAGE, pointer: f.pointer, label: f.label, where: "Your business details", field: f });
+        });
+        return places;
+      });
+    });
+  }
+  function trySameWords(value) {
+    return typeof value === "string" && value.trim() !== "" && value.trim().length <= TRY_SAME_WORDS_MAX ? value.trim() : null;
+  }
+  function trySame(body) {
+    var wanted = trySameWords(body && body.value);
+    if (wanted === null || typeof body.page !== "string" || typeof body.pointer !== "string") return Promise.resolve(tryRefuse("Say which words and which place."));
+    return trySamePlaces(wanted).then(function (places) {
+      var rest = places.filter(function (x) { return !(x.page === body.page && x.pointer === body.pointer); });
+      return { ok: true, places: rest.slice(0, TRY_SAME_MAX).map(function (x) { return { page: x.page, pointer: x.pointer, label: x.label, where: x.where }; }), total: rest.length };
+    });
+  }
+  /* All or none: every place must hold the old words and take the new ones, or nothing changes. One step of Undo comes from the api wrapper. */
+  function trySaveGroup(body) {
+    var wanted = trySameWords(body.was);
+    var targets = Array.isArray(body.targets) ? body.targets : [];
+    var seen = {};
+    var ok = wanted !== null && typeof body.value === "string" && targets.length >= 2 && targets.length <= TRY_SAME_MAX && targets.every(function (t) {
+      if (!t || typeof t.page !== "string" || typeof t.pointer !== "string" || seen[t.page + "|" + t.pointer]) return false;
+      seen[t.page + "|" + t.pointer] = true;
+      return true;
+    });
+    if (!ok) return Promise.resolve(tryRefuse("Say which words, and the places to change."));
+    return trySamePlaces(wanted).then(function (places) {
+      var chosen = [];
+      for (var i = 0; i < targets.length; i++) {
+        var hit = null;
+        places.forEach(function (x) { if (x.page === targets[i].page && x.pointer === targets[i].pointer) hit = x; });
+        if (!hit) return tryRefuse("Those words have changed since you looked. Try again.");
+        var checked = tryCheck(hit.field, body.value);
+        if (checked.problems) return tryRefuse(checked.problems);
+        chosen.push({ place: hit, value: checked.value });
+      }
+      chosen.forEach(function (c) { tryKeep(c.place.pointer, c.place.field, c.value, c.place.page); });
+      return { ok: true, count: tryCount() };
+    });
   }
 
   /* ---------- list items: added, taken out and taken back in this tab, with the Worker's own limits ---------- */
@@ -1252,6 +1340,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var where = tryWhere(page);
     var was = JSON.parse(before);
     var edit = function (ptr) { var k = tryEditKey(ptr, page); return T.edits[k] || (was.edits && was.edits[k]) || null; };
+    if (name === "draft" && Array.isArray(b.targets)) {
+      var cutEvery = function (t) { var one = String(t).replace(/\s+/g, " ").trim(); return one.length > 24 ? one.slice(0, 23).trimEnd() + "\u2026" : one; };
+      return "everywhere: " + cutEvery(b.was) + " \u2192 " + cutEvery(b.value);
+    }
     if (name === "draft" || name === "revert") {
       if (page === BRAND_PAGE && b.pointer === "/look") return name === "revert" ? "took back look " + (was.look ? was.look.name : "") : "look " + (T.look ? T.look.name : "");
       var e = edit(String(b.pointer));
@@ -1338,7 +1430,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       });
     }
     if (method === "GET" && name === "status") return Promise.resolve(tryState());
+    if (method === "POST" && name === "same") return trySame(body);
     if (method === "POST" && name === "draft") {
+      if (body && Array.isArray(body.targets)) return trySaveGroup(body);
       if (body && body.page === BRAND_PAGE) return tryBrandFile().then(function (file) { return trySaveBrand(file, body); });
       if (body && body.page === pagePath && /^\/(title|description|menu\/label)$/.test(String(body.pointer))) return trySite().then(function (site) { return trySaveMeta(site, body); });
       if (body && body.page === pagePath && /^\/blocks\/\d+\/variant$/.test(String(body.pointer))) return tryPage().then(function (page) { return trySaveVariant(page, body); });
@@ -1777,7 +1871,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!extra || extra.choices !== "events") return [];
     return [
       { label: "Add my events myself", run: function () { tourAddEvents(); } },
-      { label: "Ask Huston Logic to connect my calendar", run: function (tell) { tell(SEND_NOTE); } },
+      { label: "Ask Huston Logic to connect my calendar", run: function (tell) { tourSend(function () { return Promise.resolve({ ok: true, message: SEND_NOTE }); }, tell); } },
       { label: "Drop it", run: function () { tourUndo(); } }
     ];
   };
@@ -1916,8 +2010,24 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var nodes = [heading, ul];
       var acts = el("div", "acts");
       if (kind === "build") {
-        if (sample.events) nodes.push(el("p", "snote", "The page uses " + SAMPLE_CREDITS + " of your credits. Build it?"));
-        else nodes.push(el("p", "snote", "This uses " + SAMPLE_CREDITS + " of your credits. Build it?"));
+        /* The reach (build 10, E2): this page or the whole site, switched before Build. The demo plays this page's words either way; on a real site the plan's outline follows the choice. */
+        var reach = "page";
+        var reachLine = el("p", "snote", "");
+        reachLine.setAttribute("aria-live", "polite");
+        var reachNote = el("p", "help", "");
+        var reachSwitch = button("", "", function () {
+          reach = reach === "site" ? "page" : "site";
+          paintReach();
+          reachSwitch.focus();
+        });
+        var paintReach = function () {
+          reachLine.textContent = reach === "site" ? "Reach: the whole site" : "Reach: this page";
+          reachSwitch.textContent = reach === "site" ? "Switch to this page" : "Switch to the whole site";
+          reachNote.textContent = reach === "site" ? "On your own site the plan would look at every page. In this demo the sample still plays on this page only." : "";
+        };
+        paintReach();
+        nodes.push(reachLine, reachSwitch, reachNote);
+        nodes.push(el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your credits. Build it?"));
         acts.appendChild(button("Build", "primary", function () { samplePlay(sample, true); }));
         acts.appendChild(button("Change my ask", "", function () { sampleAsk(aim); }));
         acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
@@ -1931,8 +2041,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         });
         var status = el("p", "snote");
         status.setAttribute("role", "status");
-        acts.appendChild(button("Send this to Huston Logic", "primary", function () { status.textContent = SEND_NOTE; }));
+        /* The note step is the editor's own; the demo sends nothing and says so. */
+        var step = noteStep(function () {
+          status.textContent = SEND_NOTE;
+          return Promise.resolve(true);
+        }, function () { acts.hidden = true; });
+        acts.appendChild(button("Send this to Huston Logic", "primary", function () { step.open(); }));
         acts.appendChild(button("Change my ask", "", function () { sampleAsk(aim); }));
+        nodes.push(step.node);
         nodes.push(status);
       }
       nodes.push(acts);

@@ -69,6 +69,7 @@ test.describe("the events page ask, signed in, at 390 wide", () => {
 
     // The write-up for the calendar goes to Huston Logic.
     await activate(page, changed.getByRole("button", { name: "Ask Huston Logic to connect my calendar", exact: true }), touch);
+    await activate(page, sheet(page, "Send this to Huston Logic").getByRole("button", { name: "Skip", exact: true }), touch);
     await expect(changed.getByText(/^Recorded for Huston Logic/)).toBeVisible();
 
     // Drop it takes the whole build back in one step.

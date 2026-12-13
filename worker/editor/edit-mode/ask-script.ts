@@ -86,7 +86,6 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     status.id = "hl-ask-status";
     status.setAttribute("role", "status");
     var level = 0;
-    var sendUs = null;
     var busy = false;
     var sendBtn = button("Send", "primary", function () { send(); });
     /* Also here (build 6, D5): the typed words can go to Huston Logic instead, through the sheet's own request route. */
@@ -97,8 +96,21 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     /* The say-back, the big view and the partial message (build 9): one block under the status line, in place of the acts. */
     var sayBox = el("div", "sayback");
     sayBox.hidden = true;
+    /* The note step (build 10, B1) takes the sheet's place while a request is about to go; whoever opened it supplies noteGo. */
+    var noteGo = null;
+    var sendUs = null;
+    var noteStepUi = noteStep(function (note) { return noteGo(note); }, function () {
+      [boxLabel, box, hint, count, acts, sayBox, sendUs].forEach(function (n) { if (n) n.hidden = true; });
+    });
+    function noteBack() {
+      [boxLabel, box, hint, count, acts].forEach(function (n) { n.hidden = false; });
+      sayBox.hidden = true;
+      sayUp = false;
+      lock(false);
+    }
     var sayUp = false;
     var buildShort = false;
+    var sayReach = "page";
     var alive = function () { return ask.cur === token && sh.open; };
     /* A busy or spent Send keeps focus and says why (aria-disabled), instead of dropping focus as a disabled button does. */
     function sendOff(off) {
@@ -162,6 +174,21 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       var credits = res.credits || ask.credits;
       var left = credits ? Math.min(credits.left, credits.dailyLeft) : more;
       buildShort = left < more;
+      sayReach = res.reach === "site" ? "site" : "page";
+      var reachLine = el("p", "reach", "");
+      reachLine.setAttribute("aria-live", "polite");
+      var reachSwitch = button("", "", function () {
+        sayReach = sayReach === "site" ? "page" : "site";
+        paintReach();
+        reachSwitch.focus();
+      });
+      function paintReach() {
+        reachLine.textContent = sayReach === "site" ? "Reach: the whole site" : "Reach: this page";
+        reachSwitch.textContent = sayReach === "site" ? "Switch to this page" : "Switch to the whole site";
+      }
+      paintReach();
+      sayBox.appendChild(reachLine);
+      sayBox.appendChild(reachSwitch);
       sayBox.appendChild(el("p", "", "This uses " + cost + " of your credits. Build it?"));
       var buildBtn = button("Build", "primary", function () { doBuild(buildBtn); });
       var row = el("div", "acts");
@@ -187,7 +214,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       busy = true;
       buildBtn.setAttribute("aria-disabled", "true");
       show(["Building your changes..."]);
-      api("POST", "/owner/edit/ask/build", {}).then(function (res) {
+      api("POST", "/owner/edit/ask/build", { reach: sayReach }).then(function (res) {
         busy = false;
         buildBtn.removeAttribute("aria-disabled");
         onBuilt(res, buildBtn);
@@ -231,7 +258,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       }
       if (!open) return;
       /* A plan that landed nothing, or a say-back that has run out, ends here: the next Send starts a new ask. */
-      if (res.outcome === "refused") {
+      if (res.outcome === "refused" || res.outcome === "unusable") {
         show([res.message], res.problems);
         showActs();
         return;
@@ -245,20 +272,18 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       var head = sayLines("Here is what I think you want:", res.understood);
       if (res.needs) sayBox.appendChild(el("p", "", res.needs));
       sayBox.appendChild(el("p", "", res.message || "This needs Huston Logic to build."));
-      var sending = false;
       var sendBig = button("Send this to Huston Logic", "primary", function () {
-        if (sending) return;
-        sending = true;
-        sendBig.setAttribute("aria-disabled", "true");
-        api("POST", "/owner/edit/ask/send", {}).then(function (r) {
-          sending = false;
-          if (r.ok) { lock(false); sayBox.hidden = true; sayUp = false; acts.hidden = false; box.value = ""; updateCount(); box.focus(); } else sendBig.removeAttribute("aria-disabled");
-          show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
-        }).catch(function (err) {
-          sending = false;
-          sendBig.removeAttribute("aria-disabled");
-          if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else show([NETWORK]);
-        });
+        noteGo = function (note) {
+          return api("POST", "/owner/edit/ask/send", note ? { note: note } : {}).then(function (r) {
+            if (r.ok) { noteBack(); box.value = ""; updateCount(); box.focus(); }
+            show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
+            return !!r.ok;
+          }).catch(function (err) {
+            if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else show([NETWORK]);
+            return false;
+          });
+        };
+        noteStepUi.open();
       });
       var row = el("div", "acts");
       /* Big builds (B9): only when the answer carries the month's allowance, so with it off nothing here changes. */
@@ -415,20 +440,18 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         show([res.question || res.message]);
       } else if (res.outcome === "needs-us") {
         show(["That needs something Edit mode can't do yet.", res.reason || res.message]);
-        var sending = false;
         sendUs = button("Send to Huston Logic", "sendus", function () {
-          if (sending) return;
-          sending = true;
-          sendUs.setAttribute("aria-disabled", "true");
-          api("POST", "/owner/edit/ask/send", {}).then(function (r) {
-            sending = false;
-            if (r.ok) { box.focus(); removeSendUs(); } else sendUs.removeAttribute("aria-disabled");
-            show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
-          }).catch(function (err) {
-            sending = false;
-            if (sendUs) sendUs.removeAttribute("aria-disabled");
-            if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else show([NETWORK]);
-          });
+          noteGo = function (note) {
+            return api("POST", "/owner/edit/ask/send", note ? { note: note } : {}).then(function (r) {
+              if (r.ok) { removeSendUs(); noteBack(); box.focus(); }
+              show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
+              return !!r.ok;
+            }).catch(function (err) {
+              if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else show([NETWORK]);
+              return false;
+            });
+          };
+          noteStepUi.open();
         });
         sendUs.setAttribute("aria-describedby", "hl-ask-status");
         /* Right under the reason it acts on, before Send. */
@@ -445,19 +468,22 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       var text = box.value.trim();
       if (busy) return;
       if (text.length < 1) { show(["Type what you need first."]); box.setAttribute("aria-invalid", "true"); box.focus(); return; }
-      busy = true;
-      sendReq.setAttribute("aria-disabled", "true");
-      show(["Sending"]);
-      sendRequest(text.slice(0, 1000), sh.ctx ? whatOf(sh.ctx) : "").then(function (res) {
-        busy = false;
-        sendReq.removeAttribute("aria-disabled");
-        if (res && res.ok) { box.value = ""; updateCount(); }
-        show([(res && (res.message || words(res.problems))) || "That could not be sent. Try again."]);
-      }).catch(function (err) {
-        busy = false;
-        sendReq.removeAttribute("aria-disabled");
-        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); box.focus(); }
-      });
+      noteGo = function (note) {
+        busy = true;
+        show(["Sending"]);
+        return sendRequest(text.slice(0, 1000), sh.ctx ? whatOf(sh.ctx) : "", note).then(function (res) {
+          busy = false;
+          var ok = !!(res && res.ok);
+          if (ok) { noteBack(); box.value = ""; updateCount(); box.focus(); }
+          show([(res && (res.message || words(res.problems))) || "That could not be sent. Try again."]);
+          return ok;
+        }).catch(function (err) {
+          busy = false;
+          if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) show([NETWORK]);
+          return false;
+        });
+      };
+      noteStepUi.open();
     }
     function send() {
       var text = box.value.trim();
@@ -483,7 +509,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       id: "ask",
       title: title,
       sub: aim.text,
-      nodes: [boxLabel, box, hint, count, live, status, sayBox, acts].concat(EXTRA.nodes()),
+      nodes: [boxLabel, box, hint, count, live, status, sayBox, noteStepUi.node, acts].concat(EXTRA.nodes()),
       focus: box,
       onLeave: function () {
         bigStop();
@@ -516,7 +542,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     var list = [];
     if (extra.events) list.push({ label: "Add my events myself", run: function () { tourAddEvents(); } });
     list.push({ label: extra.events ? "Ask Huston Logic to connect my calendar" : "Ask Huston Logic to do the rest", run: function (tell) {
-      api("POST", "/owner/edit/ask/send", {}).then(function (r) { tell(r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")); }).catch(function () { tell(NETWORK); });
+      tourSend(function (note) { return api("POST", "/owner/edit/ask/send", note ? { note: note } : {}); }, tell);
     } });
     list.push({ label: "Drop it", run: function () { tourUndo(); } });
     return list;

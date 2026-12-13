@@ -58,6 +58,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
 
     // Ask Huston Logic says nothing is sent.
     await activate(page, changed.getByRole("button", { name: "Ask Huston Logic to connect my calendar", exact: true }), touch);
+    await activate(page, sheet(page, "Send this to Huston Logic").getByRole("button", { name: "Skip", exact: true }), touch);
     await expect(changed.getByText("On your own site, this sends your request to Huston Logic.")).toBeVisible();
 
     // Add my events myself opens New on the events list.

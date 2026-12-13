@@ -128,6 +128,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(send.getByText("On your own site, this sends your request to Huston Logic.")).toBeVisible();
     await send.getByLabel("What would you like Huston Logic to do?").fill("Change this picture, please.");
     await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
+    await send.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(send.getByRole("status")).toContainText("On your own site");
     await axeClean(page);
     expectNoWrites(seen);

@@ -162,9 +162,10 @@ function scripted(body: unknown): Response {
   if (planTools(body)) return planReply(body);
   const ask = askTextOf(body).toLowerCase();
   // Build 9: "make over" is a medium ask (said back, then Build); "calculator" is big and "payments" needs Huston Logic.
-  if (ask.includes("make over")) return toolReply("size_up", { size: "medium", understood: ["You want fresh words on the home page."], needs: "", pages: ["/"], photos: [] });
-  if (ask.includes("tour")) return toolReply("size_up", { size: "medium", understood: ["You want fresh words at the top and the bottom of the home page."], needs: "", pages: ["/"], photos: [], huston_part: "" });
-  if (ask.includes("events page")) return toolReply("size_up", { size: "medium", understood: ["You want a new Events page."], needs: "", pages: [], photos: [], huston_part: "Connecting your calendar" });
+  // Build 10 (E2): "whole site" says the plan reaches every page; the rest reach this page only.
+  if (ask.includes("tour")) return toolReply("size_up", { size: "medium", understood: ["You want fresh words at the top and the bottom of the home page."], needs: "", pages: ["/"], photos: [], huston_part: "", reach: "page" });
+  if (ask.includes("events page")) return toolReply("size_up", { size: "medium", understood: ["You want a new Events page."], needs: "", pages: [], photos: [], huston_part: "Connecting your calendar", reach: "page" });
+  if (ask.includes("make over")) return toolReply("size_up", { size: "medium", understood: ["You want fresh words on the home page."], needs: "", pages: ["/"], photos: [], reach: ask.includes("whole site") ? "site" : "page" });
   if (ask.includes("calculator")) return toolReply("size_up", { size: "big", understood: ["You want a price calculator."], needs: "A new calculator section.", pages: [], photos: [] });
   if (ask.includes("payments")) return toolReply("size_up", { size: "huston", understood: ["You want to take card payments."], needs: "A payment account.", pages: [], photos: [] });
   const [first, second] = headlineAndNext(body);

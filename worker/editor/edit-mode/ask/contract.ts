@@ -70,6 +70,9 @@ export const ASK_COSTS = { small: 1, medium: 5 } as const;
 
 /** The triage tool offered with the small tools in the first call (A1). */
 export const SIZE_TOOL = "size_up";
+/** How far a medium ask reaches: the page the owner is on, or the whole site (build 10, E2). */
+export const REACHES = ["page", "site"] as const;
+export type Reach = (typeof REACHES)[number];
 export const SIZES = ["medium", "big", "huston"] as const;
 export type AskSize = (typeof SIZES)[number];
 
@@ -158,6 +161,8 @@ export interface AskAnswer {
   hustonPart?: string;
   /** done or partial after a Build with a Huston Logic part: whether the plan added an events list or events. */
   addedEvents?: boolean;
+  /** say-back: how far the plan reaches, which the owner may switch before Build. */
+  reach?: Reach;
   /** say-back: what Build costs in all, and how many more credits Build takes now (cost minus the one already spent). */
   cost?: number;
   /** big: what would need building, as text. */
