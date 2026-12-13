@@ -443,8 +443,11 @@ test("a local build writes docs.json: the live posts and team members and the bu
   writeTryItFiles(outDir, siteConfig, false, pagesDir, undefined, contentDir);
   const raw = readFileSync(join(tryItFiles(outDir), "docs.json"), "utf8");
   const docs = JSON.parse(raw);
-  assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "settings:business"]);
+  assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "settings:business", "settings:voice", "facts:business"]);
   assert.deepEqual(docs[2].fields.map((f) => f.pointer), ["/name", "/phone", "/address/0"]);
+  assert.deepEqual(docs[3].fields.map((f) => f.pointer), ["/tone", "/speaks", "/use", "/avoid", "/example"]);
+  assert.equal(docs[4].business.facts.name, "Acme");
+  assert.deepEqual(docs[4].business.hoursRows, []);
   assert.ok(!raw.includes("Secret draft") && !raw.includes("A video"));
 });
 

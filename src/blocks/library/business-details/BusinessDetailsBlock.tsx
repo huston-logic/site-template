@@ -74,7 +74,7 @@ export function BusinessDetailsBlock({ content, variant, anchor, headingId, busi
             <div>
               <h3 className={labelClass}>{chrome.hoursHeading}</h3>
               {view.hours.length > 0 ? (
-                <dl className="mt-3 text-body">
+                <dl className="mt-3 text-body" {...mark("/hours")}>
                   {view.hours.map((row) => (
                     <div key={row.days} className="flex flex-wrap gap-x-3">
                       <dt className="font-semibold">{row.days}</dt>

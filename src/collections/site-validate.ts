@@ -17,6 +17,7 @@ import { validateGiftCards } from "../gift-cards/validate.ts";
 import { validateBrand } from "../settings/brand.ts";
 import { validateBusiness } from "../settings/business.ts";
 import { validateNotice } from "../settings/notice.ts";
+import { validateVoice } from "../settings/voice.ts";
 import { itemFilePath } from "./schema.ts";
 import type { ItemFile, ItemStatus, LoadedItem } from "./schema.ts";
 import { BLOG_PATH } from "../lib/blog.ts";
@@ -43,6 +44,7 @@ export type SiteInput = {
   pricing: unknown;
   "gift-cards": unknown;
   booking: unknown;
+  voice: unknown;
   /** Why a settings file could not be read (bad JSON), by name. */
   settingsErrors?: Partial<Record<SettingsName, string>>;
 };
@@ -199,6 +201,7 @@ export function validateSite(input: SiteInput, registry: readonly AnyBlockDefini
     else if (name === "pricing") out.push(...pricingProblems);
     else if (name === "gift-cards") out.push(...validateGiftCards(data, { paymentsOn }));
     else if (name === "booking") out.push(...validateBooking(data, { calendarOn, paymentsOn }));
+    else if (name === "voice") out.push(...validateVoice(data, ctx));
     else out.push(...validateNotice(data, ctx));
   }
 

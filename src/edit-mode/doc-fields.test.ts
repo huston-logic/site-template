@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BUSINESS_KEY, MAX_DOC_KEYS, docEditableFields, itemKey, parseDocKey } from "./doc-fields.ts";
+import { BUSINESS_KEY, MAX_DOC_KEYS, VOICE_KEY, docEditableFields, itemKey, parseDocKey } from "./doc-fields.ts";
 
 const photo = { src: "/images/a.jpg", alt: "A table by a window" };
 const post = { status: "live", title: "Hello", description: "A short summary.", date: "2026-03-27", image: photo, body: [{ type: "paragraph", text: ["Body text."] }] };
@@ -73,4 +73,12 @@ test("the business details offer the name, phone, email, each address line and t
 test("a business without a note offers no note, and settings files are not 'live' items", () => {
   const fields = docEditableFields(BUSINESS_KEY, { name: "Acme", phone: "555 0142", email: "", address: [], hours: null });
   assert.deepEqual(fields.map((f) => f.pointer), ["/name", "/phone", "/email"]);
+});
+
+test("the voice settings are a document with its five text fields, every one offered even when the file leaves it out", () => {
+  assert.equal(VOICE_KEY, "settings:voice");
+  assert.deepEqual(parseDocKey(VOICE_KEY), { type: "settings", name: "voice" });
+  const fields = docEditableFields(VOICE_KEY, { tone: "calm" });
+  assert.deepEqual(fields.map((f) => [f.pointer, f.kind === "text" ? f.max : 0, f.required]), [["/tone", 60, false], ["/speaks", 300, false], ["/use", 200, false], ["/avoid", 200, false], ["/example", 240, false]]);
+  assert.equal(docEditableFields(VOICE_KEY, null).length, 0);
 });
