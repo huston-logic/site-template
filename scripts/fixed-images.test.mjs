@@ -75,7 +75,7 @@ test("text in an svg inside a section is listed, other svg parts are not", () =>
 
 test("decoration that is aria-hidden or role=img or a figure lists its words", () => {
   const html = section('<div aria-hidden="true"><span>01</span></div><div role="img" aria-label="Card"><p>Mock card <b>12:30</b></p></div><figure><figcaption>Seen here</figcaption></figure>', "steps");
-  assert.deepEqual(findFixedWords(html).map((w) => w.text), ["01", "Mock card", "12:30", "Seen here"]);
+  assert.deepEqual(findFixedWords(html).map((w) => w.text), ["Mock card", "Seen here"]);
 });
 
 test("plain body copy outside a picture, and anything outside a section, is not listed", () => {
@@ -102,4 +102,9 @@ test("the command also reports words in pictures", () => {
   assert.equal(ran.status, 0);
   assert.match(ran.stdout, /hero\n {2}"Jane Doe" {2}\(text in a drawing\) {2}on \//);
   assert.doesNotMatch(ran.stdout, /Ada|Body/);
+});
+
+test("a mark with no word in it (a step number, a plus sign, an arrow) is not listed", () => {
+  const html = '<div data-hl-b="0" data-block="steps"><span aria-hidden="true">1</span><span aria-hidden="true">+</span><span aria-hidden="true">→</span><figure>Ada Lovelace</figure></div>';
+  assert.deepEqual(findFixedWords(html, "/").map((w) => w.text), ["Ada Lovelace"]);
 });

@@ -3258,6 +3258,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     for (var i = 0; i < slots.length; i++) if (slots[i].node.isConnected && node.contains(slots[i].node)) return slots[i];
     return null;
   }
+  /* With no field to land on, focus goes to the section's quiet mark, never to the page's top. */
+  function focusMark(block) {
+    var m = marks[String(block)];
+    if (m && m.btn.isConnected) m.btn.focus({ preventScroll: true });
+  }
   function addItem(list) {
     layoutCall({ action: "add-item", block: list.block, list: list.pointer }, function (res) {
       closeSheet({ noFocus: true });
@@ -3269,6 +3274,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       pop(node);
       var first = firstSlotIn(node);
       if (first) first.node.focus({ preventScroll: true });
+      else focusMark(list.block);
     }, sheetSay);
   }
   function removeItem(list, ref) {
@@ -3289,6 +3295,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var n = wrap ? itemEls(wrap, list.pointer).els[index] : null;
       var first = n ? firstSlotIn(n) : null;
       if (first) first.node.focus({ preventScroll: true });
+      else focusMark(list.block);
     });
   }
 

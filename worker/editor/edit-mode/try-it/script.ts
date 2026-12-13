@@ -82,8 +82,17 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         Object.keys(d.items).forEach(function (k) {
           var it = d.items[k];
           if (!/^[^|]+\|\d+\|\/[A-Za-z][A-Za-z0-9_-]*$/.test(k) || !it || typeof it !== "object" || !Array.isArray(it.removed) || !Array.isArray(it.added)) return;
-          if (!it.removed.every(function (n) { return typeof n === "number" && n >= 0; })) return;
-          if (!it.added.every(function (a) { return a && typeof a.id === "number" && Array.isArray(a.fields); })) return;
+          /* Read back by the save's rules: whole-number indexes, and an added item's fields are its own words or photos only. */
+          var whole = function (n) { return typeof n === "number" && n >= 0 && Math.floor(n) === n; };
+          var fieldOk = function (f, id) {
+            if (!f || typeof f.pointer !== "string" || f.pointer.indexOf("/@" + id + "/") < 0) return false;
+            if (f.kind === "text") return typeof f.value === "string";
+            if (f.kind !== "image") return false;
+            var src = f.value && typeof f.value === "object" ? f.value.src : null;
+            return typeof src === "string" && (/^upload:t\d+$/.test(src) || /^\/[A-Za-z0-9._\/-]+$/.test(src));
+          };
+          if (!it.removed.every(whole)) return;
+          if (!it.added.every(function (a) { return a && whole(a.id) && Array.isArray(a.fields) && a.fields.every(function (f) { return fieldOk(f, a.id); }); })) return;
           T.items[k] = { removed: it.removed, added: it.added, nextId: typeof it.nextId === "number" ? it.nextId : 1 };
         });
       }

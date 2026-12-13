@@ -102,14 +102,15 @@ export function findFixedImages(html, page = "") {
 /**
  * Words drawn inside a section's picture that no field marks, as [{ page, block, text, where }]: text in an <svg> (<text>, <tspan>),
  * or any text inside an element with role="img", aria-hidden="true" or a <figure>, in a section and outside every field (data-hl-f)
- * and document (data-hl-doc). Plain body copy outside a picture is not listed.
+ * and document (data-hl-doc). Plain body copy outside a picture is not listed, nor a mark with no word in it (a number, an arrow).
  */
 export function findFixedWords(html, page = "") {
   const found = [];
   walk(html, {
     open() {},
     text(words, stack) {
-      if (words === "") return;
+      // A number, an arrow or a sign is a mark, not words an owner would change (a step's number, a "+" button).
+      if (!/\p{L}{2}/u.test(words)) return;
       const block = [...stack].reverse().find((el) => el.section);
       if (block === undefined || stack.some((el) => el.field || el.doc)) return;
       const inSvg = stack.some((el) => el.svgText);

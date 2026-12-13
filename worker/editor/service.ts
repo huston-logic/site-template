@@ -576,8 +576,13 @@ export function createEditor(deps: EditorDeps): Editor {
     changes,
     uploadList: async () => {
       if (inbox === undefined) return null;
-      const listed = await editor.uploads();
-      return listed.isError ? null : listed.data.map((upload) => ({ id: upload.id, name: upload.name, kind: upload.kind, onSite: upload.onSite }));
+      // The inbox feeds only the Files screen: if it cannot be read, the rest of Edit mode still opens.
+      try {
+        const listed = await editor.uploads();
+        return listed.isError ? null : listed.data.map((upload) => ({ id: upload.id, name: upload.name, kind: upload.kind, onSite: upload.onSite }));
+      } catch {
+        return null;
+      }
     },
   });
 
