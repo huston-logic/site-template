@@ -3,7 +3,7 @@
 // the content check and tests share it. Pointers are RFC 6901, relative to the block's `content`.
 import type { Field, Fields, ImageShape } from "../blocks/schema.ts";
 
-export type EditableText = { pointer: string; kind: "text"; label: string; max: number; min: number; required: boolean };
+export type EditableText = { pointer: string; kind: "text"; label: string; max: number; min: number; required: boolean; /** Why the limit exists, shown with a refusal (build 7). */ why?: string };
 export type EditableImage = { pointer: string; kind: "image"; label: string; shape: ImageShape; required: boolean; altMax: number };
 export type EditableField = EditableText | EditableImage;
 
