@@ -69,9 +69,14 @@
         "rule": "A lowercase name (letters, digits, hyphens; starts with a letter; at most 40 characters) that links can point to as /page#name. Unique on the page."
       },
       {
+        "key": "hidden",
+        "required": false,
+        "rule": "true hides the section: it stays in the file but visitors do not get it. Leave it out to show the section. Set it with a set on /blocks/<index>/hidden (null shows it again). The editor never hides the page's first section or the contact form."
+      },
+      {
         "key": "content",
         "required": true,
-        "rule": "The block's fields, as listed in its entry."
+        "rule": "The block's fields, as listed in its entry. Any entry of a list of objects may also have \"hidden\": true, which keeps it in the file but not on the page (a list still needs its minimum of entries that are not hidden)."
       }
     ],
     "status": {

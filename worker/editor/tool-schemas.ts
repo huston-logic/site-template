@@ -65,8 +65,8 @@ const operationSchemas: Record<string, unknown>[] = [
     block: {
       type: "object",
       description:
-        "The new section: type, content, and optionally variant and anchor. A photo is { src, alt, focus? }: use upload:<id> as src for an upload (focus is center, top, bottom, left or right: where a cropped photo keeps its focus).",
-      properties: { type: { type: "string" }, variant: { type: "string" }, anchor: { type: "string" }, content: { type: "object" } },
+        "The new section: type, content, and optionally variant, anchor and hidden (true keeps the section in the file but out of the visitors' view). A photo is { src, alt, focus? }: use upload:<id> as src for an upload (focus is center, top, bottom, left or right: where a cropped photo keeps its focus).",
+      properties: { type: { type: "string" }, variant: { type: "string" }, anchor: { type: "string" }, hidden: { const: true }, content: { type: "object" } },
       required: ["type", "content"],
       additionalProperties: false,
     },

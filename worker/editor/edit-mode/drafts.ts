@@ -23,6 +23,7 @@ import type { Palette } from "../../../src/brand/contrast-pairs.ts";
 import { GitHubError } from "../github.ts";
 import { isObject } from "../json.ts";
 import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
+import { mustKeep } from "../../../src/edit-mode/sections.ts";
 import { ownerKey } from "../owner-id.ts";
 import type { Snapshot } from "../site-reader.ts";
 import { GITHUB_DOWN, type ChangeView, type Owner, type ToolResult } from "../types.ts";
@@ -854,8 +855,66 @@ function isLinkEdit(page: string, pointer: string): boolean {
   return pointer === "/url" && doc?.type === "item" && ITEM_LINK[doc.kind] !== undefined;
 }
 
+/** The live page that holds the catalog block, or null. */
+function catalogPathIn(snapshot: Snapshot): string | null {
+  for (const [path, page] of snapshot.pages) {
+    if (isObject(page) && page.status === "live" && Array.isArray(page.blocks) && page.blocks.some((block) => isObject(block) && block.type === "catalog")) return path;
+  }
+  return null;
+}
+
+const HIDDEN_RE = /^\/blocks\/(0|[1-9][0-9]*)\/hidden$/;
+const ITEM_HIDDEN_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(0|[1-9][0-9]*)\/hidden$/;
+const isHiddenPointer = (pointer: string): boolean => HIDDEN_RE.test(pointer) || ITEM_HIDDEN_RE.test(pointer);
+
+/** Whether the page file hides the section or entry a hidden pointer names: true, or null for shown. */
+function hiddenNow(snapshot: Snapshot, page: string, pointer: string): true | null {
+  return valueAt(snapshot.pages.get(page), pointer) === true ? true : null;
+}
+
+/** Hide or show a section or one entry of a list (build 10, L3): the existing `set` on `hidden`, true to hide, null to show again. Held to the same rules as taking it out. */
+function locateHidden(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts, lists: Lists, edits: readonly Edit[], contactPath: string, catalogPath: string | null): Located {
+  if (value !== true && value !== null && value !== false) return { ok: false, problem: "A section or an item is either hidden or shown." };
+  const wanted = value === true ? true : null;
+  const live = livePage(snapshot, page);
+  const section = HIDDEN_RE.exec(pointer);
+  const itemMatch = ITEM_HIDDEN_RE.exec(pointer);
+  const index = Number((section ?? itemMatch)?.[1]);
+  const block = live?.blocks[index];
+  const definition = isObject(block) ? registry.find((entry) => entry.type === block.type) : undefined;
+  if (!live || !isObject(block) || !definition) return { ok: false, problem: CANNOT };
+  const entries = own(layouts, page);
+  if (entries?.some((entry) => !isNewEntry(entry) && entry.from === index && entry.removed === true)) return { ok: false, problem: "Take this section back first." };
+  const current = hiddenNow(snapshot, page, pointer);
+  if (section) {
+    if (wanted === true) {
+      const kept = entries?.filter((entry) => entry.removed !== true);
+      const place = kept ? kept.findIndex((entry) => !isNewEntry(entry) && entry.from === index) : index;
+      const keep = mustKeep({ page, type: definition.type, index: place === -1 ? index : place, contactPath, catalogPath });
+      if (keep !== null) return { ok: false, problem: keep.replace("has to stay", "has to stay on the page").replace("needs it", "needs it, so it can't be hidden") };
+    }
+    return { ok: true, field: { pointer, kind: "text", label: definition.title, max: 1, min: 0, required: false }, current, value: wanted };
+  }
+  const list = itemMatch?.[2] ?? "";
+  const at = Number(itemMatch?.[3]);
+  const spec = listSpecs(definition).find((entry) => entry.pointer === list);
+  const liveList = isObject(block.content) && spec ? block.content[spec.name] : undefined;
+  if (!spec || !Array.isArray(liveList) || at >= liveList.length) return { ok: false, problem: CANNOT };
+  const draft = listDraftFor(lists, page, index, list);
+  if (draft?.removed.includes(at)) return { ok: false, problem: "Take this item back first." };
+  if (wanted === true) {
+    const shown = shownItems(liveList, draft, page, index, list, edits.filter((edit) => edit.pointer !== pointer));
+    const visible = shown.filter((item) => !(isObject(item.content) && item.content.hidden === true)).length;
+    if (visible <= spec.field.min) {
+      const noun = spec.field.label.toLowerCase();
+      return { ok: false, problem: `This section needs at least ${spec.field.min} ${spec.field.min === 1 ? spec.item.label.toLowerCase() : noun}, so this one can't be hidden.` };
+    }
+  }
+  return { ok: true, field: { pointer, kind: "text", label: `${spec.item.label} ${at + 1}`, max: 1, min: 0, required: false }, current, value: wanted };
+}
+
 /** The field a pointer names on a live page or in a live document, its current value, and the value checked for shape (build 1's per-field checks). */
-function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts = {}, lists: Lists = {}): Located {
+function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts = {}, lists: Lists = {}, edits: readonly Edit[] = []): Located {
   if (page === BRAND_TARGET) return locateBrand(snapshot, pointer, value);
   if (page === VOICE_KEY) return locateVoice(snapshot, pointer, value);
   if (page === BUSINESS_KEY && factField(pointer)) return locateFact(snapshot, pointer, value);
@@ -878,6 +937,7 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
   const meta = locateMeta(snapshot, page, pointer, value);
   if (meta) return meta;
   if (VARIANT_RE.test(pointer)) return locateVariant(registry, snapshot, page, pointer, value);
+  if (isHiddenPointer(pointer)) return locateHidden(registry, snapshot, page, pointer, value, layouts, lists, edits, CONTACT_PATH, catalogPathIn(snapshot));
   if (pointer.endsWith("/href")) return locateHref(registry, snapshot, page, pointer, value, layouts, lists);
   const where = pageField(registry, snapshot, page, pointer, layouts, lists);
   if (!where) return { ok: false, problem: CANNOT };
@@ -1011,7 +1071,7 @@ function parseLayoutInput(input: LayoutInput): { page: string; action: LayoutAct
   }
 }
 
-const LIST_ACTIONS = new Set(["add-item", "remove-item", "restore-item"]);
+const LIST_ACTIONS = new Set(["add-item", "remove-item", "restore-item", "move-item", "reset-order"]);
 const LIST_WHY = "Say which page, which section and which list.";
 
 /** One item action as a list action; or the plain reason it can't be read. */
@@ -1020,6 +1080,12 @@ function parseListInput(input: LayoutInput): { page: string; action: ListAction 
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return LIST_WHY;
   if (typeof block !== "number" || !Number.isInteger(block) || block < 0 || typeof list !== "string" || !LIST_POINTER_RE.test(list)) return LIST_WHY;
   if (input.action === "add-item") return { page, action: { action: "add-item", block, list } };
+  if (input.action === "reset-order") return { page, action: { action: "reset-order", block, list } };
+  if (input.action === "move-item") {
+    const ok = (typeof index === "number" && Number.isInteger(index) && index >= 0) || (typeof index === "string" && /^@[1-9][0-9]*$/.test(index));
+    if (!ok || (input.direction !== "up" && input.direction !== "down")) return "Say which item to move, and up or down.";
+    return { page, action: { action: "move-item", block, list, index: index as number | string, direction: input.direction } };
+  }
   if (input.action === "remove-item") {
     if (typeof index === "number" && Number.isInteger(index) && index >= 0) return { page, action: { action: "remove-item", block, list, index } };
     if (typeof index === "string" && /^@[1-9][0-9]*$/.test(index)) return { page, action: { action: "remove-item", block, list, index } };
@@ -1073,6 +1139,7 @@ function whereWords(target: string, names: ReadonlyMap<string, string>): string 
 /** The words of one edit's value, for the change list: what it was changed to. */
 function editText(edit: Edit): string {
   const value = edit.value;
+  if (isPageTarget(edit.page) && isHiddenPointer(edit.pointer)) return value === true ? `Hidden: ${edit.label}` : `Shown again: ${edit.label}`;
   if (typeof value === "string") return value.trim() === "" ? `${edit.label}: removed` : `${edit.label}: ${quote(value)}`;
   if (value === null) return `${edit.label}: removed`;
   if (isObject(value) && typeof value.src === "string") return `${edit.label}: new photo`;
@@ -1117,6 +1184,7 @@ function rowSigs(draft: Draft): Map<string, string> {
     for (const [key, list] of Object.entries(byKey)) {
       for (const index of list.removed) out.set(`l:${page}|${key}|r${index}`, "removed");
       for (const item of list.added) out.set(`l:${page}|${key}|a${item.id}`, "added");
+      if (list.order !== undefined) out.set(`l:${page}|${key}|o`, JSON.stringify(list.order));
     }
   }
   return out;
@@ -1215,7 +1283,7 @@ function build(deps: DraftDeps): Built {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Use Discard and make your other changes again.`);
         continue;
       }
-      if (!publishing && !deepEqual(VARIANT_RE.test(edit.pointer) && isPageTarget(edit.page) ? variantNow(registry, snapshot, edit.page, edit.pointer) : liveValue(snapshot, edit.page, edit.pointer), edit.before)) {
+      if (!publishing && !deepEqual(VARIANT_RE.test(edit.pointer) && isPageTarget(edit.page) ? variantNow(registry, snapshot, edit.page, edit.pointer) : isHiddenPointer(edit.pointer) && isPageTarget(edit.page) ? hiddenNow(snapshot, edit.page, edit.pointer) : liveValue(snapshot, edit.page, edit.pointer), edit.before)) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} has changed since you edited it. Use Discard and make that change again.`);
       }
     }
@@ -1274,12 +1342,7 @@ function build(deps: DraftDeps): Built {
     return kinds;
   }
 
-  function catalogPathOf(snapshot: Snapshot): string | null {
-    for (const [path, page] of snapshot.pages) {
-      if (isObject(page) && page.status === "live" && Array.isArray(page.blocks) && page.blocks.some((block) => isObject(block) && block.type === "catalog")) return path;
-    }
-    return null;
-  }
+  const catalogPathOf = catalogPathIn;
 
   /** The sections of a live page that show a collection, and what the owner may add in each. */
   function collectionViews(blocks: unknown[], draft: Draft): CollectionView[] {
@@ -1308,7 +1371,7 @@ function build(deps: DraftDeps): Built {
       if (isObject(block) && typeof block.variant === "string") return block.variant;
       return registry.find((def) => def.type === liveTypes[i])?.variants[0]?.name ?? "default";
     });
-    const ctx: LayoutContext = { page: path, registry, liveKinds: liveKindsOf(snapshot), contactPath: CONTACT_PATH, catalogPath: catalogPathOf(snapshot), liveTypes, liveVariants };
+    const ctx: LayoutContext = { page: path, registry, liveKinds: liveKindsOf(snapshot), contactPath: CONTACT_PATH, catalogPath: catalogPathOf(snapshot), liveTypes, liveVariants, liveHidden: blocks.map((block) => isObject(block) && block.hidden === true), edits: draft.edits };
     return { ctx, entries: own(draft.layouts, path) ?? (isNew ? [] : naturalEntries(blocks.length)), isNew };
   }
 
@@ -1493,7 +1556,7 @@ function build(deps: DraftDeps): Built {
     const before = draft.edits.filter(isFive);
     let edits = draft.edits;
     for (const pointer of LOOK_POINTERS) {
-      const located = locate(registry, snapshot, BRAND_TARGET, pointer, values[pointer], draft.layouts, draft.lists);
+      const located = locate(registry, snapshot, BRAND_TARGET, pointer, values[pointer], draft.layouts, draft.lists, draft.edits);
       if (!located.ok) return problemsOf([located.problem]);
       edits = withEdit(edits, held, BRAND_TARGET, pointer, located);
     }
@@ -1513,7 +1576,7 @@ function build(deps: DraftDeps): Built {
 
   /** One field set on a page or a document: checked, built with the whole draft, then stored. */
   async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
-    const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists);
+    const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists, draft.edits);
     if (!located.ok) return problemsOf([located.problem]);
     if (page === BRAND_TARGET) {
       const refused = await brandProblem(snapshot, draft, pointer, value);
@@ -1586,6 +1649,7 @@ function build(deps: DraftDeps): Built {
         const base = { where: where(page), href: page, target: `section:${named.block}` };
         for (const index of list.removed) add({ ...base, id: `l:${page}|${key}|r${index}`, text: `Took out ${item} ${index + 1}: ${listName}`, back: { route: "layout", body: { page, action: "restore-item", block: named.block, list: named.pointer, index } } });
         for (const added of list.added) add({ ...base, id: `l:${page}|${key}|a${added.id}`, text: `Added ${item}: ${listName}`, back: { route: "layout", body: { page, action: "remove-item", block: named.block, list: named.pointer, index: `@${added.id}` } } });
+        if (list.order !== undefined) add({ ...base, id: `l:${page}|${key}|o`, text: `Reordered: ${listName}`, back: { route: "layout", body: { page, action: "reset-order", block: named.block, list: named.pointer } } });
       }
     }
     for (const [key, entry] of Object.entries(draft.items)) {
@@ -1647,7 +1711,11 @@ function build(deps: DraftDeps): Built {
   const edited = (draft: Draft, page: string, pointer: string): Edit | undefined => draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
 
   /** "headline on Home", "your business facts", "look Classic": what a text, photo, brand or business change was, in the owner's words. */
-  function editLabel(before: Draft, after: Draft, page: string, pointer: string, names: ReadonlyMap<string, string>): string {
+  function editLabel(before: Draft, after: Draft, page: string, pointer: string, names: ReadonlyMap<string, string>, value?: unknown): string {
+    if (isPageTarget(page) && isHiddenPointer(pointer)) {
+      const label = (edited(after, page, pointer) ?? edited(before, page, pointer))?.label ?? "section";
+      return value === true ? `hid ${label} on ${whereWords(page, names)}` : `showed ${label} again on ${whereWords(page, names)}`;
+    }
     if (page === BRAND_TARGET && pointer === "/look") return after.look ? `look ${after.look.name}` : "your look";
     const edit = edited(after, page, pointer) ?? edited(before, page, pointer);
     const label = lowerFirst(edit?.label ?? "text");
@@ -1665,6 +1733,8 @@ function build(deps: DraftDeps): Built {
       const item = lowerFirst(typeof list.itemLabel === "string" ? list.itemLabel : "item");
       const name = lowerFirst(typeof list.label === "string" ? list.label : "list");
       if (input.action === "add-item") return `added ${item} to ${name} on ${where}`;
+      if (input.action === "move-item") return `moved ${item} ${input.direction === "up" ? "up" : "down"} in ${name} on ${where}`;
+      if (input.action === "reset-order") return `put ${name} back in order on ${where}`;
       if (input.action === "remove-item") return `took out ${item} from ${name} on ${where}`;
       return `put back ${item} in ${name} on ${where}`;
     }
@@ -1864,7 +1934,7 @@ function build(deps: DraftDeps): Built {
         let edits = draft.edits;
         const touched = new Map<string, { prior: Edit | null; label: string }>();
         for (const item of items) {
-          const located = locate(registry, snapshot, page, item.pointer, item.value, draft.layouts, draft.lists);
+          const located = locate(registry, snapshot, page, item.pointer, item.value, draft.layouts, draft.lists, draft.edits);
           if (!located.ok) return problemsOf([located.problem]);
           if (!touched.has(item.pointer)) touched.set(item.pointer, { prior: edits.find((edit) => edit.page === page && edit.pointer === item.pointer) ?? null, label: located.field.label });
           edits = withEdit(edits, held, page, item.pointer, located);
@@ -2225,7 +2295,7 @@ function build(deps: DraftDeps): Built {
     },
     editHistory: stepHistory,
     historyLabels: async (owner) => nextLabels((await load(owner)).top),
-    editSave: (owner, input) => tracked(owner, pageOf(input.page), (m) => m.editSave(owner, input), (before, after, _result, names) => editLabel(before, after, pageOf(input.page), String(input.pointer), names)),
+    editSave: (owner, input) => tracked(owner, pageOf(input.page), (m) => m.editSave(owner, input), (before, after, _result, names) => editLabel(before, after, pageOf(input.page), String(input.pointer), names, input.value)),
     editRevert: (owner, input) =>
       tracked(
         owner,

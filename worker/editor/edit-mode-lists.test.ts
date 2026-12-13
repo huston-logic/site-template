@@ -52,8 +52,8 @@ async function publish(t: UploadsEditor): Promise<{ blocks: { type: string; cont
 test("the state answer lists each list of objects in the live page's sections, with its limits", async () => {
   const s = await state(make());
   assert.deepEqual(s.lists, [
-    { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", min: 1, max: 12, live: 3, removed: [], added: [], canAdd: true, canRemove: true },
-    { block: 2, pointer: "/steps", label: "Steps", itemLabel: "Step", min: 2, max: 6, live: 3, removed: [], added: [], canAdd: true, canRemove: true },
+    { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", min: 1, max: 12, live: 3, removed: [], refs: [0, 1, 2], hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true },
+    { block: 2, pointer: "/steps", label: "Steps", itemLabel: "Step", min: 2, max: 6, live: 3, removed: [], refs: [0, 1, 2], hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true },
   ]);
   assert.deepEqual((await t0().editor.editState(owner, "/nope")).data?.lists, []);
   assert.equal((await t0().editor.editState(owner, null)).data?.lists, undefined, "a status answer never reads the site");

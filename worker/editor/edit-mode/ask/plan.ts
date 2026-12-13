@@ -38,6 +38,8 @@ export interface PlanList {
   count: number;
   /** The items as the outline numbers them (item 1 is refs[0]): the live items not taken out, as their index in the page file, then the added ones as "@<id>". */
   refs: (number | string)[];
+  /** The places (item 1 is the first) of the items the owner has hidden: kept, but not on the page. */
+  hiddenAt: number[];
   canAdd: boolean;
   canRemove: boolean;
 }
@@ -94,16 +96,21 @@ export function buildPlanContext(outline: PlanOutline, choices: SectionChoice[],
       }),
     }));
     const listItems = page.lists.map((list) => {
-      const refs: (number | string)[] = [];
-      for (let at = 0; at < list.live; at += 1) if (!list.removed.includes(at)) refs.push(at);
-      for (const added of list.added) refs.push(`@${added.id}`);
-      const item: PlanList = { id: `l${lists.size + 1}`, page: page.path, block: list.block, pointer: list.pointer, label: list.label, itemLabel: list.itemLabel, count: refs.length, refs, canAdd: list.canAdd, canRemove: list.canRemove };
+      let refs: (number | string)[] = list.refs ?? [];
+      if (list.refs === undefined) {
+        for (let at = 0; at < list.live; at += 1) if (!list.removed.includes(at)) refs.push(at);
+        for (const added of list.added) refs.push(`@${added.id}`);
+      }
+      refs = [...refs];
+      const hiddenAt = refs.flatMap((ref, at) => (typeof ref === "number" && (list.hidden ?? []).includes(ref) ? [at + 1] : []));
+      const item: PlanList = { id: `l${lists.size + 1}`, page: page.path, block: list.block, pointer: list.pointer, label: list.label, itemLabel: list.itemLabel, count: refs.length, refs, hiddenAt, canAdd: list.canAdd, canRemove: list.canRemove };
       lists.set(item.id, item);
       return item;
     });
     const design = (key: string): string | undefined => page.layout?.entries.find((entry) => entry.key === key)?.variant;
+    const hiddenSection = (key: string): boolean => page.layout?.entries.find((entry) => entry.key === key)?.hidden === true;
     const sectionsOut = (cut: number, keep: number) =>
-      blocks.slice(0, keep).map(({ block, fields: list }) => ({ section: numberOf(block.index), type: block.type, design: design(String(block.index)), fields: list.map((f) => ({ id: f.id, label: f.label, kind: f.kind === "image" ? "photo description" : "text", max: f.max, words: words(f).slice(0, cut) })) }));
+      blocks.slice(0, keep).map(({ block, fields: list }) => ({ section: numberOf(block.index), type: block.type, design: design(String(block.index)), ...(hiddenSection(String(block.index)) ? { hidden: true } : {}), fields: list.map((f) => ({ id: f.id, label: f.label, kind: f.kind === "image" ? "photo description" : "text", max: f.max, words: words(f).slice(0, cut) })) }));
     const shownLists = (keep: number) => listItems.filter((l) => blocks.slice(0, keep).some(({ block }) => String(block.index) === String(l.block)));
     perPage.push({
       path: page.path,
@@ -116,8 +123,8 @@ export function buildPlanContext(outline: PlanOutline, choices: SectionChoice[],
         ...(page.isNew ? { new_page: true } : {}),
         sections: sectionsOut(cut, keep),
         ...(keep < blocks.length ? { sections_not_shown: blocks.length - keep } : {}),
-        section_order: sections.map((section) => ({ section: section.number, type: section.type, title: section.title })),
-        lists: shownLists(keep).map((l) => ({ id: l.id, section: numberOf(l.block), label: l.label, item: l.itemLabel, count: l.count, can_add: l.canAdd, can_remove: l.canRemove })),
+        section_order: sections.map((section) => ({ section: section.number, type: section.type, title: section.title, ...(hiddenSection(section.key) ? { hidden: true } : {}) })),
+        lists: shownLists(keep).map((l) => ({ id: l.id, section: numberOf(l.block), label: l.label, item: l.itemLabel, count: l.count, ...(l.hiddenAt.length > 0 ? { hidden_items: l.hiddenAt } : {}), can_add: l.canAdd, can_remove: l.canRemove })),
       }),
     });
   }
@@ -436,6 +443,7 @@ Allowed steps, and only these:
 - move_section and remove_section: by the section's number on that page.
 - add_item and remove_item: in a list of <site_outline> (questions, steps, photos), by its list id. An added item starts as a copy of the list's last item.
 - new_page: a new page with a name, a title and a description for search results, and whether it is in the menu. It starts with one section; you cannot add to it in this plan.
+A section marked hidden, or an item listed in hidden_items, is kept but is not on the page: leave its words alone unless the owner asked about it.
 At most ${ASK_LIMITS.maxPlanSteps} steps, on at most ${ASK_LIMITS.maxPlanPages} pages. Put anything these steps cannot do in left_out, one short plain sentence each. Never invent a step.
 
 Rules for the words you write:
