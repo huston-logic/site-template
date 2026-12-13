@@ -238,7 +238,9 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await press(files.getByRole("button", { name: "Add a photo or file" }), touch);
     await chooseFile(page, await chooser, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
     await expect(files.getByText("Photo added: team")).toBeVisible();
-    await expect(files.getByRole("img", { name: "team", exact: true })).toBeVisible();
+    await expect(files.locator("li", { hasText: "team" }).locator("img")).toBeVisible();
+    await expect(files.getByText("Not used yet")).toBeVisible();
+    await expect(files.getByText("Your AI can see these files and their descriptions when you ask it to use them.")).toBeVisible();
     // A file the Worker refuses is refused in its words.
     const chooser2 = page.waitForEvent("filechooser");
     await press(files.getByRole("button", { name: "Add a photo or file" }), touch);
@@ -274,6 +276,13 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await expect(img).toHaveAttribute("src", /\/owner\/uploads\/up\d{6}\/preview$/);
     await expect(img).toHaveAttribute("alt", alt!);
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    // The Files screen now says where the photo is used, and the description written beside it.
+    const used = await openSheet(page, headline(page), touch);
+    const again = await openScreen(page, used, "Files", touch);
+    const photoRow = again.getByRole("listitem").filter({ hasText: "team" }).first();
+    await expect(photoRow.getByText(/^Used on .+/)).toBeVisible();
+    await expect(photoRow.getByText(alt!)).toBeVisible();
+    await expect(again.getByRole("listitem").filter({ hasText: "menu" }).getByText("Not used yet")).toBeVisible();
   });
 
   test("a question is added from New, its words change, then a question is taken out and taken back", async ({ page, context, browserName }, testInfo) => {

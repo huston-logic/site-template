@@ -166,7 +166,9 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await press(files.getByRole("button", { name: "Add a photo or file" }), touch);
     await chooseFile(page, await chooser, { name: "team.png", mimeType: "image/png", buffer: PNG });
     await expect(files.getByText("Photo added: team.png")).toBeVisible();
-    await expect(files.getByRole("img", { name: "team.png" })).toBeVisible();
+    await expect(files.locator("li", { hasText: "team.png" }).locator("img")).toBeVisible();
+    await expect(files.getByText("Not used yet")).toBeVisible();
+    await expect(files.getByText("Files you add stay in this browser.")).toBeVisible();
     const chooser2 = page.waitForEvent("filechooser");
     await press(files.getByRole("button", { name: "Add a photo or file" }), touch);
     await chooseFile(page, await chooser2, { name: "menu.pdf", mimeType: "application/pdf", buffer: PDF });
@@ -195,6 +197,14 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const kept = await page.evaluate(() => sessionStorage.getItem("hl-try-draft") ?? "");
     expect(kept).toContain("team.png");
     expect(kept).toContain("menu.pdf");
+    // The Files screen now says where the photo is used and the description written beside it; the file nothing shows is not used yet.
+    const used = await openSheet(page, headline(page), touch);
+    const again = await openScreen(page, used, "Files", touch);
+    const photoRow = again.getByRole("listitem").filter({ hasText: "team.png" });
+    await expect(photoRow.getByText(/^Used on .+/)).toBeVisible();
+    await expect(photoRow.getByText(alt!)).toBeVisible();
+    await expect(again.getByRole("listitem").filter({ hasText: "menu.pdf" }).getByText("Not used yet")).toBeVisible();
+    await axeClean(page);
     expectNoWrites(seen);
   });
 

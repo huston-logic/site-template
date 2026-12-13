@@ -11,6 +11,7 @@ import { MAX_DOC_KEYS, docEditableFields, parseDocKey } from "../../../src/edit-
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
 import { editableFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
+import { uploadUsage } from "./upload-usage.ts";
 import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type Swatch } from "../../../src/edit-mode/site-view.ts";
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
@@ -203,9 +204,25 @@ export interface StateUpload {
   name: string;
   kind: "photo" | "pdf";
   onSite?: boolean;
+  /** The names of the pages that show it, live or in the draft; empty when it is not used yet (state answer only). */
+  usedOn?: string[];
+  /** A photo's description (its alt text) where it is used (state answer only). */
+  description?: string;
   /** A photo's size in pixels, when its record has one (the logo rules judge it). */
   width?: number;
   height?: number;
+}
+
+/** The uploads with where each is used (live pages and the draft) and its description, for the Files screen. */
+function withUsage(uploads: StateUpload[] | null, snapshot: Snapshot, draft: Draft): StateUpload[] | null {
+  if (uploads === null) return null;
+  const entries = listPages(snapshot.pages.values());
+  const live = entries.map((entry) => ({ path: entry.path, name: entry.name, json: snapshot.pages.get(entry.path) }));
+  const found = uploadUsage(uploads, live, heldAndDraft(draft), Object.entries(draft.pages).map(([path, page]) => ({ path, name: page.name })));
+  return uploads.map((upload) => {
+    const use = found.get(upload.id);
+    return { ...upload, usedOn: use?.usedOn ?? [], ...(use?.description ? { description: use.description } : {}) };
+  });
 }
 
 export interface EditSaveData {
@@ -1243,7 +1260,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
                 docs,
                 business: businessState(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft)), withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, heldAndDraft(draft))),
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
-                uploads,
+                uploads: withUsage(uploads, snapshot, draft),
                 pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
                 meta: PAGE_PATH_RE.test(path) ? metaState(snapshot, draft, path) : null,
                 brand: brandState(snapshot, draft, uploads),
