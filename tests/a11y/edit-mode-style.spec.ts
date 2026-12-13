@@ -172,7 +172,8 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await expect(style.getByText("Approved colors")).toHaveCount(2);
     await expect(style.getByText("From your brand's style guide")).toHaveCount(2);
     await expect(style.getByText("Other colors")).toHaveCount(2);
-    await expect(style.getByText("Any color")).toHaveCount(2);
+    await expect(style.getByLabel("Any brand color")).toBeVisible();
+    await expect(style.getByLabel("Any accent color")).toBeVisible();
     await expect(style.getByRole("button", { name: "Brand color: blue (#1e4fa3), approved" })).toHaveAttribute("aria-pressed", "true");
     await expect(style.getByRole("button", { name: "Brand color: pale yellow (#f5e663), hard to read" })).toBeVisible();
     await snap(page, "style-colors.png");
@@ -200,6 +201,8 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await expect(near).toHaveCount(1);
     await expect(near).toBeFocused();
     const nearest = /\((#[0-9a-f]{6})\)/.exec((await near.textContent()) ?? "")![1]!;
+    // The button names the shade, so the reason does not repeat it.
+    await expect(reason).not.toContainText(nearest);
     await press(near, touch);
     await expect.poll(() => green(page)).toBe(nearest);
     expect(nearest).not.toBe("#f5e663");

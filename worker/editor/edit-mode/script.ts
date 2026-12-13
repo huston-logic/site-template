@@ -581,6 +581,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".grp{margin:0 0 8px}",
       ".chipgroup{margin:2px 0 8px}",
       ".cl{margin:0 0 4px;color:" + C.muted + ";font-size:.9375rem}",
+      ".rl{margin:18px 0 2px;color:" + C.ink + ";font-size:1.0625rem;font-weight:700}",
       /* An even grid, never a wrapping row: the labels fit whatever font system-ui turns out to be on the owner's device. */
       ".chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
       ".chips.four{grid-template-columns:repeat(2,minmax(0,1fr))}",
@@ -2118,7 +2119,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   /* A color that is hard to read is not saved. Its reason is said, with one button for the nearest shade that is readable. */
   function unreadable(box, role, title, reason, nearest, err, ctx) {
     clear(box);
-    var why = el("p", "err", reason || "That color is hard to read on this site.");
+    var said = reason || "That color is hard to read on this site.";
+    /* The button below names the readable shade, so the sentence does not repeat it. */
+    if (typeof nearest === "string") said = said.replace(/\s*Try #[0-9a-fA-F]{6}\.?$/, "");
+    var why = el("p", "err", said);
     why.id = "hl-why-" + role;
     why.setAttribute("role", "alert");
     box.appendChild(why);
@@ -2140,7 +2144,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var group = el("div", "grp");
     group.setAttribute("role", "group");
     group.setAttribute("aria-labelledby", "hl-col-" + role);
-    var lab = el("p", "cl", title);
+    var lab = el("p", "cl rl", title);
     lab.id = "hl-col-" + role;
     group.appendChild(lab);
     var current = String(b.colors && b.colors[role] ? b.colors[role] : "").toLowerCase();
@@ -2202,12 +2206,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       group.appendChild(o.row);
     }
     if (anyHard) group.appendChild(el("p", "help", "A crossed-out color is hard to read on your site. Tap it to see why."));
-    group.appendChild(el("p", "sub", "Any color"));
     var other = el("input", "");
     other.id = "hl-other-" + role;
     other.setAttribute("type", "color");
     other.value = /^#[0-9a-fA-F]{6}$/.test(current) ? current : "#000000";
-    var ol = el("label", "fld", "Any " + title.toLowerCase());
+    var ol = el("label", "fld sub", "Any " + title.toLowerCase());
     ol.setAttribute("for", other.id);
     var use = button("Use this color", "", function () { chose(other.value.toLowerCase(), use, "other-" + role); });
     use.setAttribute("data-act", "other-" + role);
@@ -2244,7 +2247,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var fonts = el("div", "grp");
       fonts.setAttribute("role", "group");
       fonts.setAttribute("aria-labelledby", "hl-fonts-label");
-      var fl = el("p", "cl", "Fonts");
+      var fl = el("p", "cl rl", "Fonts");
       fl.id = "hl-fonts-label";
       fonts.appendChild(fl);
       [["display", "Headings"], ["body", "Body"], ["accent", "Accent"]].forEach(function (pair) {

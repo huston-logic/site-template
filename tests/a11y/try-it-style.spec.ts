@@ -137,7 +137,8 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await expect(status).toHaveCount(0);
     await expect(style.getByText("Approved colors")).toHaveCount(2);
     await expect(style.getByText("Other colors")).toHaveCount(2);
-    await expect(style.getByText("Any color")).toHaveCount(2);
+    await expect(style.getByLabel("Any brand color")).toBeVisible();
+    await expect(style.getByLabel("Any accent color")).toBeVisible();
     await expect(style.getByRole("button", { name: "Brand color: blue (#1e4fa3), approved" })).toHaveAttribute("aria-pressed", "true");
     await snap(page, "demo-style-colors.png");
     await expectTargets(style);
