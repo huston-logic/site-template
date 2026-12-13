@@ -252,6 +252,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const send = sheet(page, "Send this to Huston Logic");
     await send.getByLabel("What would you like Huston Logic to do?").fill("Please change this picture to our shop front.");
     await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
+    await send.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(send.getByRole("status")).not.toBeEmpty();
     await axeClean(page);
   });
@@ -337,6 +338,7 @@ test.describe("the demo on a computer, at 1280 wide", () => {
     const send = sheet(page, "Send this to Huston Logic");
     await send.getByLabel("What would you like Huston Logic to do?").fill("Change this picture, please.");
     await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
+    await send.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(send.getByRole("status")).toContainText("On your own site");
     expectNoWrites(seen);
   });
