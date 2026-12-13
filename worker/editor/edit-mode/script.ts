@@ -2149,9 +2149,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     else addAct(host, "Section", null, "There is no place to add a section on this page.", "section");
     addAct(host, "Page", function () { newPageView(); }, why, "page");
     collectionsOf(ctx.sectionKey).forEach(function (c) {
-      if (c.canAdd) addAct(host, "Add a " + c.word, function () { addDocView(c); }, why, "doc-add");
+      if (c.canAdd) addAct(host, "Add " + withA(c.word), function () { addDocView(c); }, why, "doc-add");
       else {
-        addAct(host, "Add a " + c.word, null, c.why || "That can't be added here.", "doc-add");
+        addAct(host, "Add " + withA(c.word), null, c.why || "That can't be added here.", "doc-add");
         if (c.kind === "testimonials") addAct(host, "Send this to Huston Logic", function () { sendView(ctx); }, "", "doc-send");
       }
     });
@@ -4679,6 +4679,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       else focusMark(sectionKey);
     }, sheetSay);
   }
+  function withA(w) { return (/^[aeiou]/i.test(w) ? "an " : "a ") + w; }
   /* The short form of one kind: the first fields its collection needs, and nothing invented. */
   function addDocView(c) {
     var err = el("p", "err");
@@ -4691,10 +4692,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var id = "hl-doc-" + f.name;
       var inp = el("input", "");
       inp.id = id;
-      inp.setAttribute("type", "text");
-      inp.setAttribute("maxlength", String(f.max));
+      inp.setAttribute("type", f.kind === "datetime" ? "datetime-local" : "text");
+      if (f.kind !== "datetime") inp.setAttribute("maxlength", String(f.max));
       inp.setAttribute("autocomplete", "off");
-      if (f.kind !== "text") { inp.setAttribute("inputmode", "url"); inp.setAttribute("autocapitalize", "off"); }
+      if (f.kind === "video" || f.kind === "audio") { inp.setAttribute("inputmode", "url"); inp.setAttribute("autocapitalize", "off"); }
       var lab = el("label", "fld", f.label);
       lab.setAttribute("for", id);
       host.appendChild(lab);
@@ -4741,7 +4742,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var acts = el("div", "acts");
     acts.appendChild(go);
     host.appendChild(acts);
-    showView({ id: "add-doc", title: "Add a " + c.word, nodes: [host, err], focus: inputs[c.fields[0].name] });
+    showView({ id: "add-doc", title: "Add " + withA(c.word), nodes: [host, err], focus: inputs[c.fields[0].name] });
     sh.err = err;
   }
   /* A section's design: every design its block lists, each drawn with the site's own look. The page shows the choice once it is published. */

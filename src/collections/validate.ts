@@ -37,6 +37,8 @@ export function validateItems(items: readonly ItemFile[], ctx: Context): string[
     if (status === undefined) out.push(`${where}: "status" is required (${ITEM_STATUSES.join(", ")}).`);
     else if (!(ITEM_STATUSES as readonly unknown[]).includes(status)) out.push(`${where}: "status" must be one of ${ITEM_STATUSES.join(", ")}.`);
     out.push(...validateFields(def.fields, fields, where, ctx));
+    const { start, end } = fields;
+    if (typeof start === "string" && typeof end === "string" && end < start) out.push(`${where}: "end" is before "start"; it can only be the same time or later.`);
     const { date, updated } = fields;
     if (typeof date === "string" && typeof updated === "string" && updated < date) out.push(`${where}: "updated" is before "date"; it can only be the same day or later.`);
   }
@@ -50,6 +52,11 @@ const orderOf = (value: unknown): number => (typeof value === "number" ? value :
 export function sortItems(def: Pick<CollectionDefinition, "sort" | "labelField">, items: readonly LoadedItem[]): LoadedItem[] {
   const bySlug = (a: LoadedItem, b: LoadedItem) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
   return [...items].sort((a, b) => {
+    if (def.sort === "start") {
+      const sa = text(a.data["start"]);
+      const sb = text(b.data["start"]);
+      return sa === sb ? bySlug(a, b) : sa < sb ? -1 : 1;
+    }
     if (def.sort === "date") {
       const da = text(a.data["date"]);
       const db = text(b.data["date"]);

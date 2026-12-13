@@ -461,12 +461,18 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     needs: string;
     pages: string[];
     photos: string[];
+    /** A medium ask's part that only Huston Logic can do; "" when there is none. */
+    hustonPart: string;
   }
+
+  const parsed_huston = (value: unknown): string => (typeof value === "string" ? (oneLine(value, ASK_LIMITS.maxHustonPartChars) ?? "") : "");
 
   /** size_up's input: exactly its five keys, a size from the list, one to three understood lines; the rest cleaned to what the plan may use. */
   function parseSize(input: unknown): SizeInput | null {
-    if (!isObject(input) || Object.keys(input).sort().join(",") !== "needs,pages,photos,size,understood") return null;
+    const keys = isObject(input) ? Object.keys(input).sort().join(",") : "";
+    if (!isObject(input) || (keys !== "needs,pages,photos,size,understood" && keys !== "huston_part,needs,pages,photos,size,understood")) return null;
     const { size, understood, needs, pages, photos } = input;
+    if (input.huston_part !== undefined && typeof input.huston_part !== "string") return null;
     if (typeof size !== "string" || !(SIZES as readonly string[]).includes(size) || !Array.isArray(understood) || typeof needs !== "string" || !Array.isArray(pages) || !Array.isArray(photos)) return null;
     const lines = understood.map((line) => oneLine(line, ASK_LIMITS.maxUnderstoodChars)).filter((line): line is string => line !== null).slice(0, 3);
     if (lines.length === 0) return null;
@@ -477,6 +483,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       needs: oneLine(needs, ASK_LIMITS.maxNeedsChars) ?? "",
       pages: unique(pages, (value) => PAGE_PATH_RE.test(value), ASK_LIMITS.maxPlanPages),
       photos: unique(photos, (value) => /^[a-z0-9]{8}$/.test(value), ASK_LIMITS.maxPlanPhotos),
+      hustonPart: parsed_huston(input.huston_part),
     };
   }
 
@@ -490,8 +497,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     await kv.delete(`askq:${key}`);
     const asked = earlier ? `${earlier.ask}\n${body.ask}` : body.ask;
     if (parsed.size === "medium") {
-      await kv.put(`asksize:${key}`, JSON.stringify({ sid: crypto.randomUUID().slice(0, 8), page: body.page, ask: asked, understood: parsed.understood, photos: parsed.photos }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
-      return reply(200, { ok: true, outcome: "say-back", message: "Here is what I think you want:", understood: parsed.understood, cost: ASK_COSTS.medium });
+      await kv.put(`asksize:${key}`, JSON.stringify({ sid: crypto.randomUUID().slice(0, 8), page: body.page, ask: asked, understood: parsed.understood, photos: parsed.photos, ...(parsed.hustonPart === "" ? {} : { huston: parsed.hustonPart }) }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
+      return reply(200, { ok: true, outcome: "say-back", message: "Here is what I think you want:", understood: parsed.understood, cost: ASK_COSTS.medium, ...(parsed.hustonPart === "" ? {} : { hustonPart: parsed.hustonPart }) });
     }
     const pageName = data.pages?.find((page) => page.path === body.page)?.name ?? body.page;
     const section = body.block === null ? undefined : (structure?.sections.find((entry) => entry.key === String(body.block))?.title ?? data.layout?.entries.find((entry) => entry.key === String(body.block))?.title);
@@ -513,6 +520,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const { sid, page, ask: asked } = sayBack;
     const understood = sayBack.understood.filter((line): line is string => typeof line === "string");
     const photoIds = sayBack.photos.filter((id): id is string => typeof id === "string");
+    const hustonPart = typeof sayBack.huston === "string" ? sayBack.huston : "";
 
     // One Build at a time for a say-back, and at most `maxBuildAttempts` tries. The claim is written once, before the plan call, straight
     // to KV; a try that ends with a retry left writes `askbuilt` (once) to release it, and one that ends the say-back deletes `asksize`.
@@ -606,12 +614,18 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         return reply(200, { ok: false, outcome: "refused", message: NOTHING_LANDED, ...(run.notDone.length > 0 ? { problems: run.notDone } : {}), count });
       }
       await kv.delete(`asksize:${key}`);
+      // The part only Huston Logic can do waits for the owner's choice: Send uses the same held write-up as a big ask.
+      const huston = hustonPart === "" ? {} : { hustonPart, addedEvents: run.addedEvents === true };
+      if (hustonPart !== "") {
+        const pageName = outline.data.pages.find((entry) => entry.path === page)?.name ?? page;
+        await kv.put(`askout:${key}`, JSON.stringify({ page, ask: asked, understood, needs: hustonPart, where: `${pageName} (${page}), and what was just built` }), { expirationTtl: ASK_LIMITS.holdSeconds });
+      }
       if (run.notDone.length > 0) {
         await meter.recordEnd("partial");
-        return reply(200, { ok: true, outcome: "partial", message: `I couldn't do ${plural(run.notDone.length, "part", "parts")}:`, count, changed: run.changed, did: run.did, notDone: run.notDone });
+        return reply(200, { ok: true, outcome: "partial", message: `I couldn't do ${plural(run.notDone.length, "part", "parts")}:`, count, changed: run.changed, did: run.did, tour: run.tour, notDone: run.notDone, ...huston });
       }
       await meter.recordEnd("done");
-      return reply(200, { ok: true, outcome: "done", message: `Done: ${plural(run.landed, "change", "changes")}, not yet published.`, count, changed: run.changed, did: run.did });
+      return reply(200, { ok: true, outcome: "done", message: `Done: ${plural(run.landed, "change", "changes")}, not yet published.`, count, changed: run.changed, did: run.did, tour: run.tour, ...huston });
     } catch {
       await giveBack();
       await failed(false);

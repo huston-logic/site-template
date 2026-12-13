@@ -290,6 +290,36 @@ The pieces in the catalog, in the order you choose. Each is a page under the cat
 }
 ```
 
+### Events (`events`)
+
+Events with a day, a time and a place. The list shows the upcoming ones, soonest first, and leaves out events that have passed (at the next publish: the site is static).
+
+- **File.** `src/content/collections/events/<slug>.json`. Lowercase words and digits joined by hyphens, 1 to 60 characters. It is the file name and, for a post, the address (/blog/<slug>).
+- **Status.** Every item has a status: draft (built only outside production), live, or archived (never shown, never deleted).
+- **Sort.** Soonest start first.
+
+| Field | What it is | Required | Limits |
+| --- | --- | --- | --- |
+| `name` | Name | yes | up to 90 characters |
+| `start` | Starts. The day and time it begins, in your business's time zone, like 2026-03-27T18:30. | yes | a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone |
+| `end` | Ends | no | a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone |
+| `place` | Place | yes | up to 120 characters |
+| `description` | Description | yes | up to 300 characters |
+| `link` | Link. A page with more about the event, like tickets or a sign-up. | no | a link (see Page rules) |
+
+**Example:**
+
+```json
+{
+  "status": "live",
+  "name": "Open evening",
+  "start": "2099-03-27T18:30",
+  "end": "2099-03-27T20:00",
+  "place": "At the shop",
+  "description": "Come in, look around and ask me anything."
+}
+```
+
 ## Settings
 
 Five files hold the site-wide settings. Each is one JSON object and is checked by `npm run check:content`.
@@ -1229,5 +1259,36 @@ Lets a visitor book a time: they choose one of your services, say how many peopl
 {
   "heading": "A short heading that invites someone to book",
   "intro": "A sentence that says what happens when they choose a time."
+}
+```
+
+## Events (`event-list`)
+
+The upcoming events from your Events collection, soonest first, each with its day, time, place and a short description. Events that have passed leave the list when the site is next published. Add events in the collection; this block shows them.
+
+**Where it can go:** anywhere, once.
+
+**Variants** (set with `variant`; the first is used when it is left out):
+
+- `list` (default): One row per event with its day and time on the left and its name, place and description beside it, divided by soft lines.
+- `cards`: The events are cards in a grid, each with its day and time, name, place and description.
+
+**Fields** (inside `content`):
+
+| Field | What it is | Required | Limits |
+| --- | --- | --- | --- |
+| `heading` | Heading. Names the list of events for everyone, including screen reader users. | yes | up to 90 characters |
+| `intro` | Intro | no | up to 240 characters |
+| `emptyText` | Text while there are no events. Shown when no event is coming up. | yes | up to 160 characters |
+
+**Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
+
+**Example:**
+
+```json
+{
+  "heading": "A short heading that introduces the events",
+  "intro": "A sentence about what is coming up.",
+  "emptyText": "No events yet"
 }
 ```

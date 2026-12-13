@@ -133,8 +133,9 @@ function sizeTool(): unknown {
         needs: { type: "string", description: "For big and huston: what would have to be built or set up. Empty for medium." },
         pages: { type: "array", description: "For medium: the paths of the pages involved, at most 5. Empty otherwise.", items: { type: "string" } },
         photos: { type: "array", description: "For medium: the ids of the owner's files to look at, at most 6. Empty otherwise.", items: { type: "string" } },
+        huston_part: { type: "string", description: "For medium: one plain sentence for the part of the ask the allowed steps cannot do and only Huston Logic can (connecting a calendar, taking payments, an outside account). Empty when there is none." },
       },
-      required: ["size", "understood", "needs", "pages", "photos"],
+      required: ["size", "understood", "needs", "pages", "photos", "huston_part"],
       additionalProperties: false,
     },
   };

@@ -290,6 +290,11 @@ function checkField(field: Field, value: unknown, label: string, where: string, 
       if (!isRealDate(value)) say(`"${value}" is not a real date.`);
       return;
     }
+    case "datetime": {
+      if (typeof value !== "string" || !DATE_TIME_RE.test(value)) return say("must be a date and a time written YYYY-MM-DDTHH:MM, like 2026-03-27T18:30.");
+      if (!isRealDate(value.slice(0, 10)) || Number(value.slice(11, 13)) > 23 || Number(value.slice(14, 16)) > 59) say(`"${value}" is not a real date and time.`);
+      return;
+    }
     case "number": {
       if (typeof value !== "number" || !Number.isInteger(value)) return say("must be a whole number.");
       if (value < field.min) say(`is ${value}; it needs to be at least ${field.min}.`);
@@ -387,6 +392,7 @@ function checkField(field: Field, value: unknown, label: string, where: string, 
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 /** True when a YYYY-MM-DD string is a day that exists (no February 30). */
 function isRealDate(text: string): boolean {
