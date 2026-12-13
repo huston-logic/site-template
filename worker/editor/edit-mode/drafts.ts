@@ -154,7 +154,8 @@ export interface EditorDoc {
 
 /** A section that shows a collection (build 9, T1): what the New screen offers there. */
 export interface CollectionView {
-  block: number;
+  /** The page-file index of the section, or "@id" for a section the owner added. */
+  block: number | string;
   kind: string;
   /** The owner's word for one item ("team member"). */
   word: string;
@@ -1282,18 +1283,20 @@ function build(deps: DraftDeps): Built {
   }
 
   /** The sections of a live page that show a collection, and what the owner may add in each. */
-  function collectionViews(blocks: unknown[], draft: Draft): CollectionView[] {
+  function collectionViews(blocks: unknown[], draft: Draft, path: string): CollectionView[] {
     const out: CollectionView[] = [];
     const takenOut = (kind: string): string[] => Object.entries(draft.items).filter(([key, entry]) => key.startsWith(`${kind}/`) && !isAdded(entry)).map(([key]) => key);
-    blocks.forEach((block, index) => {
-      const kind = isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined;
+    const push = (block: number | string, kind: string | undefined): void => {
       if (kind === undefined) return;
       const word = ITEM_WORD[kind];
       if (word === undefined) return;
       const form = ITEM_ADD[kind];
       const why = draft.published ? PUBLISHING : kind === "testimonials" ? TESTIMONIAL_WHY : undefined;
-      out.push({ block: index, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), fields: form && why === undefined ? form.fields : [] });
-    });
+      out.push({ block, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), fields: form && why === undefined ? form.fields : [] });
+    };
+    blocks.forEach((block, index) => push(index, isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined));
+    // A section the owner added (on a live page or a new one) that lists a collection takes new items too.
+    for (const entry of own(draft.layouts, path) ?? []) if (isNewEntry(entry) && entry.removed !== true) push(`@${entry.id}`, registry.find((def) => def.type === entry.type)?.collection);
     return out;
   }
 
@@ -1769,7 +1772,7 @@ function build(deps: DraftDeps): Built {
                 page: found || newPage ? { path: path ?? "", blocks } : null,
                 docs,
                 business: businessState(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft)), withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, heldAndDraft(draft))),
-                collections: found ? collectionViews(found.blocks, draft) : [],
+                collections: collectionViews(found?.blocks ?? [], draft, path ?? ""),
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
                 uploads: withUsage(uploads, snapshot, draft),
                 pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),

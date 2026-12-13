@@ -53,7 +53,7 @@ export const ITEM_ADD: Record<string, { singular: string; fields: AddField[] } |
       { name: "name", label: "Name", kind: "text", max: 90 },
       { name: "start", label: "Starts", kind: "datetime", max: 16, help: "The day and time it begins, in your business's time zone." },
       { name: "place", label: "Place", kind: "text", max: 120 },
-      { name: "description", label: "Description", kind: "text", max: 300, help: "A sentence or two. You can add a link by tapping the event once it is published." },
+      { name: "description", label: "Description", kind: "text", max: 300, help: "A sentence or two." },
     ],
   },
 };

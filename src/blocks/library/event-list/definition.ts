@@ -13,7 +13,7 @@ export const eventListDefinition = defineBlock({
     emptyText: { kind: "text", label: "Text while there are no events", max: 160, help: "Shown when no event is coming up." },
   },
   variants: [
-    { name: "list", description: "One row per event with its day and time on the left and its name, place and description beside it, divided by soft lines." },
+    { name: "list", description: "One row per event, divided by soft lines, with its day and time above its name, place and description." },
     { name: "cards", description: "The events are cards in a grid, each with its day and time, name, place and description." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },

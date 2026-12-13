@@ -1270,7 +1270,7 @@ The upcoming events from your Events collection, soonest first, each with its da
 
 **Variants** (set with `variant`; the first is used when it is left out):
 
-- `list` (default): One row per event with its day and time on the left and its name, place and description beside it, divided by soft lines.
+- `list` (default): One row per event, divided by soft lines, with its day and time above its name, place and description.
 - `cards`: The events are cards in a grid, each with its day and time, name, place and description.
 
 **Fields** (inside `content`):

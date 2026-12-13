@@ -108,3 +108,18 @@ test("add_doc never adds a testimonial, and a step with a missing field is named
   assert.equal(built.body.outcome, "refused", JSON.stringify(built.body));
   assert.equal(built.body.problems?.length, 2);
 });
+
+test("New > Event adds a live event, and Take out archives one that is live; both are one change each", async () => {
+  const live = JSON.stringify({ status: "live", name: "Open evening", start: "2099-03-27T18:30", place: "At the shop", description: "Come in and look around." });
+  const r = await makeOwnerRig({ ...seedFiles(), "src/content/collections/events/open-evening.json": live }, { ai: {} });
+  const owner = { email: "owner@example.test", sub: "x" };
+  const added = await r.t.editor.itemSave(owner, { action: "add-doc", kind: "events", values: { name: "Pottery night", start: "2099-06-05T19:00", place: "The studio", description: "Bring a friend and make a bowl." } });
+  assert.equal(added.isError, undefined, JSON.stringify(added));
+  assert.deepEqual((added.data as { item: string; word: string }).item, "events/pottery-night");
+  assert.equal((added.data as { word: string }).word, "event");
+  const out = await r.t.editor.itemSave(owner, { action: "remove-doc", item: "events/open-evening" });
+  assert.equal(out.isError, undefined, JSON.stringify(out));
+  assert.equal((out.data as { count: number }).count, 2);
+  const bad = await r.t.editor.itemSave(owner, { action: "add-doc", kind: "events", values: { name: "No time", start: "soon", place: "x", description: "x" } });
+  assert.equal(bad.isError, true);
+});

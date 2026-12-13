@@ -155,6 +155,8 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     /* A medium ask: said back with its price; nothing more is spent until Build. */
     function showSay(res) {
       var head = sayLines("Here is what I think you want:", res.understood);
+      /* A medium ask with a part only Huston Logic can do (build 10, V3): said back in two parts. */
+      if (res.hustonPart) sayBox.appendChild(el("p", "", "I can build the rest now. " + String(res.hustonPart).replace(/[.\s]+$/, "") + " needs a one-time setup with Huston Logic."));
       var cost = res.cost || 5;
       var more = cost - 1;
       var credits = res.credits || ask.credits;
@@ -203,7 +205,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         if (landed > 0) ask.last = { count: res.count || landed };
         askRender();
         if (open) closeSheet({});
-        askRefresh(function () { announce(res.message); });
+        askTour(res, function () { announce(res.message); });
         return;
       }
       if (res.outcome === "partial") {
@@ -215,7 +217,11 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
           if (!alive()) return;
           show(["Done: " + plural(landed, "change") + ", not yet published.", res.message], res.notDone);
           acts.hidden = true;
-          var fin = button("Done", "primary", function () { closeSheet({}); });
+          var fin = button("Done", "primary", function () {
+            closeSheet({});
+            var targets = askTargets(res);
+            if (targets.length > 0) tourPlay(targets, function () { return Promise.resolve(); }, askExtra(res));
+          });
           clear(sayBox);
           sayBox.appendChild(fin);
           sayBox.hidden = false;
@@ -387,7 +393,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         if (n > 0 || res.layout) ask.last = { count: n > 0 ? n : 1 };
         askRender();
         if (open) closeSheet({});
-        askRefresh(function () { announce(n > 0 ? "Done: " + plural(n, "change") + ", not yet published." : res.message); });
+        askTour(res, function () { announce(n > 0 ? "Done: " + plural(n, "change") + ", not yet published." : res.message); });
         return;
       }
       /* The question back has run out (it is kept 15 minutes): the next Send starts a new ask. */
@@ -487,6 +493,39 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         ask.spent = false;
       }
     };
+  }
+
+  /* Where an ask's changes are, in order, for the show-what-changed tour (build 10, A1): a plan names them; a small ask's words are on this page. */
+  function askTargets(res) {
+    var out = [];
+    if (res.tour && res.tour.length) {
+      res.tour.forEach(function (t) { out.push({ page: t.page, pointer: t.pointer, section: t.section, label: t.label }); });
+    } else {
+      (res.changed || []).forEach(function (c) { out.push({ page: c.page || pagePath, pointer: c.pointer, label: c.label }); });
+      if (res.layout && res.layout.action === "add" && res.layout.id) out.push({ page: pagePath, section: res.layout.id, label: "A new section" });
+    }
+    /* A new page and its first section are one stop. */
+    return out.filter(function (t, i) { return !(!t.pointer && !t.section && out[i + 1] && out[i + 1].page === t.page && out[i + 1].section); });
+  }
+  /* What an ask brought besides its changes: the part for Huston Logic, kept with the tour as data. */
+  function askExtra(res) {
+    return res.hustonPart ? { choices: "huston", events: !!res.addedEvents } : null;
+  }
+  tourChoicesFor = function (extra) {
+    if (!extra || extra.choices !== "huston") return [];
+    var list = [];
+    if (extra.events) list.push({ label: "Add my events myself", run: function () { tourAddEvents(); } });
+    list.push({ label: extra.events ? "Ask Huston Logic to connect my calendar" : "Ask Huston Logic to do the rest", run: function (tell) {
+      api("POST", "/owner/edit/ask/send", {}).then(function (r) { tell(r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")); }).catch(function () { tell(NETWORK); });
+    } });
+    list.push({ label: "Drop it", run: function () { tourUndo(); } });
+    return list;
+  };
+  /* The ask's changes shown one by one: scroll to the first and outline it, change, then the note. */
+  function askTour(res, then) {
+    var targets = askTargets(res);
+    if (targets.length === 0) { askRefresh(then); return; }
+    tourPlay(targets, function () { return new Promise(function (resolve) { askRefresh(resolve); }); }, askExtra(res)).then(function () { if (then) then(); });
   }
 
   /* After the AI changed the draft, or the last ask was dropped: read the draft again and paint the page. */
