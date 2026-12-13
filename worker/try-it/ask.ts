@@ -180,7 +180,7 @@ function parseContext(raw: Record<string, unknown>): AskContext | null {
     const fields: Record<string, string | string[]> = {};
     for (const [key, value] of Object.entries(facts)) {
       if (!(FACT_KEYS as readonly string[]).includes(key)) return null;
-      const short = (text: unknown): text is string => typeof text === "string" && text.length <= FACT_TEXT_MAX;
+      const short = (text: unknown): text is string => typeof text === "string" && text.length <= FACT_TEXT_MAX && !/[<>]/.test(text);
       if (short(value)) fields[key] = value;
       else if (Array.isArray(value) && value.length <= FACT_LIST_MAX && value.every(short)) fields[key] = value;
       else return null;

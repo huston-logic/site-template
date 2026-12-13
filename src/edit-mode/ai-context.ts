@@ -16,7 +16,7 @@ export function aiVoice(voice: unknown): Record<string, string> | null {
   const out: Record<string, string> = {};
   for (const key of VOICE_KEYS) {
     const value = voice[key];
-    if (typeof value === "string" && value.trim() !== "") out[key] = value.trim().slice(0, VOICE_MAX[key]);
+    if (usable(value)) out[key] = value.trim().slice(0, VOICE_MAX[key]);
   }
   return Object.keys(out).length === 0 ? null : out;
 }

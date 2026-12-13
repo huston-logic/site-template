@@ -471,6 +471,7 @@ const FACT_FIELDS = [
   { pointer: "/social", label: "Social links" },
   { pointer: "/serviceArea", label: "Service area" },
   { pointer: "/address", label: "Address" },
+  { pointer: "/hoursNote", label: "Hours note" },
 ] as const;
 const factField = (pointer: string) => FACT_FIELDS.find((field) => field.pointer === pointer);
 const ADDRESS_LINE_RE = /^\/address\/(0|[1-9][0-9]*)$/;
@@ -480,7 +481,7 @@ const LINE_BREAK = /[\r\n]/;
 function missingValue(target: string, pointer: string): unknown {
   if (target === VOICE_KEY) return "";
   if (target !== BUSINESS_KEY) return undefined;
-  return pointer === "/hours" ? null : pointer === "/social" ? [] : pointer === "/serviceArea" ? "" : undefined;
+  return pointer === "/hours" ? null : pointer === "/social" ? [] : pointer === "/serviceArea" || pointer === "/hoursNote" ? "" : undefined;
 }
 
 /** A document with the draft's edits on it applied (what a state answer and the AI are told). */
@@ -496,6 +497,11 @@ function withDraftEdits(root: unknown, target: string, edits: Edit[]): unknown {
     else if (isObject(node)) node[last] = edit.value;
   }
   return out;
+}
+
+/** What a change in flight holds, then the draft on top: the values a document will have once the change is live. */
+function heldAndDraft(draft: Draft): Edit[] {
+  return [...(draft.published?.edits ?? []), ...draft.edits];
 }
 
 function fieldsOf(registry: readonly AnyBlockDefinition[], block: unknown): { type: string; fields: EditableField[] } | null {
@@ -1235,7 +1241,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
             : {
                 page: found || newPage ? { path: path ?? "", blocks } : null,
                 docs,
-                business: businessState(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, draft.edits), withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, draft.edits)),
+                business: businessState(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft)), withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, heldAndDraft(draft))),
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
                 uploads,
                 pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
@@ -1278,8 +1284,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
         return {
-          voice: aiVoice(withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, draft.edits)),
-          facts: aiFacts(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, draft.edits)),
+          voice: aiVoice(withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, heldAndDraft(draft))),
+          facts: aiFacts(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft))),
         };
       } catch (caught) {
         if (caught instanceof GitHubError) return { voice: null, facts: null };

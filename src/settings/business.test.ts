@@ -105,11 +105,11 @@ test("the shipped business.json has the two new keys, off", () => {
 
 test("hours: null is fine; each day needs opens and closes in HH:MM, or closed", () => {
   assert.deepEqual(validateBusiness({ ...good, hours: null }, ctx), []);
-  assert.ok(validateBusiness({ ...good, hours: { ...week, monday: "open" } }, ctx).some((m) => /monday/.test(m)));
-  assert.ok(validateBusiness({ ...good, hours: { ...week, monday: { opens: "9:00", closes: "17:00" } } }, ctx).some((m) => /HH:MM/.test(m)));
+  assert.ok(validateBusiness({ ...good, hours: { ...week, monday: "open" } }, ctx).some((m) => /Monday/.test(m)));
+  assert.ok(validateBusiness({ ...good, hours: { ...week, monday: { opens: "9:00", closes: "17:00" } } }, ctx).some((m) => /real times/.test(m)));
   assert.ok(validateBusiness({ ...good, hours: { ...week, monday: { opens: "17:00", closes: "09:00" } } }, ctx).some((m) => /closes .* before it opens/.test(m)));
   const six = Object.fromEntries(Object.entries(week).filter(([day]) => day !== "sunday"));
-  assert.ok(validateBusiness({ ...good, hours: six }, ctx).some((m) => /needs sunday/.test(m)));
+  assert.ok(validateBusiness({ ...good, hours: six }, ctx).some((m) => /Sunday is missing/.test(m)));
   assert.ok(validateBusiness({ ...good, hours: { ...week, funday: "closed" } }, ctx).some((m) => /not a day/.test(m)));
 });
 

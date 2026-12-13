@@ -688,6 +688,8 @@ describe("voice and facts from the tab (build 8, V4)", () => {
       ["a voice value over its cap", { voice: { tone: "x".repeat(61) } }],
       ["a < in the voice", { voice: { use: "<b>" } }],
       ["a > in the voice", { voice: { use: "a > b" } }],
+      ["a < in a fact", { facts: { name: "<b>Ridgeline" } }],
+      ["a > in a listed fact", { facts: { address: ["1 Main > 2"] } }],
       ["facts that are a list", { facts: ["Ridgeline"] }],
       ["an unknown fact", { facts: { secret: "x" } }],
       ["a fact that is an object", { facts: { name: { first: "x" } } }],

@@ -143,6 +143,34 @@ describe("business facts in the draft", () => {
     assert.deepEqual(await operations(t), [{ op: "set", settings: "business", pointer: "/serviceArea", value: "Downtown" }]);
   });
 
+  test("a file without an hours note: the first one saves, shows in the state and in what the AI is told", async () => {
+    const without: Record<string, unknown> = { ...business };
+    delete without.hoursNote;
+    const t = make({ business: without });
+    ok(await saveFact(t, "/hoursNote", "Closed on holidays."));
+    assert.equal((await state(t)).business?.facts.hoursNote, "Closed on holidays.");
+    assert.deepEqual(await operations(t), [{ op: "set", settings: "business", pointer: "/hoursNote", value: "Closed on holidays." }]);
+    assert.equal((await t.editor.aiContext(owner)).facts?.hoursNote, "Closed on holidays.");
+    assert.match(problems(await saveFact(t, "/hoursNote", "x".repeat(121)))[0], /up to 120 characters/);
+  });
+
+  test("while a change is publishing, the state and the AI see its values under the draft's", async () => {
+    const t = make();
+    const shorter = { ...week, friday: { opens: "09:00", closes: "15:00" } };
+    ok(await saveFact(t, "/hours", shorter));
+    ok(await saveFact(t, "/serviceArea", "Downtown"));
+    const review = await t.editor.editReview(owner);
+    ok(review);
+    ok(await t.editor.publish((review.data as EditReviewData).proposal, "Yes.", owner));
+    ok(await saveFact(t, "/serviceArea", "Uptown"));
+    const s = await state(t);
+    assert.equal(s.business?.facts.serviceArea, "Uptown");
+    assert.deepEqual(s.business?.hoursRows[1], { days: "Friday", time: "9 am to 3 pm" });
+    const told = await t.editor.aiContext(owner);
+    assert.equal(told.facts?.serviceArea, "Uptown");
+    assert.ok((told.facts?.hours as string[]).includes("Friday: 9 am to 3 pm"));
+  });
+
   test("the whole address replaces edits of single lines, and a line tapped afterwards updates the whole", async () => {
     const t = make();
     ok(await saveFact(t, "/address/0", "14 Main Street"));

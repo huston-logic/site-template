@@ -94,10 +94,25 @@ test("Save facts draws the new hours on the page, refuses a bad time next to its
   await view.getByLabel("Sunday opens", { exact: true }).fill("15:00");
   await view.getByLabel("Sunday closes", { exact: true }).fill("09:00");
   await press(save, touch);
-  await expect(view.getByRole("alert").filter({ hasText: /Sunday/ })).toBeVisible();
+  const refusal = view.getByRole("alert").filter({ hasText: /Sunday/ });
+  await expect(refusal).toBeVisible();
+  const closes = view.getByLabel("Sunday closes", { exact: true });
+  await expect(closes).toBeFocused();
+  await expect(closes).toHaveAttribute("aria-invalid", "true");
+  const refusalId = await refusal.getAttribute("id");
+  expect(await closes.getAttribute("aria-describedby")).toContain(refusalId ?? "none");
+  await expect(view.getByLabel("Don't show opening hours")).not.toHaveAttribute("aria-invalid", "true");
+  await axeClean(page);
   await expect(bar.getByText("1 unpublished change")).toBeVisible();
   await expect(hours.getByText("Sunday")).toHaveCount(1);
   await expect(hours.getByText("15 pm")).toHaveCount(0);
+
+  // Saying "don't show opening hours" hides the list; fixing nothing else is needed for that save.
+  await view.getByLabel("Sunday open", { exact: true }).uncheck();
+  await view.getByLabel("Don't show opening hours").check();
+  await press(save, touch);
+  await expect(hours).toBeHidden();
+  await expect(closes).not.toHaveAttribute("aria-invalid", "true");
 });
 
 test("Save voice keeps the words, and the next ask carries the voice and the facts to the AI", async ({ page, context, browserName }, testInfo) => {
