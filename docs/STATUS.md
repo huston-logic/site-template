@@ -10,7 +10,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
 - **Merged:** PRs #1 to #77 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #76 (the a11y suite on 2 CI workers) 2026-12-13 09:08 UTC, #77 (Edit mode build 8, PR 1: looks) 09:35 UTC. **Open:** Edit mode build 8, PR 2 (voice and facts), auto-merge queued.
-- **Edit mode (#61 to #77; build 8 PR 2 open), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Page, New, Files, Style, Business); words, photos, links, page names and search text,
+- **Edit mode (#61 to #77; build 8 PR 2 open), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).

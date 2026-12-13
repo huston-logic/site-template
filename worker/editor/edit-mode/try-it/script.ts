@@ -394,6 +394,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var menu = p.menuLabel || (p.menu && typeof p.menu === "object" ? p.menu.label : typeof p.menu === "string" ? p.menu : "") || "";
         return { path: p.path, name: String(p.name || menu || p.title || p.path), title: String(p.title || ""), description: String(p.description || ""), menuLabel: String(menu) };
       });
+    }).then(function (pages) {
+      T.names = {};
+      pages.forEach(function (p) { T.names[p.path] = p.name; });
+      return pages;
     }).catch(function () { return []; });
     return T.site;
   }
@@ -519,6 +523,19 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     });
     return blocks;
   }
+  /* An upload as the Files screen lists it: the pages whose draft edits use it (by the page's name) and the description written beside it. */
+  function tryUpload(f) {
+    var rec = { id: f.id, name: f.name, kind: f.kind, onSite: false, usedOn: [] };
+    Object.keys(T.edits).forEach(function (k) {
+      var e = T.edits[k];
+      var v = e.value;
+      if (!(v && typeof v === "object" && v.src === "upload:" + f.id)) return;
+      var name = /^settings:/.test(String(e.page)) ? "your logo" : T.pages[e.page] ? T.pages[e.page].name : T.names && T.names[e.page] ? T.names[e.page] : e.page === "/" ? "Home" : String(e.page);
+      if (rec.usedOn.indexOf(name) < 0) rec.usedOn.push(name);
+      if (!rec.description && typeof v.alt === "string" && v.alt.trim() !== "") rec.description = v.alt.trim();
+    });
+    return rec;
+  }
   function tryState(page, docs, extra) {
     var list = Object.keys(T.edits).map(function (k) { return T.edits[k]; });
     var last = T.lastAsk ? { count: T.lastAsk.items.length } : null;
@@ -528,7 +545,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       res.newPage = null;
       res.layout = page && Array.isArray(page.layout) ? (tryEnsure(page), tryLayoutOf(page.path)) : null;
       res.lists = tryLists(page);
-      res.uploads = T.files.map(function (f) { return { id: f.id, name: f.name, kind: f.kind, onSite: false }; });
+      res.uploads = T.files.map(tryUpload);
     }
     if (docs !== undefined) res.docs = docs;
     if (extra) { res.pages = extra.pages; res.meta = extra.meta; res.brand = extra.brand; if (extra.business) res.business = extra.business; }
@@ -1347,6 +1364,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var message = back > 0 ? "The last ask's changes are taken back." : "Nothing to take back: you have changed those words since.";
     return { ok: true, count: tryCount(), message: message };
   }
+
+  EXTRA.filesLine = "Files you add stay in this browser.";
 
   /* The ask box is in the sheet. Its credits are the demo's own, read fresh each time; the Turnstile widget is slotted into whatever view waits on the server. */
   if (BOOT.ask) {

@@ -63,7 +63,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   /* The ask box (ask-script.ts) plugs in here when it is spliced in; with it off nothing about it shows. */
   var ASKHOOK = null;
   /* Try-it mode's layer plugs in here: extra nodes for a view that waits on the server, and what to do when that view is left. */
-  var EXTRA = { nodes: function () { return []; }, leave: function () {}, fileOnly: false };
+  var EXTRA = { nodes: function () { return []; }, leave: function () {}, fileOnly: false, filesLine: "Your AI can see these files and their descriptions when you ask it to use them." };
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -580,6 +580,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       /* The sheet: one dialog from the bottom of the screen, at most about half of it (build 6). */
       "dialog.sheet{position:fixed;inset:auto 0 0 0;margin:auto auto 0;width:min(36rem,100vw);max-width:100vw;max-height:52vh;max-height:min(52dvh,640px);padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:20px 20px 0 0;background:" + C.white + ";color:" + C.ink + ";font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 30px rgba(31,27,45,.28);overflow:hidden;transform:translateY(100%);transition:transform 320ms cubic-bezier(.22,1.25,.36,1)}",
       "dialog.sheet[open]{display:flex;flex-direction:column}",
+      ".peekbar{display:none}",
+      "dialog.sheet.peek .stitle,dialog.sheet.peek .sbody{display:none}",
+      "dialog.sheet.peek .peekbar{display:flex;align-items:center;gap:12px;padding:6px 16px 12px}",
+      ".peektext{flex:1;min-width:0;margin:0;font-weight:600;overflow-wrap:anywhere}",
       "dialog.sheet.in{transform:none}",
       "dialog.sheet::backdrop{background:rgba(31,27,45,.12)}",
       ".shead{position:relative;flex:none;display:flex;align-items:center;gap:4px;min-height:52px;padding:8px 4px 0 16px;touch-action:none;cursor:grab}",
@@ -648,8 +652,17 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "button.thumb,.tfig{position:relative;display:block;width:100%;aspect-ratio:1;padding:0;overflow:hidden;border-radius:12px;border:1px solid " + C.edge + ";background:" + C.soft + "}",
       ".thumb img,.tfig img{display:block;width:100%;height:100%;object-fit:cover}",
       ".ontag{position:absolute;left:4px;bottom:4px;right:4px;padding:2px 6px;border-radius:8px;background:" + C.ink + ";color:" + C.white + ";font:600 .8125rem/1.3 system-ui,sans-serif;text-align:center}",
-      ".pdfs{list-style:none;margin:0 0 12px;padding:0}",
-      ".pdfs li{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 0;border-bottom:1px solid " + C.line + ";overflow-wrap:anywhere}",
+      ".nowlist{list-style:none;margin:0 0 8px;padding:0}",
+      ".nowlist li{margin:0;padding:4px 0;font-size:.9375rem}",
+      ".frows{list-style:none;margin:0 0 12px;padding:0}",
+      ".frow{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:10px 0;border-bottom:1px solid " + C.line + "}",
+      ".fthumb,.fmark{flex:none;display:flex;align-items:center;justify-content:center;width:56px;height:56px;overflow:hidden;border-radius:10px;border:1px solid " + C.edge + ";background:" + C.soft + "}",
+      ".fthumb img{display:block;width:100%;height:100%;object-fit:cover}",
+      ".fmark{font:700 .875rem/1 system-ui,sans-serif;color:" + C.ink + "}",
+      ".ftext{min-width:0;flex:1;overflow-wrap:anywhere}",
+      ".ftext p{margin:0}",
+      ".fname{font-weight:600}",
+      ".fdesc,.fused{font-size:.9375rem;color:" + C.ink + "}",
       /* The touch card: fixed to the top of the screen while typing. */
       "dialog.card{position:fixed;inset:auto;top:calc(8px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;width:min(36rem,calc(100vw - 16px));max-height:none;padding:12px;border:2px solid " + A + ";border-radius:16px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(31,27,45,.3)}",
       "dialog.card::backdrop{background:transparent}",
@@ -1283,7 +1296,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
 
   /* ---------- the sheet: one tap, one dialog from the bottom of the screen ---------- */
 
-  var sh = { dlg: null, head: null, back: null, title: null, sub: null, body: null, live: null, err: null, ctx: null, open: false, pushed: false, ignorePop: 0, leave: null, view: "", keepFocus: "", tile: "", drag: null, opener: null, file: null };
+  var sh = { dlg: null, head: null, back: null, title: null, sub: null, body: null, live: null, err: null, ctx: null, open: false, pushed: false, ignorePop: 0, leave: null, view: "", keepFocus: "", tile: "", drag: null, opener: null, file: null, peekText: null, peekBtn: null, peekTimer: 0, peekKey: "", shown: null };
 
   function icon(name) {
     var svg = document.createElementNS(SVGNS, "svg");
@@ -1321,13 +1334,18 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var close = button("Close", "sclose", function () { closeSheet({}); });
     close.setAttribute("aria-label", "Close");
     head.appendChild(close);
+    var peekbar = el("div", "peekbar");
+    sh.peekText = el("p", "peektext");
+    sh.peekBtn = button("Show the sheet", "primary", function () { endPeek(true); });
+    peekbar.appendChild(sh.peekText);
+    peekbar.appendChild(sh.peekBtn);
     var titles = el("div", "stitle");
     sh.sub = el("p", "ssub");
     titles.appendChild(sh.sub);
     sh.body = el("div", "sbody");
     sh.live = el("div", "sr");
     sh.live.setAttribute("aria-live", "polite");
-    [head, titles, sh.body, sh.live].forEach(function (n) { d.appendChild(n); });
+    [head, peekbar, titles, sh.body, sh.live].forEach(function (n) { d.appendChild(n); });
     sh.dlg = d;
     sh.head = head;
     d.addEventListener("close", function () { if (!d.open) teardown({}); });
@@ -1406,6 +1424,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function teardown(opts) {
     if (!sh.open) return;
     sh.open = false;
+    endPeek(false);
+    clearShown();
     leaveView();
     clearTarget();
     sh.dlg.classList.remove("in");
@@ -1469,6 +1489,112 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (sh.open && sh.err) sh.err.textContent = text || "";
     else say(text);
   }
+  /* ---------- A change you can see: Style and Looks change the page at once, so the sheet gets out of the way (build 9, F4) ---------- */
+
+  function calmMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+  function clearShown() {
+    if (sh.shown) sh.shown.removeAttribute("data-hl-shown");
+    sh.shown = null;
+  }
+  function isShowable(n) {
+    if (!n || n.closest("[hidden]")) return false;
+    var r = n.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && n.getClientRects().length > 0;
+  }
+  function firstShowable(selector, scope) {
+    var list = (scope || document).querySelectorAll(selector);
+    for (var i = 0; i < list.length; i++) if (isShowable(list[i])) return list[i];
+    return null;
+  }
+  function rgbOf(hex) {
+    var probe = document.createElement("span");
+    probe.style.color = hex;
+    ui.root.appendChild(probe);
+    var v = window.getComputedStyle(probe).color;
+    probe.remove();
+    return v;
+  }
+  /* The first showable thing on the page that is drawn in this color: its text, fill, border or outline. */
+  function drawnIn(hex, scope) {
+    var rgb = rgbOf(hex);
+    var list = scope.querySelectorAll("*");
+    for (var i = 0; i < list.length && i < 1500; i++) {
+      var n = list[i];
+      if (!isShowable(n)) continue;
+      var cs = window.getComputedStyle(n);
+      var hit = cs.color === rgb || cs.backgroundColor === rgb || (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopColor === rgb) || (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0 && cs.outlineColor === rgb);
+      if (hit && n.tagName !== "SCRIPT" && n.tagName !== "STYLE") return n;
+    }
+    return null;
+  }
+  /* The part of the page a pick changes: where the color, the font or the logo shows first. */
+  function changedNode(kind, hex) {
+    var main = document.querySelector("main") || document.body;
+    if (hex && (kind === "brand" || kind === "accent")) {
+      var drawn = drawnIn(hex, main);
+      if (drawn) return drawn;
+    }
+    var by = {
+      brand: 'a[href], [class*="text-green"], [class*="border-green"], [class*="bg-green"], [class*="bg-tint"]',
+      accent: '[class*="text-rust"], [class*="bg-rust"], [class*="border-rust"], [class*="outline-rust"], a[href]',
+      display: "h1, h2, h3",
+      body: "p, li",
+      accentFont: 'em, blockquote, [class*="italic"], [class*="font-accent"], p',
+      look: "h1, h2, h3"
+    };
+    if (kind === "logo") return firstShowable("header a[data-hl-logo], footer a[data-hl-logo]") || firstShowable("header");
+    return firstShowable(by[kind] || "h1, h2, h3", main) || firstShowable("h1, h2, h3", main) || firstShowable("h1, h2, h3");
+  }
+  function fixedAbove(n) {
+    for (var a = n; a && a !== document.documentElement; a = a.parentElement) {
+      var pos = window.getComputedStyle(a).position;
+      if (pos === "fixed" || pos === "sticky") return true;
+    }
+    return false;
+  }
+  /* Scrolls so the node sits above the sheet, whatever the sheet's height right now. */
+  function bringIntoView(n) {
+    if (!n || !sh.open) return;
+    window.requestAnimationFrame(function () {
+      if (!sh.open || !n.isConnected || fixedAbove(n)) return;
+      var avail = window.innerHeight - sh.dlg.offsetHeight;
+      var r = n.getBoundingClientRect();
+      var dy = 0;
+      if (r.height > avail - 16) dy = r.top - 8;
+      else if (r.bottom > avail - 8) dy = r.bottom - (avail - 8);
+      else if (r.top < 8) dy = r.top - 8;
+      if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: "instant" });
+    });
+  }
+  /* After a pick: the changed part is marked and brought above the sheet. Unless motion is switched off, the sheet also lowers to a short peek (its heading, the picked row and Show the sheet) for four seconds or until tapped. */
+  function showChange(kind, text, key, hex) {
+    if (!sh.open) return;
+    clearShown();
+    var n = changedNode(kind, hex);
+    if (n) { n.setAttribute("data-hl-shown", ""); sh.shown = n; }
+    if (!calmMotion()) {
+      sh.peekKey = key || "";
+      sh.peekText.textContent = text;
+      sh.dlg.classList.add("peek");
+      if (sh.peekTimer) window.clearTimeout(sh.peekTimer);
+      sh.peekTimer = window.setTimeout(function () { endPeek(true); }, 4000);
+      sh.peekBtn.focus({ preventScroll: true });
+    }
+    bringIntoView(n);
+  }
+  /* The sheet comes back up: when restoring, focus returns to the control that was picked and the change is kept above the sheet. */
+  function endPeek(restore) {
+    if (sh.peekTimer) window.clearTimeout(sh.peekTimer);
+    sh.peekTimer = 0;
+    if (!sh.dlg || !sh.dlg.classList.contains("peek")) return;
+    sh.dlg.classList.remove("peek");
+    if (!restore || !sh.open) return;
+    var f = (sh.peekKey ? sh.body.querySelector('[data-act="' + sh.peekKey + '"]') : null) || sh.body.querySelector("button:not([aria-disabled=true]),input,textarea,select") || sh.back;
+    if (f && f.isConnected) f.focus({ preventScroll: true });
+    bringIntoView(sh.shown);
+  }
   /* Back from a screen: always to the tiles (two levels, never more), with focus on the tile that opened the screen. */
   function backToMain() {
     sh.keepFocus = sh.tile || "";
@@ -1476,6 +1602,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   /* Shows one screen in the sheet in place of the tiles (never a second dialog); Back returns to the tiles. A screen shown again in place (after a move, say) does not slide in a second time. */
   function showView(spec) {
+    endPeek(false);
     leaveView();
     var again = sh.view === spec.id;
     sh.view = spec.id;
@@ -1719,6 +1846,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function renderMain() {
     var ctx = sh.ctx;
     if (!ctx) return;
+    endPeek(false);
     leaveView();
     sh.view = "main";
     sh.n = 0;
@@ -2495,6 +2623,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var name = h < 15 || h >= 345 ? "red" : h < 40 ? "orange" : h < 70 ? "yellow" : h < 160 ? "green" : h < 195 ? "teal" : h < 255 ? "blue" : h < 290 ? "violet" : "pink";
     return tone + name;
   }
+  function colorName(hex) {
+    var h = String(hex).toLowerCase();
+    return /^#[0-9a-f]{6}$/.test(h) ? COLOR_WORDS[h] || guessWord(h) : h;
+  }
   function colorWord(hex) {
     var h = String(hex).toLowerCase();
     if (!/^#[0-9a-f]{6}$/.test(h)) return h;
@@ -2521,7 +2653,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (typeof nearest === "string" && /^#[0-9a-fA-F]{6}$/.test(nearest)) {
       var hex = nearest.toLowerCase();
       go = button("Use " + colorWord(hex) + " instead", "act", function () {
-        saveBrand("/colors/" + role, hex, err, go, function () { styleView(ctx, "sw-" + role + hex); announce(title + " changed, not published."); });
+        saveBrand("/colors/" + role, hex, err, go, function () { styleView(ctx, "sw-" + role + hex); showChange(role === "accent" ? "accent" : "brand", title + ": " + colorName(hex), "sw-" + role + hex, hex); announce(title + " changed, not published."); });
       });
       go.setAttribute("data-act", "near-" + role);
       go.setAttribute("aria-describedby", why.id);
@@ -2544,6 +2676,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       saveBrand("/colors/" + role, hex, err, control, function () {
         sh.lastAct = key;
         styleView(ctx, key);
+        showChange(role === "accent" ? "accent" : "brand", title + ": " + colorName(hex), key, hex);
         var b2 = brandOf();
         announce(title + " changed, not published." + (b2 && !isApproved(b2, role) ? " " + OUTSIDE : ""));
       }, function (res) { unreadable(box, role, title, words(res.problems, res.message), res.nearest, err, ctx); });
@@ -2669,6 +2802,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         /* The tried look is the look now, so it leaves the offers: focus goes to Your look now, which is pressed. */
         sh.lastAct = "look-now";
         styleView(ctx, "look-now");
+        showChange("look", "Look: " + look.name, "look-now");
         announce(look.name + " is on every page, not published.");
       });
     });
@@ -2710,7 +2844,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         api("POST", "/owner/edit/revert", { page: "settings:brand", pointer: "/look" }).then(function (res) {
           if (!res.ok) { back.removeAttribute("aria-disabled"); err.textContent = words(res.problems, res.message || "That could not be taken back."); return null; }
           if (st) st.draft.count = res.count;
-          return refresh().then(function () { sh.lastAct = "look-now"; styleView(ctx, "look-now"); announce("Your look is back as it was."); });
+          return refresh().then(function () { sh.lastAct = "look-now"; styleView(ctx, "look-now"); showChange("look", "Your look is back as it was", "look-now"); announce("Your look is back as it was."); });
         }).catch(function (e) {
           back.removeAttribute("aria-disabled");
           if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
@@ -2726,6 +2860,26 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     addAct(group, "Ask for a new look", function () { sendView(ctx, undefined, "A new look: "); }, "", "look-ask");
     host.appendChild(group);
   }
+  /* Your style now: each brand color and each font in plain words, with where it shows. No design terms, at most twelve words a line. */
+  function yourStyle(host, b) {
+    var group = el("div", "grp");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-labelledby", "hl-now-label");
+    var lab = el("p", "cl rl", "Your style now");
+    lab.id = "hl-now-label";
+    group.appendChild(lab);
+    var list = el("ul", "nowlist");
+    var cap = function (t) { return t.charAt(0).toUpperCase() + t.slice(1); };
+    [
+      "Brand color, " + colorName(b.colors && b.colors.brand) + ": links, small headings and soft backgrounds.",
+      "Second color, " + colorName(b.colors && b.colors.accent) + ": focus ring, link underlines and warnings.",
+      fontName("display") + " is for headings.",
+      fontName("body") + " is for body text.",
+      fontName("accent") + " is for quotes and accents."
+    ].forEach(function (line) { list.appendChild(el("li", "", cap(line))); });
+    group.appendChild(list);
+    host.appendChild(group);
+  }
   function styleView(ctx, focusKey) {
     var b = brandOf();
     var host = el("div", "");
@@ -2734,6 +2888,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (!b) host.appendChild(el("p", "snote", "Colors and fonts can't be changed on this page."));
     else if (b.fixed) host.appendChild(el("p", "snote", "Your brand is set by Huston Logic."));
     else {
+      yourStyle(host, b);
       host.appendChild(el("p", "snote", EVERY_LINE));
       if (!isApproved(b, "brand") || !isApproved(b, "accent")) {
         var warn = el("div", "warnbox");
@@ -2781,7 +2936,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var host = el("div", "");
     opts.forEach(function (o) {
       var btn = button(o.name, "act", function () {
-        saveBrand("/fonts/" + role, o.id, err, btn, function () { styleView(ctx, "font-" + role); announce(title + " font changed, not published."); });
+        saveBrand("/fonts/" + role, o.id, err, btn, function () { styleView(ctx, "font-" + role); showChange(role === "display" ? "display" : role === "body" ? "body" : "accentFont", title + " font: " + o.name, "font-" + role); announce(title + " font changed, not published."); });
       });
       btn.setAttribute("aria-pressed", String(o.id === id));
       host.appendChild(btn);
@@ -2927,7 +3082,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     host.appendChild(help);
     host.appendChild(count);
     host.appendChild(altErr);
-    var done = function () { styleView(ctx, "logo"); announce("Logo changed, not published."); };
+    var done = function () { styleView(ctx, "logo"); showChange("logo", "Logo changed", "logo"); announce("Logo changed, not published."); };
     var use = button("Use this logo", "primary", function () {
       if (use.getAttribute("aria-disabled") === "true") return;
       altErr.textContent = "";
@@ -2991,13 +3146,43 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     li.appendChild(frame);
     return { li: li, button: pick ? frame : null };
   }
+  /* One upload as the Files screen lists it: its picture (or a file mark), its name, its description and where it is used. */
+  function fileRow(rec) {
+    var li = el("li", "frow");
+    var mark;
+    if (rec.kind === "pdf") {
+      mark = el("span", "fmark", "PDF");
+      mark.setAttribute("aria-hidden", "true");
+    } else {
+      mark = el("span", "fthumb");
+      var img = el("img", "");
+      img.setAttribute("alt", "");
+      img.setAttribute("src", previewUrl("upload:" + rec.id));
+      img.setAttribute("loading", "lazy");
+      mark.appendChild(img);
+    }
+    li.appendChild(mark);
+    var text = el("div", "ftext");
+    text.appendChild(el("p", "fname", rec.name));
+    if (rec.description) text.appendChild(el("p", "fdesc", rec.description));
+    var pages = Array.isArray(rec.usedOn) ? rec.usedOn : [];
+    text.appendChild(el("p", "fused", pages.length > 0 ? "Used on " + pages.join(", ") : "Not used yet"));
+    li.appendChild(text);
+    return li;
+  }
   function fillFiles(host, pickSlot, onPick) {
     clear(host);
     var all = filesOn() ? st.uploads : [];
     var photos = all.filter(function (u) { return u.kind !== "pdf"; });
-    var pdfs = pickSlot ? [] : all.filter(function (u) { return u.kind === "pdf"; });
-    if (photos.length === 0 && pdfs.length === 0) {
+    if (pickSlot ? photos.length === 0 : all.length === 0) {
       host.appendChild(el("p", "quiet", pickSlot ? "You have no photos yet. Add one from the Files tile, or choose a photo." : "Nothing here yet. Add a photo or file."));
+      return null;
+    }
+    if (!pickSlot) {
+      var rows = el("ul", "frows");
+      rows.setAttribute("aria-label", "Your files");
+      all.forEach(function (rec) { rows.appendChild(fileRow(rec)); });
+      host.appendChild(rows);
       return null;
     }
     var first = null;
@@ -3016,19 +3201,6 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         ul.appendChild(t.li);
       });
       host.appendChild(ul);
-    }
-    if (pdfs.length > 0) {
-      var lab2 = el("p", "cl", "Files");
-      lab2.id = "hl-files-pdfs";
-      host.appendChild(lab2);
-      var list = el("ul", "pdfs");
-      list.setAttribute("aria-labelledby", lab2.id);
-      pdfs.forEach(function (rec) {
-        var li = el("li", "", rec.name);
-        if (rec.onSite) li.appendChild(el("span", "tag", "On the site"));
-        list.appendChild(li);
-      });
-      host.appendChild(list);
     }
     return first;
   }
@@ -3055,6 +3227,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     };
     var addBtn = null;
     if (!pickSlot) {
+      host.appendChild(el("p", "help", EXTRA.filesLine));
       addBtn = addAct(host, "Add a photo or file", function () {
         if (busy) return;
         chooseFile(FILE_TYPES, function (input) {
@@ -3075,6 +3248,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     host.appendChild(note);
     host.appendChild(listHost);
     var first = fillFiles(listHost, pickSlot || null, onPick);
+    /* Where each upload is used can have changed since the state was read (a photo just placed): read it again, and redraw the list in place. */
+    if (!pickSlot) {
+      api("GET", stateUrl(pagePath)).then(function (res) {
+        if (!res || !res.ok || !Array.isArray(res.uploads) || !sh.open || sh.view !== "files" || !listHost.isConnected) return;
+        st.uploads = res.uploads;
+        fillFiles(listHost, null, null);
+      }).catch(function () { /* the list stays as it was */ });
+    }
     askRow(host, ctx);
     creditNote(host);
     showView({ id: pickSlot ? "pick" : "files", title: title, sub: pickSlot ? pickSlot.field.label : "", nodes: [host, err], focus: pickSlot ? first : addBtn });
