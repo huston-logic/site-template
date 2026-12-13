@@ -42,7 +42,7 @@ export const ITEM_ADD: Record<string, { singular: string; fields: AddField[] } |
     singular: "episode",
     fields: [
       { name: "title", label: "Title", kind: "text", max: 90 },
-      { name: "url", label: "Episode address", kind: "audio", max: 300, help: "A Spotify or Apple Podcasts episode address." },
+      { name: "url", label: "Episode address", kind: "audio", max: 400, help: "A Spotify or Apple Podcasts episode address." },
     ],
   },
 };
@@ -56,9 +56,9 @@ export const VIDEO_WHY = "Use a YouTube or Vimeo address, like https://www.youtu
 export const AUDIO_WHY = "Use a Spotify or Apple Podcasts episode address, like https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk.";
 
 /** The kinds whose address the owner may change by tapping, with the label of the screen and the plain words for a refusal. */
-export const ITEM_LINK: Record<string, { label: string; kind: "video" | "audio"; why: string } | undefined> = {
-  videos: { label: "Video address", kind: "video", why: VIDEO_WHY },
-  episodes: { label: "Episode address", kind: "audio", why: AUDIO_WHY },
+export const ITEM_LINK: Record<string, { label: string; kind: "video" | "audio"; why: string; max: number } | undefined> = {
+  videos: { label: "Video address", kind: "video", why: VIDEO_WHY, max: 300 },
+  episodes: { label: "Episode address", kind: "audio", why: AUDIO_WHY, max: 400 },
 };
 
 /** The plain refusal for an address that is not on the allowlist; null when it is fine. */
@@ -69,8 +69,6 @@ export function linkProblem(kind: string, value: unknown): string | null {
   const ok = rule.kind === "video" ? parseVideoUrl(value.trim()) !== null : parseAudioUrl(value.trim()) !== null;
   return ok ? null : `That address isn't one this site can play. ${rule.why}`;
 }
-
-const BREAK = /[\r\n\u2028\u2029]/;
 
 /** A slug from the words the owner typed: lowercase words and digits joined by hyphens, at most 60 characters. */
 export function slugFrom(text: string, kind: string, taken: ReadonlySet<string>): string {
@@ -95,9 +93,9 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   const kept: Record<string, string> = {};
   for (const field of form.fields) {
     const raw = given[field.name];
-    const text = typeof raw === "string" ? raw.trim() : "";
+    // A line break typed or pasted into a one-line answer is a space.
+    const text = typeof raw === "string" ? raw.replace(/[\r\n\u2028\u2029]+/g, " ").trim() : "";
     if (text === "") problems.push(`Fill in "${field.label}".`);
-    else if (BREAK.test(text)) problems.push(`"${field.label}" has to be on one line.`);
     else if (text.length > field.max) problems.push(`"${field.label}" can hold at most ${field.max} characters.`);
     else if (field.kind === "video" || field.kind === "audio") {
       const bad = linkProblem(kind, text);

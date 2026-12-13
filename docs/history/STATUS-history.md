@@ -911,3 +911,7 @@ Three PRs, no new dependency. #76 (Grant's answer to Needs Grant 51): the `a11y`
 ## Record: For the master line moved from STATUS.md on 2026-12-13 (unchanged)
 
 - The Style screen shows the brand's approved colors first; any other color is allowed with a warning; only an unreadable color is refused, with the nearest readable shade offered.
+
+## Record: For the master line moved from STATUS.md on 2026-12-13 (unchanged)
+
+- A picked font shows on the page at once; the font files load only while editing, never for visitors.

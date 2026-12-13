@@ -176,7 +176,7 @@ test("a section's design is one of the variants its block lists, set on /blocks/
 test("a video's address: the state carries it, a good one is saved, one off the allowlist is refused in plain words", async () => {
   const t = make();
   const s = await state(t, ["item:videos/kiln", "item:team/ann"]);
-  assert.deepEqual(s.docs?.find((d) => d.key === "item:videos/kiln")?.link, { pointer: "/url", label: "Video address", kind: "video", value: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
+  assert.deepEqual(s.docs?.find((d) => d.key === "item:videos/kiln")?.link, { pointer: "/url", label: "Video address", kind: "video", max: 300, value: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
   assert.equal(s.docs?.find((d) => d.key === "item:team/ann")?.link, undefined);
   const bad = await t.editor.editSave(owner, { page: "item:videos/kiln", pointer: "/url", value: "https://example.com/v" });
   assert.match(problems(bad)[0], /isn't one this site can play/);
@@ -205,4 +205,57 @@ test("the layout route takes add-doc, remove-doc and restore-doc, answers with t
   const undone = await send("/owner/edit/history", { action: "undo" });
   assert.equal(undone.status, 200);
   assert.equal(undone.body.count, 2);
+});
+
+test("a taken-out item is named in the state, and taking it back works while it is the one problem", async () => {
+  const t = make();
+  ok(await out(t, "team/ann"));
+  const byKind = Object.fromEntries(((await state(t)).collections ?? []).map((c) => [c.kind, c]));
+  assert.deepEqual(byKind.team.out, ["team/ann"]);
+  assert.deepEqual(byKind.videos.out, []);
+  // The item is archived on the site meanwhile: Take back still goes through (the draft's own action fixes it).
+  t.github.commitToMain({ "src/content/collections/team/ann.json": json({ status: "archived", name: "Ann", role: "Potter", order: 1 }) });
+  ok(await t.editor.itemSave(owner, { action: "restore-doc", item: "team/ann" }));
+  assert.equal((await state(t)).draft.count, 0);
+});
+
+test("taking out counts toward the ten-item cap like adding", async () => {
+  const t = make();
+  for (let n = 0; n < 10; n += 1) ok(await add(t, "team", { name: `Person ${n}`, role: "Maker" }));
+  const refused = await out(t, "team/ann");
+  assert.match(problems(refused)[0], /at most 10 items\. Publish these first, then take out team member\./);
+});
+
+test("the summary counts items added or taken out", async () => {
+  const t = make();
+  ok(await add(t, "team", { name: "Bea", role: "Glazer" }));
+  await publish(t);
+  const title = t.github.pulls[t.github.pulls.length - 1].title;
+  assert.match(title, /1 change on 1 other detail/);
+});
+
+test("the one-line answers take a line break as a space, and an episode address may be 400 characters", async () => {
+  const t = make();
+  ok(await add(t, "posts", { title: "Spring", description: "A short line for the list and search.", body: "One\ntwo" }));
+  const long = `https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk?si=${"a".repeat(300)}`;
+  ok(await add(t, "episodes", { title: "Hello", url: long }));
+  const main = await publish(t);
+  assert.equal(JSON.stringify(JSON.parse(main["src/content/collections/posts/spring.json"])).includes("One two"), true);
+});
+
+test("a new item's date is today in the business time zone", async () => {
+  const t = makeUploadsEditor({ github: seedSite({ ...blogFiles(), ...files() }), config: { timeZone: "Pacific/Auckland" } });
+  ok(await add(t, "videos", { title: "Kiln two", url: "https://vimeo.com/76979871" }));
+  const main = await publish(t);
+  const date = (JSON.parse(main["src/content/collections/videos/kiln-two.json"]) as { date: string }).date;
+  assert.equal(date, new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(t.now.value));
+});
+
+test("a saved address on an item that has since been archived is refused at review", async () => {
+  const t = make();
+  ok(await t.editor.editSave(owner, { page: "item:videos/kiln", pointer: "/url", value: "https://vimeo.com/76979871" }));
+  t.github.commitToMain({ "src/content/collections/videos/kiln.json": json({ status: "archived", title: "The kiln", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", date: "2026-03-27" }) });
+  const review = await t.editor.editReview(owner);
+  assert.equal(review.isError, true);
+  assert.match(review.text, /can't be changed here any more/);
 });

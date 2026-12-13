@@ -9,8 +9,8 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #79 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #79 (Edit mode build 9, PR 1: fixes from the phone) 2026-12-13, all required checks green. **Open:** build 9, PR 2 (asks in three sizes), auto-merge queued.
-- **Edit mode (#61 to #79; build 9 in progress), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
+- **Merged:** PRs #1 to #80 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone) and #80 (asks in three sizes), 2026-12-13, all required checks green. **Open:** build 9, PR 3 (more by tapping), auto-merge queued.
+- **Edit mode (#61 to #80; build 9 in progress), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
@@ -124,6 +124,7 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 ## For the master
 
 - One ask box now sizes the ask: small changes happen at once; bigger ones are said back first, cost 5 credits and are built from existing parts only; anything new goes to Huston Logic with a write-up.
+- Owners can add and take out team members, posts, videos and episodes by tapping, change a section's design and a video's link; new reviews still need the client's written OK through Huston Logic.
 - Owners can undo and redo their unpublished changes one step at a time; each step is named, such as "Undo: headline on Home".
 - The count of unpublished changes opens a list of every change, with a take back for each one.
 - Owners have a sixth tile, Business: their facts (name, phone, email, address, service area, opening hours, social links) and their voice in one place; no AI cost.
@@ -133,18 +134,17 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 - The accessibility check in CI now runs two test workers side by side instead of raising its time limit.
 - Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
 - Owners can now change their logo by tapping, with plain instructions; SVG logos still go through Huston Logic, because an SVG can carry hidden code.
-- A picked font shows on the page at once; the font files load only while editing, never for visitors.
 
 ## Last run: Edit mode, build 9 (2026-12-13, in progress)
 
 Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `docs/superpowers/specs/2026-12-13-edit-mode-build-9-design.md`, `docs/superpowers/plans/2026-12-13-edit-mode-build-9.md`. Opus planned and reviewed; Sonnet implementers in worktrees.
 - **PR 1, fixes from the phone:** named Undo and Redo (history under its own KV key, one write per key per call, a stale step refused); the change list with Take back; Switch page; Style's peek and "Your style now"; Files with where each is used; a11y scans wait for the top. Review: 12 findings (two high: a double KV write Workers KV refuses, Undo from a second window), all fixed. Proof: production `out/` byte-identical to `main` (a leaked Tailwind class caught); a11y suite 444 passed, 0 failed; history specs 112/112 repeated. Weight: owner script 55.8 to 61.5 KB gzipped, demo 81.5 to 90.7 KB; visitors nothing.
-
 - **PR 2, asks in three sizes:** one Haiku call does a small ask or sizes it; a medium ask is said back (5 credits, taken on Build, given back if the plan fails) and a Sonnet plan of existing operations lands as one Undo step, each step checked like a tap; big and Huston Logic asks go out with a write-up; outcome counts on `/owner`; the key read in one place (`ask/key.ts`); three labeled Sample asks in the demo. Review: 11 findings (two high: a 30-second limit too short for plans, and several same-key KV writes per request), all fixed; the ask tests now run on a strict fake KV. Worst case at the defaults: about $3 a site a month (20 medium asks); about $30 if every plan failed (2 tries per say-back).
+- **PR 3, more by tapping:** Add a team member, post, video or episode (never a testimonial: those need the client's written OK) and Take out any of them (archived, nothing deleted), through the editor's existing `add_item` and `set_item_status`; a section's Design (its declared variants) and a video's or episode's address (the embed rules). A new page's lists before publishing stay queued (Needs Grant 48). Review: 12 findings, none high, all fixed. A test class (`py-6`) that leaked into visitors' CSS was caught by the byte-compare and replaced with a style.
 
-| Measure | PR 1 |
-|---|---|
-| Wall-clock time | 10:30 to about 12:45 UTC |
-| Commits | 14 plus 4 merges |
-| Time in checks | about 35 minutes (two full a11y runs, repeat runs, three production builds) |
-| Time waiting on CI | see the PR |
+| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 |
+|---|---|---|---|
+| Wall-clock time | 10:30 to 13:25 UTC | 12:00 to 14:25 UTC | 13:20 to about 15:10 UTC |
+| Commits | 19 plus 6 merges | 9 plus 5 merges | 7 plus 3 merges |
+| Time in checks | about 45 minutes | about 35 minutes | about 25 minutes |
+| Time waiting on CI | about 35 minutes (one a11y retry after a test fix) | about 25 minutes | see the PR |
