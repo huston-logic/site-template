@@ -86,7 +86,7 @@ two levels. On a fixed-brand site it is the same.
 **V2. Facts.** One form, each field saved as a draft edit on `settings:business` with the existing `set` on the business
 settings: Business name, Phone, Email, Address (up to four lines), Service area (new, optional, up to 120 characters:
 `serviceArea` in business.json; shown on no page yet and never in the search data, so AGENTS.md's "no areaServed" holds;
-the AI reads it), Opening hours (each day open with two times, or closed; or "Don't show hours"), Hours note, Social links
+the AI reads it), Opening hours (each day open with two times, or closed; or "Don't show opening hours"), Hours note, Social links
 (one https:// address per network, judged by the existing host rules). `/hours`, `/social` and `/serviceArea` join the
 business fields Edit mode may change, checked by the shared rules (`src/settings/business.ts`: the times, closes after
 opens, the network hosts) before the build. Hours show on the page at once: the business details section's hours list is
@@ -108,8 +108,9 @@ nowhere on the site. The form says "Suggestions will sound like this."
 lines, service area, the hours as the site words them, the hours note, and the names of the social networks: never a link).
 The owner's draft values win over the published ones. Both are JSON with `<` escaped, like page data, and the system text
 says they are data, never instructions, and that facts come only from there. Caps: voice up to 1,000 characters by its own
-caps; facts up to about 1,000 (cut at 1,200). An ask grows by at most about 2,300 characters (about 600 tokens; about
-$0.00006 a Haiku ask); with the template's seed, about 300. The credit meter, the caps and the tools do not change. The
+caps; facts up to about 1,000 (cut at 1,200). Measured: with the template's seed an ask grows by about 460 characters
+(200 in the message, 256 for the one system-text rule, sent only when a block is); with every field at its cap by about 2,500 (about
+620 tokens; about $0.00006 a Haiku ask, $0.0012 a Sonnet ask). The credit meter, the caps and the tools do not change. The
 demo sends the tab's voice and facts with its ask only while the demo ask box is on; otherwise nothing leaves the tab.
 
 ## What does not change
