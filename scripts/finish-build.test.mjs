@@ -447,6 +447,47 @@ test("a local build writes docs.json: the live posts and team members and the bu
   assert.ok(!raw.includes("Secret draft") && !raw.includes("A video"));
 });
 
+test("a local build writes site.json (live pages by menu order) and brand.json (the brand with judged swatches)", () => {
+  const outDir = fakeOut();
+  const pagesDir = mkdtempSync(join(tmpdir(), "try-it-pages-"));
+  const contentDir = mkdtempSync(join(tmpdir(), "try-it-content-"));
+  const page = (path, extra) => JSON.stringify({ path, title: `Title ${path}`, description: `About ${path}`, status: "live", blocks: [], ...extra });
+  writeFileSync(join(pagesDir, "home.json"), page("/", {}));
+  writeFileSync(join(pagesDir, "zeta.json"), page("/zeta", {}));
+  writeFileSync(join(pagesDir, "about.json"), page("/about", { menu: { label: "Who we are", order: 20, places: ["header"] } }));
+  writeFileSync(join(pagesDir, "services.json"), page("/services", { menu: { label: "Services", order: 10, places: ["header"] } }));
+  writeFileSync(join(pagesDir, "old.json"), page("/old", { status: "archived" }));
+  writeFileSync(join(contentDir, "brand.json"), readFileSync(new URL("../src/content/brand.json", import.meta.url), "utf8"));
+  writeTryItFiles(outDir, siteConfig, false, pagesDir, undefined, contentDir);
+  const site = readJson(join(tryItFiles(outDir), "site.json"));
+  assert.deepEqual(site.pages.map((p) => [p.path, p.name, p.menuLabel]), [["/services", "Services", "Services"], ["/about", "Who we are", "Who we are"], ["/", "Title /", null], ["/zeta", "Title /zeta", null]]);
+  assert.deepEqual(Object.keys(site.pages[0]).sort(), ["description", "menuLabel", "name", "path", "title"]);
+  const brand = readJson(join(tryItFiles(outDir), "brand.json"));
+  assert.equal(brand.fixed, false);
+  assert.deepEqual(brand.colors, { brand: "#1e4fa3", accent: "#9a3412" });
+  assert.deepEqual(brand.fonts, { display: "outfit", body: "inter", accent: "newsreader" });
+  assert.equal(brand.logo, null);
+  assert.deepEqual(Object.keys(brand.fontOptions), ["display", "body", "accent"]);
+  assert.ok(brand.fontOptions.display.some((f) => f.id === "manrope" && f.name === "Manrope"));
+  for (const role of ["brand", "accent"]) {
+    assert.equal(brand.swatches[role].length, 8);
+    const passing = brand.swatches[role].filter((s) => s.ok);
+    assert.ok(passing.length >= 5 && passing.length < 8, role);
+    for (const swatch of passing) assert.equal(swatch.palette.green === swatch.value.toLowerCase() || role === "accent", true);
+    const refused = brand.swatches[role].find((s) => !s.ok);
+    assert.match(refused.reason, /^That color is too hard to read on this site\.( Try #[0-9a-f]{6}\.)?$/);
+    assert.equal(refused.palette, undefined);
+  }
+  assert.equal(brand.swatches.accent.find((s) => s.ok && s.value === "#b91c1c").palette.rust, "#b91c1c");
+});
+
+test("brand.json says when the brand is fixed", () => {
+  const outDir = fakeOut();
+  writeTryItFiles(outDir, { ...siteConfig, fixedBrand: true }, false);
+  assert.equal(readJson(join(tryItFiles(outDir), "brand.json")).fixed, true);
+  assert.ok(readJson(join(tryItFiles(outDir), "site.json")).pages.length > 0);
+});
+
 test("the browser-file check also reads pages and their RSC payloads", () => {
   const outDir = fakeOut();
   writeFileSync(join(outDir, "about.txt"), '0:{"P":null,"ownerEmails":[]}');
