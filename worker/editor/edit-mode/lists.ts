@@ -1,0 +1,340 @@
+// The list half of Edit mode's draft (build 6, PR 2): items the owner added to or took out of a list inside a section that is
+// already on a live page (the questions of a FAQ, the steps, the photos of a gallery). Pure: no I/O. It mirrors the sections' layout
+// (layout.ts): a removed item keeps its place so "Take back" restores it, an added item starts as a copy of the list's last item and
+// the owner's words in it are kept apart, as draft edits at /blocks/<n>/content<list>/@<id><field>, and fold into the item at publish.
+// It turns that into the editor's own `remove_item` and `insert_item` operations, which run after the sets and before the section moves.
+import type { AnyBlockDefinition, ListField, ObjectField } from "../../../src/blocks/schema.ts";
+import { PAGE_PATH_RE } from "../../../src/blocks/schema.ts";
+import { editableFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
+import { isObject } from "../json.ts";
+import { has, isNewEntry, own, setPointer, type EditLike, type Layouts } from "./layout.ts";
+
+export interface AddedItem {
+  /** Counted up per list; never reused while the item is in the draft. */
+  id: number;
+  /** The item as it started: a copy of the list's last item. The owner's words are draft edits, folded in by `foldedItem`. */
+  content: unknown;
+}
+
+export interface ListDraft {
+  /** Original indexes (in the page file) of the items taken out. */
+  removed: number[];
+  added: AddedItem[];
+  /** The list as the page file held it when the first change was made; a different list later makes the draft stale. */
+  base: unknown[];
+}
+
+/** Per page, per list ("<block>|<pointer of the list in the block's content>", the block's original index), what the owner changed. */
+export type Lists = Record<string, Record<string, ListDraft>>;
+
+/** A list of objects in a block's content that the owner may add items to and take items out of. */
+export interface ListSpec {
+  /** The content field's name ("items"). */
+  name: string;
+  /** Its pointer inside the block's content ("/items"). */
+  pointer: string;
+  field: ListField;
+  item: ObjectField;
+}
+
+export type ValuedField = EditableField & { value: unknown };
+
+export interface ListView {
+  block: number;
+  pointer: string;
+  label: string;
+  itemLabel: string;
+  min: number;
+  max: number;
+  live: number;
+  removed: number[];
+  added: { id: number; fields: ValuedField[] }[];
+  canAdd: boolean;
+  canRemove: boolean;
+}
+
+export const listKey = (block: number, pointer: string): string => `${block}|${pointer}`;
+const KEY_PARSE = /^(0|[1-9][0-9]*)\|(\/[A-Za-z][A-Za-z0-9_-]*)$/;
+export const LIST_POINTER_RE = /^\/[A-Za-z][A-Za-z0-9_-]*$/;
+
+/** The list a key names: the block's original index and the list's pointer; null for anything else. */
+export function parseListKey(key: string): { block: number; pointer: string } | null {
+  const match = KEY_PARSE.exec(key);
+  return match ? { block: Number(match[1]), pointer: match[2] } : null;
+}
+
+/** The lists of a block definition the owner may add to and take from: top-level lists of objects (never a collection's block). */
+export function listSpecs(definition: AnyBlockDefinition): ListSpec[] {
+  if (definition.collection !== undefined) return [];
+  const out: ListSpec[] = [];
+  for (const [name, field] of Object.entries(definition.fields)) {
+    if (field.kind === "list" && field.of.kind === "object" && LIST_POINTER_RE.test(`/${name}`)) out.push({ name, pointer: `/${name}`, field, item: field.of });
+  }
+  return out;
+}
+
+// ---- Parsing a stored draft defensively ----
+
+const isIndex = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+function parseListDraft(value: unknown): ListDraft | null {
+  if (!isObject(value) || !Array.isArray(value.removed) || !Array.isArray(value.added) || !Array.isArray(value.base)) return null;
+  if (!value.removed.every(isIndex)) return null;
+  const added: AddedItem[] = [];
+  for (const item of value.added) {
+    if (!isObject(item) || typeof item.id !== "number" || !Number.isInteger(item.id) || item.id < 1 || !("content" in item)) return null;
+    if (added.some((entry) => entry.id === item.id)) return null;
+    added.push({ id: item.id, content: item.content });
+  }
+  const removed = [...new Set(value.removed as number[])].sort((a, b) => a - b);
+  if (removed.length === 0 && added.length === 0) return null;
+  return { removed, added, base: value.base };
+}
+
+export function parseLists(value: unknown): Lists {
+  const out: Lists = Object.create(null);
+  if (!isObject(value)) return out;
+  for (const [page, byKey] of Object.entries(value)) {
+    if (!PAGE_PATH_RE.test(page) || !isObject(byKey)) continue;
+    const kept: Record<string, ListDraft> = Object.create(null);
+    for (const [key, entry] of Object.entries(byKey)) {
+      const parsed = parseListKey(key) && parseListDraft(entry);
+      if (parsed) kept[key] = parsed;
+    }
+    if (Object.keys(kept).length > 0) out[page] = kept;
+  }
+  return out;
+}
+
+// ---- Pointers ----
+
+/** A pointer into a list's item on a page: `/blocks/<n>/content/<list>/<index or @id><rest>`. */
+const ITEM_POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(?:(0|[1-9][0-9]*)|@([1-9][0-9]*))(\/.*)?$/;
+
+export interface ItemPointer {
+  block: number;
+  list: string;
+  /** The item's index in the page file, or the id of an item the owner added. */
+  original?: number;
+  added?: number;
+  /** What is left of the pointer inside the item ("/question"), "" for the item itself. */
+  rest: string;
+}
+
+export function itemPointer(pointer: string): ItemPointer | null {
+  const match = ITEM_POINTER_RE.exec(pointer);
+  if (!match) return null;
+  return {
+    block: Number(match[1]),
+    list: match[2],
+    ...(match[3] === undefined ? {} : { original: Number(match[3]) }),
+    ...(match[4] === undefined ? {} : { added: Number(match[4]) }),
+    rest: match[5] ?? "",
+  };
+}
+
+export const isAddedItemPointer = (pointer: string): boolean => itemPointer(pointer)?.added !== undefined;
+
+/** The list draft a pointer's list has, if any. */
+export function listDraftFor(lists: Lists, page: string, block: number, pointer: string): ListDraft | undefined {
+  return own(own(lists, page) ?? {}, listKey(block, pointer));
+}
+
+/** Whether an edit is published as far as lists go: not when it sits in an item that is taken out (or an added item that is gone). */
+export function listEditIsLive(edit: EditLike, lists: Lists): boolean {
+  const named = itemPointer(edit.pointer);
+  if (!named) return true;
+  const draft = listDraftFor(lists, edit.page, named.block, named.list);
+  if (named.added !== undefined) return draft?.added.some((item) => item.id === named.added) === true;
+  return !(draft !== undefined && named.original !== undefined && draft.removed.includes(named.original));
+}
+
+// ---- What the list looks like with the draft applied ----
+
+const blockRemoved = (layouts: Layouts, page: string, block: number): boolean =>
+  (own(layouts, page) ?? []).some((entry) => !isNewEntry(entry) && entry.from === block && entry.removed === true);
+
+/** An added item with the owner's words folded in (the copy it started as is the starting point). */
+export function foldedItem(item: AddedItem, page: string, block: number, list: string, edits: readonly EditLike[]): unknown {
+  const content = structuredClone(item.content);
+  const prefix = `/blocks/${block}/content${list}/@${item.id}`;
+  for (const edit of edits) {
+    if (edit.page !== page || !edit.pointer.startsWith(prefix + "/")) continue;
+    setPointer(content, edit.pointer.slice(prefix.length), edit.value);
+  }
+  return content;
+}
+
+/** A live item with the owner's edits applied. */
+function editedItem(live: unknown, page: string, block: number, list: string, index: number, edits: readonly EditLike[]): unknown {
+  const content = structuredClone(live);
+  const prefix = `/blocks/${block}/content${list}/${index}`;
+  for (const edit of edits) {
+    if (edit.page !== page || !edit.pointer.startsWith(prefix + "/")) continue;
+    setPointer(content, edit.pointer.slice(prefix.length), edit.value);
+  }
+  return content;
+}
+
+export interface ShownItem {
+  /** The item's index in the page file, or "@<id>" for an added item. */
+  ref: number | string;
+  content: unknown;
+}
+
+/** The items the list shows once the draft is applied, in order: the live items not taken out, then the added ones. */
+export function shownItems(live: readonly unknown[], draft: ListDraft | undefined, page: string, block: number, list: string, edits: readonly EditLike[]): ShownItem[] {
+  const shown: ShownItem[] = [];
+  live.forEach((item, index) => {
+    if (draft?.removed.includes(index)) return;
+    shown.push({ ref: index, content: editedItem(item, page, block, list, index, edits) });
+  });
+  for (const item of draft?.added ?? []) shown.push({ ref: `@${item.id}`, content: foldedItem(item, page, block, list, edits) });
+  return shown;
+}
+
+/** An added item's fields, with the pointers a draft edit uses (`/<list>/@<id>/question`, relative to the block's content) and labels numbered by its place. */
+export function addedFields(spec: ListSpec, id: number, place: number, content: unknown): EditableField[] {
+  const filler = Array.from({ length: place - 1 }, () => null);
+  const fields = editableFields({ [spec.name]: spec.field }, { [spec.name]: [...filler, content] });
+  const from = `${spec.pointer}/${place - 1}`;
+  return fields.map((field) => ({ ...field, pointer: `${spec.pointer}/@${id}${field.pointer.slice(from.length)}` }));
+}
+
+/** The block's lists as the owner sees them. `blocks` is the live page file's blocks; a block the layout removed has no lists. */
+export function listViews(
+  blocks: readonly unknown[],
+  registry: readonly AnyBlockDefinition[],
+  page: string,
+  lists: Lists,
+  layouts: Layouts,
+  edits: readonly EditLike[],
+  publishing: boolean,
+): ListView[] {
+  const out: ListView[] = [];
+  blocks.forEach((block, index) => {
+    if (!isObject(block) || typeof block.type !== "string" || !isObject(block.content) || blockRemoved(layouts, page, index)) return;
+    const definition = registry.find((entry) => entry.type === block.type);
+    if (!definition) return;
+    for (const spec of listSpecs(definition)) {
+      const live = block.content[spec.name];
+      if (!Array.isArray(live)) continue;
+      const draft = listDraftFor(lists, page, index, spec.pointer);
+      const shown = shownItems(live, draft, page, index, spec.pointer, edits);
+      const base = shown.length - (draft?.added.length ?? 0);
+      out.push({
+        block: index,
+        pointer: spec.pointer,
+        label: spec.field.label,
+        itemLabel: spec.item.label,
+        min: spec.field.min,
+        max: spec.field.max,
+        live: live.length,
+        removed: draft?.removed ?? [],
+        added: (draft?.added ?? []).map((item, at) => {
+          const content = shown[base + at].content;
+          return {
+            id: item.id,
+            fields: addedFields(spec, item.id, base + at + 1, content).map((field) => ({
+              ...field,
+              pointer: `/blocks/${index}/content${field.pointer}`,
+              value: valueAt(content, field.pointer.slice(`${spec.pointer}/@${item.id}`.length)),
+            })),
+          };
+        }),
+        canAdd: !publishing && shown.length < spec.field.max,
+        canRemove: !publishing && shown.length > spec.field.min,
+      });
+    }
+  });
+  return out;
+}
+
+// ---- The owner's actions ----
+
+export type ListAction =
+  | { action: "add-item"; block: number; list: string }
+  | { action: "remove-item"; block: number; list: string; index: number | string }
+  | { action: "restore-item"; block: number; list: string; index: number };
+
+export type ListResult = { ok: true; draft: ListDraft | null; id?: string } | { ok: false; problem: string };
+
+const no = (problem: string): { ok: false; problem: string } => ({ ok: false, problem });
+const NOT_THERE = "That item isn't on this page any more. Reload the page and try again.";
+
+const lower = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** Applies one action to a list. `shown` is the list as it looks with the draft applied. Refuses, in plain words, past the list's limits. */
+export function applyListAction(current: ListDraft | undefined, action: ListAction, spec: ListSpec, live: readonly unknown[], shown: readonly ShownItem[], example: unknown): ListResult {
+  const draft: ListDraft = current ? structuredClone(current) : { removed: [], added: [], base: structuredClone([...live]) };
+  const noun = lower(spec.field.label);
+  const finish = (id?: string): ListResult => ({ ok: true, draft: draft.removed.length === 0 && draft.added.length === 0 ? null : draft, ...(id === undefined ? {} : { id }) });
+
+  if (action.action === "add-item") {
+    if (shown.length >= spec.field.max) return no(`This section can show at most ${spec.field.max} ${noun}. Take one out before adding another.`);
+    const last = shown[shown.length - 1]?.content ?? (Array.isArray(example) ? example[0] : undefined);
+    if (last === undefined) return no(`There is no ${lower(spec.item.label)} here to start from, so one can't be added.`);
+    const id = draft.added.reduce((top, item) => Math.max(top, item.id), 0) + 1;
+    draft.added.push({ id, content: structuredClone(last) });
+    return finish(`@${id}`);
+  }
+
+  if (action.action === "restore-item") {
+    if (!draft.removed.includes(action.index)) return no(`That ${lower(spec.item.label)} isn't taken out.`);
+    if (shown.length >= spec.field.max) return no(`This section can show at most ${spec.field.max} ${noun}. Take one out before taking another back.`);
+    draft.removed = draft.removed.filter((index) => index !== action.index);
+    return finish();
+  }
+
+  const tooFew = `This section needs at least ${spec.field.min} ${spec.field.min === 1 ? lower(spec.item.label) : noun}, so this one can't be taken out.`;
+  if (typeof action.index === "string") {
+    const id = /^@([1-9][0-9]*)$/.exec(action.index);
+    if (!id || !draft.added.some((item) => item.id === Number(id[1]))) return no(NOT_THERE);
+    if (shown.length <= spec.field.min) return no(tooFew);
+    draft.added = draft.added.filter((item) => item.id !== Number(id[1]));
+    return finish();
+  }
+  if (action.index >= live.length) return no(NOT_THERE);
+  if (draft.removed.includes(action.index)) return no(`That ${lower(spec.item.label)} is already taken out.`);
+  if (shown.length <= spec.field.min) return no(tooFew);
+  draft.removed = [...draft.removed, action.index].sort((a, b) => a - b);
+  return finish();
+}
+
+// ---- The operations ----
+
+/** Every list change as operations: for each list, the removals (highest first), then the additions at the end. Run after the sets, before the section moves. */
+export function listOperations(lists: Lists, layouts: Layouts, skipPages: (page: string) => boolean, edits: readonly EditLike[]): unknown[] {
+  const ops: unknown[] = [];
+  for (const [page, byKey] of Object.entries(lists)) {
+    if (skipPages(page)) continue;
+    for (const [key, draft] of Object.entries(byKey)) {
+      const named = parseListKey(key);
+      if (!named || blockRemoved(layouts, page, named.block)) continue;
+      const pointer = `/blocks/${named.block}/content${named.pointer}`;
+      for (const index of [...draft.removed].sort((a, b) => b - a)) ops.push({ op: "remove_item", page, pointer, at: index + 1 });
+      draft.added.forEach((item, at) => {
+        ops.push({ op: "insert_item", page, pointer, at: draft.base.length - draft.removed.length + at + 1, value: foldedItem(item, page, named.block, named.pointer, edits) });
+      });
+    }
+  }
+  return ops;
+}
+
+/** The changes lists add to the owner's count: each item taken out and each item added, on a section that is still on the page. */
+export function countListChanges(lists: Lists, layouts: Layouts, skipPages: (page: string) => boolean): number {
+  let count = 0;
+  for (const [page, byKey] of Object.entries(lists)) {
+    if (skipPages(page)) continue;
+    for (const [key, draft] of Object.entries(byKey)) {
+      const named = parseListKey(key);
+      if (named && !blockRemoved(layouts, page, named.block)) count += draft.removed.length + draft.added.length;
+    }
+  }
+  return count;
+}
+
+/** Whether the draft still holds this added item (an edit at its pointer goes when it does not). */
+export function hasAdded(lists: Lists, page: string, block: number, list: string, id: number): boolean {
+  return has(lists, page) && listDraftFor(lists, page, block, list)?.added.some((item) => item.id === id) === true;
+}

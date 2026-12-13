@@ -13,6 +13,11 @@ An image the owner can change in Edit mode must be an `image` field in the block
 field marker. An image written into a component is part of the design and the owner cannot change it;
 `npm run report:fixed-images` lists those after a build.
 
+Some sections draw a made-up screen or card as part of their design, with example names and words in it. Words an owner
+may want to change must be content fields in the block's definition, so they can be tapped in Edit mode and asked about.
+Words that are only decoration (never read as content) stay in the design. The same report lists the words drawn inside
+a section's picture that no field marks.
+
 ## Page rules
 
 - **Page file.** One file per page in src/content/pages/. home.json is the home page (/); every other file is named after its path (services.json is /services; services--residential.json is /services/residential, a page under another). Paths are lowercase words joined by hyphens, one or two levels deep, and each is used once. A two-level path cannot start with /blog, the catalog page or another address the site keeps, and the catalog block stays on a one-level page.

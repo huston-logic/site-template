@@ -10,7 +10,7 @@ export const bookingDefinition = defineBlock({
   fields: {
     heading: { kind: "text", label: "Heading", max: 90 },
     intro: { kind: "text", label: "Introduction", max: 280, required: false },
-    service: { kind: "text", label: "Service to start with (its id in the booking settings)", max: 60, required: false },
+    service: { kind: "text", label: "Service to start with (its id in the booking settings)", max: 60, required: false, editInPlace: false },
   },
   variants: [{ name: "panel", description: "One centred column: the heading and introduction above the booking panel, with the policy and the way to get in touch inside it." }],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },

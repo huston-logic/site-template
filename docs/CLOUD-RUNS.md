@@ -55,7 +55,8 @@ for the cloud only; CLAUDE.md still wins on rules.
 
 1. One review pass on the whole branch (review-code, review-a11y, review-security), then the design critique from
    screenshots at 1440 and 390 wide.
-2. `npm run check`, push, open the PR with `gh api` (body starts with "Needs your eyes").
-3. Watch the required checks with `gh api repos/huston-logic/site-template/commits/<sha>/check-runs` until every one is
+2. Before saying a deploy is safe, find out which build command the host really runs (Cloudflare's build setting: Workers & Pages, the Worker, Settings, Builds, Build configuration; `npm run build` or `npm run build:launch`) and run that exact command. If the session cannot read the setting, ask Grant or say in the summary that it was not checked. A green `npm run build` says nothing about `build:launch`: in December 2026 a site's production deploys failed for that reason.
+3. `npm run check`, push, open the PR with `gh api` (body starts with "Needs your eyes").
+4. Watch the required checks with `gh api repos/huston-logic/site-template/commits/<sha>/check-runs` until every one is
    green (rule 18). Fix red checks at their cause.
-4. Update `docs/STATUS.md` (with the timing table) and push it on the same branch.
+5. Update `docs/STATUS.md` (with the timing table) and push it on the same branch.

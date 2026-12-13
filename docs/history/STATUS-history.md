@@ -791,3 +791,57 @@ visitor pages 60/60 identical, 0 bytes added (owner-only: `editor.js` 44 to 73 K
 ## Record: Needs Grant item 42 (its try-it half done in build 5, moved from STATUS.md unchanged, 2026-12-11)
 
 42. Queued from #68: in try-it the words of a newly added section cannot be tapped; list items still cannot be added or removed by tapping.
+
+## Record: For the master, Edit mode build 5 (moved from STATUS.md unchanged, 2026-12-11)
+
+- Edit mode build 5 is built and off by default: one tap anywhere opens one sheet from the bottom, named for what was tapped.
+- On a phone the words are typed in a card at the top of the screen, so the keyboard and the browser bar never cover them.
+- A tap on something that cannot change still answers, in one plain line; nothing on the page is a dead tap any more.
+- With the ask box on, words get one-tap suggestions (Shorter, Friendlier, Punchier, Fix typos): a few choices for one credit, nothing published until Publish.
+- The editor now has its own look (one violet accent), the same on every client site, and the page looks like the page while editing.
+- Images a section draws itself cannot be changed by the owner; a site build now lists them, so we can make them changeable before handover.
+- Visitors get nothing new: with Edit mode off, every page is byte-identical; the editor files load only for the signed-in owner or the demo tab.
+
+## Record: Last run: Edit mode, build 5, the tap sheet and phone polish (2026-12-11)
+
+One PR, #69 (merged 19:11 UTC; auto-merge queued 10:06), no new dependency; WebKit via a new personal cloud environment (`site-template`, adds `cdn.playwright.dev`). Opus planned and reviewed;
+five Sonnet runs, Haiku docs, three reviews, 18 fixes. Proof: production `out/` 67/67 and all screens identical to `main`; a11y 316 passed; WebKit sheet specs 19/19.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 2 hours to #69 opening (08:03 to 10:04 UTC) |
+| Commits | 27 on the branch, plus 3 worktree merges |
+| Time in checks | about 45 minutes (`check:fast` per commit, 3 full checks, 6 builds incl. 2 production, an `--all` screenshot gate, a11y suite 4 times at 3.7 min) |
+| Time waiting on CI | auto-merge queued on #69 at 10:06 UTC; merged 19:11 UTC |
+
+(moved from STATUS.md unchanged, 2026-12-11)
+
+## Record: For the master, small fixes from client sites (moved from STATUS.md unchanged, 2026-12-13)
+
+Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 5: copy those seven first if not done yet).
+
+- The launch check now ignores the words of a feature a site has switched off (booking, gift cards) and says so; switched on, they count again.
+- Before any run calls a deploy safe, it runs the exact build command the live host runs; a site's deploys failed when a run tested a different one.
+- Text that is not words on the page (link addresses, ids, screen-reader labels) is never offered for tapping in Edit mode.
+
+## Record: Last run: small fixes from client sites (moved from STATUS.md unchanged, 2026-12-13)
+
+One PR, #71 (auto-merge queued), no new dependency; Opus planned and reviewed, one Sonnet run, Haiku docs, three reviews (one finding fixed). Proof: production `out/` 10/10 html and every screen identical to `main`; a11y 316 passed twice.
+- Launch gate: features that are off are skipped and listed; only `[[...]]` in a string counts; old against new, only 5 JSON-array false positives and 6 skipped items differ; 15 tests.
+- Ported `editInPlace: false` (huston-tech-website#86). Its #88 race cannot happen in build 5's photo test (20/20), but it was in the sheet's Escape (failed `a11y` on #70, 1 in 15 here): fixed, 30/30. "Live!" dots crossed the sentence in 783 of 1101 frames, now 0 of 938.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 35 minutes to #71 opening (20:14 to 20:47 UTC) |
+| Commits | 8 on the branch |
+| Time in checks | about 30 minutes (`check:fast` per commit, 1 full check, 6 builds incl. 3 production, an `--all` screenshot gate, a11y suite twice at 3.7 min, 65 repeat runs of two tests) |
+| Time waiting on CI | auto-merge queued on #71; see the PR |
+
+## Record: Needs Grant items 42 and 43 (replaced by build 6, moved from STATUS.md unchanged, 2026-12-13)
+
+42. List items (a post, a team member) still cannot be added or removed by tapping (queued from #68; the try-it half of 42 is fixed in build 5).
+43. Walk build 5 on your iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (tests cannot show iOS keyboards); then `npm run test:sheet` on the Mac.
+
+## Record: Needs Grant item 1, done parts (moved from STATUS.md unchanged, 2026-12-13)
+
+   b, c, e. Done per the client repo's STATUS: the PayPal apps and secrets, `payments` and `giftCardRedemption` on. Five sandbox orders are on the Sheet's preview tab.

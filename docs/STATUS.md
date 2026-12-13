@@ -3,22 +3,22 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-11 (#68 merged 04:27 UTC, #69 19:11 UTC).
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-13 (#72 merged 01:57 UTC).
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #69 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #68 (Edit mode build 4) merged 2026-12-11 04:27 UTC, #69 (build 5) 19:11 UTC. **Open:** none but this docs PR.
-- **Edit mode (#61, #63, #65, #67, #68, #69), off by default:** one tap opens one sheet; tap words, photos, posts and business details; add, move and remove sections and
-  make pages; the ask box (`editor.editMode.ai`) and try-it mode (`editor.editMode.tryIt`, `?try-it`, saves nothing). Mocks and a fake AI only.
+- **Merged:** PRs #1 to #72 except #3 (Dependabot, closed unmerged), #43 (a closed proof PR) and #70; #72 (Edit mode build 6, the tile sheet) merged 2026-12-13 01:57 UTC. **Open:** #70 (docs, auto-merge queued; its `a11y` needs a re-run or a branch update after #71) and #73 (build 6 PR 2: files and list items, auto-merge queued).
+- **Edit mode (#61 to #72), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Page, New, Files, Style); words, photos, links, page names and search text,
+  brand colors and fonts, sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults (item 31).
 
 ## Needs Grant
 
-In order. First: read "Needs your eyes" on #68 (AGENTS.md) and #67 (AGENTS.md), then on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
+In order. First: read "Needs your eyes" on #71 (AGENTS.md, README), #68 (AGENTS.md) and #67 (AGENTS.md), then on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
 
 0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site
    (huston-logic/structural-integrity-engineering), one PR, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
@@ -28,7 +28,6 @@ In order. First: read "Needs your eyes" on #68 (AGENTS.md) and #67 (AGENTS.md), 
 
 1. PayPal for Jewelry Creation Studios (`docs/PAYMENTS.md`, "PayPal"). The site went live with it on 2026-12-04 (huston-logic/jewelry-creation-studios#14).
    a. Done: #45 merged and ported. Copy still to approve: the "time no longer held" words in `src/content/booking.ts`, `stuck-payment-email.ts`, `src/payments/words.ts`.
-   b, c, e. Done per the client repo's STATUS: the PayPal apps and secrets, `payments` and `giftCardRedemption` on. Five sandbox orders are on the Sheet's preview tab.
    d. The tabs and the Apps Script version are done. Open: earlier certificates on the Gift cards tab, if he has any (Balance filled in; 12-character codes).
    f. Open: one real guest card purchase on the live site, refunded (the Sheet's live tabs were empty on 2026-12-07). Mocks could not prove: that a guest is
       offered the card form on his account and comes back, that a refund shows on the order (walk step 10), and that the other mode's keys are refused (step 11).
@@ -121,30 +120,31 @@ In order. First: read "Needs your eyes" on #68 (AGENTS.md) and #67 (AGENTS.md), 
    `contact.turnstileSiteKey` set; `tryIt.ai.enabled: true`; sync:config; PR; one ask on a phone. Privacy page wording (copy decision).
    Mocks could not prove the real Durable Object counts, Turnstile in the ask box on Safari, or the real API.
 41. Walk build 4 on the first real site with Edit mode on (after 35), on a phone: add, edit, move, remove, take back, new page, publish; the live page matches the draft.
-42. List items (a post, a team member) still cannot be added or removed by tapping (queued from #68; the try-it half of 42 is fixed in build 5).
-43. Walk build 5 on your iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (tests cannot show iOS keyboards); then `npm run test:sheet` on the Mac.
+42. Posts, team members and other collection items still cannot be added or removed by tapping (in-block lists can, since build 6). Lists of plain paragraphs and lists nested in a field are not offered either.
+43. Walk build 6 on your iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (21 steps; tests cannot show iOS keyboards, the bottom address bar or VoiceOver); then `npm run test:sheet` on the Mac (WebKit could not be installed in the cloud).
 44. Decide whether CI's `a11y` job should also run the sheet specs in WebKit (owner-only `ci.yml` edit: install webkit, run `npm run test:sheet`; about 1 minute more).
+45. Port #71 to each client site: the launch gate (`scripts/check-placeholders.mjs` and its test), the sheet's Escape fix and the burst
+   (hustonlogic.com already has `editInPlace`). On each live site, read the Cloudflare build command and run exactly that before a deploy is called safe. Port build 6 to hustonlogic.com too (it has Edit mode and try-it): the editor scripts, `worker/editor/edit-mode/`, `src/edit-mode/`, `scripts/finish-build.mjs`, `scripts/fixed-images.mjs` and their tests, then item 43.
+46. Decide: README and AGENTS.md say the launch gate fails on false `decisionsConfirmed` flags; the template has none (from hustonlogic.com). Drop or port.
+47. Build 6 judgment calls to confirm (details in the build 6 PRs): the logo is asked for, not tapped; fonts show only once published; the demo offers swatches only; each review of a brand change makes a preview (previews count toward the daily limit); search title 60 and description 50 to 160 are enforced in the draft route (the build allows 70 and 170).
 
 ## For the master
 
-Earlier lines moved to `docs/history/STATUS-history.md` (Edit mode build 4: copy those six first if not done yet).
+- Edit mode's sheet now opens on big one-word tiles (the thing tapped, then Section, Page, New, Files, Style); each tile opens one screen.
+- Owners can now change, by tapping: where a button goes, a page's menu name and search text, and the brand colors and fonts (a brand change shows a preview first).
+- "Send this to Huston Logic" is on every screen of the sheet, with or without the AI ask box, up to 5 requests a day per owner; the demo never sends.
+- Owners can upload photos and files ahead of time and pick from them, and add or take out items in a section's list; posts and team members are still by chat.
+- A section's example words drawn inside its picture must be content fields, so an owner can tap and ask about them; the image report lists the ones that are not.
 
-- Edit mode build 5 is built and off by default: one tap anywhere opens one sheet from the bottom, named for what was tapped.
-- On a phone the words are typed in a card at the top of the screen, so the keyboard and the browser bar never cover them.
-- A tap on something that cannot change still answers, in one plain line; nothing on the page is a dead tap any more.
-- With the ask box on, words get one-tap suggestions (Shorter, Friendlier, Punchier, Fix typos): a few choices for one credit, nothing published until Publish.
-- The editor now has its own look (one violet accent), the same on every client site, and the page looks like the page while editing.
-- Images a section draws itself cannot be changed by the owner; a site build now lists them, so we can make them changeable before handover.
-- Visitors get nothing new: with Edit mode off, every page is byte-identical; the editor files load only for the signed-in owner or the demo tab.
+## Last run: Edit mode, build 6, the tile sheet (2026-12-13)
 
-## Last run: Edit mode, build 5, the tap sheet and phone polish (2026-12-11)
-
-One PR, #69 (merged 19:11 UTC; auto-merge queued 10:06), no new dependency; WebKit via a new personal cloud environment (`site-template`, adds `cdn.playwright.dev`). Opus planned and reviewed;
-five Sonnet runs, Haiku docs, three reviews, 18 fixes. Proof: production `out/` 67/67 and all screens identical to `main`; a11y 316 passed; WebKit sheet specs 19/19.
+Two PRs, no new dependency; Opus planned and reviewed, four Sonnet implementers in worktrees, Haiku docs; three reviews per PR (no high findings, all fixed or noted).
+- #72 (the tile sheet) merged 01:57 UTC, green on its first CI run. #73 (PR 2: files, list items, words in pictures) is on a new branch: the repo hook blocks the force-push a merged branch needs. Both: production `out/` 47/47 identical to `main`, every page identical in `report:changes -- --all`, a11y 344 and 354 passed.
+- Found and fixed: a tapped brand change could never be published (review now makes the preview the editor requires); a screen's late first focus stole focus under load; an unreadable upload inbox would have blocked all of Edit mode. Screens: https://claude.ai/artifact/ED6D4UDTjeMKtZ2xA7Xmwq (private).
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 2 hours to #69 opening (08:03 to 10:04 UTC) |
-| Commits | 27 on the branch, plus 3 worktree merges |
-| Time in checks | about 45 minutes (`check:fast` per commit, 3 full checks, 6 builds incl. 2 production, an `--all` screenshot gate, a11y suite 4 times at 3.7 min) |
-| Time waiting on CI | auto-merge queued on #69 at 10:06 UTC; merged 19:11 UTC |
+| Wall-clock time | about 3 hours to PR 2 opening (00:06 to about 03:05 UTC) |
+| Commits | 19 for PR 1 (squashed into #72), 9 for PR 2 |
+| Time in checks | about 75 minutes (`check:fast` per commit, 3 full checks, 7 builds incl. 3 production, two `--all` screenshot gates, the a11y suite 7 times at about 4 minutes, repeat runs of the Edit mode specs) |
+| Time waiting on CI | 13 minutes for #72 (01:44 to 01:57 UTC); PR 2: auto-merge queued, see the PR |

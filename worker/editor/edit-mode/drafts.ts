@@ -5,8 +5,12 @@ import { IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
 import { MAX_DOC_KEYS, docEditableFields, parseDocKey } from "../../../src/edit-mode/doc-fields.ts";
-import { editableFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
+import { editableFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
+import { ACCENT_SWATCHES, BRAND_SWATCHES } from "../../../src/edit-mode/brand-swatches.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
+import { fontOptions, listPages, logoOf, withColor, type FontOptions } from "../../../src/edit-mode/site-view.ts";
+import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
+import type { Palette } from "../../../src/brand/contrast-pairs.ts";
 import { GitHubError } from "../github.ts";
 import { isObject } from "../json.ts";
 import { MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
@@ -39,6 +43,28 @@ import {
   type Layouts,
   type NewPages,
 } from "./layout.ts";
+import {
+  addedFields,
+  applyListAction,
+  countListChanges,
+  hasAdded,
+  isAddedItemPointer,
+  itemPointer,
+  LIST_POINTER_RE,
+  listDraftFor,
+  listEditIsLive,
+  listKey,
+  parseListKey,
+  listOperations,
+  listSpecs,
+  listViews,
+  parseLists,
+  shownItems,
+  type ListAction,
+  type ListSpec,
+  type ListView,
+  type Lists,
+} from "./lists.ts";
 
 const DRAFT_TTL = 2_592_000;
 const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
@@ -79,6 +105,8 @@ interface Draft {
   base: Bases;
   /** Pages the owner is making, by path (design S4); their sections are in `layouts`. */
   pages: NewPages;
+  /** Items added to and taken out of lists inside sections that are on a live page (build 6, PR 2). */
+  lists: Lists;
   review?: string;
   published?: { change: number; edits: Edit[] };
   /** The last ask box answer's edits (and layout), so "Drop last ask" can put things back. Cleared by a discard or a publish. */
@@ -100,6 +128,17 @@ export interface LayoutView {
   entries: EntryView[];
 }
 
+/** What the Style screen shows (build 6, D3). `palette` is every color token after the draft's edits, as the operation would leave it. */
+export interface BrandState {
+  fixed: boolean;
+  colors: { brand: string; accent: string };
+  palette: Record<string, string>;
+  fonts: Record<FontRole, string>;
+  fontOptions: FontOptions;
+  logo: { src: string; alt: string } | null;
+  swatches: { brand: string[]; accent: string[] };
+}
+
 export interface EditStateData {
   /** The page's editable fields; null when there is no live page file there; absent from a status answer, which never reads the site. A new block's index is "@<id>". For a draft new page, the page's own new blocks. */
   page?: { path: string; blocks: { index: number | string; type: string; fields: EditorField[] }[] } | null;
@@ -109,6 +148,16 @@ export interface EditStateData {
   newPage?: { path: string; name: string; title: string; description: string; menu: boolean } | null;
   /** Every draft new page. */
   newPages: { path: string; name: string }[];
+  /** Every live page file (name: its menu label, else its title), menu order first, then by path. Absent from a status answer. */
+  pages?: { path: string; name: string }[];
+  /** A live page's search title, search description and menu name (draft values applied); null for a draft new page or a path with no page. Absent from a status answer. */
+  meta?: { fields: EditorField[] } | null;
+  /** The lists of objects in the live page's sections (questions, steps, photos) with the draft's items added and taken out; absent from a status answer, empty without a live page. */
+  lists?: ListView[];
+  /** The owner's upload inbox, newest first; null while uploads are off or cannot be read. Absent from a status answer. */
+  uploads?: StateUpload[] | null;
+  /** The brand with the draft's brand edits applied. Absent from a status answer; null when the site's brand file cannot be read. */
+  brand?: BrandState | null;
   /** The documents asked for with `docs`, only those that are live and have editable fields; absent from a status answer. */
   docs?: EditorDoc[];
   draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null };
@@ -117,6 +166,14 @@ export interface EditStateData {
   change: { change: number; state: string; title: string } | null;
   undoable: boolean;
   uploadsOn: boolean;
+}
+
+/** One upload as the Files screen needs it. */
+export interface StateUpload {
+  id: string;
+  name: string;
+  kind: "photo" | "pdf";
+  onSite?: boolean;
 }
 
 export interface EditSaveData {
@@ -128,6 +185,8 @@ export interface LayoutSaveData {
   layout: LayoutView;
   /** An added section's key ("@id"). */
   id?: string;
+  /** The list an item action changed, as the state answer's `lists` shows it. */
+  list?: ListView;
   /** A moved or added section's place among the sections that are not removed (1-based), and how many there are. */
   position?: number;
   total?: number;
@@ -142,6 +201,9 @@ export interface LayoutInput {
   block?: unknown;
   direction?: unknown;
   to?: unknown;
+  /** Item actions: the list's pointer inside the block's content ("/items") and the item's original index, or "@<id>" for an added one. */
+  list?: unknown;
+  index?: unknown;
 }
 
 export interface PageInput {
@@ -170,6 +232,8 @@ export interface EditReviewData {
   proposal: string;
   changeList: string;
   summary: string;
+  /** The change touches the brand, which the editor publishes only once a preview has been made (build 6, D3). */
+  brand: boolean;
 }
 
 /** What the editor's build says: fine (and how to store it) or the problems in plain words. */
@@ -179,11 +243,15 @@ export interface DraftDeps {
   kv: KVNamespace;
   registry: readonly AnyBlockDefinition[];
   uploadsOn: boolean;
+  /** The site's brand is set by Huston Logic (`fixedBrand`): the Style screen says so, and the build refuses every brand edit. */
+  fixedBrand: boolean;
   readSite: () => Promise<Snapshot>;
   build: (summary: string, operations: unknown, owner: Owner, snapshot: Snapshot) => Promise<BuildOutcome>;
   discardProposal: (id: string) => Promise<unknown>;
   /** The newest change and the change numbered `wanted`, with their states; null when GitHub cannot be reached. */
   changes: (wanted?: number) => Promise<ChangeView[] | null>;
+  /** The owner's upload inbox for the state answer; null while uploads are off. */
+  uploadList: () => Promise<StateUpload[] | null>;
 }
 
 export interface DraftMethods {
@@ -227,7 +295,7 @@ function parseEdits(value: unknown): Edit[] | null {
   return edits.every((edit): edit is Edit => edit !== null) ? edits : null;
 }
 
-const emptyDraft = (): Draft => ({ edits: [], layouts: {}, base: {}, pages: {} });
+const emptyDraft = (): Draft => ({ edits: [], layouts: {}, base: {}, pages: {}, lists: {} });
 
 function parseAskLayout(value: Record<string, unknown>): AskLayout | null {
   if (typeof value.page !== "string" || !PAGE_PATH_RE.test(value.page)) return null;
@@ -241,7 +309,7 @@ function parseAskLayout(value: Record<string, unknown>): AskLayout | null {
 function parseDraft(value: unknown): Draft {
   if (!isObject(value)) return emptyDraft();
   const edits = parseEdits(value.edits) ?? [];
-  const draft: Draft = { edits, layouts: parseLayouts(value.layouts), base: parseBases(value.base), pages: parseNewPages(value.pages) };
+  const draft: Draft = { edits, layouts: parseLayouts(value.layouts), base: parseBases(value.base), pages: parseNewPages(value.pages), lists: parseLists(value.lists) };
   if (typeof value.review === "string") draft.review = value.review;
   if (isObject(value.published) && typeof value.published.change === "number") {
     const held = parseEdits(value.published.edits);
@@ -267,21 +335,57 @@ function livePage(snapshot: Snapshot, path: string): { blocks: unknown[] } | nul
   return { blocks: page.blocks };
 }
 
-/** A target is a page path or the key of a document Edit mode changes. */
-const isTarget = (value: unknown): value is string => typeof value === "string" && (PAGE_PATH_RE.test(value) || parseDocKey(value) !== null);
+/** The brand settings as an edit target (build 6, D7). Not a document in `docEditableFields`, which the ask box and try-it mode use. */
+export const BRAND_TARGET = "settings:brand";
+
+/** A target is a page path, the key of a document Edit mode changes, or the brand settings. */
+const isTarget = (value: unknown): value is string => typeof value === "string" && (PAGE_PATH_RE.test(value) || value === BRAND_TARGET || parseDocKey(value) !== null);
 const isPageTarget = (target: string): boolean => PAGE_PATH_RE.test(target);
+
+const META_FIELDS: readonly EditableText[] = [
+  { pointer: "/title", kind: "text", label: "Title for search", max: 60, min: 1, required: true },
+  { pointer: "/description", kind: "text", label: "Description for search", max: 160, min: 50, required: true },
+  { pointer: "/menu/label", kind: "text", label: "Name in the menu", max: MENU_LABEL_MAX, min: 1, required: true },
+];
+const HREF_MAX = 300;
+const BUTTON_TEXT = ": button text";
+
+/** A live page's own search text and menu name; the menu name only when the page has a menu entry. */
+const metaFieldsOf = (page: unknown): EditableText[] =>
+  META_FIELDS.filter((field) => field.pointer !== "/menu/label" || (isObject(page) && isObject(page.menu) && typeof page.menu.label === "string"));
+
+type BrandField = { pointer: string; label: string; live: string } & ({ kind: "color"; role: "brand" | "accent" } | { kind: "font"; role: FontRole });
+const BRAND_FIELDS: readonly BrandField[] = [
+  { pointer: "/colors/brand", label: "Brand color", live: "/colors/green", kind: "color", role: "brand" },
+  { pointer: "/colors/accent", label: "Accent color", live: "/colors/rust", kind: "color", role: "accent" },
+  { pointer: "/fonts/display", label: "Heading font", live: "/fonts/display", kind: "font", role: "display" },
+  { pointer: "/fonts/body", label: "Body font", live: "/fonts/body", kind: "font", role: "body" },
+  { pointer: "/fonts/accent", label: "Accent font", live: "/fonts/accent", kind: "font", role: "accent" },
+];
+const brandField = (pointer: string): BrandField | undefined => BRAND_FIELDS.find((field) => field.pointer === pointer);
+const HEX_RE = /^#[0-9a-f]{6}$/;
 
 /** The file a target names, as the site holds it now: a page file, an item file or a settings file. */
 function rootOf(snapshot: Snapshot, target: string): unknown {
   if (isPageTarget(target)) return snapshot.pages.get(target);
+  if (target === BRAND_TARGET) return snapshot.settings.get("brand");
   const doc = parseDocKey(target);
   if (doc === null) return undefined;
   return doc.type === "item" ? snapshot.items.get(`${doc.kind}/${doc.slug}`) : snapshot.settings.get(doc.name);
 }
 
+/** The value an edit's pointer names in the file as it is now; the brand's color pointers name the palette's own tokens. */
+function liveValue(snapshot: Snapshot, target: string, pointer: string): unknown {
+  const root = rootOf(snapshot, target);
+  if (target !== BRAND_TARGET) return valueAt(root, pointer);
+  const field = brandField(pointer);
+  return field ? valueAt(root, field.live) : undefined;
+}
+
 /** The target in the owner's words, for a stale-edit message. */
 function whereIs(target: string): string {
   if (isPageTarget(target)) return target;
+  if (target === BRAND_TARGET) return "your brand";
   const doc = parseDocKey(target);
   if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
   return "your business details";
@@ -326,8 +430,92 @@ type Located = { ok: true; field: EditableField; current: unknown; value: unknow
 
 const CANNOT = "That part of the page can't be changed here. Ask your AI app instead.";
 
+/** A field in an item the owner added to a list: its words start from the copy the item was made from, and are checked like any other field. */
+function addedItemField(
+  registry: readonly AnyBlockDefinition[],
+  live: { blocks: unknown[] } | null,
+  page: string,
+  item: NonNullable<ReturnType<typeof itemPointer>>,
+  fieldItem: ReturnType<typeof itemPointer>,
+  lists: Lists,
+): { field: EditableField; current: unknown } | null {
+  const draft = listDraftFor(lists, page, item.block, item.list);
+  const at = draft?.added.findIndex((entry) => entry.id === item.added) ?? -1;
+  const block = live?.blocks[item.block];
+  if (!draft || at === -1 || !isObject(block) || !isObject(block.content) || !fieldItem || fieldItem.added !== item.added) return null;
+  const definition = registry.find((entry) => entry.type === block.type);
+  const spec = definition ? listSpecs(definition).find((entry) => entry.pointer === item.list) : undefined;
+  const liveList = spec ? block.content[spec.name] : undefined;
+  if (!spec || !Array.isArray(liveList)) return null;
+  const added = draft.added[at];
+  const place = liveList.length - draft.removed.length + at + 1;
+  const field = addedFields(spec, added.id, place, added.content).find((entry) => entry.pointer === `${item.list}/@${added.id}${fieldItem.rest}`);
+  return field ? { field, current: valueAt(added.content, item.rest) } : null;
+}
+
+/** A block field on a page and where its current value is: `fieldPointer` names the field in the block's definition, `pointer` the value (the same, except for a button's link). */
+function pageField(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, layouts: Layouts, lists: Lists, fieldPointer = pointer): { field: EditableField; current: unknown } | null {
+  const named = newBlockPointer(pointer);
+  if (named) {
+    // A section the owner added: its words start from the example it was made from, and are checked like any other field.
+    const entry = own(layouts, page)?.find((item) => isNewEntry(item) && item.id === named.id && item.removed !== true);
+    const fieldNamed = newBlockPointer(fieldPointer);
+    if (!entry || !isNewEntry(entry) || !fieldNamed) return null;
+    const field = fieldsOf(registry, { type: entry.type, content: entry.content })?.fields.find((item) => item.pointer === fieldNamed.field);
+    return field ? { field, current: valueAt(entry.content, named.field) } : null;
+  }
+  const live = livePage(snapshot, page);
+  const item = itemPointer(pointer);
+  if (item?.added !== undefined) return addedItemField(registry, live, page, item, itemPointer(fieldPointer), lists);
+  const match = POINTER_RE.exec(pointer);
+  const fieldMatch = POINTER_RE.exec(fieldPointer);
+  if (!live || !match || !fieldMatch) return null;
+  const field = fieldsOf(registry, live.blocks[Number(match[1])])?.fields.find((entry) => entry.pointer === fieldMatch[2]);
+  return field ? { field, current: valueAt(snapshot.pages.get(page), pointer) } : null;
+}
+
+/** A text edit's value checked against the limits the field names (the build's validator judges the rest). */
+function checkedText(field: EditableText, value: unknown, current: unknown): Located {
+  const shaped = checkShape(field, value, current);
+  if (!shaped.ok) return { ok: false, problem: shaped.problem };
+  const text = typeof shaped.value === "string" ? shaped.value.trim() : "";
+  if (text.length < field.min || text.length > field.max) {
+    const range = field.min > 1 ? `${field.min} to ${field.max}` : `up to ${field.max}`;
+    return { ok: false, problem: `"${field.label}" takes ${range} characters; this has ${text.length}.` };
+  }
+  return { ok: true, field, current, value: text };
+}
+
+/** A live page's own search title and description and menu name (design D7). */
+function locateMeta(snapshot: Snapshot, page: string, pointer: string, value: unknown): Located | null {
+  if (!META_FIELDS.some((field) => field.pointer === pointer)) return null;
+  const live = livePage(snapshot, page);
+  const field = metaFieldsOf(snapshot.pages.get(page)).find((item) => item.pointer === pointer);
+  if (!live || !field) return { ok: false, problem: CANNOT };
+  return checkedText(field, value, valueAt(snapshot.pages.get(page), pointer));
+}
+
+/** A button's link: the pointer is the action's `/href`, and its `/label` must be a button label the owner can already change. `label.current` is the link's own value. */
+function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts, lists: Lists): Located {
+  const label = pageField(registry, snapshot, page, pointer, layouts, lists, `${pointer.slice(0, -"/href".length)}/label`);
+  if (!label || label.field.kind !== "text" || !label.field.label.endsWith(BUTTON_TEXT)) return { ok: false, problem: CANNOT };
+  const field: EditableText = { pointer, kind: "text", label: `${label.field.label.slice(0, -BUTTON_TEXT.length)}: where it goes`, max: HREF_MAX, min: 1, required: true };
+  return checkedText(field, value, label.current);
+}
+
+/** The brand settings (design D7): a color is held as written (#rrggbb, lower case); the build's operation judges it and the font list. */
+function locateBrand(snapshot: Snapshot, pointer: string, value: unknown): Located {
+  const field = brandField(pointer);
+  if (!field) return { ok: false, problem: CANNOT };
+  if (typeof value !== "string" || value.trim() === "") return { ok: false, problem: field.kind === "color" ? `"${field.label}" takes a color written as #rrggbb, like #1e4fa3.` : `"${field.label}" takes one of the fonts on the list.` };
+  const text = field.kind === "color" ? value.trim().toLowerCase() : value.trim();
+  const shaped: EditableText = { pointer, kind: "text", label: field.label, max: 40, min: 1, required: true };
+  return { ok: true, field: shaped, current: liveValue(snapshot, BRAND_TARGET, pointer), value: text };
+}
+
 /** The field a pointer names on a live page or in a live document, its current value, and the value checked for shape (build 1's per-field checks). */
-function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts = {}): Located {
+function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts = {}, lists: Lists = {}): Located {
+  if (page === BRAND_TARGET) return locateBrand(snapshot, pointer, value);
   if (!isPageTarget(page)) {
     const doc = rootOf(snapshot, page);
     const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
@@ -336,25 +524,13 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
     const shaped = checkShape(found, value, current);
     return shaped.ok ? { ok: true, field: found, current, value: shaped.value } : { ok: false, problem: shaped.problem };
   }
-  const named = newBlockPointer(pointer);
-  if (named) {
-    // A section the owner added: its words start from the example it was made from, and are checked like any other field.
-    const entry = own(layouts, page)?.find((item) => isNewEntry(item) && item.id === named.id && item.removed !== true);
-    if (!entry || !isNewEntry(entry)) return { ok: false, problem: CANNOT };
-    const field = fieldsOf(registry, { type: entry.type, content: entry.content })?.fields.find((item) => item.pointer === named.field);
-    if (!field) return { ok: false, problem: CANNOT };
-    const current = valueAt(entry.content, named.field);
-    const shaped = checkShape(field, value, current);
-    return shaped.ok ? { ok: true, field, current, value: shaped.value } : { ok: false, problem: shaped.problem };
-  }
-  const live = livePage(snapshot, page);
-  const match = POINTER_RE.exec(pointer);
-  if (!live || !match) return { ok: false, problem: CANNOT };
-  const field = fieldsOf(registry, live.blocks[Number(match[1])])?.fields.find((entry) => entry.pointer === match[2]);
-  if (!field) return { ok: false, problem: CANNOT };
-  const current = valueAt(snapshot.pages.get(page), pointer);
-  const shaped = checkShape(field, value, current);
-  return shaped.ok ? { ok: true, field, current, value: shaped.value } : { ok: false, problem: shaped.problem };
+  const meta = locateMeta(snapshot, page, pointer, value);
+  if (meta) return meta;
+  if (pointer.endsWith("/href")) return locateHref(registry, snapshot, page, pointer, value, layouts, lists);
+  const where = pageField(registry, snapshot, page, pointer, layouts, lists);
+  if (!where) return { ok: false, problem: CANNOT };
+  const shaped = checkShape(where.field, value, where.current);
+  return shaped.ok ? { ok: true, field: where.field, current: where.current, value: shaped.value } : { ok: false, problem: shaped.problem };
 }
 
 /** The edits with one more field set. A value equal to where the field started drops the edit. */
@@ -380,14 +556,21 @@ function forgetAsk(draft: Draft, page: unknown, pointer: unknown): void {
   else draft.lastAsk = { items, ...(layout ? { layout } : {}) };
 }
 
-/** What the draft holds that becomes operations. */
-type Content = Pick<Draft, "edits" | "layouts" | "pages">;
+/** What the draft holds that becomes operations. `lists` may be left out where a draft has none. */
+type Content = Pick<Draft, "edits" | "layouts" | "pages"> & { lists?: Lists };
+
+const listsOf = (content: Content): Lists => content.lists ?? {};
+/** An edit is published when its section is on the page and, in a list, its item is. */
+const isLive = (edit: Edit, content: Content): boolean => editIsLive(edit, content.layouts) && listEditIsLive(edit, listsOf(content));
+/** The owner's count: live edits, sections, pages, and each item added or taken out of a list. */
+const changesIn = (content: Content): number =>
+  countChanges(content.edits.filter((edit) => listEditIsLive(edit, listsOf(content))), content.layouts, content.pages) + countListChanges(listsOf(content), content.layouts, (page) => has(content.pages, page));
 
 const summaryFor = (content: Content): string => {
-  const live = content.edits.filter((edit) => editIsLive(edit, content.layouts));
-  const pages = [...new Set([...live.map((edit) => edit.page).filter(isPageTarget), ...Object.keys(content.layouts), ...Object.keys(content.pages)])];
+  const live = content.edits.filter((edit) => isLive(edit, content));
+  const pages = [...new Set([...live.map((edit) => edit.page).filter(isPageTarget), ...Object.keys(content.layouts), ...Object.keys(content.pages), ...Object.keys(listsOf(content))])];
   const docs = new Set(live.map((edit) => edit.page).filter((target) => !isPageTarget(target))).size;
-  const total = countChanges(content.edits, content.layouts, content.pages);
+  const total = changesIn(content);
   const count = `${total} ${total === 1 ? "change" : "changes"}`;
   const where = pages[0] === "/" ? "the home page" : pages[0];
   const onPages = pages.length === 1 ? where : `${pages.length} pages`;
@@ -398,6 +581,11 @@ const summaryFor = (content: Content): string => {
 
 /** An emptied optional line is "set to nothing", which removes the key from its file. */
 function setOperation(edit: Edit): unknown {
+  if (edit.page === BRAND_TARGET) {
+    const field = brandField(edit.pointer);
+    if (field?.kind === "font") return { op: "set_font", role: field.role, font: edit.value };
+    return { op: "set_brand_color", role: field?.kind === "color" ? field.role : "brand", value: edit.value };
+  }
   const value = edit.value === "" ? null : edit.value;
   if (isPageTarget(edit.page)) return { op: "set", page: edit.page, pointer: edit.pointer, value };
   const doc = parseDocKey(edit.page);
@@ -411,8 +599,10 @@ function setOperation(edit: Edit): unknown {
  * block instead), make no `set`.
  */
 export function operationsFor(content: Content, firstMenuOrder = 10): unknown[] {
-  const sets = content.edits.filter((edit) => newBlockPointer(edit.pointer) === null && editIsLive(edit, content.layouts)).map(setOperation);
-  return [...sets, ...structuralOperations(content.layouts, content.pages, content.edits, firstMenuOrder)];
+  const sets = content.edits.filter((edit) => newBlockPointer(edit.pointer) === null && !isAddedItemPointer(edit.pointer) && isLive(edit, content)).map(setOperation);
+  // Items in a list are addressed by their original place, so they go right after the sets and before any section is removed or moved.
+  const items = listOperations(listsOf(content), content.layouts, (page) => has(content.pages, page), content.edits);
+  return [...sets, ...items, ...structuralOperations(content.layouts, content.pages, content.edits, firstMenuOrder)];
 }
 
 /** The next free place in the menu, after the pages that have one. */
@@ -431,7 +621,9 @@ function pruneEdits(draft: Draft): void {
   for (const entries of Object.values(draft.layouts)) for (const entry of entries) if (isNewEntry(entry)) ids.add(`${entry.id}`);
   draft.edits = draft.edits.filter((edit) => {
     const named = newBlockPointer(edit.pointer);
-    return named === null || (has(draft.layouts, edit.page) && ids.has(named.id));
+    if (named !== null) return has(draft.layouts, edit.page) && ids.has(named.id);
+    const item = itemPointer(edit.pointer);
+    return item?.added === undefined || hasAdded(draft.lists, edit.page, item.block, item.list, item.added);
   });
 }
 
@@ -462,6 +654,24 @@ function parseLayoutInput(input: LayoutInput): { page: string; action: LayoutAct
   }
 }
 
+const LIST_ACTIONS = new Set(["add-item", "remove-item", "restore-item"]);
+const LIST_WHY = "Say which page, which section and which list.";
+
+/** One item action as a list action; or the plain reason it can't be read. */
+function parseListInput(input: LayoutInput): { page: string; action: ListAction } | string {
+  const { page, block, list, index } = input;
+  if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return LIST_WHY;
+  if (typeof block !== "number" || !Number.isInteger(block) || block < 0 || typeof list !== "string" || !LIST_POINTER_RE.test(list)) return LIST_WHY;
+  if (input.action === "add-item") return { page, action: { action: "add-item", block, list } };
+  if (input.action === "remove-item") {
+    if (typeof index === "number" && Number.isInteger(index) && index >= 0) return { page, action: { action: "remove-item", block, list, index } };
+    if (typeof index === "string" && /^@[1-9][0-9]*$/.test(index)) return { page, action: { action: "remove-item", block, list, index } };
+    return "Say which item to take out.";
+  }
+  if (typeof index === "number" && Number.isInteger(index) && index >= 0) return { page, action: { action: "restore-item", block, list, index } };
+  return "Say which item to take back.";
+}
+
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export function createDrafts(deps: DraftDeps): DraftMethods {
@@ -474,7 +684,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
   async function write(owner: Owner, draft: Draft): Promise<void> {
     const key = await keyFor(owner);
-    const empty = draft.edits.length === 0 && Object.keys(draft.layouts).length === 0 && Object.keys(draft.pages).length === 0;
+    const empty = draft.edits.length === 0 && Object.keys(draft.layouts).length === 0 && Object.keys(draft.pages).length === 0 && Object.keys(draft.lists).length === 0;
     if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined) await kv.delete(key);
     else await kv.put(key, JSON.stringify(draft), { expirationTtl: DRAFT_TTL });
   }
@@ -494,16 +704,24 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     const problems: string[] = [];
     for (const edit of draft.edits) {
       // Words in a new section start from its example, and words in a removed section are not published: neither compares with the page.
-      if (newBlockPointer(edit.pointer) !== null || !editIsLive(edit, draft.layouts)) continue;
+      if (newBlockPointer(edit.pointer) !== null || isAddedItemPointer(edit.pointer) || !isLive(edit, draft)) continue;
       // An edit made while a change is publishing starts from that change's text, which the page file only has once it is live.
       const publishing = held.some((h) => h.page === edit.page && h.pointer === edit.pointer && deepEqual(h.value, edit.before));
       // A document must still be one Edit mode changes (a live item, a field it offers): an item archived since is not published.
-      if (!isPageTarget(edit.page) && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer)) {
+      if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer)) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Use Discard and make your other changes again.`);
         continue;
       }
-      if (!publishing && !deepEqual(valueAt(rootOf(snapshot, edit.page), edit.pointer), edit.before)) {
+      if (!publishing && !deepEqual(liveValue(snapshot, edit.page, edit.pointer), edit.before)) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} has changed since you edited it. Use Discard and make that change again.`);
+      }
+    }
+    for (const [page, byKey] of Object.entries(draft.lists)) {
+      for (const [key, list] of Object.entries(byKey)) {
+        const named = parseListKey(key);
+        const block = named ? livePage(snapshot, page)?.blocks[named.block] : undefined;
+        const now = named && isObject(block) && isObject(block.content) ? block.content[named.pointer.slice(1)] : undefined;
+        if (!Array.isArray(now) || !deepEqual(now, list.base)) problems.push(`A list on ${page} has changed since you started changing it. Use Discard and start again.`);
       }
     }
     for (const page of Object.keys(draft.layouts)) {
@@ -536,7 +754,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     delete draft.review;
   }
 
-  const countOf = (draft: Draft): number => countChanges(draft.edits, draft.layouts, draft.pages);
+  const countOf = (draft: Draft): number => changesIn(draft);
   const countText = (draft: Draft): string => `${plural(countOf(draft), "unpublished change", "unpublished changes")}.`;
 
   /** The collection kinds that have a live item, which decides whether a list section is offered. */
@@ -595,11 +813,89 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
   const freshId = (): string => newId();
 
+  /** The brand with the draft's brand edits applied the way the operations apply them (same functions, same order). */
+  function brandState(snapshot: Snapshot, draft: Draft): BrandState | null {
+    const file = snapshot.settings.get("brand");
+    if (!isObject(file) || !isObject(file.colors) || !isObject(file.fonts)) return null;
+    let palette = file.colors as unknown as Palette;
+    const fonts: Record<FontRole, string> = { display: String(file.fonts.display), body: String(file.fonts.body), accent: String(file.fonts.accent) };
+    for (const edit of draft.edits) {
+      const field = edit.page === BRAND_TARGET ? brandField(edit.pointer) : undefined;
+      if (!field || typeof edit.value !== "string") continue;
+      if (field.kind === "font") {
+        if (CURATED_FONTS[field.role].some((font) => font.id === edit.value)) fonts[field.role] = edit.value;
+      } else if (HEX_RE.test(edit.value)) {
+        palette = withColor(palette, field.role, edit.value);
+      }
+    }
+    return {
+      fixed: deps.fixedBrand,
+      colors: { brand: palette.green, accent: palette.rust },
+      palette: { ...palette },
+      fonts,
+      fontOptions: fontOptions(),
+      logo: logoOf(file),
+      swatches: { brand: [...BRAND_SWATCHES], accent: [...ACCENT_SWATCHES] },
+    };
+  }
+
+  function metaState(snapshot: Snapshot, draft: Draft, path: string): { fields: EditorField[] } | null {
+    if (livePage(snapshot, path) === null) return null;
+    const page = snapshot.pages.get(path);
+    return { fields: metaFieldsOf(page).map((field) => ({ ...field, value: draft.edits.find((edit) => edit.page === path && edit.pointer === field.pointer)?.value ?? valueAt(page, field.pointer) })) };
+  }
+
+  /** Adds an item to, takes an item out of, or takes an item back into a list inside a section of a live page. Nothing is stored unless the whole draft builds. */
+  async function listSave(owner: Owner, input: LayoutInput): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>> {
+    const parsed = parseListInput(input);
+    if (typeof parsed === "string") return problemsOf([parsed]);
+    const { page, action } = parsed;
+    return guarded<LayoutSaveData | { problems: string[] }>(async () => {
+      const snapshot = await deps.readSite();
+      const draft = await load(owner);
+      if (draft.published) return problemsOf([PUBLISHING]);
+      const stale = staleProblems(snapshot, draft);
+      if (stale.length > 0) return problemsOf(stale);
+      if (has(draft.pages, page)) return problemsOf(["Publish this new page first; then its lists can be changed."]);
+      const block = livePage(snapshot, page)?.blocks[action.block];
+      const definition = isObject(block) ? registry.find((entry) => entry.type === block.type) : undefined;
+      const spec: ListSpec | undefined = definition ? listSpecs(definition).find((entry) => entry.pointer === action.list) : undefined;
+      const liveList = isObject(block) && isObject(block.content) && spec ? block.content[spec.name] : undefined;
+      if (!definition || !spec || !Array.isArray(liveList)) return problemsOf(["That list can't be changed here."]);
+      if ((own(draft.layouts, page) ?? []).some((entry) => !isNewEntry(entry) && entry.from === action.block && entry.removed === true)) return problemsOf(["Take that section back first."]);
+
+      const current = listDraftFor(draft.lists, page, action.block, action.list);
+      const shown = shownItems(liveList, current, page, action.block, action.list, draft.edits);
+      const example = isObject(definition.example) ? definition.example[spec.name] : undefined;
+      const result = applyListAction(current, action, spec, liveList, shown, example);
+      if (!result.ok) return problemsOf([result.problem]);
+
+      const key = listKey(action.block, action.list);
+      const onPage = { ...(own(draft.lists, page) ?? {}) };
+      if (result.draft === null) delete onPage[key];
+      else onPage[key] = result.draft;
+      const lists: Lists = { ...draft.lists };
+      if (Object.keys(onPage).length === 0) delete lists[page];
+      else lists[page] = onPage;
+      const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists });
+      if (problems) return problemsOf(problems);
+
+      await dropReview(draft);
+      draft.lists = lists;
+      pruneEdits(draft);
+      await write(owner, draft);
+      const layout = layoutView(snapshot, draft, page);
+      const list = listViews((livePage(snapshot, page)?.blocks ?? []), registry, page, draft.lists, draft.layouts, draft.edits, false).find((entry) => entry.block === action.block && entry.pointer === action.list);
+      if (!layout || !list) return problemsOf(["That list can't be changed here."]);
+      return { text: countText(draft), data: { count: countOf(draft), layout, list, ...(result.id === undefined ? {} : { id: result.id }) } };
+    }, { problems: [GITHUB_DOWN] });
+  }
+
   return {
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
         const draft = await load(owner);
-        const [snapshot, listed] = await Promise.all([path === null ? Promise.resolve(null) : deps.readSite(), deps.changes(draft.published?.change)]);
+        const [snapshot, listed, uploads] = await Promise.all([path === null ? Promise.resolve(null) : deps.readSite(), deps.changes(draft.published?.change), path === null ? Promise.resolve(null) : deps.uploadList()]);
         const changes = listed ?? [];
         const latest = changes[0];
         const blocks: NonNullable<EditStateData["page"]>["blocks"] = [];
@@ -637,6 +933,11 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
             : {
                 page: found || newPage ? { path: path ?? "", blocks } : null,
                 docs,
+                lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
+                uploads,
+                pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
+                meta: PAGE_PATH_RE.test(path) ? metaState(snapshot, draft, path) : null,
+                brand: brandState(snapshot, draft),
                 layout: layoutView(snapshot, draft, path),
                 newPage: newPage ? { path, name: newPage.name, title: newPage.title, description: newPage.description, menu: newPage.menu } : null,
               }),
@@ -657,13 +958,13 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       return guarded<EditSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        const located = locate(registry, snapshot, page, pointer, value, draft.layouts);
+        const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists);
         if (!located.ok) return problemsOf([located.problem]);
 
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const edits = withEdit(draft.edits, draft.published?.edits ?? [], page, pointer, located);
-        const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages });
+        const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists });
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         forgetAsk(draft, page, pointer);
@@ -697,7 +998,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         let edits = draft.edits;
         const touched = new Map<string, { prior: Edit | null; label: string }>();
         for (const item of items) {
-          const located = locate(registry, snapshot, page, item.pointer, item.value, draft.layouts);
+          const located = locate(registry, snapshot, page, item.pointer, item.value, draft.layouts, draft.lists);
           if (!located.ok) return problemsOf([located.problem]);
           if (!touched.has(item.pointer)) touched.set(item.pointer, { prior: edits.find((edit) => edit.page === page && edit.pointer === item.pointer) ?? null, label: located.field.label });
           edits = withEdit(edits, held, page, item.pointer, located);
@@ -711,7 +1012,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
           labels.push({ pointer, label });
         }
         if (changed.length === 0) return { text: "Nothing needed changing.", data: { count: countOf(draft), changed: [] } };
-        const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages });
+        const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists });
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         draft.edits = edits;
@@ -746,6 +1047,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     },
 
     async layoutSave(owner, input, options = {}) {
+      if (typeof input.action === "string" && LIST_ACTIONS.has(input.action)) return listSave(owner, input);
       const parsed = parseLayoutInput(input);
       if (typeof parsed === "string") return problemsOf([parsed]);
       const { page, action } = parsed;
@@ -769,7 +1071,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
           layouts[page] = result.entries;
           if (!where.isNew) base[page] = own(draft.base, page) ?? where.ctx.liveTypes.slice();
         }
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages: draft.pages });
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages: draft.pages, lists: draft.lists });
         if (problems) return problemsOf(problems);
 
         const prior = { page, entries: own(draft.layouts, page) ?? null, base: own(draft.base, page) ?? null };
@@ -815,7 +1117,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         if (!hero) return problemsOf(["This site has no top section to start a page with."]);
         const pages = { ...draft.pages, [made.path]: { name: name.trim(), title: title.trim(), description: description.trim(), menu } };
         const layouts = { ...draft.layouts, [made.path]: [hero] };
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages });
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages, lists: draft.lists });
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         draft.pages = pages;
@@ -858,6 +1160,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       draft.layouts = {};
       draft.base = {};
       draft.pages = {};
+      draft.lists = {};
       await write(owner, draft);
       return { text: "Your unpublished changes were discarded.", data: null };
     },
@@ -881,7 +1184,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         if (stored.isError || typeof data.proposal_id !== "string" || typeof data.change_list !== "string") return fail(stored.text, null);
         draft.review = data.proposal_id;
         await write(owner, draft);
-        return { text: stored.text, data: { proposal: data.proposal_id, changeList: data.change_list, summary } };
+        const brand = operations.some((op) => isObject(op) && (op.op === "set_brand_color" || op.op === "set_font"));
+        return { text: stored.text, data: { proposal: data.proposal_id, changeList: data.change_list, summary, brand } };
       }, null);
     },
 
@@ -889,12 +1193,13 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       const draft = await load(owner);
       if (draft.review !== proposalId) return;
       // Edits on a page whose sections changed no longer line up with the live page's numbers, so they are not held as "publishing".
-      const restructured = new Set([...Object.keys(draft.layouts), ...Object.keys(draft.pages)]);
-      draft.published = { change, edits: draft.edits.filter((edit) => !restructured.has(edit.page) && editIsLive(edit, draft.layouts)) };
+      const restructured = new Set([...Object.keys(draft.layouts), ...Object.keys(draft.pages), ...Object.keys(draft.lists)]);
+      draft.published = { change, edits: draft.edits.filter((edit) => !restructured.has(edit.page) && isLive(edit, draft)) };
       draft.edits = [];
       draft.layouts = {};
       draft.base = {};
       draft.pages = {};
+      draft.lists = {};
       delete draft.lastAsk;
       delete draft.review;
       await write(owner, draft);

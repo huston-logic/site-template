@@ -17,6 +17,7 @@ function walk(field: Field, value: unknown, pointer: string, label: string, out:
   const required = field.required !== false;
   switch (field.kind) {
     case "text":
+      if (field.editInPlace === false) return;
       if (typeof value === "string") out.push({ pointer, kind: "text", label, max: field.max, min: field.min ?? 1, required });
       return;
     case "action":

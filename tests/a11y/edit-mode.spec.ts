@@ -3,7 +3,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { editableFields } from "../../src/edit-mode/fields";
-import { JPEG, activate, axeClean, changeWords, chooseFile, headline, isTouch, openSheet, ownerSession, pageFiles, press, rigs, routeOwner, sheet, startWords, webkitHeaders, type OwnerRig } from "./edit-sheet-support";
+import { JPEG, activate, axeClean, changeWords, chooseFile, headline, isTouch, openScreen, openSheet, ownerSession, pageFiles, press, rigs, routeOwner, sheet, startWords, webkitHeaders, type OwnerRig } from "./edit-sheet-support";
 
 // Edit mode in a real browser: the built site, with every /owner/** request answered by the real Worker route code over the
 // editor's fakes (a fake sign-in, fake GitHub, KV and uploads). Since build 5 every change starts with a tap (or Enter) on the thing,
@@ -114,7 +114,7 @@ test.describe("Edit mode on the home page", () => {
     // (Enter on a link follows it as usual; only a tap or click opens the sheet.)
     await about.scrollIntoViewIfNeeded();
     await press(about, touch);
-    await expect(sheet(page, "This link")).toBeVisible();
+    await expect(sheet(page, "Link")).toBeVisible();
     await activate(page, sheet(page).getByRole("button", { name: "Go to this page" }), touch);
     await expect(page).toHaveURL(/\/about$/);
     await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();
@@ -159,13 +159,14 @@ test.describe("Edit mode on a photo", () => {
     const holder = page.locator('[data-block="photo-text"] [data-hl-f="/image"]');
     await expect(holder).toHaveAttribute("tabindex", "0");
     await expect(page.locator("button[aria-label^='Change photo']")).toHaveCount(0);
-    await openSheet(page, holder, touch, "This photo");
-    // The sheet is one dialog whose name follows its view, so it is found by role alone from here on.
+    await openSheet(page, holder, touch, "Photo");
+    // The sheet is one dialog whose name follows its screen, so it is found by role alone from here on.
     const dlg = sheet(page);
     await axeClean(page);
+    await openScreen(page, dlg, "Image", touch);
 
     const chooser = page.waitForEvent("filechooser");
-    await press(dlg.getByRole("button", { name: "Swap photo" }), touch);
+    await press(dlg.getByRole("button", { name: "Take or choose a photo" }), touch);
     await chooseFile(page, await chooser, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
     await expect(dlg.getByText("Photo added.")).toBeVisible();
     await axeClean(page);
@@ -185,7 +186,8 @@ test.describe("Edit mode on a photo", () => {
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
 
     // The crop is its own row: Choose what shows.
-    await openSheet(page, holder, touch, "This photo");
+    await openSheet(page, holder, touch, "Photo");
+    await openScreen(page, dlg, "Image", touch);
     await press(dlg.getByRole("button", { name: "Choose what shows" }), touch);
     await axeClean(page);
     await dlg.getByLabel("Top").check();

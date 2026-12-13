@@ -63,6 +63,8 @@ import { field } from "@/edit-mode/markers";
   objects. A field the owner can edit but no element carries is a gap: the `/blocks` showcase is checked against the
   field list by the accessibility test. List blocks that show collection items (posts, team, testimonials) mark only their
   own content fields, never the items.
+  A text field that is not words on the page (a link address, an aria-label, an id, an image path) sets
+  `editInPlace: false` in its definition and carries no mark; Edit mode never offers it, and chat edits still change it.
 
 ## Images the owner can change
 
@@ -71,6 +73,15 @@ component must render it through the field marker (`Photo` with `mark={field("/i
 An image written into the component itself, such as a fixed file path, is part of the design: the owner cannot tap it to
 change it, and Edit mode tells them so. To see which images in your sections are fixed, run `npm run build` and then
 `npm run report:fixed-images`. It lists them by block type and changes nothing.
+
+## Example words inside a section's picture
+
+Some sections draw a made-up screen or card as part of their design, with example names and words in it. Words an owner
+may want to change must be content fields in the block's definition, so they can be tapped in Edit mode and asked about.
+Words that are only decoration (never read as content) stay in the design. The same report,
+`npm run report:fixed-images`, also lists the words drawn inside a section's picture that no field marks (text in an
+`<svg>`, or inside an element with `role="img"` or `aria-hidden="true"`, or a `<figure>`), by block type. It is a report,
+not a gate: a step number or a hidden spam-trap label is decoration and can stay.
 
 ## Appearing in Edit mode's section picker
 

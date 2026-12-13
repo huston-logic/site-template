@@ -28,6 +28,13 @@ import { buildPrompt, type AskField, type PageSection } from "./prompt.ts";
 import { callAsk, type ProviderResult } from "./provider.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, type SuggestField } from "./suggest.ts";
 
+/** The page's blocks without the words of list items the owner has taken out: like a removed section's, they are not published. */
+export function withoutTakenOut(data: EditStateData): NonNullable<EditStateData["page"]>["blocks"] {
+  const gone = (index: number | string, pointer: string): boolean =>
+    (data.lists ?? []).some((list) => String(list.block) === String(index) && list.removed.some((k) => pointer.startsWith(`${list.pointer}/${k}/`)));
+  return (data.page?.blocks ?? []).map((block) => ({ ...block, fields: block.fields.filter((field) => !gone(block.index, field.pointer)) }));
+}
+
 export interface AskDeps {
   editor: Editor;
   kv: KVNamespace;
@@ -171,7 +178,7 @@ export function createAsk(deps: AskDeps): AskService {
     if (!data.page) return refuse(NO_PAGE);
     // Sections the owner has removed are not offered: the words in them are not published.
     const removedKeys = new Set((data.layout?.entries ?? []).filter((entry) => entry.removed).map((entry) => entry.key));
-    const pageBlocks = data.page.blocks.filter((block) => !removedKeys.has(String(block.index)));
+    const pageBlocks = withoutTakenOut(data).filter((block) => !removedKeys.has(String(block.index)));
     const inScope = body.block === null ? pageBlocks : pageBlocks.filter((block) => block.index === body.block);
     if (inScope.length === 0) return refuse(body.block === null ? "There is nothing on this page that can be changed here." : "That section has no words or photo description to change here. Tap another section.");
 
@@ -247,7 +254,7 @@ export function createAsk(deps: AskDeps): AskService {
     if (!data.page) return refused(NO_PAGE);
     const removedKeys = new Set((data.layout?.entries ?? []).filter((entry) => entry.removed).map((entry) => entry.key));
     let found: { label: string; kind: string; max: number; min: number; live: unknown } | null = null;
-    for (const block of data.page.blocks) {
+    for (const block of withoutTakenOut(data)) {
       if (removedKeys.has(String(block.index))) continue;
       for (const field of block.fields) {
         if (`/blocks/${block.index}/content${field.pointer}` !== pointer) continue;
