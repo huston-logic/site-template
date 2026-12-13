@@ -99,6 +99,8 @@ export interface TryItPage {
   layout?: TryItLayoutEntry[];
   /** The lists a block holds, only when the page has one. */
   lists?: TryItList[];
+  /** The sections that show a collection, only when the page has one (build 9, T1): the same shape as the state answer's `collections`. */
+  collections?: { block: number; kind: string; word: string; canAdd: boolean; why?: string; out?: string[]; fields: { name: string; label: string; kind: "text" | "video" | "audio"; max: number; help?: string }[] }[];
 }
 
 /** One document in `/_try-it/docs.json` (a live post or team member, the business details): build 1's state answer shape for a document. */
@@ -106,6 +108,10 @@ export interface TryItDoc {
   /** `item:<kind>/<slug>` or `settings:business`, `settings:voice` or `facts:business` (src/edit-mode/doc-fields.ts). */
   key: string;
   fields: TryItField[];
+  /** A team member's place in the list (the demo adds a new one after the highest). */
+  order?: number;
+  /** A video's or an episode's address (build 9, T2): the same shape as the state answer's `link`. */
+  link?: { pointer: string; label: string; kind: "video" | "audio"; value: string; max: number };
   /** On the entry keyed `facts:business` only: the Business screen's facts and voice, published values (build 8). */
   business?: BusinessState;
 }

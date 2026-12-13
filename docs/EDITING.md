@@ -120,13 +120,28 @@ Edit mode can change:
 - The voice: how the AI writes for you. It is set on the **Business** screen, under **Voice**, and it is shown on no page.
 - An optional line can be emptied: delete all its words and save. The line then shows "This line will be removed" until the change is published, and it is still tappable, so the owner can type the words back (typing the original words, or **Discard**, puts it back as it was). Published, the line is removed from the page. A line that is already gone cannot be tapped, so it is added back by chat.
 
+- Collection items (build 9): add a post, a team member, a video or an episode, and take one out (a testimonial can be taken out, never added). See "Collection items, designs and addresses" below.
+- A section's design: pick another of the designs its block lists, on the **Section** screen.
+- A video's or an episode's address, on the **Section** screen of a tapped video or episode.
+
 Edit mode does not change these. Ask by chat for them, or wait for a later build:
 
-- Videos.
-- Videos' addresses (the YouTube or Vimeo link) and episodes' addresses (the Spotify or Apple Podcasts link). Each needs its own link screen.
-- Adding or removing the items of a collection: a post, a video, an episode, a testimonial or a team member. These are still a chat task.
-- A post's date and body.
+- A post's date and body (a new post starts with the first paragraph you type; the rest is a chat task).
+- Adding a testimonial: it needs the client's written approval first.
+- Lists inside the sections of a new page that is not published yet (publish the page first, then add to its lists).
 - Removing a required line: a title, a heading or a phone number cannot be saved empty.
+
+### Collection items, designs and addresses
+
+Build 9, PR 3. All of it goes through the editor's existing operations (`add_item`, `set_item_status`, `set`), so nothing new can reach the site.
+
+- **Add.** On a section that shows a collection (a team, a list of posts, videos or episodes), **New** offers **Add a team member** (or post, video, episode). It opens a short form with only what the collection needs: a team member's name and role; a video's or episode's title and address; a post's title, summary and first paragraph. Nothing is invented: the date is today's, a team member's place is after the last one, and the slug (the item's file name and address) is made from the title or name, with a number added if it is taken. The item is a draft change until publish: it is one change in the count, one step of Undo and a row in the change list ("Added team member: Bea Cole") with **Take back**. It becomes an `add_item` with status `live`, so it shows once published. The page does not show it before then.
+- **Take out.** Tap something inside an item, open **Section**, and **Take out this team member**. It is one change and one Undo step, with **Take back** in the change list. On publish it is a `set_item_status` to `archived`: the item's file stays and can be restored; nothing is deleted. Taking out an item you only just added removes it from the draft.
+- **Testimonials are never added here.** The **Add a testimonial** row is shown but cannot be used and says: "New reviews need the client's written OK first. Send this to Huston Logic." with a **Send this to Huston Logic** row beside it. A testimonial can be taken out.
+- **Caps.** One publish holds at most 10 items (added, taken out or changed); the 11th is refused with a plain sentence. Added and taken-out items count with the other changes toward the 40.
+- **Addresses.** A video's or episode's address is judged by the rules in `src/blocks/embeds.ts`, in the owner's editor (the Worker) and in the demo (`window.HLItems`, flattened from the same file by `scripts/brand-judge.mjs`). Only YouTube and Vimeo for videos, Spotify and Apple Podcasts for episodes. Another address is refused in plain words with an example. On **Section**, a tapped video or episode has **Change the video address** (or episode address). The change is an ordinary `set` on the item's `/url`.
+- **Design.** On **Section**, **Design** lists the designs the block's definition offers, each drawn with the site's own look, and marks the one on the page. Picking one is a `set` on `/blocks/<n>/variant`; picking the design it already has is no change. The static page cannot show another design before it is published (the design is part of how the page is built), so the sheet says so and the change shows after you publish. In the demo the design is kept in the tab. A section you added yourself keeps the design you picked when you added it.
+- **In the demo,** adding, taking out and the address are kept in the tab only, with the same forms and words. A collection item is found on the page by its mark; the demo's file names the sections that show a collection.
 
 ### Limits
 
@@ -136,7 +151,7 @@ Edit mode does not change these. Ask by chat for them, or wait for a later build
 - **Send this to Huston Logic** sends up to 5 requests a day.
 - Text is plain text. The only formatting is **bold**. Line breaks are not allowed, and pasted formatting is removed.
 - A required text box cannot be saved empty. An optional one can (see above).
-- A document change (a post, a team photo, the business details) counts toward the 40 changes but not toward the 5 pages; one publish can hold up to 10 items.
+- A document change (a post, a team photo, the business details) or an item added or taken out counts toward the 40 changes but not toward the 5 pages; one publish can hold up to 10 items.
 - One publish holds up to 40 changes on up to 5 pages.
 - Only one change can be on its way at a time. A new publish is refused until the first change is live or stopped.
 - Edit mode counts toward the same daily limit as chat (`editor.dailyChangeLimit`, 10 a day by default).
@@ -279,7 +294,7 @@ Build 6 adds two things to the sheet: the **Files** tile, and adding and taking 
 
 #### List items
 
-- A list of items in a section, such as the questions of a FAQ, steps, highlights, a gallery's photos, legal sections or video cards, can grow and shrink. The collections (posts, team members, testimonials, videos and episodes) cannot. They are still a chat task.
+- A list of items in a section, such as the questions of a FAQ, steps, highlights, a gallery's photos, legal sections or video cards, can grow and shrink. The collections (posts, team members, testimonials, videos and episodes) are not lists in this sense: they have their own **Add a team member** and **Take out this team member** (see "Collection items, designs and addresses").
 - **New**, then **Item in this list**, adds one item to the end of the list. It starts as a copy of the list's last item, drawn on the page with a dashed outline. Its first words are focused, so you tap them and change them like any other words. Until you do, the copy holds the last item's words.
 - Tap something inside an item, then open **Section**, and **Take out this item** folds that item into a bar that says "Item taken out, not published". Press **Take back** to unfold it. Take out on an item you added removes it at once.
 - Each list keeps its own limits. A list never goes below its minimum or above its maximum, and the screen says why when an action is not allowed, in words such as "This section can show at most 12 questions. Take one out before adding another." A change that is being published cannot be changed until it is live.

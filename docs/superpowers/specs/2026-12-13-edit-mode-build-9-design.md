@@ -130,8 +130,8 @@ used by every AI call; it returns the configured secret today. No screen or rout
 ## PR 3: more by tapping
 
 **T1. Collection items.** On a list block that shows a collection (posts, team, testimonials, videos, episodes): the
-**New** screen offers **Add a <kind>** (title or name first; it becomes a `draft` item through `add_item`, then live on
-publish), and the **Section** screen, on an item, offers **Take out this <kind>** (`set_item_status` archived; nothing is
+**New** screen offers **Add a <kind>** (title or name first; it is written live by `add_item` at publish, so it is
+unpublished until then and shows nowhere before), and the **Section** screen, on an item, offers **Take out this <kind>** (`set_item_status` archived; nothing is
 deleted; **Take back** in the change list). T2. **Screens for build 7's queue:** a section's design (the variants its
 definition lists, as `set` on `/blocks/<n>/variant`), a video's or episode's link (the embed rules of `src/blocks/embeds.ts`),
 and a new page's lists before it is published. Anything with no operation is queued in STATUS.md.
