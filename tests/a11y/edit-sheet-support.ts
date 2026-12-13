@@ -21,7 +21,9 @@ export interface OwnerRig {
   handle(request: Request | globalThis.Request): Promise<Response>;
 }
 export interface RigOptions {
-  ai?: { monthlyCredits?: number; dailyCredits?: number };
+  ai?: { monthlyCredits?: number; dailyCredits?: number; bigAsks?: { perMonth: number; selfServe?: boolean } };
+  /** A scripted mock big build runner (worker/editor/edit-mode/ask/big-build.ts). */
+  bigRunner?: unknown;
   assets?: { fetch(request: Request | globalThis.Request): Promise<Response> };
 }
 interface Rigs {

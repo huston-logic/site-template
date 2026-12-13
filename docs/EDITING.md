@@ -418,6 +418,14 @@ The first call reads the ask and sorts it into one of three sizes. It is the sam
 
 **Where the key is read.** `askKey` in `worker/editor/edit-mode/ask/key.ts` is the one place the API key is read, and every AI call (the first call, the plan and a suggestion) goes through it. It returns the Worker secret `ANTHROPIC_API_KEY`. No screen and no route lets an owner enter, see or store a key.
 
+#### Big builds (off)
+
+Big builds are a switched-off extra for a big ask (a new section design, for example "a section that shows my prices as cards"). They are off: `editor.editMode.ai.bigAsks.perMonth` is `0` (a whole number from 0 to 10; above 0 it needs the ask box on). With it at 0 nothing new shows, and a big ask still goes to Huston Logic as a write-up.
+
+Above 0, a big ask's say-back also says "This uses 1 of your N big builds this month." and offers **Build a preview** next to **Send this to Huston Logic**. The box then says **Queued**, **Building**, **Checks running** and **Ready: open the preview**, or "Couldn't finish: nothing was changed" (a failed build before it is ready gives the month's count back). When it is ready, the preview link opens in a new tab, and **Accept** or **Drop** finish it. **Accept** says "Sent to Huston Logic for a final look" while `bigAsks.selfServe` is `false` (the default, for the first ten builds), and "Will go live once every check passes" when it is `true`. **Drop** says "Dropped. Nothing changed on your site." The owner's words go to the build as data, never as instructions, and the preview link is shown only if it is an https address.
+
+The routes are `POST /owner/edit/ask/big/start`, `GET /owner/edit/ask/big/status`, `POST /owner/edit/ask/big/accept` and `POST /owner/edit/ask/big/drop`. **Nothing builds yet:** only a mock runner exists (`worker/editor/edit-mode/ask/big-build.ts`, used by the tests). The Worker uses a runner only if one is injected, and production injects none, so every one of these routes answers 404 on a live site even with `perMonth` above 0. The real runner and its workflow are a later change; the workflow is only a proposal in `docs/proposals/big-ask-files/` (owner-only path, not active). The design is `docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md`. The try-it demo has no big build.
+
 #### How each ask ended
 
 The month's usage record also counts how asks ended: **done**, **needed a question**, **could not do part** (a partial plan) and **sent to Huston Logic**. Counts only, never words. `/owner` shows them under the month's credits: "Asks this month: N done, N needed a question, N could not do part, N sent to Huston Logic."

@@ -57,6 +57,12 @@ function localDate(now: Date, timeZone: string): { year: string; month: number; 
   return { year: get("year"), month: Number(get("month")), day: get("day") };
 }
 
+/** The site-local month ("2026-12") and its name, for counts that roll over with the meter's months. */
+export function monthStamp(now: Date, timeZone: string): { month: string; monthName: string } {
+  const date = localDate(now, timeZone);
+  return { month: `${date.year}-${String(date.month).padStart(2, "0")}`, monthName: MONTHS[date.month - 1] ?? "" };
+}
+
 interface StoredUse {
   refunded: number;
   tokensIn: number;

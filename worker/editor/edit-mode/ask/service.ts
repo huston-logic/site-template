@@ -28,6 +28,7 @@ import {
   type SuggestAnswer,
   type SuggestStyle,
 } from "./contract.ts";
+import { createBigDesk, type BigBuildRunner, type BigDesk } from "./big-build.ts";
 import { askKey } from "./key.ts";
 import { createMeter } from "./meter.ts";
 import { RequestKv } from "./request-kv.ts";
@@ -53,9 +54,13 @@ export interface AskDeps {
   env: { ANTHROPIC_API_KEY?: string | undefined };
   fetch?: typeof fetch;
   now?: () => Date;
+  /** Builds a big ask as a preview (B9). Production injects none, so the big routes answer 404 whatever `settings.bigAsks` says. */
+  bigRunner?: BigBuildRunner;
 }
 
 export interface AskService {
+  /** The big build desk: present only while `bigAsks.perMonth` is above 0 and a runner was injected. */
+  big?: BigDesk;
   ask(owner: Owner, body: unknown): Promise<{ status: number; body: AskAnswer }>;
   /** One suggestion for one text field: nothing is saved (design P6). */
   suggest(owner: Owner, body: unknown): Promise<{ status: number; body: SuggestAnswer }>;
@@ -172,7 +177,7 @@ function sectionAction(name: string, input: unknown, structure: Structure): { in
  * are held (`kv`, a `RequestKv`) and its meter's refunds and counts are held, and `flush` writes them all at the end. The credits taken
  * before the AI is called and the Build claim are the two writes that must not wait, and each is written once, straight to KV.
  */
-function createSession(deps: AskDeps) {
+function createSession(deps: AskDeps & { big?: BigDesk }) {
   const { editor, settings } = deps;
   const real = deps.kv;
   const buffer = new RequestKv(real);
@@ -491,7 +496,8 @@ function createSession(deps: AskDeps) {
     const pageName = data.pages?.find((page) => page.path === body.page)?.name ?? body.page;
     const section = body.block === null ? undefined : (structure?.sections.find((entry) => entry.key === String(body.block))?.title ?? data.layout?.entries.find((entry) => entry.key === String(body.block))?.title);
     await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: asked, understood: parsed.understood, needs: parsed.needs, where: `${pageName} (${body.page})${section ? `, the ${section} section` : ""}` }), { expirationTtl: ASK_LIMITS.holdSeconds });
-    return reply(200, { ok: true, outcome: "big", message: "This needs Huston Logic to build.", understood: parsed.understood, ...(parsed.needs === "" ? {} : { needs: parsed.needs }) });
+    const allowance = deps.big ? await deps.big.allowance() : null;
+    return reply(200, { ok: true, outcome: "big", message: "This needs Huston Logic to build.", understood: parsed.understood, ...(parsed.needs === "" ? {} : { needs: parsed.needs }), ...(allowance ? { bigBuild: allowance } : {}) });
   }
 
   const toBase64 = (bytes: Uint8Array): string => {
@@ -662,7 +668,9 @@ function createSession(deps: AskDeps) {
   };
 }
 
-export function createAsk(deps: AskDeps): AskService {
+export function createAsk(given: AskDeps): AskService {
+  const big = createBigDesk({ kv: given.kv, runner: given.bigRunner, settings: given.settings.bigAsks, timeZone: given.timeZone, now: given.now ?? (() => new Date()) });
+  const deps = { ...given, ...(big ? { big } : {}) };
   /** Runs one request in its own session, and writes what it held whether it answered or threw. */
   async function within<T>(run: (session: ReturnType<typeof createSession>) => Promise<T>): Promise<T> {
     const session = createSession(deps);
@@ -673,6 +681,7 @@ export function createAsk(deps: AskDeps): AskService {
     }
   }
   return {
+    ...(big ? { big } : {}),
     ask: (owner, body) => within((session) => session.ask(owner, body)),
     suggest: (owner, body) => within((session) => session.suggest(owner, body)),
     build: (owner) => within((session) => session.build(owner)),
