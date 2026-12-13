@@ -36,7 +36,7 @@ const KINDS = ["change", "undo", "withdraw"];
 const PREVIEW_COUNT_TTL = 172_800;
 /** A safety stop so a bug cannot build hundreds of previews; it costs no AI money and is not the publish limit. */
 export const PREVIEW_SAFETY_CAP = 50;
-const PREVIEW_PAUSED = "Previews are paused for today as a safety stop. Huston Logic has been told and can look into it.";
+const PREVIEW_PAUSED = "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try again tomorrow, or send this to Huston Logic so they can look into it.";
 const SWEEP_LIMIT = 10;
 const NO_UPLOADS = "Uploads aren't set up on this site yet.";
 const NO_CERTIFICATES = `Gift certificates cannot be looked up on this site yet because they are not accepted at booking. ${AGENCY_NAME} sets that up.`;

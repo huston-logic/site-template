@@ -27,6 +27,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_DRAFT = "hl-try-draft";
   var SEND_NOTE = "On your own site, this sends your request to Huston Logic.";
   var BRAND_PAGE = "settings:brand";
+  /* The photo kinds the demo keeps, as data: URLs; never SVG. */
+  var PHOTO_DATA = /^data:image\/(jpeg|png|webp|gif|heic|heif|avif)[;,]/;
   /* The same sentences the Worker gives (META_FIELDS in drafts.ts), so the demo says why a limit is there. */
   var WHY_TITLE = "Search results show about 60 characters of a title, so a longer one gets cut off.";
   var WHY_DESCRIPTION = "Search results show about 160 characters of a description, so a longer one gets cut off. Under 50 doesn't tell searchers enough about the page.";
@@ -70,7 +72,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       }
       if (d.photos && typeof d.photos === "object") {
         Object.keys(d.photos).forEach(function (k) {
-          if (typeof d.photos[k] === "string" && /^data:image\//.test(d.photos[k])) T.photos[k] = d.photos[k];
+          if (typeof d.photos[k] === "string" && PHOTO_DATA.test(d.photos[k])) T.photos[k] = d.photos[k];
         });
       }
       if (typeof d.nextPhoto === "number") T.nextPhoto = d.nextPhoto;
@@ -617,7 +619,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var live = file.logo || null;
       if (value === null) { tryKeep(pointer, { value: live, label: "Logo" }, null, BRAND_PAGE); return { ok: true, count: tryCount() }; }
       var src = value && typeof value === "object" && typeof value.src === "string" ? value.src : "";
-      var data = /^upload:t\d+$/.test(src) ? T.photos[src.slice(7)] : /^data:image\//.test(src) ? src : "";
+      var data = /^upload:t\d+$/.test(src) ? T.photos[src.slice(7)] : PHOTO_DATA.test(src) ? src : live && src === live.src ? src : "";
       var alt = value && typeof value === "object" && typeof value.alt === "string" ? value.alt.trim() : "";
       if (!data) return tryRefuse(W.missing || "That logo file isn't in this tab any more. Choose it again.");
       if (alt === "") return tryRefuse(W.noAlt);
@@ -874,7 +876,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     reader.onerror = bad;
     reader.onload = function () {
       var url = typeof reader.result === "string" ? reader.result : "";
-      if (!/^data:image\/(jpeg|png|webp|gif|heic|heif|avif)[;,]/.test(url)) { bad(); return; }
+      if (!PHOTO_DATA.test(url)) { bad(); return; }
       var probe = new Image();
       probe.onerror = bad;
       probe.onload = function () {

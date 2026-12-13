@@ -40,7 +40,7 @@ photo rule), with the same checks; nothing is uploaded.
 
 **E2. Fonts show at once.** Picking a font changes the page at once, for each role (Headings, Body, Accent). The
 editor-only files: one latin woff2 per curated font and role (display and body 400 to 700, accent italic 400), fetched once
-by `node scripts/fetch-font-files.mjs` into `src/brand/edit-fonts/` (committed, listed in `src/brand/edit-font-files.ts`,
+by `node scripts/fetch-font-files.mjs --edit` into `src/brand/edit-fonts/` (committed, listed in `src/brand/edit-font-files.ts`,
 about 480 KB in all) and copied by `scripts/finish-build.mjs` to `out/_edit-fonts/` only in a build that carries Edit mode
 markers or try-it mode (`editMarkersFor` or `tryItFor`). A production build with both off ships none. The state's
 `fontOptions` give each option its `file` and each role its CSS variable; the editor loads only the picked file
@@ -70,8 +70,8 @@ demo's script; a test runs the bundled judge against the TypeScript one. Nothing
 **E4. No preview limit an owner can hit.** Previews used `editor.dailyChangeLimit` (10 a day, `worker/editor/service.ts`,
 `preview`). They now have their own safety cap, `PREVIEW_SAFETY_CAP = 50` a day per site in the same file, there only so a
 bug cannot build hundreds of previews; it is not a CLAUDE.md threshold (no check, no CI gate, no owner-only file) and
-costs no AI money. Its words: "Previews are paused for today as a safety stop. Huston Logic has been told and can look into
-it." No wording tells an owner that previews are limited. The publish cap (`dailyChangeLimit`) is unchanged.
+costs no AI money. Its words: "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try
+again tomorrow, or send this to Huston Logic so they can look into it." No wording tells an owner that previews are limited. The publish cap (`dailyChangeLimit`) is unchanged.
 
 **E5. Search text.** Title for search 1 to 60, description 50 to 160 (unchanged). Over the limit, the reason is said:
 "Search results show about 60 characters of a title, so a longer one gets cut off." and "Search results show about 160

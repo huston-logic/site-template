@@ -302,13 +302,17 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
 
   /* The logo, as the draft leaves it, in the header's and footer's home link. The link's own words and label are kept and put back exactly. */
-  var LOGO_HOME = ", home";
   var LOGO_HEIGHTS = { header: 40, footer: 36 };
+  /* Only the link the site marks as its logo (data-hl-logo holds its label, with {name} for the description or the business name). */
   function logoLinks() {
     return ["header", "footer"].map(function (part) {
-      var a = document.querySelector(part + ' a[href="/"][aria-label$="' + LOGO_HOME + '"]') || document.querySelector(part + ' a[href="/"]');
+      var a = document.querySelector(part + " a[data-hl-logo]");
       return a ? { part: part, a: a } : null;
     }).filter(Boolean);
+  }
+  function logoLabel(a, name) {
+    var pattern = a.getAttribute("data-hl-logo") || "{name}";
+    return pattern.indexOf("{name}") === -1 ? name : pattern.replace("{name}", name);
   }
   function logoKept() {
     if (ui.logoKept) return ui.logoKept;
@@ -355,11 +359,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         img.style.height = LOGO_HEIGHTS[k.part] + "px";
         img.style.width = "auto";
         k.a.appendChild(img);
-        k.a.setAttribute("aria-label", String(logo.alt) + LOGO_HOME);
+        k.a.setAttribute("aria-label", logoLabel(k.a, String(logo.alt)));
       } else {
         var name = businessName();
         k.a.appendChild(document.createTextNode(name));
-        k.a.setAttribute("aria-label", name + LOGO_HOME);
+        k.a.setAttribute("aria-label", logoLabel(k.a, name));
       }
       k.shown = true;
     });
@@ -2253,7 +2257,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var tail = el("div", "");
     askRow(tail, ctx);
     nodes.splice(1, 0, tail);
-    showView({ id: "style", title: "Style", nodes: nodes, focus: focusKey ? host.querySelector('[data-act="' + focusKey + '"]') : null });
+    /* A shade that is in no list (the nearest readable one) has no swatch to return to: focus goes to its role's color picker instead. */
+    var back = focusKey ? host.querySelector('[data-act="' + focusKey + '"]') : null;
+    var role = focusKey ? /^sw-(brand|accent)/.exec(focusKey) : null;
+    if (!back && role) back = host.querySelector('[data-act="other-' + role[1] + '"]');
+    showView({ id: "style", title: "Style", nodes: nodes, focus: back });
     sh.err = err;
   }
   function fontsView(ctx, role, title) {
@@ -2367,9 +2375,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         prev.hidden = true;
         note.textContent = "Checking the file";
         busy = true;
+        pick.setAttribute("aria-disabled", "true");
         logoFileProblem(file, rules).then(function (problem) {
           if (!sh.open || sh.view !== "logo") { busy = false; return; }
-          if (problem) { busy = false; note.textContent = ""; fileErr.textContent = problem; input.value = ""; return; }
+          if (problem) { busy = false; pick.removeAttribute("aria-disabled"); note.textContent = ""; fileErr.textContent = problem; input.value = ""; return; }
           var ctl = {
             error: function (text) { fileErr.textContent = text || ""; },
             busy: function (on) { busy = on; if (on) pick.setAttribute("aria-disabled", "true"); else pick.removeAttribute("aria-disabled"); },
@@ -2399,9 +2408,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var count = el("p", "help");
     count.id = "hl-logo-count";
     var n = function () { count.textContent = alt.value.length + " of " + rules.altMax; };
-    alt.addEventListener("input", n);
+    alt.addEventListener("input", function () {
+      n();
+      if (alt.getAttribute("aria-invalid") === "true") { alt.removeAttribute("aria-invalid"); altErr.textContent = ""; }
+    });
     n();
-    alt.setAttribute("aria-describedby", "hl-logo-help hl-logo-count");
+    altErr.id = "hl-logo-alt-err";
+    alt.setAttribute("aria-describedby", "hl-logo-help hl-logo-count hl-logo-alt-err");
     host.appendChild(altLabel);
     host.appendChild(alt);
     host.appendChild(help);
@@ -2413,7 +2426,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       altErr.textContent = "";
       saveErr.textContent = "";
       var text = alt.value.trim();
-      var src = chosen.id ? "upload:" + chosen.id : b.logo && String(b.logo.src).indexOf("upload:") === 0 ? b.logo.src : "";
+      var src = chosen.id ? "upload:" + chosen.id : b.logo && /^(upload:|\/images\/uploads\/|data:image\/)/.test(String(b.logo.src)) ? String(b.logo.src) : "";
       if (!src) { saveErr.textContent = busy ? "The file is still being added." : "Choose a logo file first."; return; }
       if (text === "") { altErr.textContent = W.noAlt; alt.setAttribute("aria-invalid", "true"); alt.focus({ preventScroll: true }); return; }
       if (text.length > rules.altMax) { altErr.textContent = W.altTooLong; alt.setAttribute("aria-invalid", "true"); alt.focus({ preventScroll: true }); return; }

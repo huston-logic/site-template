@@ -5,7 +5,9 @@ import { test } from "node:test";
 import { BRAND_FIXED_MESSAGE } from "../../src/settings/brand-fixed.ts";
 import { LOGO_WORDS, fillLogoWords } from "../../src/edit-mode/logo-rules.ts";
 import { BRAND_TARGET, operationsFor, type EditReviewData, type EditStateData } from "./edit-mode/drafts.ts";
-import { seedSite } from "./test-support.ts";
+import { seedFiles, seedSite } from "./test-support.ts";
+
+const seedSiteFile = (path: string): string => seedFiles({})[path];
 import { JPEG, OWNER, makeUploadsEditor, pdfBytes, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
@@ -91,6 +93,23 @@ test("a fixed-brand site refuses a logo with the one message", async () => {
   const refused = await save(t, BRAND_TARGET, "/logo", { src: "upload:abcdefgh", alt: ALT });
   assert.equal(refused.isError, true);
   assert.deepEqual(problems(refused), [BRAND_FIXED_MESSAGE]);
+});
+
+test("a fixed-brand site answers any brand edit with the one message, even a malformed one", async () => {
+  const t = make({ config: { fixedBrand: true } });
+  assert.deepEqual(problems(await save(t, BRAND_TARGET, "/colors/brand", "blue")), [BRAND_FIXED_MESSAGE]);
+});
+
+test("the live logo keeps its file and size when only its description changes", async () => {
+  const brand = JSON.parse(seedSiteFile("src/content/brand.json")) as Record<string, unknown>;
+  const logo = { src: "/images/uploads/abcd1234.webp", alt: "Old name", width: 600, height: 200 };
+  const t = makeUploadsEditor({ github: seedSite({ "src/content/pages/about.json": about, "src/content/brand.json": JSON.stringify({ ...brand, logo }, null, 2) + "\n", "public/images/uploads/abcd1234.webp": "webp" }) });
+  ok(await save(t, BRAND_TARGET, "/logo", { src: logo.src, alt: "New name" }));
+  const s = await state(t);
+  assert.deepEqual(operationsFor({ edits: s.draft.edits, layouts: {}, pages: {} }), [{ op: "set", settings: "brand", pointer: "/logo", value: { ...logo, alt: "New name" } }]);
+  ok(await t.editor.editReview(owner));
+  // Any other file that is not an upload is still refused.
+  assert.deepEqual(problems(await save(t, BRAND_TARGET, "/logo", { src: "/images/uploads/zzzz9999.webp", alt: "New name" })), [LOGO_WORDS.missing]);
 });
 
 test("an unreadable color is refused with the reason and the nearest readable shade; a readable one is stored", async () => {

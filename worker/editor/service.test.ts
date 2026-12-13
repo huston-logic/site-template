@@ -555,7 +555,7 @@ test("the preview safety stop answers in plain words and a new day lifts it", as
   const id = await propose(t, "Friday: 9 to 1");
   await t.kv.put("previews:2026-01-01", String(PREVIEW_SAFETY_CAP));
   const refused = await t.editor.preview(id);
-  assert.equal(refused.text, "Previews are paused for today as a safety stop. Huston Logic has been told and can look into it.");
+  assert.equal(refused.text, "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try again tomorrow, or send this to Huston Logic so they can look into it.");
   assert.equal(refused.isError, true);
   t.now.value = new Date(Date.parse(TEST_NOW) + 24 * 3600_000);
   assert.equal((await t.editor.preview(id)).isError, undefined);

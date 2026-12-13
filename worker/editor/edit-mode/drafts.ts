@@ -525,16 +525,19 @@ function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot,
   return checkedText(field, value, label.current);
 }
 
-/** The logo edit: no logo (the business name as text), or one of the owner's uploads with a description. The upload itself is judged by `logoUploadProblem`. */
+/** The logo edit: no logo (the business name as text), one of the owner's uploads with a description (the upload is judged by `logoUploadProblem`), or the live logo's own file with a new description (its stored size is kept). */
 function locateLogo(snapshot: Snapshot, field: BrandField, value: unknown): Located {
   const shaped: EditableText = { pointer: field.pointer, kind: "text", label: field.label, max: 400, min: 0, required: false };
   const current = liveValue(snapshot, BRAND_TARGET, field.pointer);
   if (value === null) return { ok: true, field: shaped, current, value: null };
   if (!isObject(value) || Object.keys(value).some((key) => key !== "src" && key !== "alt")) return { ok: false, problem: "The logo takes a file from your uploads and a description." };
-  if (typeof value.src !== "string" || !UPLOAD_SRC_RE.test(value.src)) return { ok: false, problem: LOGO_WORDS.missing };
+  const live = isObject(current) && typeof current.src === "string" && typeof current.width === "number" && typeof current.height === "number" ? current : null;
+  const keepsLive = live !== null && value.src === live.src;
+  if (typeof value.src !== "string" || (!keepsLive && !UPLOAD_SRC_RE.test(value.src))) return { ok: false, problem: LOGO_WORDS.missing };
   const alt = typeof value.alt === "string" ? value.alt.trim() : "";
   if (alt === "") return { ok: false, problem: LOGO_WORDS.noAlt };
   if (alt.length > LOGO_ALT_MAX) return { ok: false, problem: LOGO_WORDS.altTooLong };
+  if (keepsLive) return { ok: true, field: shaped, current, value: { src: live.src, alt, width: live.width, height: live.height } };
   return { ok: true, field: shaped, current, value: { src: value.src, alt } };
 }
 
@@ -1049,6 +1052,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       return guarded<EditSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
+        if (page === BRAND_TARGET && deps.fixedBrand) return problemsOf([BRAND_FIXED_MESSAGE]);
         const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists);
         if (!located.ok) return problemsOf([located.problem]);
         if (page === BRAND_TARGET) {

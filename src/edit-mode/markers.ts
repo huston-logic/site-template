@@ -36,3 +36,8 @@ export function blockMark(index: number | undefined): { "data-hl-b"?: string } {
 export function docMark(key: string): { "data-hl-doc"?: string } {
   return EDIT_MARKERS ? { "data-hl-doc": key } : {};
 }
+
+/** On the logo's home link: its accessible name with "{name}" where the logo's description or the business name goes, so the editor labels a draft logo the way the site does. */
+export function logoMark(labelPattern: string): { "data-hl-logo"?: string } {
+  return EDIT_MARKERS ? { "data-hl-logo": labelPattern } : {};
+}

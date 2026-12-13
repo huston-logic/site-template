@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Text } from "@/components/ui/Text";
 import { chrome } from "@/content/chrome";
 import { BUSINESS_KEY } from "@/edit-mode/doc-keys";
-import { docMark, field } from "@/edit-mode/markers";
+import { docMark, field, logoMark } from "@/edit-mode/markers";
 import { logoImage } from "@/lib/chrome-view";
 import { getBrand, getBusiness } from "@/lib/settings";
 
@@ -21,6 +21,7 @@ export function Logo({ size = "header" }: { size?: keyof typeof sizes }) {
       href="/"
       aria-label={chrome.logoHomeLabel(image ? image.alt : name)}
       className={`inline-flex min-h-11 items-center rounded-btn font-ui font-semibold text-ink ${sizes[size]}`}
+      {...logoMark(chrome.logoHomeLabel("{name}"))}
       {...(image ? {} : { ...docMark(BUSINESS_KEY), ...field("/name") })}
     >
       {image ? <Image src={image.src} alt="" width={image.width} height={image.height} unoptimized /> : <Text>{name}</Text>}
