@@ -17,6 +17,7 @@ import { CONTACT_FORM_ID, SHOWCASE_FORM_ID } from "../forms/schema.ts";
 import type { FormStatus } from "../forms/schema.ts";
 import { audioProviders, parseAudioUrl, parseVideoUrl, videoProviders } from "./embeds.ts";
 import {
+  ACTION_STYLES,
   BODY_HEADING_LEVELS,
   BODY_LIST_ITEMS_MAX,
   BODY_LIST_STYLES,
@@ -192,6 +193,7 @@ function actionFields(field: Field): Fields {
   return {
     label: { kind: "text", label: "Label", max: field.kind === "action" ? field.labelMax : 40 },
     href: { kind: "link", label: "Link" },
+    style: { kind: "choice", label: "Style", options: ACTION_STYLES, required: false },
   };
 }
 

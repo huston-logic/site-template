@@ -65,6 +65,12 @@ export function docEditableFields(key: string, doc: unknown): EditableField[] {
   const fields = fieldsFor(target);
   if (!fields) return [];
   // Every voice field is offered, even one the file leaves out: it is empty until the owner writes it.
-  if (target.type === "settings" && target.name === "voice") return editableFields(fields, Object.fromEntries(VOICE_KEYS.map((name) => [name, typeof doc[name] === "string" ? doc[name] : ""])));
-  return editableFields(fields, doc);
+  const found = target.type === "settings" && target.name === "voice" ? editableFields(fields, Object.fromEntries(VOICE_KEYS.map((name) => [name, typeof doc[name] === "string" ? doc[name] : ""]))) : editableFields(fields, doc);
+  // A document's words are drawn without `Text` (phone, hours, voice) or are not offered a format here: the typing card shows no Format button.
+  return found.map((entry) => {
+    if (entry.kind !== "text") return entry;
+    const rest = { ...entry };
+    delete rest.format;
+    return rest;
+  });
 }

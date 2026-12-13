@@ -1,5 +1,8 @@
 import type { ComponentType } from "react";
-import { blockMark, pageMark } from "@/edit-mode/markers";
+import { blockMark, lookMark, pageMark } from "@/edit-mode/markers";
+import { EDIT_MARKERS } from "@/edit-mode/marker-flag";
+import { Button } from "@/components/hl/Button";
+import { TextLink } from "@/components/hl/TextLink";
 import { Glow } from "@/components/hl/Glow";
 import type { LoadedItem } from "@/collections/schema";
 import type { BusinessData } from "@/settings/business";
@@ -96,7 +99,24 @@ export function BlockRenderer({ blocks, page, path }: { blocks: readonly BlockIn
           booking={block.type === BOOKING_BLOCK ? booking : undefined}
         />
       ))}
-      <EnterObserver />
+      {EDIT_MARKERS && path !== undefined ? (
+        <>
+          <EnterObserver />
+          <LookExamples />
+        </>
+      ) : (
+        <EnterObserver />
+      )}
+    </div>
+  );
+}
+
+/** Only in a build that carries Edit mode marks: one of each button look, hidden, so the editor can read the classes of the look an owner picks (never new CSS). */
+function LookExamples() {
+  return (
+    <div hidden aria-hidden="true" data-hl-looks="">
+      <Button href="/" look={lookMark("button")}>Example</Button>
+      <TextLink href="/" look={lookMark("link")}>Example</TextLink>
     </div>
   );
 }

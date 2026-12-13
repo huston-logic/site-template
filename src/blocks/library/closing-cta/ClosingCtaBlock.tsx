@@ -1,7 +1,6 @@
-import { Button } from "@/components/hl/Button";
+import { ActionLink } from "@/components/hl/ActionLink";
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
-import { resolveHref } from "@/blocks/links";
 import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
@@ -21,7 +20,7 @@ export function ClosingCtaBlock({ content, anchor, headingId }: BlockProps<Conte
           </p>
         ) : null}
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <Button href={resolveHref(content.action.href)} mark={field("/action/label")}>{content.action.label}</Button>
+          <ActionLink action={content.action} fallback="button" mark={field("/action/label")} />
         </div>
         {content.note ? (
           <p className="mt-6 text-label text-ink-2" {...field("/note")}>
