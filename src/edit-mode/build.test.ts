@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { editMarkersFor } from "./build.ts";
 import { tryItFor } from "./try-it-build.ts";
@@ -41,5 +42,15 @@ describe("editMarkersFor", () => {
     assert.equal(editMarkersFor(config({ enabled: false, previews: true }), PROD), false);
     assert.equal(editMarkersFor(config(undefined, true), PROD), true);
     assert.equal(editMarkersFor(config({ enabled: true, previews: false }), PROD), true);
+  });
+});
+
+describe("the hours mark", () => {
+  it("is written only through field(), which gives nothing in a build without markers", () => {
+    const source = readFileSync(new URL("../blocks/library/business-details/BusinessDetailsBlock.tsx", import.meta.url), "utf8");
+    assert.match(source, /<dl className="mt-3 text-body" \{\.\.\.mark\("\/hours"\)\}>/);
+    assert.doesNotMatch(source, /data-hl-f/);
+    assert.match(source, /const mark = \(pointer: string\) => \(real \? field\(pointer\) : \{\}\);/);
+    assert.equal(editMarkersFor(config(), PROD), false);
   });
 });

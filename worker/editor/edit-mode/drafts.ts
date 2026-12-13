@@ -1211,7 +1211,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
           for (const key of [...new Set(docKeys)].slice(0, MAX_DOC_KEYS)) {
             const doc = rootOf(snapshot, key);
             const fields = docEditableFields(key, doc);
-            if (fields.length > 0) docs.push({ key, fields: fields.map((field) => ({ ...field, value: valueAt(doc, field.pointer) })) });
+            if (fields.length > 0) docs.push({ key, fields: fields.map((field) => ({ ...field, value: valueAt(doc, field.pointer) ?? missingValue(key, field.pointer) })) });
           }
         }
         let publishedDone: EditStateData["publishedDone"] = null;
