@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, isTouch, openScreen, openSheet, ownerSession, pageFiles, press, sheet } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, pageFiles, press, sheet } from "./edit-sheet-support";
 
 // Edit mode build 8, PR 2 (docs/superpowers/specs/2026-12-13-edit-mode-build-8-design.md, V1 to V4) as the owner sees it at 390 wide:
 // the Business tile, the facts (opening hours drawn on the page at once) and the voice, which the ask carries to the AI. Every /owner/**
@@ -47,14 +47,14 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
 }
 
 async function toBusiness(page: Page, touch: boolean): Promise<Locator> {
-  const dlg = await openSheet(page, headline(page), touch, "Headline");
+  const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   return openScreen(page, dlg, "Business", touch);
 }
 
 test("Business is the last tile; its screen has the facts and the voice, is accessible and has big targets", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await start(page, context, browserName);
-  const dlg = await openSheet(page, headline(page), touch, "Headline");
+  const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   await expect(dlg.locator(".tiles button").last()).toHaveAccessibleName("Business");
   const view = await openScreen(page, dlg, "Business", touch);
   await expect(view.getByRole("group", { name: "Facts" })).toBeVisible();
@@ -132,10 +132,10 @@ test("Save voice keeps the words, and the next ask carries the voice and the fac
   await expect(saveVoice).toBeFocused();
 
   await press(view.getByRole("button", { name: "Back" }), touch);
-  const again = await openScreen(page, sheet(page, "Headline"), "Business", touch);
+  const again = await openScreen(page, sheet(page, HEADLINE_LABEL), "Business", touch);
   await expect(again.getByLabel("How it sounds, in three words")).toHaveValue("calm, plain, warm");
   await press(again.getByRole("button", { name: "Back" }), touch);
-  const text = await openScreen(page, sheet(page, "Headline"), "Text", touch);
+  const text = await openScreen(page, sheet(page, HEADLINE_LABEL), "Text", touch);
   await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
   const ask = sheet(page, "Something else");
   await ask.getByLabel("What would you like to change?").fill("make the headline shorter");

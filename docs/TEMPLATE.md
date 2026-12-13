@@ -272,9 +272,33 @@ every text and focus pair in the hand-written `palette.css` before launch (the `
 the focus ring and at text on dark sections), and keeps `brand.json`'s colors equal to the palette's where the roles match,
 so the existing rules stay meaningful.
 
+Map the hand-written palette onto the template's color roles so that every pair in `src/brand/contrast-pairs.ts` holds: the
+library blocks (booking, gift cards, catalog, forms) put `ink2` text on `white` panels, `ink` text on `tint`, `rust` errors on
+`white` and `silver2`, and so on, and a dark palette that makes `white` a light color while `ink2` is light too fails them (the
+two first ports did exactly that). To check a palette before the port, set `src/brand/dark-fixture.ts` aside and read the
+site's own roles against `CONTRAST_PAIRS`; the a11y job scans `/blocks` in the site's own palette, which fails the same way.
+In the template, `/blocks/dark` draws every block under a dark fixture palette and `npm run test:a11y` runs the booking, gift card and catalog state specs
+again under it, so a block that takes a color outside the checked pairs fails there.
+
 What changes: the site editor refuses every brand change by chat (colors, fonts, logo) with one message and never writes
 `brand.json`, `palette.css` or `fonts.ts`, and the change scope makes those three files tier 3 (Huston Logic's). With
 `fixedBrand` false (the default) nothing changes.
 
 A fixed-brand site's own sections can also draw the owner's uploaded photos at their own size: see "Photos in your own
 sections" in `src/site-blocks/README.md`.
+
+## G. A fixed menu
+
+For a site whose menu is code: it lists its pages in `src/content/nav.ts`, or draws its own header, instead of reading each
+page file's `menu` entry (docs/SITE-DIFFERENCES.md in Dylan's site, D7).
+
+1. Set `fixedMenu: true` in `site.config.ts` (owner-only: no chat tool can change it). `npm run check:config` checks it is
+   `true` or `false`.
+2. Keep the menu in code. Page files carry no `menu` entry.
+
+What changes: the site editor refuses a page's `/menu/...` (the chat `set` operation and Edit mode's "Name in the menu"), and a
+new page with a menu entry (`add_page` with `menu`, Edit mode's "Show it in the menu"), with one message: "On this site the menu
+is set by Huston Logic, so it cannot be changed here. Ask Huston Logic." The sheet's page screen offers no menu name and the new
+page form has no menu checkbox. Everything else (titles, descriptions, sections, new pages without a menu entry) works as usual.
+With `fixedMenu` false (the default) nothing changes. The editor tests and browser specs read `fixedMenu` and `fixedBrand` from
+`site.config.ts` and test the refusal there; no test is skipped (`worker/editor/test-support.ts`, `SITE`).

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { type Page, type Route } from "@playwright/test";
+import { expect, test } from "./palette-test";
 import { formWords } from "../../src/content/forms";
 import { showcaseForm } from "../../src/forms/showcase";
 

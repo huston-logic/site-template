@@ -4,7 +4,7 @@ import { siteConfig } from "../../site.config";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
-import { JPEG, PNG, assets, chooseFile, headline, openScreen, openSheet, ownerSession, pageFiles, rigs, routeOwner, sheet, tile, webkitHeaders, type OwnerRig } from "./edit-sheet-support";
+import { assets, brandFixedRefusal, chooseFile, headline, HEADLINE, HEADLINE_LABEL, JPEG, makeRig, openScreen, openSheet, ownerSession, pageFiles, PNG, routeOwner, sheet, tile, type OwnerRig, webkitHeaders } from "./edit-sheet-support";
 
 // The pictures for the pull request: the tile sheet at 390 by 844, at twice the pixels, one PNG per screen, on a light and on a dark
 // section, for the owner and for the demo, saved to docs/proposals/edit-mode-tile-screens/ (or SHEET_SCREENS_DIR). Only with SHEET_SCREENS=1, in Chromium, so CI never runs it:
@@ -156,6 +156,7 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
   await leave();
   dlg = await openSheet(page, t.words, true);
   const style = await openScreen(page, dlg, "Style", true);
+  if (await brandFixedRefusal(style)) return;
   await snap("16-style");
   await style.getByRole("button", { name: /^Headings:/ }).tap();
   await expect(sheet(page, "Headings font")).toBeVisible();
@@ -197,14 +198,14 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
 
 const targets = (page: Page, variant: "light" | "dark"): Targets =>
   variant === "light"
-    ? { words: page.locator('[data-block="hero"] [data-hl-f="/title"]').first(), button: page.locator('[data-block="closing-cta"] [data-hl-f$="/label"]').first(), photo: page.locator('[data-block="photo-text"] [data-hl-f="/image"]'), fixedHost: "photo-text" }
+    ? { words: page.locator(HEADLINE.selector).first(), button: page.locator('[data-block="closing-cta"] [data-hl-f$="/label"]').first(), photo: page.locator('[data-block="photo-text"] [data-hl-f="/image"]'), fixedHost: "photo-text" }
     : { words: page.locator('[data-block="closing-cta"] [data-hl-f="/heading"]').first(), button: page.locator('[data-block="closing-cta"] [data-hl-f$="/label"]').first(), photo: page.locator('[data-block="photo-text"] [data-hl-f="/image"]'), fixedHost: "closing-cta" };
 
 test("the owner's tiles and screens, light and dark", async ({ page, context, browserName }) => {
   test.setTimeout(300_000);
   const demo = demoPage("/edit-demo");
   const src = ((demo.blocks[1] as { content: { image: { src: string } } }).content.image).src;
-  const rig: OwnerRig = await (await rigs()).makeOwnerRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" }, { ai: {}, assets });
+  const rig: OwnerRig = await makeRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" }, { ai: {}, assets });
   await webkitHeaders(page, browserName);
   await routeOwner(page, rig);
   await rearrange(page, "/edit-demo");
@@ -264,9 +265,9 @@ test("the owner's hint, the top card and the live celebration", async ({ page, c
   await shot(page, "00-hint.png");
   const hero = headline(page);
   await hero.tap();
-  await sheet(page, "Headline").getByRole("button", { name: "Text", exact: true }).tap();
+  await sheet(page, HEADLINE_LABEL).getByRole("button", { name: "Text", exact: true }).tap();
   await sheet(page, "Text").getByRole("button", { name: "Change the words", exact: true }).tap();
-  const box = page.getByRole("dialog", { name: "Headline" }).getByRole("textbox");
+  const box = page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox");
   await expect(box).toBeFocused();
   await box.fill("Warm bread, every morning");
   await shot(page, "18-top-card-typing.png");

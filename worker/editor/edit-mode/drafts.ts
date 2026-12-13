@@ -17,6 +17,7 @@ import { countItemChanges, isAdded, itemOperations, parseItemKey, parseItems, ty
 import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type Swatch } from "../../../src/edit-mode/site-view.ts";
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
+import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
 import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
 import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/edit-mode/looks.ts";
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
@@ -231,6 +232,8 @@ export interface EditStateData {
   change: { change: number; state: string; title: string } | null;
   undoable: boolean;
   uploadsOn: boolean;
+  /** The site's menu is fixed (`fixedMenu`): the new page form leaves out "Show it in the menu". */
+  fixedMenu: boolean;
 }
 
 /** One upload as the Files screen needs it. */
@@ -403,6 +406,8 @@ export interface DraftDeps {
   uploadsOn: boolean;
   /** The site's brand is set by Huston Logic (`fixedBrand`): the Style screen says so, and the build refuses every brand edit. */
   fixedBrand: boolean;
+  /** The site's menu is code (`fixedMenu`): a page's menu name and a new page's menu entry are refused, and the sheet offers neither. */
+  fixedMenu: boolean;
   readSite: () => Promise<Snapshot>;
   build: (summary: string, operations: unknown, owner: Owner, snapshot: Snapshot) => Promise<BuildOutcome>;
   discardProposal: (id: string) => Promise<unknown>;
@@ -561,6 +566,7 @@ const HREF_MAX = 300;
 const BUTTON_TEXT = ": button text";
 
 /** A live page's own search text and menu name; the menu name only when the page has a menu entry. */
+const MENU_POINTER = "/menu/label";
 const metaFieldsOf = (page: unknown): EditableText[] =>
   META_FIELDS.filter((field) => field.pointer !== "/menu/label" || (isObject(page) && isObject(page.menu) && typeof page.menu.label === "string"));
 
@@ -1533,7 +1539,7 @@ function build(deps: DraftDeps): Built {
   function metaState(snapshot: Snapshot, draft: Draft, path: string): { fields: EditorField[] } | null {
     if (livePage(snapshot, path) === null) return null;
     const page = snapshot.pages.get(path);
-    return { fields: metaFieldsOf(page).map((field) => ({ ...field, value: draft.edits.find((edit) => edit.page === path && edit.pointer === field.pointer)?.value ?? valueAt(page, field.pointer) })) };
+    return { fields: metaFieldsOf(page).filter((field) => !(deps.fixedMenu && field.pointer === MENU_POINTER)).map((field) => ({ ...field, value: draft.edits.find((edit) => edit.page === path && edit.pointer === field.pointer)?.value ?? valueAt(page, field.pointer) })) };
   }
 
   /** Adds an item to, takes an item out of, or takes an item back into a list inside a section of a live page. Nothing is stored unless the whole draft builds. */
@@ -1616,6 +1622,7 @@ function build(deps: DraftDeps): Built {
 
   /** One field set on a page or a document: checked, built with the whole draft, then stored. */
   async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
+    if (deps.fixedMenu && pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
     const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists, draft.edits);
     if (!located.ok) return problemsOf([located.problem]);
     if (page === BRAND_TARGET) {
@@ -1895,6 +1902,7 @@ function build(deps: DraftDeps): Built {
           change: latest ? { change: latest.change, state: latest.state, title: latest.title } : null,
           undoable: latest !== undefined && latest.state !== "stopped",
           uploadsOn: deps.uploadsOn,
+          fixedMenu: deps.fixedMenu,
         };
         return { text: "Edit mode state.", data };
       }, null);
@@ -1974,6 +1982,7 @@ function build(deps: DraftDeps): Built {
         let edits = draft.edits;
         const touched = new Map<string, { prior: Edit | null; label: string }>();
         for (const item of items) {
+          if (deps.fixedMenu && item.pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
           const located = locate(registry, snapshot, page, item.pointer, item.value, draft.layouts, draft.lists, draft.edits);
           if (!located.ok) return problemsOf([located.problem]);
           if (!touched.has(item.pointer)) touched.set(item.pointer, { prior: edits.find((edit) => edit.page === page && edit.pointer === item.pointer) ?? null, label: located.field.label });
@@ -2088,6 +2097,7 @@ function build(deps: DraftDeps): Built {
       const { name, title, description, menu } = input;
       if (typeof name !== "string" || name.trim() === "" || name.trim().length > NAME_MAX) return problemsOf([`Give the page a name of up to ${NAME_MAX} characters.`]);
       if (typeof title !== "string" || typeof description !== "string" || typeof menu !== "boolean") return problemsOf(["Give the page a name, a search title, a search description and say whether it goes in the menu."]);
+      if (menu && deps.fixedMenu) return problemsOf([MENU_FIXED_MESSAGE]);
       if (menu && name.trim().length > MENU_LABEL_MAX) {
         return problemsOf([`A name shown in the menu can be at most ${MENU_LABEL_MAX} characters. Use a shorter name, or leave the page out of the menu.`]);
       }

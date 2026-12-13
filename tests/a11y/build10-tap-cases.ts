@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { axeClean, isTouch, openSheet, ownerSession, press, sheet, startWords, tile } from "./edit-sheet-support";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { axeClean, CARD_PARTS, HEADLINE, HEADLINE_LABEL, isTouch, openSheet, ownerSession, press, sheet, startWords, tile } from "./edit-sheet-support";
 
 // Edit mode build 10, PR A (T1 to T4, T6): tapping what was meant, "Something else here?", a button's look, and Format in the typing
 // card, by tapping at 390 wide. Owner and demo run the same checks. Nothing is published; the demo writes nothing anywhere.
@@ -17,11 +17,11 @@ const hydrated = (): boolean => {
  *    mark itself (a mark that wraps);
  *  - the hero's headline sits inside a plain link (a link around a card, its address a link and no mark).
  */
-export async function addCards(page: Page): Promise<void> {
+export async function addCards(page: Page, blockType: string): Promise<void> {
   await page.route(/\/(_try-it|owner\/edit)\/editor\.js/, async (route) => {
     await page.waitForFunction(hydrated);
-    await page.evaluate(() => {
-      const hero = document.querySelector('[data-block="hero"]');
+    await page.evaluate((blockType) => {
+      const hero = document.querySelector(`[data-block="${blockType}"]`);
       if (!hero) return;
       const label = hero.querySelector('[data-hl-f="/action/label"]');
       const intro = hero.querySelector('[data-hl-f="/intro"]');
@@ -40,19 +40,27 @@ export async function addCards(page: Page): Promise<void> {
       card.setAttribute("data-test-card", "");
       title.replaceWith(card);
       card.append(title);
-    });
+    }, blockType);
     await route.fallback();
   });
 }
 
 export function registerCases(mode: Mode): void {
   test.describe(`Edit mode build 10: tap what I meant, button looks and Format, ${mode.name}, at 390 wide`, () => {
-    const start = async (page: Page, context: Parameters<typeof ownerSession>[1], browserName: string, cards: boolean): Promise<void> => {
+    /**
+     * Opens the page. Returns false when this site's first section lacks the parts the cards are built from; the page is then checked
+     * for the plain behaviour (a tap on the headline names it and offers no "Something else here?"), which is what such a site must do.
+     */
+    const start = async (page: Page, context: Parameters<typeof ownerSession>[1], browserName: string, cards: boolean, testInfo: TestInfo): Promise<boolean> => {
       await page.setViewportSize({ width: 390, height: 844 });
       await mode.setup(page, context, browserName);
-      if (cards) await addCards(page);
+      if (cards && CARD_PARTS) await addCards(page, HEADLINE.block);
       await page.goto(mode.url);
       await expect(bar(page).getByText(mode.ready, { exact: true })).toBeVisible({ timeout: 15_000 });
+      if (CARD_PARTS) return true;
+      const dlg = await openSheet(page, page.locator(HEADLINE.selector).first(), isTouch(testInfo), HEADLINE_LABEL);
+      await expect(dlg.getByText("Something else here?")).toHaveCount(0);
+      return false;
     };
     const bar = (page: Page): Locator => page.getByRole("region", { name: mode.bar });
     const within = async (page: Page): Promise<void> => {
@@ -68,10 +76,10 @@ export function registerCases(mode: Mode): void {
       await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
       return dlg;
     };
-    const hero = (page: Page, pointer: string): Locator => page.locator(`[data-block="hero"] [data-hl-f="${pointer}"]`).first();
+    const hero = (page: Page, pointer: string): Locator => page.locator(`[data-block="${HEADLINE.block}"] [data-hl-f="${pointer}"]`).first();
 
     test("a heading inside a link-wrapped card is Text, not the button around it, and the other things there are one tap away", async ({ page, context, browserName }, testInfo) => {
-      await start(page, context, browserName, true);
+      if (!(await start(page, context, browserName, true, testInfo))) return;
       const touch = isTouch(testInfo);
       // The intro sits inside a link whose mark is the button's: the innermost mark wins, so it opens as the paragraph's own Text.
       const dlg = await openSheet(page, hero(page, "/intro"), touch, "Paragraph");
@@ -92,7 +100,7 @@ export function registerCases(mode: Mode): void {
     });
 
     test("words in a wrapper that no field marks are not the wrapper's own: the card's link opens, and the button around them is listed", async ({ page, context, browserName }, testInfo) => {
-      await start(page, context, browserName, true);
+      if (!(await start(page, context, browserName, true, testInfo))) return;
       const touch = isTouch(testInfo);
       const dlg = await tapOpen(page, page.getByRole("heading", { name: "Accelerated Websites" }), touch, "Link");
       await expect(dlg.getByRole("button", { name: "Go to this page" })).toBeVisible();
@@ -104,9 +112,9 @@ export function registerCases(mode: Mode): void {
     });
 
     test("a headline inside a link is its own Text, and the card's link is listed as This card's link", async ({ page, context, browserName }, testInfo) => {
-      await start(page, context, browserName, true);
+      if (!(await start(page, context, browserName, true, testInfo))) return;
       const touch = isTouch(testInfo);
-      const dlg = await openSheet(page, hero(page, "/title"), touch, "Headline");
+      const dlg = await openSheet(page, hero(page, "/title"), touch, HEADLINE_LABEL);
       await expect(tile(dlg, "Text")).toBeVisible();
       const more = dlg.getByRole("group", { name: "Something else here?" });
       await expect(more.getByRole("button")).toHaveText([/^This card's link$/, /^This section$/]);
@@ -117,16 +125,16 @@ export function registerCases(mode: Mode): void {
     });
 
     test("a plain tap with one thing under it shows no Something else row", async ({ page, context, browserName }, testInfo) => {
-      await start(page, context, browserName, false);
+      if (!(await start(page, context, browserName, false, testInfo))) return;
       const touch = isTouch(testInfo);
-      const dlg = await openSheet(page, hero(page, "/title"), touch, "Headline");
+      const dlg = await openSheet(page, hero(page, "/title"), touch, HEADLINE_LABEL);
       await expect(dlg.getByText("Something else here?")).toHaveCount(0);
     });
 
     test("a button's style is one of the site's two looks, shown at once, and choosing the first again is no change", async ({ page, context, browserName }, testInfo) => {
-      await start(page, context, browserName, false);
+      if (!(await start(page, context, browserName, false, testInfo))) return;
       const touch = isTouch(testInfo);
-      const link = page.locator('[data-block="hero"] a:has([data-hl-f="/action/label"])').first();
+      const link = page.locator(`[data-block="${HEADLINE.block}"] a:has([data-hl-f="/action/label"])`).first();
       await expect(link).toHaveAttribute("data-hl-look", "button");
       const was = (await link.getAttribute("class")) ?? "";
       expect(was).toContain("bg-ink");
@@ -157,11 +165,11 @@ export function registerCases(mode: Mode): void {
     });
 
     test("Format opens a small row with Bold only; the card shows bold as bold and never the stars; saving stores the stars", async ({ page, context, browserName }, testInfo) => {
-      await start(page, context, browserName, false);
+      if (!(await start(page, context, browserName, false, testInfo))) return;
       const touch = isTouch(testInfo);
       const editor = await startWords(page, hero(page, "/title"), touch);
       if (touch) {
-        const card = page.getByRole("dialog", { name: "Headline" });
+        const card = page.getByRole("dialog", { name: HEADLINE_LABEL });
         await expect(editor).toBeFocused();
         await expect(card.getByRole("button", { name: "Bold", exact: true })).toBeHidden();
         const format = card.getByRole("button", { name: "Format", exact: true });
@@ -213,7 +221,7 @@ export function registerCases(mode: Mode): void {
     });
 
     test("a button's words have no Format button, and the card stays plain text", async ({ page, context, browserName }, testInfo) => {
-      await start(page, context, browserName, false);
+      if (!(await start(page, context, browserName, false, testInfo))) return;
       const touch = isTouch(testInfo);
       if (!touch) return;
       const box = await startWords(page, hero(page, "/action/label"), touch);

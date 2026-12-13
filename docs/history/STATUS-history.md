@@ -915,3 +915,31 @@ Three PRs, no new dependency. #76 (Grant's answer to Needs Grant 51): the `a11y`
 ## Record: For the master line moved from STATUS.md on 2026-12-13 (unchanged)
 
 - A picked font shows on the page at once; the font files load only while editing, never for visitors.
+
+## Record: moved from STATUS.md on 2026-12-13, build 10 (unchanged)
+
+## Last run: Edit mode, build 9 (2026-12-13)
+
+Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `docs/superpowers/specs/2026-12-13-edit-mode-build-9-design.md`, `docs/superpowers/plans/2026-12-13-edit-mode-build-9.md`. Opus planned and reviewed; Sonnet implementers in worktrees.
+- **PR 1, fixes from the phone:** named Undo and Redo (history under its own KV key, one write per key per call, a stale step refused); the change list with Take back; Switch page; Style's peek and "Your style now"; Files with where each is used; a11y scans wait for the top. Review: 12 findings (two high: a double KV write Workers KV refuses, Undo from a second window), all fixed. Proof: production `out/` byte-identical to `main` (a leaked Tailwind class caught); a11y suite 444 passed, 0 failed; history specs 112/112 repeated. Weight: owner script 55.8 to 61.5 KB gzipped, demo 81.5 to 90.7 KB; visitors nothing.
+- **PR 2, asks in three sizes:** one Haiku call does a small ask or sizes it; a medium ask is said back (5 credits, taken on Build, given back if the plan fails) and a Sonnet plan of existing operations lands as one Undo step, each step checked like a tap; big and Huston Logic asks go out with a write-up; outcome counts on `/owner`; the key read in one place (`ask/key.ts`); three labeled Sample asks in the demo. Review: 11 findings (two high: a 30-second limit too short for plans, and several same-key KV writes per request), all fixed; the ask tests now run on a strict fake KV. Worst case at the defaults: about $3 a site a month (20 medium asks); about $30 if every plan failed (2 tries per say-back).
+- **PR 3, more by tapping:** Add a team member, post, video or episode (never a testimonial: those need the client's written OK) and Take out any of them (archived, nothing deleted), through the editor's existing `add_item` and `set_item_status`; a section's Design (its declared variants) and a video's or episode's address (the embed rules). A new page's lists before publishing stay queued (Needs Grant 48). Review: 12 findings, none high, all fixed. A padding class in a test helper that leaked into visitors' CSS was caught by the byte-compare and replaced with a style.
+- **PR 4 (#82), easy sign-in and the recorder; PR 5 (#83), the two decisions** (details in their PRs and `docs/EDITING.md`).
+- **Stage 6, big asks:** #84 the design (`docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md`: an issue the editor's App can already open starts a pinned `claude-code-action` workflow; the fence is a required `big-ask-scope` check; Grant merges the first ten). 6.2 builds it thin and off (`bigAsks.perMonth` 0): the say-back, Build a preview, progress, Accept and Drop over a `BigBuildRunner` with a mock runner; the real runner is not built and its workflow is only a proposal (`docs/proposals/big-ask-files/`). Review: no blockers; the workflow proposal hardened (no stored token, no npm scripts beside the key, unrunnable pins).
+
+| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 (#81) | PR 4 (#82) | PR 5 (#83) | Stage 6 (#84, 6.2) |
+|---|---|---|---|---|---|---|
+| Wall-clock time | 10:30 to 12:20 UTC | 11:20 to 12:50 | 12:30 to 13:35 | 12:30 to 13:50 | 13:00 to 14:00 | 14:50 to 16:05 |
+| Commits | 19 plus 6 merges | 9 plus 5 merges | 9 plus 4 merges | 8 plus 4 merges | 1 plus 3 merges | 9 plus 4 merges |
+| Time in checks | about 45 minutes | about 35 minutes | about 30 minutes | about 25 minutes | about 2 minutes | about 20 minutes |
+| Time waiting on CI | about 30 minutes (one a11y fix) | about 15 minutes | about 35 minutes (the suite hit its cap; a test fixed) | about 15 minutes | about 12 minutes | about 12 minutes (#84); 6.2 see the PR |
+
+## Record: For the master lines moved from STATUS.md on 2026-12-13, build 10 (unchanged)
+
+- The count of unpublished changes opens a list of every change, with a take back for each one.
+- Owners have a sixth tile, Business: their facts (name, phone, email, address, service area, opening hours, social links) and their voice in one place; no AI cost.
+- What the owner writes as their voice, and their facts, now go with every AI suggestion and rewrite, as information only; links never go.
+- Owners can try a whole new look for their site in one tap: a set of their approved brand colors and a font pairing, shown on every page at once, published as one change; no AI.
+- A look changes only colors and fonts; corner shape, button style and spacing stay part of the design (whether shape becomes a setting is open).
+- The accessibility check in CI now runs two test workers side by side instead of raising its time limit.
+- Owners can now change their logo by tapping, with plain instructions; SVG logos still go through Huston Logic, because an SVG can carry hidden code.

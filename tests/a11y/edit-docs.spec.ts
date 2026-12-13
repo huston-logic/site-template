@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, expectNoWrites, isTouch, openSheet, ownerSession, pageFiles, startWords, support, watch, webkitHeaders } from "./edit-sheet-support";
+import { registry } from "../../src/blocks/definitions";
+import { activate, assets, axeClean, BLOG_BUILT, changeWords, expectNoWrites, isTouch, openSheet, OPTIONAL_LINE, OTHER_PAGE, ownerSession, pageFiles, startWords, support, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode's documents in a real browser (design E15), at phone width, as the sheet shows them since build 5: a post's title on the
 // post's own page, the phone in the footer, an optional line emptied and typed back, and the same in try-it mode. /owner/** is
@@ -16,6 +17,12 @@ test.describe("documents in Edit mode, at 390 wide", () => {
 
   test("a post's title and the footer phone are edited where they show, and a required line refuses empty", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
+    // A site whose blog is off (its page file is archived) builds no post pages: say so, since there is no post to edit.
+    if (!BLOG_BUILT) {
+      expect((await page.goto("/blog/example"))?.status()).toBe(404);
+      await expect(page.locator('[data-hl-doc^="item:posts/"]')).toHaveCount(0);
+      return;
+    }
     await page.goto("/blog/example");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar).toBeVisible();
@@ -67,7 +74,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
 
     // The draft is the owner's, so it shows on another page too: the footer phone, not the post.
-    await page.goto("/about");
+    await page.goto(OTHER_PAGE.path);
     await expect(page.locator('footer [data-hl-f="/phone"]')).toHaveText("555 0199");
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
     await page.goto("/blog/example");
@@ -90,7 +97,9 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
-    const intro = page.locator('[data-block="hero"] [data-hl-f="/intro"]').first();
+    // A site whose Home shows no optional line has nothing to empty: its page file holds none.
+    if (!OPTIONAL_LINE) return;
+    const intro = page.locator(OPTIONAL_LINE.selector).first();
     const original = await intro.innerText();
 
     await changeWords(page, intro, touch, "");
@@ -127,7 +136,11 @@ test.describe("documents in Edit mode, at 390 wide", () => {
 
 test("the showcase marks a team member's photo as the document's, and shows the example business details unmarked", async ({ page }) => {
   await page.goto("/blocks");
-  await expect(page.locator('[data-hl-doc="item:team/example"] [data-hl-f="/photo"]').first()).toBeAttached();
+  // The checks follow the blocks this site has: a site without a block has none of its marks on the showcase.
+  const has = (type: string): boolean => registry.some((def) => def.type === type);
+  const photo = page.locator('[data-hl-doc="item:team/example"] [data-hl-f="/photo"]');
+  if (has("team")) await expect(photo.first()).toBeAttached();
+  else await expect(photo).toHaveCount(0);
   await expect(page.locator('[data-block="business-details"] [data-hl-doc]')).toHaveCount(0);
   await expect(page.locator('[data-block="business-details"] [data-hl-f]:not([data-hl-f="/heading"])')).toHaveCount(0);
 });
@@ -138,6 +151,11 @@ test.describe("documents in try-it mode, at 390 wide", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await webkitHeaders(page, browserName);
     const seen = watch(page);
+    if (!BLOG_BUILT) {
+      expect((await page.goto("/blog/example?try-it"))?.status()).toBe(404);
+      await expect(page.locator('[data-hl-doc^="item:posts/"]')).toHaveCount(0);
+      return;
+    }
     await page.goto("/blog/example?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar).toBeVisible();
@@ -181,7 +199,8 @@ test.describe("documents in try-it mode, at 390 wide", () => {
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    const intro = page.locator('[data-block="hero"] [data-hl-f="/intro"]').first();
+    if (!OPTIONAL_LINE) return;
+    const intro = page.locator(OPTIONAL_LINE.selector).first();
     await changeWords(page, intro, touch, "");
     await expect(intro).toHaveText(EMPTY);
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();

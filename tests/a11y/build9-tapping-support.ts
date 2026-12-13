@@ -32,7 +32,9 @@ export async function addSections(page: Page): Promise<void> {
       };
       const wrap = document.querySelector("[data-hl-page]");
       if (!wrap) return;
-      document.querySelector('[data-block="closing-cta"]')?.setAttribute("data-hl-b", String(2 + list.length));
+      // Every section from the third on moves down by the three added ones (the page's last section is the template's closing call to action, or whatever this site's Home ends with).
+      const after = Array.from(document.querySelectorAll("[data-block][data-hl-b]")).filter((n) => Number(n.getAttribute("data-hl-b")) >= 2);
+      after.forEach((n) => n.setAttribute("data-hl-b", String(Number(n.getAttribute("data-hl-b")) + list.length)));
       for (const k of list) {
         const section = document.createElement("div");
         section.setAttribute("data-block", k.type);
@@ -48,7 +50,7 @@ export async function addSections(page: Page): Promise<void> {
         doc.append(p);
         section.append(h, doc);
         for (const node of [section, p]) standIn(node);
-        const closing = document.querySelector('[data-block="closing-cta"]');
+        const closing = after[0];
         if (closing) closing.before(section);
         else wrap.append(section);
       }

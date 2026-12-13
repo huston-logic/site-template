@@ -35,10 +35,16 @@ test("fontsModule starts with the generated-file header", () => {
   assert.match(fontsModule({ display: "outfit", body: "inter", accent: "newsreader" }), /^\/\/ Generated from src\/content\/brand\.json by `npm run sync:config`; do not edit by hand\.\n/);
 });
 
-// A fixed-brand site's src/lib/fonts.ts is its own hand-written code, so it is not the generated defaults.
-test("fontsModule for the defaults is the committed src/lib/fonts.ts", { skip: siteConfig.fixedBrand === true && "fixedBrand: the site's own fonts.ts" }, () => {
+// A fixed-brand site's src/lib/fonts.ts is its own hand-written code, so it is not the generated defaults: this site's setting
+// decides which of the two it must be (docs/TEMPLATE.md, "A fixed brand").
+test("the committed src/lib/fonts.ts is the generated defaults, or the site's own code when fixedBrand is true", () => {
   const committed = readFileSync(new URL("../lib/fonts.ts", import.meta.url), "utf8");
-  assert.equal(fontsModule({ display: "outfit", body: "inter", accent: "newsreader" }), committed);
+  if (siteConfig.fixedBrand === true) {
+    assert.match(committed, /export const fontVariables\b/, "a fixed brand's fonts.ts exports fontVariables");
+    assert.notEqual(fontsModule({ display: "outfit", body: "inter", accent: "newsreader" }), committed);
+  } else {
+    assert.equal(fontsModule({ display: "outfit", body: "inter", accent: "newsreader" }), committed);
+  }
 });
 
 test("display and body keep their variable file; the accent is pinned at the design's one weight", () => {

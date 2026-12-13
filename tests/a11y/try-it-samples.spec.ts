@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, headline, isTouch, openSheet, press, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, expectShortened, headline, isTouch, openSheet, press, sheet, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Try-it mode, build 9 (A9) at 390 wide, no sign-in, with the demo AI off: the ask box offers three prepared "Sample" answers.
 // They play in the tab; nothing is sent, nothing is saved, and none of them claims to be a live answer.
@@ -26,6 +26,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     // The editor script builds the bar after load: tap nothing before it says it is ready.
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const hero = headline(page);
+    const original = await hero.innerText();
     const ask = await openAsk(page, touch);
     await expect(ask.getByRole("textbox")).toBeDisabled();
     await expect(ask.getByText("On your own site you type anything here.")).toBeVisible();
@@ -41,11 +42,11 @@ test.describe("the demo's sample asks, at 390 wide", () => {
 
     await activate(page, ask.getByRole("button", { name: /^Make this headline shorter/ }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    await expect(hero).toHaveText("Short and clear");
+    await expectShortened(hero, original);
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await expect(bar.getByRole("button", { name: /^Undo: your ask: Make this headline shorter/ })).toBeVisible();
     await activate(page, bar.getByRole("button", { name: /^Undo/ }), touch);
-    await expect(hero).not.toHaveText("Short and clear");
+    await expect(hero).toHaveText(original);
     expectNoWrites(seen);
   });
 
