@@ -534,7 +534,7 @@ Set `editor.editMode.tryIt.previews` to `true`. Every branch preview then offers
 The demo ask box is an optional part of the demo. A visitor types what they want, and an AI (Claude, made by Anthropic) proposes edits to the fields on that page. The edits show in the tab, marked as demo changes. Nothing is published.
 
 - It is off unless `tryIt.ai.enabled` is `true` and the key is set. It runs on the live site only, never on a preview.
-- Without it, the demo ask box still shows three prepared sample asks, each labeled **Sample**. A sample plays an answer built into the page's files, with no network call, so it never claims to be a live answer. Typing is turned off, with the line "On your own site you type anything here." A real, live answer comes only with the demo ask box turned on and its key set.
+- Without it, the ask box still shows, with its text box greyed out and the line "On your own site you type anything here." It offers three **Sample** asks that play prepared answers built into the demo: a headline made shorter, a friendlier page (the say-back, then **Build**, one Undo step), and one that goes to Huston Logic (the write-up; **Send this to Huston Logic** says "On your own site, this sends your request to Huston Logic." and sends nothing). Nothing is sent or saved. A sample is always labeled **Sample** and never claims to be a live answer.
 - A visitor passes a Turnstile check first. Turnstile is Cloudflare's "are you a person" check.
 - If the AI asks a question back, or says it cannot do the request here, the box shows that. A "cannot" answer has no **Send** button. It gives the reason in plain words.
 - If the AI answers with an error, the ask is given back. An ask that timed out still counts, because the AI may have charged for it.

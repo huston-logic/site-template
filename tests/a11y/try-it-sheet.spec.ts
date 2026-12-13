@@ -74,8 +74,9 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     const original = await hero.innerText();
     const top = await openSheet(page, hero, touch, "Headline");
     await axeClean(page);
-    // The demo has no ask box here, so Text types at once.
+    // The Text screen offers the sample asks beside the words.
     await press(tile(top, "Text"), touch);
+    await press(sheet(page, "Text").getByRole("button", { name: "Change the words", exact: true }), touch);
     if (touch) {
       // The top card.
       const card = page.getByRole("dialog", { name: "Headline" });
