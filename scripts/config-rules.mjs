@@ -189,7 +189,7 @@ function tryItProblems(c) {
   return problems;
 }
 
-/** Edit mode (`editor.editMode`) is a front door on the owner's editor, so it needs the editor on. Nothing is checked while it is off. */
+/** The footer's sign-in link (`editor.signInLink`) needs the editor on, or it would lead to a page that does not exist. */
 function signInLinkProblems(c) {
   const link = c.editor?.signInLink;
   if (link === undefined) return [];
@@ -198,6 +198,7 @@ function signInLinkProblems(c) {
   return [];
 }
 
+/** Edit mode (`editor.editMode`) is a front door on the owner's editor, so it needs the editor on. Nothing is checked while it is off. */
 function editModeProblems(c) {
   const mode = c.editor?.editMode;
   if (mode === undefined) return [];
@@ -282,6 +283,14 @@ export function wranglerText(c) {
     ...(askOn ? ["ANTHROPIC_API_KEY"] : []),
     ...(tryItAskOn ? ["TRY_IT_ANTHROPIC_API_KEY"] : []),
   ];
+  // The footer's sign-in link leads to /owner, which the editor answers on the site's own domain only (worker/index.ts): turn the
+  // workers.dev address off so the link cannot be reached where /owner is a 404. Branch previews keep their own addresses.
+  const signInLink = editor && c.editor.signInLink === true
+    ? `  // editor.signInLink is on: no workers.dev address, where /owner would be a 404 (docs/EDITING.md, "The sign-in link").
+  "workers_dev": false,
+  "preview_urls": true,
+`
+    : "";
   const rate = (name, id, lim, period) => `{ "name": "${name}", "namespace_id": "${id}", "simple": { "limit": ${lim}, "period": ${period} } }`;
   const contactRate = (id) => rate("CONTACT_RATE_LIMIT", id, limit, periodSeconds);
   const paths = ["/api/*", ...(editor ? EDITOR_PATHS : [])].map((p) => `"${p}"`).join(", ");
@@ -347,7 +356,7 @@ export function wranglerText(c) {
   return `{
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "${c.domain.workerName}",
-  // The Worker entry: the contact form on /api/*${editor ? " and the owner's chat tools" : ""}. Every page and file is served from ./out.
+${signInLink}  // The Worker entry: the contact form on /api/*${editor ? " and the owner's chat tools" : ""}. Every page and file is served from ./out.
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-11",
   "assets": {
