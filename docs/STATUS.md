@@ -134,7 +134,7 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 - Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
 - Owners can now change their logo by tapping, with plain instructions; SVG logos still go through Huston Logic, because an SVG can carry hidden code.
 
-## Last run: Edit mode, build 9 (2026-12-13, in progress)
+## Last run: Edit mode, build 9 (2026-12-13)
 
 Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `docs/superpowers/specs/2026-12-13-edit-mode-build-9-design.md`, `docs/superpowers/plans/2026-12-13-edit-mode-build-9.md`. Opus planned and reviewed; Sonnet implementers in worktrees.
 - **PR 1, fixes from the phone:** named Undo and Redo (history under its own KV key, one write per key per call, a stale step refused); the change list with Take back; Switch page; Style's peek and "Your style now"; Files with where each is used; a11y scans wait for the top. Review: 12 findings (two high: a double KV write Workers KV refuses, Undo from a second window), all fixed. Proof: production `out/` byte-identical to `main` (a leaked Tailwind class caught); a11y suite 444 passed, 0 failed; history specs 112/112 repeated. Weight: owner script 55.8 to 61.5 KB gzipped, demo 81.5 to 90.7 KB; visitors nothing.
@@ -142,9 +142,9 @@ Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `do
 - **PR 3, more by tapping:** Add a team member, post, video or episode (never a testimonial: those need the client's written OK) and Take out any of them (archived, nothing deleted), through the editor's existing `add_item` and `set_item_status`; a section's Design (its declared variants) and a video's or episode's address (the embed rules). A new page's lists before publishing stay queued (Needs Grant 48). Review: 12 findings, none high, all fixed. A padding class in a test helper that leaked into visitors' CSS was caught by the byte-compare and replaced with a style.
 
 - **PR 4, easy sign-in and the showcase recorder:** `editor.signInLink` (off by default) adds "Site owner? Sign in" to the footer only with the editor on, in a production build (and `sync:config` then turns the workers.dev address off, so the link can never be dead); `/owner` leads with Edit this site and a home-screen tip; a run-out sign-in says so and offers Sign in again, back to the same page; `npm run showcase:record` films the demo at 390 by 844 (H.264 mp4 about 290 KB, webm, poster, four stills, captions as data). Review: 9 findings (three medium), all fixed.
-| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 |
-|---|---|---|---|
-| Wall-clock time | 10:30 to 13:25 UTC | 12:00 to 14:25 UTC | 13:20 to about 15:10 UTC |
-| Commits | 19 plus 6 merges | 9 plus 5 merges | 7 plus 3 merges |
-| Time in checks | about 45 minutes | about 35 minutes | about 25 minutes |
-| Time waiting on CI | about 35 minutes (one a11y retry after a test fix) | about 25 minutes | see the PR |
+| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 (#81) | PR 4 (#82) | PR 5 (docs) |
+|---|---|---|---|---|---|
+| Wall-clock time | 10:30 to 13:25 UTC | 12:00 to 14:25 | 13:20 to 15:45 | 13:20 to 16:05 | 12:00 to 16:15 |
+| Commits | 19 plus 6 merges | 9 plus 5 merges | 9 plus 4 merges | 8 plus 4 merges | 1 plus 3 merges |
+| Time in checks | about 45 minutes | about 35 minutes | about 30 minutes | about 25 minutes | about 2 minutes |
+| Time waiting on CI | about 35 minutes (one a11y fix) | about 25 minutes | about 40 minutes (the suite hit its cap; a test fixed) | about 15 minutes | see the PR |
