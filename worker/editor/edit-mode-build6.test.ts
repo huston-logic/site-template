@@ -259,7 +259,7 @@ test("revert takes meta, link and brand edits back out", async () => {
   assert.equal((await t.editor.editRevert(owner, { page: "/about", pointer: "/title" })).data?.count, 2);
   assert.equal((await t.editor.editRevert(owner, { page: "/about", pointer: "/blocks/1/content/action/href" })).data?.count, 1);
   assert.equal((await t.editor.editRevert(owner, { page: BRAND_TARGET, pointer: "/fonts/display" })).data?.count, 0);
-  assert.equal(t.kv.store.size, 0);
+  assert.equal((await state(t, "/about")).draft.edits.length, 0);
   assert.equal((await state(t, "/")).brand?.colors.brand, "#1e4fa3");
 });
 

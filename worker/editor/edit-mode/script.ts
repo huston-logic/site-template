@@ -123,7 +123,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return fetch(url, init).then(function (response) {
       if ((response.headers.get("content-type") || "").indexOf("application/json") < 0) throw new Error("signin");
       return response.json();
-    });
+    }).then(function (res) { noteHistory(res); return res; });
+  }
+  /* Every answer that changed the draft says what Undo and Redo would do now (build 9, F1). */
+  function noteHistory(res) {
+    if (res && res.history && typeof res.history === "object" && st) { st.history = res.history; update(); }
   }
 
   /* ---------- text: ** runs are bold ---------- */
@@ -486,6 +490,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function ingest(res) {
     if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "uploads", "business"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
     edits = {};
     pubs = {};
@@ -647,6 +652,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".askstatus p{margin:0 0 6px}",
       ".askstatus ul{margin:0 0 6px;padding-left:1.25rem}",
       ".sendus{margin:4px 0 8px}",
+      "button.linkbtn{min-height:44px;border:0;background:transparent;color:" + A + ";text-decoration:underline;padding:8px 6px;font-weight:600;border-radius:8px}",
+      ".crows{list-style:none;margin:4px 0 8px;padding:0}",
+      ".crow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 0;border-bottom:1px solid " + C.line + "}",
+      ".crow .ctext{flex:1 1 12rem;min-width:0;display:flex;flex-direction:column;align-items:flex-start;overflow-wrap:anywhere}",
+      ".crow .cmain{font-weight:600;padding:4px 0}",
+      ".crow a{padding:0 6px 0 0;min-height:44px;text-align:left}",
+      ".crow .cwhere{color:" + C.muted + ";font-size:.9375rem}",
       ".thumbs{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
       ".thumbs li{margin:0;min-width:0}",
       "button.thumb,.tfig{position:relative;display:block;width:100%;aspect-ratio:1;padding:0;overflow:hidden;border-radius:12px;border:1px solid " + C.edge + ";background:" + C.soft + "}",
@@ -693,6 +705,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "[data-hl-f][data-hl-editing]:empty{display:block;min-height:1.5em;min-width:3em}" +
       "[data-hl-target]{outline:3px solid " + C.acc + "!important;outline-offset:3px!important;box-shadow:0 0 0 6px " + C.white + "!important}" +
       "[data-hl-target][data-hl-b]{outline-offset:-3px!important;box-shadow:inset 0 0 0 6px " + C.white + "!important}" +
+      "[data-hl-found]{outline:4px solid " + C.acc + "!important;outline-offset:4px!important;box-shadow:0 0 0 8px " + C.white + "!important}" +
+      "[data-hl-found][data-hl-b]{outline-offset:-4px!important;box-shadow:inset 0 0 0 8px " + C.white + "!important}" +
       "[data-hl-pop]{animation:hl-pop 700ms ease-out}" +
       "@keyframes hl-pop{0%{box-shadow:0 0 0 0 rgba(109,40,217,.6)}100%{box-shadow:0 0 0 16px rgba(109,40,217,0)}}" +
       "[data-hl-sect=removed]{display:none!important}" +
@@ -734,6 +748,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     row.appendChild(ui.heading);
     ui.count = el("span", "note");
     ui.count.setAttribute("aria-live", "polite");
+    ui.countText = el("span", "");
+    ui.changesBtn = button("", "linkbtn", openChanges);
+    ui.changesBtn.setAttribute("aria-haspopup", "dialog");
+    ui.changesBtn.setAttribute("title", "Show the list of unpublished changes");
+    ui.count.appendChild(ui.countText);
+    ui.count.appendChild(ui.changesBtn);
     row.appendChild(ui.count);
     ui.status = el("span", "note");
     ui.status.setAttribute("aria-live", "polite");
@@ -745,8 +765,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.review = button("Review and publish", "primary", reviewDraft);
     ui.discard = button("Discard", "", askDiscard);
     ui.undo = button("Undo last change", "", undoLast);
+    ui.hundo = button("Undo", "", function () { stepHistory("undo"); });
+    ui.hredo = button("Redo", "", function () { stepHistory("redo"); });
+    ui.hundo.hidden = true;
+    ui.hredo.hidden = true;
     ui.exit = button("Exit", "", exitEdit);
-    [ui.toggle, ui.undo, ui.discard, ui.review, ui.exit].forEach(function (b) { row.appendChild(b); });
+    [ui.toggle, ui.hundo, ui.hredo, ui.undo, ui.discard, ui.review, ui.exit].forEach(function (b) { row.appendChild(b); });
     bar.appendChild(row);
     ui.alert = el("p", "err");
     ui.alert.setAttribute("role", "alert");
@@ -802,7 +826,22 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function update() {
     var n = st ? st.draft.count : 0;
-    ui.count.textContent = n === 0 ? "No unpublished changes" : plural(n, "unpublished change");
+    var countWords = n === 0 ? "No unpublished changes" : plural(n, "unpublished change");
+    /* With changes the count is a button that opens the list; with none it is only words. */
+    ui.countText.textContent = n === 0 ? countWords : "";
+    ui.changesBtn.textContent = n === 0 ? "" : countWords;
+    ui.changesBtn.hidden = n === 0;
+    var hist = st && st.history ? st.history : { undo: null, redo: null };
+    var busy = !!session || lay.busy;
+    ui.hundo.hidden = !(hist.undo || hist.redo);
+    ui.hredo.hidden = ui.hundo.hidden;
+    ui.hundo.disabled = !hist.undo || busy;
+    ui.hredo.disabled = !hist.redo || busy;
+    [["hundo", "Undo", hist.undo], ["hredo", "Redo", hist.redo]].forEach(function (p) {
+      var full = p[2] ? p[1] + ": " + p[2] : p[1];
+      ui[p[0]].setAttribute("aria-label", full);
+      ui[p[0]].setAttribute("title", full);
+    });
     ui.review.disabled = n === 0 || !!session;
     ui.discard.hidden = n === 0;
     ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length + Object.keys(brandEdits).length === 0;
@@ -3501,6 +3540,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var every = draftReview ? everyPageLine() : "";
     var parts = [el("p", "", intro)];
     if (every) parts.push(el("p", "", every));
+    /* The same list the bar's count opens, from the same builder, without Take back: Publish is the one thing to do here. */
+    var rowsList = draftReview && Array.isArray(res.changes) && res.changes.length > 0 ? renderChangeList(res.changes, { label: "What will change" }) : null;
     /* A brand change is published only after a preview exists: the review made it, and says where it is. */
     if (res.preview) {
       var note = el("p", "", "Brand changes show on a preview first.");
@@ -3515,11 +3556,144 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         parts.push(holder);
       } else if (res.preview.text) parts.push(el("p", "", String(res.preview.text)));
     }
+    if (rowsList) {
+      parts.push(rowsList);
+      parts.push(el("p", "help", "The old and new words:"));
+    }
     parts.push(list);
     dialog("Review your changes", parts, [
       { label: "Publish", cls: "primary", run: function (ctl) { publish(res.proposal, ctl); } },
       { label: "Keep editing", cls: "", run: function (ctl) { ctl.close(); } }
     ]);
+  }
+  /* ---------- the change list and Undo and Redo (build 9, F1 and F2) ---------- */
+
+  /* One builder for the sheet's list and the Review dialog's: a list of rows. With opts.links a row on a page is a link to it; with opts.back each row has Take back. */
+  function renderChangeList(rows, opts) {
+    var list = el("ul", "crows");
+    list.setAttribute("aria-label", opts.label || "The changes");
+    rows.forEach(function (row) {
+      var li = el("li", "crow");
+      var main = el("div", "ctext");
+      if (opts.links && row.href) {
+        var a = el("a", "", row.text);
+        a.setAttribute("href", pageHref(row.href));
+        a.setAttribute("aria-label", row.text + ", on " + row.where);
+        a.addEventListener("click", function (e) { e.preventDefault(); showRow(row); });
+        main.appendChild(a);
+      } else main.appendChild(el("span", "cmain", row.text));
+      main.appendChild(el("span", "cwhere", row.where));
+      li.appendChild(main);
+      if (opts.back && row.back) {
+        var b = button("Take back", "", function () { opts.back(row, b); });
+        b.setAttribute("aria-label", "Take back: " + row.text);
+        li.appendChild(b);
+      }
+      list.appendChild(li);
+    });
+    return list;
+  }
+  function changeRows() {
+    return st && st.draft && Array.isArray(st.draft.changes) ? st.draft.changes : [];
+  }
+  function foundNode(target) {
+    if (!target) return null;
+    if (target.indexOf("section:") === 0) return wrapOf(target.slice(8));
+    for (var i = 0; i < slots.length; i++) if (slots[i].full === target && slots[i].node.isConnected) return slots[i].node;
+    return null;
+  }
+  function clearFound() {
+    if (ui.foundTimer) window.clearTimeout(ui.foundTimer);
+    ui.foundTimer = 0;
+    if (ui.found) ui.found.removeAttribute("data-hl-found");
+    ui.found = null;
+  }
+  /* The changed thing is scrolled into view and outlined until the next tap or key, or eight seconds. */
+  function showFound(target) {
+    var n = foundNode(target);
+    if (!n) return false;
+    clearFound();
+    n.setAttribute("data-hl-found", "");
+    ui.found = n;
+    n.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+    ui.foundTimer = window.setTimeout(clearFound, 8000);
+    var off = function () {
+      document.removeEventListener("pointerdown", off, true);
+      document.removeEventListener("keydown", off, true);
+      clearFound();
+    };
+    document.addEventListener("pointerdown", off, true);
+    document.addEventListener("keydown", off, true);
+    return true;
+  }
+  /* A row opens its page with Edit mode on; on this page the sheet closes and the thing is outlined. */
+  function showRow(row) {
+    if (row.href === pagePath) {
+      closeSheet({ noFocus: true });
+      showFound(row.target);
+      return;
+    }
+    try { sessionStorage.setItem("hl-edit-show", JSON.stringify({ path: row.href, target: row.target })); } catch (e) { /* no storage */ }
+    leaveTo(pageHref(row.href));
+  }
+  function takeBackRow(row, btn) {
+    if (btn.getAttribute("aria-disabled") === "true") return;
+    btn.setAttribute("aria-disabled", "true");
+    var gone = row.back.route === "page/drop" && row.back.body.path === pagePath;
+    api("POST", "/owner/edit/" + row.back.route, row.back.body).then(function (res) {
+      if (!res.ok) { btn.removeAttribute("aria-disabled"); sheetSay(words(res.problems, res.message || "That could not be taken back.")); return null; }
+      if (gone) { try { sessionStorage.setItem("hl-edit-note", "Took back: " + row.text + "."); } catch (e) { /* no storage */ } if (lay.inPlace) location.reload(); else location.assign("/"); return null; }
+      return refresh().then(function () {
+        if (sh.open && sh.view === "changes") changesView();
+        announce("Took back: " + row.text + ".");
+        sheetSay("");
+      });
+    }).catch(function (err) { btn.removeAttribute("aria-disabled"); if (isSignin(err)) { closeSheet({}); signedOut(); } else sheetSay(NETWORK); });
+  }
+  function changesView() {
+    var rows = changeRows();
+    var host = el("div", "");
+    if (rows.length === 0) host.appendChild(el("p", "snote", "No unpublished changes."));
+    else {
+      host.appendChild(el("p", "help", "Newest first. Tap a change to see it on its page."));
+      host.appendChild(renderChangeList(rows, { label: "Your unpublished changes", links: true, back: takeBackRow }));
+    }
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    showView({ id: "changes", title: "Your changes", sub: rows.length === 0 ? "" : plural(rows.length, "unpublished change"), nodes: [host, err], focus: host.querySelector("a,button") || sh.back });
+    sh.err = err;
+  }
+  /* The bar's count: the state is read again first, so the list is never older than the last change. */
+  function openChanges() {
+    if (!st || session || dead) return;
+    say("");
+    if (showBefore) toggleBefore();
+    refresh().then(function () {
+      if (sh.open) return;
+      openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Your changes", note: "", sectionKey: null, sectionName: "", href: "" });
+      changesView();
+    }).catch(function (err) { failed(err); });
+  }
+  /* Undo or Redo the newest step of the unpublished changes. */
+  function stepHistory(action) {
+    if (session || lay.busy) return;
+    say("");
+    if (showBefore) toggleBefore();
+    var here = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
+    api("POST", "/owner/edit/history", { action: action }).then(function (res) {
+      if (!res.ok) { say(res.message || "That could not be changed."); return refresh(); }
+      var text = (action === "undo" ? "Undid: " : "Redid: ") + res.label + ".";
+      return refresh().then(function () {
+        var still = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
+        if (here && !still) {
+          try { sessionStorage.setItem("hl-edit-note", text); } catch (e) { /* no storage */ }
+          if (lay.inPlace) location.reload(); else location.assign("/");
+          return;
+        }
+        say(text, true);
+        announce(text);
+      });
+    }).catch(function (err) { failed(err); });
   }
   function reviewDraft() {
     say("");
@@ -3548,7 +3722,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (moved) {
         Object.keys(edits).forEach(function (k) { pubs[k] = edits[k]; });
         edits = {};
-        st.draft = { edits: [], count: 0, review: null, published: { change: res.change, edits: Object.keys(pubs).map(function (k) { return pubs[k]; }) } };
+        st.draft = { edits: [], count: 0, review: null, changes: [], published: { change: res.change, edits: Object.keys(pubs).map(function (k) { return pubs[k]; }) } };
+        st.history = { undo: null, redo: null };
       }
       st.change = { change: res.change, state: "checking", title: "" };
       st.undoable = true;
@@ -4640,7 +4815,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     say("");
     dead = true;
     [ui.toggle, ui.review, ui.discard, ui.undo].forEach(function (b) { b.hidden = true; });
-    ui.count.textContent = "This page can't be edited here.";
+    ui.countText.textContent = "This page can't be edited here.";
+    ui.changesBtn.hidden = true;
   }
   /* The page's own scripts hydrate it after load; changing its text or adding to the body before they finish makes React
      throw the page away. React marks each node it has hydrated with a __reactFiber key, so wait for that. */
@@ -4701,6 +4877,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     }
     if (res.draft.published) { watching = true; startPolling(); poll(); }
     showFirstHint();
+    var wanted = null;
+    try { wanted = JSON.parse(sessionStorage.getItem("hl-edit-show") || "null"); sessionStorage.removeItem("hl-edit-show"); } catch (e) { wanted = null; }
+    if (wanted && wanted.path === pagePath && typeof wanted.target === "string") window.setTimeout(function () { showFound(wanted.target); }, 50);
   }
   afterHydration(start, 0);
 })();
