@@ -89,18 +89,21 @@ existing designs). At most `maxPlanSteps` (40) steps on at most 5 pages. The Wor
 tapped change (the same draft functions and limits). A step outside the list, or one that fails its check, is refused; the
 others land. The box then says plainly which parts could not be done ("I couldn't do 2 parts: a new section design for
 prices; a link to Instagram."). The plan lands as unpublished changes: one history step, one ask record for **Drop last
-ask**, each change in the change list. If the plan call fails (network, timeout, no valid plan) the 4 credits are given
-back and nothing changes.
+ask**, each change in the change list. If the plan call fails (network, a 120 second timeout, no valid plan) the 4 credits are given
+back and nothing changes; if it lands nothing (no steps, or every step refused) they are given back and the say-back is gone.
+Build is tried at most twice for one say-back (`maxBuildAttempts`), one at a time; `new_page` counts toward the 5 pages;
+`remove_item` counts a list as the outline showed it.
 
 **A4. Photos.** A medium ask may use the owner's files. The plan call gets the photos A1 named, at most 6, each downsized
 by the Images binding to 768 px on the long side (WebP), as image blocks. Without uploads on, no photos are sent. The plan
 writes the description of every photo it places (`set_photo` requires it); the owner can change it on the Image screen.
-Cost: a 768 px photo is about 600 input tokens, so 6 photos add about 3,600 tokens, about $0.007 at Sonnet's price; a
+Cost: a 768 px photo is about 790 input tokens (768 x 768 / 750), so 6 photos add about 4,700 tokens, about $0.009 at Sonnet's price; a
 photo ask costs the same 5 credits.
 
 **A5. The write-up.** **Send this to Huston Logic** after a big or huston answer carries: the owner's words, what the AI
-understood, the pages and sections involved, and what would need building (`needs`, from `size_up`). It goes through
-`POST /owner/edit/request` with an optional `writeUp` object, composed into one plain-text request; the daily cap (5) holds.
+understood, the pages and sections involved, and what would need building (`needs`, from `size_up`). The Worker composes the
+write-up itself, from what it kept when the AI answered, into one plain-text request of at most 2,000 characters, and sends it
+through `POST /owner/edit/ask/send` (the editor's `request_feature`, the same daily cap of 5 as `POST /owner/edit/request`).
 
 **A6. Credits.** `ASK_COSTS = { small: 1, medium: 5 }` in `contract.ts`. Monthly and daily totals unchanged (100 and 30).
 Taken on Build, given back if the plan fails. Worst case for one site in a month under the defaults: section A8.
@@ -108,11 +111,12 @@ Taken on Build, given back if the plan fails. Worst case for one site in a month
 **A7. How each ask ended.** The monthly usage record gets counts of `done`, `question`, `partial` (could not do part) and
 `sent` (sent to Huston Logic). Counts only, never words. Shown on `/owner` with the month's credits and cost.
 
-**A8. Worst case.** At the prices in `contract.ts` (Haiku $0.10 in and $0.50 out per million tokens, Sonnet $2 and $10),
-with the caps: a small ask is at most about 12,000 input and 3,000 output tokens at Haiku, about $0.003; a medium ask is
-that plus one Sonnet call of at most about 40,000 input tokens (outline, voice, facts, files, 6 photos) and
-`maxPlanOutputTokens` (8,000) output, about $0.16. 100 credits a month at 5 each is 20 medium asks: about $3.30 a month
-(30 a day caps a day at 6 medium asks). The workspace spending limit stays the backstop.
+**A8. Worst case.** Recomputed in docs/EDITING.md, "What is sent to the AI provider", from `contract.ts` and the final caps, at
+3 characters a token: a small ask is at most about 26,000 input and 3,000 output tokens, $0.0041 at Haiku and $0.082 at Sonnet;
+a plan call is at most about 35,000 input (with 6 photos at 790 tokens each) and 8,000 output tokens at Sonnet, $0.150; a
+medium ask that works is $0.154 (Haiku first call), so 20 a month is about $3.08. With Sonnet as `model`, 100 small asks are
+about $8.20 a month. A say-back can be billed for 2 plan tries while only its first credit stays spent: $0.304, about $30 a
+month if every ask did that. The workspace spending limit stays the backstop.
 
 **A9. The demo.** With try-it's AI off, the demo ask box offers three sample asks, each labeled **Sample**, that play
 prepared answers from the build (no network): one small (a headline change lands in the tab), one medium (the say-back,

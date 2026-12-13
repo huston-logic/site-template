@@ -109,7 +109,27 @@ test("usage adds counts and an estimate, and holds no words", async () => {
   await meter.addUsage("claude-haiku-5-5", { input: 0, output: 0, cacheWrite: 800_000, cacheRead: 2_000_000 });
   const usage = await meter.usage();
   assert.deepEqual(usage, { month: "2026-12", asks: 1, tokensIn: 1_000_000, tokensOut: 100_000, cacheRead: 2_000_000, cacheWrite: 800_000, costMicros: 100_000 + 50_000 + 100_000 + 20_000, ended: { done: 0, question: 0, partial: 0, sent: 0 } });
-  assert.deepEqual(Object.keys(JSON.parse(String(await kv.get("askmonth:2026-12")))).sort(), ["asks", "cacheRead", "cacheWrite", "costMicros", "ended", "tokensIn", "tokensOut"]);
+  assert.deepEqual(Object.keys(JSON.parse(String(await kv.get("askmonth:2026-12")))), ["asks"], "the asks counted are written once, when taken");
+  await meter.commit();
+  assert.deepEqual(Object.keys(JSON.parse(String(await kv.get("askuse:2026-12")))).sort(), ["cacheRead", "cacheWrite", "costMicros", "ended", "refunded", "tokensIn", "tokensOut"]);
+});
+
+test("a request writes each key once: take, refund, usage and the ending are held and committed together", async () => {
+  const { kv, meter, clock } = rig();
+  kv.strict = true;
+  const taken = await meter.take("abc");
+  assert.ok(taken.ok);
+  await meter.addUsage("claude-haiku-5-5", { input: 10, output: 5, cacheWrite: 0, cacheRead: 0 });
+  await meter.refund(taken.charged);
+  await meter.recordEnd("done");
+  assert.equal((await meter.credits()).left, 5, "a held refund already counts");
+  await meter.commit();
+  kv.resetRequest();
+  const next = createMeter({ kv: kv.asNamespace(), timeZone: "UTC", settings, now: () => clock.at });
+  assert.equal((await next.credits()).left, 5);
+  assert.equal((await next.credits()).dailyLeft, 3);
+  assert.equal((await next.usage()).ended.done, 1);
+  assert.equal((await next.usage()).tokensIn, 10);
 });
 
 test("the cost estimate follows the price table", () => {

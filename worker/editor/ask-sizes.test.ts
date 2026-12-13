@@ -67,7 +67,7 @@ interface State {
   ask: { credits: { left: number; dailyLeft: number } };
 }
 const stateOf = async (r: OwnerRig): Promise<State> => (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=%2Fguide`, { headers: await headers() }))).json()) as State;
-const rig = (options: { monthlyCredits?: number; dailyCredits?: number } = {}) => makeOwnerRig({ ...pagesOf(), "src/content/pages/guide.json": guide, "src/content/pages/about-us.json": about }, { ai: options });
+const rig = (options: { monthlyCredits?: number; dailyCredits?: number } = {}) => makeOwnerRig({ ...pagesOf(), "src/content/pages/guide.json": guide, "src/content/pages/about-us.json": about }, { ai: options, strictKv: true });
 
 interface Outline {
   pages: { page: string; sections: { section: number; type: string; fields: { id: string; label: string; kind: string; words: string }[] }[]; lists: { id: string; section: number }[] }[];
@@ -259,7 +259,7 @@ test("sections and new pages land through the tap's own methods", async () => {
   assert.equal((await stateOf(r)).draft.count, 0);
 });
 
-test("a plan call that fails, or has no valid plan, gives the extra credits back and changes nothing", async () => {
+test("a plan call that fails, or has no valid plan, gives the extra credits back and changes nothing; the second try ends the say-back", async () => {
   const r = await rig();
   r.queue.push(() => medium());
   await ask(r, "make the whole guide friendlier");
@@ -267,22 +267,106 @@ test("a plan call that fails, or has no valid plan, gives the extra credits back
   const down = await build(r);
   assert.equal(down.status, 502);
   assert.equal(down.body.outcome, "unavailable");
+  assert.match(down.body.message, /Press Build to try once more/);
   assert.equal(down.body.credits?.left, 99);
   assert.equal((await stateOf(r)).draft.count, 0);
 
-  // The say-back is still held: Build again, now with an answer that is not a plan.
+  // The say-back is still held for a second try, now with an answer that is not a plan.
   r.queue.push(() => anthropicReply([{ type: "text", text: "Here you go" }], "end_turn"));
   const unusable = await build(r);
   assert.equal(unusable.status, 200);
   assert.equal(unusable.body.outcome, "unusable");
   assert.match(unusable.body.message, /extra asks were given back/);
+  assert.match(unusable.body.message, /second try, so ask again from the start \(that takes 1 ask\)/);
   assert.equal(unusable.body.credits?.left, 99);
 
+  // Two tries is all there is: the say-back is gone and no third plan call is made.
+  const calls = r.requests.length;
+  const third = await build(r);
+  assert.equal(third.status, 400);
+  assert.equal(third.body.message, "That timed out, so nothing was spent. Say the whole thing again.");
+  assert.equal(r.requests.length, calls);
+
+  r.queue.push(() => medium());
+  await ask(r, "make the whole guide friendlier");
   r.queue.push(() => toolReply(PLAN_TOOL, { steps: Array.from({ length: ASK_LIMITS.maxPlanSteps + 1 }, () => step("remove_section", "/guide", { section: 2 })), left_out: [] }));
   const long = await build(r);
   assert.equal(long.body.outcome, "unusable");
-  assert.equal(long.body.credits?.left, 99);
+  assert.equal(long.body.credits?.left, 98, "two asks of 1 each, the extra asks given back");
   assert.equal((await stateOf(r)).draft.count, 0);
+});
+
+test("a second Build while one is running is refused and spends nothing", async () => {
+  const r = await rig();
+  r.queue.push(() => medium());
+  await ask(r, "make the whole guide friendlier");
+  let nested: { status: number; body: AskAnswer } | undefined;
+  r.queue.push(async (body) => {
+    nested = await build(r);
+    return toolReply(PLAN_TOOL, { steps: [step("change_text", "/guide", { field: idOf(body, "/guide", "The guide"), text: "Your friendly guide" })], left_out: [] });
+  });
+  const first = await build(r);
+  assert.equal(first.body.outcome, "done", JSON.stringify(first.body));
+  assert.equal(nested?.status, 409);
+  assert.equal(nested?.body.message, "Your changes are still being built.");
+  assert.equal(r.requests.length, 2, "one plan call only");
+  assert.equal(first.body.credits?.left, 95);
+});
+
+test("a plan that lands nothing gives the extra asks back and the say-back is gone", async () => {
+  const r = await rig();
+  r.queue.push(() => medium());
+  await ask(r, "make the whole guide friendlier");
+  r.queue.push(() => toolReply(PLAN_TOOL, { steps: [step("change_text", "/guide", { field: "f999", text: "Nope" })], left_out: [] }));
+  const none = await build(r);
+  assert.equal(none.body.outcome, "refused");
+  assert.match(none.body.message, /nothing changed and the extra asks were given back/);
+  assert.match(none.body.message, /plan is gone/);
+  assert.equal(none.body.credits?.left, 99);
+  assert.equal(none.body.credits?.dailyLeft, 29);
+  const again = await build(r);
+  assert.equal(again.status, 400, "the say-back is gone");
+
+  r.queue.push(() => medium());
+  await ask(r, "make the whole guide friendlier");
+  r.queue.push(() => toolReply(PLAN_TOOL, { steps: [], left_out: ["everything"] }));
+  const empty = await build(r);
+  assert.equal(empty.body.outcome, "refused");
+  assert.deepEqual(empty.body.problems, ["everything"]);
+  assert.equal(empty.body.credits?.left, 98);
+});
+
+test("remove_item counts the list as the outline shows it: items already taken out are skipped and added ones come last", async () => {
+  const r = await rig();
+  const layout = (body: unknown) => post(r, "/owner/edit/layout", body);
+  assert.equal((await layout({ page: "/guide", action: "remove-item", block: 2, list: "/items", index: 0 })).status, 200);
+  assert.equal((await layout({ page: "/guide", action: "add-item", block: 2, list: "/items" })).status, 200);
+  r.queue.push(() => medium());
+  await ask(r, "make the whole guide friendlier");
+  r.queue.push((body) => {
+    const list = outlineOf(body).pages.find((p) => p.page === "/guide")?.lists[0] as { id: string; count: number } | undefined;
+    assert.equal(list?.count, 2, "the question taken out is not counted; the added one is");
+    return toolReply(PLAN_TOOL, { steps: [step("remove_item", "/guide", { list: list?.id, item: 2 }), step("remove_item", "/guide", { list: list?.id, item: 3 })], left_out: [] });
+  });
+  const built = await build(r);
+  assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
+  assert.equal(built.body.did?.length, 1, "item 2 is the added one");
+  assert.equal(built.body.notDone?.length, 1, "there is no item 3");
+  const state = (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=%2Fguide`, { headers: await headers() }))).json()) as { lists: { removed: number[]; added: unknown[] }[] };
+  assert.deepEqual(state.lists[0].removed, [0], "the live second question stays");
+  assert.equal(state.lists[0].added.length, 0);
+});
+
+test("new pages count toward the cap of 5 pages", async () => {
+  const r = await rig();
+  r.queue.push(() => medium());
+  await ask(r, "make a lot of pages");
+  const pageStep = (n: number) => step("new_page", null, { name: `Page ${n}`, title: `Page ${n}`, description: `Page ${n}, with its own words for search.`, menu: false });
+  r.queue.push(() => toolReply(PLAN_TOOL, { steps: [step("change_text", "/guide", { field: "f1", text: "Your friendly guide" }), ...[1, 2, 3, 4, 5, 6].map(pageStep)], left_out: [] }));
+  const built = await build(r);
+  assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
+  assert.equal(built.body.did?.length, 4, "the guide page and four new pages make five");
+  assert.ok(built.body.notDone?.some((line) => /more than 5 pages/.test(line)));
 });
 
 test("big and Huston Logic asks are said back, then sent as one write-up, under the daily cap of 5", async () => {
@@ -375,6 +459,20 @@ test("the outline is cut to the cap, the asked page first, and pages left out ca
   assert.ok(!ctx.notShown.includes("/p39"), "the asked page is kept");
   assert.ok(JSON.parse(ctx.outline).pages[0].page === "/p39");
   assert.ok([...ctx.fields.values()].every((field) => !ctx.notShown.includes(field.page)));
+});
+
+test("one page too big for the outline is cut by whole sections, stays valid JSON, and the sections left out cannot be named", () => {
+  const words = "x".repeat(400);
+  const blocks = Array.from({ length: 30 }, (_, n) => ({ index: n, type: "prose", fields: Array.from({ length: 40 }, (_, m) => ({ pointer: `/f${m}`, kind: "text" as const, label: `Field ${m}`, max: 500, min: 0, required: false, value: words })) }));
+  const ctx = buildPlanContext({ pages: [{ path: "/big", name: "Big", isNew: false, blocks, layout: null, lists: [] }], draftEdits: [], uploads: null }, [], "/big");
+  assert.ok(ctx.outline.length <= ASK_LIMITS.maxOutlineChars);
+  const parsed = JSON.parse(ctx.outline) as { pages: { sections: { fields: { id: string }[] }[]; sections_not_shown?: number }[] };
+  const shown = parsed.pages[0].sections;
+  assert.ok(shown.length > 0 && shown.length < 30);
+  assert.equal(parsed.pages[0].sections_not_shown, 30 - shown.length);
+  const named = new Set(shown.flatMap((section) => section.fields.map((field) => field.id)));
+  assert.equal(ctx.fields.size, named.size, "only the fields the outline shows can be named");
+  assert.ok([...ctx.fields.keys()].every((id) => named.has(id)));
 });
 
 test("the outcome counts are on the owner page, counts only", async () => {

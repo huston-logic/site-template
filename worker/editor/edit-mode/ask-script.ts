@@ -76,7 +76,8 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     box.setAttribute("aria-describedby", "hl-ask-status hl-ask-hint");
     var boxLabel = el("label", "fld", "What would you like to change?");
     boxLabel.setAttribute("for", box.id);
-    var hint = el("p", "help", "You can type or use your phone's microphone key.");
+    var HINT = "You can type or use your phone's microphone key.";
+    var hint = el("p", "help", HINT);
     hint.id = "hl-ask-hint";
     var count = el("p", "help");
     var live = el("div", "sr");
@@ -113,6 +114,11 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         status.appendChild(ul);
       }
     }
+    /* While a say-back is shown the words are read-only, and the hint (which describes the box) says what to do. */
+    function lock(on) {
+      box.readOnly = on;
+      hint.textContent = on ? "Build, change or cancel this ask first." : HINT;
+    }
     function updateCount() {
       var n = box.value.length;
       count.textContent = n >= max * 0.8 ? n + " of " + max : "";
@@ -140,6 +146,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       return h;
     }
     function showActs() {
+      lock(false);
       sayUp = false;
       sayBox.hidden = true;
       acts.hidden = false;
@@ -170,6 +177,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       sayBox.hidden = false;
       acts.hidden = true;
       sayUp = true;
+      lock(true);
       head.focus();
     }
     function doBuild(buildBtn) {
@@ -238,7 +246,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         sendBig.setAttribute("aria-disabled", "true");
         api("POST", "/owner/edit/ask/send", {}).then(function (r) {
           sending = false;
-          if (r.ok) { sayBox.hidden = true; sayUp = false; acts.hidden = false; box.value = ""; updateCount(); box.focus(); } else sendBig.removeAttribute("aria-disabled");
+          if (r.ok) { lock(false); sayBox.hidden = true; sayUp = false; acts.hidden = false; box.value = ""; updateCount(); box.focus(); } else sendBig.removeAttribute("aria-disabled");
           show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
         }).catch(function (err) {
           sending = false;
@@ -253,6 +261,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       sayBox.hidden = false;
       acts.hidden = true;
       sayUp = true;
+      lock(true);
       head.focus();
     }
     function removeSendUs() {

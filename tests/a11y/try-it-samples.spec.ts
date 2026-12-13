@@ -23,6 +23,8 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     const seen = watch(page);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
+    // The editor script builds the bar after load: tap nothing before it says it is ready.
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const hero = headline(page);
     const ask = await openAsk(page, touch);
     await expect(ask.getByRole("textbox")).toBeDisabled();
@@ -52,6 +54,8 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     const seen = watch(page);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
+    // The editor script builds the bar after load: tap nothing before it says it is ready.
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const ask = await openAsk(page, touch);
     await activate(page, ask.getByRole("button", { name: /^Make the whole page friendlier/ }), touch);
     const say = sheet(page, "Sample answer");
@@ -78,6 +82,8 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
+    // The editor script builds the bar after load: tap nothing before it says it is ready.
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const ask = await openAsk(page, touch);
     await activate(page, ask.getByRole("button", { name: /^Make the whole page friendlier/ }), touch);
     await activate(page, sheet(page, "Sample answer").getByRole("button", { name: "Change my ask", exact: true }), touch);
@@ -93,6 +99,8 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     const seen = watch(page);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
+    // The editor script builds the bar after load: tap nothing before it says it is ready.
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const ask = await openAsk(page, touch);
     await activate(page, ask.getByRole("button", { name: /^Add online booking with payments/ }), touch);
     const say = sheet(page, "Sample answer");

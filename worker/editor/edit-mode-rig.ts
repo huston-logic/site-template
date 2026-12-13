@@ -160,6 +160,8 @@ type Replier = (body: unknown) => Response | Promise<Response>;
 export interface RigOptions {
   /** Turns the ask box on with a fake AI and these credits (defaults 100 a month, 30 a day). */
   ai?: { monthlyCredits?: number; dailyCredits?: number };
+  /** Makes the fake KV refuse a second write to one key within a request, as Workers KV can. */
+  strictKv?: boolean;
   /** The Worker's static assets; with none, Edit mode's section pieces are not found. */
   assets?: AssetsLike;
 }
@@ -190,6 +192,7 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     github: new FakeGitHub({ ...files, ...pages }),
     config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, ask, workersSubdomain: "rig-account" },
   });
+  if (options.strictKv === true) t.kv.strict = true;
   const requests: unknown[] = [];
   const apiKeys: (string | null)[] = [];
   const queue: Replier[] = [];
@@ -213,6 +216,9 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     fetch: (async () => Response.json({ keys: [jwk] })) as typeof fetch,
     ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, env: { ANTHROPIC_API_KEY: "test-key" }, fetch: fakeAi, now }) } : {}),
   };
-  return { t, ctx, handle: async (request) => handleOwner(request, ctx), requests, keys: apiKeys, queue, clock };
+  return { t, ctx, handle: async (request) => {
+      t.kv.resetRequest();
+      return handleOwner(request, ctx);
+    }, requests, keys: apiKeys, queue, clock };
 }
 
