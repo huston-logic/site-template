@@ -3,13 +3,13 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-13 (#73 merged 02:51 UTC, #70 06:10 UTC).
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-13 (#74 merged 07:46 UTC).
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #73 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #73 (build 6 PR 2) merged 2026-12-13 02:51 UTC, #70 (docs: auto-merge for every PR) 06:10 UTC after its branch was updated from `main`. **Open:** #74 (Edit mode build 7, auto-merge queued).
+- **Merged:** PRs #1 to #74 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #73 (build 6 PR 2) merged 2026-12-13 02:51 UTC, #70 (docs: auto-merge for every PR) 06:10 UTC after its branch was updated from `main`, #74 (Edit mode build 7) 07:46 UTC. **Open:** this STATUS update.
 - **Edit mode (#61 to #74), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Page, New, Files, Style); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
@@ -120,6 +120,7 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 48. Build 7 queue (the operation exists, a screen does not yet; design file, R1): opening hours and social links, a section's design, a video's or episode's link, a new page's lists before it is published.
 49. Set `approved` in `src/content/brand.json` on each client site from its style guide (Huston Logic's choice; the template's are examples). Copy to approve: the logo tips and refusals in `src/edit-mode/logo-rules.ts`, the outside-color warning.
 50. Watch item: one keyboard-only test (`try-it-style.spec.ts`, "one full flow by keyboard only") timed out once waiting for the file chooser; it then passed every run here (about 70 across the owner and demo versions). If `a11y` fails on it, re-run once and tell Huston Logic; do not skip it.
+51. Decide (CI behavior, so yours): the `a11y` suite has outgrown its 10-minute cap. On #74's first run 365 of 381 tests passed before the cap stopped it; the re-run passed in 9.0 minutes (`main` took 9.2 for 354). Proposal: the suite cap 10 to 20 minutes and the job limit 15 to 25, on a new branch: `cp docs/proposals/a11y-time-cap/ci.yml.proposed .github/workflows/ci.yml` and `cp docs/proposals/a11y-time-cap/playwright.config.ts.proposed playwright.config.ts`, then `node .claude/hooks/selftest.mjs`, PR. Until then a red `a11y` that says "Timed out waiting 600s" needs a re-run of failed jobs. Splitting the suite across two jobs is the other way (it renames or adds required checks, so the ruleset first).
 
 ## For the master
 
@@ -140,4 +141,4 @@ Unstuck #70 first: merged `main` into its branch (no force-push), kept `main`'s 
 | Wall-clock time | about 1 hour 25 minutes to #74 opening (05:57 to 07:22 UTC) |
 | Commits | 15 on the branch, plus 4 merges (`main` once, three worktrees) |
 | Time in checks | about 40 minutes (`check:fast` per commit, 3 full checks, 6 builds incl. 2 production, an `--all` screenshot gate, the a11y suite 3 times, repeat runs of the keyboard tests) |
-| Time waiting on CI | about 11 minutes for #70 after its update (05:59 to 06:10 UTC); #74: auto-merge queued, see the PR |
+| Time waiting on CI | about 11 minutes for #70 (05:59 to 06:10 UTC); 25 minutes for #74 (07:22 to 07:47 UTC), including one re-run of `a11y` (the suite cap, Needs Grant 51) and `lighthouse` (`/blocks` dipped to 0.86 on the runner; locally 0.98 to 1.0, the same as `main`) |
