@@ -565,6 +565,18 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "button.tile.hero{flex-direction:row;gap:12px;min-height:72px;margin:0 0 8px;font-size:1.25rem}",
       "button.tile svg{flex:none}",
       ".tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
+      ".looks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 8px}",
+      "button.look{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:2px;width:100%;min-height:44px;margin:0;padding:6px;border:2px solid " + C.edge + ";border-radius:12px;background:" + C.white + ";color:" + C.ink + ";text-align:left;font:400 .875rem/1.3 system-ui,sans-serif}",
+      "button.look[aria-pressed=true]{border-color:" + C.ink + ";box-shadow:0 0 0 2px " + C.ink + "}",
+      ".lookpic{display:flex;flex-direction:column;align-items:flex-start;gap:2px;height:88px;padding:8px;overflow:hidden;border-radius:8px;box-sizing:border-box}",
+      ".lookpic .lk-eye{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}",
+      ".lookpic .lk-head{font-size:15px;font-weight:700;line-height:1.15}",
+      ".lookpic .lk-head em{font-style:italic;font-weight:400}",
+      ".lookpic .lk-para{font-size:10px;line-height:1.2}",
+      ".lookpic .lk-go{margin:auto 0 2px 2px;padding:2px 8px;border-radius:6px;font-size:10px;font-weight:600;outline-offset:2px}",
+      ".look .lk-name{font-weight:700}",
+      ".look .lk-fonts{color:" + C.muted + ";font-size:.8125rem}",
+      ".look .lk-check{position:absolute;top:10px;right:10px;width:20px;height:20px;padding:2px;border-radius:50%;background:" + C.white + ";color:" + C.ink + "}",
       ".swatches{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}",
       ".sub{font-weight:600;margin:10px 0 2px}",
       "button.swatch.hard{border-style:dashed}",
@@ -2223,6 +2235,112 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     group.appendChild(box);
     host.appendChild(group);
   }
+  /* ---------- Looks: whole brand looks to try, drawn from real page parts in each look's own colors and fonts ---------- */
+
+  var HEX6 = /^#[0-9a-fA-F]{6}$/;
+  function lookFamily(b, role, id) {
+    var opts = b.fontOptions && b.fontOptions[role] ? b.fontOptions[role] : [];
+    for (var i = 0; i < opts.length; i++) {
+      if (opts[i].id !== id) continue;
+      if (opts[i].file && typeof window.FontFace === "function") loadEditFont(role, opts[i]);
+      return '"HL Edit ' + opts[i].name + '", ' + FONT_FALLBACK[role];
+    }
+    return FONT_FALLBACK[role];
+  }
+  function lookColor(look, token, fallback) {
+    var v = look.palette && look.palette[token];
+    return typeof v === "string" && HEX6.test(v) ? v : fallback;
+  }
+  /* The picture is decoration (aria-hidden); the button's name carries the look's name and fonts. */
+  function lookPicture(b, look) {
+    var fonts = look.fonts || {};
+    var pic = el("span", "lookpic");
+    pic.setAttribute("aria-hidden", "true");
+    pic.style.background = lookColor(look, "silver", "#ffffff");
+    var eye = el("span", "lk-eye", "Welcome");
+    eye.style.color = lookColor(look, "green", C.ink);
+    eye.style.fontFamily = lookFamily(b, "body", fonts.body);
+    var head = el("span", "lk-head", "Plain words, ");
+    head.style.color = lookColor(look, "ink", C.ink);
+    head.style.fontFamily = lookFamily(b, "display", fonts.display);
+    var em = el("em", "", "done");
+    em.style.fontFamily = lookFamily(b, "accent", fonts.accent);
+    head.appendChild(em);
+    var para = el("span", "lk-para", "Clear and calm.");
+    para.style.color = lookColor(look, "ink2", C.ink);
+    para.style.fontFamily = lookFamily(b, "body", fonts.body);
+    var go = el("span", "lk-go", "Get in touch");
+    go.style.background = lookColor(look, "ink", C.ink);
+    go.style.color = lookColor(look, "silver", "#ffffff");
+    go.style.outline = "2px solid " + lookColor(look, "rust", C.ink);
+    go.style.fontFamily = lookFamily(b, "body", fonts.body);
+    [eye, head, para, go].forEach(function (n) { pic.appendChild(n); });
+    return pic;
+  }
+  function lookCard(b, look, now, ctx, err) {
+    var names = look.fontNames || {};
+    var fontsLine = (names.display || "") + " and " + (names.body || "");
+    var tried = b.look && b.look.id ? b.look.id : "now";
+    var pressed = look.id === tried;
+    var card = button("", "look", function () {
+      if (now) { announce("This is your look now."); return; }
+      saveBrand("/look", look.id, err, card, function () {
+        sh.lastAct = "look-" + look.id;
+        styleView(ctx, "look-" + look.id);
+        announce(look.name + " is on every page, not published.");
+      });
+    });
+    card.setAttribute("data-act", now ? "look-now" : "look-" + look.id);
+    card.setAttribute("aria-pressed", String(pressed));
+    card.setAttribute("aria-label", (now ? look.name : "Try the look " + look.name) + ": " + fontsLine);
+    card.appendChild(lookPicture(b, look));
+    card.appendChild(el("span", "lk-name", look.name));
+    card.appendChild(el("span", "lk-fonts", fontsLine));
+    if (pressed) {
+      var mark = icon("check");
+      mark.setAttribute("aria-hidden", "true");
+      mark.setAttribute("class", "lk-check");
+      card.appendChild(mark);
+    }
+    return card;
+  }
+  function looksGroup(host, err, ctx) {
+    var b = brandOf();
+    var looks = b && b.looks && b.looks.now ? b.looks : null;
+    if (!looks) return;
+    var group = el("div", "grp");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-labelledby", "hl-looks-label");
+    var lab = el("p", "cl rl", "Looks");
+    lab.id = "hl-looks-label";
+    group.appendChild(lab);
+    var grid = el("div", "looks");
+    grid.appendChild(lookCard(b, looks.now, true, ctx, err));
+    (looks.offers || []).forEach(function (look) { grid.appendChild(lookCard(b, look, false, ctx, err)); });
+    group.appendChild(grid);
+    var status = el("div", "");
+    status.setAttribute("role", "status");
+    if (b.look && b.look.name) {
+      status.appendChild(el("p", "snote", b.look.name + " is on every page, not published."));
+      var back = button("Take it back", "act", function () {
+        if (back.getAttribute("aria-disabled") === "true") return;
+        back.setAttribute("aria-disabled", "true");
+        api("POST", "/owner/edit/revert", { page: "settings:brand", pointer: "/look" }).then(function (res) {
+          if (!res.ok) { back.removeAttribute("aria-disabled"); err.textContent = words(res.problems, res.message || "That could not be taken back."); return null; }
+          if (st) st.draft.count = res.count;
+          return refresh().then(function () { sh.lastAct = "look-now"; styleView(ctx, "look-now"); announce("Your look is back as it was."); });
+        }).catch(function (e) {
+          back.removeAttribute("aria-disabled");
+          if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+        });
+      });
+      back.setAttribute("data-act", "look-back");
+      status.appendChild(back);
+    }
+    group.appendChild(status);
+    addAct(group, "Ask for a new look", function () { sendView(ctx, undefined, "A new look: "); }, "", "look-ask");
+    host.appendChild(group);
+  }
   function styleView(ctx, focusKey) {
     var b = brandOf();
     var host = el("div", "");
@@ -2242,6 +2360,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       }
       /* A refusal shows up here, under the warning and above the swatches, where it is seen; a long screen scrolls to it. */
       host.appendChild(err);
+      looksGroup(host, err, ctx);
       colorGroup(host, "brand", "Brand color", err, ctx);
       colorGroup(host, "accent", "Accent color", err, ctx);
       var fonts = el("div", "grp");
@@ -2602,13 +2721,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function sendRequest(text, what) {
     return api("POST", "/owner/edit/request", { words: text, page: pagePath, what: what });
   }
-  function sendView(ctx, whatOverride) {
+  function sendView(ctx, whatOverride, prefill) {
     var what = whatOverride || whatOf(ctx);
     var box = el("textarea", "");
     box.id = "hl-send-text";
     box.setAttribute("maxlength", String(SEND_MAX));
     box.setAttribute("rows", "4");
     box.setAttribute("aria-describedby", "hl-send-help hl-send-count");
+    if (prefill) box.value = prefill;
     var label = el("label", "fld", "What would you like Huston Logic to do?");
     label.setAttribute("for", box.id);
     var help = el("p", "help", SEND_HELP);
@@ -2651,6 +2771,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var acts = el("div", "acts");
     acts.appendChild(send);
     showView({ id: "send", title: "Send this to Huston Logic", sub: what, nodes: [label, box, help, count, status, err, acts], focus: box });
+    if (prefill) box.setSelectionRange(box.value.length, box.value.length);
   }
 
   /* ---------- words: the card on a touch screen, in place with a mouse and keyboard ---------- */
