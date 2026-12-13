@@ -108,8 +108,8 @@ test("usage adds counts and an estimate, and holds no words", async () => {
   await meter.addUsage("claude-haiku-5-5", { input: 1_000_000, output: 100_000, cacheWrite: 0, cacheRead: 0 });
   await meter.addUsage("claude-haiku-5-5", { input: 0, output: 0, cacheWrite: 800_000, cacheRead: 2_000_000 });
   const usage = await meter.usage();
-  assert.deepEqual(usage, { month: "2026-12", asks: 1, tokensIn: 1_000_000, tokensOut: 100_000, cacheRead: 2_000_000, cacheWrite: 800_000, costMicros: 100_000 + 50_000 + 100_000 + 20_000 });
-  assert.deepEqual(Object.keys(JSON.parse(String(await kv.get("askmonth:2026-12")))).sort(), ["asks", "cacheRead", "cacheWrite", "costMicros", "tokensIn", "tokensOut"]);
+  assert.deepEqual(usage, { month: "2026-12", asks: 1, tokensIn: 1_000_000, tokensOut: 100_000, cacheRead: 2_000_000, cacheWrite: 800_000, costMicros: 100_000 + 50_000 + 100_000 + 20_000, ended: { done: 0, question: 0, partial: 0, sent: 0 } });
+  assert.deepEqual(Object.keys(JSON.parse(String(await kv.get("askmonth:2026-12")))).sort(), ["asks", "cacheRead", "cacheWrite", "costMicros", "ended", "tokensIn", "tokensOut"]);
 });
 
 test("the cost estimate follows the price table", () => {

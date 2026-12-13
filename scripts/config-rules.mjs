@@ -123,7 +123,7 @@ const MAX_PDF_BYTES = 10_000_000; // the scope check's PDF cap (scripts/change-s
 const BUCKET_NAME = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
 const ASK_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5"];
-const ASK_KEYS = ["enabled", "model", "monthlyCredits", "dailyCredits"];
+const ASK_KEYS = ["enabled", "model", "planModel", "monthlyCredits", "dailyCredits"];
 
 /** Whole numbers of asks from 1 to 1,000. */
 const askCredits = (value) => Number.isInteger(value) && value >= 1 && value <= 1000;
@@ -133,7 +133,7 @@ function askProblems(c, mode) {
   const ai = mode.ai;
   if (ai === undefined) return [];
   const where = "site.config.ts  editor.editMode.ai";
-  if (typeof ai !== "object" || ai === null || Array.isArray(ai)) return [`${where} must be { enabled, model, monthlyCredits, dailyCredits }`];
+  if (typeof ai !== "object" || ai === null || Array.isArray(ai)) return [`${where} must be { enabled, model, planModel, monthlyCredits, dailyCredits }`];
   const problems = [];
   for (const key of Object.keys(ai)) {
     if (!ASK_KEYS.includes(key)) problems.push(`${where}.${key} is not an ask box setting. The settings are: ${ASK_KEYS.join(", ")}`);
@@ -141,6 +141,7 @@ function askProblems(c, mode) {
   if (typeof ai.enabled !== "boolean") problems.push(`${where}.enabled must be true or false`);
   else if (ai.enabled && mode.enabled !== true) problems.push(`${where}.enabled is true, but editor.editMode.enabled is not. The ask box lives in Edit mode, so turn Edit mode on first`);
   if (!ASK_MODELS.includes(ai.model)) problems.push(`${where}.model must be one of ${ASK_MODELS.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(ai.model)}`);
+  if (ai.planModel !== undefined && !ASK_MODELS.includes(ai.planModel)) problems.push(`${where}.planModel must be one of ${ASK_MODELS.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(ai.planModel)}`);
   for (const key of ["monthlyCredits", "dailyCredits"]) {
     if (!askCredits(ai[key])) problems.push(`${where}.${key} must be a whole number from 1 to 1000, not ${JSON.stringify(ai[key])}`);
   }
