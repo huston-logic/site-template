@@ -41,6 +41,8 @@ test.describe("Edit mode build 8: Looks in try-it mode, at 390 wide", () => {
     const pages = await openScreen(page, sheet(page, "Headline"), "Page", touch);
     await press(pages.getByRole("button", { name: "About", exact: true }), touch);
     await expect(page).toHaveURL(/\/about/);
+    // The demo is ready on the new page once the bar shows the tab's count; a tap before that opens no sheet.
+    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
     await expect.poll(() => headingFont(page)).toContain("HL Edit " + family);
     await page.keyboard.press("Escape");
