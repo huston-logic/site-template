@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
-import { brandJudgeScript, factsScript } from "./brand-judge.mjs";
+import { brandJudgeScript, factsScript, itemsScript } from "./brand-judge.mjs";
 import { judgeSwatch } from "../src/edit-mode/judge.ts";
 import { aiFacts, aiVoice } from "../src/edit-mode/ai-context.ts";
 import { checkAddress, checkHours, checkSocial, formatHours } from "../src/settings/business-facts.ts";
@@ -90,4 +90,21 @@ test("the bundled facts functions answer exactly as the TypeScript does", () => 
   for (const voice of voices) same(facts.aiVoice(voice), aiVoice(voice), "aiVoice");
   const businesses = [null, { name: "Acme", phone: "555 0142", email: "a@b.co", address: ["1 Main", "", "Town"], serviceArea: "The valley", hours: week, hoursNote: "Holidays closed", social: [{ network: "x", url: "https://x.com/a" }] }, { name: "[[n]]", hours: null }, { name: "n".repeat(200), address: ["a".repeat(300), "b".repeat(300), "c".repeat(300), "d".repeat(300)], hours: week }];
   for (const business of businesses) same(facts.aiFacts(business), aiFacts(business), "aiFacts");
+});
+
+test("the items script defines only window.HLItems and judges addresses and forms as the TypeScript does", async () => {
+  const { newItemFor, linkProblem } = await import("../src/edit-mode/item-forms.ts");
+  const script = itemsScript();
+  assert.doesNotMatch(script, /^\s*(import|export)\b/m);
+  const window = {};
+  const context = vm.createContext({ window, URL });
+  vm.runInContext(script, context);
+  assert.deepEqual(Object.keys(window), ["HLItems"]);
+  assert.deepEqual(Object.keys(context).sort(), ["URL", "window"]);
+  for (const url of ["https://vimeo.com/76979871", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://example.com/x", "not a link", ""]) {
+    assert.equal(window.HLItems.linkProblem("videos", url), linkProblem("videos", url), url);
+  }
+  const values = { title: "Tour", url: "https://vimeo.com/76979871" };
+  assert.equal(JSON.stringify(window.HLItems.newItemFor("videos", values, "2026-01-02", 3, new Set())), JSON.stringify(newItemFor("videos", values, "2026-01-02", 3, new Set())));
+  assert.equal(JSON.stringify(window.HLItems.newItemFor("testimonials", {}, "2026-01-02", 3, new Set())), JSON.stringify(newItemFor("testimonials", {}, "2026-01-02", 3, new Set())));
 });

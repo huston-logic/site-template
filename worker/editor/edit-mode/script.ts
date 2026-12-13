@@ -489,7 +489,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return known[e.page] ? e.page + e.pointer : null;
   }
   function ingest(res) {
-    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "uploads", "business"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "collections", "uploads", "business"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
     edits = {};
@@ -2103,12 +2103,20 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var itemWhy = lay.frozen ? FROZEN : inItem.list.canRemove ? "" : "This section needs at least " + inItem.list.min + " " + (inItem.list.min === 1 ? inItem.list.itemLabel.toLowerCase() : inItem.list.label.toLowerCase()) + ", so this one can't be taken out.";
       addAct(host, "Take out this item", function () { removeItem(inItem.list, inItem.ref); }, itemWhy, "item-out");
     }
+    var docItem = docItemOf(ctx.slot);
+    if (docItem) {
+      var docWhy = lay.frozen ? FROZEN : "";
+      addAct(host, "Take out this " + docItem.word, function () { takeOutDoc(docItem); }, docWhy, "doc-out");
+      var docLink = docLinkOf(docItem);
+      if (docLink) addAct(host, "Change the " + (docLink.kind === "video" ? "video" : "episode") + " address", function () { docLinkView(docItem, docLink); }, "", "doc-link");
+    }
     if (e && !e.removed && st.layout) {
       var why = lay.frozen ? FROZEN : "";
+      if (/^\d+$/.test(String(ctx.sectionKey))) addAct(host, "Design", function () { designView(ctx); }, why, "design");
       addAct(host, "Move up", function () { moveSection(e, "up"); }, why || e.up, "up");
       addAct(host, "Move down", function () { moveSection(e, "down"); }, why || e.down, "down");
       addAct(host, "Remove", function () { removeSection(e); }, why || e.keep, "remove");
-    } else if (!inItem) host.appendChild(el("p", "snote", "This section can't change here."));
+    } else if (!inItem && !docItem) host.appendChild(el("p", "snote", "This section can't change here."));
     var nodes = screenNodes(host, ctx, "Ask for a change to this section");
     showView({ id: "section", title: "Section", sub: ctx.sectionName, nodes: nodes, focus: focusKey ? host.querySelector('[data-act="' + focusKey + '"]') : null });
     sh.err = nodes[1];
@@ -2121,6 +2129,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (after) addAct(host, "Section", function () { openPickerView(after, !entry); }, why, "section");
     else addAct(host, "Section", null, "There is no place to add a section on this page.", "section");
     addAct(host, "Page", function () { newPageView(); }, why, "page");
+    collectionsOf(ctx.sectionKey).forEach(function (c) {
+      if (c.canAdd) addAct(host, "Add a " + c.word, function () { addDocView(c); }, why, "doc-add");
+      else {
+        addAct(host, "Add a " + c.word, null, c.why || "That can't be added here.", "doc-add");
+        if (c.kind === "testimonials") addAct(host, "Send this to Huston Logic", function () { sendView(ctx); }, "", "doc-send");
+      }
+    });
     var lists = listsOf(ctx.sectionKey);
     lists.forEach(function (l) {
       var label = lists.length === 1 ? "Item in this list" : "New " + l.itemLabel.toLowerCase() + " in " + l.label.toLowerCase();
@@ -4585,6 +4600,163 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (first) first.node.focus({ preventScroll: true });
       else focusMark(list.block);
     });
+  }
+
+  /* ---------- collection items: add and take out (build 9, T1), a section's design and a video's address (T2) ---------- */
+
+  var ITEM_KEY = /^item:([a-z]+)\/([a-z0-9-]+)$/;
+  function collectionsOf(sectionKey) {
+    if (sectionKey === null || sectionKey === undefined || !/^\d+$/.test(String(sectionKey)) || !st || !Array.isArray(st.collections)) return [];
+    var n = parseInt(sectionKey, 10);
+    return st.collections.filter(function (c) { return c.block === n; });
+  }
+  /* The collection item a tapped field belongs to, with the owner's word for it, or null. */
+  function docItemOf(slot) {
+    var m = slot ? ITEM_KEY.exec(String(slot.target)) : null;
+    if (!m || !st || !Array.isArray(st.collections)) return null;
+    var word = "";
+    st.collections.forEach(function (c) { if (c.kind === m[1]) word = c.word; });
+    return word ? { kind: m[1], key: m[1] + "/" + m[2], word: word } : null;
+  }
+  function takeOutDoc(item) {
+    layoutCall({ action: "remove-doc", item: item.key }, function () {
+      closeSheet({ noFocus: true });
+      announce("Took out this " + item.word + ", not published. It leaves the page when you publish. Take back is in your changes.");
+    }, sheetSay);
+  }
+  /* The short form of one kind: the first fields its collection needs, and nothing invented. */
+  function addDocView(c) {
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var host = el("div", "");
+    var inputs = {};
+    c.fields.forEach(function (f) {
+      var id = "hl-doc-" + f.name;
+      var long = f.name === "body";
+      var inp = el(long ? "textarea" : "input", "");
+      inp.id = id;
+      if (!long) inp.setAttribute("type", "text");
+      if (long) inp.setAttribute("rows", "3");
+      inp.setAttribute("maxlength", String(f.max));
+      inp.setAttribute("autocomplete", "off");
+      if (f.kind !== "text") { inp.setAttribute("inputmode", "url"); inp.setAttribute("autocapitalize", "off"); }
+      var lab = el("label", "fld", f.label);
+      lab.setAttribute("for", id);
+      host.appendChild(lab);
+      if (f.help) {
+        var h = el("p", "help", f.help);
+        h.id = id + "-h";
+        inp.setAttribute("aria-describedby", h.id);
+        host.appendChild(h);
+      }
+      host.appendChild(inp);
+      inputs[f.name] = inp;
+    });
+    var go = button("Add this " + c.word, "primary", function () {
+      var values = {};
+      c.fields.forEach(function (f) { values[f.name] = inputs[f.name].value; });
+      err.textContent = "";
+      layoutCall({ action: "add-doc", kind: c.kind, values: values }, function () {
+        closeSheet({ noFocus: true });
+        announce("Added the new " + c.word + ", not published. It shows on the page when you publish.");
+      }, function (t) {
+        err.textContent = t;
+        var first = c.fields[0] && inputs[c.fields[0].name];
+        if (t && first) first.focus({ preventScroll: true });
+      });
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(go);
+    host.appendChild(acts);
+    showView({ id: "add-doc", title: "Add a " + c.word, nodes: [host, err], focus: inputs[c.fields[0].name] });
+    sh.err = err;
+  }
+  /* A section's design: every design its block lists, each drawn with the site's own look. The page shows the choice once it is published. */
+  function designView(ctx) {
+    var e = entryByKey(ctx.sectionKey);
+    if (!e || e.removed) return;
+    var n = parseInt(ctx.sectionKey, 10);
+    var ptr = "/blocks/" + n + "/variant";
+    loadPieces().then(function (pieces) {
+      if (!sh.open) return;
+      var offered = pieces.filter(function (p) { return p.type === e.type; });
+      if (offered.length < 2) { showView({ id: "design", title: "Design", sub: ctx.sectionName, nodes: [el("p", "snote", "This section has only one design here.")] }); return; }
+      var now = edits[ptr] ? edits[ptr].value : e.variant;
+      var intro = el("p", "help", "Choose how this section looks. The page shows the new design once you publish.");
+      var ul = el("ul", "picks");
+      var err = el("p", "err");
+      err.setAttribute("role", "alert");
+      var firstPick = null;
+      offered.forEach(function (p) {
+        var li = el("li", "");
+        var pick = button("", "pick", null);
+        var pic = el("span", "pic");
+        pic.setAttribute("aria-hidden", "true");
+        pic.setAttribute("inert", "");
+        pick.appendChild(pic);
+        pick.appendChild(el("span", "ptitle", p.variant.charAt(0).toUpperCase() + p.variant.slice(1).replace(/-/g, " ")));
+        var isNow = p.variant === now;
+        pick.setAttribute("aria-pressed", String(isNow));
+        if (isNow) pick.appendChild(el("span", "pdesc", "On the page now"));
+        pick.addEventListener("click", function () {
+          if (isNow) { announce("That design is already chosen."); return; }
+          err.textContent = "";
+          api("POST", "/owner/edit/draft", { page: pagePath, pointer: ptr, value: p.variant }).then(function (res) {
+            if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); return null; }
+            return refresh().then(function () {
+              closeSheet({ noFocus: true });
+              announce("Changed this section's design, not published. The page shows it once you publish.");
+            });
+          }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK; });
+        });
+        li.appendChild(pick);
+        ul.appendChild(li);
+        if (!firstPick) firstPick = pick;
+        fillPicture(pic, p);
+      });
+      showView({ id: "design", title: "Design", sub: ctx.sectionName, nodes: [intro, ul, err], focus: firstPick });
+      sh.err = err;
+    });
+  }
+  /* A video's or an episode's address: the server checks it against the sites it can play and says why in plain words when it is not one. */
+  function docLinkOf(item) {
+    var found = null;
+    ((st && st.docs) || []).forEach(function (d) { if (d.key === "item:" + item.key && d.link) found = d.link; });
+    return found;
+  }
+  function docLinkView(item, link) {
+    var key = "item:" + item.key;
+    var now = edits[key + link.pointer] ? edits[key + link.pointer].value : link.value;
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var inp = el("input", "");
+    inp.id = "hl-doc-link";
+    inp.setAttribute("type", "url");
+    inp.setAttribute("maxlength", "300");
+    inp.setAttribute("autocomplete", "off");
+    inp.setAttribute("autocapitalize", "off");
+    inp.value = now;
+    var lab = el("label", "fld", link.label);
+    lab.setAttribute("for", inp.id);
+    var save = button("Use this address", "primary", function () {
+      err.textContent = "";
+      inp.removeAttribute("aria-invalid");
+      api("POST", "/owner/edit/draft", { page: key, pointer: link.pointer, value: inp.value }).then(function (res) {
+        if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); inp.setAttribute("aria-invalid", "true"); inp.focus({ preventScroll: true }); return null; }
+        return refresh().then(function () {
+          closeSheet({ noFocus: true });
+          announce("Changed the address, not published. It plays from the new address once you publish.");
+        });
+      }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK; });
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(save);
+    var host = el("div", "");
+    host.appendChild(lab);
+    host.appendChild(inp);
+    host.appendChild(acts);
+    showView({ id: "doc-link", title: link.label, sub: "A " + (link.kind === "video" ? "YouTube or Vimeo" : "Spotify or Apple Podcasts") + " address", nodes: [host, err], focus: inp });
+    sh.err = err;
   }
 
   /* ---------- the picker (a sheet view) ---------- */

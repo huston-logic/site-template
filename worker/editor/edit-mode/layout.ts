@@ -45,6 +45,7 @@ export const keyOf = (entry: LayoutEntry): string => (isNewEntry(entry) ? `@${en
 const ID_RE = /^[a-z0-9]{6}$/;
 const NEW_POINTER_RE = /^\/blocks\/@([a-z0-9]{6})\/content(\/.*)$/;
 const OLD_POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
+const OLD_VARIANT_RE = /^\/blocks\/(0|[1-9][0-9]*)\/variant$/;
 export const KEY_RE = /^(?:0|[1-9][0-9]*|@[a-z0-9]{6})$/;
 
 /** A new block's id: 6 characters of a to z and 0 to 9, from the platform's random numbers (no modulo bias). */
@@ -67,7 +68,7 @@ export function newBlockPointer(pointer: string): { id: string; field: string } 
 
 /** The page-file block an edit's pointer names (0-based index), or null. */
 export function oldBlockIndex(pointer: string): number | null {
-  const match = OLD_POINTER_RE.exec(pointer);
+  const match = OLD_POINTER_RE.exec(pointer) ?? OLD_VARIANT_RE.exec(pointer);
   return match ? Number(match[1]) : null;
 }
 
