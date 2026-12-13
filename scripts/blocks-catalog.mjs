@@ -179,7 +179,7 @@ export function buildCollections() {
     slug: "Lowercase words and digits joined by hyphens, 1 to 60 characters. It is the file name and, for a post, the address (/blog/<slug>).",
     status: "Every item has a status: draft (built only outside production), live, or archived (never shown, never deleted).",
     fields: Object.entries(c.fields).map(([n, f]) => describeField(n, f)),
-    sort: c.sort === "date" ? "Newest date first." : "By the item's order number (lower first), then by its name.",
+    sort: c.sort === "date" ? "Newest date first." : c.sort === "start" ? "Soonest start first." : "By the item's order number (lower first), then by its name.",
     labelField: c.labelField,
     example: { status: c.example[0].status, ...c.example[0].data },
   }));
@@ -319,6 +319,8 @@ function limitsWords(f) {
       return `a ${providerNames.join(" or ")} address`;
     case "date":
       return "a date, YYYY-MM-DD";
+    case "datetime":
+      return "a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone";
     case "number":
       return `a whole number from ${f.min} to ${f.max}`;
     case "audio":

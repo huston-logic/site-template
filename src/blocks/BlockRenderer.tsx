@@ -67,7 +67,7 @@ export function BlockView({ block, index, previous, primary, items = [], page, b
 /**
  * Builds a page's blocks, in order. The content was checked at build time (lib/pages.ts). A list block gets the visible
  * items of its collection and is left out of the page when it has none (no heading over nothing), except the post
- * index, which shows its own empty text. `page` is the page of the post index to show (/blog/page/<n>).
+ * index and the events list, which show their own empty text. `page` is the page of the post index to show (/blog/page/<n>).
  */
 export function BlockRenderer({ blocks, page, path }: { blocks: readonly BlockInstance[]; page?: number; path?: string }) {
   const isCatalogBlock = (type: string) => definitions.get(type)?.collection === "catalog";
@@ -77,7 +77,7 @@ export function BlockRenderer({ blocks, page, path }: { blocks: readonly BlockIn
   const shown = blocks.flatMap((block, fileIndex) => {
     const def = definitions.get(block.type);
     const items = def?.collection === undefined ? [] : getItems(def.collection);
-    return def?.collection !== undefined && items.length === 0 && def.type !== "post-index" ? [] : [{ block, items, fileIndex }];
+    return def?.collection !== undefined && items.length === 0 && def.type !== "post-index" && def.showsWhenEmpty !== true ? [] : [{ block, items, fileIndex }];
   });
   return (
     <div className="relative overflow-x-clip" {...(path === undefined ? {} : pageMark(path))}>

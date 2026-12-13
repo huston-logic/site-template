@@ -415,6 +415,191 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     window.setTimeout(function () { node.removeAttribute("data-hl-pop"); }, 800);
   }
 
+
+  /* ---------- show what changed (build 10, A1) ---------- */
+  /* An ask (a prepared sample in the demo, any ask on a real site) shows where it changes things: the page scrolls to the first one and
+     outlines it, the change appears (old words fade to new in about a second), then a note says what changed, with Undo; with several
+     changes it has Next change, across pages (the steps wait in this tab's sessionStorage). Tapped changes never come through here. */
+  var TOUR_KEY = "hl-edit-tour";
+  var TOUR_MAX = 40;
+  var tour = null;
+  function tourWait(ms) {
+    return new Promise(function (resolve) { window.setTimeout(resolve, ms); });
+  }
+  function tourNode(t) {
+    if (!t || t.page !== pagePath) return null;
+    if (t.pointer) return foundNode(t.pointer);
+    if (t.section) return wrapOf(String(t.section));
+    return null;
+  }
+  function tourSlot(t) {
+    if (!t || !t.pointer || t.page !== pagePath) return null;
+    for (var i = 0; i < slots.length; i++) if (slots[i].full === t.pointer && slots[i].node.isConnected && slots[i].field.kind === "text") return slots[i];
+    return null;
+  }
+  function tourFind(t) {
+    return t.pointer ? t.pointer : t.section ? "section:" + t.section : "";
+  }
+  function tourSave() {
+    try { window.sessionStorage.setItem(TOUR_KEY, JSON.stringify({ targets: tour.targets, i: tour.i, extra: tour.extra })); } catch (e) { /* no storage: the tour ends on this page */ }
+  }
+  function tourEnd() {
+    if (tour && tour.note) { tour.note.remove(); fitBody(); }
+    clearFound();
+    try { window.sessionStorage.removeItem(TOUR_KEY); } catch (e) { /* no storage */ }
+    tour = null;
+  }
+  /* The old words fade out, the new fade in: opacity only, on the element, inline. */
+  function tourFade(node, slot, before) {
+    if (reduced() || !node) return Promise.resolve();
+    node.style.transition = "none";
+    node.style.opacity = "1";
+    var swap = slot && typeof before === "string" && before !== shown(slot);
+    if (swap) renderText(node, visible(slot, before));
+    else node.style.opacity = "0.15";
+    void node.offsetWidth;
+    node.style.transition = "opacity 450ms ease";
+    var done = function () { node.style.transition = ""; node.style.opacity = ""; };
+    if (!swap) {
+      node.style.opacity = "1";
+      return tourWait(500).then(done);
+    }
+    node.style.opacity = "0";
+    return tourWait(450).then(function () {
+      var now = shown(slot);
+      if (same(now, slot.field.value)) restoreText(slot); else renderText(node, visible(slot, now));
+      node.style.opacity = "1";
+      return tourWait(450);
+    }).then(done);
+  }
+  function tourScroll(node) {
+    if (node && node.scrollIntoView) node.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+  }
+  /* The tour's note: what changed, with Undo, Next change (when there is more) and any choices the ask brought. */
+  function tourNote(refocus) {
+    if (!tour) return;
+    var t = tour.targets[tour.i];
+    var many = tour.targets.length > 1;
+    if (!tour.note) {
+      tour.note = el("div", "tournote");
+      tour.note.setAttribute("role", "region");
+      tour.note.setAttribute("aria-label", "What changed");
+      tour.line = el("p", "lab");
+      tour.line.setAttribute("role", "status");
+      tour.line.setAttribute("aria-live", "polite");
+      tour.note.appendChild(tour.line);
+      tour.acts = el("div", "row");
+      tour.note.appendChild(tour.acts);
+      ui.root.appendChild(tour.note);
+    }
+    clear(tour.acts);
+    tour.line.textContent = "Changed: " + t.label + (many ? " (" + (tour.i + 1) + " of " + tour.targets.length + ")" : "");
+    tourChoicesFor(tour.extra).forEach(function (c) {
+      tour.acts.appendChild(button(c.label, "primary", function () { c.run(tourSays); }));
+    });
+    if (many && tour.i < tour.targets.length - 1) {
+      var next = button("Next change (" + (tour.i + 2) + " of " + tour.targets.length + ")", "", function () { tourShow(tour.i + 1, true); });
+      tour.acts.appendChild(next);
+    }
+    tour.acts.appendChild(button("Undo", "", function () { tourUndo(); }));
+    var fin = button("Done", "", function () { tourEnd(); say(""); });
+    tour.acts.appendChild(fin);
+    fitBody();
+    /* The button that was pressed is gone: the keyboard stays on the note, on the next step or, at the end, on Done. */
+    if (refocus) (next || fin).focus({ preventScroll: true });
+  }
+  function tourSays(text) {
+    if (tour && tour.line) tour.line.textContent = text;
+  }
+  function tourUndo() {
+    var was = tour;
+    var go = ui.hundo && !ui.hundo.disabled;
+    if (was) { was.undoing = true; }
+    tourEnd();
+    if (go) stepHistory("undo");
+  }
+  /* Shows target i: its page (leaving this one when it is elsewhere), the outline, the fade and the note. */
+  function tourShow(i, fromUser) {
+    if (!tour) return Promise.resolve();
+    var t = tour.targets[i];
+    if (!t) { tourEnd(); return Promise.resolve(); }
+    tour.i = i;
+    if (t.page !== pagePath) {
+      var isNew = ((st && st.newPages) || []).some(function (p) { return p.path === t.page; });
+      if (tour.note) { tour.note.remove(); tour.note = null; }
+      if (lay.inPlace && isNew) return Promise.resolve(gotoNewPage(t.page)).then(function () { return tourShow(i); });
+      tourSave();
+      leaveTo(pageHref(t.page));
+      return new Promise(function () { /* the page is leaving */ });
+    }
+    tourSave();
+    var node = tourNode(t);
+    var slot = tourSlot(t);
+    if (node) {
+      showFound(tourFind(t));
+      if (tour.note) tour.note.hidden = true;
+    }
+    var before = tour.before ? tour.before[t.pointer || ""] : undefined;
+    return tourWait(node ? 350 : 0).then(function () { return node ? tourFade(node, slot, before) : null; }).then(function () {
+      if (!tour) return;
+      if (tour.note) tour.note.hidden = false;
+      tourNote(fromUser);
+      /* The note is the one thing read out: the bar's own status line speaks nothing here. */
+    });
+  }
+  /* Plays an ask's changes: the first target is scrolled to and outlined before anything changes, apply makes the change (it returns a promise), then each target is shown. */
+  function tourPlay(targets, apply, extra) {
+    var list = (targets || []).filter(function (t) { return t && typeof t.page === "string" && (t.pointer || t.section || t.label); }).slice(0, TOUR_MAX);
+    if (tour) tourEnd();
+    if (list.length === 0) return Promise.resolve(apply());
+    tour = { targets: list, i: 0, extra: extra || null, before: {}, note: null, line: null, acts: null };
+    list.forEach(function (t) {
+      var slot = tourSlot(t);
+      if (slot) tour.before[t.pointer] = shown(slot);
+    });
+    var first = tourNode(list[0]);
+    var lead = first ? (showFound(tourFind(list[0])), tourWait(reduced() ? 400 : 700)) : Promise.resolve();
+    return lead.then(function () { return apply(); }).then(function () { return tourShow(0); });
+  }
+  /* A tour waiting in this tab (another page's change) picks up where it left off. */
+  function tourResume() {
+    var saved = null;
+    try { saved = JSON.parse(window.sessionStorage.getItem(TOUR_KEY) || "null"); } catch (e) { saved = null; }
+    if (!saved || !Array.isArray(saved.targets) || typeof saved.i !== "number" || !saved.targets[saved.i] || saved.targets[saved.i].page !== pagePath) return;
+    tour = { targets: saved.targets, i: saved.i, extra: null, before: {}, note: null, line: null, acts: null };
+    tour.extra = saved.extra && typeof saved.extra === "object" ? saved.extra : null;
+    tourShow(saved.i);
+  }
+  /* New, on the events list an ask built: the sheet opens on that section's New screen, where Add an event is. */
+  function tourAddEvents() {
+    var found = null;
+    ((st && st.collections) || []).forEach(function (c) { if (c.kind === "events" && !found) found = c; });
+    var wrap = found ? wrapOf(String(found.block)) : null;
+    if (!wrap) { say("The events list isn't on this page."); return; }
+    openSheet(sectionCtx(wrap, String(found.block)));
+    newView(sh.ctx);
+  }
+  /* Sending the part for Huston Logic goes through the same optional note step as every request: it opens in the sheet, and the answer is said in the note. */
+  function tourSend(sendIt, tell) {
+    var status = el("p", "snote");
+    status.setAttribute("role", "status");
+    var step = noteStep(function (note) {
+      return Promise.resolve(sendIt(note)).then(function (r) {
+        if (r && r.ok) { closeSheet({ noFocus: true }); tell(r.message || "Sent."); return true; }
+        status.textContent = (r && r.message) || "That could not be sent. Try again.";
+        return false;
+      }).catch(function (err) {
+        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else status.textContent = NETWORK;
+        return false;
+      });
+    });
+    openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Send this to Huston Logic", note: "", sectionKey: null, sectionName: "", href: "" });
+    showView({ id: "tour-send", title: "Send this to Huston Logic", nodes: [step.node, status], focus: null });
+    step.open();
+  }
+  /* What an ask offers after its changes (data only, kept with the tour): the ask box and the demo each fill this in. */
+  var tourChoicesFor = function () { return []; };
+
   function addSlot(node, field, full, target, ptr) {
     var slot = { node: node, field: field, full: full, target: target, ptr: ptr, orig: null, painted: false, arrow: field.kind === "text" ? node.getAttribute("data-hl-arrow") || "" : "", hrefOrig: null };
     if (field.kind === "text" && /\/label$/.test(String(ptr))) {
@@ -541,6 +726,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".err.note{color:" + C.ink + "}",
       ".err a{display:inline-flex;align-items:center;min-height:44px;color:inherit}",
       ".slot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
+      ".tournote{position:fixed;left:8px;right:8px;z-index:2147482999;max-height:40vh;overflow:auto;padding:8px 12px;border:2px solid " + A + ";border-radius:12px;background:" + C.white + ";color:" + C.ink + ";box-shadow:0 2px 10px rgba(31,27,45,.3);font:16px/1.4 system-ui,sans-serif}",
+      ".tournote .lab{margin:0 0 6px;font-weight:600}",
       ".hintpill{position:fixed;left:50%;transform:translateX(-50%);z-index:2147482999;max-width:calc(100vw - 24px);padding:8px 16px;border-radius:999px;background:" + C.ink + ";color:" + C.white + ";font:600 16px/1.3 system-ui,sans-serif;pointer-events:none;box-shadow:0 2px 10px rgba(31,27,45,.3)}",
       ".burst{position:fixed;z-index:2147483001;width:0;height:0;pointer-events:none}",
       ".burst i{position:absolute;left:0;top:0;width:8px;height:8px;border-radius:50%;background:" + A + ";opacity:0;animation:hl-dot 900ms ease-out}",
@@ -821,6 +1008,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     document.body.style.paddingBottom = ui.basePad + bar + "px";
     document.documentElement.style.scrollPaddingBottom = bar + dock + "px";
     if (ui.hint) ui.hint.style.bottom = bar + 12 + "px";
+    if (tour && tour.note) tour.note.style.bottom = bar + 8 + "px";
   }
 
   /* A refusal is in the warning color; good news (published, live) is in the text color, so it never reads as a failure. */
@@ -2181,9 +2369,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     else addAct(host, "Section", null, "There is no place to add a section on this page.", "section");
     addAct(host, "Page", function () { newPageView(); }, why, "page");
     collectionsOf(ctx.sectionKey).forEach(function (c) {
-      if (c.canAdd) addAct(host, "Add a " + c.word, function () { addDocView(c); }, why, "doc-add");
+      if (c.canAdd) addAct(host, "Add " + withA(c.word), function () { addDocView(c); }, why, "doc-add");
       else {
-        addAct(host, "Add a " + c.word, null, c.why || "That can't be added here.", "doc-add");
+        addAct(host, "Add " + withA(c.word), null, c.why || "That can't be added here.", "doc-add");
         if (c.kind === "testimonials") addAct(host, "Send this to Huston Logic", function () { sendView(ctx); }, "", "doc-send");
       }
     });
@@ -4770,9 +4958,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
 
   var ITEM_KEY = /^item:([a-z]+)\/([a-z0-9-]+)$/;
   function collectionsOf(sectionKey) {
-    if (sectionKey === null || sectionKey === undefined || !/^\d+$/.test(String(sectionKey)) || !st || !Array.isArray(st.collections)) return [];
-    var n = parseInt(sectionKey, 10);
-    return st.collections.filter(function (c) { return c.block === n; });
+    if (sectionKey === null || sectionKey === undefined || !st || !Array.isArray(st.collections)) return [];
+    return st.collections.filter(function (c) { return String(c.block) === String(sectionKey); });
   }
   /* The collection item a tapped field belongs to, with the owner's word for it, or null. */
   function docItemOfKey(target) {
@@ -4823,6 +5010,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       else focusMark(sectionKey);
     }, sheetSay);
   }
+  function withA(w) { return (/^[aeiou]/i.test(w) ? "an " : "a ") + w; }
   /* The short form of one kind: the first fields its collection needs, and nothing invented. */
   function addDocView(c) {
     var err = el("p", "err");
@@ -4835,10 +5023,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var id = "hl-doc-" + f.name;
       var inp = el("input", "");
       inp.id = id;
-      inp.setAttribute("type", "text");
-      inp.setAttribute("maxlength", String(f.max));
+      inp.setAttribute("type", f.kind === "datetime" ? "datetime-local" : "text");
+      if (f.kind !== "datetime") inp.setAttribute("maxlength", String(f.max));
       inp.setAttribute("autocomplete", "off");
-      if (f.kind !== "text") { inp.setAttribute("inputmode", "url"); inp.setAttribute("autocapitalize", "off"); }
+      if (f.kind === "video" || f.kind === "audio") { inp.setAttribute("inputmode", "url"); inp.setAttribute("autocapitalize", "off"); }
       var lab = el("label", "fld", f.label);
       lab.setAttribute("for", id);
       host.appendChild(lab);
@@ -4885,7 +5073,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var acts = el("div", "acts");
     acts.appendChild(go);
     host.appendChild(acts);
-    showView({ id: "add-doc", title: "Add a " + c.word, nodes: [host, err], focus: inputs[c.fields[0].name] });
+    showView({ id: "add-doc", title: "Add " + withA(c.word), nodes: [host, err], focus: inputs[c.fields[0].name] });
     sh.err = err;
   }
   /* A section's design: every design its block lists, each drawn with the site's own look. The page shows the choice once it is published. */
@@ -5320,6 +5508,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var wanted = null;
     try { wanted = JSON.parse(sessionStorage.getItem("hl-edit-show") || "null"); sessionStorage.removeItem("hl-edit-show"); } catch (e) { wanted = null; }
     if (wanted && wanted.path === pagePath && typeof wanted.target === "string") window.setTimeout(function () { showFound(wanted.target); }, 50);
+    window.setTimeout(tourResume, 250);
   }
   afterHydration(start, 0);
 })();

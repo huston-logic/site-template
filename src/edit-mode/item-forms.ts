@@ -3,16 +3,18 @@
 // `window.HLItems`) and the tests share one set of rules. Single-line imports only: the flattening drops them.
 import { parseAudioUrl, parseVideoUrl } from "../blocks/embeds.ts";
 
-export type ItemKindWord = "posts" | "team" | "videos" | "episodes" | "testimonials";
+export type ItemKindWord = "posts" | "team" | "videos" | "episodes" | "testimonials" | "events";
 
 export interface AddField {
   name: string;
   label: string;
   /** `video` and `audio` are addresses judged by the embed allowlist. */
-  kind: "text" | "video" | "audio";
+  kind: "text" | "video" | "audio" | "datetime";
   max: number;
   help?: string;
 }
+
+const EVENT_START_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 /** What each kind offers: the sentence a button says ("Add a team member") and its short form. A testimonial is never added here. */
 export const ITEM_ADD: Record<string, { singular: string; fields: AddField[] } | undefined> = {
@@ -45,10 +47,19 @@ export const ITEM_ADD: Record<string, { singular: string; fields: AddField[] } |
       { name: "url", label: "Episode address", kind: "audio", max: 400, help: "A Spotify or Apple Podcasts episode address." },
     ],
   },
+  events: {
+    singular: "event",
+    fields: [
+      { name: "name", label: "Name", kind: "text", max: 90 },
+      { name: "start", label: "Starts", kind: "datetime", max: 16, help: "The day and time it begins, in your business's time zone." },
+      { name: "place", label: "Place", kind: "text", max: 120 },
+      { name: "description", label: "Description", kind: "text", max: 300, help: "A sentence or two." },
+    ],
+  },
 };
 
 /** The singular word of every kind the owner may take an item out of (a testimonial can be taken out, never added here). */
-export const ITEM_WORD: Record<string, string | undefined> = { posts: "post", team: "team member", videos: "video", episodes: "episode", testimonials: "testimonial" };
+export const ITEM_WORD: Record<string, string | undefined> = { posts: "post", team: "team member", videos: "video", episodes: "episode", testimonials: "testimonial", events: "event" };
 
 export const TESTIMONIAL_WHY = "New reviews need the client's written OK first. Send this to Huston Logic.";
 
@@ -101,6 +112,9 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
       const bad = linkProblem(kind, text);
       if (bad) problems.push(bad);
       else kept[field.name] = text;
+    } else if (field.kind === "datetime") {
+      if (!EVENT_START_RE.test(text) || Number.isNaN(Date.parse(`${text}:00Z`))) problems.push(`"${field.label}" needs a day and a time.`);
+      else kept[field.name] = text;
     } else kept[field.name] = text;
   }
   if (problems.length > 0) return { ok: false, problems };
@@ -108,6 +122,7 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   const slug = slugFrom(kept[nameField], kind, taken);
   const status = "live";
   if (kind === "posts") return { ok: true, slug, item: { status, title: kept.title, description: kept.description, date: today, body: [{ type: "paragraph", text: kept.body }] } };
+  if (kind === "events") return { ok: true, slug, item: { status, name: kept.name, start: kept.start, place: kept.place, description: kept.description } };
   if (kind === "team") return { ok: true, slug, item: { status, name: kept.name, role: kept.role, order: nextOrder } };
   return { ok: true, slug, item: { status, title: kept.title, url: kept.url, date: today } };
 }

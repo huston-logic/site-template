@@ -11,7 +11,7 @@ export function pickable(def: AnyBlockDefinition, liveKinds: ReadonlySet<string>
   if (def.placement.position === "first") return false;
   if (def.placement.onlyOn !== undefined) return false;
   if (def.notInPicker !== undefined) return false;
-  if (def.collection !== undefined && !liveKinds.has(def.collection)) return false;
+  if (def.collection !== undefined && def.showsWhenEmpty !== true && !liveKinds.has(def.collection)) return false;
   return true;
 }
 

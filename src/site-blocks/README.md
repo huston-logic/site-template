@@ -95,7 +95,7 @@ appears in the picker only if it meets these rules:
 - Its `example` passes its own fields and reads well as starting words. The owner sees the example and taps to change it,
   so the example holds no `[[placeholders]]`.
 - Every field the owner can change is marked with `field()` (see above), so the owner can tap it.
-- A list section (one with a `collection`) appears only while that collection has a live item.
+- A list section (one with a `collection`) appears only while that collection has a live item, unless its definition sets `showsWhenEmpty: true` (it then shows its own empty text, like the Events list, and the renderer keeps it on the page with no items).
 - Its component renders the same from the example on any page. The picture in the picker and the draft are drawn from
   the build's own rendering of the example.
 - A section that sets its own spacing next to the hero (`placement.joinsHero`) is drawn in the draft with that same
