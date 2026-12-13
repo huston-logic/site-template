@@ -49,7 +49,7 @@ test("a save stores a draft with the full pointer, the first before-value and a 
   const draft = JSON.parse(t.kv.store.get(key)?.value ?? "{}");
   assert.deepEqual(draft.edits, [{ page: "/", pointer: "/blocks/0/content/title", value: "A new headline", before: "Things done well", label: "Headline" }]);
   assert.equal(t.github.pulls.length, 0, "a save opens nothing");
-  assert.equal(t.kv.store.size, 1, "a save stores no proposal");
+  assert.deepEqual([...t.kv.store.keys()].map((key) => key.split(":")[0]).sort(), ["editdraft", "edithist"], "a save stores the draft and its history, no proposal");
 });
 
 test("a second save of the same field replaces the first and keeps the first before-value; the same text as before drops the edit", async () => {

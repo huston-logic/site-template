@@ -42,14 +42,59 @@ export function parseStamps(value: unknown): Record<string, number> {
 
 export const emptyHistory = (): History => ({ undo: [], redo: [] });
 
+/** The most the stored history may weigh (JSON characters); the oldest steps drop first. */
+export const HISTORY_MAX_BYTES = 1_000_000;
+
+/** Drops the oldest steps (undo side first) while the stored history is over the size limit. */
+export function trimmedHistory(history: History, limit = HISTORY_MAX_BYTES): History {
+  const out: History = { undo: [...history.undo], redo: [...history.redo] };
+  while (JSON.stringify(out).length > limit && (out.undo.length > 0 || out.redo.length > 0)) {
+    if (out.undo.length > 0) out.undo.shift();
+    else out.redo.shift();
+  }
+  return out;
+}
+
+/** What the draft keeps of its history, so a state read never parses the steps: the words and the stamp of the newest step each way. */
+export interface HistoryTop {
+  undo?: { label: string; at: string };
+  redo?: { label: string; at: string };
+}
+
+export function topOf(history: History | undefined): HistoryTop | undefined {
+  const undo = history?.undo.at(-1);
+  const redo = history?.redo.at(-1);
+  if (!undo && !redo) return undefined;
+  return { ...(undo ? { undo: { label: undo.label, at: undo.at } } : {}), ...(redo ? { redo: { label: redo.label, at: redo.at } } : {}) };
+}
+
+function parseTopStep(value: unknown): { label: string; at: string } | undefined {
+  return isObject(value) && typeof value.label === "string" && typeof value.at === "string" ? { label: value.label.slice(0, LABEL_MAX), at: value.at } : undefined;
+}
+
+export function parseTop(value: unknown): HistoryTop | undefined {
+  if (!isObject(value)) return undefined;
+  const undo = parseTopStep(value.undo);
+  const redo = parseTopStep(value.redo);
+  return undo || redo ? { ...(undo ? { undo } : {}), ...(redo ? { redo } : {}) } : undefined;
+}
+
 /** A step pushed on a stack that keeps at most HISTORY_CAP; the oldest drops. */
 export function pushed(stack: readonly HistoryStep[], step: HistoryStep): HistoryStep[] {
   return [...stack, step].slice(-HISTORY_CAP);
 }
 
 /** The next label each way (what Undo and Redo would do now), or null. */
-export function nextLabels(history: History | undefined): { undo: string | null; redo: string | null } {
-  return { undo: history?.undo.at(-1)?.label ?? null, redo: history?.redo.at(-1)?.label ?? null };
+export interface HistoryLabels {
+  undo: string | null;
+  redo: string | null;
+  /** The stamp of the step each button would take; the browser sends it back as `expect`, so a button never takes a step it has not shown. */
+  undoAt: string | null;
+  redoAt: string | null;
+}
+
+export function nextLabels(top: HistoryTop | undefined): HistoryLabels {
+  return { undo: top?.undo?.label ?? null, redo: top?.redo?.label ?? null, undoAt: top?.undo?.at ?? null, redoAt: top?.redo?.at ?? null };
 }
 
 export const lowerFirst = (text: string): string => (text.length > 1 && text[1] === text[1].toUpperCase() && text[1] !== text[1].toLowerCase() ? text : text.charAt(0).toLowerCase() + text.slice(1));

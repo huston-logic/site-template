@@ -11,6 +11,10 @@ export interface UsagePage {
   path: string;
   name: string;
   json: unknown;
+  /** Indexes of the sections the draft removes: what they hold is not shown, so it is not counted. */
+  skip?: readonly number[];
+  /** Content the draft adds to the page: new sections and added list items (not removed ones). */
+  extra?: readonly unknown[];
 }
 
 export interface UsageEdit {
@@ -57,18 +61,32 @@ function scan(upload: UsageUpload, value: unknown, depth = 0): { count: number; 
   return { count, alt };
 }
 
-export function uploadUsage(uploads: UsageUpload[], live: UsagePage[], draftEdits: UsageEdit[], newPages: { path: string; name: string }[]): Map<string, UploadUse> {
+/** The page's JSON without the sections the draft removes, then what the draft adds. */
+function shown(page: { json?: unknown; skip?: readonly number[]; extra?: readonly unknown[] }): unknown[] {
+  const json = page.json;
+  const skip = page.skip ?? [];
+  const body = skip.length > 0 && isRecord(json) && Array.isArray(json.blocks) ? { ...json, blocks: json.blocks.filter((_, index) => !skip.includes(index)) } : json;
+  return [body, ...(page.extra ?? [])];
+}
+
+/** `docs` are the live collection items (key `item:<kind>/<slug>`): a photo on a team member or a testimonial is used too. */
+export function uploadUsage(uploads: UsageUpload[], live: UsagePage[], draftEdits: UsageEdit[], newPages: { path: string; name: string; extra?: readonly unknown[] }[], docs: UsagePage[] = []): Map<string, UploadUse> {
   const names = new Map<string, string>();
-  for (const page of [...live, ...newPages]) names.set(page.path, page.name);
+  for (const page of [...live, ...docs, ...newPages]) names.set(page.path, page.name);
   const out = new Map<string, UploadUse>();
   for (const upload of uploads) {
     const counts = new Map<string, number>();
     let publishedAlt: string | null = null;
     let draftAlt: string | null = null;
-    for (const page of live) {
-      const found = scan(upload, page.json);
+    for (const page of [...live, ...docs]) {
+      const found = scan(upload, shown(page));
       if (found.count > 0) counts.set(page.path, found.count);
       publishedAlt = publishedAlt ?? found.alt;
+    }
+    for (const page of newPages) {
+      const found = scan(upload, page.extra ?? []);
+      if (found.count > 0) counts.set(page.path, (counts.get(page.path) ?? 0) + found.count);
+      draftAlt = draftAlt ?? found.alt;
     }
     for (const edit of draftEdits) {
       if (!names.has(edit.page)) continue;

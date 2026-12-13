@@ -133,8 +133,12 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value }));
     case "revert":
       return answer(await editor.editRevert(owner, { page: body.page, pointer: body.pointer }));
-    case "history":
-      return answer(await editor.editHistory(owner, body.action));
+    case "history": {
+      const stepped = await editor.editHistory(owner, body.action, body.expect);
+      // Another window changed the draft since this one drew its buttons: nothing is undone, and the answer carries the fresh words.
+      if (stepped.isError && isObject(stepped.data) && "moved" in stepped.data && stepped.data.moved === true) return no(409, stepped.text, { moved: true, history: await editor.historyLabels(owner) });
+      return answer(stepped);
+    }
     case "discard":
       return answer(await editor.editDiscard(owner));
     case "layout":

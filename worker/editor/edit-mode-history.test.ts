@@ -4,7 +4,7 @@ import vm from "node:vm";
 import { describe, test } from "node:test";
 import { DEFAULT_UPLOADS } from "../config.ts";
 import type { EditReviewData, EditStateData, HistoryData, LayoutSaveData } from "./edit-mode/drafts.ts";
-import { HISTORY_CAP } from "./edit-mode/history.ts";
+import { HISTORY_CAP, trimmedHistory } from "./edit-mode/history.ts";
 import { ownerKey } from "./owner-id.ts";
 import { judgeSwatch } from "../../src/edit-mode/judge.ts";
 import { tryItBrand } from "../../src/edit-mode/try-it-site.ts";
@@ -38,12 +38,13 @@ const ok = (result: { isError?: boolean; text: string }): void => assert.equal(r
 const undo = (t: UploadsEditor) => t.editor.editHistory(owner, "undo");
 const redo = (t: UploadsEditor) => t.editor.editHistory(owner, "redo");
 const TITLE = "/blocks/0/content/title";
+const words = (h: { undo: string | null; redo: string | null }) => ({ undo: h.undo, redo: h.redo });
 
 test("every draft-changing call pushes one step with a plain label and clears redo", async () => {
   const t = make();
-  assert.deepEqual((await state(t)).history, { undo: null, redo: null });
+  assert.deepEqual(words((await state(t)).history), { undo: null, redo: null });
   ok(await save(t, TITLE, "Help, plainly"));
-  assert.deepEqual((await state(t)).history, { undo: "headline on Help", redo: null });
+  assert.deepEqual(words((await state(t)).history), { undo: "headline on Help", redo: null });
   ok(await layout(t, { action: "add", after: "0", type: "prose" }));
   const added = (await state(t)).history.undo ?? "";
   assert.match(added, /^added .+ on Help$/);
@@ -57,10 +58,9 @@ test("every draft-changing call pushes one step with a plain label and clears re
   assert.equal((await state(t)).history.undo, "dropped new page Pricing");
   ok(await t.editor.editRevert(owner, { page: "/help", pointer: TITLE }));
   assert.equal((await state(t)).history.undo, "took back headline on Help");
-  const key = `editdraft:${await ownerKey(OWNER)}`;
-  const draft = JSON.parse(t.kv.store.get(key)?.value ?? "{}") as { history: { undo: unknown[]; redo: unknown[] } };
-  assert.equal(draft.history.undo.length, 7);
-  assert.equal(draft.history.redo.length, 0);
+  const draft = JSON.parse(t.kv.store.get(`edithist:${await ownerKey(OWNER)}`)?.value ?? "{}") as { undo: unknown[]; redo: unknown[] };
+  assert.equal(draft.undo.length, 7);
+  assert.equal(draft.redo.length, 0);
 });
 
 test("a call that changes nothing, or is refused, pushes no step", async () => {
@@ -69,7 +69,7 @@ test("a call that changes nothing, or is refused, pushes no step", async () => {
   assert.equal(t.kv.store.size, 0, "the same words as the page: no edit, no draft");
   const refused = await save(t, TITLE, "x".repeat(400));
   assert.equal(refused.isError, true);
-  assert.deepEqual((await state(t)).history, { undo: null, redo: null });
+  assert.deepEqual(words((await state(t)).history), { undo: null, redo: null });
   assert.equal((await undo(t)).isError, true);
 });
 
@@ -87,7 +87,7 @@ test("undo restores the draft exactly and redo brings it back, in order", async 
   assert.match((first.data as HistoryData).label, /^removed .+ from Help$/);
   let s = await state(t);
   assert.equal(s.draft.count, 2);
-  assert.deepEqual(s.history, { undo: "small line above the headline on Help", redo: first.data ? (first.data as HistoryData).label : null });
+  assert.deepEqual(words(s.history), { undo: "small line above the headline on Help", redo: first.data ? (first.data as HistoryData).label : null });
   assert.equal(s.layout?.entries.some((entry) => entry.removed), false);
 
   ok(await undo(t));
@@ -170,14 +170,14 @@ test("Drop last ask and a look's take-back still work, and are steps that can be
 test("history keeps at most 40 steps each way; the oldest drops", async () => {
   const t = make();
   for (let i = 1; i <= HISTORY_CAP + 5; i++) ok(await save(t, TITLE, `Headline ${i}`));
-  const key = `editdraft:${await ownerKey(OWNER)}`;
-  const stored = JSON.parse(t.kv.store.get(key)?.value ?? "{}") as { history: { undo: { snapshot: { edits: { value: string }[] } }[]; redo: unknown[] } };
-  assert.equal(stored.history.undo.length, HISTORY_CAP);
+  const key = `edithist:${await ownerKey(OWNER)}`;
+  const stored = JSON.parse(t.kv.store.get(key)?.value ?? "{}") as { undo: { snapshot: { edits: { value: string }[] } }[]; redo: unknown[] };
+  assert.equal(stored.undo.length, HISTORY_CAP);
   for (let i = 0; i < HISTORY_CAP; i++) ok(await undo(t));
   assert.equal((await undo(t)).isError, true);
   assert.equal((await state(t)).history.redo !== null, true);
-  const redone = JSON.parse(t.kv.store.get(key)?.value ?? "{}") as { history: { redo: unknown[] } };
-  assert.equal(redone.history.redo.length, HISTORY_CAP);
+  const redone = JSON.parse(t.kv.store.get(key)?.value ?? "{}") as { redo: unknown[] };
+  assert.equal(redone.redo.length, HISTORY_CAP);
 });
 
 test("publishing and Discard (all) clear the history", async () => {
@@ -187,7 +187,7 @@ test("publishing and Discard (all) clear the history", async () => {
   ok(await undo(t));
   assert.ok((await state(t)).history.redo);
   ok(await t.editor.editDiscard(owner));
-  assert.deepEqual((await state(t)).history, { undo: null, redo: null });
+  assert.deepEqual(words((await state(t)).history), { undo: null, redo: null });
   assert.equal(t.kv.store.size, 0);
 
   ok(await save(t, TITLE, "Three"));
@@ -197,7 +197,7 @@ test("publishing and Discard (all) clear the history", async () => {
   const published = await t.editor.publish(data.proposal, "test", owner);
   ok(published);
   await t.editor.editPublished(owner, data.proposal, 1);
-  assert.deepEqual((await state(t)).history, { undo: null, redo: null });
+  assert.deepEqual(words((await state(t)).history), { undo: null, redo: null });
 });
 
 test("a step is refused, and the history cleared, when the page moved on under it", async () => {
@@ -209,7 +209,87 @@ test("a step is refused, and the history cleared, when the page moved on under i
   const refused = await undo(t);
   assert.equal(refused.isError, true);
   assert.equal(refused.text, "That step can't be undone now: the page changed since.");
-  assert.deepEqual((await state(t)).history, { undo: null, redo: null });
+  assert.deepEqual(words((await state(t)).history), { undo: null, redo: null });
+});
+
+/** A key is put at most once per call: Workers KV allows one write a second per key, and a second put fails with a 429 in production. */
+const putsOnce = (t: UploadsEditor): void => {
+  const seen = new Set<string>();
+  for (const { key } of t.kv.puts) {
+    assert.equal(seen.has(key), false, `${key} was put twice in one call`);
+    seen.add(key);
+  }
+};
+
+test("every call writes each KV key once: the draft and its history", async () => {
+  const t = make();
+  const calls: (() => Promise<{ isError?: boolean; text: string }>)[] = [
+    () => save(t, TITLE, "One"),
+    () => layout(t, { action: "add", after: "0", type: "prose" }),
+    () => layout(t, { action: "remove-item", block: 1, list: "/items", index: 0 }),
+    () => t.editor.pageSave(owner, { name: "Pricing", title: "Pricing", description: "What the work costs and what you get for it, in plain words and numbers.", menu: true }),
+    () => t.editor.pageDrop(owner, "/pricing"),
+    () => t.editor.editApplyAsk(owner, "/help", [{ pointer: "/blocks/0/content/eyebrow", value: "Asked" }]),
+    () => t.editor.editDropAsk(owner),
+    () => undo(t),
+    () => redo(t),
+    () => t.editor.editRevert(owner, { page: "/help", pointer: TITLE }),
+  ];
+  for (const call of calls) {
+    t.kv.puts.length = 0;
+    ok(await call());
+    putsOnce(t);
+    assert.ok(t.kv.puts.some((put) => put.key.startsWith("editdraft:")), "the draft was saved");
+  }
+});
+
+test("the steps live under their own key, and a state read leaves them alone", async () => {
+  const t = make();
+  ok(await save(t, TITLE, "One"));
+  const hist = `edithist:${await ownerKey(OWNER)}`;
+  const draftKey = `editdraft:${await ownerKey(OWNER)}`;
+  assert.ok(t.kv.store.has(hist));
+  const stored = JSON.parse(t.kv.store.get(draftKey)?.value ?? "{}") as Record<string, unknown>;
+  assert.equal("history" in stored, false, "the draft holds no steps");
+  assert.deepEqual((stored.top as { undo: { label: string } }).undo.label, "headline on Help");
+  assert.equal(t.kv.store.get(hist)?.ttl, t.kv.store.get(draftKey)?.ttl, "the same 30-day expiry");
+  const reads: string[] = [];
+  const get = t.kv.get.bind(t.kv);
+  t.kv.get = async (key: string, type?: "json" | "text") => {
+    reads.push(key);
+    return get(key, type);
+  };
+  await state(t);
+  assert.equal(reads.includes(hist), false, "a state read does not read the history");
+  assert.equal(words((await state(t)).history).undo, "headline on Help");
+});
+
+test("the stored history drops its oldest steps while it is over 1 MB", async () => {
+  const step = { label: "x", page: "/", at: "2026-01-01T00:00:00.000Z", snapshot: { edits: ["y".repeat(200_000)] } };
+  const kept = trimmedHistory({ undo: [step, step, step, step, step, step], redo: [step] }, 1_000_000);
+  assert.ok(JSON.stringify(kept).length <= 1_000_000);
+  assert.ok(kept.undo.length < 6 && kept.undo.length > 0);
+  assert.equal(kept.redo.length, 1, "the undo side drops first");
+});
+
+test("a button only takes the step it showed: another step on top is refused with the fresh words", async () => {
+  const t = make();
+  ok(await save(t, TITLE, "One"));
+  const shownAt = (await state(t)).history.undoAt;
+  assert.ok(shownAt);
+  ok(await save(t, "/blocks/0/content/eyebrow", "Two"));
+  const refused = await t.editor.editHistory(owner, "undo", shownAt);
+  assert.equal(refused.isError, true);
+  assert.equal(refused.text, "Your changes moved on in another window. Here they are now.");
+  assert.equal((await state(t)).draft.count, 2, "nothing was undone");
+  const nowAt = (await state(t)).history.undoAt;
+  assert.notEqual(nowAt, shownAt);
+  ok(await t.editor.editHistory(owner, "undo", nowAt));
+  assert.equal((await state(t)).draft.count, 1);
+  const redoAt = (await state(t)).history.redoAt;
+  assert.ok(redoAt);
+  assert.equal((await t.editor.editHistory(owner, "redo", "2000-01-01T00:00:00.000Z")).isError, true);
+  ok(await t.editor.editHistory(owner, "redo", redoAt));
 });
 
 test("the change list: newest first, plain words, the page, and a take-back request per row that works", async () => {
@@ -268,7 +348,7 @@ test("the history route's answer carries the new labels, and layoutSave data is 
   ok(saved);
   assert.ok((saved.data as LayoutSaveData).layout);
   const done = await undo(t);
-  assert.deepEqual((done.data as HistoryData).history, { undo: null, redo: (done.data as HistoryData).label });
+  assert.deepEqual(words((done.data as HistoryData).history), { undo: null, redo: (done.data as HistoryData).label });
 });
 
 describe("the demo keeps the same history in the tab", () => {

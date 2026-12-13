@@ -24,7 +24,7 @@ import { MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
 import { ownerKey } from "../owner-id.ts";
 import type { Snapshot } from "../site-reader.ts";
 import { GITHUB_DOWN, type ChangeView, type Owner, type ToolResult } from "../types.ts";
-import { emptyHistory, lowerFirst, nextLabels, parseHistory, parseStamps, pushed, quote, upperFirst, type ChangeRow, type History } from "./history.ts";
+import { emptyHistory, lowerFirst, nextLabels, parseHistory, parseStamps, parseTop, pushed, quote, topOf, trimmedHistory, upperFirst, type ChangeRow, type History, type HistoryLabels, type HistoryTop } from "./history.ts";
 import {
   applyLayoutAction,
   countChanges,
@@ -51,6 +51,7 @@ import {
   type LayoutContext,
   type LayoutEntry,
   type Layouts,
+  type NewEntry,
   type NewPages,
 } from "./layout.ts";
 import {
@@ -131,8 +132,8 @@ interface Draft {
   lastAsk?: { items: AskItem[]; layout?: AskLayout };
   /** The look being tried, when the owner tried one and has not changed a brand color or font by hand since. */
   look?: LookRecord;
-  /** Undo and Redo (build 9, F1): the draft as it was before each of the last changes. Cleared by a discard or a publish. */
-  history?: History;
+  /** Undo and Redo (build 9, F1): the words and stamp of the newest step each way. The steps themselves are under their own key (`edithist:`), so a state read never parses them. Cleared by a discard or a publish. */
+  top?: HistoryTop;
   /** When each row of the change list was last made, by row id (build 9, F2), so the list shows the newest first. */
   stamps?: Record<string, number>;
 }
@@ -199,7 +200,7 @@ export interface EditStateData {
   business?: BusinessState;
   draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null; changes?: ChangeRow[] };
   /** What Undo and Redo would do now, in plain words (build 9, F1); null when there is nothing to undo or redo. */
-  history: { undo: string | null; redo: string | null };
+  history: HistoryLabels;
   /** Set once, when a published change reaches live, stopped or stuck and its edits stop being shown as publishing. */
   publishedDone: { change: number; state: string } | null;
   change: { change: number; state: string; title: string } | null;
@@ -226,8 +227,23 @@ export interface StateUpload {
 function withUsage(uploads: StateUpload[] | null, snapshot: Snapshot, draft: Draft): StateUpload[] | null {
   if (uploads === null) return null;
   const entries = listPages(snapshot.pages.values());
-  const live = entries.map((entry) => ({ path: entry.path, name: entry.name, json: snapshot.pages.get(entry.path) }));
-  const found = uploadUsage(uploads, live, heldAndDraft(draft), Object.entries(draft.pages).map(([path, page]) => ({ path, name: page.name })));
+  const live = entries.map((entry) => {
+    const sections = own(draft.layouts, entry.path) ?? [];
+    const skip = sections.filter((section) => !isNewEntry(section) && section.removed === true).map((section) => (section as { from: number }).from);
+    const extra: unknown[] = sections.filter((section): section is NewEntry => isNewEntry(section) && section.removed !== true).map((section) => section.content);
+    for (const [key, list] of Object.entries(own(draft.lists, entry.path) ?? {})) {
+      const named = parseListKey(key);
+      if (named && !skip.includes(Number(named.block))) extra.push(...list.added.map((item) => item.content));
+    }
+    return { path: entry.path, name: entry.name, json: snapshot.pages.get(entry.path), skip, extra };
+  });
+  const docs = [...snapshot.items].flatMap(([key, json]) => (isObject(json) && json.status === "live" ? [{ path: `item:${key}`, name: [json.name, json.title].find((word): word is string => typeof word === "string" && word !== "") ?? key.split("/").pop() ?? key, json }] : []));
+  const newPages = Object.entries(draft.pages).map(([path, page]) => ({
+    path,
+    name: page.name,
+    extra: (own(draft.layouts, path) ?? []).filter((section): section is NewEntry => isNewEntry(section) && section.removed !== true).map((section) => section.content),
+  }));
+  const found = uploadUsage(uploads, live, heldAndDraft(draft).filter((edit) => isLive(edit, draft)), newPages, docs);
   return uploads.map((upload) => {
     const use = found.get(upload.id);
     return { ...upload, usedOn: use?.usedOn ?? [], ...(use?.description ? { description: use.description } : {}) };
@@ -238,7 +254,7 @@ export interface HistoryData {
   count: number;
   /** The step that was undone or redone, in plain words. */
   label: string;
-  history: { undo: string | null; redo: string | null };
+  history: HistoryLabels;
 }
 
 export interface EditSaveData {
@@ -306,8 +322,11 @@ export interface EditReviewData {
 /** What the editor's build says: fine (and how to store it) or the problems in plain words. */
 export type BuildOutcome = { ok: true; store: () => Promise<ToolResult> } | { ok: false; problems: string[] };
 
+/** The three KV calls drafts use (a real namespace has more). */
+export type DraftKv = Pick<KVNamespace, "get" | "put" | "delete">;
+
 export interface DraftDeps {
-  kv: KVNamespace;
+  kv: DraftKv;
   registry: readonly AnyBlockDefinition[];
   uploadsOn: boolean;
   /** The site's brand is set by Huston Logic (`fixedBrand`): the Style screen says so, and the build refuses every brand edit. */
@@ -332,9 +351,9 @@ export interface DraftMethods {
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
   editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[], options?: { label?: string }): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
   /** What Undo and Redo would do now, in plain words: one read of the draft, no site read (build 9, F1). */
-  historyLabels(owner: Owner): Promise<{ undo: string | null; redo: string | null }>;
-  /** Undo or Redo the newest step of the draft's history (build 9, F1). */
-  editHistory(owner: Owner, action: unknown): Promise<ToolResult<HistoryData | { problems: string[] } | null>>;
+  historyLabels(owner: Owner): Promise<HistoryLabels>;
+  /** Undo or Redo the newest step of the draft's history (build 9, F1). `expect` is the stamp (`undoAt` or `redoAt`) of the step the owner saw; another step on top is refused. */
+  editHistory(owner: Owner, action: unknown, expect?: unknown): Promise<ToolResult<HistoryData | { problems: string[] } | null>>;
   /** What the AI is told about the business and its voice: the site's settings with the owner's draft applied, each null when there is nothing to say. */
   aiContext(owner: Owner): Promise<{ voice: Record<string, string> | null; facts: Record<string, unknown> | null }>;
   /** Puts back what the last ask replaced (no build needed: it only restores earlier draft edits). */
@@ -395,8 +414,8 @@ function parseDraft(value: unknown): Draft {
   if (typeof value.review === "string") draft.review = value.review;
   const look = parseLook(value.look, 1);
   if (look !== null) draft.look = look;
-  const history = parseHistory(value.history);
-  if (history) draft.history = history;
+  const top = parseTop(value.top);
+  if (top) draft.top = top;
   const stamps = parseStamps(value.stamps);
   if (Object.keys(stamps).length > 0) draft.stamps = stamps;
   if (isObject(value.published) && typeof value.published.change === "number") {
@@ -993,9 +1012,63 @@ function rowSigs(draft: Draft): Map<string, string> {
   return out;
 }
 
+/** KV writes held in memory until `flush`, so a call that changes the draft puts each key once (Workers KV allows one write a second per key). */
+class BufferedKv {
+  private readonly pending = new Map<string, { value: string | null; ttl?: number }>();
+  private readonly real: DraftKv;
+  constructor(real: DraftKv) {
+    this.real = real;
+  }
+  async get(key: string): Promise<unknown> {
+    const held = this.pending.get(key);
+    if (held) return held.value === null ? null : (JSON.parse(held.value) as unknown);
+    return this.real.get(key, "json");
+  }
+  async put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void> {
+    this.pending.set(key, { value, ttl: options?.expirationTtl });
+  }
+  async delete(key: string): Promise<void> {
+    this.pending.set(key, { value: null });
+  }
+  async flush(): Promise<void> {
+    for (const [key, held] of this.pending) {
+      if (held.value === null) await this.real.delete(key);
+      else await this.real.put(key, held.value, held.ttl === undefined ? undefined : { expirationTtl: held.ttl });
+    }
+    this.pending.clear();
+  }
+}
+
+type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels">;
+
+interface Built {
+  methods: DraftMethods;
+  inner: InnerMethods;
+  load: (owner: Owner) => Promise<Draft>;
+  write: (owner: Owner, draft: Draft) => Promise<void>;
+  loadHistory: (owner: Owner) => Promise<History>;
+  saveHistory: (owner: Owner, history: History | null) => Promise<void>;
+}
+
 export function createDrafts(deps: DraftDeps): DraftMethods {
+  return build(deps).methods;
+}
+
+function build(deps: DraftDeps): Built {
   const { kv, registry } = deps;
   const keyFor = async (owner: Owner): Promise<string> => `editdraft:${await ownerKey(owner.email)}`;
+  const historyKeyFor = async (owner: Owner): Promise<string> => `edithist:${await ownerKey(owner.email)}`;
+
+  async function loadHistory(owner: Owner): Promise<History> {
+    return parseHistory(await kv.get(await historyKeyFor(owner), "json")) ?? emptyHistory();
+  }
+
+  /** Stores the steps under their own key (the oldest drop while it is over 1 MB); null or an empty history removes the key. */
+  async function saveHistory(owner: Owner, history: History | null): Promise<void> {
+    const key = await historyKeyFor(owner);
+    if (history === null || (history.undo.length === 0 && history.redo.length === 0)) await kv.delete(key);
+    else await kv.put(key, JSON.stringify(trimmedHistory(history)), { expirationTtl: DRAFT_TTL });
+  }
 
   async function load(owner: Owner): Promise<Draft> {
     return parseDraft(await kv.get(await keyFor(owner), "json"));
@@ -1004,7 +1077,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
   async function write(owner: Owner, draft: Draft): Promise<void> {
     const key = await keyFor(owner);
     const empty = draft.edits.length === 0 && Object.keys(draft.layouts).length === 0 && Object.keys(draft.pages).length === 0 && Object.keys(draft.lists).length === 0 && draft.look === undefined;
-    if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined && draft.history === undefined) await kv.delete(key);
+    if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined && draft.top === undefined) await kv.delete(key);
     else await kv.put(key, JSON.stringify(draft), { expirationTtl: DRAFT_TTL });
   }
 
@@ -1382,24 +1455,34 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     return rows.reverse().sort((a, b) => b.at - a.at);
   }
 
-  /** Records one step of history for a draft-changing call: the draft as it was before, labelled in plain words. Nothing is recorded if the call changed nothing or failed. */
-  async function tracked<T>(owner: Owner, page: string, run: () => Promise<ToolResult<T>>, labelOf: (before: Draft, after: Draft, result: ToolResult<T>) => string): Promise<ToolResult<T>> {
-    const before = await load(owner);
-    const result = await run();
-    if (result.isError) return result;
-    const after = await load(owner);
-    if (contentKey(before) === contentKey(after)) return result;
-    const was = rowSigs(before);
-    const now = rowSigs(after);
-    const stamps: Record<string, number> = {};
-    const at = Math.max(Date.now(), ...Object.values(after.stamps ?? {}), 0) + 1;
-    for (const [id, sig] of now) stamps[id] = was.get(id) === sig ? (after.stamps?.[id] ?? 0) : at;
-    after.stamps = stamps;
-    const history = after.history ?? emptyHistory();
-    history.undo = pushed(history.undo, { label: labelOf(before, after, result).slice(0, 120), page, at: new Date(at).toISOString(), snapshot: snapOf(before) });
-    history.redo = [];
-    after.history = history;
-    await write(owner, after);
+  /**
+   * Records one step of history for a draft-changing call: the draft as it was before, labelled in plain words. Nothing is recorded if the call changed nothing or failed.
+   * The call runs against a buffered copy of the store, so the draft key and the history key are each put once.
+   */
+  async function tracked<T>(owner: Owner, page: string, run: (methods: InnerMethods) => Promise<ToolResult<T>>, labelOf: (before: Draft, after: Draft, result: ToolResult<T>) => string): Promise<ToolResult<T>> {
+    const buffer = new BufferedKv(kv);
+    const scoped = build({ ...deps, kv: buffer as unknown as DraftKv });
+    const before = await scoped.load(owner);
+    const result = await run(scoped.inner);
+    if (!result.isError) {
+      const after = await scoped.load(owner);
+      if (contentKey(before) !== contentKey(after)) {
+        const was = rowSigs(before);
+        const now = rowSigs(after);
+        const stamps: Record<string, number> = {};
+        const at = Math.max(Date.now(), ...Object.values(after.stamps ?? {}), 0) + 1;
+        for (const [id, sig] of now) stamps[id] = was.get(id) === sig ? (after.stamps?.[id] ?? 0) : at;
+        after.stamps = stamps;
+        const history = await scoped.loadHistory(owner);
+        history.undo = pushed(history.undo, { label: labelOf(before, after, result).slice(0, 120), page, at: new Date(at).toISOString(), snapshot: snapOf(before) });
+        history.redo = [];
+        const kept = trimmedHistory(history);
+        after.top = topOf(kept);
+        await scoped.write(owner, after);
+        await scoped.saveHistory(owner, kept);
+      }
+    }
+    await buffer.flush();
     return result;
   }
 
@@ -1439,27 +1522,30 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
   }
 
   const STEP_GONE = "That step can't be undone now: the page changed since.";
+  const MOVED_ON = "Your changes moved on in another window. Here they are now.";
 
   /** Undo or Redo: the newest step's snapshot comes back and the draft as it is now goes to the other list. */
-  async function stepHistory(owner: Owner, action: unknown): Promise<ToolResult<HistoryData | { problems: string[] } | null>> {
+  async function stepHistory(owner: Owner, action: unknown, expect?: unknown): Promise<ToolResult<HistoryData | { problems: string[]; moved?: boolean } | null>> {
     if (action !== "undo" && action !== "redo") return problemsOf(["Say whether to undo or redo."]);
-    return guarded<HistoryData | { problems: string[] } | null>(async () => {
+    return guarded<HistoryData | { problems: string[]; moved?: boolean } | null>(async () => {
       const draft = await load(owner);
-      const from = action === "undo" ? draft.history?.undo : draft.history?.redo;
-      const step = from?.at(-1);
-      if (!draft.history || !from || !step) return fail(action === "undo" ? "There is nothing to undo." : "There is nothing to redo.", null);
+      const history = await loadHistory(owner);
+      const from = action === "undo" ? history.undo : history.redo;
+      const step = from.at(-1);
+      if (!step) return fail(action === "undo" ? "There is nothing to undo." : "There is nothing to redo.", null);
+      if (typeof expect === "string" && expect !== step.at) return fail(MOVED_ON, { problems: [MOVED_ON], moved: true });
       const restored = parseDraft(step.snapshot);
       const current = snapOf(draft);
       const snapshot = await deps.readSite();
       const check: Draft = { ...restored, ...(draft.published ? { published: draft.published } : {}) };
       const stale = staleProblems(snapshot, check);
       if (stale.length > 0) {
-        delete draft.history;
+        delete draft.top;
         await write(owner, draft);
+        await saveHistory(owner, null);
         return fail(STEP_GONE, null);
       }
       await dropReview(draft);
-      const history = draft.history;
       const back = { label: step.label, page: step.page, at: new Date().toISOString(), snapshot: current };
       if (action === "undo") {
         history.undo = history.undo.slice(0, -1);
@@ -1469,14 +1555,17 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         history.undo = pushed(history.undo, back);
       }
       restoreSnap(draft, restored);
-      if (history.undo.length === 0 && history.redo.length === 0) delete draft.history;
+      const kept = trimmedHistory(history);
+      const top = topOf(kept);
+      if (top) draft.top = top;
+      else delete draft.top;
       await write(owner, draft);
-      return { text: `${action === "undo" ? "Undid" : "Redid"}: ${step.label}.`, data: { count: countOf(draft), label: step.label, history: nextLabels(draft.history) } };
+      await saveHistory(owner, kept);
+      return { text: `${action === "undo" ? "Undid" : "Redid"}: ${step.label}.`, data: { count: countOf(draft), label: step.label, history: nextLabels(draft.top) } };
     }, { problems: [GITHUB_DOWN] });
   }
 
-
-  const inner: Omit<DraftMethods, "editHistory" | "historyLabels"> = {
+  const inner: InnerMethods = {
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
         const draft = await load(owner);
@@ -1529,7 +1618,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
               }),
           newPages: Object.entries(draft.pages).map(([newPath, page]) => ({ path: newPath, name: page.name })),
           draft: { edits: draft.edits, count: countOf(draft), review: draft.review ?? null, published: draft.published ?? null, lastAsk, ...(snapshot === null ? {} : { changes: rowsOf(snapshot, draft) }) },
-          history: nextLabels(draft.history),
+          history: nextLabels(draft.top),
           publishedDone,
           change: latest ? { change: latest.change, state: latest.state, title: latest.title } : null,
           undoable: latest !== undefined && latest.state !== "stopped",
@@ -1772,7 +1861,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       await dropReview(draft);
       delete draft.lastAsk;
       delete draft.look;
-      delete draft.history;
+      delete draft.top;
       delete draft.stamps;
       draft.edits = [];
       draft.layouts = {};
@@ -1780,6 +1869,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       draft.pages = {};
       draft.lists = {};
       await write(owner, draft);
+      await saveHistory(owner, null);
       return { text: "Your unpublished changes were discarded.", data: null };
     },
 
@@ -1823,33 +1913,35 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       delete draft.lastAsk;
       delete draft.look;
       delete draft.review;
-      delete draft.history;
+      delete draft.top;
       delete draft.stamps;
       await write(owner, draft);
+      await saveHistory(owner, null);
     },
   };
 
   // Every call that changes the draft records one step of history; an ask, whatever it changes, is one step.
-  return {
+  const methods: DraftMethods = {
     ...inner,
     editHistory: stepHistory,
-    historyLabels: async (owner) => nextLabels((await load(owner)).history),
-    editSave: (owner, input) => tracked(owner, pageOf(input.page), () => inner.editSave(owner, input), (before, after) => editLabel(before, after, pageOf(input.page), String(input.pointer))),
+    historyLabels: async (owner) => nextLabels((await load(owner)).top),
+    editSave: (owner, input) => tracked(owner, pageOf(input.page), (m) => m.editSave(owner, input), (before, after) => editLabel(before, after, pageOf(input.page), String(input.pointer))),
     editRevert: (owner, input) =>
       tracked(
         owner,
         pageOf(input.page),
-        () => inner.editRevert(owner, input),
+        (m) => m.editRevert(owner, input),
         (before) => {
           if (input.page === BRAND_TARGET && input.pointer === "/look") return `took back look ${before.look?.name ?? ""}`.trim();
           const edit = edited(before, pageOf(input.page), String(input.pointer));
           return `took back ${lowerFirst(edit?.label ?? "a change")}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), NO_NAMES)}` : ""}`;
         },
       ),
-    editApplyAsk: (owner, page, items, options = {}) => tracked(owner, pageOf(page), () => inner.editApplyAsk(owner, page, items, options), () => options.label ?? "your ask"),
-    editDropAsk: (owner) => tracked(owner, "/", () => inner.editDropAsk(owner), () => "dropped your last ask"),
-    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), () => inner.layoutSave(owner, input, options), (_before, _after, result) => options.label ?? layoutLabel(input, result.data)),
-    pageSave: (owner, input) => tracked(owner, "/", () => inner.pageSave(owner, input), () => `new page ${String(input.name).trim()}`),
-    pageDrop: (owner, path) => tracked(owner, pageOf(path), () => inner.pageDrop(owner, path), (before) => `dropped new page ${own(before.pages, pageOf(path))?.name ?? ""}`.trim()),
+    editApplyAsk: (owner, page, items, options = {}) => tracked(owner, pageOf(page), (m) => m.editApplyAsk(owner, page, items, options), () => options.label ?? "your ask"),
+    editDropAsk: (owner) => tracked(owner, "/", (m) => m.editDropAsk(owner), () => "dropped your last ask"),
+    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (_before, _after, result) => options.label ?? layoutLabel(input, result.data)),
+    pageSave: (owner, input) => tracked(owner, "/", (m) => m.pageSave(owner, input), () => `new page ${String(input.name).trim()}`),
+    pageDrop: (owner, path) => tracked(owner, pageOf(path), (m) => m.pageDrop(owner, path), (before) => `dropped new page ${own(before.pages, pageOf(path))?.name ?? ""}`.trim()),
   };
+  return { methods, inner, load, write, loadHistory, saveHistory };
 }

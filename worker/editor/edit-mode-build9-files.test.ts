@@ -48,3 +48,21 @@ test("the state answer lists each upload with the pages that show it (an unused 
   const data = result.data as EditStateData;
   assert.deepEqual(data.uploads?.map((u) => u.usedOn), [[]]);
 });
+
+test("a section the draft removes no longer counts; a section or list item it adds does", () => {
+  const pages = [{ path: "/about", name: "About", json: live[1].json, skip: [1] }];
+  assert.deepEqual(uploadUsage([photo], pages, [], []).get(photo.id)?.usedOn, []);
+  const added = [{ path: "/about", name: "About", json: { blocks: [] }, extra: [{ image: { src: "upload:up000001", alt: "Shelf" } }] }];
+  const use = uploadUsage([photo], added, [], []).get(photo.id);
+  assert.deepEqual(use?.usedOn, ["About"]);
+  assert.equal(use?.description, "Shelf");
+});
+
+test("a live collection item's photo counts, and so does a new page's own section", () => {
+  const docs = [{ path: "item:team/sam", name: "Sam", json: { image: { src: "/images/uploads/up000001.webp", alt: "Sam at work" } } }];
+  assert.deepEqual(uploadUsage([photo], [], [], [], docs).get(photo.id)?.usedOn, ["Sam"]);
+  const swapped = [{ page: "item:team/sam", value: { src: "upload:up000003", alt: "New" }, before: { src: "/images/uploads/up000001.webp", alt: "Sam at work" } }];
+  assert.deepEqual(uploadUsage([photo], [], swapped, [], docs).get(photo.id)?.usedOn, []);
+  const fresh = [{ path: "/new", name: "New page", extra: [{ image: { src: "upload:up000001", alt: "x" } }] }];
+  assert.deepEqual(uploadUsage([photo], [], [], fresh).get(photo.id)?.usedOn, ["New page"]);
+});
