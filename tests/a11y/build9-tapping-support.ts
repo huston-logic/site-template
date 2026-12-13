@@ -29,7 +29,7 @@ export async function addSections(page: Page): Promise<void> {
         const section = document.createElement("div");
         section.setAttribute("data-block", k.type);
         section.setAttribute("data-hl-b", String(k.block));
-        section.className = "py-6";
+        section.style.paddingBlock = "1.5rem"; // a style, not a class: Tailwind scans tests too, and a class here would reach visitors' CSS
         const h = document.createElement("h2");
         h.textContent = k.heading;
         const doc = document.createElement("div");
