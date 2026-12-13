@@ -154,7 +154,8 @@ export interface EditorDoc {
 
 /** A section that shows a collection (build 9, T1): what the New screen offers there. */
 export interface CollectionView {
-  block: number;
+  /** The page-file index of the section, or "@id" for a section the owner added. */
+  block: number | string;
   kind: string;
   /** The owner's word for one item ("team member"). */
   word: string;
@@ -164,7 +165,7 @@ export interface CollectionView {
   /** The items of this kind the draft takes out ("<kind>/<slug>"), so the page can offer Take back and not their words. */
   out: string[];
   /** The short form (empty when nothing can be added). */
-  fields: { name: string; label: string; kind: "text" | "video" | "audio"; max: number; help?: string }[];
+  fields: { name: string; label: string; kind: "text" | "video" | "audio" | "datetime"; max: number; help?: string }[];
 }
 
 /** A page's sections as the owner sees them (design S8). */
@@ -362,7 +363,7 @@ export interface PlanOutline {
 }
 
 /** The draft methods a plan's steps go through: the ones every tap uses. */
-export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave">;
+export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave" | "itemSave">;
 
 /** One section the owner may pick, one design of it: what the ask box is offered. */
 export interface SectionChoice {
@@ -433,7 +434,7 @@ export interface DraftMethods {
   /** Adds, moves, removes or takes back a section (design S8). `fromAsk` makes it the last ask, so it can be dropped. Nothing is stored unless the whole draft builds. */
   layoutSave(owner: Owner, input: LayoutInput, options?: { fromAsk?: boolean; label?: string }): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>>;
   /** Starts a new page with a hero whose headline is its name. */
-  pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string } | { problems: string[] } | null>>;
+  pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string; first: string } | { problems: string[] } | null>>;
   /** Adds a collection item (`add-doc`: `kind` and `values` from the kind's short form), takes a live one out (`remove-doc`) or takes it back (`restore-doc`): `item` is "<kind>/<slug>". */
   itemSave(owner: Owner, input: ItemInput): Promise<ToolResult<ItemSaveData | { problems: string[] } | null>>;
   /** Drops a draft new page with its sections and edits. */
@@ -1305,18 +1306,20 @@ function build(deps: DraftDeps): Built {
   }
 
   /** The sections of a live page that show a collection, and what the owner may add in each. */
-  function collectionViews(blocks: unknown[], draft: Draft): CollectionView[] {
+  function collectionViews(blocks: unknown[], draft: Draft, path: string): CollectionView[] {
     const out: CollectionView[] = [];
     const takenOut = (kind: string): string[] => Object.entries(draft.items).filter(([key, entry]) => key.startsWith(`${kind}/`) && !isAdded(entry)).map(([key]) => key);
-    blocks.forEach((block, index) => {
-      const kind = isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined;
+    const push = (block: number | string, kind: string | undefined): void => {
       if (kind === undefined) return;
       const word = ITEM_WORD[kind];
       if (word === undefined) return;
       const form = ITEM_ADD[kind];
       const why = draft.published ? PUBLISHING : kind === "testimonials" ? TESTIMONIAL_WHY : undefined;
-      out.push({ block: index, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), fields: form && why === undefined ? form.fields : [] });
-    });
+      out.push({ block, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), fields: form && why === undefined ? form.fields : [] });
+    };
+    blocks.forEach((block, index) => push(index, isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined));
+    // A section the owner added (on a live page or a new one) that lists a collection takes new items too.
+    for (const entry of own(draft.layouts, path) ?? []) if (isNewEntry(entry) && entry.removed !== true) push(`@${entry.id}`, registry.find((def) => def.type === entry.type)?.collection);
     return out;
   }
 
@@ -1792,7 +1795,7 @@ function build(deps: DraftDeps): Built {
                 page: found || newPage ? { path: path ?? "", blocks } : null,
                 docs,
                 business: businessState(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft)), withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, heldAndDraft(draft))),
-                collections: found ? collectionViews(found.blocks, draft) : [],
+                collections: collectionViews(found?.blocks ?? [], draft, path ?? ""),
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
                 uploads: withUsage(uploads, snapshot, draft),
                 pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
@@ -2004,7 +2007,7 @@ function build(deps: DraftDeps): Built {
       if (menu && name.trim().length > MENU_LABEL_MAX) {
         return problemsOf([`A name shown in the menu can be at most ${MENU_LABEL_MAX} characters. Use a shorter name, or leave the page out of the menu.`]);
       }
-      return guarded<{ count: number; path: string } | { problems: string[] }>(async () => {
+      return guarded<{ count: number; path: string; first: string } | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
         if (draft.published) return problemsOf([PUBLISHING]);
@@ -2023,7 +2026,7 @@ function build(deps: DraftDeps): Built {
         draft.pages = pages;
         draft.layouts = layouts;
         await write(owner, draft);
-        return { text: countText(draft), data: { count: countOf(draft), path: made.path } };
+        return { text: countText(draft), data: { count: countOf(draft), path: made.path, first: keyOf(hero) } };
       }, { problems: [GITHUB_DOWN] });
     },
 

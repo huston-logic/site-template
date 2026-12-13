@@ -130,8 +130,27 @@ function planReply(body: unknown): Response {
   const home = pages.find((page) => page.page === "/") ?? pages[0] ?? {};
   const sections = Array.isArray(home.sections) ? home.sections.filter(isRecord) : [];
   const fields = sections.flatMap((section) => (Array.isArray(section.fields) ? section.fields.filter(isRecord) : [])).filter((field) => field.kind === "text");
-  const none = { field: null, text: null, upload: null, section: null, after: null, to: null, type: null, variant: null, list: null, item: null, name: null, title: null, description: null, menu: null };
+  const none = { field: null, text: null, upload: null, section: null, after: null, to: null, type: null, variant: null, list: null, item: null, name: null, title: null, description: null, menu: null, kind: null, start: null, place: null, role: null, url: null, body: null };
   const step = (action: string, extra: Record<string, unknown>) => ({ action, page: "/", ...none, ...extra });
+  const asked = askTextOf(body).toLowerCase();
+  // Build 10: the events page (a new page, an events list on it and three events) and a tour whose second change is far down the page.
+  if (asked.includes("events page")) {
+    const event = (name: string, start: string) => step("add_doc", { page: null, kind: "events", name, start, place: "At the shop", description: "Come and see what I have been making." });
+    return toolReply("make_plan", {
+      steps: [
+        step("new_page", { page: null, name: "Events", title: "Events at the shop", description: "Upcoming events at the shop: open evenings, workshops and the spring showcase, with the day, time and place of each.", menu: true }),
+        step("add_section", { page: "@new", after: 1, type: "event-list", variant: "list" }),
+        event("Open evening", "2099-03-27T18:30"),
+        event("Saturday workshop", "2099-04-10T10:00"),
+        event("Spring showcase", "2099-05-02T17:00"),
+      ],
+      left_out: [],
+    });
+  }
+  if (asked.includes("tour")) {
+    const last = fields[fields.length - 1];
+    return toolReply("make_plan", { steps: [step("change_text", { field: fields[1]?.id, text: "A fresh headline" }), step("change_text", { field: last?.id, text: "A fresh last line" })], left_out: [] });
+  }
   const steps = [step("change_text", { field: fields[0]?.id, text: "A fresh headline" }), step("change_text", { field: fields[1]?.id, text: "A fresh second line" })];
   const partial = askTextOf(body).toLowerCase().includes("partial");
   return toolReply("make_plan", { steps: partial ? [...steps, step("set_theme", {})] : steps, left_out: partial ? ["a link to Instagram"] : [] });
@@ -144,6 +163,8 @@ function scripted(body: unknown): Response {
   const ask = askTextOf(body).toLowerCase();
   // Build 9: "make over" is a medium ask (said back, then Build); "calculator" is big and "payments" needs Huston Logic.
   // Build 10 (E2): "whole site" says the plan reaches every page; the rest reach this page only.
+  if (ask.includes("tour")) return toolReply("size_up", { size: "medium", understood: ["You want fresh words at the top and the bottom of the home page."], needs: "", pages: ["/"], photos: [], huston_part: "", reach: "page" });
+  if (ask.includes("events page")) return toolReply("size_up", { size: "medium", understood: ["You want a new Events page."], needs: "", pages: [], photos: [], huston_part: "Connecting your calendar", reach: "page" });
   if (ask.includes("make over")) return toolReply("size_up", { size: "medium", understood: ["You want fresh words on the home page."], needs: "", pages: ["/"], photos: [], reach: ask.includes("whole site") ? "site" : "page" });
   if (ask.includes("calculator")) return toolReply("size_up", { size: "big", understood: ["You want a price calculator."], needs: "A new calculator section.", pages: [], photos: [] });
   if (ask.includes("payments")) return toolReply("size_up", { size: "huston", understood: ["You want to take card payments."], needs: "A payment account.", pages: [], photos: [] });

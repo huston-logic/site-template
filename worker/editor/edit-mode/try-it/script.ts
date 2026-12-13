@@ -323,7 +323,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return Promise.all([tryPage(), tryDocs()]).then(function (got) {
       var page = got[0];
       var docs = got[1];
-      var cols = page && page.collections ? page.collections : [];
+      var cols = (page && page.collections ? page.collections : []).concat(tryAddedCollections(pagePath));
       var answer = function (key, word) { return { ok: true, count: tryCount(), item: key, word: word }; };
       var cap = function (word, next) { return "One publish can change at most 10 items. Publish these first, then " + next + " " + word + "."; };
       var touched = tryTouched();
@@ -363,6 +363,22 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       delete T.dx[key];
       return answer(key, word);
     });
+  }
+  /* The sections the visitor added in this tab that list a collection (the events list), so New offers Add an event there too. */
+  function tryAddedCollections(path) {
+    var H = window.HLItems;
+    var out = [];
+    (T.lay[path] || []).forEach(function (e) {
+      if (e.removed || !e.isNew || !H) return;
+      var kind = "";
+      T.sec.forEach(function (x) { if (x.type === e.type && x.collection) kind = x.collection; });
+      var form = kind ? H.forms[kind] : null;
+      if (!form) return;
+      var gone = [];
+      Object.keys(T.dx).forEach(function (k) { if (T.dx[k].out && k.indexOf(kind + "/") === 0) gone.push(k); });
+      out.push({ block: e.key, kind: kind, word: H.words[kind], canAdd: true, out: gone, fields: form.fields });
+    });
+    return out;
   }
   /* A section's design: one of the designs the build lists for its block (sections.json), kept as this tab's change to its /variant. */
   function trySaveVariant(page, body) {
@@ -675,7 +691,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var out = [];
         Object.keys(T.dx).forEach(function (k) { if (T.dx[k].out && k.indexOf(c.kind + "/") === 0) out.push(k); });
         return Object.assign({}, c, { out: out });
-      }) : [];
+      }).concat(tryAddedCollections(page ? page.path : "")) : tryAddedCollections(page ? page.path : "");
       res.uploads = T.files.map(tryUpload);
     }
     if (docs !== undefined) res.docs = docs;
@@ -1430,7 +1446,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (method === "POST" && name === "revert" && body && body.page === BRAND_PAGE && body.pointer === "/look") return Promise.resolve(tryLookBack());
     if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") { delete T.edits[tryEditKey(body.pointer, body.page)]; return Promise.resolve({ ok: true, count: tryCount() }); }
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
-    if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : body && Array.isArray(body.sample) ? trySampleApply(body) : Promise.resolve(tryDemo());
+    if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : body && body.sampleEvents === true ? trySampleEvents() : body && Array.isArray(body.sample) ? trySampleApply(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/suggest") return BOOT.ask ? tryAskSuggest(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/drop") return Promise.resolve(tryDrop());
     return Promise.reject(new Error("demo"));
@@ -1819,6 +1835,46 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return n > 0 ? { ok: true, outcome: "done", count: tryCount(), changed: n } : tryRefuse("That can't be changed on this page.");
     });
   }
+  /* The events sample (build 10, V2): a new Events page with an events list and three sample events, in this tab only, as one step. */
+  var SAMPLE_EVENTS = [
+    { name: "Open evening", at: 7, time: "18:30", place: "At the shop", description: "Come in, look around and ask me anything." },
+    { name: "Saturday workshop", at: 14, time: "10:00", place: "At the shop", description: "A hands-on morning for beginners. Everything is provided." },
+    { name: "Spring showcase", at: 28, time: "17:00", place: "Main Street", description: "A look at what I have been working on this season." }
+  ];
+  function trySampleEvents() {
+    var H = window.HLItems;
+    if (!H || !H.forms.events) return Promise.resolve(tryRefuse("That can't be played in the demo."));
+    return tryNewPage({ name: "Events", title: "Events and open evenings", description: "Upcoming events at the shop: open evenings, workshops and the spring showcase, with the day, time and place of each.", menu: true }).then(function (made) {
+      if (!made.ok) return made;
+      var path = made.path;
+      var list = T.lay[path];
+      return trySections().then(function () {
+        return tryAdd(path, list, list.filter(function (e) { return !e.removed; }), { after: list[0].key, type: "event-list", variant: "list" });
+      }).then(function (added) {
+        if (!added.ok) return added;
+        var taken = new Set();
+        var day = tryToday();
+        SAMPLE_EVENTS.forEach(function (s) {
+          var d = new Date(day + "T00:00:00Z");
+          d.setUTCDate(d.getUTCDate() + s.at);
+          var made2 = H.newItemFor("events", { name: s.name, start: d.toISOString().slice(0, 10) + "T" + s.time, place: s.place, description: s.description }, day, 1, taken);
+          if (!made2.ok) return;
+          taken.add(made2.slug);
+          T.dx["events/" + made2.slug] = { added: made2.item };
+        });
+        return { ok: true, outcome: "done", count: tryCount(), path: path, section: added.id };
+      });
+    });
+  }
+  /* What a sample brings besides its changes: after the events build, three choices. */
+  tourChoicesFor = function (extra) {
+    if (!extra || extra.choices !== "events") return [];
+    return [
+      { label: "Add my events myself", run: function () { tourAddEvents(); } },
+      { label: "Ask Huston Logic to connect my calendar", run: function (tell) { tourSend(function () { return Promise.resolve({ ok: true, message: SEND_NOTE }); }, tell); } },
+      { label: "Drop it", run: function () { tourUndo(); } }
+    ];
+  };
   if (!BOOT.ask) {
     var SAMPLE_CONNECT = /\s+(?:a|an|the|and|or|of|to|for|with|in|on|at|by|your|our|my|that|is|are)$/i;
     var SAMPLE_SHORT = "Short and clear";
@@ -1895,6 +1951,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       take(button, SAMPLE_WORDS.button, "You want the button to read more like an invitation.");
       return edits.length >= 2 ? { ask: "Make the whole page friendlier", edits: edits, lines: lines } : null;
     }
+    function sampleEvents() {
+      return {
+        ask: "Make me an events page tied to my calendar",
+        events: true,
+        lines: ["I can build the events page now.", "Connecting your calendar needs a one-time setup with Huston Logic."]
+      };
+    }
     function sampleUs() {
       return {
         ask: "Add online booking with payments",
@@ -1909,12 +1972,33 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     /* A line shown and also spoken: results are announced in the editor's live region. */
     function samplePlay(sample, open) {
-      api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sample: sample.edits }).then(function (res) {
-        if (!res || res.ok === false) { announce((res && res.message) || "That could not be played."); return; }
+      if (sample.events) { samplePlayEvents(sample, open); return; }
+      var targets = [];
+      (sample.edits || []).forEach(function (e) {
+        var label = "words";
+        slots.forEach(function (s) { if (s.full === e.pointer) label = fieldName(s).name; });
+        targets.push({ page: pagePath, pointer: e.pointer, label: label });
+      });
+      if (open) closeSheet({});
+      if (showBefore) toggleBefore();
+      /* The first change is scrolled to and outlined before anything changes (A1). */
+      tourPlay(targets, function () {
+        return api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sample: sample.edits }).then(function (res) {
+          if (!res || res.ok === false) { announce((res && res.message) || "That could not be played."); return null; }
+          return refresh().then(function () {
+            announce("Sample answer played: " + plural(res.changed, "change") + " in this tab, nothing saved. Undo takes it back.");
+          });
+        });
+      }, null);
+    }
+    function samplePlayEvents(sample, open) {
+      api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sampleEvents: true }).then(function (res) {
+        if (!res || res.ok === false) { announce((res && (res.message || (res.problems && res.problems[0]))) || "That could not be played."); return; }
         if (open) closeSheet({});
         if (showBefore) toggleBefore();
         refresh().then(function () {
-          announce("Sample answer played: " + plural(res.changed, "change") + " in this tab, nothing saved. Undo takes it back.");
+          announce("Sample answer played: a new Events page with three sample events, in this tab, nothing saved. Undo takes it back.");
+          return tourPlay([{ page: res.path, section: res.section, label: "A new Events page with three sample events" }], function () { return Promise.resolve(); }, { choices: "events" });
         });
       });
     }
@@ -1943,7 +2027,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         };
         paintReach();
         nodes.push(reachLine, reachSwitch, reachNote);
-        nodes.push(el("p", "snote", "This uses " + SAMPLE_CREDITS + " of your credits. Build it?"));
+        nodes.push(el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your credits. Build it?"));
         acts.appendChild(button("Build", "primary", function () { samplePlay(sample, true); }));
         acts.appendChild(button("Change my ask", "", function () { sampleAsk(aim); }));
         acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
@@ -1974,6 +2058,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var small = sampleSmall();
       var medium = sampleMedium();
       var us = sampleUs();
+      var events = sampleEvents();
       var box = el("textarea", "");
       box.id = "hl-sample-text";
       box.setAttribute("rows", "2");
@@ -1993,6 +2078,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (small) add(small, "sample-small", function () { samplePlay(small, true); });
       if (medium) add(medium, "sample-medium", function () { sampleSayBack(medium, aim, "build"); });
       add(us, "sample-us", function () { sampleSayBack(us, aim, "send"); });
+      add(events, "sample-events", function () { sampleSayBack(events, aim, "build"); });
       var note = el("p", "help", "These are prepared answers, not a live AI. Nothing is sent or saved.");
       showView({ id: "ask", title: aim.block === null && aim.text.indexOf("whole page") >= 0 ? "Change this page" : "Something else", sub: aim.text, nodes: [label, box, line, lead, host, note], focus: host.querySelector("button") });
     }
