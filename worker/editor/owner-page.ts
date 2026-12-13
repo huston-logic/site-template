@@ -125,6 +125,9 @@ code{overflow-wrap:anywhere;background:${c("silver", "#f5f5f4")};border:1px soli
 .actions form{margin:0}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:.75rem 1.25rem;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;border:1px solid ${ink2};background:${white};color:${ink}}
 .nav-link{display:inline-flex;align-items:center;min-height:44px}
+.tip{margin:1rem 0 0}
+.tip summary{display:flex;align-items:center;min-height:44px;font-weight:600;cursor:pointer}
+.tip p{margin:.25rem 0}
 .tag{display:inline-block;border:1px solid ${ink2};border-radius:999px;padding:.125rem .625rem;font-size:.875rem;font-weight:600;background:#ffffff;color:${ink}}
 .btn.primary{background:${c("green", "#1e4fa3")};border-color:${c("green", "#1e4fa3")};color:${white}}
 .btn.primary:hover{background:${c("greenDeep", "#173b7a")}}
@@ -351,6 +354,14 @@ function askSection({ usage, monthlyCredits }: NonNullable<HomeData["ask"]>): st
 `;
 }
 
+/** A short tip, closed until asked for: the owner page is the one address worth keeping one tap away on a phone. */
+const HOME_SCREEN_TIP = `<details class="tip">
+<summary>Add this to your home screen</summary>
+<p>iPhone: tap Share, then Add to Home Screen.</p>
+<p>Android: open the browser menu, then Add to Home screen or Install.</p>
+</details>
+`;
+
 export function renderOwnerHome(data: HomeData): string {
   const waiting =
     data.proposals === null
@@ -371,7 +382,7 @@ export function renderOwnerHome(data: HomeData): string {
     : "";
   const ask = data.ask ? askSection(data.ask) : "";
   const body = `<h1>Your site</h1>
-${edit}${ask}<h2>Waiting for your yes</h2>
+${edit}${HOME_SCREEN_TIP}${ask}<h2>Waiting for your yes</h2>
 ${waiting}
 ${data.uploads ? uploadsSection(data.uploads) : ""}
 <h2>Recent changes</h2>

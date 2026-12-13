@@ -189,6 +189,15 @@ function tryItProblems(c) {
   return problems;
 }
 
+/** The footer's sign-in link (`editor.signInLink`) needs the editor on, or it would lead to a page that does not exist. */
+function signInLinkProblems(c) {
+  const link = c.editor?.signInLink;
+  if (link === undefined) return [];
+  if (typeof link !== "boolean") return ["site.config.ts  editor.signInLink must be true or false"];
+  if (link && c.editor?.enabled !== true) return ["site.config.ts  editor.signInLink is true, but editor.enabled is not. The link would lead to a page that does not exist, so turn the editor on first"];
+  return [];
+}
+
 /** Edit mode (`editor.editMode`) is a front door on the owner's editor, so it needs the editor on. Nothing is checked while it is off. */
 function editModeProblems(c) {
   const mode = c.editor?.editMode;
@@ -274,6 +283,14 @@ export function wranglerText(c) {
     ...(askOn ? ["ANTHROPIC_API_KEY"] : []),
     ...(tryItAskOn ? ["TRY_IT_ANTHROPIC_API_KEY"] : []),
   ];
+  // The footer's sign-in link leads to /owner, which the editor answers on the site's own domain only (worker/index.ts): turn the
+  // workers.dev address off so the link cannot be reached where /owner is a 404. Branch previews keep their own addresses.
+  const signInLink = editor && c.editor.signInLink === true
+    ? `  // editor.signInLink is on: no workers.dev address, where /owner would be a 404 (docs/EDITING.md, "The sign-in link").
+  "workers_dev": false,
+  "preview_urls": true,
+`
+    : "";
   const rate = (name, id, lim, period) => `{ "name": "${name}", "namespace_id": "${id}", "simple": { "limit": ${lim}, "period": ${period} } }`;
   const contactRate = (id) => rate("CONTACT_RATE_LIMIT", id, limit, periodSeconds);
   const paths = ["/api/*", ...(editor ? EDITOR_PATHS : [])].map((p) => `"${p}"`).join(", ");
@@ -339,7 +356,7 @@ export function wranglerText(c) {
   return `{
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "${c.domain.workerName}",
-  // The Worker entry: the contact form on /api/*${editor ? " and the owner's chat tools" : ""}. Every page and file is served from ./out.
+${signInLink}  // The Worker entry: the contact form on /api/*${editor ? " and the owner's chat tools" : ""}. Every page and file is served from ./out.
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-11",
   "assets": {
@@ -521,7 +538,7 @@ function siteProblems(c) {
   const ids = contact.rateLimitIds;
   if (!ids || typeof ids !== "object") {
     problems.push("site.config.ts  contact.rateLimitIds is missing. Set { production, preview } to two whole numbers from docs/HOSTING.md");
-    return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c), ...editModeProblems(c)];
+    return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c), ...editModeProblems(c), ...signInLinkProblems(c)];
   }
   let numeric = true;
   for (const key of ["production", "preview"]) {
@@ -546,7 +563,7 @@ function siteProblems(c) {
       }
     }
   }
-  return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c), ...editModeProblems(c)];
+  return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c), ...editModeProblems(c), ...signInLinkProblems(c)];
 }
 
 /**

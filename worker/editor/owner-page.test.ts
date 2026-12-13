@@ -138,3 +138,21 @@ test("no-JS upload results: labelled, focusable, alert only when a file failed, 
   assert.match(bad, /role="alert"/);
   assert.match(bad, /\u201Cx\.mp4\u201D was not uploaded\. Videos/);
 });
+
+test("the owner page offers the home screen tip, and Edit this site comes first only with Edit mode on", () => {
+  const home = renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true });
+  assert.match(home, /<summary>Add this to your home screen<\/summary>/);
+  assert.match(home, /iPhone: tap Share, then Add to Home Screen\./);
+  assert.match(home, /Android: open the browser menu, then Add to Home screen or Install\./);
+  assert.ok(home.indexOf("Edit this site") > 0 && home.indexOf("Edit this site") < home.indexOf("Add this to your home screen"));
+  assert.ok(home.indexOf("Add this to your home screen") < home.indexOf("Waiting for your yes"));
+  const off = renderOwnerHome({ ...base, proposals: [], changes: [] });
+  assert.doesNotMatch(off, /Edit this site/);
+});
+
+test("the editor says plainly when the sign-in has run out and offers Sign in again", async () => {
+  const { EDIT_SCRIPT } = await import("./edit-mode/script.ts");
+  assert.ok(EDIT_SCRIPT.includes("Your sign-in has run out. Changes you saved before this are kept. "));
+  assert.ok(EDIT_SCRIPT.includes('el("a", "", "Sign in again")'));
+  assert.ok(EDIT_SCRIPT.includes('"/owner/edit?to=" + encodeURIComponent(location.pathname)'));
+});

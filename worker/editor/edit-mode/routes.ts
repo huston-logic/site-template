@@ -195,7 +195,7 @@ export async function handleEditMode(
   path: string,
   ctx: EditRouteContext,
   owner: Owner,
-  pages: { notFound: () => Response; crossSite: () => Response },
+  pages: { notFound: () => Response; crossSite: (to: string | null) => Response },
 ): Promise<Response | null> {
   if (path !== "/owner/edit" && !path.startsWith("/owner/edit/")) return null;
   const sub = path.slice("/owner/edit".length).replace(/^\//, "");
@@ -206,9 +206,10 @@ export async function handleEditMode(
   if (sub === "") {
     if (method !== "GET") return no(405, "That is not something this page does.");
     // A page on another site must not be able to switch Edit mode on for the signed-in owner: a click on this site's own link sets it.
-    if (request.headers.get("Sec-Fetch-Site") === "cross-site") return pages.crossSite();
-    const to = sameSitePath(new URL(request.url).searchParams.get("to")) ?? "/";
-    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: to, "set-cookie": COOKIE } });
+    const to = sameSitePath(new URL(request.url).searchParams.get("to"));
+    // The page's own link keeps the cleaned `to`, so one tap from there returns the owner to their page (a same-site click passes the check).
+    if (request.headers.get("Sec-Fetch-Site") === "cross-site") return pages.crossSite(to);
+    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: to ?? "/", "set-cookie": COOKIE } });
   }
   if (sub === "editor.js") {
     if (method !== "GET") return no(405, "That is not something this page does.");
