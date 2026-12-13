@@ -60,7 +60,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 export function userMessageOf(body: unknown): string {
   const messages = isRecord(body) && Array.isArray(body.messages) ? body.messages : [];
   const first = messages[0];
-  return isRecord(first) && typeof first.content === "string" ? first.content : "";
+  if (!isRecord(first)) return "";
+  if (typeof first.content === "string") return first.content;
+  // A request with pictures sends the text as the first of its content blocks.
+  const block = Array.isArray(first.content) ? first.content[0] : undefined;
+  return isRecord(block) && typeof block.text === "string" ? block.text : "";
 }
 
 /** The owner's words in a request body the ask service sent (the user message's <owner_ask> JSON). */
@@ -115,10 +119,32 @@ export function suggestionReply(body: unknown): Response {
   return toolReply("offer_options", { options: first === second ? [first] : [first, second] });
 }
 
+const planTools = (body: unknown): boolean => isRecord(body) && Array.isArray(body.tools) && body.tools.some((tool) => isRecord(tool) && tool.name === "make_plan");
+
+/** The plan call's fake answer (build 9): new words for the first two text fields of the home page, and with "partial" a step that is not allowed. */
+function planReply(body: unknown): Response {
+  const user = userMessageOf(body);
+  const outline: unknown = JSON.parse(/<site_outline>(.*?)<\/site_outline>/s.exec(user)?.[1] ?? "{}");
+  const pages = isRecord(outline) && Array.isArray(outline.pages) ? outline.pages.filter(isRecord) : [];
+  const home = pages.find((page) => page.page === "/") ?? pages[0] ?? {};
+  const sections = Array.isArray(home.sections) ? home.sections.filter(isRecord) : [];
+  const fields = sections.flatMap((section) => (Array.isArray(section.fields) ? section.fields.filter(isRecord) : [])).filter((field) => field.kind === "text");
+  const none = { field: null, text: null, upload: null, section: null, after: null, to: null, type: null, variant: null, list: null, item: null, name: null, title: null, description: null, menu: null };
+  const step = (action: string, extra: Record<string, unknown>) => ({ action, page: "/", ...none, ...extra });
+  const steps = [step("change_text", { field: fields[0]?.id, text: "A fresh headline" }), step("change_text", { field: fields[1]?.id, text: "A fresh second line" })];
+  const partial = askTextOf(body).toLowerCase().includes("partial");
+  return toolReply("make_plan", { steps: partial ? [...steps, step("set_theme", {})] : steps, left_out: partial ? ["a link to Instagram"] : [] });
+}
+
 /** The fake AI: replies by keywords in the owner's ask, so a browser or a test can walk every outcome without a key. */
 function scripted(body: unknown): Response {
   if (suggestTools(body)) return suggestionReply(body);
+  if (planTools(body)) return planReply(body);
   const ask = askTextOf(body).toLowerCase();
+  // Build 9: "make over" is a medium ask (said back, then Build); "calculator" is big and "payments" needs Huston Logic.
+  if (ask.includes("make over")) return toolReply("size_up", { size: "medium", understood: ["You want fresh words on the home page."], needs: "", pages: ["/"], photos: [] });
+  if (ask.includes("calculator")) return toolReply("size_up", { size: "big", understood: ["You want a price calculator."], needs: "A new calculator section.", pages: [], photos: [] });
+  if (ask.includes("payments")) return toolReply("size_up", { size: "huston", understood: ["You want to take card payments."], needs: "A payment account.", pages: [], photos: [] });
   const [first, second] = headlineAndNext(body);
   if (userMessageOf(body).includes("<earlier>")) return toolReply("change_text", { changes: [{ field: first, text: "Closed on the days you named" }] });
   if (ask.includes("shorter")) return toolReply("change_text", { changes: [{ field: first, text: "A shorter headline" }] });
@@ -145,6 +171,8 @@ export interface OwnerRig {
   handle(request: Request): Promise<Response>;
   /** The request bodies the fake AI received, in order. */
   requests: unknown[];
+  /** The x-api-key header of each request the fake AI received, in order. */
+  keys: (string | null)[];
   /** Replies used before the keyword script, first in first out (a test scripts a failure or an attack with these). */
   queue: Replier[];
   /** The ask box's clock: starts at the editor's own start time, then follows real time; `advance` jumps it. */
@@ -163,12 +191,14 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, ask, workersSubdomain: "rig-account" },
   });
   const requests: unknown[] = [];
+  const apiKeys: (string | null)[] = [];
   const queue: Replier[] = [];
   const started = { real: Date.now(), at: t.now.value.getTime(), jump: 0 };
   const clock = { advance: (ms: number): void => void (started.jump += ms) };
   const fakeAi = (async (_url: unknown, init?: RequestInit) => {
     const body: unknown = JSON.parse(String(init?.body ?? "null"));
     requests.push(body);
+    apiKeys.push(new Headers(init?.headers).get("x-api-key"));
     const next = queue.shift();
     return next ? next(body) : scripted(body);
   }) as typeof fetch;
@@ -181,8 +211,8 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     theme: THEME,
     ...(options.assets ? { assets: options.assets } : {}),
     fetch: (async () => Response.json({ keys: [jwk] })) as typeof fetch,
-    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, apiKey: "test-key", fetch: fakeAi, now }) } : {}),
+    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, env: { ANTHROPIC_API_KEY: "test-key" }, fetch: fakeAi, now }) } : {}),
   };
-  return { t, ctx, handle: async (request) => handleOwner(request, ctx), requests, queue, clock };
+  return { t, ctx, handle: async (request) => handleOwner(request, ctx), requests, keys: apiKeys, queue, clock };
 }
 

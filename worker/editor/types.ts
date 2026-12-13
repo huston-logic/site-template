@@ -67,6 +67,8 @@ export interface Editor extends DraftMethods {
   waiting(): Promise<ToolResult<ProposalView[]>>;
   /** The owner's uploads, newest first (data: UploadView[]). */
   uploads(): Promise<ToolResult<UploadView[]>>;
+  /** An upload's photo downsized for the AI plan (WebP, at most `side` pixels on the long side); null when there is no such photo or uploads are off. */
+  planPhoto(id: string, side: number): Promise<Uint8Array | null>;
   /** One upload: a preview picture for a photo, and the facts. */
   viewUpload(id: string): Promise<ToolResult>;
   /** Removes an upload; refused while a waiting proposal uses it. */
