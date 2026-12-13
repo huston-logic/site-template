@@ -3,13 +3,17 @@
 // visitor can already see on the site: a live item, and a text the site shows (an empty line is not shown). Import-free apart from
 // the field rules, so scripts/finish-build.mjs and the tests share it.
 import type { TryItDoc } from "../../worker/editor/edit-mode/try-it/contract.ts";
-import { BUSINESS_KEY, docEditableFields, itemKey } from "./doc-fields.ts";
+import { businessState } from "./business-state.ts";
+import { BUSINESS_KEY, VOICE_KEY, docEditableFields, itemKey } from "./doc-fields.ts";
 import { valueAt } from "./fields.ts";
 
 export type TryItItemFile = { kind: string; slug: string; data: unknown };
 
 /** What the live pages show: the block types on live pages. Posts have their own pages; team members, testimonials, videos and episodes show only in their own block; the header and footer show the name, phone and email, and only a business details block shows the address and the hours note. */
 export type TryItShown = { blockTypes: ReadonlySet<string> };
+
+/** The entry that carries the business facts and voice for the Business screen. */
+export const FACTS_KEY = "facts:business";
 
 const FOOTER_FIELDS = ["/name", "/phone", "/email"];
 
@@ -25,7 +29,7 @@ function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = (
 }
 
 /** The live items (in the order given) and then the business details, each with its editable fields, only where a live page shows them (`shown`); documents with nothing to edit are left out. */
-export function tryItDocs(items: readonly TryItItemFile[], business: unknown, shown: TryItShown): TryItDoc[] {
+export function tryItDocs(items: readonly TryItItemFile[], business: unknown, shown: TryItShown, voice?: unknown): TryItDoc[] {
   const out: TryItDoc[] = [];
   for (const item of items) {
     const block = SHOWN_BY[item.kind];
@@ -36,5 +40,11 @@ export function tryItDocs(items: readonly TryItItemFile[], business: unknown, sh
   const detailsBlock = shown.blockTypes.has("business-details");
   const details = docOf(BUSINESS_KEY, business, (pointer) => detailsBlock || FOOTER_FIELDS.includes(pointer));
   if (details !== null) out.push(details);
+  // The Business screen reads the voice and the facts from here (build 8): the voice is a document of its own, the facts ride on one entry that has no fields.
+  if (voice !== undefined) {
+    const doc = docEditableFields(VOICE_KEY, voice);
+    out.push({ key: VOICE_KEY, fields: doc.map((field) => ({ ...field, value: valueAt(voice, field.pointer) ?? "" })) });
+    out.push({ key: FACTS_KEY, fields: [], business: businessState(business, voice) });
+  }
   return out;
 }

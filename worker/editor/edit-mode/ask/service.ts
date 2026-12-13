@@ -198,6 +198,7 @@ export function createAsk(deps: AskDeps): AskService {
       draftEdits: data.draft.edits,
       block: body.block,
       voice: await voiceGuide(),
+      context: await editor.aiContext(owner),
       ...(structure ? { structure: { sections: structure.sections.map(({ number, type, title }) => ({ number, type, title })), choices: structure.choices } } : {}),
       ...(earlier ? { earlier } : {}),
     });
@@ -269,7 +270,7 @@ export function createAsk(deps: AskDeps): AskService {
     if (current.trim() === "") return refused(SUGGEST_EMPTY);
     const field: SuggestField = { label: found.label, max: found.max, min: found.min, current };
 
-    const prompt = buildSuggestPrompt({ style: style as SuggestStyle, field, voice: await voiceGuide() });
+    const prompt = buildSuggestPrompt({ style: style as SuggestStyle, field, voice: await voiceGuide(), context: await editor.aiContext(owner) });
     const key = await ownerKey(owner.email);
     const taken = await meter.take(key);
     if (!taken.ok) {

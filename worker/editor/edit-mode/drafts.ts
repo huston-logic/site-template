@@ -4,7 +4,11 @@
 import { IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
+import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
+import { businessState, type BusinessState } from "../../../src/edit-mode/business-state.ts";
+import { BUSINESS_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
 import { MAX_DOC_KEYS, docEditableFields, parseDocKey } from "../../../src/edit-mode/doc-fields.ts";
+import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
 import { editableFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type Swatch } from "../../../src/edit-mode/site-view.ts";
@@ -183,6 +187,8 @@ export interface EditStateData {
   brand?: BrandState | null;
   /** The documents asked for with `docs`, only those that are live and have editable fields; absent from a status answer. */
   docs?: EditorDoc[];
+  /** The business facts and the voice with the draft applied (build 8, V2 and V3). Absent from a status answer. */
+  business?: BusinessState;
   draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null };
   /** Set once, when a published change reaches live, stopped or stuck and its edits stop being shown as publishing. */
   publishedDone: { change: number; state: string } | null;
@@ -290,6 +296,8 @@ export interface DraftMethods {
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
   editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[]): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
+  /** What the AI is told about the business and its voice: the site's settings with the owner's draft applied, each null when there is nothing to say. */
+  aiContext(owner: Owner): Promise<{ voice: Record<string, string> | null; facts: Record<string, unknown> | null }>;
   /** Puts back what the last ask replaced (no build needed: it only restores earlier draft edits). */
   editDropAsk(owner: Owner): Promise<ToolResult<EditSaveData | null>>;
   /** Adds, moves, removes or takes back a section (design S8). `fromAsk` makes it the last ask, so it can be dropped. Nothing is stored unless the whole draft builds. */
@@ -443,7 +451,7 @@ function rootOf(snapshot: Snapshot, target: string): unknown {
 /** The value an edit's pointer names in the file as it is now; the brand's color pointers name the palette's own tokens. */
 function liveValue(snapshot: Snapshot, target: string, pointer: string): unknown {
   const root = rootOf(snapshot, target);
-  if (target !== BRAND_TARGET) return valueAt(root, pointer);
+  if (target !== BRAND_TARGET) return valueAt(root, pointer) ?? missingValue(target, pointer);
   const field = brandField(pointer);
   return field ? valueAt(root, field.live) : undefined;
 }
@@ -454,7 +462,40 @@ function whereIs(target: string): string {
   if (target === BRAND_TARGET) return "your brand";
   const doc = parseDocKey(target);
   if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
-  return "your business details";
+  return doc?.name === "voice" ? "your voice" : "your business details";
+}
+
+/** The business facts that are not plain text fields: the owner changes each whole (build 8, V2). */
+const FACT_FIELDS = [
+  { pointer: "/hours", label: "Opening hours" },
+  { pointer: "/social", label: "Social links" },
+  { pointer: "/serviceArea", label: "Service area" },
+  { pointer: "/address", label: "Address" },
+] as const;
+const factField = (pointer: string) => FACT_FIELDS.find((field) => field.pointer === pointer);
+const ADDRESS_LINE_RE = /^\/address\/(0|[1-9][0-9]*)$/;
+const LINE_BREAK = /[\r\n]/;
+
+/** Where a missing value reads as nothing: no hours, no links, no service area, an empty voice field. */
+function missingValue(target: string, pointer: string): unknown {
+  if (target === VOICE_KEY) return "";
+  if (target !== BUSINESS_KEY) return undefined;
+  return pointer === "/hours" ? null : pointer === "/social" ? [] : pointer === "/serviceArea" ? "" : undefined;
+}
+
+/** A document with the draft's edits on it applied (what a state answer and the AI are told). */
+function withDraftEdits(root: unknown, target: string, edits: Edit[]): unknown {
+  const out: Record<string, unknown> = isObject(root) ? structuredClone(root) : {};
+  for (const edit of edits) {
+    if (edit.page !== target) continue;
+    const tokens = edit.pointer.slice(1).split("/").map((token) => token.replace(/~1/g, "/").replace(/~0/g, "~"));
+    let node: unknown = out;
+    for (const token of tokens.slice(0, -1)) node = Array.isArray(node) ? node[Number(token)] : isObject(node) ? node[token] : undefined;
+    const last = tokens[tokens.length - 1];
+    if (Array.isArray(node)) node[Number(last)] = edit.value;
+    else if (isObject(node)) node[last] = edit.value;
+  }
+  return out;
 }
 
 function fieldsOf(registry: readonly AnyBlockDefinition[], block: unknown): { type: string; fields: EditableField[] } | null {
@@ -605,9 +646,53 @@ function locateBrand(snapshot: Snapshot, pointer: string, value: unknown): Locat
   return { ok: true, field: shaped, current: liveValue(snapshot, BRAND_TARGET, pointer), value: text };
 }
 
+/** Plain words only: no tags, no line breaks, no [[placeholder]] (the voice settings' rules, judged again by the build). */
+function plainProblem(label: string, text: string): string | null {
+  if (/[<>]/.test(text)) return `"${label}" can't have < or > in it. Use plain words only.`;
+  if (LINE_BREAK.test(text)) return `"${label}" must be one line.`;
+  if (text.includes("[[")) return `"${label}" can't have a [[placeholder]] in it. Write the real words, or leave it empty.`;
+  return null;
+}
+
+/** One of the voice fields: text within its cap, plain words only. A field the file leaves out starts empty. */
+function locateVoice(snapshot: Snapshot, pointer: string, value: unknown): Located {
+  const doc = rootOf(snapshot, VOICE_KEY);
+  const found = docEditableFields(VOICE_KEY, doc).find((entry) => entry.pointer === pointer);
+  if (!found || found.kind !== "text") return { ok: false, problem: CANNOT };
+  const raw = valueAt(doc, pointer);
+  const checked = checkedText(found, value, typeof raw === "string" ? raw : "");
+  if (!checked.ok) return checked;
+  const problem = typeof checked.value === "string" ? plainProblem(found.label, checked.value) : null;
+  return problem ? { ok: false, problem } : checked;
+}
+
+/** The business facts that are more than one line of text: opening hours, social links, the service area and the whole address. */
+function locateFact(snapshot: Snapshot, pointer: string, value: unknown): Located {
+  const fact = factField(pointer);
+  if (!fact) return { ok: false, problem: CANNOT };
+  const doc = rootOf(snapshot, BUSINESS_KEY);
+  const current = valueAt(doc, pointer) ?? missingValue(BUSINESS_KEY, pointer);
+  const shaped: EditableText = { pointer, kind: "text", label: fact.label, max: SERVICE_AREA_MAX, min: 0, required: false };
+  const refuse = (problem: string | null): Located | null => (problem === null ? null : { ok: false, problem });
+  if (pointer === "/hours") return refuse(checkHours(value)) ?? { ok: true, field: shaped, current, value };
+  if (pointer === "/social") return refuse(checkSocial(value)) ?? { ok: true, field: shaped, current, value };
+  if (pointer === "/address") {
+    const bad = refuse(checkAddress(value));
+    if (bad) return bad;
+    const lines = (value as string[]).map((line) => line.trim()).filter((line) => line !== "");
+    return { ok: true, field: shaped, current, value: lines };
+  }
+  const located = checkedText(shaped, value, current);
+  if (!located.ok) return located;
+  const problem = typeof located.value === "string" && LINE_BREAK.test(located.value) ? `"${fact.label}" must be one line.` : null;
+  return problem ? { ok: false, problem } : located;
+}
+
 /** The field a pointer names on a live page or in a live document, its current value, and the value checked for shape (build 1's per-field checks). */
 function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts = {}, lists: Lists = {}): Located {
   if (page === BRAND_TARGET) return locateBrand(snapshot, pointer, value);
+  if (page === VOICE_KEY) return locateVoice(snapshot, pointer, value);
+  if (page === BUSINESS_KEY && factField(pointer)) return locateFact(snapshot, pointer, value);
   if (!isPageTarget(page)) {
     const doc = rootOf(snapshot, page);
     const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
@@ -804,7 +889,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       // An edit made while a change is publishing starts from that change's text, which the page file only has once it is live.
       const publishing = held.some((h) => h.page === edit.page && h.pointer === edit.pointer && deepEqual(h.value, edit.before));
       // A document must still be one Edit mode changes (a live item, a field it offers): an item archived since is not published.
-      if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer)) {
+      const wholeFact = edit.page === BUSINESS_KEY && factField(edit.pointer) !== undefined;
+      if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !wholeFact && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer)) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Use Discard and make your other changes again.`);
         continue;
       }
@@ -1078,6 +1164,31 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     return { text: countText(draft), data: { count: countOf(draft) } };
   }
 
+  /** One field set on a page or a document: checked, built with the whole draft, then stored. */
+  async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
+    const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists);
+    if (!located.ok) return problemsOf([located.problem]);
+    if (page === BRAND_TARGET) {
+      const refused = await brandProblem(snapshot, draft, pointer, value);
+      if (refused) return fail(refused.problems.join("\n"), { problems: refused.problems, ...(refused.nearest !== undefined ? { nearest: refused.nearest } : {}) });
+    }
+
+    const stale = staleProblems(snapshot, draft);
+    if (stale.length > 0) return problemsOf(stale);
+    let edits = withEdit(draft.edits, draft.published?.edits ?? [], page, pointer, located);
+    // The whole address replaces any single line changed before it.
+    if (page === BUSINESS_KEY && pointer === "/address") edits = edits.filter((edit) => !(edit.page === page && ADDRESS_LINE_RE.test(edit.pointer)));
+    const handBrand = page === BRAND_TARGET && isLookPointer(pointer);
+    const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, ...(handBrand ? {} : { look: draft.look }) });
+    if (problems) return problemsOf(problems);
+    await dropReview(draft);
+    forgetAsk(draft, page, pointer);
+    if (handBrand) delete draft.look;
+    draft.edits = edits;
+    await write(owner, draft);
+    return { text: countText(draft), data: { count: countOf(draft) } };
+  }
+
   return {
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
@@ -1120,6 +1231,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
             : {
                 page: found || newPage ? { path: path ?? "", blocks } : null,
                 docs,
+                business: businessState(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, draft.edits), withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, draft.edits)),
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
                 uploads,
                 pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
@@ -1147,26 +1259,28 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         const draft = await load(owner);
         if (page === BRAND_TARGET && deps.fixedBrand) return problemsOf([BRAND_FIXED_MESSAGE]);
         if (page === BRAND_TARGET && pointer === "/look") return lookSave(owner, snapshot, draft, value);
-        const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists);
-        if (!located.ok) return problemsOf([located.problem]);
-        if (page === BRAND_TARGET) {
-          const refused = await brandProblem(snapshot, draft, pointer, value);
-          if (refused) return fail(refused.problems.join("\n"), { problems: refused.problems, ...(refused.nearest !== undefined ? { nearest: refused.nearest } : {}) });
+        // A line tapped while the whole address is being changed updates that change, so the two never disagree.
+        const wholeAddress = page === BUSINESS_KEY ? draft.edits.find((edit) => edit.page === page && edit.pointer === "/address") : undefined;
+        const line = ADDRESS_LINE_RE.exec(pointer);
+        if (wholeAddress && line && Array.isArray(wholeAddress.value) && Number(line[1]) < wholeAddress.value.length) {
+          return saveAs(owner, snapshot, draft, page, "/address", wholeAddress.value.map((entry: unknown, index: number) => (index === Number(line[1]) ? value : entry)));
         }
-
-        const stale = staleProblems(snapshot, draft);
-        if (stale.length > 0) return problemsOf(stale);
-        const edits = withEdit(draft.edits, draft.published?.edits ?? [], page, pointer, located);
-        const handBrand = page === BRAND_TARGET && isLookPointer(pointer);
-        const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, ...(handBrand ? {} : { look: draft.look }) });
-        if (problems) return problemsOf(problems);
-        await dropReview(draft);
-        forgetAsk(draft, page, pointer);
-        if (handBrand) delete draft.look;
-        draft.edits = edits;
-        await write(owner, draft);
-        return { text: countText(draft), data: { count: countOf(draft) } };
+        return saveAs(owner, snapshot, draft, page, pointer, value);
       }, { problems: [GITHUB_DOWN] });
+    },
+
+    async aiContext(owner) {
+      try {
+        const snapshot = await deps.readSite();
+        const draft = await load(owner);
+        return {
+          voice: aiVoice(withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, draft.edits)),
+          facts: aiFacts(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, draft.edits)),
+        };
+      } catch (caught) {
+        if (caught instanceof GitHubError) return { voice: null, facts: null };
+        throw caught;
+      }
     },
 
     async editRevert(owner, input) {

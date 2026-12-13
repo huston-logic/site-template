@@ -34,3 +34,11 @@ export function brandJudgeScript() {
   const parts = SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
   return `(function () {\n${parts.join("\n")}\nwindow.HLJudge = { judge: function (palette, role, hex) { return judgeSwatch(palette, role, hex); } };\n})();\n`;
 }
+
+const FACT_SOURCES = ["../src/settings/business-facts.ts", "../src/settings/voice-keys.ts", "../src/edit-mode/ai-context.ts"];
+
+/** The script text: defines `window.HLFacts` (the business facts' checks, the hours' wording and the AI's context builders) from the same files the Worker runs. */
+export function factsScript() {
+  const parts = FACT_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
+  return `(function () {\n${parts.join("\n")}\nwindow.HLFacts = { formatHours: formatHours, checkHours: checkHours, checkSocial: checkSocial, checkAddress: checkAddress, aiVoice: aiVoice, aiFacts: aiFacts };\n})();\n`;
+}
