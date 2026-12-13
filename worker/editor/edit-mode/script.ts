@@ -14,7 +14,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   /* The editor's own look: one fixed palette, apart from the site's brand (build 5, P8). */
   var C = { ink: "#1f1b2d", muted: "#4b4560", white: "#ffffff", soft: "#f3f0ff", line: "#d9d3ea", edge: "#7c7396", acc: "#6d28d9", acc2: "#5b21b6", warn: "#b42318", good: "#067647" };
   /* The tiles' colors (build 6, D1): white bold text on each, all at least 5.5 to 1. */
-  var TILE = { text: "#6d28d9", image: "#0f766e", button: "#1d4ed8", section: "#4338ca", page: "#067647", "new": "#be123c", files: "#9a3412", style: "#86198f" };
+  var TILE = { text: "#6d28d9", image: "#0f766e", button: "#1d4ed8", section: "#4338ca", page: "#067647", "new": "#be123c", files: "#9a3412", style: "#86198f", business: "#155e75" };
   var SVGNS = "http://www.w3.org/2000/svg";
   var ICONS = {
     text: "M5 6h14M12 6v13M9 19h6",
@@ -25,6 +25,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     "new": "M12 5v14M5 12h14",
     files: "M3 7h7l2 2h9v10H3z",
     style: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z",
+    business: "M4 8h16v12H4zM9 8V5h6v3M4 13h16",
     back: "M15 5l-7 7 7 7",
     check: "M5 12l5 5 9-10",
     cross: "M6 6l12 12M18 6L6 18",
@@ -241,6 +242,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     slots.forEach(paintHref);
     paintLists();
     paintBrand();
+    paintHours();
     positionMarks();
   }
   /* A button's link, changed in the draft, shows on the page's own link (the change is a draft until it is published). */
@@ -255,6 +257,30 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var e = edits[hp] || pubs[hp];
     var value = e ? (showBefore ? e.before : e.value) : slot.hrefOrig;
     if (typeof value === "string" && value !== "") a.setAttribute("href", value);
+  }
+  /* The opening hours the business details section shows: redrawn from the state's rows while the draft changes them; Show before and Discard put the page's own nodes back. */
+  function hoursEdited() {
+    var all = ((st && st.draft && st.draft.edits) || []).concat((st && st.draft && st.draft.published && st.draft.published.edits) || []);
+    return all.some(function (e) { return e.page === "settings:business" && e.pointer === "/hours"; });
+  }
+  function paintHours() {
+    var rows = st && st.business ? st.business.hoursRows : null;
+    var want = !!rows && !showBefore && hoursEdited();
+    document.querySelectorAll('[data-hl-doc="settings:business"] [data-hl-f="/hours"]').forEach(function (dl) {
+      if (!dl.hlOrig) dl.hlOrig = { kids: Array.prototype.slice.call(dl.childNodes), cls: (dl.querySelector("dt") || {}).className || "", row: (dl.firstElementChild || {}).className || "" };
+      var o = dl.hlOrig;
+      clear(dl);
+      if (!want) {
+        o.kids.forEach(function (k) { dl.appendChild(k); });
+        return;
+      }
+      rows.forEach(function (r) {
+        var row = el("div", o.row);
+        row.appendChild(el("dt", o.cls, r.days));
+        row.appendChild(el("dd", "", r.time));
+        dl.appendChild(row);
+      });
+    });
   }
   function kebab(key) {
     return String(key).replace(/([a-z0-9])([A-Z0-9])/g, "$1-$2").toLowerCase();
@@ -454,7 +480,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return known[e.page] ? e.page + e.pointer : null;
   }
   function ingest(res) {
-    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "uploads"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "uploads", "business"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     st = res;
     edits = {};
     pubs = {};
@@ -525,7 +551,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}",
       "a{color:" + A + ";display:inline-flex;align-items:center;min-height:44px;padding:0 6px;font-weight:600}",
       "label.fld{display:block;font-weight:600;margin:12px 0 4px}",
-      "input[type=text]{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
+      "legend.fld{font-weight:600;padding:0 4px}",
+      "h3.part{font-size:1.0625rem;line-height:1.3;margin:14px 0 4px}",
+      ".hrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;border-top:1px solid " + C.line + ";padding:6px 0}",
+      ".hrow .dn{flex:1 1 6rem;font-weight:600}",
+      ".hrow label.tm{display:flex;flex-direction:column;font-size:.875rem;color:" + C.muted + "}",
+      "input[type=time]{min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
+      "input[type=tel],input[type=email],input[type=url],input[type=text]{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
       "input[type=checkbox]{width:20px;height:20px}",
       ".sbar{background:" + C.soft + ";color:" + C.ink + ";border:2px solid " + C.line + ";border-radius:16px;margin:8px 12px;padding:8px 12px;font:16px/1.4 system-ui,sans-serif}",
       ".sbar.fresh{border-style:dashed;border-color:" + A + "}",
@@ -1712,6 +1744,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (st && st.layout) addTile(grid, "New", "new", "new", function () { newView(ctx); });
     if (FILES_ON) addTile(grid, "Files", "files", "files", function () { filesView(ctx); });
     addTile(grid, "Style", "style", "style", function () { styleView(ctx); });
+    addTile(grid, "Business", "business", "business", function () { businessView(ctx); });
     body.appendChild(grid);
     if (unchangeable(ctx)) {
       var send = button("Send this to Huston Logic", "act askrow", function () { sh.lastAct = "send"; sendView(ctx); });
@@ -2066,6 +2099,287 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var focus = null;
     rows.forEach(function (r) { if (r.f.pointer === focusPtr) focus = r.input; });
     showView({ id: "meta", title: "This page", sub: "Its name and what search shows", nodes: nodes.concat([err, acts]), focus: focus });
+  }
+
+
+  /* ---------- the Business screen: the facts and the voice (build 8, V1 to V4) ---------- */
+
+  var DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+  var FACT_MAX = { name: 80, phone: 40, email: 120, address: 80, serviceArea: 120, hoursNote: 120, social: 300 };
+  function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
+  function normHours(h) {
+    if (!h || typeof h !== "object") return null;
+    var out = {};
+    DAYS.forEach(function (d) {
+      var v = h[d];
+      out[d] = v && typeof v === "object" ? { opens: String(v.opens), closes: String(v.closes) } : "closed";
+    });
+    return out;
+  }
+  function businessView(ctx) {
+    var biz = st && st.business;
+    if (!biz) {
+      showView({ id: "business", title: "Business", nodes: [el("p", "snote", "Business details can't be changed here.")] });
+      return;
+    }
+    var n = 0;
+    var nodes = [];
+    var facts = [];
+    var voices = [];
+    var errNode = function (list) {
+      var e = el("p", "err");
+      e.setAttribute("role", "alert");
+      e.id = "hl-biz-e" + (++n);
+      list.push(e);
+      return e;
+    };
+    /* One labelled text control with its counter (shown from 80% of its limit, or always) and its own refusal line. */
+    var addText = function (host, list, key, label, value, max, kind, hint, always, noErr) {
+      var id = "hl-biz-" + (++n);
+      var long = kind === "area";
+      var input = el(long ? "textarea" : "input", "");
+      input.id = id;
+      if (long) input.setAttribute("rows", "3");
+      else input.setAttribute("type", kind);
+      input.setAttribute("maxlength", String(max));
+      input.value = value;
+      var lab = el("label", "fld", label);
+      lab.setAttribute("for", id);
+      host.appendChild(lab);
+      var ids = [];
+      if (hint) {
+        var h = el("p", "help", hint);
+        h.id = id + "-h";
+        ids.push(h.id);
+        host.appendChild(h);
+      }
+      host.appendChild(input);
+      var count = el("p", "help");
+      count.id = id + "-n";
+      ids.push(count.id);
+      var upd = function () {
+        count.hidden = !always && input.value.length < max * 0.8;
+        count.textContent = input.value.length + " of " + max;
+      };
+      input.addEventListener("input", upd);
+      upd();
+      host.appendChild(count);
+      var err = noErr ? null : errNode([]);
+      if (err) { ids.push(err.id); host.appendChild(err); }
+      input.setAttribute("aria-describedby", ids.join(" "));
+      var f = { key: key, input: input, err: err, label: label };
+      list.push(f);
+      return f;
+    };
+    var part = function (id, title) {
+      var g = el("div", "");
+      g.setAttribute("role", "group");
+      var h = el("h3", "part", title);
+      h.id = "hl-biz-" + id;
+      g.setAttribute("aria-labelledby", h.id);
+      g.appendChild(h);
+      nodes.push(g);
+      return g;
+    };
+
+    /* Facts */
+    var F = biz.facts;
+    var gf = part("facts", "Facts");
+    var names = { name: "Name", phone: "phone", email: "email", social: "social links" };
+    var every = (biz.every || []).map(function (k) { return names[k] || k; });
+    if (every.length) {
+      var list = every.length > 1 ? every.slice(0, -1).join(", ") + " and " + every[every.length - 1] : every[0];
+      gf.appendChild(el("p", "snote", cap(list) + " show on every page. A change there changes them all."));
+    } else gf.appendChild(el("p", "snote", EVERY_LINE));
+    var txt = function (key, label, ptr, value, max, kind) {
+      var f = addText(gf, facts, key, label, value, max, kind, "", false);
+      f.pointer = ptr;
+      f.base = value;
+      f.read = function () { return f.input.value.trim(); };
+      return f;
+    };
+    txt("name", "Business name", "/name", F.name, FACT_MAX.name, "text");
+    txt("phone", "Phone", "/phone", F.phone, FACT_MAX.phone, "tel");
+    txt("email", "Email", "/email", F.email, FACT_MAX.email, "email");
+    var addrBox = el("div", "");
+    gf.appendChild(addrBox);
+    var addrRows = [];
+    for (var ai = 0; ai < 4; ai++) {
+      var af = addText(addrBox, addrRows, "address" + ai, "Address line " + (ai + 1), F.address[ai] || "", FACT_MAX.address, "text", "", false, true);
+      void af;
+    }
+    var addrErr = errNode([]);
+    addrBox.appendChild(addrErr);
+    var addr = { key: "address", pointer: "/address", err: addrErr, input: addrRows[0].input, label: "Address", base: JSON.stringify(F.address), read: function () {
+      return addrRows.map(function (r) { return r.input.value.trim(); }).filter(function (v) { return v !== ""; });
+    }, ser: JSON.stringify };
+    facts.push(addr);
+    var area = txt("serviceArea", "Service area", "/serviceArea", F.serviceArea, FACT_MAX.serviceArea, "text");
+    void area;
+
+    /* Opening hours: seven rows, and a box to show none. */
+    var hoursBase = normHours(F.hours);
+    var hg = el("fieldset", "");
+    var lg = el("legend", "fld", "Opening hours");
+    hg.appendChild(lg);
+    var none = el("input", "");
+    none.setAttribute("type", "checkbox");
+    none.id = "hl-biz-nohours";
+    none.checked = hoursBase === null;
+    var noneLab = el("label", "opt");
+    noneLab.setAttribute("for", none.id);
+    noneLab.appendChild(none);
+    noneLab.appendChild(el("span", "", "Don't show opening hours"));
+    hg.appendChild(noneLab);
+    var hrows = {};
+    DAYS.forEach(function (d) {
+      var cur = hoursBase ? hoursBase[d] : "closed";
+      var open = cur !== "closed";
+      var row = el("div", "hrow");
+      var dn = el("span", "dn", cap(d));
+      var oid = "hl-biz-open-" + d;
+      var cb = el("input", "");
+      cb.setAttribute("type", "checkbox");
+      cb.id = oid;
+      cb.setAttribute("aria-label", cap(d) + " open");
+      cb.checked = open;
+      var ol = el("label", "opt");
+      ol.setAttribute("for", oid);
+      ol.appendChild(cb);
+      ol.appendChild(el("span", "", "Open"));
+      var ti = function (which, v) {
+        var tl = el("label", "tm", cap(d) + " " + which);
+        var inp = el("input", "");
+        inp.setAttribute("type", "time");
+        inp.id = "hl-biz-" + which + "-" + d;
+        tl.setAttribute("for", inp.id);
+        inp.value = v;
+        tl.appendChild(inp);
+        return { label: tl, input: inp };
+      };
+      var o = ti("opens", open ? cur.opens : "09:00");
+      var c = ti("closes", open ? cur.closes : "17:00");
+      var sync = function () {
+        o.input.disabled = !cb.checked || none.checked;
+        c.input.disabled = !cb.checked || none.checked;
+        cb.disabled = none.checked;
+      };
+      cb.addEventListener("change", sync);
+      none.addEventListener("change", sync);
+      row.appendChild(dn);
+      row.appendChild(ol);
+      row.appendChild(o.label);
+      row.appendChild(c.label);
+      hg.appendChild(row);
+      hrows[d] = { cb: cb, o: o.input, c: c.input, sync: sync };
+      sync();
+    });
+    gf.appendChild(hg);
+    var hoursErr = errNode([]);
+    hg.appendChild(hoursErr);
+    var hoursF = { key: "hours", pointer: "/hours", err: hoursErr, input: none, label: "Opening hours", base: JSON.stringify(hoursBase), ser: JSON.stringify, read: function () {
+      if (none.checked) return null;
+      var out = {};
+      DAYS.forEach(function (d) {
+        var r = hrows[d];
+        out[d] = r.cb.checked ? { opens: r.o.value, closes: r.c.value } : "closed";
+      });
+      return out;
+    } };
+    facts.push(hoursF);
+    txt("hoursNote", "Note about hours", "/hoursNote", F.hoursNote, FACT_MAX.hoursNote, "text");
+
+    /* Social links: one https:// field for each network. */
+    var sg = el("fieldset", "");
+    sg.appendChild(el("legend", "fld", "Social links"));
+    var socials = [];
+    var have = {};
+    F.social.forEach(function (s) { have[s.network] = s.url; });
+    (biz.networks || []).forEach(function (net) {
+      var sf = addText(sg, socials, net.id, net.label, have[net.id] || "", FACT_MAX.social, "url", "", false, true);
+      sf.input.setAttribute("placeholder", "https://");
+    });
+    var readSocial = function () {
+      var out = [];
+      socials.forEach(function (sf) {
+        var v = sf.input.value.trim();
+        if (v) out.push({ network: sf.key, url: v });
+      });
+      return out;
+    };
+    var socErr = errNode([]);
+    sg.appendChild(socErr);
+    sg.appendChild(el("p", "help", "Social links show in the footer once you publish."));
+    gf.appendChild(sg);
+    var socialBase = JSON.stringify(readSocial());
+    facts.push({ key: "social", pointer: "/social", err: socErr, input: socials.length ? socials[0].input : none, label: "Social links", base: socialBase, ser: JSON.stringify, read: readSocial });
+    facts.forEach(function (f) { if (!f.ser) f.ser = function (v) { return v; }; });
+
+    var saveFacts = button("Save facts", "primary", function () {
+      if (saveFacts.getAttribute("aria-disabled") === "true") return;
+      var todo = facts.filter(function (f) { return f.ser(f.read()) !== f.base; });
+      facts.forEach(function (f) { f.err.textContent = ""; if (f.input.removeAttribute) f.input.removeAttribute("aria-invalid"); });
+      if (todo.length === 0) { announce("Nothing to save."); return; }
+      runSaves("settings:business", todo, saveFacts);
+    });
+    var actsF = el("div", "acts");
+    actsF.appendChild(saveFacts);
+    gf.appendChild(actsF);
+
+    /* Voice */
+    var gv = part("voice", "Voice");
+    gv.appendChild(el("p", "snote", "Suggestions will sound like this."));
+    (biz.voiceFields || []).forEach(function (vf) {
+      var f = addText(gv, voices, vf.key, vf.label, biz.voice[vf.key] || "", vf.max, vf.key === "speaks" || vf.key === "example" ? "area" : "text", vf.hint, true);
+      f.pointer = "/" + vf.key;
+      f.base = biz.voice[vf.key] || "";
+      f.ser = function (v) { return v; };
+      f.read = function () { return f.input.value.trim(); };
+    });
+    var saveVoice = button("Save voice", "primary", function () {
+      if (saveVoice.getAttribute("aria-disabled") === "true") return;
+      var todo = voices.filter(function (f) { return f.read() !== f.base; });
+      voices.forEach(function (f) { f.err.textContent = ""; f.input.removeAttribute("aria-invalid"); });
+      if (todo.length === 0) { announce("Nothing to save."); return; }
+      runSaves("settings:voice", todo, saveVoice);
+    });
+    var actsV = el("div", "acts");
+    actsV.appendChild(saveVoice);
+    gv.appendChild(actsV);
+
+    /* One draft call for each changed field, in order; a refusal shows next to its field and the others still save. */
+    var runSaves = function (page, todo, btn) {
+      btn.setAttribute("aria-disabled", "true");
+      var failedOne = null;
+      var step = function () {
+        var f = todo.shift();
+        if (!f) {
+          return refresh().then(function () {
+            btn.removeAttribute("aria-disabled");
+            if (failedOne) { failedOne.input.focus({ preventScroll: true }); return; }
+            announce("Saved, not published.");
+            btn.focus({ preventScroll: true });
+          });
+        }
+        var value = f.read();
+        return api("POST", "/owner/edit/draft", { page: page, pointer: f.pointer, value: value }).then(function (res) {
+          if (!res.ok) {
+            f.err.textContent = words(res.problems, res.message || "That could not be saved.");
+            if (f.input.setAttribute) f.input.setAttribute("aria-invalid", "true");
+            if (!failedOne) failedOne = f;
+            return step();
+          }
+          if (st) st.draft.count = res.count;
+          f.base = f.ser(value);
+          return step();
+        });
+      };
+      step().catch(function (e) {
+        btn.removeAttribute("aria-disabled");
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else { facts.concat(voices)[0].err.textContent = NETWORK; }
+      });
+    };
+    showView({ id: "business", title: "Business", sub: "Facts the site shows, and how it sounds", nodes: nodes });
   }
 
   /* ---------- the Style screen: colors, fonts and the logo ---------- */
