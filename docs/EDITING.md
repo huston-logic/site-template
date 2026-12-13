@@ -95,7 +95,8 @@ Edit mode does not change these. Ask by chat for them, or wait for a later build
 
 - Each text box has the length limit of its section. A counter appears at 80% of the limit.
 - A page's title for search is 1 to 60 characters. Its description for search is 50 to 160 characters.
-- A color or font change needs a preview link, set up on the site as it is for a chat change. The review shows the preview link first.
+- A color or font change needs a preview link, set up on the site as it is for a chat change. The review shows the preview link first. Each **Review and publish** of a color or font change makes a new preview, and previews count toward the daily limit, so review once you have made all your style changes.
+- **Send this to Huston Logic** sends up to 5 requests a day.
 - Text is plain text. The only formatting is **bold**. Line breaks are not allowed, and pasted formatting is removed.
 - A required text box cannot be saved empty. An optional one can (see above).
 - A document change (a post, a team photo, the business details) counts toward the 40 changes but not toward the 5 pages; one publish can hold up to 10 items.
@@ -122,7 +123,7 @@ For tapping, nothing else is needed. There is no new secret and no new binding, 
 - The loader does nothing for a visitor. It loads the editor only when the browser holds the Edit mode cookie, which the owner gets by choosing **Edit this site**. The editor's script comes from `/owner/edit/editor.js`, behind the owner's sign-in. Visitors cannot load it.
 - Previews and CI builds always carry the markers and the loader, as they carry drafts. The accessibility and Lighthouse checks run with them.
 - Build 5 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. The editor's script grew from about 72 KB to 114 KB (20 KB to 31 KB compressed), or 123 KB (33 KB compressed) with the ask box; the demo's script from about 109 KB to 152 KB (41 KB compressed). Visitors never load either.
-- Build 6 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. Visitors never load them. Sizes: [[EDITOR_SIZES]]
+- Build 6 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. Visitors never load them. Sizes: the editor's script grew from about 118 KB to 149 KB (32 KB to 40 KB compressed), or 127 KB to 159 KB (34 KB to 42 KB compressed) with the ask box; the demo's script from about 156 KB to 201 KB (41 KB to 53 KB compressed). With Edit mode off, a production build is unchanged: every page is byte for byte the same as before.
 
 ### Known limits
 

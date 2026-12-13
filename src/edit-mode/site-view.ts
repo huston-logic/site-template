@@ -26,9 +26,12 @@ export function listPages(pages: Iterable<unknown>): PageEntry[] {
     const menu = isRecord(page.menu) && typeof page.menu.label === "string" && page.menu.label !== "" ? page.menu : null;
     const order = menu !== null && typeof menu.order === "number" ? menu.order : menu !== null ? 0 : null;
     const menuLabel = menu === null ? null : String(menu.label);
-    found.push({ entry: { path: page.path, name: menuLabel ?? title, title, description, menuLabel }, order });
+    // The home page's search title is a sentence for search results, not a name; it is "Home" unless the menu names it.
+    const name = menuLabel ?? (page.path === "/" ? "Home" : title);
+    found.push({ entry: { path: page.path, name, title, description, menuLabel }, order });
   }
   found.sort((a, b) => {
+    if ((a.entry.path === "/") !== (b.entry.path === "/")) return a.entry.path === "/" ? -1 : 1;
     if (a.order !== null && b.order !== null && a.order !== b.order) return a.order - b.order;
     if ((a.order === null) !== (b.order === null)) return a.order === null ? 1 : -1;
     return a.entry.path < b.entry.path ? -1 : a.entry.path > b.entry.path ? 1 : 0;

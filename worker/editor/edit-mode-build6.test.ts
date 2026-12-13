@@ -91,7 +91,8 @@ test("the menu name is refused on a page with no menu entry, and meta is refused
 test("the state answer lists the pages and the meta fields with the draft's values", async () => {
   const t = make();
   const before = await state(t, "/about");
-  assert.deepEqual(before.pages?.[0], { path: "/about", name: "About" });
+  assert.deepEqual(before.pages?.[0], { path: "/", name: "Home" });
+  assert.deepEqual(before.pages?.[1], { path: "/about", name: "About" });
   assert.ok(before.pages?.some((p) => p.path === "/plain" && p.name === "A plain page"));
   const menuFirst = before.pages?.findIndex((p) => p.path === "/about") ?? -1;
   const noMenu = before.pages?.findIndex((p) => p.path === "/plain") ?? -1;

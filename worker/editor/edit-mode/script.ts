@@ -372,6 +372,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "button[aria-pressed=true]{background:" + C.ink + ";color:" + C.white + "}",
       "button:disabled{opacity:.6;cursor:default}",
       "button[aria-disabled=true]{opacity:.65;cursor:default}",
+      "button[aria-current=page]{opacity:1}",
       "button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid " + A + ";outline-offset:3px}",
       "[hidden]{display:none!important}",
       ".sr,.err:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
@@ -1621,7 +1622,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     addAct(host, "Change the words", function () { changeWords(slot); }, "", "words");
     if (suggestOk(slot)) suggestChips(host, ctx);
     if (askRowsOk() && !isDoc(slot)) addAct(host, "Rewrite it for me", function () { askAbout(aimFor(ctx)); }, "", "else");
-    showView({ id: "text", title: "Text", sub: slot.field.label, nodes: screenNodes(host, ctx) });
+    showView({ id: "text", title: "Text", sub: quoted(slot), nodes: screenNodes(host, ctx) });
   }
   function imageView(ctx) {
     var ps = ctx.slot;
@@ -1643,7 +1644,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (linkable(slot)) addAct(host, "Change where it goes", function () { linkView(ctx); }, "", "goes");
     if (suggestOk(slot)) suggestChips(host, ctx);
     if (askRowsOk() && !isDoc(slot)) addAct(host, "Rewrite it for me", function () { askAbout(aimFor(ctx)); }, "", "else");
-    showView({ id: "button", title: "Button", sub: slot.field.label, nodes: screenNodes(host, ctx) });
+    showView({ id: "button", title: "Button", sub: quoted(slot), nodes: screenNodes(host, ctx) });
+  }
+  /* A screen names the words it is about, not the field's label ("Button: button text" means nothing to an owner). */
+  function quoted(slot) {
+    var w = String(visible(slot, shown(slot))).replace(/\*\*/g, "").trim();
+    return w === "" ? slot.field.label : "\u201c" + (w.length > 48 ? w.slice(0, 47).trimEnd() + "\u2026" : w) + "\u201d";
   }
   function currentHref(slot) {
     var e = edits[hrefPointer(slot)];
@@ -1664,8 +1670,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         if (control) control.removeAttribute("aria-disabled");
         if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); return; }
         var hp = hrefPointer(slot);
+        /* The page shows the link as the build wrote it (a booking link, say), so the file's value can differ from it: the
+           server's answer decides whether an edit is kept, and the next state brings its own before. */
         var before = edits[hp] ? edits[hp].before : pubs[hp] ? pubs[hp].value : slot.hrefOrig;
-        if (same(value, before)) delete edits[hp];
+        if (same(value, before) && res.count < (st.draft.count || 0)) delete edits[hp];
         else edits[hp] = { page: slot.target, pointer: hp, value: value, before: before, label: slot.field.label + " link" };
         st.draft.count = res.count;
         closeSheet({ noFocus: true });
@@ -1714,7 +1722,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     host.appendChild(ulab);
     host.appendChild(url);
     host.appendChild(acts);
-    showView({ id: "goes", title: "Change where it goes", sub: slot.field.label, nodes: [go, host, err] });
+    showView({ id: "goes", title: "Change where it goes", sub: quoted(slot), nodes: [go, host, err] });
   }
   function sectionView(ctx, focusKey) {
     var host = el("div", "");
@@ -1911,13 +1919,24 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (control) control.setAttribute("aria-disabled", "true");
     api("POST", "/owner/edit/draft", { page: "settings:brand", pointer: pointer, value: value }).then(function (res) {
       if (control) control.removeAttribute("aria-disabled");
-      if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); return null; }
+      if (!res.ok) {
+        err.textContent = words(res.problems, res.message || "That could not be saved.");
+        if (err.scrollIntoView) err.scrollIntoView({ block: "nearest" });
+        return null;
+      }
       if (st) st.draft.count = res.count;
       return refresh().then(function () { after(); });
     }).catch(function (e) {
       if (control) control.removeAttribute("aria-disabled");
       if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
     });
+  }
+  /* A swatch is named by a plain color word, so a screen reader (or anyone who can't tell the colors apart) knows which it is. */
+  var COLOR_WORDS = { "#1e4fa3": "blue", "#1f6b3a": "forest green", "#0f766e": "teal", "#6d28d9": "violet", "#be123c": "crimson", "#334155": "slate", "#9a3412": "rust", "#f5e663": "pale yellow",
+    "#b91c1c": "red", "#a21caf": "magenta", "#1d4ed8": "bright blue", "#166534": "green", "#7c2d12": "brown", "#fb923c": "light orange" };
+  function colorWord(hex) {
+    var h = String(hex).toLowerCase();
+    return COLOR_WORDS[h] ? COLOR_WORDS[h] + " (" + h + ")" : h;
   }
   function colorGroup(host, role, title, err, ctx) {
     var b = brandOf();
@@ -1934,8 +1953,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var hex = swatchHex(s);
       if (!hex) return;
       var sw = button("", "swatch", function () { saveBrand("/colors/" + role, hex.toLowerCase(), err, sw, function () { sh.lastAct = "sw-" + role + hex; styleView(ctx, "sw-" + role + hex.toLowerCase()); announce(title + " changed, not published."); }); });
-      sw.style.background = hex;
-      sw.setAttribute("aria-label", title + " " + hex);
+      if (/^#[0-9a-fA-F]{6}$/.test(hex)) sw.style.background = hex;
+      sw.setAttribute("aria-label", title + ": " + colorWord(hex));
       sw.setAttribute("aria-pressed", String(hex.toLowerCase() === current));
       sw.setAttribute("data-act", "sw-" + role + hex.toLowerCase());
       if (hex.toLowerCase() === current) {
@@ -1974,6 +1993,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     else if (b.fixed) host.appendChild(el("p", "snote", "Your brand is set by Huston Logic."));
     else {
       host.appendChild(el("p", "snote", EVERY_LINE));
+      /* A refusal shows up here, under the warning and above the swatches, where it is seen; a long screen scrolls to it. */
+      host.appendChild(err);
       colorGroup(host, "brand", "Brand color", err, ctx);
       colorGroup(host, "accent", "Accent color", err, ctx);
       var fonts = el("div", "grp");
@@ -1991,7 +2012,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       host.appendChild(el("p", "snote", logo));
       addAct(host, "Ask for a new logo", function () { sendView(ctx, "Logo"); }, "", "logo");
     }
-    var nodes = [host, err];
+    var nodes = err.parentNode ? [host] : [host, err];
     var tail = el("div", "");
     askRow(tail, ctx);
     nodes.splice(1, 0, tail);
@@ -2212,7 +2233,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return ctl;
   }
 
-  var BRAND_LABELS = { "/colors/brand": "Brand color", "/colors/accent": "Accent color", "/fonts/display": "Headings font", "/fonts/body": "Body font", "/fonts/accent": "Accent font" };
+  var BRAND_LABELS = { "/colors/brand": "Brand color", "/colors/accent": "Accent color", "/fonts/display": "Heading font", "/fonts/body": "Body font", "/fonts/accent": "Accent font" };
   /* D4: the changes that show on every page (the business details, the menu names and the brand), in one line above the change list. */
   function everyPageLine() {
     var all = [];
@@ -2229,12 +2250,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     });
     return labels.length ? "Shows on every page: " + labels.join(", ") + "." : "";
   }
-  function openReview(res, intro) {
+  function openReview(res, intro, draftReview) {
     var list = el("pre", "", res.changeList);
     /* A long list scrolls, so it takes focus to be scrolled with the keyboard. */
     list.setAttribute("tabindex", "0");
     list.setAttribute("aria-label", "The change list");
-    var every = everyPageLine();
+    /* Only the draft's review lists what shows on every page: an undo's list is about the change it takes back. */
+    var every = draftReview ? everyPageLine() : "";
     var parts = [el("p", "", intro)];
     if (every) parts.push(el("p", "", every));
     /* A brand change is published only after a preview exists: the review made it, and says where it is. */
@@ -2262,7 +2284,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (showBefore) toggleBefore();
     api("POST", "/owner/edit/review").then(function (res) {
       if (!res.ok) { say(words(res.problems, res.message)); return; }
-      openReview(res, res.summary + ". Nothing is live until you publish.");
+      openReview(res, res.summary + ". Nothing is live until you publish.", true);
     }).catch(function (err) { failed(err); });
   }
   function undoLast() {

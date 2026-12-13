@@ -57,8 +57,20 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     try {
       var d = JSON.parse(raw);
       if (!d || typeof d !== "object") return;
-      if (d.edits && typeof d.edits === "object") T.edits = d.edits;
-      if (d.photos && typeof d.photos === "object") T.photos = d.photos;
+      /* Read back with the same rules a save keeps: a link is one of the site's paths or an https address, a photo a data:image. */
+      if (d.edits && typeof d.edits === "object") {
+        Object.keys(d.edits).forEach(function (k) {
+          var e = d.edits[k];
+          if (!e || typeof e !== "object" || typeof e.pointer !== "string") return;
+          if (/\/href$/.test(e.pointer) && !(typeof e.value === "string" && /^(\/[a-z0-9\/-]*|https:\/\/[^\s]+)$/.test(e.value))) return;
+          T.edits[k] = e;
+        });
+      }
+      if (d.photos && typeof d.photos === "object") {
+        Object.keys(d.photos).forEach(function (k) {
+          if (typeof d.photos[k] === "string" && /^data:image\//.test(d.photos[k])) T.photos[k] = d.photos[k];
+        });
+      }
       if (typeof d.nextPhoto === "number") T.nextPhoto = d.nextPhoto;
       if (d.lay && typeof d.lay === "object") T.lay = d.lay;
       if (d.pages && typeof d.pages === "object") T.pages = d.pages;
@@ -377,9 +389,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     site.forEach(function (p) { if (p.path === pagePath) entry = p; });
     if (!entry || T.pages[pagePath]) return null;
     var fields = [];
-    if (entry.menuLabel) fields.push({ pointer: "/menu/label", label: "Name in the menu", value: tryMetaValue(pagePath, "/menu/label", entry.menuLabel), min: 1, max: 24 });
+    /* The Worker's order: the search title, its description, then the menu name (MENU_LABEL_MAX, 24). */
     fields.push({ pointer: "/title", label: "Title for search", value: tryMetaValue(pagePath, "/title", entry.title), min: 1, max: 60 });
     fields.push({ pointer: "/description", label: "Description for search", value: tryMetaValue(pagePath, "/description", entry.description), min: 50, max: 160 });
+    if (entry.menuLabel) fields.push({ pointer: "/menu/label", label: "Name in the menu", value: tryMetaValue(pagePath, "/menu/label", entry.menuLabel), min: 1, max: 24 });
     return { fields: fields };
   }
   function tryPagesState(site) {

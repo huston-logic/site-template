@@ -86,10 +86,10 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(style.getByLabel(/^Other /)).toHaveCount(0);
     await axeClean(page);
     const var0 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim());
-    await style.getByRole("button", { name: "Brand color #1f6b3a" }).click();
+    await style.getByRole("button", { name: "Brand color: forest green (#1f6b3a)" }).click();
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim())).not.toBe(var0);
-    await style.getByRole("button", { name: "Brand color #f5e663" }).click();
+    await style.getByRole("button", { name: "Brand color: pale yellow (#f5e663)" }).click();
     await expect(style.getByRole("alert")).not.toBeEmpty();
     await axeClean(page);
     // A font is picked from a list that replaces the screen.

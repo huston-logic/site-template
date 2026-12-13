@@ -33,6 +33,8 @@ export async function postRequest(body: Record<string, unknown>, page: string | 
   if (page === null) return no(400, "That page isn't one of this site's.");
   if (what === null || what.length > REQUEST_WHAT_MAX) return no(400, `What you tapped can be at most ${REQUEST_WHAT_MAX} characters.`);
 
+  // KV has no atomic increment, so two sends in the same instant can both pass the last place: the cap is best-effort, and the
+  // per-owner rate limit in front of every /owner route bounds what that can cost (a few extra issues).
   const key = await keyFor(owner, now);
   const used = await read(kv, key);
   if (used >= REQUEST_DAILY_CAP) {

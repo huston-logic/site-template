@@ -447,7 +447,7 @@ test("a local build writes docs.json: the live posts and team members and the bu
   assert.ok(!raw.includes("Secret draft") && !raw.includes("A video"));
 });
 
-test("a local build writes site.json (live pages by menu order) and brand.json (the brand with judged swatches)", () => {
+test("a local build writes site.json (home, then live pages by menu order) and brand.json (the brand with judged swatches)", () => {
   const outDir = fakeOut();
   const pagesDir = mkdtempSync(join(tmpdir(), "try-it-pages-"));
   const contentDir = mkdtempSync(join(tmpdir(), "try-it-content-"));
@@ -460,7 +460,7 @@ test("a local build writes site.json (live pages by menu order) and brand.json (
   writeFileSync(join(contentDir, "brand.json"), readFileSync(new URL("../src/content/brand.json", import.meta.url), "utf8"));
   writeTryItFiles(outDir, siteConfig, false, pagesDir, undefined, contentDir);
   const site = readJson(join(tryItFiles(outDir), "site.json"));
-  assert.deepEqual(site.pages.map((p) => [p.path, p.name, p.menuLabel]), [["/services", "Services", "Services"], ["/about", "Who we are", "Who we are"], ["/", "Title /", null], ["/zeta", "Title /zeta", null]]);
+  assert.deepEqual(site.pages.map((p) => [p.path, p.name, p.menuLabel]), [["/", "Home", null], ["/services", "Services", "Services"], ["/about", "Who we are", "Who we are"], ["/zeta", "Title /zeta", null]]);
   assert.deepEqual(Object.keys(site.pages[0]).sort(), ["description", "menuLabel", "name", "path", "title"]);
   const brand = readJson(join(tryItFiles(outDir), "brand.json"));
   assert.equal(brand.fixed, false);
