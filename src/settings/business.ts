@@ -2,7 +2,7 @@ import type { Fields } from "../blocks/schema.ts";
 import type { Context } from "../blocks/validate.ts";
 import { checkFields, isRecord } from "./check.ts";
 
-import { ADDRESS_LINES_MAX, ADDRESS_LINE_MAX, SERVICE_AREA_MAX, SOCIAL_MAX, SOCIAL_NETWORKS, WEEKDAYS, formatHours, hostMatches } from "./business-facts.ts";
+import { ADDRESS_LINES_MAX, ADDRESS_LINE_MAX, SERVICE_AREA_MAX, SOCIAL_MAX, SOCIAL_NETWORKS, WEEKDAYS, checkHours, checkSocial, formatHours } from "./business-facts.ts";
 import type { Hours, SocialNetwork } from "./business-facts.ts";
 
 export { SOCIAL_NETWORKS, WEEKDAYS, formatHours };
@@ -29,7 +29,6 @@ const KEYS = ["name", "phone", "email", "address", "serviceArea", "hours", "hour
 const PLACEHOLDER = /\[\[[^\]]+\]\]/;
 const PHONE_CHARS = /^[0-9 +()\-.]+$/;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
-const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 /** The plain names of the business fields, shared by the validator's messages and the editor's change list. */
 export const BUSINESS_LABELS = {
@@ -92,32 +91,6 @@ function isHttpsAddress(value: string): boolean {
   }
 }
 
-const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-
-function hoursProblems(hours: unknown): string[] {
-  if (hours === null) return [];
-  if (!isRecord(hours)) return [`${WHERE}: "hours" must be null (no hours shown) or a list of the seven days.`];
-  const out: string[] = [];
-  for (const key of Object.keys(hours)) {
-    if (!(WEEKDAYS as readonly string[]).includes(key)) out.push(`${WHERE}: "hours" has "${key}", which is not a day. The days are ${WEEKDAYS.join(", ")}.`);
-  }
-  for (const day of WEEKDAYS) {
-    const value = hours[day];
-    if (value === undefined) {
-      out.push(`${WHERE}: "hours" needs ${day}: its opening and closing times, or "closed".`);
-    } else if (value === "closed") {
-      continue;
-    } else if (!isRecord(value) || Object.keys(value).some((k) => k !== "opens" && k !== "closes")) {
-      out.push(`${WHERE}: "hours", ${day} must be "closed" or { "opens": "09:00", "closes": "17:00" }.`);
-    } else if (typeof value["opens"] !== "string" || !TIME_RE.test(value["opens"]) || typeof value["closes"] !== "string" || !TIME_RE.test(value["closes"])) {
-      out.push(`${WHERE}: "hours", ${day} needs times written as 24-hour HH:MM, like "09:00" and "17:00".`);
-    } else if (minutes(value["closes"]) <= minutes(value["opens"])) {
-      out.push(`${WHERE}: "hours", ${day} closes (${value["closes"]}) at or before it opens (${value["opens"]}).`);
-    }
-  }
-  return out;
-}
-
 /** Why `business.json` is not acceptable, in plain words; empty when it is. */
 export function validateBusiness(data: unknown, ctx: Context): string[] {
   if (!isRecord(data)) return [`${WHERE}: the file must be an object.`];
@@ -148,15 +121,10 @@ export function validateBusiness(data: unknown, ctx: Context): string[] {
   out.push(...checkFields(TEXT_FIELDS, text, WHERE, ctx));
 
   if (Array.isArray(data["social"])) {
-    data["social"].forEach((entry: unknown, index) => {
-      if (!isRecord(entry) || typeof entry["url"] !== "string" || typeof entry["network"] !== "string") return;
-      const network = SOCIAL_NETWORKS.find((n) => n.id === entry["network"]);
-      const url = entry["url"];
-      if (network === undefined || !url.toLowerCase().startsWith("https://")) return;
-      if (!hostMatches(url, network.hosts)) {
-        out.push(`${WHERE}: "social" entry ${index + 1}: "${url}" is not a ${network.label} address. The ${network.label} link must be an https:// address on ${network.hosts.join(" or ")}.`);
-      }
-    });
+    // The draft route's rules, so a link the build accepts is one the editor could have saved (a [[placeholder]] address is left to the launch check).
+    const real = data["social"].filter((entry: unknown) => !(isRecord(entry) && typeof entry["url"] === "string" && PLACEHOLDER.test(entry["url"])));
+    const problem = checkSocial(real);
+    if (problem !== null && !out.some((m) => m.includes(problem))) out.push(`${WHERE}: ${problem}`);
   }
 
   if (Array.isArray(data["listings"])) {
@@ -175,7 +143,10 @@ export function validateBusiness(data: unknown, ctx: Context): string[] {
     }
   }
 
-  if (data["hours"] !== undefined) out.push(...hoursProblems(data["hours"]));
+  if (data["hours"] !== undefined) {
+    const problem = checkHours(data["hours"]);
+    if (problem !== null) out.push(`${WHERE}: ${problem}`);
+  }
   return out;
 }
 

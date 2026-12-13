@@ -84,6 +84,20 @@ test("aiVoice keeps the non-empty fields, trimmed and capped; none gives null", 
   assert.deepEqual(aiVoice({ tone: " calm, direct ", avoid: "x".repeat(500), junk: "no", use: 3 }), { tone: "calm, direct", avoid: "x".repeat(200) });
 });
 
+test("aiVoice leaves out a value holding a [[placeholder]]", () => {
+  assert.deepEqual(aiVoice({ tone: "[[three words]]", use: "plain" }), { use: "plain" });
+});
+
+test("validateVoice refuses a line break, like the draft route", () => {
+  assert.ok(validateVoice({ ...seedVoice, tone: "calm\nwarm" }, ctx).some((m) => /one line/.test(m)));
+});
+
+test("validateBusiness judges social hosts and hours with the shared rules", () => {
+  const base = { name: "A", phone: "", email: "", address: [], hours: week, social: [] };
+  assert.ok(validateBusiness({ ...base, social: [{ network: "instagram", url: "http://instagram.com/a" }] }, ctx).some((m) => /must start with https/.test(m)));
+  assert.ok(validateBusiness({ ...base, hours: { ...week, saturday: { opens: "10:00", closes: "09:00" } } }, ctx).some((m) => /Saturday closes at or before it opens/.test(m)));
+});
+
 test("aiFacts: the site's own words, no links, nothing empty or placeholder, at most 1200 characters", () => {
   assert.equal(aiFacts(null), null);
   assert.equal(aiFacts({ name: "[[Business name]]", phone: "", email: "", address: [], hours: null, social: [] }), null);

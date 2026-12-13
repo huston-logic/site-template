@@ -46,6 +46,7 @@ export function validateVoice(data: unknown, ctx: Context): string[] {
     const value = data[key];
     if (typeof value !== "string") continue;
     if (/[<>]/.test(value)) out.push(`${WHERE}: ${VOICE_LABELS[key]} has a < or > in it. Use plain words only.`);
+    if (/[\r\n]/.test(value)) out.push(`${WHERE}: ${VOICE_LABELS[key]} must be one line.`);
     if (value.includes("[[")) out.push(`${WHERE}: ${VOICE_LABELS[key]} has a [[placeholder]] in it. Write the real words, or leave it empty.`);
   }
   return out;

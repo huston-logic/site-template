@@ -269,6 +269,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     document.querySelectorAll('[data-hl-doc="settings:business"] [data-hl-f="/hours"]').forEach(function (dl) {
       if (!dl.hlOrig) dl.hlOrig = { kids: Array.prototype.slice.call(dl.childNodes), cls: (dl.querySelector("dt") || {}).className || "", row: (dl.firstElementChild || {}).className || "" };
       var o = dl.hlOrig;
+      /* No hours to show: the list and its heading (the hours part of the business details section) are hidden, and come back with the original. */
+      var head = dl.previousElementSibling && dl.previousElementSibling.tagName === "H3" ? dl.previousElementSibling : null;
+      var none = want && rows.length === 0;
+      dl.hidden = none;
+      if (head) head.hidden = none;
       clear(dl);
       if (!want) {
         o.kids.forEach(function (k) { dl.appendChild(k); });
@@ -2105,8 +2110,34 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   /* ---------- the Business screen: the facts and the voice (build 8, V1 to V4) ---------- */
 
   var DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-  var FACT_MAX = { name: 80, phone: 40, email: 120, address: 80, serviceArea: 120, hoursNote: 120, social: 300 };
+  var FACT_MAX = { name: 80, phone: 20, email: 120, address: 80, serviceArea: 120, hoursNote: 120, social: 300 };
   function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
+  function hasToken(node, id) { return (node.getAttribute("aria-describedby") || "").split(" ").indexOf(id) >= 0; }
+  function setToken(node, id, on) {
+    var list = (node.getAttribute("aria-describedby") || "").split(" ").filter(function (t) { return t && t !== id; });
+    if (on) list.push(id);
+    if (list.length) node.setAttribute("aria-describedby", list.join(" "));
+    else node.removeAttribute("aria-describedby");
+  }
+  /* A refusal is tied to its field: the field is invalid and the message describes it, until the next save clears it. */
+  function markInvalid(f, on, target) {
+    var nodes = [];
+    if (target) nodes.push(target);
+    if (f.group) nodes.push(f.group);
+    nodes.forEach(function (n) {
+      if (on) n.setAttribute("aria-invalid", "true");
+      else n.removeAttribute("aria-invalid");
+    });
+    if (target) setToken(target, f.err.id, on);
+    f.marked = on ? target : null;
+  }
+  function clearRefusal(f) {
+    f.err.textContent = "";
+    markInvalid(f, false, f.marked || f.input);
+  }
+  function showNear(node) {
+    if (node && node.scrollIntoView) node.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }
   function normHours(h) {
     if (!h || typeof h !== "object") return null;
     var out = {};
@@ -2156,17 +2187,18 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       host.appendChild(input);
       var count = el("p", "help");
       count.id = id + "-n";
-      ids.push(count.id);
       var upd = function () {
         count.hidden = !always && input.value.length < max * 0.8;
         count.textContent = input.value.length + " of " + max;
+        setToken(input, count.id, !count.hidden);
       };
       input.addEventListener("input", upd);
       upd();
       host.appendChild(count);
       var err = noErr ? null : errNode([]);
-      if (err) { ids.push(err.id); host.appendChild(err); }
-      input.setAttribute("aria-describedby", ids.join(" "));
+      if (err) host.appendChild(err);
+      ids.forEach(function (id2) { setToken(input, id2, true); });
+      upd();
       var f = { key: key, input: input, err: err, label: label };
       list.push(f);
       return f;
@@ -2212,7 +2244,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     addrBox.appendChild(addrErr);
     var addr = { key: "address", pointer: "/address", err: addrErr, input: addrRows[0].input, label: "Address", base: JSON.stringify(F.address), read: function () {
       return addrRows.map(function (r) { return r.input.value.trim(); }).filter(function (v) { return v !== ""; });
-    }, ser: JSON.stringify };
+    }, ser: JSON.stringify, target: function (msg) {
+      var m = /line (\d)/.exec(msg);
+      var at = m ? parseInt(m[1], 10) - 1 : 0;
+      return (addrRows[at] || addrRows[0]).input;
+    } };
     facts.push(addr);
     var area = txt("serviceArea", "Service area", "/serviceArea", F.serviceArea, FACT_MAX.serviceArea, "text");
     void area;
@@ -2277,7 +2313,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     gf.appendChild(hg);
     var hoursErr = errNode([]);
     hg.appendChild(hoursErr);
-    var hoursF = { key: "hours", pointer: "/hours", err: hoursErr, input: none, label: "Opening hours", base: JSON.stringify(hoursBase), ser: JSON.stringify, read: function () {
+    if (!document.querySelector('[data-hl-doc="settings:business"] [data-hl-f="/hours"]')) hg.appendChild(el("p", "help", "Opening hours show on the page once you publish."));
+    var hoursF = { key: "hours", pointer: "/hours", err: hoursErr, group: hg, input: none, label: "Opening hours", base: JSON.stringify(hoursBase), ser: JSON.stringify, read: function () {
       if (none.checked) return null;
       var out = {};
       DAYS.forEach(function (d) {
@@ -2285,6 +2322,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         out[d] = r.cb.checked ? { opens: r.o.value, closes: r.c.value } : "closed";
       });
       return out;
+    }, target: function (msg) {
+      var first = null;
+      for (var i = 0; i < DAYS.length; i++) {
+        var r = hrows[DAYS[i]];
+        if (!first && r.cb.checked) first = r.o;
+        if (msg.indexOf(cap(DAYS[i])) >= 0 && r.cb.checked) return /real times/.test(msg) ? r.o : r.c;
+      }
+      return first || hrows.monday.o;
     } };
     facts.push(hoursF);
     txt("hoursNote", "Note about hours", "/hoursNote", F.hoursNote, FACT_MAX.hoursNote, "text");
@@ -2312,13 +2357,18 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     sg.appendChild(el("p", "help", "Social links show in the footer once you publish."));
     gf.appendChild(sg);
     var socialBase = JSON.stringify(readSocial());
-    facts.push({ key: "social", pointer: "/social", err: socErr, input: socials.length ? socials[0].input : none, label: "Social links", base: socialBase, ser: JSON.stringify, read: readSocial });
+    facts.push({ key: "social", pointer: "/social", err: socErr, input: socials.length ? socials[0].input : none, label: "Social links", base: socialBase, ser: JSON.stringify, read: readSocial, target: function (msg) {
+      var net = (biz.networks || []).filter(function (n) { return msg.indexOf(n.label) >= 0; })[0];
+      var hit = net ? socials.filter(function (sf) { return sf.key === net.id; })[0] : null;
+      var filled = socials.filter(function (sf) { return sf.input.value.trim() !== ""; })[0];
+      return (hit || filled || socials[0]).input;
+    } });
     facts.forEach(function (f) { if (!f.ser) f.ser = function (v) { return v; }; });
 
     var saveFacts = button("Save facts", "primary", function () {
       if (saveFacts.getAttribute("aria-disabled") === "true") return;
       var todo = facts.filter(function (f) { return f.ser(f.read()) !== f.base; });
-      facts.forEach(function (f) { f.err.textContent = ""; if (f.input.removeAttribute) f.input.removeAttribute("aria-invalid"); });
+      facts.forEach(clearRefusal);
       if (todo.length === 0) { announce("Nothing to save."); return; }
       runSaves("settings:business", todo, saveFacts);
     });
@@ -2339,7 +2389,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var saveVoice = button("Save voice", "primary", function () {
       if (saveVoice.getAttribute("aria-disabled") === "true") return;
       var todo = voices.filter(function (f) { return f.read() !== f.base; });
-      voices.forEach(function (f) { f.err.textContent = ""; f.input.removeAttribute("aria-invalid"); });
+      voices.forEach(clearRefusal);
       if (todo.length === 0) { announce("Nothing to save."); return; }
       runSaves("settings:voice", todo, saveVoice);
     });
@@ -2351,25 +2401,38 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var runSaves = function (page, todo, btn) {
       btn.setAttribute("aria-disabled", "true");
       var failedOne = null;
+      var saved = 0;
+      var refused = 0;
       var step = function () {
         var f = todo.shift();
         if (!f) {
           return refresh().then(function () {
             btn.removeAttribute("aria-disabled");
-            if (failedOne) { failedOne.input.focus({ preventScroll: true }); return; }
+            if (refused) {
+              announce((saved ? saved + " saved, not published. " : "") + refused + (refused === 1 ? " needs a fix." : " need a fix."));
+              failedOne.focusNode.focus({ preventScroll: true });
+              showNear(failedOne.focusNode);
+              return;
+            }
             announce("Saved, not published.");
             btn.focus({ preventScroll: true });
+            showNear(btn);
           });
         }
         var value = f.read();
         return api("POST", "/owner/edit/draft", { page: page, pointer: f.pointer, value: value }).then(function (res) {
           if (!res.ok) {
-            f.err.textContent = words(res.problems, res.message || "That could not be saved.");
-            if (f.input.setAttribute) f.input.setAttribute("aria-invalid", "true");
+            var msg = words(res.problems, res.message || "That could not be saved.");
+            f.err.textContent = msg;
+            var target = f.target ? f.target(msg) : f.input;
+            markInvalid(f, true, target);
+            f.focusNode = target;
+            refused += 1;
             if (!failedOne) failedOne = f;
             return step();
           }
           if (st) st.draft.count = res.count;
+          saved += 1;
           f.base = f.ser(value);
           return step();
         });
