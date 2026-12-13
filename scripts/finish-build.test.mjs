@@ -444,7 +444,7 @@ test("a local build writes docs.json: the live posts and team members and the bu
   const raw = readFileSync(join(tryItFiles(outDir), "docs.json"), "utf8");
   const docs = JSON.parse(raw);
   assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "settings:business"]);
-  assert.deepEqual(docs[2].fields.map((f) => f.pointer), ["/phone", "/address/0"]);
+  assert.deepEqual(docs[2].fields.map((f) => f.pointer), ["/name", "/phone", "/address/0"]);
   assert.ok(!raw.includes("Secret draft") && !raw.includes("A video"));
 });
 
@@ -471,15 +471,19 @@ test("a local build writes site.json (home, then live pages by menu order) and b
   assert.deepEqual(Object.keys(brand.fontOptions), ["display", "body", "accent"]);
   assert.ok(brand.fontOptions.display.some((f) => f.id === "manrope" && f.name === "Manrope"));
   for (const role of ["brand", "accent"]) {
-    assert.equal(brand.swatches[role].length, 8);
-    const passing = brand.swatches[role].filter((s) => s.ok);
+    const all = [...brand.approved[role], ...brand.swatches[role]];
+    assert.equal(brand.swatches[role].length, role === "brand" ? 5 : 6);
+    const passing = all.filter((s) => s.ok);
     assert.ok(passing.length >= 5 && passing.length < 8, role);
     for (const swatch of passing) assert.equal(swatch.palette.green === swatch.value.toLowerCase() || role === "accent", true);
-    const refused = brand.swatches[role].find((s) => !s.ok);
+    const refused = all.find((s) => !s.ok);
     assert.match(refused.reason, /^That color is too hard to read on this site\.( Try #[0-9a-f]{6}\.)?$/);
     assert.equal(refused.palette, undefined);
   }
-  assert.equal(brand.swatches.accent.find((s) => s.ok && s.value === "#b91c1c").palette.rust, "#b91c1c");
+  assert.equal(brand.approved.accent.find((s) => s.ok && s.value === "#b91c1c").palette.rust, "#b91c1c");
+  assert.equal(brand.fontOptions.display[0].file, "/_edit-fonts/display-outfit.woff2");
+  assert.equal(brand.fontVars.display, "--hl-outfit");
+  assert.equal(brand.logoRules.minWidth, 160);
 });
 
 test("brand.json says when the brand is fixed", () => {

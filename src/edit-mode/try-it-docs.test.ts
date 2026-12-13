@@ -18,29 +18,40 @@ test("holds only live items and the values a visitor can already see", () => {
     business,
     both,
   );
-  assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "settings:business"]);
+  assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "item:team/no-photo", "settings:business"]);
   assert.deepEqual(docs[0].fields.map((f) => [f.pointer, f.value]), [["/title", "Out now"], ["/description", "Read me."], ["/image", photo]]);
-  assert.deepEqual(docs[1].fields.map((f) => f.pointer), ["/photo"]);
+  assert.deepEqual(docs[1].fields.map((f) => f.pointer), ["/name", "/role", "/photo"]);
   assert.ok(!JSON.stringify(docs).includes("Not yet") && !JSON.stringify(docs).includes("Gone"));
 });
 
 test("the business entry leaves out an empty email and a blank address line, and keeps the line's place in the file", () => {
   const [details] = tryItDocs([], business, both);
   assert.equal(details.key, "settings:business");
-  assert.deepEqual(details.fields.map((f) => f.pointer), ["/phone", "/address/0", "/address/2", "/hoursNote"]);
+  assert.deepEqual(details.fields.map((f) => f.pointer), ["/name", "/phone", "/address/0", "/address/2", "/hoursNote"]);
   assert.equal(details.fields.find((f) => f.pointer === "/hoursNote")?.required, false);
 });
 
 test("nothing to show gives an empty list", () => {
   assert.deepEqual(tryItDocs([], null, both), []);
   assert.deepEqual(tryItDocs([], { phone: "", email: "", address: [] }, both), []);
-  assert.deepEqual(tryItDocs([{ kind: "videos", slug: "x", data: { status: "live", title: "A video" } }], null, both), []);
+  assert.deepEqual(tryItDocs([{ kind: "videos", slug: "x", data: { status: "live", title: "A video" } }], null, both), [], "no video list on a live page");
 });
 
 test("team members and the address and hours note are left out until a live page shows them", () => {
   const team = [{ kind: "team", slug: "sam", data: { status: "live", name: "Sam", role: "Owner", photo } }];
   const docs = tryItDocs(team, business, { blockTypes: new Set(["hero"]) });
   assert.deepEqual(docs.map((d) => d.key), ["settings:business"]);
-  assert.deepEqual(docs[0].fields.map((f) => f.pointer), ["/phone"]);
+  assert.deepEqual(docs[0].fields.map((f) => f.pointer), ["/name", "/phone"]);
   assert.ok(!JSON.stringify(docs).includes("Main Street") && !JSON.stringify(docs).includes("holidays"));
+});
+
+test("testimonials, videos and episodes are offered only where their own block is on a live page", () => {
+  const items = [
+    { kind: "testimonials", slug: "jo", data: { status: "live", quote: "Fast.", name: "Jo" } },
+    { kind: "videos", slug: "v", data: { status: "live", title: "A video", caption: "About it" } },
+    { kind: "episodes", slug: "e", data: { status: "live", title: "An episode" } },
+  ];
+  assert.deepEqual(tryItDocs(items, null, { blockTypes: new Set(["hero"]) }), []);
+  const docs = tryItDocs(items, null, { blockTypes: new Set(["testimonials", "video-list", "episode-list"]) });
+  assert.deepEqual(docs.map((d) => [d.key, d.fields.map((f) => f.pointer)]), [["item:testimonials/jo", ["/quote", "/name"]], ["item:videos/v", ["/title", "/caption"]], ["item:episodes/e", ["/title"]]]);
 });

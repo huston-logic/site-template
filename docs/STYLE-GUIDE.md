@@ -9,6 +9,7 @@
 ## 2. Color
 [[PALETTE: every token name, hex value and use; AA contrast pairs checked]]
 Contrast pairs: every foreground and background pair the design uses is listed in src/brand/contrast-pairs.ts; a brand change must pass all of them.
+Approved colors for the owner's Style screen (Edit mode) go in `approved` in src/content/brand.json: up to 8 brand and 8 accent colors, lower-case `#rrggbb`; only Huston Logic edits them.
 
 ## 3. Typography
 [[TYPE: fonts (loaded through next/font only), scale, weights, line heights]]

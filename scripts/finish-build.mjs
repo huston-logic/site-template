@@ -24,7 +24,7 @@ import { headersText } from "./headers-text.mjs";
 const PAGES_DIR = fileURLToPath(new URL("../src/content/pages/", import.meta.url));
 const CONTENT_DIR = fileURLToPath(new URL("../src/content/", import.meta.url));
 /** The item kinds whose documents try-it mode can change (src/edit-mode/doc-fields.ts). */
-const TRY_IT_ITEM_KINDS = ["posts", "team"];
+const TRY_IT_ITEM_KINDS = ["posts", "team", "testimonials", "videos", "episodes"];
 const EDIT_FONTS_DIR = fileURLToPath(new URL("../src/brand/edit-fonts/", import.meta.url));
 const CERTIFICATE_FONTS_DIR = fileURLToPath(new URL("../src/brand/certificate-fonts/", import.meta.url));
 

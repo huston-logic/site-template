@@ -327,7 +327,7 @@ test("uploads in the state answer: the inbox newest first with id, name, kind an
   const s = await state(t);
   assert.equal(s.uploads?.length, 2);
   for (const upload of s.uploads ?? []) {
-    assert.deepEqual(Object.keys(upload).sort(), ["id", "kind", "name", "onSite"]);
+    assert.deepEqual(Object.keys(upload).sort(), ["height", "id", "kind", "name", "onSite", "width"]);
     assert.equal(upload.kind, "photo");
     assert.equal(upload.onSite, false);
   }

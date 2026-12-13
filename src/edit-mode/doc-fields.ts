@@ -17,11 +17,15 @@ export const MAX_DOC_KEYS = 20;
 /** Which fields of an item kind the owner may tap to change. */
 const ITEM_FIELDS: Partial<Record<CollectionKind, readonly string[]>> = {
   posts: ["title", "description", "image"],
-  team: ["photo"],
+  testimonials: ["quote", "name", "role", "organization"],
+  videos: ["title", "caption"],
+  episodes: ["title", "summary"],
+  team: ["name", "role", "bio", "photo"],
 };
 
 /** The business details a page shows as text. The limits match src/settings/business.ts (phone: 7 to 20 characters, the build judges the rest). */
 const BUSINESS_FIELDS: Fields = {
+  name: { kind: "text", label: BUSINESS_LABELS.name, max: 80 },
   phone: { kind: "text", label: BUSINESS_LABELS.phone, max: 20 },
   email: { kind: "text", label: BUSINESS_LABELS.email, max: 120 },
   address: { kind: "list", label: BUSINESS_LABELS.addressLine, min: 0, max: 4, of: { kind: "text", label: BUSINESS_LABELS.addressLine, max: 80 } },

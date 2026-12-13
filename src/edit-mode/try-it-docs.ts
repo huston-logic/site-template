@@ -8,10 +8,13 @@ import { valueAt } from "./fields.ts";
 
 export type TryItItemFile = { kind: string; slug: string; data: unknown };
 
-/** What the live pages show: the block types on live pages. Posts have their own pages; team members show only in a team block; the footer shows the phone and email, and only a business details block shows the address and the hours note. */
+/** What the live pages show: the block types on live pages. Posts have their own pages; team members, testimonials, videos and episodes show only in their own block; the header and footer show the name, phone and email, and only a business details block shows the address and the hours note. */
 export type TryItShown = { blockTypes: ReadonlySet<string> };
 
-const FOOTER_FIELDS = ["/phone", "/email"];
+const FOOTER_FIELDS = ["/name", "/phone", "/email"];
+
+/** The block type that shows each kind of item; posts have pages of their own. */
+const SHOWN_BY: Record<string, string> = { team: "team", testimonials: "testimonials", videos: "video-list", episodes: "episode-list" };
 
 function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = () => true): TryItDoc | null {
   const fields = docEditableFields(key, doc)
@@ -25,7 +28,8 @@ function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = (
 export function tryItDocs(items: readonly TryItItemFile[], business: unknown, shown: TryItShown): TryItDoc[] {
   const out: TryItDoc[] = [];
   for (const item of items) {
-    if (item.kind === "team" && !shown.blockTypes.has("team")) continue;
+    const block = SHOWN_BY[item.kind];
+    if (block !== undefined && !shown.blockTypes.has(block)) continue;
     const doc = docOf(itemKey(item.kind, item.slug), item.data);
     if (doc !== null) out.push(doc);
   }
