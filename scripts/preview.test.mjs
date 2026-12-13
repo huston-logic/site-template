@@ -68,3 +68,19 @@ test("the 404 page keeps its status when it is compressed", async () => {
     await server.close();
   }
 });
+
+test("a file that changes is compressed again: the cached copy is never stale", async () => {
+  const dir = fixtureSite();
+  const server = await startPreviewServer({ outDir: dir, port: 0, host: "127.0.0.1" });
+  try {
+    const first = await fetchRaw(server.port, "/app.js", { "accept-encoding": "gzip" });
+    assert.equal(gunzipSync(first.body).toString(), "console.log('x');".repeat(50));
+    const again = await fetchRaw(server.port, "/app.js", { "accept-encoding": "gzip" });
+    assert.deepEqual(again.body, first.body);
+    writeFileSync(join(dir, "app.js"), "console.log('y');".repeat(60));
+    const changed = await fetchRaw(server.port, "/app.js", { "accept-encoding": "gzip" });
+    assert.equal(gunzipSync(changed.body).toString(), "console.log('y');".repeat(60));
+  } finally {
+    await server.close();
+  }
+});

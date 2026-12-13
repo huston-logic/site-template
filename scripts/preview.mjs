@@ -61,6 +61,16 @@ function resolveFile(outDir, pathname) {
  * Starts the server. `port: 0` picks a free port. `host` defaults to every address; tests pass "127.0.0.1" so the port
  * they connect to cannot be one another process holds on 127.0.0.1 only. Resolves to { port, close() } once listening.
  */
+/** Gzipped bytes of a file, kept per path while its bytes stay the same. */
+const zipCache = new Map();
+function zippedOnce(path, body) {
+  const held = zipCache.get(path);
+  if (held && held.body.equals(body)) return held.zipped;
+  const zipped = gzipSync(body);
+  zipCache.set(path, { body, zipped });
+  return zipped;
+}
+
 export function startPreviewServer({ outDir = defaultOutDir, port = defaultPort, host = undefined } = {}) {
   const headerBlocks = loadHeaderBlocks(outDir);
   const server = createServer((req, res) => {
@@ -77,6 +87,9 @@ export function startPreviewServer({ outDir = defaultOutDir, port = defaultPort,
     const body = readFileSync(target);
     const canZip = compressible.test(target);
     const zip = canZip && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
+    // The a11y run loads the same files hundreds of times on a busy runner: each file is compressed once, and again only when
+    // its bytes change (a rebuild), so the answer is the same as compressing it every time.
+    const zipped = zip ? zippedOnce(target, body) : null;
     res.writeHead(status, {
       ...headerBlocks["/*"],
       "content-type": types[extname(target)] ?? "application/octet-stream",
@@ -84,7 +97,7 @@ export function startPreviewServer({ outDir = defaultOutDir, port = defaultPort,
       ...(canZip ? { vary: "Accept-Encoding" } : {}),
       ...(zip ? { "content-encoding": "gzip" } : {}),
     });
-    res.end(zip ? gzipSync(body) : body);
+    res.end(zipped ?? body);
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
