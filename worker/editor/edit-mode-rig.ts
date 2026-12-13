@@ -119,10 +119,32 @@ export function suggestionReply(body: unknown): Response {
   return toolReply("offer_options", { options: first === second ? [first] : [first, second] });
 }
 
+const planTools = (body: unknown): boolean => isRecord(body) && Array.isArray(body.tools) && body.tools.some((tool) => isRecord(tool) && tool.name === "make_plan");
+
+/** The plan call's fake answer (build 9): new words for the first two text fields of the home page, and with "partial" a step that is not allowed. */
+function planReply(body: unknown): Response {
+  const user = userMessageOf(body);
+  const outline: unknown = JSON.parse(/<site_outline>(.*?)<\/site_outline>/s.exec(user)?.[1] ?? "{}");
+  const pages = isRecord(outline) && Array.isArray(outline.pages) ? outline.pages.filter(isRecord) : [];
+  const home = pages.find((page) => page.page === "/") ?? pages[0] ?? {};
+  const sections = Array.isArray(home.sections) ? home.sections.filter(isRecord) : [];
+  const fields = sections.flatMap((section) => (Array.isArray(section.fields) ? section.fields.filter(isRecord) : [])).filter((field) => field.kind === "text");
+  const none = { field: null, text: null, upload: null, section: null, after: null, to: null, type: null, variant: null, list: null, item: null, name: null, title: null, description: null, menu: null };
+  const step = (action: string, extra: Record<string, unknown>) => ({ action, page: "/", ...none, ...extra });
+  const steps = [step("change_text", { field: fields[0]?.id, text: "A fresh headline" }), step("change_text", { field: fields[1]?.id, text: "A fresh second line" })];
+  const partial = askTextOf(body).toLowerCase().includes("partial");
+  return toolReply("make_plan", { steps: partial ? [...steps, step("set_theme", {})] : steps, left_out: partial ? ["a link to Instagram"] : [] });
+}
+
 /** The fake AI: replies by keywords in the owner's ask, so a browser or a test can walk every outcome without a key. */
 function scripted(body: unknown): Response {
   if (suggestTools(body)) return suggestionReply(body);
+  if (planTools(body)) return planReply(body);
   const ask = askTextOf(body).toLowerCase();
+  // Build 9: "make over" is a medium ask (said back, then Build); "calculator" is big and "payments" needs Huston Logic.
+  if (ask.includes("make over")) return toolReply("size_up", { size: "medium", understood: ["You want fresh words on the home page."], needs: "", pages: ["/"], photos: [] });
+  if (ask.includes("calculator")) return toolReply("size_up", { size: "big", understood: ["You want a price calculator."], needs: "A new calculator section.", pages: [], photos: [] });
+  if (ask.includes("payments")) return toolReply("size_up", { size: "huston", understood: ["You want to take card payments."], needs: "A payment account.", pages: [], photos: [] });
   const [first, second] = headlineAndNext(body);
   if (userMessageOf(body).includes("<earlier>")) return toolReply("change_text", { changes: [{ field: first, text: "Closed on the days you named" }] });
   if (ask.includes("shorter")) return toolReply("change_text", { changes: [{ field: first, text: "A shorter headline" }] });

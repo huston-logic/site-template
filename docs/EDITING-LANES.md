@@ -43,7 +43,11 @@ Edit mode is on only once Huston Logic has turned it on for your site.
 
 1. Tap the thing you mean first. On its first screen, **Ask for something else** asks about its section. On the **Text** screen, **Rewrite it for me** asks about the field's section. On the **Section** screen, **Ask for a change to this section** asks about that section.
 2. Type or say what you want.
-3. The changes show on the page, not yet live. Or the box asks one question. Or it says Huston Logic is needed, and offers **Send this to Huston Logic**.
+3. The box sorts what you asked into one of three sizes:
+   - **Small:** the changes show on the page at once, not yet live. This uses 1 ask.
+   - **Medium** (many changes, on many sections or pages): the box first says back what it thinks you want, with **Build**, **Change my ask** and **Cancel**. Nothing more is used until you press **Build**; a medium ask uses 5 asks in all. Then every change shows on the page, not yet live, and **Undo** takes all of them back in one go. If part of it could not be done, the box lists what was left.
+   - **Big, or one that needs Huston Logic** (something that does not exist yet, or accounts, payments or outside systems): the box says what it understood and offers **Send this to Huston Logic**, with the write-up filled in for you.
+   Or the box asks you one question.
 4. **Drop last ask** in the bar takes those changes back.
 5. Press **Review and publish**, read the list, then press **Publish** as usual.
 
