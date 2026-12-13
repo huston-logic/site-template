@@ -147,7 +147,7 @@ export async function openSheet(page: Page, thing: Locator, touch: boolean, name
   const dlg = sheet(page, name);
   await expect(dlg).toBeVisible();
   // The sheet puts focus on its first row a moment after it is up; a move made before that would be undone by it.
-  await expect(dlg.locator(":focus")).toHaveCount(1);
+  await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
   return dlg;
 }
 
@@ -156,6 +156,9 @@ export const tile = (dlg: Locator, name: string): Locator => dlg.getByRole("butt
 
 /** Taps a tile of the sheet and waits for its screen, which the sheet names after the tile (or `screen`), with focus inside it. */
 export async function openScreen(page: Page, dlg: Locator, name: string, touch: boolean, screen: string = name): Promise<Locator> {
+  // The sheet focuses its first tile a moment after it opens (the dialog itself first focuses Close); a tile focused for Enter
+  // before that would lose the focus to it.
+  await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
   await activate(page, tile(dlg, name), touch);
   const view = sheet(page, screen);
   await expect(view).toBeVisible();

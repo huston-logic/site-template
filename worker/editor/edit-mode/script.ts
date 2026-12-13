@@ -1306,7 +1306,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (!again) announce(spec.title);
     reveal();
     var f = spec.focus || sh.body.querySelector("button:not([aria-disabled=true]),input,textarea,select") || sh.back;
-    window.setTimeout(function () { if (sh.open && sh.view === spec.id && f.isConnected) f.focus({ preventScroll: true }); }, 0);
+    /* Focus moves now, not a tick later: anything focused in between (a fast tap, a field being filled) would lose it. */
+    if (sh.open && f.isConnected) f.focus({ preventScroll: true });
   }
 
   /* ---------- what was tapped, in plain words ---------- */
@@ -1578,7 +1579,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var f = sh.keepFocus ? body.querySelector('[data-act="' + sh.keepFocus + '"]') : null;
     sh.keepFocus = "";
     if (!f) f = body.querySelector("button");
-    window.setTimeout(function () { if (sh.open && sh.view === "main" && f && f.isConnected) f.focus({ preventScroll: true }); }, 0);
+    if (sh.open && f && f.isConnected) f.focus({ preventScroll: true });
   }
   function suggestChips(parent, ctx) {
     var kind = fieldName(ctx.slot).kind;
