@@ -238,6 +238,8 @@ export async function handleEditMode(
     if (!big || !BIG_ROUTES.has(route)) return no(404, NOT_FOUND);
     if (method !== (route === "status" ? "GET" : "POST")) return no(405, "That is not something this page does.", {});
     if (route === "status") {
+      // A HEAD never asks the runner: it answers as an empty GET would.
+      if (request.method === "HEAD") return jsonResponse(200, { ok: true });
       const found = await big.status(owner);
       return jsonResponse(found.status, found.body);
     }
