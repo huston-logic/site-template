@@ -1,9 +1,11 @@
 // What Edit mode's Page and Style screens read about the whole site (build 6, D3 and D8): the list of live pages and the brand
 // as the owner sees it. Shared by the Worker's state answer and the build's try-it files, so both judge a color with the same
 // functions the operation uses (`roleFailures`, `deriveFromBrand`, `nearestPassing`). Import-free apart from src/brand.
-import { CURATED_FONTS, FONT_ROLES, type FontRole } from "../brand/fonts.ts";
+import { CURATED_FONTS, FONT_ROLES, FONT_VARS, type FontRole } from "../brand/fonts.ts";
 import { deriveFromBrand, nearestPassing, roleFailures, type Role } from "../brand/derive.ts";
 import type { Palette } from "../brand/contrast-pairs.ts";
+import { ACCENT_SWATCHES, BRAND_SWATCHES } from "./brand-swatches.ts";
+import { LOGO_ALT_MAX, LOGO_MAX_RATIO, LOGO_MIN_HEIGHT, LOGO_MIN_WIDTH, LOGO_TIPS, LOGO_WORDS } from "./logo-rules.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -44,13 +46,40 @@ export function withColor(palette: Palette, role: Role, value: string): Palette 
   return role === "brand" ? deriveFromBrand(palette, value) : { ...palette, rust: value.toLowerCase() };
 }
 
-export type FontOptions = Record<FontRole, { id: string; name: string }[]>;
+export type FontOptions = Record<FontRole, { id: string; name: string; file: string }[]>;
 
+/** The editor-only font files (build 7, E2): one per curated font and role, under /_edit-fonts/ in a build that carries Edit mode or try-it. */
 export function fontOptions(): FontOptions {
   const out = {} as FontOptions;
-  for (const role of FONT_ROLES) out[role] = CURATED_FONTS[role].map((font) => ({ id: font.id, name: font.label }));
+  for (const role of FONT_ROLES) out[role] = CURATED_FONTS[role].map((font) => ({ id: font.id, name: font.label, file: `/_edit-fonts/${role}-${font.id}.woff2` }));
   return out;
 }
+
+export { FONT_VARS };
+
+/** The most a photo upload may weigh when the build does not say (the template's `uploads.maxPhotoBytes`). */
+export const DEFAULT_PHOTO_BYTES = 20_000_000;
+
+export interface LogoRulesState {
+  minWidth: number;
+  minHeight: number;
+  maxRatio: number;
+  altMax: number;
+  photoBytes: number;
+  tips: string[];
+  words: typeof LOGO_WORDS;
+}
+
+/** The logo rules the Style screen shows and the browser checks, as the state answer and the demo's brand file carry them. */
+export const logoRulesState = (photoBytes: number): LogoRulesState => ({
+  minWidth: LOGO_MIN_WIDTH,
+  minHeight: LOGO_MIN_HEIGHT,
+  maxRatio: LOGO_MAX_RATIO,
+  altMax: LOGO_ALT_MAX,
+  photoBytes,
+  tips: LOGO_TIPS,
+  words: LOGO_WORDS,
+});
 
 /** The logo as the sheet shows it: its file and its description, or null when the site has none. */
 export function logoOf(brand: unknown): { src: string; alt: string } | null {
@@ -74,4 +103,27 @@ export function judgeSwatch(palette: Palette, role: Role, value: string): Swatch
   if (roleFailures(palette, role, value).length === 0) return { value, ok: true, palette: withColor(palette, role, value) };
   const nearest = nearestPassing(palette, role, value);
   return { value, ok: false, reason: `That color is too hard to read on this site.${nearest === null ? "" : ` Try ${nearest}.`}`, ...(nearest === null ? {} : { nearest }) };
+}
+
+const hexList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
+
+/** The approved colors of a role: the published color first, then the brand file's `approved` list, no repeats, each judged against `palette`. */
+export function approvedSwatches(brandFile: unknown, palette: Palette, role: Role): Swatch[] {
+  const approved = isRecord(brandFile) && isRecord(brandFile.approved) ? hexList(brandFile.approved[role]) : [];
+  const published = role === "brand" ? palette.green : palette.rust;
+  const seen = new Set<string>();
+  const out: Swatch[] = [];
+  for (const value of [published, ...approved]) {
+    const hex = value.toLowerCase();
+    if (seen.has(hex)) continue;
+    seen.add(hex);
+    out.push(judgeSwatch(palette, role, hex));
+  }
+  return out;
+}
+
+/** The fixed swatches that are not already approved, judged against `palette`. */
+export function otherSwatches(brandFile: unknown, palette: Palette, role: Role): Swatch[] {
+  const approved = new Set(approvedSwatches(brandFile, palette, role).map((swatch) => swatch.value));
+  return (role === "brand" ? BRAND_SWATCHES : ACCENT_SWATCHES).filter((value) => !approved.has(value)).map((value) => judgeSwatch(palette, role, value));
 }

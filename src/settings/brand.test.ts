@@ -114,3 +114,11 @@ test("unknown keys, missing keys and non-objects", () => {
   assert.ok(validateBrand({ ...seed, logo: { ...logo, extra: 1 } }, repo).some((m) => /"extra"/.test(m)));
   assert.match(validateBrand("x", repo)[0] ?? "", /must be an object/);
 });
+
+test("approved colors: both lists, up to 8 lower-case #rrggbb", () => {
+  assert.deepEqual(validateBrand({ ...seed, approved: { brand: ["#1e4fa3"], accent: [] } }, repo), []);
+  assert.ok(validateBrand({ ...seed, approved: { brand: ["#1E4FA3"], accent: [] } }, repo).some((m) => /lower-case/.test(m)));
+  assert.ok(validateBrand({ ...seed, approved: { brand: [] } }, repo).some((m) => /needs a "accent" list/.test(m)));
+  assert.ok(validateBrand({ ...seed, approved: { brand: Array(9).fill("#1e4fa3"), accent: [] } }, repo).some((m) => /the most it takes is 8/.test(m)));
+  assert.ok(validateBrand({ ...seed, approved: [] }, repo).some((m) => /must be an object/.test(m)));
+});

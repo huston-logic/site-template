@@ -470,15 +470,19 @@ test("a local build writes site.json (home, then live pages by menu order) and b
   assert.deepEqual(Object.keys(brand.fontOptions), ["display", "body", "accent"]);
   assert.ok(brand.fontOptions.display.some((f) => f.id === "manrope" && f.name === "Manrope"));
   for (const role of ["brand", "accent"]) {
-    assert.equal(brand.swatches[role].length, 8);
-    const passing = brand.swatches[role].filter((s) => s.ok);
+    const all = [...brand.approved[role], ...brand.swatches[role]];
+    assert.equal(brand.swatches[role].length, role === "brand" ? 5 : 6);
+    const passing = all.filter((s) => s.ok);
     assert.ok(passing.length >= 5 && passing.length < 8, role);
     for (const swatch of passing) assert.equal(swatch.palette.green === swatch.value.toLowerCase() || role === "accent", true);
-    const refused = brand.swatches[role].find((s) => !s.ok);
+    const refused = all.find((s) => !s.ok);
     assert.match(refused.reason, /^That color is too hard to read on this site\.( Try #[0-9a-f]{6}\.)?$/);
     assert.equal(refused.palette, undefined);
   }
-  assert.equal(brand.swatches.accent.find((s) => s.ok && s.value === "#b91c1c").palette.rust, "#b91c1c");
+  assert.equal(brand.approved.accent.find((s) => s.ok && s.value === "#b91c1c").palette.rust, "#b91c1c");
+  assert.equal(brand.fontOptions.display[0].file, "/_edit-fonts/display-outfit.woff2");
+  assert.equal(brand.fontVars.display, "--hl-outfit");
+  assert.equal(brand.logoRules.minWidth, 160);
 });
 
 test("brand.json says when the brand is fixed", () => {

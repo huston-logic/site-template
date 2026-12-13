@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { roleFailures } from "../brand/derive.ts";
 import type { Palette } from "../brand/contrast-pairs.ts";
 import { ACCENT_SWATCHES, BRAND_SWATCHES } from "./brand-swatches.ts";
-import { judgeSwatch, listPages, logoOf, withColor } from "./site-view.ts";
+import { approvedSwatches, fontOptions, judgeSwatch, listPages, logoOf, logoRulesState, otherSwatches, withColor } from "./site-view.ts";
 import { tryItBrand, tryItSite } from "./try-it-site.ts";
 
 const brand: unknown = JSON.parse(readFileSync(new URL("../content/brand.json", import.meta.url), "utf8"));
@@ -22,10 +22,11 @@ test("the page list holds live pages only, home first (named Home unless the men
 test("the swatches: at least five of each list pass, at least one is refused with the nearest readable shade, and passing ones carry the operation's palette", () => {
   const file = tryItBrand(brand, false);
   assert.ok(file);
-  for (const [role, list, judged] of [["brand", BRAND_SWATCHES, file.swatches.brand], ["accent", ACCENT_SWATCHES, file.swatches.accent]] as const) {
+  for (const [role, list, judged, approved] of [["brand", BRAND_SWATCHES, file.swatches.brand, file.approved.brand], ["accent", ACCENT_SWATCHES, file.swatches.accent, file.approved.accent]] as const) {
     assert.equal(list.length, 8);
-    assert.deepEqual(judged.map((s) => s.value), [...list]);
-    assert.ok(judged.filter((s) => s.ok).length >= 5, role);
+    const approvedValues = approved.map((s) => s.value);
+    assert.deepEqual(judged.map((s) => s.value), list.filter((v) => !approvedValues.includes(v)));
+    assert.ok([...approved, ...judged].filter((s) => s.ok).length >= 5, role);
     assert.ok(judged.some((s) => !s.ok), role);
     for (const swatch of judged) {
       assert.equal(swatch.ok, roleFailures(palette, role, swatch.value).length === 0);
@@ -33,7 +34,7 @@ test("the swatches: at least five of each list pass, at least one is refused wit
       else assert.match(swatch.reason ?? "", /^That color is too hard to read on this site\./);
     }
   }
-  assert.equal(file.swatches.brand[0].ok, true, "the template's own color passes");
+  assert.equal(file.approved.brand[0].ok, true, "the template's own color passes");
 });
 
 test("a refused swatch names the nearest shade that does pass", () => {
@@ -56,4 +57,21 @@ test("the brand file carries the palette, fonts, options, logo and the fixed fla
   assert.equal(tryItBrand({ colors: palette }, false), null);
   assert.deepEqual(logoOf({ logo: { src: "/images/uploads/x.webp", alt: "Logo" } }), { src: "/images/uploads/x.webp", alt: "Logo" });
   assert.equal(logoOf({ logo: null }), null);
+});
+
+test("approved swatches: the published color first, then the brand file's list, no repeats; the others are the fixed swatches left over", () => {
+  assert.deepEqual(approvedSwatches(brand, palette, "brand").map((s) => s.value), ["#1e4fa3", "#1f6b3a", "#0f766e"]);
+  assert.deepEqual(approvedSwatches(brand, palette, "accent").map((s) => s.value), ["#9a3412", "#b91c1c"]);
+  assert.deepEqual(approvedSwatches({}, palette, "brand").map((s) => s.value), ["#1e4fa3"]);
+  assert.deepEqual(otherSwatches(brand, palette, "brand").map((s) => s.value), ["#6d28d9", "#be123c", "#334155", "#9a3412", "#f5e663"]);
+});
+
+test("font options carry their editor file, and the logo rules carry the words", () => {
+  assert.equal(fontOptions().display[0].file, "/_edit-fonts/display-outfit.woff2");
+  const file = tryItBrand(brand, false, 1234);
+  assert.ok(file);
+  assert.deepEqual(file.fontVars, { display: "--hl-outfit", body: "--font-inter", accent: "--font-newsreader" });
+  assert.equal(file.logoRules.photoBytes, 1234);
+  assert.deepEqual(file.logoRules, logoRulesState(1234));
+  assert.equal(file.logoRules.minWidth, 160);
 });
