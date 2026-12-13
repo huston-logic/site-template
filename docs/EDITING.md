@@ -44,21 +44,21 @@ Edit mode lets the owner change the site by tapping it. The owner taps a piece o
 - The owner publishes with one button. Nothing goes live before that.
 - Unpublished changes are saved on the site, for that owner. They survive closing the browser or changing device. A draft is kept for 30 days after the last change.
 - A bar sits at the bottom of the page. It holds **Editing**, the number of unpublished changes, **Show before**, **Review and publish**, **Discard**, **Exit** and **Undo last change**. With the ask box on, it also holds **Drop last ask**. **Exit** leaves Edit mode on that device. **Undo last change** shows when nothing is waiting to be published.
-- Tapping anything on the page opens a sheet (a panel that slides up from the bottom of the screen). The sheet is for that one thing. It opens on big tiles, one word each: the thing you tapped (**Text**, **Image** or **Button**), then **Section**, **Page**, **New** and **Style**. Each tile opens its own screen. See "How the owner uses it" below.
+- Tapping anything on the page opens a sheet (a panel that slides up from the bottom of the screen). The sheet is for that one thing. It opens on big tiles, one word each: the thing you tapped (**Text**, **Image** or **Button**), then **Section**, **Page**, **New**, **Files** and **Style**. Each tile opens its own screen. See "How the owner uses it" below.
 
 ### How the owner uses it
 
 1. Open `https://[[Site domain]]/owner` and sign in with the email code. Choose **Edit this site**. The first time, a hint says "Tap anything to change it."
 2. Tap anything on the page. One sheet slides up from the bottom. Its small heading names what you tapped: "Headline", "Paragraph", "Button", "Question", "Answer", "Photo", "Phone number", "Email address", "Address line", "Hours note", "Post title", "Summary" or "Words". When nothing you can change was tapped, the heading says "Edit" and one plain line says why.
-3. The first screen shows big tiles, one word each. The thing you tapped comes first, as **Text**, **Image** or **Button**. Below it, two to a row, are **Section** (only when you tapped inside a section), **Page**, **New** and **Style**. At the bottom is **Ask for something else**, when the ask box is on. A thing that cannot change has no tile. The sheet says why, and its bottom row is **Send this to Huston Logic**.
+3. The first screen shows big tiles, one word each. The thing you tapped comes first, as **Text**, **Image** or **Button**. Below it, two to a row, are **Section** (only when you tapped inside a section), **Page**, **New**, **Files** and **Style**. At the bottom is **Ask for something else**, when the ask box is on. A thing that cannot change has no tile. The sheet says why, and its bottom row is **Send this to Huston Logic**.
 4. Each tile opens its own screen in the same sheet. Every screen has a **Back** arrow, which always returns you to the tiles, the screen's name and **Close**. The sheet never goes deeper than two levels. Screens slide in from the right. With reduced motion on, they appear at once.
 5. For words, the **Text** screen shows **Change the words**. With the ask box on, it also shows suggestions: **Shorter**, **Friendlier**, **Punchier** or **Fix typos** (the set fits what you tapped: a headline, a button or other words). Each gives a few choices, usually two or three. Pick one to put it on the page. It is not published until you publish it. **Rewrite it for me** opens the ask box, aimed at the section of what you tapped. With the ask box off, or out of credits, **Text** opens the words at once, with no screen in between.
 6. To change words, choose **Change the words**. On a phone or tablet, a card opens at the top of the screen. It holds the words, a counter, **Bold**, **Done** and **Cancel**. The page shows your change underneath while you type. To make words bold, select them and press **Bold**. The site wraps them in two stars (`**`) and shows them in bold. Press **Done** to keep the change, or **Cancel** to drop it. On a computer with a keyboard, you type in place, as before: Enter or **Done** keeps the change, and Escape or **Cancel** drops it.
-7. For a photo, the **Image** screen shows **Take or choose a photo** (it opens the file chooser at once), **Choose what shows** (middle, top, bottom, left or right, when the photo is cropped) and **Change its description**. A description is required. Write what the photo shows.
+7. For a photo, the **Image** screen shows **Take or choose a photo** (it opens the file chooser at once), **Pick from your files** (a photo you added earlier; see Files below), **Choose what shows** (middle, top, bottom, left or right, when the photo is cropped) and **Change its description**. A description is required. Write what the photo shows.
 8. For a button, the **Button** screen shows **Change the words** and **Change where it goes**. Under **Change where it goes**, tap one of this site's pages, or type a web address that starts with `https://`. The screen shows where the button goes now.
-9. For **Section**, the screen shows **Move up**, **Move down**, **Remove** and **Ask for a change to this section**. A move or removal that is not allowed stays on the screen, turned off, and says why.
+9. For **Section**, the screen shows **Move up**, **Move down**, **Remove** and **Ask for a change to this section**. When you tapped something inside an item of a list (a question, a step, a photo of a gallery), it also shows **Take out this item**. A move or removal that is not allowed stays on the screen, turned off, and says why.
 10. For **Page**, **Your pages** lists every live page and each new page you have started, one row each. The page you are on is marked and is not a link. A row goes to that page with Edit mode on and your unpublished changes kept. Under **This page** are three fields on one form screen: **Name in the menu** (when the page is in the menu), **Title for search** and **Description for search**. A menu name shows on every page, so the screen says: "This shows on every page. A change here changes them all."
-11. For **New**, **Section** opens the picker of this site's section designs. The new section goes after the section you tapped. If you did not tap a section, it goes after the last section that is not a closing one. **Page** opens the new-page form: a page name, a title for search, a description for search, and whether to show the page in the menu.
+11. For **New**, **Section** opens the picker of this site's section designs. The new section goes after the section you tapped. If you did not tap a section, it goes after the last section that is not a closing one. **Page** opens the new-page form: a page name, a title for search, a description for search, and whether to show the page in the menu. When the section you tapped has a list, **Item in this list** adds one more item to its end (see "Files and list items" below).
 12. For **Style**, the screen starts with the line "This shows on every page. A change here changes them all." Then **Brand color** and **Accent color** show eight swatches each. A swatch that is hard to read is refused, and the screen says why. A color shows on the page at once. In the owner's editor, **Other color** opens a color picker. Then the three fonts, **Headings**, **Body** and **Accent**, each open a list of this site's allowed fonts for that role. A font shows on the page only after it is published, because only published font files are on the site, and the screen says so. **Logo** shows the logo as it is now, with **Ask for a new logo**, which opens the ask (or **Send this to Huston Logic** when the ask box is off). On a site with a fixed brand, the screen says "Your brand is set by Huston Logic." and offers the ask row, as on every screen. A brand change needs a preview before it can be published (see "Brand guardrails" below).
 13. On a keyboard, press Tab to a text or photo, then press Enter to open its sheet. Each section also has a hidden button, "Section 2 of 6: ...", that shows when you Tab to it.
 14. A tap on something that cannot change still opens the sheet and says why in one line. Close the sheet with **Close**, a swipe down, the browser's Back (on an iPhone, swipe in from the left edge), or Escape.
@@ -79,6 +79,8 @@ Edit mode can change:
 - A page's name in the menu, and its title and description for search.
 - The brand color and the accent color, and the three fonts (headings, body and accent) from the list the site offers. A font shows once it is published.
 - Sections on a page: add, move and remove them, and make a new page. See "Sections and new pages" below.
+- Items in a list inside a section, such as the questions of a FAQ, steps, highlights or the photos of a gallery: add one, take one out, take it back. See "Files and list items" below.
+- Photos and files you add: the **Files** tile keeps them, and **Pick from your files** puts a photo on the page.
 - Business details, where the site shows them: the phone number and email address (in the footer and in a business details section), each address line, and the hours note. Changing the words of a phone number or email keeps its link right: the link is made from the new words when the change is published. On the page you are editing, only the words change until then.
 - An optional line can be emptied: delete all its words and save. The line then shows "This line will be removed" until the change is published, and it is still tappable, so the owner can type the words back (typing the original words, or **Discard**, puts it back as it was). Published, the line is removed from the page. A line that is already gone cannot be tapped, so it is added back by chat.
 
@@ -86,7 +88,7 @@ Edit mode does not change these. Ask by chat for them, or wait for a later build
 
 - Videos.
 - The logo. Use **Ask for a new logo** on the **Style** screen, or ask by chat.
-- Adding or removing items in a list, such as a post, a video or a team member.
+- Adding or removing the items of a collection: a post, a video, an episode, a testimonial or a team member. These are still a chat task.
 - A post's date and body, and other collection items such as videos, episodes and testimonials.
 - The business name, the opening hours (the days and times) and the social links.
 - Removing a required line: a title, a heading or a phone number cannot be saved empty.
@@ -123,7 +125,7 @@ For tapping, nothing else is needed. There is no new secret and no new binding, 
 - The loader does nothing for a visitor. It loads the editor only when the browser holds the Edit mode cookie, which the owner gets by choosing **Edit this site**. The editor's script comes from `/owner/edit/editor.js`, behind the owner's sign-in. Visitors cannot load it.
 - Previews and CI builds always carry the markers and the loader, as they carry drafts. The accessibility and Lighthouse checks run with them.
 - Build 5 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. The editor's script grew from about 72 KB to 114 KB (20 KB to 31 KB compressed), or 123 KB (33 KB compressed) with the ask box; the demo's script from about 109 KB to 152 KB (41 KB compressed). Visitors never load either.
-- Build 6 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. Visitors never load them. Sizes: the editor's script grew from about 118 KB to 149 KB (32 KB to 40 KB compressed), or 127 KB to 159 KB (34 KB to 42 KB compressed) with the ask box; the demo's script from about 156 KB to 201 KB (41 KB to 53 KB compressed). With Edit mode off, a production build is unchanged: every page is byte for byte the same as before.
+- Build 6 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. Visitors never load them. Sizes: the editor's script grew from about 118 KB to 169 KB (32 KB to 44 KB compressed), or 127 KB to 179 KB (34 KB to 47 KB compressed) with the ask box; the demo's script from about 156 KB to 230 KB (41 KB to 60 KB compressed). Files and list items account for the last step of that growth (about 19 KB for the editor and 29 KB for the demo); the demo's page files also gain a short list of each block's lists. With Edit mode off, a production build is unchanged: every page is byte for byte the same as before.
 
 ### Known limits
 
@@ -155,10 +157,14 @@ On an iPhone in Safari, with the address bar at the bottom:
 15. Open **New** and press **Section**. The picker opens. The sheet is no taller than about half the screen, and a long screen scrolls inside it.
 16. Turn on VoiceOver (the iPhone's screen reader, which reads the screen aloud). Swipe across the tiles. Each one is read as a button with its one word. **Back** and **Close** are read too.
 17. Turn on reduced motion (Settings > Accessibility > Motion, a setting that turns off movement on screen). Open a screen. It appears without sliding.
+18. Open **Files** and press **Add a photo or file**. Choose a photo from the camera roll. It is listed as a thumbnail. Then add a PDF. It is listed by name.
+19. Tap a photo on the page, tap **Image**, and press **Pick from your files**. Tap the photo you added. It shows on the page, and its description is kept.
+20. Tap a question in a FAQ, open **New**, and press **Item in this list**. A copy shows at the end of the list with a dashed outline, and its first words are ready to change. Change them.
+21. Tap another question, open **Section**, and press **Take out this item**. The question folds into a bar. Press **Take back** and it unfolds.
 
-Then repeat steps 1 to 17 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
+Then repeat steps 1 to 21 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
 
-On Android, repeat steps 1 to 17 in Chrome, with the phone's Back button for step 9 and TalkBack for step 16.
+On Android, repeat steps 1 to 21 in Chrome, with the phone's Back button for step 9 and TalkBack for step 16.
 
 
 ### Sections and new pages
@@ -205,6 +211,27 @@ A section is one block of a page, such as a hero, a set of questions or a closin
 - A section's design (its variant) is chosen when the section is added. To change the design, remove the section and add it again.
 - A new page cannot hold the contact form, a form, the catalog, booking or gift cards. Those are still chat or Huston Logic tasks.
 - There is no free dragging, and no controls for spacing or layout.
+
+### Files and list items
+
+Build 6 adds two things to the sheet: the **Files** tile, and adding and taking out the items of a list inside a section. Both show in the owner's editor and in the demo, and both change the page only as a draft until it is published.
+
+#### Files
+
+- The **Files** tile opens the owner's upload inbox. **Add a photo or file** opens the file chooser. It uses the same upload route, limits and checks as the owner page and the **Take or choose a photo** row: JPEG, PNG, WebP, HEIC and PDF, judged by their first bytes. A file the site refuses is refused in the screen, in the site's own words, and progress shows while it uploads.
+- Below it the screen lists what is in the inbox, newest first. Photos are a grid of thumbnails, at least 44 pixels each, with the file's name as their description. PDFs are a list by name. A file that is already used on the site is marked **On the site**.
+- On the **Image** screen, **Pick from your files** opens the same list with photos only. Tapping one puts it on the page as a draft. The image keeps its description, which is still required. If it has none, the next step asks for one. **Back** always returns to the tiles.
+- Where photo uploads are not set up on a site, the **Files** screen says "Photo uploads aren't set up on this site yet." and offers the ask row, and **Pick from your files** says the same.
+- In the demo, a picked photo is read in the browser and kept in the tab, as a photo always is there. A PDF is listed by name only. Nothing is uploaded. The files are kept with the demo's draft in the tab, and **Reset** and **Exit** clear them.
+
+#### List items
+
+- A list of items in a section, such as the questions of a FAQ, steps, highlights, a gallery's photos, legal sections or video cards, can grow and shrink. The collections (posts, team members, testimonials, videos and episodes) cannot. They are still a chat task.
+- **New**, then **Item in this list**, adds one item to the end of the list. It starts as a copy of the list's last item, drawn on the page with a dashed outline. Its first words are focused, so you tap them and change them like any other words. Until you do, the copy holds the last item's words. If those words are a placeholder (a `[[...]]` marker), the add is refused and the screen says so.
+- Tap something inside an item, then open **Section**, and **Take out this item** folds that item into a bar that says "Item taken out, not published". Press **Take back** to unfold it. Take out on an item you added removes it at once.
+- Each list keeps its own limits. A list never goes below its minimum or above its maximum, and the screen says why when an action is not allowed, in words such as "This section can show at most 12 questions. Take one out before adding another." A change that is being published cannot be changed until it is live.
+- Each item added or taken out counts as one unpublished change. **Show before** hides added items and unfolds taken-out ones. **Discard** and **Undo last change** work as for sections.
+- In the demo, items are added, taken out and taken back in the tab with the same limits, kept in the demo's draft, and cleared by **Reset**.
 
 ### The ask box
 
