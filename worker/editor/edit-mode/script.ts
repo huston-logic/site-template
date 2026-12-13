@@ -2257,7 +2257,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var fonts = look.fonts || {};
     var pic = el("span", "lookpic");
     pic.setAttribute("aria-hidden", "true");
-    pic.style.background = lookColor(look, "silver", "#ffffff");
+    /* The hero's soft glow in the look's brand colors sits behind the words, as it does at the top of the site's pages. */
+    pic.style.background = "radial-gradient(circle at 100% 0, " + lookColor(look, "glow", "#ffffff") + " 0, " + lookColor(look, "tint", "#ffffff") + " 38%, " + lookColor(look, "silver", "#ffffff") + " 72%)";
     var eye = el("span", "lk-eye", "Welcome");
     eye.style.color = lookColor(look, "green", C.ink);
     eye.style.fontFamily = lookFamily(b, "body", fonts.body);
@@ -2320,7 +2321,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var grid = el("div", "looks");
     grid.appendChild(lookCard(b, looks.now, true, ctx, err));
     (looks.offers || []).forEach(function (look) { grid.appendChild(lookCard(b, look, false, ctx, err)); });
-    group.appendChild(grid);
+    /* While a look is tried, the line that says so and Take it back come first, where they are seen without scrolling. */
     var status = el("div", "");
     status.setAttribute("role", "status");
     if (b.look && b.look.name) {
@@ -2343,6 +2344,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       status.appendChild(back);
     }
     group.appendChild(status);
+    group.appendChild(grid);
     addAct(group, "Ask for a new look", function () { sendView(ctx, undefined, "A new look: "); }, "", "look-ask");
     host.appendChild(group);
   }
@@ -2925,7 +2927,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     all.forEach(function (e) {
       var every = e.page === "settings:business" || e.page === "settings:brand" || /\/menu\/label$/.test(String(e.pointer));
       if (!every) return;
-      var name = e.label || BRAND_LABELS[e.pointer] || (/\/menu\/label$/.test(String(e.pointer)) ? "Name in the menu" : "");
+      var inLook = e.page === "settings:brand" && /^\/(colors|fonts)\//.test(String(e.pointer)) && st && st.brand && st.brand.look;
+      var name = inLook ? "New look" : e.label || BRAND_LABELS[e.pointer] || (/\/menu\/label$/.test(String(e.pointer)) ? "Name in the menu" : "");
       if (name && labels.indexOf(name) < 0) labels.push(name);
     });
     return labels.length ? "Shows on every page: " + labels.join(", ") + "." : "";
