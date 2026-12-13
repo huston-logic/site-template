@@ -26,7 +26,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     files: "M3 7h7l2 2h9v10H3z",
     style: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z",
     back: "M15 5l-7 7 7 7",
-    check: "M5 12l5 5 9-10"
+    check: "M5 12l5 5 9-10",
+    cross: "M6 6l12 12M18 6L6 18",
+    warn: "M12 4l9 16H3zM12 10v4M12 17h.01"
   };
   var EVERY_LINE = "This shows on every page. A change here changes them all.";
   /* Files (the upload inbox, build 6 PR 2). */
@@ -45,6 +47,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   var edits = {};
   var pubs = {};
   var brandEdits = {};
+  var brandPubs = {};
   var showBefore = false;
   var session = null;
   var watching = false;
@@ -256,20 +259,109 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function kebab(key) {
     return String(key).replace(/([a-z0-9])([A-Z0-9])/g, "$1-$2").toLowerCase();
   }
-  /* A color changed in the draft shows at once: the draft's palette is set on the page as the site's own --hl variables. Show before and Discard take them off. */
+  /* A color or font changed in the draft shows at once: the draft's palette is set on the page as the site's own --hl variables, and a picked font's file is loaded and named in the site's own font variable. Show before and Discard take them off. */
+  var FONT_FALLBACK = { display: "ui-sans-serif, system-ui, sans-serif", body: "ui-sans-serif, system-ui, sans-serif", accent: "Georgia, serif" };
+  var fontFaces = {};
+  function loadEditFont(role, opt) {
+    var key = role + "/" + opt.id;
+    if (fontFaces[key]) return;
+    var accent = role === "accent";
+    var face = new FontFace("HL Edit " + opt.name, "url(" + opt.file + ")", { style: accent ? "italic" : "normal", weight: accent ? "400" : "400 700", display: "swap" });
+    fontFaces[key] = face;
+    document.fonts.add(face);
+    face.load().catch(function () { /* the page keeps its own font */ });
+  }
   function paintBrand() {
     var root = document.documentElement;
     (ui.brandVars || []).forEach(function (n) { root.style.removeProperty(n); });
     ui.brandVars = [];
+    paintLogo();
     var b = st && st.brand;
+    if (!b || showBefore) return;
+    var vars = b.fontVars || {};
+    ["display", "body", "accent"].forEach(function (role) {
+      var e = brandEdits["/fonts/" + role] || brandPubs["/fonts/" + role];
+      var opts = b.fontOptions && b.fontOptions[role] ? b.fontOptions[role] : [];
+      if (!e || !vars[role] || typeof window.FontFace !== "function") return;
+      for (var i = 0; i < opts.length; i++) {
+        if (opts[i].id !== e.value || !opts[i].file) continue;
+        loadEditFont(role, opts[i]);
+        root.style.setProperty(vars[role], '"HL Edit ' + opts[i].name + '", ' + FONT_FALLBACK[role]);
+        ui.brandVars.push(vars[role]);
+      }
+    });
     var changed = Object.keys(brandEdits).some(function (k) { return /^\/colors\//.test(k); });
-    if (!b || !b.palette || showBefore || !changed) return;
+    if (!b.palette || !changed) return;
     Object.keys(b.palette).forEach(function (token) {
       var v = b.palette[token];
       if (typeof v !== "string" || !/^#[0-9a-fA-F]{6}$/.test(v)) return;
       var name = "--hl-" + kebab(token);
       root.style.setProperty(name, v);
       ui.brandVars.push(name);
+    });
+  }
+
+  /* The logo, as the draft leaves it, in the header's and footer's home link. The link's own words and label are kept and put back exactly. */
+  var LOGO_HOME = ", home";
+  var LOGO_HEIGHTS = { header: 40, footer: 36 };
+  function logoLinks() {
+    return ["header", "footer"].map(function (part) {
+      var a = document.querySelector(part + ' a[href="/"][aria-label$="' + LOGO_HOME + '"]') || document.querySelector(part + ' a[href="/"]');
+      return a ? { part: part, a: a } : null;
+    }).filter(Boolean);
+  }
+  function logoKept() {
+    if (ui.logoKept) return ui.logoKept;
+    ui.logoKept = logoLinks().map(function (l) {
+      return { part: l.part, a: l.a, kids: Array.prototype.map.call(l.a.childNodes, function (n) { return n.cloneNode(true); }), label: l.a.getAttribute("aria-label"), shown: false };
+    });
+    return ui.logoKept;
+  }
+  /* The business name: the home link's words when it shows no logo, otherwise the page's own site name. */
+  function businessName() {
+    var kept = logoKept();
+    for (var i = 0; i < kept.length; i++) {
+      if (kept[i].kids.some(function (n) { return n.nodeType === 1 && n.tagName === "IMG"; })) continue;
+      var text = kept[i].kids.map(function (n) { return n.textContent; }).join("").trim();
+      if (text) return text;
+    }
+    var meta = document.querySelector('meta[property="og:site_name"]');
+    return meta && meta.getAttribute("content") ? meta.getAttribute("content") : "";
+  }
+  function paintLogo() {
+    var changed = !!brandEdits["/logo"] || !!brandPubs["/logo"];
+    var want = changed && !showBefore && st && st.brand;
+    if (!want && !ui.logoKept) return;
+    var logo = want ? (brandEdits["/logo"] || brandPubs["/logo"]).value : undefined;
+    logoKept().forEach(function (k) {
+      if (!k.a.isConnected) return;
+      if (!want) {
+        if (!k.shown) return;
+        clear(k.a);
+        k.kids.forEach(function (n) { k.a.appendChild(n.cloneNode(true)); });
+        if (k.label === null) k.a.removeAttribute("aria-label");
+        else k.a.setAttribute("aria-label", k.label);
+        k.shown = false;
+        /* A name edited in the draft is drawn again by its own mark. */
+        slots.forEach(function (s) { if (s.node === k.a) { s.painted = true; paint(s); } });
+        return;
+      }
+      clear(k.a);
+      if (logo && typeof logo === "object") {
+        var img = el("img", "");
+        img.setAttribute("alt", "");
+        img.setAttribute("src", previewUrl(String(logo.src)));
+        img.setAttribute("height", String(LOGO_HEIGHTS[k.part]));
+        img.style.height = LOGO_HEIGHTS[k.part] + "px";
+        img.style.width = "auto";
+        k.a.appendChild(img);
+        k.a.setAttribute("aria-label", String(logo.alt) + LOGO_HOME);
+      } else {
+        var name = businessName();
+        k.a.appendChild(document.createTextNode(name));
+        k.a.setAttribute("aria-label", name + LOGO_HOME);
+      }
+      k.shown = true;
     });
   }
   /* A saved change glows once, so the owner sees where it landed. */
@@ -363,6 +455,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     edits = {};
     pubs = {};
     brandEdits = {};
+    brandPubs = {};
     var known = {};
     (res.docs || []).forEach(function (d) { known[d.key] = true; });
     res.draft.edits.forEach(function (e) {
@@ -370,7 +463,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (k !== null) edits[k] = e;
       if (e.page === "settings:brand") brandEdits[e.pointer] = e;
     });
-    if (res.draft.published) res.draft.published.edits.forEach(function (e) { var k = editKey(e, known); if (k !== null) pubs[k] = e; });
+    if (res.draft.published) res.draft.published.edits.forEach(function (e) {
+      var k = editKey(e, known);
+      if (k !== null) pubs[k] = e;
+      if (e.page === "settings:brand") brandPubs[e.pointer] = e;
+    });
   }
 
   /* ---------- the bar and the shadow root ---------- */
@@ -465,6 +562,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "button.tile svg{flex:none}",
       ".tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
       ".swatches{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}",
+      ".sub{font-weight:600;margin:10px 0 2px}",
+      "button.swatch.hard{border-style:dashed}",
+      "button.swatch svg{pointer-events:none}",
+      "ul.tips{margin:4px 0 12px;padding-left:1.25rem}",
+      "ul.tips li{margin:0 0 6px}",
+      ".warnbox{display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px;padding:8px 12px;border:2px solid " + C.warn + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
+      ".warnbox svg{flex:none;margin-top:2px;color:" + C.warn + "}",
+      "img.logoprev{display:block;max-width:100%;max-height:5rem;margin:4px 0 12px;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;background:" + C.white + "}",
       "button.swatch{width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;border:2px solid " + C.edge + ";display:inline-flex;align-items:center;justify-content:center}",
       "button.swatch[aria-pressed=true]{border-color:" + C.ink + ";box-shadow:0 0 0 3px " + C.white + ",0 0 0 5px " + C.ink + "}",
       "input[type=color]{width:56px;height:44px;padding:2px;border:1px solid " + C.edge + ";border-radius:12px;background:" + C.white + "}",
@@ -1870,9 +1975,16 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var count = el("p", "help");
       count.id = "hl-meta-n" + i;
       var describedBy = [count.id];
-      var n = function () { count.textContent = input.value.length + " of " + max + (min > 1 ? ", at least " + min : ""); };
+      var why = f.why ? el("p", "help", String(f.why)) : null;
+      var n = function () {
+        count.textContent = input.value.length + " of " + max + (min > 1 ? ", at least " + min : "");
+        if (!why) return;
+        var out = input.value.trim().length < min || input.value.trim().length > max;
+        why.hidden = !out;
+        input.setAttribute("aria-describedby", describedBy.concat(out ? [why.id] : []).join(" "));
+      };
+      if (why) { why.id = "hl-meta-w" + i; why.hidden = true; }
       input.addEventListener("input", n);
-      n();
       nodes.push(label);
       if (f.pointer === "/menu/label") {
         var every = el("p", "help", EVERY_LINE);
@@ -1883,6 +1995,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       input.setAttribute("aria-describedby", describedBy.join(" "));
       nodes.push(input);
       nodes.push(count);
+      if (why) nodes.push(why);
+      n();
       rows.push({ f: f, input: input, min: min, max: max });
     });
     var save = button("Save", "primary", function () {
@@ -1895,7 +2009,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         var v = r.input.value.trim();
         if (v === String(r.f.value === null || r.f.value === undefined ? "" : r.f.value)) continue;
         if (v.length < r.min || v.length > r.max) {
-          err.textContent = r.f.label + " needs " + (r.min === r.max ? r.min : r.min + " to " + r.max) + " characters. It has " + v.length + ".";
+          err.textContent = r.f.label + " needs " + (r.min === r.max ? r.min : r.min + " to " + r.max) + " characters. It has " + v.length + "." + (r.f.why ? " " + r.f.why : "");
           r.input.setAttribute("aria-invalid", "true");
           r.input.focus({ preventScroll: true });
           return;
@@ -1952,12 +2066,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     for (var i = 0; i < opts.length; i++) if (opts[i].id === id) return opts[i].name;
     return cur && typeof cur === "object" && cur.name ? cur.name : String(id || "");
   }
-  function saveBrand(pointer, value, err, control, after) {
+  /* A refused color answers with its reason and, when one exists, the nearest shade that is readable: refused(res) is told, otherwise the words show in err. */
+  function saveBrand(pointer, value, err, control, after, refused) {
     err.textContent = "";
     if (control) control.setAttribute("aria-disabled", "true");
     api("POST", "/owner/edit/draft", { page: "settings:brand", pointer: pointer, value: value }).then(function (res) {
       if (control) control.removeAttribute("aria-disabled");
       if (!res.ok) {
+        if (refused && Object.prototype.hasOwnProperty.call(res, "nearest")) { refused(res); return null; }
         err.textContent = words(res.problems, res.message || "That could not be saved.");
         if (err.scrollIntoView) err.scrollIntoView({ block: "nearest" });
         return null;
@@ -1972,9 +2088,48 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   /* A swatch is named by a plain color word, so a screen reader (or anyone who can't tell the colors apart) knows which it is. */
   var COLOR_WORDS = { "#1e4fa3": "blue", "#1f6b3a": "forest green", "#0f766e": "teal", "#6d28d9": "violet", "#be123c": "crimson", "#334155": "slate", "#9a3412": "rust", "#f5e663": "pale yellow",
     "#b91c1c": "red", "#a21caf": "magenta", "#1d4ed8": "bright blue", "#166534": "green", "#7c2d12": "brown", "#fb923c": "light orange" };
+  /* A color with no name above is named by its hue, light or dark: "dark blue", never just numbers. */
+  function guessWord(hex) {
+    var r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+    var tone = l < 0.3 ? "dark " : l > 0.75 ? "light " : "";
+    if (d < 0.08) return l < 0.15 ? "black" : l > 0.9 ? "white" : tone + "gray";
+    var h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60;
+    var name = h < 15 || h >= 345 ? "red" : h < 40 ? "orange" : h < 70 ? "yellow" : h < 160 ? "green" : h < 195 ? "teal" : h < 255 ? "blue" : h < 290 ? "violet" : "pink";
+    return tone + name;
+  }
   function colorWord(hex) {
     var h = String(hex).toLowerCase();
-    return COLOR_WORDS[h] ? COLOR_WORDS[h] + " (" + h + ")" : h;
+    if (!/^#[0-9a-f]{6}$/.test(h)) return h;
+    return (COLOR_WORDS[h] || guessWord(h)) + " (" + h + ")";
+  }
+  var OUTSIDE = "This color isn't one of your brand's approved colors. It moves your site away from your brand, and it changes every page.";
+  var NO_NEAREST = "No shade of that color is readable here. Pick one of your approved colors.";
+  function isApproved(b, role) {
+    var cur = String(b.colors && b.colors[role] ? b.colors[role] : "").toLowerCase();
+    var list = b.approved && b.approved[role] ? b.approved[role] : [];
+    return list.some(function (s) { return swatchHex(s).toLowerCase() === cur; });
+  }
+  /* A color that is hard to read is not saved. Its reason is said, with one button for the nearest shade that is readable. */
+  function unreadable(box, role, title, reason, nearest, err, ctx) {
+    clear(box);
+    var why = el("p", "err", reason || "That color is hard to read on this site.");
+    why.id = "hl-why-" + role;
+    why.setAttribute("role", "alert");
+    box.appendChild(why);
+    var go = null;
+    if (typeof nearest === "string" && /^#[0-9a-fA-F]{6}$/.test(nearest)) {
+      var hex = nearest.toLowerCase();
+      go = button("Use " + colorWord(hex) + " instead", "act", function () {
+        saveBrand("/colors/" + role, hex, err, go, function () { styleView(ctx, "sw-" + role + hex); announce(title + " changed, not published."); });
+      });
+      go.setAttribute("data-act", "near-" + role);
+      go.setAttribute("aria-describedby", why.id);
+      box.appendChild(go);
+      go.focus({ preventScroll: true });
+    } else box.appendChild(el("p", "help", NO_NEAREST));
+    if (box.scrollIntoView) box.scrollIntoView({ block: "nearest" });
   }
   function colorGroup(host, role, title, err, ctx) {
     var b = brandOf();
@@ -1984,42 +2139,81 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var lab = el("p", "cl", title);
     lab.id = "hl-col-" + role;
     group.appendChild(lab);
-    var row = el("div", "swatches");
     var current = String(b.colors && b.colors[role] ? b.colors[role] : "").toLowerCase();
-    var list = b.swatches && b.swatches[role] ? b.swatches[role] : [];
-    list.forEach(function (s) {
-      var hex = swatchHex(s);
-      if (!hex) return;
-      var sw = button("", "swatch", function () { saveBrand("/colors/" + role, hex.toLowerCase(), err, sw, function () { sh.lastAct = "sw-" + role + hex; styleView(ctx, "sw-" + role + hex.toLowerCase()); announce(title + " changed, not published."); }); });
-      if (/^#[0-9a-fA-F]{6}$/.test(hex)) sw.style.background = hex;
-      sw.setAttribute("aria-label", title + ": " + colorWord(hex));
-      sw.setAttribute("aria-pressed", String(hex.toLowerCase() === current));
-      sw.setAttribute("data-act", "sw-" + role + hex.toLowerCase());
-      if (hex.toLowerCase() === current) {
-        var mark = icon("check");
-        mark.style.color = "#ffffff";
-        mark.style.filter = "drop-shadow(0 0 1px #000)";
-        sw.appendChild(mark);
-      }
-      row.appendChild(sw);
-    });
-    group.appendChild(row);
-    if (!EXTRA.noOtherColor) {
-      var other = el("input", "");
-      other.id = "hl-other-" + role;
-      other.setAttribute("type", "color");
-      other.value = /^#[0-9a-fA-F]{6}$/.test(current) ? current : "#000000";
-      var ol = el("label", "fld", "Other " + title.toLowerCase());
-      ol.setAttribute("for", other.id);
-      var use = button("Use this color", "", function () { saveBrand("/colors/" + role, other.value.toLowerCase(), err, use, function () { styleView(ctx, "other-" + role); announce(title + " changed, not published."); }); });
-      use.setAttribute("data-act", "other-" + role);
-      use.setAttribute("aria-label", "Use this color for " + title.toLowerCase());
-      group.appendChild(ol);
-      var line = el("div", "row");
-      line.appendChild(other);
-      line.appendChild(use);
-      group.appendChild(line);
+    var box = el("div", "");
+    var chose = function (hex, control, key) {
+      saveBrand("/colors/" + role, hex, err, control, function () {
+        sh.lastAct = key;
+        styleView(ctx, key);
+        var b2 = brandOf();
+        announce(title + " changed, not published." + (b2 && !isApproved(b2, role) ? " " + OUTSIDE : ""));
+      }, function (res) { unreadable(box, role, title, words(res.problems, res.message), res.nearest, err, ctx); });
+    };
+    var swatchRow = function (list, approved) {
+      var row = el("div", "swatches");
+      var anyHard = false;
+      list.forEach(function (s) {
+        var hex = swatchHex(s).toLowerCase();
+        if (!/^#[0-9a-f]{6}$/.test(hex)) return;
+        var ok = !(s && typeof s === "object" && s.ok === false);
+        var key = "sw-" + role + hex;
+        var sw = button("", "swatch" + (ok ? "" : " hard"), function () {
+          if (!ok) { unreadable(box, role, title, s.reason, s.nearest, err, ctx); return; }
+          chose(hex, sw, key);
+        });
+        sw.style.background = hex;
+        sw.setAttribute("aria-label", title + ": " + colorWord(hex) + (approved ? ", approved" : "") + (ok ? "" : ", hard to read"));
+        sw.setAttribute("aria-pressed", String(hex === current));
+        sw.setAttribute("data-act", key);
+        if (!ok) {
+          anyHard = true;
+          var x = icon("cross");
+          x.style.color = "#ffffff";
+          x.style.filter = "drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)";
+          sw.appendChild(x);
+        } else if (hex === current) {
+          var mark = icon("check");
+          mark.style.color = "#ffffff";
+          mark.style.filter = "drop-shadow(0 0 1px #000)";
+          sw.appendChild(mark);
+        }
+        row.appendChild(sw);
+      });
+      return { row: row, hard: anyHard };
+    };
+    var approvedList = b.approved && b.approved[role] ? b.approved[role] : [];
+    var otherList = b.swatches && b.swatches[role] ? b.swatches[role] : [];
+    var anyHard = false;
+    if (approvedList.length > 0) {
+      group.appendChild(el("p", "sub", "Approved colors"));
+      group.appendChild(el("p", "help", "From your brand's style guide"));
+      var a = swatchRow(approvedList, true);
+      anyHard = anyHard || a.hard;
+      group.appendChild(a.row);
     }
+    if (otherList.length > 0) {
+      group.appendChild(el("p", "sub", "Other colors"));
+      var o = swatchRow(otherList, false);
+      anyHard = anyHard || o.hard;
+      group.appendChild(o.row);
+    }
+    if (anyHard) group.appendChild(el("p", "help", "A crossed-out color is hard to read on your site. Tap it to see why."));
+    group.appendChild(el("p", "sub", "Any color"));
+    var other = el("input", "");
+    other.id = "hl-other-" + role;
+    other.setAttribute("type", "color");
+    other.value = /^#[0-9a-fA-F]{6}$/.test(current) ? current : "#000000";
+    var ol = el("label", "fld", "Any " + title.toLowerCase());
+    ol.setAttribute("for", other.id);
+    var use = button("Use this color", "", function () { chose(other.value.toLowerCase(), use, "other-" + role); });
+    use.setAttribute("data-act", "other-" + role);
+    use.setAttribute("aria-label", "Use this color for " + title.toLowerCase());
+    group.appendChild(ol);
+    var line = el("div", "row");
+    line.appendChild(other);
+    line.appendChild(use);
+    group.appendChild(line);
+    group.appendChild(box);
     host.appendChild(group);
   }
   function styleView(ctx, focusKey) {
@@ -2031,6 +2225,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     else if (b.fixed) host.appendChild(el("p", "snote", "Your brand is set by Huston Logic."));
     else {
       host.appendChild(el("p", "snote", EVERY_LINE));
+      if (!isApproved(b, "brand") || !isApproved(b, "accent")) {
+        var warn = el("div", "warnbox");
+        warn.setAttribute("role", "status");
+        warn.appendChild(icon("warn"));
+        warn.appendChild(el("p", "", OUTSIDE));
+        warn.firstChild.setAttribute("aria-hidden", "true");
+        host.appendChild(warn);
+      }
       /* A refusal shows up here, under the warning and above the swatches, where it is seen; a long screen scrolls to it. */
       host.appendChild(err);
       colorGroup(host, "brand", "Brand color", err, ctx);
@@ -2044,11 +2246,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       [["display", "Headings"], ["body", "Body"], ["accent", "Accent"]].forEach(function (pair) {
         addAct(fonts, pair[1] + ": " + fontName(pair[0]), function () { fontsView(ctx, pair[0], pair[1]); }, "", "font-" + pair[0]);
       });
-      fonts.appendChild(el("p", "help", "New fonts show on the page once published."));
       host.appendChild(fonts);
-      var logo = b.logo && b.logo.alt ? "Logo: " + b.logo.alt : "Logo: your business name as text";
-      host.appendChild(el("p", "snote", logo));
-      addAct(host, "Ask for a new logo", function () { sendView(ctx, "Logo"); }, "", "logo");
+      addAct(host, "Logo: " + (b.logo && b.logo.alt ? b.logo.alt : "your business name, as text"), function () { logoView(ctx); }, "", "logo");
     }
     var nodes = err.parentNode ? [host] : [host, err];
     var tail = el("div", "");
@@ -2067,12 +2266,175 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var host = el("div", "");
     opts.forEach(function (o) {
       var btn = button(o.name, "act", function () {
-        saveBrand("/fonts/" + role, o.id, err, btn, function () { styleView(ctx, "font-" + role); announce(title + " font changed, not published. New fonts show on the page once published."); });
+        saveBrand("/fonts/" + role, o.id, err, btn, function () { styleView(ctx, "font-" + role); announce(title + " font changed, not published."); });
       });
       btn.setAttribute("aria-pressed", String(o.id === id));
       host.appendChild(btn);
     });
-    showView({ id: "fonts", title: title + " font", nodes: [el("p", "help", "New fonts show on the page once published."), host, err] });
+    showView({ id: "fonts", title: title + " font", nodes: [host, err] });
+  }
+
+  /* ---------- the Logo screen: choose a file, check it here, describe it, use it ---------- */
+
+  var HEIC_BRANDS = ["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1"];
+  function fillWords(text, w, h) {
+    return String(text).split("{w}").join(String(w)).split("{h}").join(String(h));
+  }
+  function readHead(file) {
+    return new Promise(function (resolve) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result instanceof ArrayBuffer ? new Uint8Array(reader.result) : new Uint8Array(0)); };
+      reader.onerror = function () { resolve(new Uint8Array(0)); };
+      reader.readAsArrayBuffer(file.slice(0, 512));
+    });
+  }
+  /* What the first bytes say the file is, never its name: "svg", "pdf", "jpeg", "png", "webp", "heic" or "" for anything else. */
+  function sniff(bytes, file) {
+    var at = function (i, text) { for (var k = 0; k < text.length; k++) if (bytes[i + k] !== text.charCodeAt(k)) return false; return true; };
+    if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
+    if (bytes.length >= 4 && bytes[0] === 0x89 && at(1, "PNG")) return "png";
+    if (at(0, "RIFF") && at(8, "WEBP")) return "webp";
+    if (at(4, "ftyp") && HEIC_BRANDS.indexOf(String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11])) >= 0) return "heic";
+    if (at(0, "%PDF")) return "pdf";
+    var head = "";
+    for (var i = 0; i < bytes.length; i++) head += bytes[i] > 8 && bytes[i] < 127 ? String.fromCharCode(bytes[i]) : " ";
+    if (/<svg[\s>]/i.test(head) || /^\s*<\?xml/i.test(head)) return "svg";
+    if (/\.svg$/i.test(file.name || "") || /svg/i.test(file.type || "")) return "svg";
+    return "";
+  }
+  function pixelSize(file) {
+    var done = function (w, h) { return { w: w, h: h }; };
+    if (typeof createImageBitmap === "function") {
+      return createImageBitmap(file).then(function (bmp) { var out = done(bmp.width, bmp.height); if (bmp.close) bmp.close(); return out; }).catch(function () { return null; });
+    }
+    return Promise.resolve(null);
+  }
+  function sizeProblem(rules, w, h) {
+    var W = rules.words || {};
+    if (w < rules.minWidth || h < rules.minHeight) return fillWords(W.tooSmall, w, h);
+    if (h > w) return fillWords(W.tooTall, w, h);
+    if (w / h > rules.maxRatio) return fillWords(W.tooWide, w, h);
+    return "";
+  }
+  /* Resolves to the sentence for the first rule the file breaks, or "" when it can be a logo. */
+  function logoFileProblem(file, rules) {
+    var W = rules.words || {};
+    return readHead(file).then(function (bytes) {
+      var kind = sniff(bytes, file);
+      if (kind === "svg") return W.svg;
+      if (kind === "pdf") return W.notPhoto;
+      if (kind === "") return W.notImage;
+      if (file.size > rules.photoBytes) return "That file is " + megabytes(file.size) + ". The most is " + megabytes(rules.photoBytes) + ".";
+      if (kind === "heic") return "";
+      return pixelSize(file).then(function (size) { return size ? sizeProblem(rules, size.w, size.h) : ""; });
+    });
+  }
+  function logoView(ctx) {
+    var b = brandOf();
+    var rules = b && b.logoRules;
+    var W = rules && rules.words ? rules.words : {};
+    var host = el("div", "");
+    host.appendChild(el("p", "snote", EVERY_LINE));
+    if (!rules) { host.appendChild(el("p", "snote", "The logo can't be changed on this page.")); showView({ id: "logo", title: "Logo", nodes: [host] }); return; }
+    if (b.logo && b.logo.src) {
+      var cur = el("img", "logoprev");
+      cur.setAttribute("alt", b.logo.alt ? "Your logo: " + b.logo.alt : "Your logo");
+      cur.setAttribute("src", previewUrl(String(b.logo.src)));
+      host.appendChild(cur);
+    } else host.appendChild(el("p", "snote", "Your logo is your business name, as text."));
+    var tips = el("ul", "tips");
+    (rules.tips || []).forEach(function (t) { tips.appendChild(el("li", "", t)); });
+    host.appendChild(tips);
+    var note = el("p", "help");
+    note.setAttribute("role", "status");
+    var fileErr = el("p", "err");
+    fileErr.setAttribute("role", "alert");
+    var altErr = el("p", "err");
+    altErr.setAttribute("role", "alert");
+    var saveErr = el("p", "err");
+    saveErr.setAttribute("role", "alert");
+    var chosen = { id: null };
+    var busy = false;
+    var prev = el("img", "logoprev");
+    prev.setAttribute("alt", "The logo file you chose");
+    prev.hidden = true;
+    var pick = addAct(host, "Choose a logo file", function () {
+      if (busy) return;
+      chooseFile("image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif,.svg,image/svg+xml", function (input) {
+        var file = input.files[0];
+        fileErr.textContent = "";
+        chosen.id = null;
+        prev.hidden = true;
+        note.textContent = "Checking the file";
+        busy = true;
+        logoFileProblem(file, rules).then(function (problem) {
+          if (!sh.open || sh.view !== "logo") { busy = false; return; }
+          if (problem) { busy = false; note.textContent = ""; fileErr.textContent = problem; input.value = ""; return; }
+          var ctl = {
+            error: function (text) { fileErr.textContent = text || ""; },
+            busy: function (on) { busy = on; if (on) pick.setAttribute("aria-disabled", "true"); else pick.removeAttribute("aria-disabled"); },
+            close: function () { closeSheet({}); },
+            done: function (rec) {
+              var bad = rec && rec.width && rec.height ? sizeProblem(rules, rec.width, rec.height) : "";
+              if (bad) { chosen.id = null; note.textContent = ""; fileErr.textContent = bad; return; }
+              prev.hidden = false;
+              note.textContent = "Logo file added. Describe it, then choose Use this logo.";
+            }
+          };
+          upload(input, ctl, prev, note, chosen);
+        });
+      });
+    }, "", "choose");
+    host.appendChild(note);
+    host.appendChild(fileErr);
+    host.appendChild(prev);
+    var altLabel = el("label", "fld", "Describe your logo");
+    altLabel.setAttribute("for", "hl-logo-alt");
+    var alt = el("input", "");
+    alt.id = "hl-logo-alt";
+    alt.setAttribute("type", "text");
+    alt.value = b.logo && b.logo.alt ? b.logo.alt : businessName();
+    var help = el("p", "help", "Type your business name as the logo shows it. Screen readers read it out.");
+    help.id = "hl-logo-help";
+    var count = el("p", "help");
+    count.id = "hl-logo-count";
+    var n = function () { count.textContent = alt.value.length + " of " + rules.altMax; };
+    alt.addEventListener("input", n);
+    n();
+    alt.setAttribute("aria-describedby", "hl-logo-help hl-logo-count");
+    host.appendChild(altLabel);
+    host.appendChild(alt);
+    host.appendChild(help);
+    host.appendChild(count);
+    host.appendChild(altErr);
+    var done = function () { styleView(ctx, "logo"); announce("Logo changed, not published."); };
+    var use = button("Use this logo", "primary", function () {
+      if (use.getAttribute("aria-disabled") === "true") return;
+      altErr.textContent = "";
+      saveErr.textContent = "";
+      var text = alt.value.trim();
+      var src = chosen.id ? "upload:" + chosen.id : b.logo && String(b.logo.src).indexOf("upload:") === 0 ? b.logo.src : "";
+      if (!src) { saveErr.textContent = busy ? "The file is still being added." : "Choose a logo file first."; return; }
+      if (text === "") { altErr.textContent = W.noAlt; alt.setAttribute("aria-invalid", "true"); alt.focus({ preventScroll: true }); return; }
+      if (text.length > rules.altMax) { altErr.textContent = W.altTooLong; alt.setAttribute("aria-invalid", "true"); alt.focus({ preventScroll: true }); return; }
+      alt.removeAttribute("aria-invalid");
+      saveBrand("/logo", { src: src, alt: text }, saveErr, use, done);
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(use);
+    host.appendChild(acts);
+    if (b.logo) {
+      var none = button("Use my business name instead", "", function () {
+        if (none.getAttribute("aria-disabled") === "true") return;
+        saveBrand("/logo", null, saveErr, none, done);
+      });
+      host.appendChild(none);
+    }
+    host.appendChild(saveErr);
+    var tail = el("div", "");
+    askRow(tail, ctx);
+    showView({ id: "logo", title: "Logo", nodes: [host, tail], focus: pick });
+    sh.err = saveErr;
   }
   /* ---------- Files: the upload inbox, and the same list as a picker for a photo (build 6, PR 2) ---------- */
 
@@ -2409,7 +2771,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return ctl;
   }
 
-  var BRAND_LABELS = { "/colors/brand": "Brand color", "/colors/accent": "Accent color", "/fonts/display": "Heading font", "/fonts/body": "Body font", "/fonts/accent": "Accent font" };
+  var BRAND_LABELS = { "/colors/brand": "Brand color", "/colors/accent": "Accent color", "/logo": "Logo", "/fonts/display": "Heading font", "/fonts/body": "Body font", "/fonts/accent": "Accent font" };
   /* D4: the changes that show on every page (the business details, the menu names and the brand), in one line above the change list. */
   function everyPageLine() {
     var all = [];
@@ -3033,7 +3395,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return "/owner/edit/state?path=" + encodeURIComponent(path);
   }
   function refresh() {
-    return api("GET", stateUrl(pagePath)).then(function (res) {
+    /* The documents the page shows are asked for again, or their edits would stop showing after any other change. */
+    var keys = docKeys();
+    return api("GET", stateUrl(pagePath) + (keys.length ? "&docs=" + encodeURIComponent(keys.join(",")) : "")).then(function (res) {
       if (!res.ok) { say(res.message); return; }
       ingest(res);
       applyLayout();
