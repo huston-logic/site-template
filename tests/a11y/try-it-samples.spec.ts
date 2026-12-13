@@ -26,6 +26,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     // The editor script builds the bar after load: tap nothing before it says it is ready.
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const hero = headline(page);
+    const original = await hero.innerText();
     const ask = await openAsk(page, touch);
     await expect(ask.getByRole("textbox")).toBeDisabled();
     await expect(ask.getByText("On your own site you type anything here.")).toBeVisible();
@@ -41,11 +42,18 @@ test.describe("the demo's sample asks, at 390 wide", () => {
 
     await activate(page, ask.getByRole("button", { name: /^Make this headline shorter/ }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    await expect(hero).toHaveText("Short and clear");
+    // A placeholder gets the prepared words; real words are cut at a word to their first clause or first words.
+    if (original.includes("[[")) await expect(hero).toHaveText("Short and clear");
+    else {
+      await expect(hero).not.toHaveText(original);
+      const shorter = (await hero.innerText()).trim();
+      expect(shorter.length).toBeLessThan(original.length);
+      expect(original.startsWith(shorter.replace(/[.,;:]$/, ""))).toBe(true);
+    }
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await expect(bar.getByRole("button", { name: /^Undo: your ask: Make this headline shorter/ })).toBeVisible();
     await activate(page, bar.getByRole("button", { name: /^Undo/ }), touch);
-    await expect(hero).not.toHaveText("Short and clear");
+    await expect(hero).toHaveText(original);
     expectNoWrites(seen);
   });
 

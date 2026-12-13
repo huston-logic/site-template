@@ -4,7 +4,7 @@ import { siteConfig } from "../../site.config";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
-import { assets, brandFixedRefusal, chooseFile, headline, HEADLINE, HEADLINE_LABEL, JPEG, openScreen, openSheet, ownerSession, pageFiles, PNG, rigs, routeOwner, sheet, tile, type OwnerRig, webkitHeaders } from "./edit-sheet-support";
+import { assets, brandFixedRefusal, chooseFile, headline, HEADLINE, HEADLINE_LABEL, JPEG, makeRig, openScreen, openSheet, ownerSession, pageFiles, PNG, routeOwner, sheet, tile, type OwnerRig, webkitHeaders } from "./edit-sheet-support";
 
 // The pictures for the pull request: the tile sheet at 390 by 844, at twice the pixels, one PNG per screen, on a light and on a dark
 // section, for the owner and for the demo, saved to docs/proposals/edit-mode-tile-screens/ (or SHEET_SCREENS_DIR). Only with SHEET_SCREENS=1, in Chromium, so CI never runs it:
@@ -205,7 +205,7 @@ test("the owner's tiles and screens, light and dark", async ({ page, context, br
   test.setTimeout(300_000);
   const demo = demoPage("/edit-demo");
   const src = ((demo.blocks[1] as { content: { image: { src: string } } }).content.image).src;
-  const rig: OwnerRig = await (await rigs()).makeOwnerRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" }, { ai: {}, assets });
+  const rig: OwnerRig = await makeRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(demo, null, 2) + "\n", [`public${src}`]: "image-bytes" }, { ai: {}, assets });
   await webkitHeaders(page, browserName);
   await routeOwner(page, rig);
   await rearrange(page, "/edit-demo");

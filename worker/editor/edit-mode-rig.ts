@@ -163,6 +163,8 @@ export interface RigOptions {
   ai?: { monthlyCredits?: number; dailyCredits?: number; bigAsks?: { perMonth: number; selfServe?: boolean } };
   /** Wires a scripted mock big build runner (only with `ai.bigAsks.perMonth` above 0); the rig exposes it as `big`. */
   bigRunner?: MockRunner;
+  /** This site's own settings that change what the editor may do (site.config.ts); the browser specs pass them so the rig is the site's editor. Default: both off. */
+  site?: { fixedBrand?: boolean; fixedMenu?: boolean };
   /** Makes the fake KV refuse a second write to one key within a request, as Workers KV can. */
   strictKv?: boolean;
   /** The Worker's static assets; with none, Edit mode's section pieces are not found. */
@@ -195,7 +197,7 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
   const ask = { ...DEFAULT_ASK_SETTINGS, enabled: ai !== undefined, ...(ai?.monthlyCredits !== undefined ? { monthlyCredits: ai.monthlyCredits } : {}), ...(ai?.dailyCredits !== undefined ? { dailyCredits: ai.dailyCredits } : {}), ...(ai?.bigAsks ? { bigAsks: { perMonth: ai.bigAsks.perMonth, selfServe: ai.bigAsks.selfServe === true } } : {}) };
   const t = makeUploadsEditor({
     github: new FakeGitHub({ ...files, ...pages }),
-    config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, ask, workersSubdomain: "rig-account" },
+    config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, ask, workersSubdomain: "rig-account", fixedBrand: options.site?.fixedBrand === true, fixedMenu: options.site?.fixedMenu === true },
   });
   if (options.strictKv === true) t.kv.strict = true;
   const requests: unknown[] = [];

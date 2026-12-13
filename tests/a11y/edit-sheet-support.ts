@@ -23,6 +23,7 @@ export interface OwnerRig {
 }
 export interface RigOptions {
   ai?: { monthlyCredits?: number; dailyCredits?: number; bigAsks?: { perMonth: number; selfServe?: boolean } };
+  site?: { fixedBrand?: boolean; fixedMenu?: boolean };
   /** A scripted mock big build runner (worker/editor/edit-mode/ask/big-build.ts). */
   bigRunner?: unknown;
   assets?: { fetch(request: Request | globalThis.Request): Promise<Response> };
@@ -111,9 +112,12 @@ export async function routeOwner(page: Page, rig: OwnerRig): Promise<void> {
   });
 }
 
+/** An owner rig that behaves as this site's editor: its own fixedBrand and fixedMenu settings. */
+export const makeRig = async (pages: Record<string, string>, options: RigOptions = {}): Promise<OwnerRig> => (await rigs()).makeOwnerRig(pages, { site: SITE, ...options });
+
 /** A signed-in owner with a rig, on a page that is routed to it. */
 export async function ownerSession(page: Page, context: BrowserContext, browserName: string, pages: Record<string, string> = pageFiles(), options: RigOptions = {}): Promise<OwnerRig> {
-  const rig = await (await rigs()).makeOwnerRig(pages, options);
+  const rig = await makeRig(pages, options);
   await context.addCookies([{ name: "hl_edit", value: "1", url: BASE }]);
   await webkitHeaders(page, browserName);
   await routeOwner(page, rig);
@@ -184,6 +188,14 @@ if (typeof homeFirst !== "string") throw new Error("src/content/pages/home.json 
 /** The words the owner taps first: the first required text field of the Home page's first section (the template's hero headline). */
 export const HEADLINE: TappableText = firstTextOf(homeFirst);
 export const HEADLINE_LABEL = HEADLINE.label;
+/** The headline's words in the Home page file, without placeholder brackets. */
+export const HEADLINE_WORDS: string = String(homeFile.blocks?.[0]?.content?.[HEADLINE.pointer.slice(1)] ?? "").replace(/\[\[|\]\]/g, "");
+/** Home's page file with its headline set to `words`: the Worker's copy of the page when a spec needs real words where the template has a [[placeholder]]. */
+export function withHeadline(files: Record<string, string>, words: string): Record<string, string> {
+  const home = JSON.parse(files["src/content/pages/home.json"]!) as { blocks: { content: Record<string, unknown> }[] };
+  home.blocks[0]!.content[HEADLINE.pointer.slice(1)] = words;
+  return { ...files, "src/content/pages/home.json": `${JSON.stringify(home, null, 2)}\n` };
+}
 /** The section type's title, as the ask view names it ("This headline, in Hero"). */
 export const HEADLINE_BLOCK_TITLE: string = registry.find((d) => d.type === homeFirst)?.title ?? homeFirst;
 /** An optional line the Home page actually shows (the template's hero introduction): the first optional text field that has words in home.json; null when Home has none. */

@@ -200,6 +200,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await tile(dlg, "Style").focus();
     await page.keyboard.press("Enter");
     const style = sheet(page, "Style");
+    if (await brandFixedRefusal(style)) return;
     await expect(style).toBeVisible();
     await expect(style.locator(":focus")).toHaveCount(1);
     const key = async (target: Locator): Promise<void> => {

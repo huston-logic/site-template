@@ -20,7 +20,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     // A site whose blog is off (its page file is archived) builds no post pages: say so, since there is no post to edit.
     if (!BLOG_BUILT) {
       expect((await page.goto("/blog/example"))?.status()).toBe(404);
-      await expect(page.locator("[data-hl-doc]")).toHaveCount(0);
+      await expect(page.locator('[data-hl-doc^="item:posts/"]')).toHaveCount(0);
       return;
     }
     await page.goto("/blog/example");
@@ -153,7 +153,7 @@ test.describe("documents in try-it mode, at 390 wide", () => {
     const seen = watch(page);
     if (!BLOG_BUILT) {
       expect((await page.goto("/blog/example?try-it"))?.status()).toBe(404);
-      await expect(page.locator("[data-hl-doc]")).toHaveCount(0);
+      await expect(page.locator('[data-hl-doc^="item:posts/"]')).toHaveCount(0);
       return;
     }
     await page.goto("/blog/example?try-it");

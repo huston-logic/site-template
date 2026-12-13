@@ -88,7 +88,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
       await card.getByRole("button", { name: "Done" }).tap();
     } else {
       // In place.
-      await expect(page.locator('[contenteditable][aria-label=HEADLINE_LABEL]')).toBeFocused();
+      await expect(page.locator(`[contenteditable][aria-label="${HEADLINE_LABEL}"]`)).toBeFocused();
       await page.keyboard.press("Control+A");
       await page.keyboard.type("Words I changed in the demo");
       await page.keyboard.press("Enter");
