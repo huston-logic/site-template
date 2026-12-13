@@ -64,6 +64,7 @@ function createProvider(origin: string): OAuthProvider<ProviderEnv> {
           theme: siteConfig.editor.pageColors,
           ...(ask ? { ask } : {}),
           ...(env.ASSETS ? { assets: env.ASSETS } : {}),
+          ...(env.EDITOR_KV ? { kv: env.EDITOR_KV } : {}),
           ...(env.EDITOR_RATE_LIMIT ? { rateLimit: env.EDITOR_RATE_LIMIT } : {}),
         });
       },

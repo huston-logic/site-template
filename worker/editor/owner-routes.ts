@@ -60,6 +60,8 @@ export interface OwnerContext {
   ask?: AskService;
   /** The Worker's static assets (`env.ASSETS`), for Edit mode's section pieces. */
   assets?: AssetsLike;
+  /** EDITOR_KV, for Edit mode's daily count of requests to Huston Logic. */
+  kv?: KVNamespace;
   rateLimit?: RateLimit;
   fetch?: typeof fetch;
   now?: () => Date;
@@ -113,7 +115,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const url = new URL(request.url);
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}) }, owner, {
+  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}), ...(ctx.kv ? { kv: ctx.kv } : {}), ...(ctx.now ? { now: ctx.now } : {}) }, owner, {
     notFound: () => message("Page not found", "There is nothing at this address.", 404),
     crossSite: () => html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link: { href: "/owner/edit", label: "Open Edit mode" } }), 403),
   });
