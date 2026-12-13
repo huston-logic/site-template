@@ -2639,6 +2639,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   /* A refused color answers with its reason and, when one exists, the nearest shade that is readable: refused(res) is told, otherwise the words show in err. */
   function saveBrand(pointer, value, err, control, after, refused) {
+    /* A save can come back after the owner has moved to another screen: it then only says so, and never redraws or moves focus. */
+    var from = sh.view;
     err.textContent = "";
     if (control) control.setAttribute("aria-disabled", "true");
     api("POST", "/owner/edit/draft", { page: "settings:brand", pointer: pointer, value: value }).then(function (res) {
@@ -2650,7 +2652,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         return null;
       }
       if (st) st.draft.count = res.count;
-      return refresh().then(function () { after(); });
+      return refresh().then(function () { if (sh.open && sh.view === from) after(); else announce("Saved, not published."); });
     }).catch(function (e) {
       if (control) control.removeAttribute("aria-disabled");
       if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
