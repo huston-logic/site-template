@@ -9,9 +9,9 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #74 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #73 (build 6 PR 2) merged 2026-12-13 02:51 UTC, #70 (docs: auto-merge for every PR) 06:10 UTC after its branch was updated from `main`, #74 (Edit mode build 7) 07:46 UTC. **Open:** this STATUS update.
-- **Edit mode (#61 to #74), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Page, New, Files, Style); words, photos, links, page names and search text,
-  the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only.
+- **Merged:** PRs #1 to #76 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #74 (Edit mode build 7) 2026-12-13 07:46 UTC, #76 (the a11y suite on 2 CI workers) 09:08 UTC. **Open:** Edit mode build 8, PR 1 (looks); PR 2 (voice and facts) follows from the updated `main`.
+- **Edit mode (#61 to #74, build 8 open), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Page, New, Files, Style); words, photos, links, page names and search text,
+  the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8 adds Looks on the Style screen: a whole-site set of colors and fonts, tried at once and published as one change.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults (item 31).
@@ -111,7 +111,7 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    Mocks could not prove the real Durable Object counts, Turnstile in the ask box on Safari, or the real API.
 41. Walk build 4 on the first real site with Edit mode on (after 35), on a phone: add, edit, move, remove, take back, new page, publish; the live page matches the draft.
 42. Posts, team members and other collection items still cannot be added or removed by tapping (in-block lists can, since build 6). Lists of plain paragraphs and lists nested in a field are not offered either.
-43. Walk builds 6 and 7 on your iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (26 steps, 14 to 19 new in build 7; tests cannot show iOS keyboards, the bottom address bar or VoiceOver); then `npm run test:sheet` on the Mac (WebKit could not be installed in the cloud).
+43. Walk builds 6 to 8 on your iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (30 steps; 14 to 19 are build 7, 27 to 30 build 8's looks; tests cannot show iOS keyboards, the bottom address bar or VoiceOver); then `npm run test:sheet` on the Mac (WebKit could not be installed in the cloud).
 44. Decide whether CI's `a11y` job should also run the sheet specs in WebKit (owner-only `ci.yml` edit: install webkit, run `npm run test:sheet`; about 1 minute more).
 45. Port #71 to each client site: the launch gate (`scripts/check-placeholders.mjs` and its test), the sheet's Escape fix and the burst
    (hustonlogic.com already has `editInPlace`). On each live site, read the Cloudflare build command and run exactly that before a deploy is called safe. Port build 6 to hustonlogic.com too (it has Edit mode and try-it): the editor scripts, `worker/editor/edit-mode/`, `src/edit-mode/`, `scripts/finish-build.mjs`, `scripts/fixed-images.mjs` and their tests, then item 43.
@@ -121,9 +121,13 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 49. Set `approved` in `src/content/brand.json` on each client site from its style guide (Huston Logic's choice; the template's are examples). Copy to approve: the logo tips and refusals in `src/edit-mode/logo-rules.ts`, the outside-color warning.
 50. Watch item: one keyboard-only test (`try-it-style.spec.ts`, "one full flow by keyboard only") timed out once waiting for the file chooser; it then passed every run here (about 70 across the owner and demo versions). If `a11y` fails on it, re-run once and tell Huston Logic; do not skip it.
 51. Decided 13 December: the `a11y` suite runs on 2 CI workers (`workers` in `playwright.config.ts`), not a higher cap; the 10-minute cap and the 15-minute job limit stay. Locally with `CI=1` the full suite (380 tests) passed in 6.6 minutes. If a red `a11y` still says "Timed out waiting 600s", re-run failed jobs once and tell Huston Logic.
+52. Decide (design, so yours): whether corner shape becomes a setting a look can change. Today the radii are fixed tokens in `src/app/hl.css`; they could move into `brand.json` with every page pixel-identical, but that reverses "Spacing, shape and motion are not settings" and needs designed alternatives (spec 2026-12-13 build 8, L0 and L7). Button style and spacing stay code either way.
 
 ## For the master
 
+- Owners can try a whole new look for their site in one tap: a set of their approved brand colors and a font pairing, shown on every page at once, published as one change; no AI.
+- A look changes only colors and fonts; corner shape, button style and spacing stay part of the design (whether shape becomes a setting is open).
+- The accessibility check in CI now runs two test workers side by side instead of raising its time limit.
 - Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
 - Owners can now change their logo by tapping, with plain instructions; SVG logos still go through Huston Logic, because an SVG can carry hidden code.
 - A picked font shows on the page at once; the font files load only while editing, never for visitors.
