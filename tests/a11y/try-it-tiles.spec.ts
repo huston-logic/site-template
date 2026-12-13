@@ -65,6 +65,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
   test("a footer phone shows the every-page line on its tile screen", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.goto("/?try-it");
+    await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
     const phone = page.locator('footer [data-hl-f="/phone"]');
     await phone.scrollIntoViewIfNeeded();
     await press(phone, touch);
