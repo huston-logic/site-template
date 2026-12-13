@@ -13,10 +13,12 @@ export default defineConfig({
   testDir: "tests/a11y",
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: process.env.CI ? 1 : undefined,
-  // A cap for a run that hangs, not a speed target: each test still has its own 30 second limit. The suite runs on one
-  // worker; at 278 tests it takes about 4.3 minutes on the runner, and a site with more pages passes 5 minutes (one site's
-  // 316 tests took about 5.2). 10 minutes leaves room for growth inside the a11y job's 15 minute limit in ci.yml.
+  // Two workers on CI (Grant, 2026-12-13, Needs Grant 51): on one worker 381 tests outgrew the 10 minute cap below. Each
+  // test opens its own page and owner rig, so files run side by side safely.
+  workers: process.env.CI ? 2 : undefined,
+  // A cap for a run that hangs, not a speed target: each test still has its own 30 second limit. On one worker 354 tests
+  // took 9.2 minutes on the runner (December 2026); two workers keep the suite well inside 10 minutes, which leaves room
+  // inside the a11y job's 15 minute limit in ci.yml.
   globalTimeout: 10 * 60 * 1000,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
