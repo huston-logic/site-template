@@ -1173,7 +1173,8 @@ Each command prints an id of 32 characters. Copy both. They go in `site.config.t
 4. Add one policy. Its action is Allow, and its Include rule lists the owner emails and nobody else. These must match `editor.ownerEmails` in `site.config.ts`.
 5. Save. Copy the **Application Audience (AUD) tag** shown for the application. It goes in `site.config.ts` in step e. It is not a secret.
 6. Note the **team name**. It is the part of the team's address before `.cloudflareaccess.com`. It goes in `site.config.ts` in step e.
-7. Do not protect `/mcp`, `/oauth` or `/.well-known`. The AI app signs in through the site's own OAuth sign-in (a standard way to let an app act for a user without sharing a password). Those paths must stay open to the AI app.
+7. Optional, and Grant's decision: passkeys and a one-month session make sign-in one Face ID tap. See "Two decisions for Grant (build 9)", Decision 1, below.
+8. Do not protect `/mcp`, `/oauth` or `/.well-known`. The AI app signs in through the site's own OAuth sign-in (a standard way to let an app act for a user without sharing a password). Those paths must stay open to the AI app.
 
 ### Before you turn the editor on
 
@@ -1515,6 +1516,93 @@ change, write the proposed file to the scratchpad and list it for Grant to copy 
 
 END OF BRIEF
 ```
+
+## Two decisions for Grant (build 9, 13 December 2026)
+
+Nothing here is built or changed. Each is a choice in Grant's own accounts. Sources: Cloudflare's documentation, read on 13
+December 2026 from its source files (`cloudflare/cloudflare-docs` on GitHub, branch `production`, under
+`src/content/docs/cloudflare-one/`), because the docs website could not be reached from the session. Lines marked "(not
+checked)" come from memory and should be checked on the pricing page before relying on them.
+
+### Decision 1: making sign-in easier without weakening it
+
+Today the owner signs in at `/owner` with a code emailed by Cloudflare Access (one-time PIN). Access gives a session that
+lasts 24 hours by default, so on a phone the owner types a code almost every day.
+
+**How long an owner can stay signed in.**
+
+- Access has two timers. The global session (Zero Trust, Access controls, Access settings, "Set your global session
+  duration") can be 15 minutes to one month; the default is 24 hours. Each application has its own session (Access controls,
+  Applications, the app, Edit, Session Duration), from "no session" up to one month; the default is 24 hours.
+- Cloudflare's docs say a longer global session is the safer way to allow long sessions: the global token cannot open an
+  app on its own, and Access quietly renews an app's token while the global one is valid and the policy still passes.
+- A session can be revoked at any time (per app or per person), for example after a lost phone.
+- Recommendation: one month for both. The Worker still checks the Access token and the owner list on every `/owner`
+  request, the editor never publishes without its checks, and only one change can be on its way at a time. If a month
+  feels long, 7 days is a good middle.
+
+**Passkeys (recommended).** Access now offers passkeys as a sign-in method of its own: no Google project, no password, one
+Face ID or fingerprint tap on an iPhone. A passkey is a login stored on the phone that only works on the site it was made
+for, so it cannot be phished.
+
+- It is set up once for the whole account (Zero Trust, Integrations, Identity providers, Add an identity provider,
+  Passkeys), then allowed on each site's owner app.
+- The first time, the owner proves their email with the emailed code and then saves a passkey. After that, sign-in is one
+  tap. Huston Logic can delete a lost phone's passkey (Team and Resources, Users, the person, Passkeys).
+- Not yet proven: whether one passkey works on every client site. Passkeys belong to the account's team domain
+  (`<team>.cloudflareaccess.com`), so it should; test with two sites before promising it.
+- Cost: no extra charge; it uses the same seats as today.
+
+**Google beside the emailed code (plan B).** Access can offer "Sign in with Google" beside the code on the same page.
+It is set up once for every site, because Google sends people back to the team domain, not to the site.
+
+- A personal Gmail works with the plain Google provider (no Google Workspace needed); the owner list must hold that Gmail
+  address.
+- Grant makes one Google Cloud project with an OAuth client (type Web application; JavaScript origin
+  `https://<team>.cloudflareaccess.com`; redirect `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback`) and pastes
+  its client id and secret into Zero Trust, Integrations, Identity providers, Google. Google charges nothing for this
+  (not checked). Publish the consent screen to production so sign-ins do not expire (not checked).
+- "Skip the picker" (instant sign-in) needs exactly one sign-in method on the app, so it cannot be combined with the
+  emailed code as a fallback. Keep the picker.
+
+**What it costs.** Zero Trust's free plan covers up to 50 people across the whole account, Huston Logic's own logins
+included; past that it is about $7 a person a month (not checked). One owner per site means about 50 sites fit on the free
+plan. An account can hold 500 Access applications.
+
+**Steps for the recommendation (passkeys, one-month sessions).**
+
+1. Zero Trust, Integrations, Identity providers, Add an identity provider, Passkeys. Turn on "Automatically prompt on the
+   login page". Save. (Once for the account.)
+2. Keep One-time PIN in that list: it is the way to save a first passkey and the way back after a lost phone.
+3. Zero Trust, Access controls, Access settings, Set your global session duration: 1 month. Save.
+4. For each site: Access controls, Applications, the site's owner app, Edit.
+5. Login methods: turn off "Accept all available identity providers"; tick Passkeys and One-time PIN. Leave instant sign-in off.
+6. Session Duration: 1 month. Save. Keep the policy as it is (Allow, the owner's email only, the same as `editor.ownerEmails`).
+7. On the owner's iPhone: open `https://<site>/owner`, choose "Sign in with a passkey", then "Don't have a passkey? Set one
+   up", type the emailed code, name it "iPhone" and approve with Face ID. Next time: one Face ID tap.
+8. Try the same passkey on a second site. If it does not work there, the owner saves one passkey per site.
+9. Lost phone: Users, the person, delete the passkey; then revoke their sessions.
+
+No code changes: the Worker keeps checking the same Access token and the same owner list.
+
+### Decision 2: whose AI key
+
+Every AI call reads its key in one place (`askKey` in `worker/editor/edit-mode/ask/key.ts`), so either answer can be
+chosen per site later. Nothing is built for either yet, and there is no screen where an owner types, sees or stores a key.
+
+| | Huston Logic's key | The owner's own key |
+|---|---|---|
+| What the owner does | Nothing. | Opens an Anthropic account, adds a card, makes a key and hands it over. |
+| Who pays | Huston Logic, inside the monthly fee. | The owner, on their own card. |
+| What it costs a site | About $3 a month at most with the default credits (100 a month, 30 a day; small ask 1 credit, medium ask 5), usually cents; about $30 a month in the worst case where every plan fails (see "The ask box", Credits). | The same dollars, on the owner's bill. |
+| How credits behave | As built: they are the cost control, and the workspace spending limit is the backstop. | Still counted, but they now guard the owner's money; owners may want more or none. |
+| How the key is stored | A Worker secret Huston Logic sets with `npx wrangler secret put ANTHROPIC_API_KEY` (already documented). | The same secret, but Huston Logic must first receive the owner's key, which tends to travel by email or chat, or a new encrypted store would be needed. |
+| What can go wrong | A leaked key. One Anthropic workspace per site, each with its own monthly spending limit, keeps one leak or one runaway site from touching the others. | The owner's card is declined and the AI quietly stops; keys get lost or revoked; the owner gets a bill they do not understand; Huston Logic holds a secret that is not its own. |
+| What it means for pricing | Credits are part of the plan ("asks included"); a heavy site gets more credits for more money. | Cheaper plan on paper, but more support calls and a harder setup. |
+
+Recommendation: Huston Logic's key, one Anthropic workspace per site with a monthly spending limit of about $10 (about three
+times the normal worst case), one key per site set as a Worker secret by Huston Logic, credits bundled into the monthly fee.
+Treat an owner's own key as a custom job, entered by Huston Logic on a call, never by email or chat.
 
 ## One connector per client (not built)
 

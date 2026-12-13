@@ -9,8 +9,8 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #81 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), 2026-12-13, all required checks green. **Open:** build 9, PR 4 (easy sign-in, the showcase recorder), auto-merge queued.
-- **Edit mode (#61 to #81; build 9 in progress), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
+- **Merged:** PRs #1 to #82 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), 2026-12-13, all required checks green. **Open:** build 9, PR 5 (two decisions, docs only), auto-merge queued.
+- **Edit mode (#61 to #82; build 9 done), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
@@ -118,6 +118,7 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 53. Build 8 copy and ports. Copy to approve: the Business screen's words and the Voice form's labels and hints (`worker/editor/edit-mode/script.ts`, `src/settings/voice.ts`), and `src/content/voice.json`'s seed. Every site needs `src/content/voice.json` now (the content check fails without it): a client port copies it with the code. The build now also refuses a social link that is not https on its network's own site (the draft route already did): check each client's `business.json` before porting. Port builds 6 to 8 to hustonlogic.com with item 45.
 
 54. Build 9 copy and decisions. Copy to approve: the Undo and Redo labels, "Your changes", "Your style now" lines, the Files lines, the say-back ("Here is what I think you want:", "This uses 5 of your credits. Build it?"), the partial and Huston Logic lines, and the three demo samples' words (`worker/editor/edit-mode/script.ts`, `ask-script.ts`, `try-it/script.ts`). Decide: a failed or empty plan gives its 4 credits back (your brief), so a month of failing plans could cost about $30 for one site (2 tries per say-back); keeping the credits when the AI answered but the plan was unusable would close that. Follow-up, not urgent: `editReview` writes the draft twice in one request (from before build 9; Workers KV allows one write per key per second).
+55. Two decisions from build 9 (details in `docs/EDITING.md`, "Two decisions for Grant (build 9)"). Sign-in: recommended passkeys beside the emailed code and one-month sessions (Zero Trust settings only, no code; steps there; test one passkey on two sites). AI key: recommended Huston Logic's key, one Anthropic workspace per site with a monthly spending limit of about $10, credits bundled in the monthly fee; an owner's own key only as a custom job.
 
 ## For the master
 
@@ -133,7 +134,7 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 - Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
 - Owners can now change their logo by tapping, with plain instructions; SVG logos still go through Huston Logic, because an SVG can carry hidden code.
 
-## Last run: Edit mode, build 9 (2026-12-13, in progress)
+## Last run: Edit mode, build 9 (2026-12-13)
 
 Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `docs/superpowers/specs/2026-12-13-edit-mode-build-9-design.md`, `docs/superpowers/plans/2026-12-13-edit-mode-build-9.md`. Opus planned and reviewed; Sonnet implementers in worktrees.
 - **PR 1, fixes from the phone:** named Undo and Redo (history under its own KV key, one write per key per call, a stale step refused); the change list with Take back; Switch page; Style's peek and "Your style now"; Files with where each is used; a11y scans wait for the top. Review: 12 findings (two high: a double KV write Workers KV refuses, Undo from a second window), all fixed. Proof: production `out/` byte-identical to `main` (a leaked Tailwind class caught); a11y suite 444 passed, 0 failed; history specs 112/112 repeated. Weight: owner script 55.8 to 61.5 KB gzipped, demo 81.5 to 90.7 KB; visitors nothing.
@@ -141,9 +142,9 @@ Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `do
 - **PR 3, more by tapping:** Add a team member, post, video or episode (never a testimonial: those need the client's written OK) and Take out any of them (archived, nothing deleted), through the editor's existing `add_item` and `set_item_status`; a section's Design (its declared variants) and a video's or episode's address (the embed rules). A new page's lists before publishing stay queued (Needs Grant 48). Review: 12 findings, none high, all fixed. A padding class in a test helper that leaked into visitors' CSS was caught by the byte-compare and replaced with a style.
 
 - **PR 4, easy sign-in and the showcase recorder:** `editor.signInLink` (off by default) adds "Site owner? Sign in" to the footer only with the editor on, in a production build (and `sync:config` then turns the workers.dev address off, so the link can never be dead); `/owner` leads with Edit this site and a home-screen tip; a run-out sign-in says so and offers Sign in again, back to the same page; `npm run showcase:record` films the demo at 390 by 844 (H.264 mp4 about 290 KB, webm, poster, four stills, captions as data). Review: 9 findings (three medium), all fixed.
-| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 |
-|---|---|---|---|
-| Wall-clock time | 10:30 to 13:25 UTC | 12:00 to 14:25 UTC | 13:20 to about 15:10 UTC |
-| Commits | 19 plus 6 merges | 9 plus 5 merges | 7 plus 3 merges |
-| Time in checks | about 45 minutes | about 35 minutes | about 25 minutes |
-| Time waiting on CI | about 35 minutes (one a11y retry after a test fix) | about 25 minutes | see the PR |
+| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 (#81) | PR 4 (#82) | PR 5 (docs) |
+|---|---|---|---|---|---|
+| Wall-clock time | 10:30 to 13:25 UTC | 12:00 to 14:25 | 13:20 to 15:45 | 13:20 to 16:05 | 12:00 to 16:15 |
+| Commits | 19 plus 6 merges | 9 plus 5 merges | 9 plus 4 merges | 8 plus 4 merges | 1 plus 3 merges |
+| Time in checks | about 45 minutes | about 35 minutes | about 30 minutes | about 25 minutes | about 2 minutes |
+| Time waiting on CI | about 35 minutes (one a11y fix) | about 25 minutes | about 40 minutes (the suite hit its cap; a test fixed) | about 15 minutes | see the PR |
