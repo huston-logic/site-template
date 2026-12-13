@@ -9,6 +9,7 @@ import { paymentProvider } from "../payments/provider.ts";
 import { sessionState } from "../payments/session-state.ts";
 import { createUploadStore } from "../uploads/store.ts";
 import { createCertificateDesk, type CertificateDesk } from "./certificates.ts";
+import type { BigBuildRunner } from "./edit-mode/ask/big-build.ts";
 import { createAsk, type AskService } from "./edit-mode/ask/service.ts";
 import { createGitHub } from "./github.ts";
 import { createEditor } from "./service.ts";
@@ -39,7 +40,7 @@ function certificateDesk(config: WorkerConfig, env: EditorEnv): CertificateDesk 
 }
 
 /** The ask box, or undefined: it needs Edit mode, `editor.editMode.ai.enabled` and the ANTHROPIC_API_KEY secret, else every ask route is a 404. */
-export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, deps: { fetch?: typeof fetch; now?: () => Date } = {}): AskService | undefined {
+export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, deps: { fetch?: typeof fetch; now?: () => Date; bigRunner?: BigBuildRunner } = {}): AskService | undefined {
   if (!config.editor.editMode || !config.editor.ask.enabled || !env.ANTHROPIC_API_KEY || !env.EDITOR_KV) return undefined;
   return createAsk({
     editor,
@@ -49,6 +50,7 @@ export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, d
     env,
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
     ...(deps.now ? { now: deps.now } : {}),
+    ...(deps.bigRunner ? { bigRunner: deps.bigRunner } : {}),
   });
 }
 

@@ -123,7 +123,8 @@ const MAX_PDF_BYTES = 10_000_000; // the scope check's PDF cap (scripts/change-s
 const BUCKET_NAME = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
 const ASK_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5"];
-const ASK_KEYS = ["enabled", "model", "planModel", "monthlyCredits", "dailyCredits"];
+const ASK_KEYS = ["enabled", "model", "planModel", "monthlyCredits", "dailyCredits", "bigAsks"];
+const BIG_KEYS = ["perMonth", "selfServe"];
 
 /** Whole numbers of asks from 1 to 1,000. */
 const askCredits = (value) => Number.isInteger(value) && value >= 1 && value <= 1000;
@@ -148,6 +149,23 @@ function askProblems(c, mode) {
   if (askCredits(ai.monthlyCredits) && askCredits(ai.dailyCredits) && ai.dailyCredits > ai.monthlyCredits) {
     problems.push(`${where}.dailyCredits (${ai.dailyCredits}) is more than monthlyCredits (${ai.monthlyCredits}), so the daily cap could never be reached`);
   }
+  problems.push(...bigAsksProblems(ai, where));
+  return problems;
+}
+
+/** `editor.editMode.ai.bigAsks`: { perMonth: 0 to 10, selfServe }. Above 0 the ask box must be on. */
+function bigAsksProblems(ai, ask) {
+  const big = ai.bigAsks;
+  if (big === undefined) return [];
+  const where = `${ask}.bigAsks`;
+  if (typeof big !== "object" || big === null || Array.isArray(big)) return [`${where} must be { perMonth, selfServe }`];
+  const problems = [];
+  for (const key of Object.keys(big)) {
+    if (!BIG_KEYS.includes(key)) problems.push(`${where}.${key} is not a big builds setting. The settings are: ${BIG_KEYS.join(", ")}`);
+  }
+  if (!Number.isInteger(big.perMonth) || big.perMonth < 0 || big.perMonth > 10) problems.push(`${where}.perMonth must be a whole number from 0 to 10, not ${JSON.stringify(big.perMonth)}`);
+  else if (big.perMonth > 0 && ai.enabled !== true) problems.push(`${where}.perMonth is ${big.perMonth}, but the ask box (editor.editMode.ai.enabled) is off. Big builds start from a big ask, so turn the ask box on first`);
+  if (typeof big.selfServe !== "boolean") problems.push(`${where}.selfServe must be true or false`);
   return problems;
 }
 

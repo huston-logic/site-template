@@ -255,6 +255,20 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         });
       });
       var row = el("div", "acts");
+      /* Big builds (B9): only when the answer carries the month's allowance, so with it off nothing here changes. */
+      var bb = res.bigBuild;
+      if (bb && ASK && ASK.big) {
+        var left = bb.left;
+        var uses = el("p", "", left < 1
+          ? "You have used all " + bb.perMonth + " big builds this month." + (bb.renews ? " They renew on " + bb.renews + "." : " They renew next month.")
+          : "This uses 1 of your " + bb.perMonth + " big builds this month. You have " + left + " left.");
+        uses.id = "hl-big-uses";
+        sayBox.appendChild(uses);
+        var previewBtn = button("Build a preview", "primary", function () { startBig(previewBtn); });
+        if (left < 1) { previewBtn.setAttribute("aria-disabled", "true"); previewBtn.setAttribute("aria-describedby", "hl-big-uses"); }
+        row.appendChild(previewBtn);
+        sendBig.className = "";
+      }
       row.appendChild(sendBig);
       row.appendChild(button("Change my ask", "", function () { forget(); showActs(); }));
       sayBox.appendChild(row);
@@ -262,6 +276,102 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       acts.hidden = true;
       sayUp = true;
       lock(true);
+      head.focus();
+    }
+    /* A big build: queued, building, checks running, then a preview to open, accept or drop. Polled while the sheet is open. */
+    var bigTimer = 0;
+    var bigLast = "";
+    /* The status line is the one live region for a big build, and it speaks only when its words change. */
+    function bigSay(line) { if (line !== bigLast) { bigLast = line; show([line]); } }
+    function bigStop() { if (bigTimer) { clearTimeout(bigTimer); bigTimer = 0; } }
+    function startBig(btn) {
+      if (busy || btn.getAttribute("aria-disabled") === "true") return;
+      busy = true;
+      btn.setAttribute("aria-disabled", "true");
+      bigLast = "";
+      bigSay("Queued");
+      api("POST", "/owner/edit/ask/big/start", {}).then(function (r) {
+        busy = false;
+        if (!r.ok) { btn.removeAttribute("aria-disabled"); bigSay(r.message || "That could not be started. Try again."); return; }
+        sayUp = false;
+        bigProgress(r);
+      }).catch(function (err) {
+        busy = false;
+        btn.removeAttribute("aria-disabled");
+        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) bigSay(NETWORK);
+      });
+    }
+    function bigNext() {
+      bigStop();
+      bigTimer = setTimeout(function () {
+        bigTimer = 0;
+        if (!alive()) return;
+        fetch("/owner/edit/ask/big/status", { method: "GET", credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
+          if (response.status === 404) { bigDone(["Big builds are switched off, so there is nothing to check on."]); return null; }
+          if ((response.headers.get("content-type") || "").indexOf("application/json") < 0) throw new Error("signin");
+          return response.json();
+        }).then(function (r) {
+          if (!r || !alive()) return;
+          if (r.ok) bigProgress(r); else { bigSay(r.message || NETWORK); bigNext(); }
+        }).catch(function (err) {
+          if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { bigSay(NETWORK); bigNext(); }
+        });
+      }, 1500);
+    }
+    function bigDone(lines, first) {
+      clear(sayBox);
+      var fin = button("Done", "primary", function () { bigStop(); showActs(); box.value = ""; updateCount(); });
+      sayBox.appendChild(fin);
+      sayBox.hidden = false;
+      acts.hidden = true;
+      bigLast = "";
+      bigSay(lines[0]);
+      (first || fin).focus();
+    }
+    function bigProgress(r) {
+      if (r.state === "ready" && r.previewUrl && /^https:\/\//.test(r.previewUrl)) { bigReady(r); return; }
+      if (r.state === "failed" || r.state === "none") { bigDone([r.message || "Couldn't finish: nothing was changed"]); return; }
+      bigSay(r.message || "Building");
+      bigNext();
+    }
+    function bigReady(r) {
+      bigStop();
+      clear(sayBox);
+      var head = el("p", "sayhead", r.message || "Ready: open the preview");
+      head.setAttribute("tabindex", "-1");
+      sayBox.appendChild(head);
+      var link = el("a", "", "Open the preview (opens in a new tab)");
+      link.href = r.previewUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      var p = el("p", "");
+      p.appendChild(link);
+      sayBox.appendChild(p);
+      var acting = false;
+      function act(which, btn) {
+        if (acting) return;
+        acting = true;
+        btn.setAttribute("aria-disabled", "true");
+        api("POST", "/owner/edit/ask/big/" + which, {}).then(function (res) {
+          acting = false;
+          if (!res.ok) { btn.removeAttribute("aria-disabled"); bigLast = ""; bigSay(res.message || "That did not work. Try again."); btn.focus(); return; }
+          bigDone([res.message]);
+        }).catch(function (err) {
+          acting = false;
+          btn.removeAttribute("aria-disabled");
+          if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { bigLast = ""; bigSay(NETWORK); btn.focus(); }
+        });
+      }
+      var accept = button("Accept", "primary", function () { act("accept", accept); });
+      var dropIt = button("Drop", "", function () { act("drop", dropIt); });
+      var row = el("div", "acts");
+      row.appendChild(accept);
+      row.appendChild(dropIt);
+      sayBox.appendChild(row);
+      sayBox.hidden = false;
+      acts.hidden = true;
+      bigLast = "";
+      show([]);
       head.focus();
     }
     function removeSendUs() {
@@ -370,6 +480,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       nodes: [boxLabel, box, hint, count, live, status, sayBox, acts].concat(EXTRA.nodes()),
       focus: box,
       onLeave: function () {
+        bigStop();
         if (sayUp) forget();
         if (ask.cur === token) ask.cur = null;
         ask.answering = false;

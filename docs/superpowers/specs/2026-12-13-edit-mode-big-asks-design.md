@@ -28,11 +28,13 @@ check runs, and the owner gets a preview link and one button to accept or drop i
    variable, `EDITOR_BOT_LOGIN`); the issue's author is that same bot; and the repository variable `BIG_ASKS` is `on`.
    GitHub starts workflows for events made with a GitHub App installation token (only `GITHUB_TOKEN` events do not), so
    the App's issue does start it (GitHub docs, "Triggering a workflow from a workflow").
-4. The job runs `anthropics/claude-code-action@v1`, pinned by its commit SHA, with `allowed_bots` set to the editor's
+4. The job checks out with `persist-credentials: false` and runs `anthropics/claude-code-action`, pinned by its commit SHA (the proposed file holds the placeholder `@[[PIN_TO_COMMIT_SHA]]`, which cannot run until the owner replaces it), with `allowed_bots` set to the editor's
    bot (bots are refused unless listed), `branch_prefix: build/`, a fixed `prompt` that points at the issue and the site's
    block rules (`docs/PROCESS.md` rule 16, `src/site-blocks/README.md`), and `claude_args: --model claude-sonnet-5-5
-   --max-turns 30 --permission-mode acceptEdits` with `--allowedTools` limited to editing files and running `npm run
-   check:fast`, `npm run blocks:catalog` and `npm run check:content`. `timeout-minutes: 30` and a `concurrency` group per
+   --max-turns 30 --permission-mode acceptEdits` with `--allowedTools` limited to reading and editing files, `git add`, `git commit`, `git push origin HEAD:refs/heads/build/*`
+   (the build branch only) and `gh pr create`. **No `npm run` tool:** `ANTHROPIC_API_KEY` is in the agent step's
+   environment, and a script it ran could read it. The checks run on the pull request instead, in jobs with no secrets;
+   the required checks are the gate (B3). `timeout-minutes: 30` and a `concurrency` group per
    repo (one big build at a time). It must not be given `GITHUB_TOKEN` as its token: pushes made with that token start no
    checks.
 5. The agent commits to `build/ask-<issue>` and opens the pull request (`gh pr create`, allowed by name only). The PR body
@@ -85,7 +87,16 @@ editor's existing Undo last change, which reverts the merged PR through a new pu
 ## B6. Limits and cost
 
 - `editor.editMode.ai.bigAsks.perMonth`: default **0** (off: no Build a preview button, nothing can start). Suggested 2 for
-  a beta. Counted in `EDITOR_KV` before the issue is opened; a build that fails before its PR opens gives its count back.
+  a beta. Counted in `EDITOR_KV`; a build that fails before its PR opens gives its count back.
+- **Counting as built:** the count is written only after the runner's `start` has succeeded, and given back when the build
+  fails before the runner says ready (a failure after ready keeps it). Workers KV is not atomic, so two starts in the same
+  moment could both pass the limit check; one build at a time and the workspace's own spend limit are the backstops, and a
+  Durable Object counter is the fix if it is ever needed. A status read (GET) only records progress (ready, failed and the
+  given-back count) and is safe to repeat; a HEAD never asks the runner. `accept` and `drop` are safe to repeat in the runner
+  contract (a second one is a no-op success), so when saving the run's state fails after the runner acted, the owner is told to
+  try again and the retry finds nothing broken.
+- When the allowance is spent, the say-back reads "You have used all N big builds this month. They renew on <date>." and
+  **Build a preview** stays `aria-disabled`, with that line as its description.
 - One big build at a time per site (`concurrency`), 30 minutes and 30 turns at most.
 - Cost of one build (estimate, not measured): Sonnet 5.5 is $2 per million input tokens and $10 per million output
   (Anthropic's pricing page, matching `ask/contract.ts`). A 30-turn session that reads the site's block rules and two or

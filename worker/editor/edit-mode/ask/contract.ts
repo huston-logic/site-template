@@ -13,9 +13,19 @@ export interface AskSettings {
   planModel: AskModel;
   monthlyCredits: number;
   dailyCredits: number;
+  /** Big builds (a new section design built in the open; design 2026-12-13-edit-mode-big-asks-design.md). `perMonth` 0 is off. */
+  bigAsks: BigAsksSettings;
 }
 
-export const DEFAULT_ASK_SETTINGS: AskSettings = { enabled: false, model: "claude-haiku-5-5", planModel: "claude-sonnet-5-5", monthlyCredits: 100, dailyCredits: 30 };
+/** `editor.editMode.ai.bigAsks`: `selfServe` stays false until Huston Logic has reviewed the first ten builds, so Accept sends them for a final look. */
+export interface BigAsksSettings {
+  perMonth: number;
+  selfServe: boolean;
+}
+
+export const DEFAULT_BIG_ASKS: BigAsksSettings = { perMonth: 0, selfServe: false };
+
+export const DEFAULT_ASK_SETTINGS: AskSettings = { enabled: false, model: "claude-haiku-5-5", planModel: "claude-sonnet-5-5", monthlyCredits: 100, dailyCredits: 30, bigAsks: DEFAULT_BIG_ASKS };
 
 /** Hard caps on one ask (A10). */
 export const ASK_LIMITS = {
@@ -136,6 +146,8 @@ export interface AskAnswer {
   cost?: number;
   /** big: what would need building, as text. */
   needs?: string;
+  /** big, only while big builds are on and a runner is wired: the month's allowance, for the "Build a preview" offer. */
+  bigBuild?: { perMonth: number; left: number; renews: string };
   /** done and partial after a plan: what its steps did that is not one field (a section added, moved or removed, a list item, a new page), one plain line each. */
   did?: string[];
   /** partial: the parts that could not be done, in plain words (the landed ones are in `changed`). */
@@ -166,6 +178,8 @@ export interface AskState {
 /** The boot line's `ask` key, only while the ask box is on. */
 export interface AskBoot {
   maxAskChars: number;
+  /** True only while big builds are on and a runner is wired: the big say-back then offers a preview. */
+  big?: true;
 }
 
 /** The month's counts (A11): never the words. */
@@ -226,4 +240,20 @@ export interface SuggestAnswer {
   reason?: string;
   /** refused: why, in plain words. */
   problems?: string[];
+}
+
+/** The big build's states, as the runner reports them (B9). */
+export const BIG_STATES = ["queued", "building", "checks", "ready", "failed"] as const;
+export type BigState = (typeof BIG_STATES)[number];
+
+/** The answers of POST /owner/edit/ask/big/start, /accept and /drop and GET /owner/edit/ask/big/status. `message` is always plain words. */
+export interface BigAnswer {
+  ok: boolean;
+  /** start and status: where the build is. "none" when there is no build in progress. */
+  state?: BigState | "none";
+  message: string;
+  /** ready: the preview link, always an https address the runner returned. */
+  previewUrl?: string;
+  /** start and status: the month's allowance after this answer. */
+  bigBuild?: { perMonth: number; left: number; renews: string };
 }

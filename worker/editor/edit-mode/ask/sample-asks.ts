@@ -38,7 +38,7 @@ export async function runModel(options: RunOptions): Promise<ModelReport> {
   const ask = createAsk({
     editor: t.editor,
     kv: t.kv.asNamespace(),
-    settings: { enabled: true, model: options.model, planModel: options.model, monthlyCredits: 1000, dailyCredits: 1000 },
+    settings: { enabled: true, model: options.model, planModel: options.model, monthlyCredits: 1000, dailyCredits: 1000, bigAsks: { perMonth: 0, selfServe: false } },
     timeZone: "UTC",
     env: { ANTHROPIC_API_KEY: options.apiKey },
     ...(options.fetch ? { fetch: options.fetch } : {}),
