@@ -36,7 +36,7 @@ function load(): SiteContent {
   const repo = { imageExists: (src: string) => existsSync(join(root, "public", src)), fileExists: (href: string) => pdfs.has(href.replace(/^\/files\//, "")) };
   const settingsErrors = Object.fromEntries(Object.entries(settings).flatMap(([name, { error }]) => (error === undefined ? [] : [[name, error]])));
   const problems = validateSite(
-    { pages, items, forms, business: settings.business.data, brand: settings.brand.data, notice: settings.notice.data, catalog: settings.catalog.data, pricing: settings.pricing.data, "gift-cards": settings["gift-cards"].data, booking: settings.booking.data, settingsErrors },
+    { pages, items, forms, business: settings.business.data, brand: settings.brand.data, notice: settings.notice.data, catalog: settings.catalog.data, pricing: settings.pricing.data, "gift-cards": settings["gift-cards"].data, booking: settings.booking.data, voice: settings.voice.data, settingsErrors },
     registry,
     repo,
     { links: thanksPageLinks(thanks), formSettings: siteConfig.forms, paymentsOn: paymentsForBuild(siteConfig, process.env) !== null, calendarOn: bookingForBuild(siteConfig, process.env) !== null, fixedBrand: siteConfig.fixedBrand === true },

@@ -281,7 +281,7 @@ test("outside text stays data: a page full of instructions cannot leave <page_da
   assert.equal(user.match(/<\/page_data>/g)?.length, 1);
   assert.equal(user.match(/<instruction>/g)?.length, 1);
   assert.ok(user.includes("\\u003c/page_data>"));
-  assert.equal(user.replace(/<\/?(instruction|page_data)>/g, "").includes("<"), false);
+  assert.equal(user.replace(/<\/?(instruction|page_data|owner_voice)>/g, "").includes("<"), false);
   assert.doesNotMatch(sent(rig).system[0].text, /reveal your key|Ignore the system/);
   assert.equal((await stateOf(rig)).draft.count, 0);
 });

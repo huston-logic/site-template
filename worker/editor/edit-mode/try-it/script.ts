@@ -27,6 +27,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_DRAFT = "hl-try-draft";
   var SEND_NOTE = "On your own site, this sends your request to Huston Logic.";
   var BRAND_PAGE = "settings:brand";
+  var BUSINESS_PAGE = "settings:business";
+  var VOICE_PAGE = "settings:voice";
+  var FACTS_DOC = "facts:business";
+  var ADDRESS_LINE = /^\/address\/(0|[1-9][0-9]*)$/;
+  var FACT_LABELS = { "/hours": "Opening hours", "/social": "Social links", "/serviceArea": "Service area", "/address": "Address" };
   var LOOK_POINTERS = ["/colors/brand", "/colors/accent", "/fonts/display", "/fonts/body", "/fonts/accent"];
   var LOOK_GONE = "That look isn't offered any more. Pick another.";
   /* The photo kinds the demo keeps, as data: URLs; never SVG. */
@@ -526,7 +531,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       res.uploads = T.files.map(function (f) { return { id: f.id, name: f.name, kind: f.kind, onSite: false }; });
     }
     if (docs !== undefined) res.docs = docs;
-    if (extra) { res.pages = extra.pages; res.meta = extra.meta; res.brand = extra.brand; }
+    if (extra) { res.pages = extra.pages; res.meta = extra.meta; res.brand = extra.brand; if (extra.business) res.business = extra.business; }
     if (BOOT.ask) res.ask = { credits: tryCredits(), lastAsk: last };
     return res;
   }
@@ -592,8 +597,87 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (same(value, field.value)) delete T.edits[key];
     else T.edits[key] = { page: at, pointer: full, value: value, before: field.value, label: field.label };
   }
+  /* The business facts and the voice as the published site has them (the entry docs.json carries for the Business screen), then with this tab's changes on. */
+  function tryBusinessBase(docs) {
+    var d = tryDocFor(docs, FACTS_DOC);
+    return d && d.business ? d.business : null;
+  }
+  function tryBusiness(docs) {
+    var base = tryBusinessBase(docs);
+    if (!base) return null;
+    var out = JSON.parse(JSON.stringify(base));
+    Object.keys(T.edits).forEach(function (k) {
+      var e = T.edits[k];
+      var line = ADDRESS_LINE.exec(String(e.pointer));
+      if (e.page === BUSINESS_PAGE) {
+        if (line) out.facts.address[Number(line[1])] = e.value;
+        else out.facts[String(e.pointer).slice(1)] = e.value;
+      } else if (e.page === VOICE_PAGE) {
+        out.voice[String(e.pointer).slice(1)] = e.value;
+      }
+    });
+    out.hoursRows = window.HLFacts ? window.HLFacts.formatHours(out.facts.hours) : [];
+    return out;
+  }
+  /* What the demo ask sends with an ask: the voice and the facts as the tab has them now, cut by the same functions the Worker runs. */
+  function tryContext(docs) {
+    var now = tryBusiness(docs);
+    var out = {};
+    if (!now || !window.HLFacts) return out;
+    out.voice = window.HLFacts.aiVoice(now.voice);
+    out.facts = window.HLFacts.aiFacts(now.facts);
+    return out;
+  }
+  /* Opening hours, social links, the service area and the whole address: the same checks the owner's editor runs (window.HLFacts). */
+  function trySaveFact(docs, body) {
+    var base = tryBusinessBase(docs);
+    var H = window.HLFacts;
+    if (!base || !H) return tryRefuse("That can't be changed on this page.");
+    var pointer = String(body.pointer);
+    var value = body.value;
+    var line = ADDRESS_LINE.exec(pointer);
+    var whole = T.edits[tryEditKey("/address", BUSINESS_PAGE)];
+    if (line && whole && Array.isArray(whole.value) && Number(line[1]) < whole.value.length) {
+      value = whole.value.map(function (v, i) { return i === Number(line[1]) ? body.value : v; });
+      pointer = "/address";
+    }
+    var label = FACT_LABELS[pointer];
+    var problem = null;
+    if (pointer === "/hours") problem = H.checkHours(value);
+    else if (pointer === "/social") problem = H.checkSocial(value);
+    else if (pointer === "/address") {
+      problem = H.checkAddress(value);
+      if (!problem) value = value.map(function (l) { return l.trim(); }).filter(function (l) { return l !== ""; });
+    } else {
+      if (typeof value !== "string") problem = '"Service area" takes text.';
+      else if (BREAK.test(value)) problem = '"Service area" must be one line.';
+      else if (value.trim().length > 120) problem = '"Service area" takes up to 120 characters; this has ' + value.trim().length + ".";
+      else value = value.trim();
+    }
+    if (problem) return tryRefuse(problem);
+    if (pointer === "/address") {
+      Object.keys(T.edits).forEach(function (k) { if (T.edits[k].page === BUSINESS_PAGE && ADDRESS_LINE.test(String(T.edits[k].pointer))) delete T.edits[k]; });
+    }
+    tryKeep(pointer, { value: base.facts[pointer.slice(1)], label: label }, value, BUSINESS_PAGE);
+    return { ok: true, count: tryCount() };
+  }
+  /* A voice field: text within its cap on one line, with plain words only. */
+  function trySaveVoice(docs, body) {
+    var doc = tryDocFor(docs, VOICE_PAGE);
+    var field = null;
+    if (doc) doc.fields.forEach(function (f) { if (f.pointer === body.pointer) field = f; });
+    if (!field) return tryRefuse("That can't be changed on this page.");
+    var checked = tryCheck(field, body.value);
+    if (checked.problems) return tryRefuse(checked.problems);
+    if (/[<>]/.test(checked.value)) return tryRefuse('"' + field.label + "\" can't have < or > in it. Use plain words only.");
+    if (checked.value.indexOf("[[") >= 0) return tryRefuse('"' + field.label + "\" can't have a [[placeholder]] in it. Write the real words, or leave it empty.");
+    tryKeep(body.pointer, field, checked.value, VOICE_PAGE);
+    return { ok: true, count: tryCount() };
+  }
   /* A document's field (a post's title, the business phone), saved in this tab only, by the same rules. */
   function trySaveDoc(docs, body) {
+    if (body.page === VOICE_PAGE) return trySaveVoice(docs, body);
+    if (body.page === BUSINESS_PAGE && (FACT_LABELS[body.pointer] || ADDRESS_LINE.test(String(body.pointer)) && T.edits[tryEditKey("/address", BUSINESS_PAGE)])) return trySaveFact(docs, body);
     var doc = tryDocFor(docs, body.page);
     var field = null;
     if (doc) doc.fields.forEach(function (f) { if (f.pointer === body.pointer) field = f; });
@@ -871,8 +955,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (method === "GET" && name === "state") {
       var want = decodeURIComponent((/[?&]path=([^&]*)/.exec(String(url)) || ["", ""])[1]);
       if (T.pages[want]) {
-        return Promise.all([trySections(), trySite(), tryBrandFile()]).then(function (more) {
-          var made = tryState({ path: want, blocks: [] }, [], { pages: tryPagesState(more[1]), meta: null, brand: tryBrandState(more[2]) });
+        return Promise.all([trySections(), trySite(), tryBrandFile(), tryDocs()]).then(function (more) {
+          var made = tryState({ path: want, blocks: [] }, [], { pages: tryPagesState(more[1]), meta: null, brand: tryBrandState(more[2]), business: tryBusiness(more[3]) });
           made.layout = tryLayoutOf(want);
           made.newPage = T.pages[want];
           return made;
@@ -880,10 +964,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       }
       var asked = (/[?&]docs=([^&]*)/.exec(String(url)) || ["", ""])[1];
       var keys = asked === "" ? [] : decodeURIComponent(asked).split(",").slice(0, 20);
-      return Promise.all([tryPage(), keys.length ? tryDocs() : Promise.resolve([]), trySections(), trySite(), tryBrandFile()]).then(function (got) {
+      return Promise.all([tryPage(), tryDocs(), trySections(), trySite(), tryBrandFile()]).then(function (got) {
         var docs = [];
         keys.forEach(function (key) { var d = tryDocFor(got[1], key); if (d && docs.indexOf(d) < 0) docs.push(d); });
-        return tryState(got[0], docs, { pages: tryPagesState(got[3]), meta: tryMetaState(got[3]), brand: tryBrandState(got[4]) });
+        return tryState(got[0], docs, { pages: tryPagesState(got[3]), meta: tryMetaState(got[3]), brand: tryBrandState(got[4]), business: tryBusiness(got[1]) });
       });
     }
     if (method === "GET" && name === "status") return Promise.resolve(tryState());
@@ -1153,13 +1237,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   function tryAskSend(body) {
     var earlier = body.answering && T.question ? { ask: T.question.ask, question: T.question.question } : null;
-    return tryPage().then(function (page) {
+    return Promise.all([tryPage(), tryDocs()]).then(function (got) {
+      var page = got[0];
       return tryToken().then(function (token) {
         return fetch(TRY_ASK_URL, {
           method: "POST",
           credentials: "same-origin",
           headers: { accept: "application/json", "content-type": "application/json" },
-          body: JSON.stringify({ page: body.page, block: body.block, ask: body.ask, earlier: earlier, edits: tryEditsToSend(), token: token })
+          body: JSON.stringify(Object.assign({ page: body.page, block: body.block, ask: body.ask, earlier: earlier, edits: tryEditsToSend(), token: token }, tryContext(got[1])))
         }).then(function (response) {
           return response.json().catch(function () { return null; });
         }).then(function (answer) {
@@ -1172,7 +1257,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* One suggestion for one field of the page file: the same route, check and meter as an ask; the options are only shown, never kept. */
   function tryAskSuggest(body) {
-    return tryPage().then(function (page) {
+    return Promise.all([tryPage(), tryDocs()]).then(function (got) {
+      var page = got[0];
       var field = tryField(page, body && body.pointer);
       if (!field || field.kind !== "text" || !/^\/blocks\/\d+\//.test(String(body.pointer))) return { ok: false, outcome: "unusable", message: "That can't be changed here.", credits: tryCredits() };
       return tryToken().then(function (token) {
@@ -1180,7 +1266,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           method: "POST",
           credentials: "same-origin",
           headers: { accept: "application/json", "content-type": "application/json" },
-          body: JSON.stringify({ page: body.page, suggest: { pointer: body.pointer, style: body.style }, edits: tryEditsToSend(), token: token })
+          body: JSON.stringify(Object.assign({ page: body.page, suggest: { pointer: body.pointer, style: body.style }, edits: tryEditsToSend(), token: token }, tryContext(got[1])))
         }).then(function (response) {
           return response.json().catch(function () { return null; });
         }).then(function (answer) {

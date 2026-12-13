@@ -363,6 +363,7 @@ function loadSiteParts(root) {
     pricing: settingsFiles.pricing.data,
     "gift-cards": settingsFiles["gift-cards"].data,
     booking: settingsFiles.booking.data,
+    voice: settingsFiles.voice.data,
     settingsErrors,
   };
 }
