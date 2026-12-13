@@ -24,6 +24,7 @@ const PAGES_DIR = fileURLToPath(new URL("../src/content/pages/", import.meta.url
 const CONTENT_DIR = fileURLToPath(new URL("../src/content/", import.meta.url));
 /** The item kinds whose documents try-it mode can change (src/edit-mode/doc-fields.ts). */
 const TRY_IT_ITEM_KINDS = ["posts", "team"];
+const EDIT_FONTS_DIR = fileURLToPath(new URL("../src/brand/edit-fonts/", import.meta.url));
 const CERTIFICATE_FONTS_DIR = fileURLToPath(new URL("../src/brand/certificate-fonts/", import.meta.url));
 
 /**
@@ -45,6 +46,19 @@ export function copyCertificateFonts(outDir, brandFonts, sourceDir = CERTIFICATE
     if (!existsSync(from)) throw new Error(`Missing certificate font ${source}; run node scripts/fetch-certificate-fonts.mjs`);
     copyFileSync(from, join(target, name));
   }
+}
+
+/**
+ * Copies the editor-only font files (src/brand/edit-fonts/, one latin woff2 per curated font and role) to <outDir>/_edit-fonts/,
+ * where the Style screen loads the one the owner or demo visitor picks. Only a build that carries Edit mode markers or try-it
+ * mode calls it. Returns how many files. `sourceDir` is for tests.
+ */
+export function copyEditFonts(outDir, sourceDir = EDIT_FONTS_DIR) {
+  const names = readdirSync(sourceDir).filter((name) => name.endsWith(".woff2")).sort();
+  const target = join(outDir, "_edit-fonts");
+  mkdirSync(target, { recursive: true });
+  for (const name of names) copyFileSync(join(sourceDir, name), join(target, name));
+  return names.length;
 }
 
 /**
@@ -213,6 +227,9 @@ export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFo
   const cfg = siteConfig?.editor !== undefined ? { ...siteConfig, domain: { ...siteConfig.domain, productionBranch } } : null;
   const ownerPieces = cfg !== null && editMarkersFor(cfg, env) && (!showcaseRemoved || (cfg.editor.enabled === true && cfg.editor.editMode?.enabled === true));
   writeSectionPieces(outDir, { owner: ownerPieces, tryIt: tryItWritten, registry });
+  // The Style screen's font previews (build 7, E2) ship only with the markers or try-it mode; a production build with both off carries none.
+  const editFontsWritten = cfg !== null && (editMarkersFor(cfg, env) || tryItWritten);
+  if (editFontsWritten) copyEditFonts(outDir);
   if (showcaseRemoved) {
     for (const name of ["blocks.html", "blocks.txt", "blocks"]) rmSync(join(outDir, name), { recursive: true, force: true });
   }
@@ -234,7 +251,7 @@ export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFo
   }
   // Try-it mode (design T2, T4): only a build that carries it ships its files; `siteConfig` is optional, and without it try-it counts as off.
   if (tryItWritten) writeTryItFiles(outDir, siteConfig, showcaseRemoved, pagesDir, registry);
-  return { commit, showcaseRemoved, drafts, giftCardsRemoved, bookingRemoved, tryItWritten };
+  return { commit, showcaseRemoved, drafts, giftCardsRemoved, bookingRemoved, tryItWritten, editFontsWritten };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -242,6 +259,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { siteConfig } = await import(pathToFileURL(join(root, "site.config.ts")).href);
   const { fonts: brandFonts } = JSON.parse(readFileSync(join(root, "src/content/brand.json"), "utf8"));
   const result = finishBuild({ outDir: join(root, "out"), env: process.env, productionBranch: siteConfig.domain.productionBranch, siteConfig, brandFonts });
-  console.log(`Build stamp: ${result.commit ?? "no commit known"}${result.showcaseRemoved ? "; /blocks removed (production build)" : ""}${result.giftCardsRemoved ? "; gift cards not shipped (payments off)" : ""}${result.bookingRemoved ? "; booking not shipped (calendar off)" : ""}${result.tryItWritten ? "; try-it mode files written" : ""}`);
+  console.log(`Build stamp: ${result.commit ?? "no commit known"}${result.showcaseRemoved ? "; /blocks removed (production build)" : ""}${result.giftCardsRemoved ? "; gift cards not shipped (payments off)" : ""}${result.bookingRemoved ? "; booking not shipped (calendar off)" : ""}${result.tryItWritten ? "; try-it mode files written" : ""}${result.editFontsWritten ? "; editor font files copied" : ""}`);
   if (result.drafts) console.log("Drafts included (not a production build)");
 }
