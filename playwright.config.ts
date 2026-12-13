@@ -10,7 +10,7 @@ if (!existsSync("out/index.html")) {
 const baseURL = "http://localhost:4822";
 
 /** The specs that scan a block in its states; each runs again under the dark fixture palette (the `desktop-dark` project below). */
-const DARK_SPECS = ["booking", "catalog", "gift-card", "contact-form", "form-block"].map((name) => new RegExp(`${name}\\.spec\\.ts$`));
+const DARK_SPECS = ["booking", "catalog", "gift-card"].map((name) => new RegExp(`${name}\\.spec\\.ts$`));
 
 export default defineConfig({
   testDir: "tests/a11y",

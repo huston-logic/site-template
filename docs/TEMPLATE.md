@@ -277,7 +277,7 @@ library blocks (booking, gift cards, catalog, forms) put `ink2` text on `white` 
 `white` and `silver2`, and so on, and a dark palette that makes `white` a light color while `ink2` is light too fails them (the
 two first ports did exactly that). To check a palette before the port, set `src/brand/dark-fixture.ts` aside and read the
 site's own roles against `CONTRAST_PAIRS`; the a11y job scans `/blocks` in the site's own palette, which fails the same way.
-In the template, `/blocks/dark` draws every block under a dark fixture palette and `npm run test:a11y` runs the state specs
+In the template, `/blocks/dark` draws every block under a dark fixture palette and `npm run test:a11y` runs the booking, gift card and catalog state specs
 again under it, so a block that takes a color outside the checked pairs fails there.
 
 What changes: the site editor refuses every brand change by chat (colors, fonts, logo) with one message and never writes
