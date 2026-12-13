@@ -18,6 +18,15 @@ may want to change must be content fields in the block's definition, so they can
 Words that are only decoration (never read as content) stay in the design. The same report lists the words drawn inside
 a section's picture that no field marks.
 
+**Edit mode marks.** A field's mark (`field(pointer)`) goes on the element that holds exactly that field's words or
+picture and nothing else. Never put a mark on a card, on a link that wraps a card, or on any element that also holds other
+text or another mark: the editor picks the innermost marked thing under a tap, so a mark on a wrapper makes the words inside
+it unreachable, or makes a heading in a card read as the button around it. A link around a card carries no mark; its address
+is the link field. A button's label is marked on the label's own span (`Button` and `TextLink` do this), and a block draws its
+action through `ActionLink`, which reads the owner's choice of button look (the action's optional `style`). `npm run report:marks`
+lists marks that wrap another mark or words that are not their own field, and text fields no element in the `/blocks`
+showcase marks.
+
 ## Page rules
 
 - **Page file.** One file per page in src/content/pages/. home.json is the home page (/); every other file is named after its path (services.json is /services; services--residential.json is /services/residential, a page under another). Paths are lowercase words joined by hyphens, one or two levels deep, and each is used once. A two-level path cannot start with /blog, the catalog page or another address the site keeps, and the catalog block stays on a one-level page.
@@ -379,7 +388,7 @@ The top of a page: a small line above, the page headline, a short introduction a
 | `eyebrow` | Small line above the headline | no | up to 60 characters |
 | `title` | Headline. The page's one main heading. | yes | up to 90 characters |
 | `intro` | Introduction | no | up to 320 characters |
-| `action` | Button | no | button words up to 40 characters, and a link |
+| `action` | Button | no | button words up to 40 characters, a link, and optionally its look (button or link) |
 
 **Motion:** No entrance motion. The first block is the first paint, so it shows at once and never waits on motion.
 
@@ -528,7 +537,7 @@ The last block on a page: a heading, a line of text and one button that says wha
 | --- | --- | --- | --- |
 | `heading` | Heading | yes | up to 90 characters |
 | `body` | Text | no | up to 280 characters |
-| `action` | Button | yes | button words up to 40 characters, and a link |
+| `action` | Button | yes | button words up to 40 characters, a link, and optionally its look (button or link) |
 | `note` | Small note under the button | no | up to 160 characters |
 
 **Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
@@ -794,7 +803,7 @@ One photo beside a heading, a few paragraphs and an optional button. Good for an
 | `image` | Photo. Cropped to a 4 by 3 shape. | yes | a picture under /images/ with real alt text, shape 4:3 |
 | `heading` | Heading | yes | up to 90 characters |
 | `paragraphs` | Paragraphs | yes | 1 to 4 items, each up to 600 characters |
-| `action` | Button | no | button words up to 40 characters, and a link |
+| `action` | Button | no | button words up to 40 characters, a link, and optionally its look (button or link) |
 
 **Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
 
@@ -910,7 +919,7 @@ The newest blog posts, with a heading and an optional link to all of them. It up
 | `heading` | Heading | yes | up to 90 characters |
 | `intro` | Introduction | no | up to 200 characters |
 | `count` | How many posts. From 1 to 6. Three when left empty. | no | a whole number from 1 to 6 |
-| `action` | Link to all posts | no | button words up to 40 characters, and a link |
+| `action` | Link to all posts | no | button words up to 40 characters, a link, and optionally its look (button or link) |
 
 **Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
 

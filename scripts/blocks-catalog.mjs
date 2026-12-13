@@ -16,7 +16,7 @@ import {
 } from "../src/catalog/schema.ts";
 import { LOGO_MAX_RATIO, LOGO_MIN_HEIGHT, LOGO_MIN_WIDTH } from "../src/settings/brand.ts";
 import { SOCIAL_NETWORKS, WEEKDAYS } from "../src/settings/business.ts";
-import { BOOKING_LINK, CONTACT_PATH, GENERIC_ALT_WORDS, MENU_PLACES, REQUIRED_LIVE, RESERVED_PATHS } from "../src/blocks/schema.ts";
+import { ACTION_STYLES, BOOKING_LINK, CONTACT_PATH, GENERIC_ALT_WORDS, MENU_PLACES, REQUIRED_LIVE, RESERVED_PATHS } from "../src/blocks/schema.ts";
 import { DESCRIPTION_MAX, MAX_BLOCKS, MAX_HEADER_LINKS, MENU_LABEL_MAX, PAGE_KEYS, TITLE_MAX } from "../src/blocks/validate.ts";
 
 export const JSON_FILE = "docs/blocks.json";
@@ -310,7 +310,7 @@ function limitsWords(f) {
     case "text":
       return f.min !== undefined ? `${f.min} to ${f.max} characters` : `up to ${f.max} characters`;
     case "action":
-      return `button words up to ${f.labelMax} characters, and a link`;
+      return `button words up to ${f.labelMax} characters, a link, and optionally its look (${ACTION_STYLES.join(" or ")})`;
     case "link":
       return "a link (see Page rules)";
     case "image":
@@ -454,6 +454,15 @@ export function renderBlocksMarkdown(catalog) {
     "may want to change must be content fields in the block's definition, so they can be tapped in Edit mode and asked about.",
     "Words that are only decoration (never read as content) stay in the design. The same report lists the words drawn inside",
     "a section's picture that no field marks.",
+    "",
+    "**Edit mode marks.** A field's mark (`field(pointer)`) goes on the element that holds exactly that field's words or",
+    "picture and nothing else. Never put a mark on a card, on a link that wraps a card, or on any element that also holds other",
+    "text or another mark: the editor picks the innermost marked thing under a tap, so a mark on a wrapper makes the words inside",
+    "it unreachable, or makes a heading in a card read as the button around it. A link around a card carries no mark; its address",
+    "is the link field. A button's label is marked on the label's own span (`Button` and `TextLink` do this), and a block draws its",
+    "action through `ActionLink`, which reads the owner's choice of button look (the action's optional `style`). `npm run report:marks`",
+    "lists marks that wrap another mark or words that are not their own field, and text fields no element in the `/blocks`",
+    "showcase marks.",
     "",
     ...pageRulesMarkdown(catalog.pageRules),
     ...collectionsMarkdown(catalog.collections),
