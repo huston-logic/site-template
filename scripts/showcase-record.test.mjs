@@ -1,7 +1,7 @@
 // Tests for the pure parts of scripts/showcase-record.mjs. No browser, no ffmpeg.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { BUDGET_BYTES, STEPS, budgetCheck, captionTimes, concatList, holdFor, lengthOk, parseArgs } from "./showcase-record.mjs";
+import { BUDGET_BYTES, STEPS, budgetCheck, captionTimes, checkOut, concatList, holdFor, lengthOk, parseArgs, quote } from "./showcase-record.mjs";
 
 describe("parseArgs", () => {
   test("the default is the local try-it run", () => {
@@ -60,5 +60,32 @@ describe("concatList", () => {
     const text = concatList([{ file: "a", t: 100 }, { file: "b", t: 101 }, { file: "c", t: 105 }], 20);
     assert.equal(text, "file 'a'\nduration 1.000\nfile 'b'\nduration 4.000\nfile 'c'\nduration 15.000\nfile 'c'\n");
     assert.equal(concatList([], 5), "");
+  });
+});
+
+describe("checkOut", () => {
+  test("accepts a plain relative folder", () => {
+    assert.equal(checkOut("out-showcase"), "out-showcase");
+    assert.equal(checkOut("films/one"), "films/one");
+    assert.equal(parseArgs(["--out", "mine"]).out, "mine");
+    assert.equal(parseArgs([]).out, "out-showcase");
+  });
+  test("refuses absolute, parent, out and inside out", () => {
+    for (const bad of ["/tmp/x", "C:\\x", "../x", "a/../b", "out", "out/", "./out", "out/films", ".", ""]) {
+      assert.throws(() => checkOut(bad), /--out/, bad);
+    }
+    assert.throws(() => parseArgs(["--out", "out"]), /--out/);
+  });
+  test("a folder that merely starts with out is fine", () => {
+    assert.equal(checkOut("out-showcase"), "out-showcase");
+    assert.equal(checkOut("outside"), "outside");
+  });
+});
+
+describe("quote", () => {
+  test("escapes a single quote for the ffmpeg concat list", () => {
+    assert.equal(quote("a'b"), "a'\\''b");
+    assert.equal(quote("plain"), "plain");
+    assert.match(concatList([{ file: "it's", t: 1 }], 2), /^file 'it'\\''s'\n/);
   });
 });

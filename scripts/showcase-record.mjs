@@ -4,7 +4,8 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { isAbsolute, join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const SIZE = { width: 390, height: 844 };
@@ -22,6 +23,17 @@ export const STEPS = [
   "Press Undo. It names the step it takes back.",
 ];
 
+/** The output folder must be a plain relative path that stays inside the project and never touches the built site (out/). */
+export function checkOut(value) {
+  if (isAbsolute(value) || /^[A-Za-z]:/.test(value)) throw new Error("--out must be a relative folder name, not an absolute path.");
+  const parts = value.split(/[\\/]+/);
+  if (parts.includes("..")) throw new Error("--out must stay inside the project: no \"..\" in it.");
+  const clean = normalize(value).split(sep).filter((part) => part !== "." && part !== "");
+  if (clean.length === 0) throw new Error("--out needs a folder name, not the project folder itself.");
+  if (clean[0] === "out") throw new Error("--out cannot be out or inside out/: that is the built site, and it would be overwritten.");
+  return value;
+}
+
 /** Parses argv (after the node and script names). Throws a plain Error for anything it does not know. */
 export function parseArgs(argv) {
   const args = { live: false, url: null, out: OUT_DIR };
@@ -35,7 +47,7 @@ export function parseArgs(argv) {
     } else if (arg === "--out") {
       const value = argv[(i += 1)];
       if (!value || value.startsWith("--")) throw new Error("--out needs a folder name");
-      args.out = value;
+      args.out = checkOut(value);
     } else throw new Error(`Unknown option ${arg}. The options are --live --url <address> and --out <folder>.`);
   }
   if (args.live && !args.url) throw new Error("--live needs --url <address of the editor page>: it types the ask for real, so it must know where.");
@@ -114,107 +126,115 @@ async function film({ args, baseUrl, tmp }) {
     isMobile: true,
     reducedMotion: "no-preference",
   });
-  const page = await context.newPage();
-  await page.addInitScript(TAP_DOT);
-  // Frames come from Chrome's own screencast and go to the system ffmpeg: Playwright's recorder needs a browser download of its own.
-  const frames = [];
-  let firstAt = null;
-  const cdp = await context.newCDPSession(page);
-  cdp.on("Page.screencastFrame", (frame) => {
-    const file = join(tmp, "frames", `f${String(frames.length).padStart(5, "0")}.jpg`);
-    writeFileSync(file, Buffer.from(frame.data, "base64"));
-    if (firstAt === null) firstAt = Date.now() - t0;
-    frames.push({ file, t: frame.metadata.timestamp });
-    cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => {});
-  });
-  mkdirSync(join(tmp, "frames"), { recursive: true });
-  const t0 = Date.now();
-  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: SIZE.width, maxHeight: SIZE.height, everyNthFrame: 1 });
-  const at = () => Date.now() - t0;
-  const outDir = args.out;
-  const shot = (name) => page.screenshot({ path: join(outDir, name) });
-  const pause = (ms) => page.waitForTimeout(ms);
-  const sheet = (name) => page.getByRole("dialog", name ? { name } : undefined);
-  const bar = () => page.getByRole("region", { name: /^Edit mode/ });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(TAP_DOT);
+    // Frames come from Chrome's own screencast and go to the system ffmpeg: Playwright's recorder needs a browser download of its own.
+    const frames = [];
+    let firstAt = null;
+    const cdp = await context.newCDPSession(page);
+    cdp.on("Page.screencastFrame", (frame) => {
+      const file = join(tmp, "frames", `f${String(frames.length).padStart(5, "0")}.jpg`);
+      writeFileSync(file, Buffer.from(frame.data, "base64"));
+      if (firstAt === null) firstAt = Date.now() - t0;
+      frames.push({ file, t: frame.metadata.timestamp });
+      cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => {});
+    });
+    mkdirSync(join(tmp, "frames"), { recursive: true });
+    const t0 = Date.now();
+    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: SIZE.width, maxHeight: SIZE.height, everyNthFrame: 1 });
+    const at = () => Date.now() - t0;
+    const outDir = args.out;
+    const shot = (name) => page.screenshot({ path: join(outDir, name) });
+    const pause = (ms) => page.waitForTimeout(ms);
+    const sheet = (name) => page.getByRole("dialog", name ? { name } : undefined);
+    const bar = () => page.getByRole("region", { name: /^Edit mode/ });
 
-  await page.goto(args.url ?? `${baseUrl}/?try-it`);
-  await bar().getByText(/No (unpublished )?changes( yet)?/).waitFor({ timeout: 30_000 });
-  const lead = Math.max(0, at() - 300);
-  await shot("initial.png");
-  const marks = [];
-  const headline = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
+    await page.goto(args.url ?? `${baseUrl}/?try-it`);
+    await bar().getByText(/No (unpublished )?changes( yet)?/).waitFor({ timeout: 30_000 });
+    const lead = Math.max(0, at() - 300);
+    await shot("initial.png");
+    const marks = [];
+    const headline = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
 
-  // 1. Tap the headline, change the words (a touch screen types in the card at the top).
-  marks.push({ startMs: at() - lead });
-  await headline.scrollIntoViewIfNeeded();
-  await headline.tap();
-  await sheet().getByRole("button", { name: /^(Text|Button)$/ }).tap();
-  await pause(500);
-  const change = sheet().getByRole("button", { name: "Change the words", exact: true });
-  if (await change.isVisible()) await change.tap();
-  const box = page.getByRole("dialog").filter({ has: page.locator("textarea") }).getByRole("textbox");
-  await box.waitFor();
-  await pause(500);
-  await box.fill("Fresh bread, baked at dawn");
-  await pause(700);
-  await box.press("Enter");
-  await page.getByRole("dialog").first().waitFor({ state: "hidden" }).catch(() => {});
-  await pause(1300);
-  await shot("step-1.png");
+    // 1. Tap the headline, change the words (a touch screen types in the card at the top).
+    marks.push({ startMs: at() - lead });
+    await headline.scrollIntoViewIfNeeded();
+    await headline.tap();
+    await sheet().getByRole("button", { name: /^(Text|Button)$/ }).tap();
+    await pause(500);
+    const change = sheet().getByRole("button", { name: "Change the words", exact: true });
+    if (await change.isVisible()) await change.tap();
+    const box = page.getByRole("dialog").filter({ has: page.locator("textarea") }).getByRole("textbox");
+    await box.waitFor();
+    await pause(500);
+    await box.fill("Fresh bread, baked at dawn");
+    await pause(700);
+    await box.press("Enter");
+    await page.getByRole("dialog").first().waitFor({ state: "hidden" }).catch(() => {});
+    await pause(1300);
+    await shot("step-1.png");
 
-  // 2. The medium ask: the sample in the demo, typed for real with --live.
-  marks.push({ startMs: at() - lead });
-  await headline.tap();
-  await sheet().getByRole("button", { name: /^(Text|Button)$/ }).tap();
-  await sheet().getByRole("button", { name: "Rewrite it for me", exact: true }).tap();
-  await pause(600);
-  if (args.live) {
-    const ask = sheet().getByRole("textbox");
-    await ask.fill(MEDIUM_ASK);
+    // 2. The medium ask: the sample in the demo, typed for real with --live.
+    marks.push({ startMs: at() - lead });
+    await headline.tap();
+    await sheet().getByRole("button", { name: /^(Text|Button)$/ }).tap();
+    await sheet().getByRole("button", { name: "Rewrite it for me", exact: true }).tap();
     await pause(600);
-    await sheet().getByRole("button", { name: "Send", exact: true }).tap();
-  } else {
-    await sheet().getByRole("button", { name: new RegExp("^" + MEDIUM_ASK) }).tap();
+    if (args.live) {
+      const ask = sheet().getByRole("textbox");
+      await ask.fill(MEDIUM_ASK);
+      await pause(600);
+      await sheet().getByRole("button", { name: "Send", exact: true }).tap();
+    } else {
+      await sheet().getByRole("button", { name: new RegExp("^" + MEDIUM_ASK) }).tap();
+    }
+    const say = page.getByRole("dialog").getByRole("button", { name: "Build", exact: true });
+    await say.waitFor({ timeout: args.live ? 120_000 : 15_000 });
+    await pause(2200);
+    await say.tap();
+    await page.locator("dialog.sheet").waitFor({ state: "hidden", timeout: args.live ? 120_000 : 15_000 });
+    await pause(1500);
+    await shot("step-2.png");
+
+    // 3. A look: the colors and fonts of the whole page change.
+    marks.push({ startMs: at() - lead });
+    await headline.scrollIntoViewIfNeeded();
+    await headline.tap();
+    await sheet().getByRole("button", { name: "Style", exact: true }).tap();
+    const looks = sheet("Style").getByRole("group", { name: "Looks" });
+    await looks.waitFor();
+    await pause(900);
+    await looks.getByRole("button", { name: /^Try the look / }).first().tap();
+    await pause(600);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await pause(1800);
+    await shot("step-3.png");
+
+    // 4. Undo, by its label.
+    marks.push({ startMs: at() - lead });
+    const undo = bar().getByRole("button", { name: /^Undo/ });
+    await undo.waitFor();
+    await pause(900);
+    await undo.tap();
+    await pause(1800);
+    await shot("step-4.png");
+
+    const hold = holdFor(at() - lead);
+    if (hold > 0) await pause(hold);
+    const totalMs = at() - lead;
+    await cdp.send("Page.stopScreencast");
+    await context.close();
+    return { marks, totalMs, lead, frames, firstAt: firstAt ?? 0 };
+  } finally {
+    await browser.close();
   }
-  const say = page.getByRole("dialog").getByRole("button", { name: "Build", exact: true });
-  await say.waitFor({ timeout: args.live ? 120_000 : 15_000 });
-  await pause(2200);
-  await say.tap();
-  await page.locator("dialog.sheet").waitFor({ state: "hidden", timeout: args.live ? 120_000 : 15_000 });
-  await pause(1500);
-  await shot("step-2.png");
+}
 
-  // 3. A look: the colors and fonts of the whole page change.
-  marks.push({ startMs: at() - lead });
-  await headline.scrollIntoViewIfNeeded();
-  await headline.tap();
-  await sheet().getByRole("button", { name: "Style", exact: true }).tap();
-  const looks = sheet("Style").getByRole("group", { name: "Looks" });
-  await looks.waitFor();
-  await pause(900);
-  await looks.getByRole("button", { name: /^Try the look / }).first().tap();
-  await pause(600);
-  await page.keyboard.press("Escape");
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await pause(1800);
-  await shot("step-3.png");
-
-  // 4. Undo, by its label.
-  marks.push({ startMs: at() - lead });
-  const undo = bar().getByRole("button", { name: /^Undo/ });
-  await undo.waitFor();
-  await pause(900);
-  await undo.tap();
-  await pause(1800);
-  await shot("step-4.png");
-
-  const hold = holdFor(at() - lead);
-  if (hold > 0) await pause(hold);
-  const totalMs = at() - lead;
-  await cdp.send("Page.stopScreencast");
-  await context.close();
-  await browser.close();
-  return { marks, totalMs, lead, frames, firstAt: firstAt ?? 0 };
+/** A path inside single quotes in an ffmpeg concat list: a quote becomes '\\'' . */
+export function quote(path) {
+  return path.replace(/'/g, "'\\''");
 }
 
 /** The ffmpeg concat list: each frame is shown until the next one arrives; the last one until `endSeconds`. */
@@ -223,9 +243,9 @@ export function concatList(frames, endSeconds) {
   const first = frames[0].t;
   const lines = frames.map((frame, i) => {
     const next = i + 1 < frames.length ? frames[i + 1].t - first : Math.max(endSeconds, frame.t - first + 0.04);
-    return `file '${frame.file}'\nduration ${Math.max(0.01, next - (frame.t - first)).toFixed(3)}`;
+    return `file '${quote(frame.file)}'\nduration ${Math.max(0.01, next - (frame.t - first)).toFixed(3)}`;
   });
-  return lines.join("\n") + `\nfile '${frames[frames.length - 1].file}'\n`;
+  return lines.join("\n") + `\nfile '${quote(frames[frames.length - 1].file)}'\n`;
 }
 
 function encode({ frames, tmp, lead, totalMs, out }) {
@@ -251,6 +271,7 @@ function encode({ frames, tmp, lead, totalMs, out }) {
 
 export async function main(argv) {
   const args = parseArgs(argv);
+  if (!args.url && !existsSync(join("out", "index.html"))) throw new Error("Run npm run build first.");
   mkdirSync(args.out, { recursive: true });
   const tmp = mkdtempSync(join(tmpdir(), "showcase-"));
   let server = null;
