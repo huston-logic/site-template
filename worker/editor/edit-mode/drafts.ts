@@ -894,6 +894,9 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     const file = snapshot.settings.get("brand");
     if (!isObject(file) || !isObject(file.colors) || !isObject(file.fonts)) return null;
     const { palette, fonts } = draftBrand(file, draft);
+    // Which colors are approved is the site's own (published) color first; each is judged against the draft's palette.
+    const live = file.colors as unknown as Palette;
+    const rejudged = (list: Swatch[], role: "brand" | "accent"): Swatch[] => list.map((swatch) => judgeSwatch(palette, role, swatch.value));
     return {
       fixed: deps.fixedBrand,
       colors: { brand: palette.green, accent: palette.rust },
@@ -903,8 +906,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       fontVars: FONT_VARS,
       logo: draftLogo(file, draft, uploads),
       logoRules: logoRulesState(deps.photoBytes ?? DEFAULT_PHOTO_BYTES),
-      approved: { brand: approvedSwatches(file, palette, "brand"), accent: approvedSwatches(file, palette, "accent") },
-      swatches: { brand: otherSwatches(file, palette, "brand"), accent: otherSwatches(file, palette, "accent") },
+      approved: { brand: rejudged(approvedSwatches(file, live, "brand"), "brand"), accent: rejudged(approvedSwatches(file, live, "accent"), "accent") },
+      swatches: { brand: rejudged(otherSwatches(file, live, "brand"), "brand"), accent: rejudged(otherSwatches(file, live, "accent"), "accent") },
     };
   }
 
