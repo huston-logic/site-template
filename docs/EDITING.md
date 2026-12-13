@@ -74,7 +74,7 @@ Every limit that stays, and why, is in the table in `docs/superpowers/specs/2026
 9. For **Section**, the screen shows **Move up**, **Move down**, **Remove** and **Ask for a change to this section**. When you tapped something inside an item of a list (a question, a step, a photo of a gallery), it also shows **Take out this item**. A move or removal that is not allowed stays on the screen, turned off, and says why.
 10. For **Page**, **Your pages** lists every live page and each new page you have started, one row each. The page you are on is marked and is not a link. A row goes to that page with Edit mode on and your unpublished changes kept. Under **This page** are three fields on one form screen: **Name in the menu** (when the page is in the menu), **Title for search** and **Description for search**. A menu name shows on every page, so the screen says: "This shows on every page. A change here changes them all."
 11. For **New**, **Section** opens the picker of this site's section designs. The new section goes after the section you tapped. If you did not tap a section, it goes after the last section that is not a closing one. **Page** opens the new-page form: a page name, a title for search, a description for search, and whether to show the page in the menu. When the section you tapped has a list, **Item in this list** adds one more item to its end (see "Files and list items" below).
-12. For **Style**, the screen starts with the line "This shows on every page. A change here changes them all." Then **Brand color** and **Accent color** each show, in this order: **Approved colors**, marked "From your brand's style guide" (the brand's own color and the colors Huston Logic approved for it); then **Other colors**; then **Any color**, a color picker with **Use this color**. A color shows on the page at once. A color that is not one of the approved ones shows one warning: "This color isn't one of your brand's approved colors. It moves your site away from your brand, and it changes every page." A color that is hard to read is marked **Hard to read** and is not used. The screen says why, and offers one button, **Use <color> instead**, for the nearest readable shade. Then the three fonts, **Headings**, **Body** and **Accent**, each open the site's list of fonts for that role. A picked font shows on the page at once. **Logo** opens the Logo screen (step 13). On a site with a fixed brand, the screen says "Your brand is set by Huston Logic." and offers the ask row, as on every screen. A brand change needs a preview before it can be published (see "Brand guardrails" below).
+12. For **Style**, the screen starts with the line "This shows on every page. A change here changes them all." Then comes **Looks**. A look is the brand color, the accent color and the three fonts (headings, body and accent), chosen together. **Your look now** comes first. Under it are three or four looks made from the site's approved colors and font list. Each one is drawn as a small picture of real page parts: a heading, a paragraph and a button. One tap shows the whole site in that look at once, on every page, still unpublished. **Take it back** returns the site to the look it had before. **Ask for a new look** opens **Send this to Huston Logic**, with "A new look: " already written in. The rules for looks are in "Looks" below. Then **Brand color** and **Accent color** each show, in this order: **Approved colors**, marked "From your brand's style guide" (the brand's own color and the colors Huston Logic approved for it); then **Other colors**; then **Any color**, a color picker with **Use this color**. A color shows on the page at once. A color that is not one of the approved ones shows one warning: "This color isn't one of your brand's approved colors. It moves your site away from your brand, and it changes every page." A color that is hard to read is marked **Hard to read** and is not used. The screen says why, and offers one button, **Use <color> instead**, for the nearest readable shade. Then the three fonts, **Headings**, **Body** and **Accent**, each open the site's list of fonts for that role. A picked font shows on the page at once. **Logo** opens the Logo screen (step 13). On a site with a fixed brand, the screen says "Your brand is set by Huston Logic." and offers the ask row, as on every screen. A brand change needs a preview before it can be published (see "Brand guardrails" below).
 13. For **Logo**, the screen shows the logo as it is now, or "Your business name, as text" when no logo is set. Under it are short tips, **Choose a logo file**, a description box (filled in with your business name) and **Use this logo**. When a logo is set, **Use my business name instead** is there too. The tips, in plain words:
    - An SVG (a drawing file made of shapes) is the best kind of logo file. But an SVG can carry hidden code, so this site never takes one from an upload. Send it to Huston Logic with the button on the screen, and they add it.
    - To change the logo yourself now, use a PNG (a picture file) with a clear background. JPEG and WebP work too.
@@ -100,6 +100,7 @@ Edit mode can change:
 - A team member's photo, where the team section shows it.
 - A page's name in the menu, and its title and description for search.
 - The brand color and the accent color, and the three fonts (headings, body and accent) from the list the site offers. A color or a font shows on the page at once.
+- A look: the brand color, the accent color and the three fonts, changed together from the looks the site offers. See "Looks" below.
 - The logo, in the header and footer. Tap **Style**, then **Logo**.
 - The business name, in the header when there is no logo, and in the footer.
 - A testimonial's words: the quote, the name, the role and the business.
@@ -156,6 +157,8 @@ For tapping, nothing else is needed. There is no new secret and no new binding, 
 - Build 6 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. Visitors never load them. Sizes: the editor's script grew from about 118 KB to 169 KB (32 KB to 44 KB compressed), or 127 KB to 179 KB (34 KB to 47 KB compressed) with the ask box; the demo's script from about 156 KB to 230 KB (41 KB to 60 KB compressed). Files and list items account for the last step of that growth (about 19 KB for the editor and 29 KB for the demo); the demo's page files also gain a short list of each block's lists. With Edit mode off, a production build is unchanged: every page is byte for byte the same as before.
 - Build 7 changes only the editor's own files. It also adds the editor-only font files: one per font on the site's list, about 480 KB in all. A build copies them to `/_edit-fonts/` only when it carries Edit mode or the demo. The editor loads only the one font that is picked, and visitors never load any of them. Sizes: the editor's script grew from about 165 KB to 184 KB (43 KB to 48 KB compressed); the demo's script from about 225 KB to 259 KB (58 KB to 68 KB compressed), which includes the color check it runs in the browser. One font file is 21 KB to 49 KB, and only a picked one loads. With Edit mode off, a production build is unchanged: every page and every script and style file is byte for byte the same.
 
+- Build 8 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. Visitors never load them. Sizes: the editor's script grew from about 189 KB to 196 KB (49 KB to 51 KB compressed), or 199 KB to 206 KB with the ask box; the demo's script from about 265 KB to 277 KB (70 KB to 73 KB compressed). With Edit mode off, a production build is unchanged: every page and every script and style file is byte for byte the same as on `main`.
+
 ### Known limits
 
 - Access's sign-in ends after its set time. Then the editing tools stop loading, and the page stays as visitors see it. Open `https://[[Site domain]]/owner/edit` again to start a new session.
@@ -195,10 +198,14 @@ On an iPhone in Safari, with the address bar at the bottom:
 24. Tap a photo on the page, tap **Image**, and press **Pick from your files**. Tap the photo you added. It shows on the page, and its description is kept.
 25. Tap a question in a FAQ, open **New**, and press **Item in this list**. A copy shows at the end of the list with a dashed outline, and its first words are ready to change. Change them.
 26. Tap another question, open **Section**, and press **Take out this item**. The question folds into a bar. Press **Take back** and it unfolds.
+27. Open **Style**. **Looks** comes first, with **Your look now**, then a few looks. Each has its small picture. The names and pictures are readable at phone size.
+28. Tap a look. The page changes its colors and fonts at once. Open **Page** and go to another page. The look holds there too.
+29. Open **Style** and press **Take it back**. The page is back as it was.
+30. Turn on VoiceOver. Each look is read as a button with its name and its two fonts.
 
-Then repeat steps 1 to 26 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
+Then repeat steps 1 to 30 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
 
-On Android, repeat steps 1 to 26 in Chrome, with the phone's Back button for step 9 and TalkBack for step 21.
+On Android, repeat steps 1 to 30 in Chrome, with the phone's Back button for step 9 and TalkBack for step 21.
 
 
 ### Sections and new pages
@@ -261,10 +268,46 @@ Build 6 adds two things to the sheet: the **Files** tile, and adding and taking 
 #### List items
 
 - A list of items in a section, such as the questions of a FAQ, steps, highlights, a gallery's photos, legal sections or video cards, can grow and shrink. The collections (posts, team members, testimonials, videos and episodes) cannot. They are still a chat task.
-- **New**, then **Item in this list**, adds one item to the end of the list. It starts as a copy of the list's last item, drawn on the page with a dashed outline. Its first words are focused, so you tap them and change them like any other words. Until you do, the copy holds the last item's words.- Tap something inside an item, then open **Section**, and **Take out this item** folds that item into a bar that says "Item taken out, not published". Press **Take back** to unfold it. Take out on an item you added removes it at once.
+- **New**, then **Item in this list**, adds one item to the end of the list. It starts as a copy of the list's last item, drawn on the page with a dashed outline. Its first words are focused, so you tap them and change them like any other words. Until you do, the copy holds the last item's words.
+- Tap something inside an item, then open **Section**, and **Take out this item** folds that item into a bar that says "Item taken out, not published". Press **Take back** to unfold it. Take out on an item you added removes it at once.
 - Each list keeps its own limits. A list never goes below its minimum or above its maximum, and the screen says why when an action is not allowed, in words such as "This section can show at most 12 questions. Take one out before adding another." A change that is being published cannot be changed until it is live.
 - Each item added or taken out counts as one unpublished change. **Show before** hides added items and unfolds taken-out ones. **Discard** and **Undo last change** work as for sections.
 - In the demo, items are added, taken out and taken back in the tab with the same limits, kept in the demo's draft, and cleared by **Reset**.
+
+### Looks
+
+Build 8 adds looks to the **Style** screen. A look is one ready-made set of brand choices: the brand color, the accent color and the three fonts, changed together.
+
+#### What a look can change
+
+- In a look: the brand color (with the colors worked out from it), the accent color (the color of focus rings and error text), and the headings, body and accent fonts.
+- Not in a look: the page and text colors, which Huston Logic sets. The logo. The corner shape, the button style and the spacing. These are fixed in the site's code, so a look cannot change them.
+- Corner shape could become a setting later. Whether it does is a decision for Grant. It is not in this build.
+
+#### How looks are made
+
+- No AI is used. Each look is made from the brand's approved colors and the list of fonts the site offers.
+- Each look passes the same contrast checks as a color change (see "Brand guardrails"). A look that fails any check is never offered.
+- The looks are worked out from the published site, so they stay the same while you try one. A look that is already on the page is not offered again.
+
+#### Trying a look and taking it back
+
+- Tap a look on the **Style** screen. The page changes its colors and fonts at once, on every page. The screen says "<name> is on every page, not published."
+- **Take it back** returns the site to the look it had before.
+- If you change a color or a font by hand after trying a look, the look stops being one change. Each edit then counts on its own, and **Take it back** is no longer offered for it.
+- Publishing or discarding clears the look.
+- A look you try is kept in the draft for you, like any other unpublished change.
+
+#### Publishing a look
+
+- A look is one change. The review lists it first as "New look: <name>", and the brand's detail lines follow it.
+- A look is a brand change, so it needs a preview before it can be published, as other brand changes do (see "Brand guardrails").
+- The look is saved with the same steps as a color or font change, and only the fields that differ from the live site are changed.
+
+#### The demo
+
+- The demo shows the same **Style** screen, with the same looks. Nothing is saved and nothing is published.
+- The tried look is kept in the browser tab, like the demo's other changes. **Reset** and **Exit** clear it.
 
 ### The ask box
 
@@ -450,6 +493,7 @@ Besides page text, the owner can ask for these by chat. Each one goes through th
 - The approved colors are `approved` in `src/content/brand.json`. Huston Logic writes them from the site's style guide. No chat change and no Edit mode change writes them. The **Style** screen shows them first.
 - A brand change (colors, fonts or logo) cannot be published until a preview has been made of that exact proposal. The AI app gives the preview link first, then asks for the yes.
 - Spacing, shape and motion are not settings. Huston Logic sets them.
+- A look changes only the brand color, the accent color and the fonts, together.
 - **A fixed-brand site.** A site whose brand does not fit `brand.json` sets `fixedBrand: true` in `site.config.ts` (owner-only; see [TEMPLATE.md](TEMPLATE.md), "F. A fixed brand"). On it the colors, fonts and logo are Huston Logic's code, so brand changes by chat are refused: `set_brand_color`, `set_font` and `set` on the brand settings each answer "On this site the colors, fonts and logo are set by Huston Logic, so they cannot be changed here. Ask Huston Logic." `get_settings` for brand says the same instead of the color and font help, the server instructions tell the AI app, and nothing is drafted. The editor never writes `brand.json`, `palette.css` or `fonts.ts`. Pages, uploads and every other setting work as usual.
 
 ## Uploads

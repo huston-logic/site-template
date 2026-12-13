@@ -33,7 +33,7 @@ There are three ways: by chat, by tapping the page, or by asking in the ask box.
 2. Tap anything on the page. One sheet slides up from the bottom with big tiles, one word each. The thing you tapped comes first, as **Text**, **Image** or **Button**. Then come **Section**, **Page**, **New**, **Files** and **Style**. Each tile opens its own screen, with **Back** to return.
 3. To change words, open **Text** and choose **Change the words**. On a phone, the words open in a card at the top of the screen, so the keyboard never covers them. With the ask box on, you can also pick one of the suggestions on the same screen.
 4. To move or remove a section, open **Section**. To add a section, or make a new page, open **New**. To add one more item to a list in a section (a question, a step), open **New** and choose **Item in this list**. To take an item out, tap it and open **Section**, then **Take out this item**. The photos and files you have added are in **Files**, and **Pick from your files** on an image puts one on the page. Posts, team members and the other collection items are still asked for by chat.
-5. To change a page's name in the menu, or its title and description for search, open **Page**. To change the brand colors or fonts, open **Style**. A color shows on the page at once. A font shows once it is published.
+5. To change a page's name in the menu, or its title and description for search, open **Page**. To change the brand colors or fonts, open **Style**. A color shows on the page at once. A picked font shows on the page at once. To try a whole look (the colors and fonts together), tap one under **Looks**. The page changes at once, and **Take it back** undoes it.
 6. You see each change on the page, marked as not yet live. Nothing is live until you press **Review and publish**, read the list, then press **Publish**.
 7. The bar says when it is live. **Undo last change** takes it back.
 
@@ -90,6 +90,7 @@ Ask for any of these in plain words.
   read is refused, and the AI app offers the nearest shade that passes. A brand change is previewed before you say
   yes. Works today.
 - **Choose fonts** from the list the site offers (headings, body and the italic accent). Works today.
+- **Pick a look** from the looks the site offers. A look sets the brand color, the accent color and the three fonts together. Tap **Style**, then **Looks**. It shows on every page at once, marked as not yet live, until you press **Review and publish**, then **Publish**. Works today, once Edit mode is on for your site. See the Looks part of the Edit mode section in [EDITING.md](EDITING.md).
 - **Use your logo.** Upload a logo image and it replaces the business name in the header. It must be at least 160 by
   80 pixels. Works today.
 - **Put up a site notice**: one short line at the top of every page, with an optional link and an optional last day.
@@ -181,7 +182,7 @@ These need Huston Logic. Ask, and Huston Logic will tell you what it takes.
 - **A font that is not on the list.** Huston Logic checks the font and adds it. Fonts on the list are in Lane 1.
 - **Brand colors, fonts and logo on a fixed-brand site.** Some sites have a brand that does not fit the settings above
   (their own colors, font and drawn logo, set in code). On those sites the brand colors, the fonts and the logo are Lane 3:
-  the AI app says they are set by Huston Logic and changes nothing. Everything else in Lane 1 works as usual.
+  the AI app says they are set by Huston Logic and changes nothing. Looks are not offered on those sites either. Everything else in Lane 1 works as usual.
 - **Changes to how the contact form sends notes.** Huston Logic builds it.
 - **Catalog setup and the first load.** Huston Logic fills in the catalog's filters and pricing table, imports the first
   set of pieces and their photos from a spreadsheet, and adds the catalog page. After that the owner changes the catalog

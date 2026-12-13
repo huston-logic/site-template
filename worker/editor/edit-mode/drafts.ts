@@ -11,6 +11,7 @@ import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwa
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
 import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
+import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/edit-mode/looks.ts";
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
 import { GitHubError } from "../github.ts";
 import { isObject } from "../json.ts";
@@ -98,6 +99,14 @@ interface AskLayout {
   base: string[] | null;
 }
 
+/** The look being tried (build 8, L3): the brand color and font edits it replaced, and the look before it (one level only). */
+interface LookRecord {
+  id: string;
+  name: string;
+  before: Edit[];
+  prior: LookRecord | null;
+}
+
 interface Draft {
   edits: Edit[];
   /** Per page, its blocks in draft order (design S3). */
@@ -112,6 +121,8 @@ interface Draft {
   published?: { change: number; edits: Edit[] };
   /** The last ask box answer's edits (and layout), so "Drop last ask" can put things back. Cleared by a discard or a publish. */
   lastAsk?: { items: AskItem[]; layout?: AskLayout };
+  /** The look being tried, when the owner tried one and has not changed a brand color or font by hand since. */
+  look?: LookRecord;
 }
 
 export type EditorField = EditableField & { value: unknown };
@@ -145,6 +156,10 @@ export interface BrandState {
   approved: { brand: Swatch[]; accent: Swatch[] };
   /** The fixed swatches that are not approved, judged the same way. */
   swatches: { brand: Swatch[]; accent: Swatch[] };
+  /** The looks the owner can try (judged against the published palette, which the operations start from); null on a fixed brand. */
+  looks: { now: LookView; offers: LookView[] } | null;
+  /** The look being tried, if any. */
+  look: { id: string; name: string } | null;
 }
 
 export interface EditStateData {
@@ -319,11 +334,20 @@ function parseAskLayout(value: Record<string, unknown>): AskLayout | null {
   return { page: value.page, entries, base };
 }
 
+function parseLook(value: unknown, depth: number): LookRecord | null {
+  if (!isObject(value) || typeof value.id !== "string" || typeof value.name !== "string") return null;
+  const before = parseEdits(value.before);
+  if (before === null) return null;
+  return { id: value.id, name: value.name, before, prior: depth > 0 ? parseLook(value.prior, depth - 1) : null };
+}
+
 function parseDraft(value: unknown): Draft {
   if (!isObject(value)) return emptyDraft();
   const edits = parseEdits(value.edits) ?? [];
   const draft: Draft = { edits, layouts: parseLayouts(value.layouts), base: parseBases(value.base), pages: parseNewPages(value.pages), lists: parseLists(value.lists) };
   if (typeof value.review === "string") draft.review = value.review;
+  const look = parseLook(value.look, 1);
+  if (look !== null) draft.look = look;
   if (isObject(value.published) && typeof value.published.change === "number") {
     const held = parseEdits(value.published.edits);
     if (held) draft.published = { change: value.published.change, edits: held };
@@ -385,6 +409,26 @@ const BRAND_FIELDS: readonly BrandField[] = [
   { pointer: "/logo", label: "Logo", live: "/logo", kind: "logo" },
 ];
 const brandField = (pointer: string): BrandField | undefined => BRAND_FIELDS.find((field) => field.pointer === pointer);
+/** The five brand pointers a look sets, and the ones whose hand edit ends it. */
+const LOOK_POINTERS = ["/colors/brand", "/colors/accent", "/fonts/display", "/fonts/body", "/fonts/accent"] as const;
+const isLookPointer = (pointer: string): boolean => pointer.startsWith("/colors/") || pointer.startsWith("/fonts/");
+const NOT_OFFERED = "That look isn't offered any more. Pick another.";
+const LOOK_IS_ON = "That look is already on your site.";
+
+/** What a look id says each of the five pointers becomes: `<pairing>:<brand>:<accent>`. Null when the id is not one this build makes. */
+function lookValues(id: string): Record<(typeof LOOK_POINTERS)[number], string> | null {
+  const [pairingId, brand, accent] = id.split(":");
+  const pairing = LOOK_PAIRINGS.find((item) => item.id === pairingId);
+  if (!pairing || !HEX_RE.test(brand ?? "") || !HEX_RE.test(accent ?? "")) return null;
+  return { "/colors/brand": brand, "/colors/accent": accent, "/fonts/display": pairing.display, "/fonts/body": pairing.body, "/fonts/accent": pairing.accent };
+}
+
+/** The brand color and font edits a look covers: the ones whose value is the look's own. */
+function coveredBy(look: LookRecord | undefined, edits: Edit[]): Edit[] {
+  const values = look ? lookValues(look.id) : null;
+  if (!values) return [];
+  return edits.filter((edit) => edit.page === BRAND_TARGET && (LOOK_POINTERS as readonly string[]).includes(edit.pointer) && values[edit.pointer as (typeof LOOK_POINTERS)[number]] === edit.value);
+}
 const HEX_RE = /^#[0-9a-f]{6}$/;
 
 /** The file a target names, as the site holds it now: a page file, an item file or a settings file. */
@@ -605,14 +649,17 @@ function forgetAsk(draft: Draft, page: unknown, pointer: unknown): void {
 }
 
 /** What the draft holds that becomes operations. `lists` may be left out where a draft has none. */
-type Content = Pick<Draft, "edits" | "layouts" | "pages"> & { lists?: Lists };
+type Content = Pick<Draft, "edits" | "layouts" | "pages"> & { lists?: Lists; look?: LookRecord | undefined };
 
 const listsOf = (content: Content): Lists => content.lists ?? {};
 /** An edit is published when its section is on the page and, in a list, its item is. */
 const isLive = (edit: Edit, content: Content): boolean => editIsLive(edit, content.layouts) && listEditIsLive(edit, listsOf(content));
 /** The owner's count: live edits, sections, pages, and each item added or taken out of a list. */
-const changesIn = (content: Content): number =>
-  countChanges(content.edits.filter((edit) => listEditIsLive(edit, listsOf(content))), content.layouts, content.pages) + countListChanges(listsOf(content), content.layouts, (page) => has(content.pages, page));
+const changesIn = (content: Content): number => {
+  const covered = coveredBy(content.look, content.edits).length;
+  // The edits a look covers count as one change.
+  return countChanges(content.edits.filter((edit) => listEditIsLive(edit, listsOf(content))), content.layouts, content.pages) + countListChanges(listsOf(content), content.layouts, (page) => has(content.pages, page)) - Math.max(0, covered - 1);
+};
 
 const summaryFor = (content: Content): string => {
   const live = content.edits.filter((edit) => isLive(edit, content));
@@ -733,7 +780,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
   async function write(owner: Owner, draft: Draft): Promise<void> {
     const key = await keyFor(owner);
-    const empty = draft.edits.length === 0 && Object.keys(draft.layouts).length === 0 && Object.keys(draft.pages).length === 0 && Object.keys(draft.lists).length === 0;
+    const empty = draft.edits.length === 0 && Object.keys(draft.layouts).length === 0 && Object.keys(draft.pages).length === 0 && Object.keys(draft.lists).length === 0 && draft.look === undefined;
     if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined) await kv.delete(key);
     else await kv.put(key, JSON.stringify(draft), { expirationTtl: DRAFT_TTL });
   }
@@ -892,6 +939,19 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     return { src, alt, ...(typeof width === "number" && typeof height === "number" ? { width, height } : {}) };
   }
 
+  /** The looks offered (build 8, L1): made from the published look, so they hold still while the owner tries them, without the one on the page now. */
+  function offersFor(file: Record<string, unknown>, now: LookView): LookView[] {
+    const same = (a: LookView, b: LookView): boolean => deepEqual(a.colors, b.colors) && deepEqual(a.fonts, b.fonts);
+    return publishedOffers(file).filter((offer) => !same(offer, now)).slice(0, 4);
+  }
+
+  /** Every look made from the published look, the one on the page now included (so a second tap can be told it is already on). */
+  function publishedOffers(file: Record<string, unknown>): LookView[] {
+    const live = file.colors as unknown as Palette;
+    const fontsFile = file.fonts as Record<string, unknown>;
+    return looksFor(live, file, lookNow(live, { display: String(fontsFile.display), body: String(fontsFile.body), accent: String(fontsFile.accent) }), 5);
+  }
+
   /** The brand with the draft's brand edits applied. */
   function brandState(snapshot: Snapshot, draft: Draft, uploads: StateUpload[] | null): BrandState | null {
     const file = snapshot.settings.get("brand");
@@ -900,6 +960,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     // Which colors are approved is the site's own (published) color first; each is judged against the draft's palette.
     const live = file.colors as unknown as Palette;
     const rejudged = (list: Swatch[], role: "brand" | "accent"): Swatch[] => list.map((swatch) => judgeSwatch(palette, role, swatch.value));
+    const now = lookNow(palette, fonts);
+    const tried = draft.look;
     return {
       fixed: deps.fixedBrand,
       colors: { brand: palette.green, accent: palette.rust },
@@ -911,6 +973,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       logoRules: logoRulesState(deps.photoBytes ?? DEFAULT_PHOTO_BYTES),
       approved: { brand: rejudged(approvedSwatches(file, live, "brand"), "brand"), accent: rejudged(approvedSwatches(file, live, "accent"), "accent") },
       swatches: { brand: rejudged(otherSwatches(file, live, "brand"), "brand"), accent: rejudged(otherSwatches(file, live, "accent"), "accent") },
+      looks: deps.fixedBrand ? null : { now, offers: offersFor(file, now) },
+      look: tried ? { id: tried.id, name: tried.name } : null,
     };
   }
 
@@ -985,6 +1049,39 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     }, { problems: [GITHUB_DOWN] });
   }
 
+  /** Tries a look (build 8, L3): its five brand edits go through `locate`, `withEdit` and the whole-draft build like any other edit. */
+  async function lookSave(owner: Owner, snapshot: Snapshot, draft: Draft, id: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
+    const file = snapshot.settings.get("brand");
+    if (!isObject(file) || !isObject(file.colors) || !isObject(file.fonts)) return problemsOf([NOT_OFFERED]);
+    const { palette, fonts } = draftBrand(file, draft);
+    const offer = typeof id === "string" ? publishedOffers(file).find((item) => item.id === id) : undefined;
+    const values = offer ? lookValues(offer.id) : null;
+    if (!offer || !values) return problemsOf([NOT_OFFERED]);
+    const stale = staleProblems(snapshot, draft);
+    if (stale.length > 0) return problemsOf(stale);
+    const held = draft.published?.edits ?? [];
+    const isFive = (edit: Edit): boolean => edit.page === BRAND_TARGET && (LOOK_POINTERS as readonly string[]).includes(edit.pointer);
+    const before = draft.edits.filter(isFive);
+    let edits = draft.edits;
+    for (const pointer of LOOK_POINTERS) {
+      const located = locate(registry, snapshot, BRAND_TARGET, pointer, values[pointer], draft.layouts, draft.lists);
+      if (!located.ok) return problemsOf([located.problem]);
+      edits = withEdit(edits, held, BRAND_TARGET, pointer, located);
+    }
+    const after = edits.filter(isFive);
+    if (after.length === before.length && after.every((edit, i) => edit.pointer === before[i].pointer && deepEqual(edit.value, before[i].value))) return problemsOf([LOOK_IS_ON]);
+    const prior: LookRecord | null = draft.look ? { ...draft.look, prior: null } : null;
+    const look: LookRecord = { id: offer.id, name: offer.name, before, prior };
+    const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, look });
+    if (problems) return problemsOf(problems);
+    await dropReview(draft);
+    for (const pointer of LOOK_POINTERS) forgetAsk(draft, BRAND_TARGET, pointer);
+    draft.edits = edits;
+    draft.look = look;
+    await write(owner, draft);
+    return { text: countText(draft), data: { count: countOf(draft) } };
+  }
+
   return {
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
@@ -1053,6 +1150,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
         if (page === BRAND_TARGET && deps.fixedBrand) return problemsOf([BRAND_FIXED_MESSAGE]);
+        if (page === BRAND_TARGET && pointer === "/look") return lookSave(owner, snapshot, draft, value);
         const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists);
         if (!located.ok) return problemsOf([located.problem]);
         if (page === BRAND_TARGET) {
@@ -1063,10 +1161,12 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const edits = withEdit(draft.edits, draft.published?.edits ?? [], page, pointer, located);
-        const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists });
+        const handBrand = page === BRAND_TARGET && isLookPointer(pointer);
+        const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, ...(handBrand ? {} : { look: draft.look }) });
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         forgetAsk(draft, page, pointer);
+        if (handBrand) delete draft.look;
         draft.edits = edits;
         await write(owner, draft);
         return { text: countText(draft), data: { count: countOf(draft) } };
@@ -1075,6 +1175,24 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
     async editRevert(owner, input) {
       const draft = await load(owner);
+      if (input.page === BRAND_TARGET && input.pointer === "/look") {
+        // Take it back: the five brand edits go back to what they were before the look, with no build (like dropping an ask).
+        const look = draft.look;
+        if (look !== undefined) {
+          const isFive = (edit: Edit): boolean => edit.page === BRAND_TARGET && (LOOK_POINTERS as readonly string[]).includes(edit.pointer);
+          const at = draft.edits.findIndex(isFive);
+          const rest = draft.edits.filter((edit) => !isFive(edit));
+          rest.splice(at === -1 ? rest.length : at, 0, ...look.before);
+          await dropReview(draft);
+          for (const pointer of LOOK_POINTERS) forgetAsk(draft, BRAND_TARGET, pointer);
+          draft.edits = rest;
+          if (look.prior) draft.look = look.prior;
+          else delete draft.look;
+          await write(owner, draft);
+        }
+        return { text: countText(draft), data: { count: countOf(draft) } };
+      }
+      if (input.page === BRAND_TARGET && typeof input.pointer === "string" && isLookPointer(input.pointer)) delete draft.look;
       const edits = draft.edits.filter((edit) => !(edit.page === input.page && edit.pointer === input.pointer));
       const hadAsk = draft.lastAsk !== undefined;
       forgetAsk(draft, input.page, input.pointer);
@@ -1255,6 +1373,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       const draft = await load(owner);
       await dropReview(draft);
       delete draft.lastAsk;
+      delete draft.look;
       draft.edits = [];
       draft.layouts = {};
       draft.base = {};
@@ -1284,7 +1403,9 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         draft.review = data.proposal_id;
         await write(owner, draft);
         const brand = operations.some((op) => isObject(op) && (op.op === "set_brand_color" || op.op === "set_font" || (op.op === "set" && op.settings === "brand")));
-        return { text: stored.text, data: { proposal: data.proposal_id, changeList: data.change_list, summary, brand } };
+        const tried = coveredBy(draft.look, draft.edits).length > 0 ? draft.look : undefined;
+        const changeList = tried ? `New look: ${tried.name}\n${data.change_list}` : data.change_list;
+        return { text: stored.text, data: { proposal: data.proposal_id, changeList, summary, brand } };
       }, null);
     },
 
@@ -1300,6 +1421,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       draft.pages = {};
       draft.lists = {};
       delete draft.lastAsk;
+      delete draft.look;
       delete draft.review;
       await write(owner, draft);
     },
