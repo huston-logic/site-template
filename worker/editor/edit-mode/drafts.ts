@@ -2229,11 +2229,12 @@ function build(deps: DraftDeps): Built {
     layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (_before, _after, result, names) => options.label ?? layoutLabel(input, result.data, names)),
     pageSave: (owner, input) => tracked(owner, "/", (m) => m.pageSave(owner, input), () => `new page ${String(input.name).trim()}`),
     itemSave: (owner, input) =>
-      tracked(owner, "/", (m) => m.itemSave(owner, input), (before, _after, result) => {
+      tracked(owner, "/", (m) => m.itemSave(owner, input), (_before, after, result) => {
         const data: Record<string, unknown> = isObject(result.data) ? result.data : {};
         const word = typeof data.word === "string" ? data.word : "item";
         const key = typeof data.item === "string" ? data.item : "";
-        const json = isAdded(before.items[key] ?? { out: true }) ? (before.items[key] as { added: Record<string, unknown> }).added : undefined;
+        const held = after.items[key];
+        const json = held && isAdded(held) ? held.added : undefined;
         const name = [json?.name, json?.title].find((v): v is string => typeof v === "string") ?? key.split("/").pop() ?? "";
         if (input.action === "add-doc") return `added ${word} ${name}`.trim();
         return input.action === "remove-doc" ? `took out ${word} ${key.split("/").pop() ?? ""}`.trim() : `put back ${word} ${key.split("/").pop() ?? ""}`.trim();
