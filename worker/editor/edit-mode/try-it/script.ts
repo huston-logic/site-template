@@ -873,6 +873,17 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     tryKeep(body.pointer, { value: slot.hrefOrig, label: slot.field.label + " link" }, value);
     return { ok: true, count: tryCount() };
   }
+  /* A button's look: one of the site's looks (the page carries an example of each), kept as this tab's change; "" is the block's own look. */
+  function trySaveStyle(body) {
+    var labelPtr = String(body.pointer).replace(/\/style$/, "/label");
+    var slot = null;
+    slots.forEach(function (s2) { if (s2.full === labelPtr) slot = s2; });
+    if (!slot || !slot.lookOrig) return tryRefuse("That can't be changed on this page.");
+    var known = looks();
+    if (typeof body.value !== "string" || (body.value !== "" && !known[body.value])) return tryRefuse("That isn't one of this site's button looks.");
+    tryKeep(body.pointer, { value: "", label: slot.field.label.replace(/: button text$/, "") + ": look" }, body.value);
+    return { ok: true, count: tryCount() };
+  }
   /* A color is kept only if the judge finds it readable against the draft's own palette (the one being changed left out); a font only if it is one of the list's; a logo only after the Worker's own description checks. */
   function trySaveBrand(file, body) {
     if (!file || file.fixed) return tryRefuse("Your brand is set by Huston Logic.");
@@ -1327,6 +1338,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (body && body.page === pagePath && /^\/(title|description|menu\/label)$/.test(String(body.pointer))) return trySite().then(function (site) { return trySaveMeta(site, body); });
       if (body && body.page === pagePath && /^\/blocks\/\d+\/variant$/.test(String(body.pointer))) return tryPage().then(function (page) { return trySaveVariant(page, body); });
       if (body && body.page === pagePath && /\/href$/.test(String(body.pointer))) return trySite().then(function (site) { return trySaveHref(site, body); });
+      if (body && body.page === pagePath && /\/style$/.test(String(body.pointer))) return Promise.resolve(trySaveStyle(body));
       if (body && typeof body.page === "string" && body.page !== pagePath && /^(item|settings):/.test(body.page)) return tryDocs().then(function (docs) { return trySaveDoc(docs, body); });
       return tryPage().then(function (page) { return trySave(page, body); });
     }

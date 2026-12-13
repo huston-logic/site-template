@@ -1,0 +1,226 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { axeClean, isTouch, openSheet, ownerSession, press, sheet, startWords, tile } from "./edit-sheet-support";
+
+// Edit mode build 10, PR A (T1 to T4, T6): tapping what was meant, "Something else here?", a button's look, and Format in the typing
+// card, by tapping at 390 wide. Owner and demo run the same checks. Nothing is published; the demo writes nothing anywhere.
+export type Mode = { name: string; url: string; bar: string; ready: string; one: string; setup: (page: Page, context: Parameters<typeof ownerSession>[1], browserName: string) => Promise<void> };
+
+const hydrated = (): boolean => {
+  const main = document.querySelector("main");
+  return !!main && Object.keys(main).some((key) => key.startsWith("__reactFiber"));
+};
+
+/**
+ * Cards like the ones a site's own blocks can draw, made in the page after it has hydrated and just before the editor reads it. The
+ * template's blocks mark each field on its own element, so the structures that this rule is about are built here:
+ *  - the hero's button link also holds the hero's intro (a marked field) and a heading that no field marks, and carries the button's
+ *    mark itself (a mark that wraps);
+ *  - the hero's headline sits inside a plain link (a link around a card, its address a link and no mark).
+ */
+export async function addCards(page: Page): Promise<void> {
+  await page.route(/\/(_try-it|owner\/edit)\/editor\.js/, async (route) => {
+    await page.waitForFunction(hydrated);
+    await page.evaluate(() => {
+      const hero = document.querySelector('[data-block="hero"]');
+      if (!hero) return;
+      const label = hero.querySelector('[data-hl-f="/action/label"]');
+      const intro = hero.querySelector('[data-hl-f="/intro"]');
+      const title = hero.querySelector('[data-hl-f="/title"]');
+      const link = label?.closest("a");
+      if (!label || !intro || !title || !link) return;
+      const arrow = label.getAttribute("data-hl-arrow");
+      label.removeAttribute("data-hl-f");
+      link.setAttribute("data-hl-f", "/action/label");
+      if (arrow !== null) link.setAttribute("data-hl-arrow", arrow);
+      const heading = document.createElement("h2");
+      heading.textContent = "Accelerated Websites";
+      link.prepend(heading, intro);
+      const card = document.createElement("a");
+      card.setAttribute("href", "/contact");
+      card.setAttribute("data-test-card", "");
+      title.replaceWith(card);
+      card.append(title);
+    });
+    await route.fallback();
+  });
+}
+
+export function registerCases(mode: Mode): void {
+  test.describe(`Edit mode build 10: tap what I meant, button looks and Format, ${mode.name}, at 390 wide`, () => {
+    const start = async (page: Page, context: Parameters<typeof ownerSession>[1], browserName: string, cards: boolean): Promise<void> => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await mode.setup(page, context, browserName);
+      if (cards) await addCards(page);
+      await page.goto(mode.url);
+      await expect(bar(page).getByText(mode.ready, { exact: true })).toBeVisible({ timeout: 15_000 });
+    };
+    const bar = (page: Page): Locator => page.getByRole("region", { name: mode.bar });
+    const within = async (page: Page): Promise<void> => {
+      const box = await page.locator("dialog.sheet").boundingBox();
+      expect(box!.height).toBeLessThanOrEqual(844 * 0.56);
+    };
+    /** A tap or click on something the page does not make focusable (words that no field marks). */
+    const tapOpen = async (page: Page, thing: Locator, touch: boolean, name: string): Promise<Locator> => {
+      await thing.scrollIntoViewIfNeeded();
+      await press(thing, touch);
+      const dlg = sheet(page, name);
+      await expect(dlg).toBeVisible();
+      await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
+      return dlg;
+    };
+    const hero = (page: Page, pointer: string): Locator => page.locator(`[data-block="hero"] [data-hl-f="${pointer}"]`).first();
+
+    test("a heading inside a link-wrapped card is Text, not the button around it, and the other things there are one tap away", async ({ page, context, browserName }, testInfo) => {
+      await start(page, context, browserName, true);
+      const touch = isTouch(testInfo);
+      // The intro sits inside a link whose mark is the button's: the innermost mark wins, so it opens as the paragraph's own Text.
+      const dlg = await openSheet(page, hero(page, "/intro"), touch, "Paragraph");
+      await expect(tile(dlg, "Text")).toBeVisible();
+      const more = dlg.getByRole("group", { name: "Something else here?" });
+      await expect(more).toBeVisible();
+      await expect(more.getByRole("button")).toHaveText([/^Button/, /^This section$/]);
+      await within(page);
+      await axeClean(page);
+      // Choosing another thing re-opens the sheet on it (one level), and its own row lists the others.
+      await press(more.getByRole("button", { name: /^Button/ }), touch);
+      const button = sheet(page, "Button");
+      await expect(button).toBeVisible();
+      await expect(button.getByRole("group", { name: "Something else here?" }).getByRole("button", { name: /^Text/ })).toBeVisible();
+      await press(button.getByRole("button", { name: "Button", exact: true }), touch);
+      await expect(sheet(page, "Button")).toBeVisible();
+      await expect(sheet(page, "Button").getByRole("button", { name: "Change the words" })).toBeVisible();
+    });
+
+    test("words in a wrapper that no field marks are not the wrapper's own: the card's link opens, and the button around them is listed", async ({ page, context, browserName }, testInfo) => {
+      await start(page, context, browserName, true);
+      const touch = isTouch(testInfo);
+      const dlg = await tapOpen(page, page.getByRole("heading", { name: "Accelerated Websites" }), touch, "Link");
+      await expect(dlg.getByRole("button", { name: "Go to this page" })).toBeVisible();
+      const more = dlg.getByRole("group", { name: "Something else here?" });
+      await expect(more.getByRole("button")).toHaveText([/^Button/, /^This section$/]);
+      await press(more.getByRole("button", { name: /^Button/ }), touch);
+      await expect(sheet(page, "Button")).toBeVisible();
+      await expect(tile(sheet(page, "Button"), "Button")).toBeVisible();
+    });
+
+    test("a headline inside a link is its own Text, and the card's link is listed as This card's link", async ({ page, context, browserName }, testInfo) => {
+      await start(page, context, browserName, true);
+      const touch = isTouch(testInfo);
+      const dlg = await openSheet(page, hero(page, "/title"), touch, "Headline");
+      await expect(tile(dlg, "Text")).toBeVisible();
+      const more = dlg.getByRole("group", { name: "Something else here?" });
+      await expect(more.getByRole("button")).toHaveText([/^This card's link$/, /^This section$/]);
+      await press(more.getByRole("button", { name: "This card's link" }), touch);
+      const link = sheet(page, "Link");
+      await expect(link).toBeVisible();
+      await expect(link.getByRole("button", { name: "Go to this page" })).toBeVisible();
+    });
+
+    test("a plain tap with one thing under it shows no Something else row", async ({ page, context, browserName }, testInfo) => {
+      await start(page, context, browserName, false);
+      const touch = isTouch(testInfo);
+      const dlg = await openSheet(page, hero(page, "/title"), touch, "Headline");
+      await expect(dlg.getByText("Something else here?")).toHaveCount(0);
+    });
+
+    test("a button's style is one of the site's two looks, shown at once, and choosing the first again is no change", async ({ page, context, browserName }, testInfo) => {
+      await start(page, context, browserName, false);
+      const touch = isTouch(testInfo);
+      const link = page.locator('[data-block="hero"] a:has([data-hl-f="/action/label"])').first();
+      await expect(link).toHaveAttribute("data-hl-look", "button");
+      const was = (await link.getAttribute("class")) ?? "";
+      expect(was).toContain("bg-ink");
+      const dlg = await openSheet(page, hero(page, "/action/label"), touch, "Button");
+      await press(tile(dlg, "Button"), touch);
+      const screen = sheet(page, "Button");
+      const styles = screen.getByRole("group", { name: "Style" });
+      await expect(styles.getByRole("button")).toHaveText(["Button", "Text link"]);
+      await expect(styles.getByRole("button", { name: "Button" })).toHaveAttribute("aria-pressed", "true");
+      await within(page);
+      await axeClean(page);
+      await press(styles.getByRole("button", { name: "Text link" }), touch);
+      await expect(link).toHaveAttribute("data-hl-look", "link");
+      await expect(link).not.toHaveClass(/bg-ink/);
+      await expect(link).toHaveClass(/text-green/);
+      await expect(styles.getByRole("button", { name: "Text link" })).toHaveAttribute("aria-pressed", "true");
+      await expect(bar(page).getByText(mode.one)).toBeVisible();
+      await press(styles.getByRole("button", { name: "Button", exact: true }), touch);
+      await expect(link).toHaveAttribute("data-hl-look", "button");
+      await expect(link).toHaveClass(/bg-ink/);
+      expect((await link.getAttribute("class")) ?? "").toBe(was);
+      await expect(bar(page).getByText(mode.ready, { exact: true })).toBeVisible();
+      // The look is a change in the list, with a plain name.
+      await press(styles.getByRole("button", { name: "Text link" }), touch);
+      await page.keyboard.press("Escape");
+      await press(bar(page).getByRole("button", { name: mode.one }), touch);
+      await expect(sheet(page, "Your changes").getByRole("listitem").first()).toContainText("look");
+    });
+
+    test("Format opens a small row with Bold only; the card shows bold as bold and never the stars; saving stores the stars", async ({ page, context, browserName }, testInfo) => {
+      await start(page, context, browserName, false);
+      const touch = isTouch(testInfo);
+      const editor = await startWords(page, hero(page, "/title"), touch);
+      if (touch) {
+        const card = page.getByRole("dialog", { name: "Headline" });
+        await expect(editor).toBeFocused();
+        await expect(card.getByRole("button", { name: "Bold", exact: true })).toBeHidden();
+        const format = card.getByRole("button", { name: "Format", exact: true });
+        await expect(format).toHaveAttribute("aria-expanded", "false");
+        await editor.fill("Hello brave new world");
+        // Select "brave" by keyboard, then Format, then Bold.
+        await page.keyboard.press("Home");
+        for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+        for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+ArrowRight");
+        await press(format, touch);
+        await expect(format).toHaveAttribute("aria-expanded", "true");
+        const row = card.getByRole("group", { name: "Format" });
+        await expect(row.getByRole("button")).toHaveText(["Bold"]);
+        await axeClean(page);
+        await press(row.getByRole("button", { name: "Bold" }), touch);
+        await expect(editor.locator("strong")).toHaveText("brave");
+        await expect(card).not.toContainText("**");
+        await expect(hero(page, "/title").locator("strong")).toHaveText("brave");
+        // Pasted words are plain text, whatever the clipboard held.
+        await page.keyboard.press("End");
+        await editor.evaluate((node) => {
+          const data = new DataTransfer();
+          data.setData("text/plain", " pasted");
+          data.setData("text/html", "<b>loud</b>");
+          node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+        });
+        await expect(editor).toContainText("pasted");
+        await expect(editor.locator("strong")).toHaveCount(1);
+        await editor.press("Enter");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      } else {
+        await expect(editor).toBeFocused();
+        await page.keyboard.press("Control+A");
+        await page.keyboard.type("Hello brave new world");
+        await page.keyboard.press("Home");
+        for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+        for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+ArrowRight");
+        const toolbar = page.getByRole("region", { name: "Edit text" });
+        await expect(toolbar.getByRole("button", { name: "Bold" })).toBeVisible();
+        await toolbar.getByRole("button", { name: "Bold" }).click();
+        await expect(editor.locator("strong")).toHaveText("brave");
+        await expect(editor).not.toContainText("**");
+        await page.keyboard.press("Enter");
+        await expect(editor).toHaveCount(0);
+      }
+      await expect(bar(page).getByText(mode.one)).toBeVisible();
+      await press(bar(page).getByRole("button", { name: mode.one }), touch);
+      await expect(sheet(page, "Your changes").getByRole("listitem").first()).toContainText("Hello **brave** new world");
+    });
+
+    test("a button's words have no Format button, and the card stays plain text", async ({ page, context, browserName }, testInfo) => {
+      await start(page, context, browserName, false);
+      const touch = isTouch(testInfo);
+      if (!touch) return;
+      const box = await startWords(page, hero(page, "/action/label"), touch);
+      const card = page.getByRole("dialog").filter({ has: page.locator("[contenteditable]") });
+      await expect(box).toBeFocused();
+      await expect(card.getByRole("button", { name: "Format" })).toHaveCount(0);
+      await expect(card.getByRole("button", { name: "Done" })).toBeVisible();
+    });
+  });
+}
