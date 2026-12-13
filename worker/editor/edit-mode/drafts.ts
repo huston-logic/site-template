@@ -23,6 +23,7 @@ import { MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
 import { ownerKey } from "../owner-id.ts";
 import type { Snapshot } from "../site-reader.ts";
 import { GITHUB_DOWN, type ChangeView, type Owner, type ToolResult } from "../types.ts";
+import { emptyHistory, lowerFirst, nextLabels, parseHistory, parseStamps, pushed, quote, upperFirst, type ChangeRow, type History } from "./history.ts";
 import {
   applyLayoutAction,
   countChanges,
@@ -30,7 +31,9 @@ import {
   entryViews,
   isNatural,
   isNewEntry,
+  keyOf,
   KEY_RE,
+  movedFrom,
   naturalEntries,
   newId,
   newBlockPointer,
@@ -127,6 +130,10 @@ interface Draft {
   lastAsk?: { items: AskItem[]; layout?: AskLayout };
   /** The look being tried, when the owner tried one and has not changed a brand color or font by hand since. */
   look?: LookRecord;
+  /** Undo and Redo (build 9, F1): the draft as it was before each of the last changes. Cleared by a discard or a publish. */
+  history?: History;
+  /** When each row of the change list was last made, by row id (build 9, F2), so the list shows the newest first. */
+  stamps?: Record<string, number>;
 }
 
 export type EditorField = EditableField & { value: unknown };
@@ -189,7 +196,9 @@ export interface EditStateData {
   docs?: EditorDoc[];
   /** The business facts and the voice with the draft applied (build 8, V2 and V3). Absent from a status answer. */
   business?: BusinessState;
-  draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null };
+  draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null; changes?: ChangeRow[] };
+  /** What Undo and Redo would do now, in plain words (build 9, F1); null when there is nothing to undo or redo. */
+  history: { undo: string | null; redo: string | null };
   /** Set once, when a published change reaches live, stopped or stuck and its edits stop being shown as publishing. */
   publishedDone: { change: number; state: string } | null;
   change: { change: number; state: string; title: string } | null;
@@ -206,6 +215,13 @@ export interface StateUpload {
   /** A photo's size in pixels, when its record has one (the logo rules judge it). */
   width?: number;
   height?: number;
+}
+
+export interface HistoryData {
+  count: number;
+  /** The step that was undone or redone, in plain words. */
+  label: string;
+  history: { undo: string | null; redo: string | null };
 }
 
 export interface EditSaveData {
@@ -295,13 +311,15 @@ export interface DraftMethods {
   editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
-  editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[]): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
+  editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[], options?: { label?: string }): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
+  /** Undo or Redo the newest step of the draft's history (build 9, F1). */
+  editHistory(owner: Owner, action: unknown): Promise<ToolResult<HistoryData | { problems: string[] } | null>>;
   /** What the AI is told about the business and its voice: the site's settings with the owner's draft applied, each null when there is nothing to say. */
   aiContext(owner: Owner): Promise<{ voice: Record<string, string> | null; facts: Record<string, unknown> | null }>;
   /** Puts back what the last ask replaced (no build needed: it only restores earlier draft edits). */
   editDropAsk(owner: Owner): Promise<ToolResult<EditSaveData | null>>;
   /** Adds, moves, removes or takes back a section (design S8). `fromAsk` makes it the last ask, so it can be dropped. Nothing is stored unless the whole draft builds. */
-  layoutSave(owner: Owner, input: LayoutInput, options?: { fromAsk?: boolean }): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>>;
+  layoutSave(owner: Owner, input: LayoutInput, options?: { fromAsk?: boolean; label?: string }): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>>;
   /** Starts a new page with a hero whose headline is its name. */
   pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string } | { problems: string[] } | null>>;
   /** Drops a draft new page with its sections and edits. */
@@ -356,6 +374,10 @@ function parseDraft(value: unknown): Draft {
   if (typeof value.review === "string") draft.review = value.review;
   const look = parseLook(value.look, 1);
   if (look !== null) draft.look = look;
+  const history = parseHistory(value.history);
+  if (history) draft.history = history;
+  const stamps = parseStamps(value.stamps);
+  if (Object.keys(stamps).length > 0) draft.stamps = stamps;
   if (isObject(value.published) && typeof value.published.change === "number") {
     const held = parseEdits(value.published.edits);
     if (held) draft.published = { change: value.published.change, edits: held };
@@ -861,6 +883,95 @@ function parseListInput(input: LayoutInput): { page: string; action: ListAction 
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
+
+// ---- Undo and Redo, and the change list (build 9, F1 and F2) ----
+
+const SNAP_KEYS = ["edits", "layouts", "base", "pages", "lists", "lastAsk", "look", "stamps"] as const;
+
+/** The draft as it is now, as plain JSON, without its history, review or publishing state. */
+function snapOf(draft: Draft): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of SNAP_KEYS) if (draft[key] !== undefined) out[key] = draft[key];
+  return JSON.parse(JSON.stringify(out)) as Record<string, unknown>;
+}
+
+/** What the draft holds that Undo puts back; the stamps are only for ordering the list. */
+const contentKey = (draft: Draft): string => JSON.stringify([draft.edits, draft.layouts, draft.base, draft.pages, draft.lists, draft.lastAsk ?? null, draft.look ?? null]);
+
+function restoreSnap(draft: Draft, snap: Draft): void {
+  draft.edits = snap.edits;
+  draft.layouts = snap.layouts;
+  draft.base = snap.base;
+  draft.pages = snap.pages;
+  draft.lists = snap.lists;
+  if (snap.lastAsk) draft.lastAsk = snap.lastAsk;
+  else delete draft.lastAsk;
+  if (snap.look) draft.look = snap.look;
+  else delete draft.look;
+  if (snap.stamps) draft.stamps = snap.stamps;
+  else delete draft.stamps;
+}
+
+/** A page's or document's name in the owner's words. `names` are the live pages' menu names or titles, when the site was read. */
+function whereWords(target: string, names: ReadonlyMap<string, string>): string {
+  if (isPageTarget(target)) return names.get(target) ?? (target === "/" ? "Home" : upperFirst((target.split("/").pop() ?? "").replace(/-/g, " ")));
+  if (target === BRAND_TARGET) return "Your brand";
+  const doc = parseDocKey(target);
+  if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
+  return doc?.name === "voice" ? "Your voice" : "Your business facts";
+}
+
+/** The words of one edit's value, for the change list: what it was changed to. */
+function editText(edit: Edit): string {
+  const value = edit.value;
+  if (typeof value === "string") return value.trim() === "" ? `${edit.label}: removed` : `${edit.label}: ${quote(value)}`;
+  if (value === null) return `${edit.label}: removed`;
+  if (isObject(value) && typeof value.src === "string") return `${edit.label}: new photo`;
+  return `${edit.label}: changed`;
+}
+
+/** The place the section would be put back to: after the last section that started before it, among the sections still on the page (1-based). */
+function backPlace(entries: readonly LayoutEntry[], entry: LayoutEntry): number {
+  const kept = entries.filter((item) => item.removed !== true && item !== entry);
+  let place = 1;
+  kept.forEach((item, index) => {
+    if (!isNewEntry(item) && !isNewEntry(entry) && item.from < entry.from) place = index + 2;
+  });
+  return place;
+}
+
+/** Each row of the change list by id, with a signature that changes when the row's change does (no site needed). */
+function rowSigs(draft: Draft): Map<string, string> {
+  const out = new Map<string, string>();
+  const covered = coveredBy(draft.look, draft.edits);
+  for (const edit of draft.edits) {
+    if (!isLive(edit, draft) || covered.includes(edit)) continue;
+    out.set(`e:${edit.page}|${edit.pointer}`, JSON.stringify(edit.value));
+  }
+  if (draft.look && covered.length > 0) out.set("look", draft.look.id);
+  for (const [path, info] of Object.entries(draft.pages)) out.set(`p:${path}`, info.name);
+  for (const [page, entries] of Object.entries(draft.layouts)) {
+    if (has(draft.pages, page)) continue;
+    const moved = movedFrom(entries);
+    const kept = entries.filter((entry) => entry.removed !== true);
+    for (const entry of entries) {
+      const key = `s:${page}|${keyOf(entry)}`;
+      if (isNewEntry(entry)) {
+        if (entry.removed !== true) out.set(key, "added");
+      } else if (entry.removed === true) out.set(key, "removed");
+      else if (moved.has(entry.from)) out.set(key, `moved${kept.indexOf(entry)}`);
+    }
+  }
+  for (const [page, byKey] of Object.entries(draft.lists)) {
+    if (has(draft.pages, page)) continue;
+    for (const [key, list] of Object.entries(byKey)) {
+      for (const index of list.removed) out.set(`l:${page}|${key}|r${index}`, "removed");
+      for (const item of list.added) out.set(`l:${page}|${key}|a${item.id}`, "added");
+    }
+  }
+  return out;
+}
+
 export function createDrafts(deps: DraftDeps): DraftMethods {
   const { kv, registry } = deps;
   const keyFor = async (owner: Owner): Promise<string> => `editdraft:${await ownerKey(owner.email)}`;
@@ -872,7 +983,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
   async function write(owner: Owner, draft: Draft): Promise<void> {
     const key = await keyFor(owner);
     const empty = draft.edits.length === 0 && Object.keys(draft.layouts).length === 0 && Object.keys(draft.pages).length === 0 && Object.keys(draft.lists).length === 0 && draft.look === undefined;
-    if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined) await kv.delete(key);
+    if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined && draft.history === undefined) await kv.delete(key);
     else await kv.put(key, JSON.stringify(draft), { expirationTtl: DRAFT_TTL });
   }
 
@@ -1199,7 +1310,152 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     return { text: countText(draft), data: { count: countOf(draft) } };
   }
 
-  return {
+
+  const NO_NAMES: ReadonlyMap<string, string> = new Map();
+
+  /** The change list (build 9, F2): one row per change, newest first, each with the request that takes it back. Without the site, titles are generic. */
+  function rowsOf(snapshot: Snapshot | null, draft: Draft): ChangeRow[] {
+    const names = new Map<string, string>();
+    if (snapshot) for (const entry of listPages(snapshot.pages.values())) names.set(entry.path, entry.name);
+    for (const [path, info] of Object.entries(draft.pages)) names.set(path, info.name);
+    const where = (target: string): string => whereWords(target, names);
+    const stamps = draft.stamps ?? {};
+    const rows: ChangeRow[] = [];
+    const add = (row: Omit<ChangeRow, "at">): void => void rows.push({ ...row, at: stamps[row.id] ?? 0 });
+    const covered = coveredBy(draft.look, draft.edits);
+    for (const edit of draft.edits) {
+      if (!isLive(edit, draft) || covered.includes(edit)) continue;
+      const onPage = isPageTarget(edit.page);
+      add({ id: `e:${edit.page}|${edit.pointer}`, text: editText(edit), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+    }
+    if (draft.look && covered.length > 0) add({ id: "look", text: `New look: ${draft.look.name}`, where: where(BRAND_TARGET), href: null, target: null, back: { route: "revert", body: { page: BRAND_TARGET, pointer: "/look" } } });
+    for (const [path, info] of Object.entries(draft.pages)) add({ id: `p:${path}`, text: `New page: ${info.name}`, where: info.name, href: path, target: null, back: { route: "page/drop", body: { path } } });
+    for (const [page, entries] of Object.entries(draft.layouts)) {
+      if (has(draft.pages, page)) continue;
+      const view = snapshot ? layoutView(snapshot, draft, page) : null;
+      const moved = movedFrom(entries);
+      for (const entry of entries) {
+        const key = keyOf(entry);
+        const title = view?.entries.find((item) => item.key === key)?.title ?? (isNewEntry(entry) ? (registry.find((def) => def.type === entry.type)?.title ?? "a section") : "a section");
+        const base = { id: `s:${page}|${key}`, where: where(page), href: page };
+        if (isNewEntry(entry)) {
+          if (entry.removed !== true) add({ ...base, text: `Added section: ${title}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "remove", block: key } } });
+        } else if (entry.removed === true) add({ ...base, text: `Removed section: ${title}`, target: null, back: { route: "layout", body: { page, action: "restore", block: key } } });
+        else if (moved.has(entry.from)) add({ ...base, text: `Moved section: ${title}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "move", block: key, to: backPlace(entries, entry) } } });
+      }
+    }
+    for (const [page, byKey] of Object.entries(draft.lists)) {
+      if (has(draft.pages, page)) continue;
+      const views = snapshot ? listViews(livePage(snapshot, page)?.blocks ?? [], registry, page, draft.lists, draft.layouts, draft.edits, false) : [];
+      for (const [key, list] of Object.entries(byKey)) {
+        const named = parseListKey(key);
+        if (!named) continue;
+        const view = views.find((item) => item.block === named.block && item.pointer === named.pointer);
+        const listName = view?.label ?? "a list";
+        const item = lowerFirst(view?.itemLabel ?? "item");
+        const base = { where: where(page), href: page, target: `section:${named.block}` };
+        for (const index of list.removed) add({ ...base, id: `l:${page}|${key}|r${index}`, text: `Took out ${item} ${index + 1}: ${listName}`, back: { route: "layout", body: { page, action: "restore-item", block: named.block, list: named.pointer, index } } });
+        for (const added of list.added) add({ ...base, id: `l:${page}|${key}|a${added.id}`, text: `Added ${item}: ${listName}`, back: { route: "layout", body: { page, action: "remove-item", block: named.block, list: named.pointer, index: `@${added.id}` } } });
+      }
+    }
+    return rows.reverse().sort((a, b) => b.at - a.at);
+  }
+
+  /** Records one step of history for a draft-changing call: the draft as it was before, labelled in plain words. Nothing is recorded if the call changed nothing or failed. */
+  async function tracked<T>(owner: Owner, page: string, run: () => Promise<ToolResult<T>>, labelOf: (before: Draft, after: Draft, result: ToolResult<T>) => string): Promise<ToolResult<T>> {
+    const before = await load(owner);
+    const result = await run();
+    if (result.isError) return result;
+    const after = await load(owner);
+    if (contentKey(before) === contentKey(after)) return result;
+    const was = rowSigs(before);
+    const now = rowSigs(after);
+    const stamps: Record<string, number> = {};
+    const at = Date.now();
+    for (const [id, sig] of now) stamps[id] = was.get(id) === sig ? (after.stamps?.[id] ?? 0) : at;
+    after.stamps = stamps;
+    const history = after.history ?? emptyHistory();
+    history.undo = pushed(history.undo, { label: labelOf(before, after, result).slice(0, 120), page, at: new Date(at).toISOString(), snapshot: snapOf(before) });
+    history.redo = [];
+    after.history = history;
+    await write(owner, after);
+    return result;
+  }
+
+  const pageOf = (value: unknown): string => (typeof value === "string" ? value : "/");
+  const edited = (draft: Draft, page: string, pointer: string): Edit | undefined => draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
+
+  /** "headline on Home", "your business facts", "look Classic": what a text, photo, brand or business change was, in the owner's words. */
+  function editLabel(before: Draft, after: Draft, page: string, pointer: string): string {
+    if (page === BRAND_TARGET && pointer === "/look") return after.look ? `look ${after.look.name}` : "your look";
+    const edit = edited(after, page, pointer) ?? edited(before, page, pointer);
+    const label = lowerFirst(edit?.label ?? "text");
+    if (page === BUSINESS_KEY) return "your business facts";
+    if (page === VOICE_KEY) return "your voice";
+    if (page === BRAND_TARGET) return `your ${label}`;
+    return `${label} on ${whereWords(page, NO_NAMES)}`;
+  }
+
+  function layoutLabel(input: LayoutInput, data: unknown): string {
+    const where = whereWords(pageOf(input.page), NO_NAMES);
+    const shown = isObject(data) ? data : {};
+    if (typeof input.action === "string" && LIST_ACTIONS.has(input.action)) {
+      const list = isObject(shown.list) ? shown.list : {};
+      const item = lowerFirst(typeof list.itemLabel === "string" ? list.itemLabel : "item");
+      const name = lowerFirst(typeof list.label === "string" ? list.label : "list");
+      if (input.action === "add-item") return `added ${item} to ${name} on ${where}`;
+      if (input.action === "remove-item") return `took out ${item} from ${name} on ${where}`;
+      return `put back ${item} in ${name} on ${where}`;
+    }
+    const entries = isObject(shown.layout) && Array.isArray(shown.layout.entries) ? shown.layout.entries : [];
+    const key = input.action === "add" ? shown.id : input.block;
+    const found = entries.find((entry): entry is Record<string, unknown> => isObject(entry) && entry.key === key);
+    const title = found && typeof found.title === "string" ? found.title : "a section";
+    if (input.action === "add") return `added ${title} on ${where}`;
+    if (input.action === "remove") return `removed ${title} from ${where}`;
+    if (input.action === "restore") return `put back ${title} on ${where}`;
+    return `moved ${title} ${input.direction === "up" ? "up" : input.direction === "down" ? "down" : `on ${where}`}`;
+  }
+
+  const STEP_GONE = "That step can't be undone now: the page changed since.";
+
+  /** Undo or Redo: the newest step's snapshot comes back and the draft as it is now goes to the other list. */
+  async function stepHistory(owner: Owner, action: unknown): Promise<ToolResult<HistoryData | { problems: string[] } | null>> {
+    if (action !== "undo" && action !== "redo") return problemsOf(["Say whether to undo or redo."]);
+    return guarded<HistoryData | { problems: string[] } | null>(async () => {
+      const draft = await load(owner);
+      const from = action === "undo" ? draft.history?.undo : draft.history?.redo;
+      const step = from?.at(-1);
+      if (!draft.history || !from || !step) return fail(action === "undo" ? "There is nothing to undo." : "There is nothing to redo.", null);
+      const restored = parseDraft(step.snapshot);
+      const current = snapOf(draft);
+      const snapshot = await deps.readSite();
+      const check: Draft = { ...restored, ...(draft.published ? { published: draft.published } : {}) };
+      const stale = staleProblems(snapshot, check);
+      if (stale.length > 0) {
+        delete draft.history;
+        await write(owner, draft);
+        return fail(STEP_GONE, null);
+      }
+      await dropReview(draft);
+      const history = draft.history;
+      const back = { label: step.label, page: step.page, at: new Date().toISOString(), snapshot: current };
+      if (action === "undo") {
+        history.undo = history.undo.slice(0, -1);
+        history.redo = pushed(history.redo, back);
+      } else {
+        history.redo = history.redo.slice(0, -1);
+        history.undo = pushed(history.undo, back);
+      }
+      restoreSnap(draft, restored);
+      if (history.undo.length === 0 && history.redo.length === 0) delete draft.history;
+      await write(owner, draft);
+      return { text: `${action === "undo" ? "Undid" : "Redid"}: ${step.label}.`, data: { count: countOf(draft), label: step.label, history: nextLabels(draft.history) } };
+    }, { problems: [GITHUB_DOWN] });
+  }
+
+
+  const inner: Omit<DraftMethods, "editHistory"> = {
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
         const draft = await load(owner);
@@ -1251,7 +1507,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
                 newPage: newPage ? { path, name: newPage.name, title: newPage.title, description: newPage.description, menu: newPage.menu } : null,
               }),
           newPages: Object.entries(draft.pages).map(([newPath, page]) => ({ path: newPath, name: page.name })),
-          draft: { edits: draft.edits, count: countOf(draft), review: draft.review ?? null, published: draft.published ?? null, lastAsk },
+          draft: { edits: draft.edits, count: countOf(draft), review: draft.review ?? null, published: draft.published ?? null, lastAsk, ...(snapshot === null ? {} : { changes: rowsOf(snapshot, draft) }) },
+          history: nextLabels(draft.history),
           publishedDone,
           change: latest ? { change: latest.change, state: latest.state, title: latest.title } : null,
           undoable: latest !== undefined && latest.state !== "stopped",
@@ -1494,6 +1751,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       await dropReview(draft);
       delete draft.lastAsk;
       delete draft.look;
+      delete draft.history;
+      delete draft.stamps;
       draft.edits = [];
       draft.layouts = {};
       draft.base = {};
@@ -1543,7 +1802,32 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       delete draft.lastAsk;
       delete draft.look;
       delete draft.review;
+      delete draft.history;
+      delete draft.stamps;
       await write(owner, draft);
     },
+  };
+
+  // Every call that changes the draft records one step of history; an ask, whatever it changes, is one step.
+  return {
+    ...inner,
+    editHistory: stepHistory,
+    editSave: (owner, input) => tracked(owner, pageOf(input.page), () => inner.editSave(owner, input), (before, after) => editLabel(before, after, pageOf(input.page), String(input.pointer))),
+    editRevert: (owner, input) =>
+      tracked(
+        owner,
+        pageOf(input.page),
+        () => inner.editRevert(owner, input),
+        (before) => {
+          if (input.page === BRAND_TARGET && input.pointer === "/look") return `took back look ${before.look?.name ?? ""}`.trim();
+          const edit = edited(before, pageOf(input.page), String(input.pointer));
+          return `took back ${lowerFirst(edit?.label ?? "a change")}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), NO_NAMES)}` : ""}`;
+        },
+      ),
+    editApplyAsk: (owner, page, items, options = {}) => tracked(owner, pageOf(page), () => inner.editApplyAsk(owner, page, items, options), () => options.label ?? "your ask"),
+    editDropAsk: (owner) => tracked(owner, "/", () => inner.editDropAsk(owner), () => "dropped your last ask"),
+    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), () => inner.layoutSave(owner, input, options), (_before, _after, result) => options.label ?? layoutLabel(input, result.data)),
+    pageSave: (owner, input) => tracked(owner, "/", () => inner.pageSave(owner, input), () => `new page ${String(input.name).trim()}`),
+    pageDrop: (owner, path) => tracked(owner, pageOf(path), () => inner.pageDrop(owner, path), (before) => `dropped new page ${own(before.pages, pageOf(path))?.name ?? ""}`.trim()),
   };
 }

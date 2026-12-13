@@ -62,7 +62,8 @@ test("a second save of the same field replaces the first and keeps the first bef
   const back = await save(t, "/", "/blocks/0/content/title", "Things done well");
   assert.equal((back.data as EditSaveData).count, 0);
   assert.equal((await state(t, "/")).draft.count, 0);
-  assert.equal(t.kv.store.size, 0, "an empty draft is removed");
+  // The steps stay in the draft's history so Undo can bring the change back; nothing else is kept.
+  assert.equal((await state(t, "/")).draft.edits.length, 0);
 });
 
 test("state lists the page's editable fields per block with their values, the draft and the latest change", async () => {

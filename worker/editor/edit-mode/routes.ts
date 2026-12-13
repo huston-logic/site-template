@@ -35,7 +35,7 @@ const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
-const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request"]);
+const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history"]);
 const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest"]);
 
 /** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
@@ -120,6 +120,8 @@ async function post(name: string, body: Record<string, unknown>, ctx: EditRouteC
       return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value }));
     case "revert":
       return answer(await editor.editRevert(owner, { page: body.page, pointer: body.pointer }));
+    case "history":
+      return answer(await editor.editHistory(owner, body.action));
     case "discard":
       return answer(await editor.editDiscard(owner));
     case "layout":
