@@ -1,4 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { registry } from "../../src/blocks/definitions";
+import type { AnyBlockDefinition } from "../../src/blocks/schema";
+import { showcase } from "../../src/content/showcase";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type BrowserContext, type FileChooser, type Locator, type Page, type Request as PwRequest, type TestInfo } from "@playwright/test";
 
@@ -219,3 +222,41 @@ export function expectNoWrites(seen: PwRequest[]): void {
 /** The page's visible sections, by block type, in the order they show. */
 export const order = (page: Page): Promise<string[]> =>
   page.locator("[data-hl-page] > [data-hl-b]").evaluateAll((nodes) => nodes.filter((n) => getComputedStyle(n).display !== "none").map((n) => n.getAttribute("data-block") ?? ""));
+
+/** A tiny valid PDF, for the Files screen. */
+export const PDF = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>\nendobj\ntrailer\n<< /Root 1 0 R /Size 4 >>\n%%EOF\n");
+
+/** What /blocks shows at each position: its own hero, then every registered block in every variant (the first block to use a heading keeps it). */
+export function showcaseContents(): { type: string; content: Record<string, unknown> }[] {
+  const seen = new Set<string>();
+  const exampleFor = (def: AnyBlockDefinition, variantName: string): Record<string, unknown> => {
+    const content = def.example as Record<string, unknown>;
+    if (typeof content.heading !== "string") return content;
+    const heading = seen.has(content.heading) ? `${content.heading} (${def.type}, ${variantName})` : content.heading;
+    seen.add(content.heading);
+    return { ...content, heading };
+  };
+  const list: { type: string; content: Record<string, unknown> }[] = [{ type: "hero", content: { title: showcase.title, intro: showcase.intro } }];
+  for (const def of registry) for (const variant of def.variants) list.push({ type: def.type, content: exampleFor(def, variant.name) });
+  return list;
+}
+
+/** A page of a hero, a photo with text and a closing call to action, drawn from /blocks and made to look like the page at `path`. */
+export function photoPage(path: string, title: string): { file: { path: string; title: string; description: string; status: string; blocks: unknown[] }; src: string } {
+  const contents = showcaseContents();
+  const photo = contents.find((entry) => entry.type === "photo-text")!;
+  const cta = contents.find((entry) => entry.type === "closing-cta")!;
+  return { file: { path, title, description: "A page made to try Edit mode, with a photo and a button.", status: "live", blocks: [contents[0], photo, cta] }, src: (photo.content.image as { src: string }).src };
+}
+export async function drawPhotoPage(page: Page, path: string): Promise<void> {
+  await page.goto("/blocks");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate((to) => {
+    const heroWrap = document.querySelector('[data-block="hero"][data-hl-b]')!;
+    const root = heroWrap.parentElement!;
+    const wraps = [heroWrap, document.querySelector('[data-block="photo-text"][data-hl-b]')!, document.querySelector('[data-block="closing-cta"][data-hl-b]')!];
+    root.replaceChildren(...wraps);
+    wraps.forEach((wrap, i) => wrap.setAttribute("data-hl-b", String(i)));
+    root.setAttribute("data-hl-page", to);
+  }, path);
+}

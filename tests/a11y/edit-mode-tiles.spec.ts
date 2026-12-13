@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { assets, axeClean, changeWords, headline, isTouch, openScreen, order, ownerSession, sheet, tile } from "./edit-sheet-support";
+import { JPEG, PDF, assets, axeClean, changeWords, chooseFile, drawPhotoPage, headline, isTouch, openScreen, openSheet, order, ownerSession, pageFiles, photoPage, press, rigs, routeOwner, sheet, tile, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
 // the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send this to Huston Logic. Every
@@ -26,8 +26,8 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const dlg = sheet(page, "Headline");
     await expect(dlg).toBeVisible();
     await expect(tile(dlg, "Text")).toBeFocused();
-    for (const name of ["Section", "Page", "New", "Style"]) await expect(tile(dlg, name)).toBeVisible();
-    await expect(tile(dlg, "Files")).toHaveCount(0);
+    for (const name of ["Section", "Page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
+    await expect(tile(dlg, "Files")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Ask for something else" })).toBeVisible();
     await expect(dlg.getByText("This headline")).toHaveCount(0);
     // The tiles fit without scrolling, and the sheet is about half the screen at most.
@@ -213,5 +213,152 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(page.locator('[data-hl-sect="new"]')).toHaveCount(1);
     expect((await order(page)).length).toBe(before.length + 1);
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  });
+});
+
+test.describe("Files and list items for the owner, at 390 wide", () => {
+  test("Files: add a photo and a file, see them listed, then pick the photo for an image", async ({ page, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { file, src } = photoPage("/edit-demo", "Edit demo");
+    const rig = await (await rigs()).makeOwnerRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(file, null, 2) + "\n", [`public${src}`]: "image-bytes" }, { assets });
+    await webkitHeaders(page, browserName);
+    await routeOwner(page, rig);
+    await drawPhotoPage(page, "/edit-demo");
+    await page.addScriptTag({ url: "/owner/edit/editor.js" });
+    const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+
+    const dlg = await openSheet(page, headline(page), touch);
+    const files = await openScreen(page, dlg, "Files", touch);
+    await expect(files.getByText("Nothing here yet.")).toBeVisible();
+    await axeClean(page);
+    // A photo is added and listed, with its name as its description.
+    const chooser = page.waitForEvent("filechooser");
+    await press(files.getByRole("button", { name: "Add a photo or file" }), touch);
+    await chooseFile(page, await chooser, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
+    await expect(files.getByText("Photo added: team")).toBeVisible();
+    await expect(files.getByRole("img", { name: "team", exact: true })).toBeVisible();
+    // A file the Worker refuses is refused in its words.
+    const chooser2 = page.waitForEvent("filechooser");
+    await press(files.getByRole("button", { name: "Add a photo or file" }), touch);
+    await chooseFile(page, await chooser2, { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("just words") });
+    await expect(files.getByRole("alert")).not.toBeEmpty();
+    // A PDF is listed by name.
+    const chooser3 = page.waitForEvent("filechooser");
+    await press(files.getByRole("button", { name: "Add a photo or file" }), touch);
+    await chooseFile(page, await chooser3, { name: "menu.pdf", mimeType: "application/pdf", buffer: PDF });
+    await expect(files.getByText("File added: menu")).toBeVisible();
+    await expect(files.getByRole("listitem").filter({ hasText: "menu" })).toBeVisible();
+    await axeClean(page);
+    expect((await files.getByRole("button", { name: "Add a photo or file" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await files.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(tile(sheet(page), "Files")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+
+    // The photo is picked for an image: its description is kept, and the page shows it.
+    const holder = page.locator('[data-block="photo-text"] [data-hl-f="/image"]');
+    const img = holder.locator("img");
+    const alt = await img.getAttribute("alt");
+    const sheetNow = await openSheet(page, holder, touch, "Photo");
+    const image = await openScreen(page, sheetNow, "Image", touch);
+    await press(image.getByRole("button", { name: "Pick from your files" }), touch);
+    const picker = sheet(page, "Pick from your files");
+    await expect(picker.getByRole("button", { name: "team", exact: true })).toBeVisible();
+    await expect(picker.getByText("menu", { exact: true })).toHaveCount(0);
+    expect((await picker.getByRole("button", { name: "team", exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await axeClean(page);
+    await picker.getByRole("button", { name: "team", exact: true }).click();
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+    await expect(img).toHaveAttribute("src", /\/owner\/uploads\/up\d{6}\/preview$/);
+    await expect(img).toHaveAttribute("alt", alt!);
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  });
+
+  test("a question is added from New, its words change, then a question is taken out and taken back", async ({ page, context, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await page.setViewportSize({ width: 390, height: 844 });
+    // A page with real words, so a copied question passes the placeholder check.
+    const pages = pageFiles();
+    pages["src/content/pages/services.json"] = pages["src/content/pages/services.json"]!.replace(/\[\[([^\]]+)\]\]/g, "$1 here");
+    await ownerSession(page, context, browserName, pages, { assets });
+    await page.goto("/services");
+    const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    const questions = page.locator('[data-block="faq"] [data-hl-f$="/question"]');
+    await expect(questions).toHaveCount(2);
+
+    // New > Item in this list adds a copy of the last question after it, drawn as new and focused.
+    await questions.nth(1).scrollIntoViewIfNeeded();
+    const dlg = await openSheet(page, questions.nth(1), touch, "Question");
+    const add = await openScreen(page, dlg, "New", touch);
+    await axeClean(page);
+    await press(add.getByRole("button", { name: "Item in this list" }), touch);
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+    await expect(questions).toHaveCount(3);
+    await expect(page.locator('[data-hl-item="new"]')).toHaveCount(1);
+    await expect(questions.nth(2)).toBeFocused();
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(questions.nth(2)).toHaveAttribute("data-hl-f", /^\/items\/@\d+\/question$/);
+    await changeWords(page, questions.nth(2), touch, "Do you deliver?");
+    await expect(questions.nth(2)).toHaveText("Do you deliver?");
+    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await axeClean(page);
+
+    // Take out the first question: it folds to a strip, and Take back unfolds it.
+    await questions.nth(0).scrollIntoViewIfNeeded();
+    const q = await openSheet(page, questions.nth(0), touch, "Question");
+    const section = await openScreen(page, q, "Section", touch);
+    await press(section.getByRole("button", { name: "Take out this item" }), touch);
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+    const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
+    await expect(strip).toBeVisible();
+    await expect(page.locator('[data-hl-item="removed"]')).toBeHidden();
+    await expect(bar.getByText("3 unpublished changes")).toBeVisible();
+    await axeClean(page);
+    // Show before unfolds it and hides the new question.
+    await bar.getByRole("button", { name: "Show before" }).click();
+    await expect(page.locator('[data-hl-item="removed"]')).toBeVisible();
+    await expect(page.locator('[data-hl-item="new"]')).toBeHidden();
+    await bar.getByRole("button", { name: "Show before" }).click();
+    await strip.getByRole("button", { name: /^Take back/ }).click();
+    await expect(strip).toHaveCount(0);
+    await expect(page.locator('[data-hl-item="removed"]')).toHaveCount(0);
+    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+
+    // Taking out the new question goes straight away; the list never goes below its minimum.
+    await questions.nth(2).scrollIntoViewIfNeeded();
+    const n = await openSheet(page, questions.nth(2), touch, "Question");
+    const s2 = await openScreen(page, n, "Section", touch);
+    await press(s2.getByRole("button", { name: "Take out this item" }), touch);
+    await expect(questions).toHaveCount(2);
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await questions.nth(0).scrollIntoViewIfNeeded();
+    const a = await openSheet(page, questions.nth(0), touch, "Question");
+    const s3 = await openScreen(page, a, "Section", touch);
+    await s3.getByRole("button", { name: "Take out this item" }).click();
+    await questions.nth(1).scrollIntoViewIfNeeded();
+    const b = await openSheet(page, questions.nth(1), touch, "Question");
+    const s4 = await openScreen(page, b, "Section", touch);
+    const last = s4.getByRole("button", { name: "Take out this item" });
+    await expect(last).toHaveAttribute("aria-disabled", "true");
+    await expect(s4.getByText(/needs at least 1 question/)).toBeVisible();
+    await axeClean(page);
+  });
+
+  test("a refused add shows its reason in the screen", async ({ page, context, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ownerSession(page, context, browserName, undefined, { assets });
+    await page.goto("/services");
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    const question = page.locator('[data-block="faq"] [data-hl-f$="/question"]').first();
+    await question.scrollIntoViewIfNeeded();
+    const dlg = await openSheet(page, question, touch, "Question");
+    const add = await openScreen(page, dlg, "New", touch);
+    await press(add.getByRole("button", { name: "Item in this list" }), touch);
+    await expect(add.getByRole("alert")).toContainText("placeholder");
+    await expect(page.locator('[data-hl-item="new"]')).toHaveCount(0);
   });
 });

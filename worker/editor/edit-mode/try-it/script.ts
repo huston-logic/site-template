@@ -19,7 +19,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_ACTION = "try-it-ask";
   var TRY_TS_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
   var BREAK = /[\r\n\u2028\u2029]/;
-  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1, site: null, brand: null };
+  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1, site: null, brand: null, files: [], items: {} };
   /* The first words of an address that belong to the site (RESERVED_FIRST_SEGMENTS in src/blocks/schema.ts; a test keeps the two equal). */
   var RESERVED = ["blocks", "api", "_next", "mcp", "owner", "oauth", "booking", "gift-cards", "files", "images", "brand"];
   var TOP_WHY = "This is the top of the page. It holds the page's main heading, so it has to stay.";
@@ -34,7 +34,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return path + "?" + TRY_PARAM;
   };
   function trySaveDraft() {
-    var data = { edits: T.edits, photos: T.photos, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId };
+    var data = { edits: T.edits, photos: T.photos, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files, items: T.items };
     try {
       sessionStorage.setItem(TRY_DRAFT, JSON.stringify(data));
     } catch (e) {
@@ -44,7 +44,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var v = T.edits[k].value;
         if (!(v && typeof v === "object" && String(v.src).indexOf("upload:") === 0)) kept[k] = T.edits[k];
       });
-      try { sessionStorage.setItem(TRY_DRAFT, JSON.stringify({ edits: kept, photos: {}, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId })); } catch (e2) { /* in memory only */ }
+      try { sessionStorage.setItem(TRY_DRAFT, JSON.stringify({ edits: kept, photos: {}, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files.filter(function (f) { return f.kind === "pdf"; }), items: T.items })); } catch (e2) { /* in memory only */ }
     }
   }
   function tryClearDraft() {
@@ -72,6 +72,21 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         });
       }
       if (typeof d.nextPhoto === "number") T.nextPhoto = d.nextPhoto;
+      if (Array.isArray(d.files)) {
+        d.files.forEach(function (f) {
+          if (!f || typeof f.id !== "string" || !/^t\d+$/.test(f.id) || typeof f.name !== "string" || f.name.length > 200) return;
+          if (f.kind === "pdf" || (f.kind === "photo" && T.photos[f.id])) T.files.push({ id: f.id, name: f.name, kind: f.kind });
+        });
+      }
+      if (d.items && typeof d.items === "object" && !Array.isArray(d.items)) {
+        Object.keys(d.items).forEach(function (k) {
+          var it = d.items[k];
+          if (!/^[^|]+\|\d+\|\/[A-Za-z][A-Za-z0-9_-]*$/.test(k) || !it || typeof it !== "object" || !Array.isArray(it.removed) || !Array.isArray(it.added)) return;
+          if (!it.removed.every(function (n) { return typeof n === "number" && n >= 0; })) return;
+          if (!it.added.every(function (a) { return a && typeof a.id === "number" && Array.isArray(a.fields); })) return;
+          T.items[k] = { removed: it.removed, added: it.added, nextId: typeof it.nextId === "number" ? it.nextId : 1 };
+        });
+      }
       if (d.lay && typeof d.lay === "object") T.lay = d.lay;
       if (d.pages && typeof d.pages === "object") T.pages = d.pages;
       if (Array.isArray(d.order)) T.order = d.order;
@@ -124,7 +139,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var m = /^\/blocks\/(@[a-z0-9]+|\d+)\//.exec(String(e.pointer));
       var gone = false;
       if (list && m) list.forEach(function (x) { if (x.key === m[1] && x.removed) gone = true; });
+      if (!gone && tryItemGone(e)) gone = true;
       if (!gone) n += 1;
+    });
+    Object.keys(T.items).forEach(function (k) {
+      var parts = k.split("|");
+      var removedBlock = false;
+      (T.lay[parts[0]] || []).forEach(function (x) { if (x.key === parts[1] && x.removed) removedBlock = true; });
+      if (!removedBlock) n += T.items[k].removed.length + T.items[k].added.length;
     });
     Object.keys(T.lay).forEach(function (path) {
       tryEntries(path).forEach(function (e) {
@@ -224,6 +246,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var path = body && body.page;
     if (typeof path !== "string" || path !== pagePath) return Promise.resolve(tryRefuse("That isn't this page."));
     return tryPage().then(function (page) {
+      if (page && (body.action === "add-item" || body.action === "remove-item" || body.action === "restore-item")) return T.pages[path] ? tryRefuse("Publish this new page first; then its lists can be changed.") : tryListAction(page, body);
       var list = T.pages[path] ? T.lay[path] : tryEnsure(page);
       if (!list) return tryRefuse("Sections can't be changed on this page.");
       var at = -1;
@@ -435,6 +458,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       res.page = page ? Object.assign({}, page, { blocks: tryBlocks(page.path, page) }) : page;
       res.newPage = null;
       res.layout = page && Array.isArray(page.layout) ? (tryEnsure(page), tryLayoutOf(page.path)) : null;
+      res.lists = tryLists(page);
+      res.uploads = T.files.map(function (f) { return { id: f.id, name: f.name, kind: f.kind, onSite: false }; });
     }
     if (docs !== undefined) res.docs = docs;
     if (extra) { res.pages = extra.pages; res.meta = extra.meta; res.brand = extra.brand; }
@@ -445,6 +470,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryField(page, full) {
     var m = /^\/blocks\/(@[a-z0-9]+|\d+)\/content(.*)$/.exec(String(full));
     if (!m) return null;
+    var made = TRY_ITEM.exec(String(full));
+    if (made && made[4] !== undefined) {
+      var found = null;
+      Object.keys(T.items).forEach(function (k) {
+        if (k.indexOf(pagePath + "|" + made[1] + "|") !== 0) return;
+        T.items[k].added.forEach(function (a) { a.fields.forEach(function (f) { if (f.pointer === m[2] && a.id === Number(made[4])) found = f; }); });
+      });
+      return found;
+    }
     var blocks = tryBlocks(pagePath, page);
     for (var i = 0; i < blocks.length; i++) {
       if (String(blocks[i].index) !== m[1]) continue;
@@ -574,6 +608,145 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return { ok: true, count: tryCount() };
   }
 
+  /* ---------- list items: added, taken out and taken back in this tab, with the Worker's own limits ---------- */
+
+  var TRY_ITEM = /^\/blocks\/(\d+)\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(?:(\d+)|@(\d+))(\/.*)?$/;
+  function tryItemKey(list) {
+    return pagePath + "|" + list.block + "|" + list.pointer;
+  }
+  function tryItemDraft(list) {
+    var key = tryItemKey(list);
+    if (!T.items[key]) T.items[key] = { removed: [], added: [], nextId: 1 };
+    return T.items[key];
+  }
+  /* An edit inside an item that is taken out, or inside one that is not there any more, counts for nothing. */
+  function tryItemGone(e) {
+    var m = TRY_ITEM.exec(String(e.pointer));
+    if (!m || e.page !== pagePath) return false;
+    var d = T.items[pagePath + "|" + m[1] + "|" + m[2]];
+    if (m[4] !== undefined) return !d || !d.added.some(function (a) { return a.id === Number(m[4]); });
+    return !!d && d.removed.indexOf(Number(m[3])) >= 0;
+  }
+  function tryShownRefs(list, d) {
+    var refs = [];
+    for (var i = 0; i < list.live; i++) if (d.removed.indexOf(i) < 0) refs.push(i);
+    d.added.forEach(function (a) { refs.push("@" + a.id); });
+    return refs;
+  }
+  /* The fields of one item as the page shows them with this tab's words in: an original's from the page file, an added item's from its own copy. */
+  function tryItemFields(page, list, ref) {
+    var out = [];
+    if (typeof ref === "string") {
+      var id = Number(ref.slice(1));
+      tryItemDraft(list).added.forEach(function (a) {
+        if (a.id !== id) return;
+        a.fields.forEach(function (f) {
+          var edit = T.edits[tryEditKey("/blocks/" + list.block + "/content" + f.pointer)];
+          out.push(Object.assign({}, f, { value: edit ? edit.value : f.value }));
+        });
+      });
+      return out;
+    }
+    var prefix = list.pointer + "/" + ref;
+    page.blocks.forEach(function (b) {
+      if (b.index !== list.block) return;
+      b.fields.forEach(function (f) {
+        if (f.pointer !== prefix && f.pointer.indexOf(prefix + "/") !== 0) return;
+        var edit = T.edits[tryEditKey("/blocks/" + list.block + "/content" + f.pointer)];
+        out.push(Object.assign({}, f, { value: edit ? edit.value : f.value }));
+      });
+    });
+    return out;
+  }
+  function tryListView(page, list) {
+    var d = tryItemDraft(list);
+    var shown = tryShownRefs(list, d).length;
+    return {
+      block: list.block,
+      pointer: list.pointer,
+      label: list.label,
+      itemLabel: list.itemLabel,
+      min: list.min,
+      max: list.max,
+      live: list.live,
+      removed: d.removed.slice(),
+      added: d.added.map(function (a) {
+        return { id: a.id, fields: a.fields.map(function (f) {
+          var full = "/blocks/" + list.block + "/content" + f.pointer;
+          var edit = T.edits[tryEditKey(full)];
+          return Object.assign({}, f, { pointer: full, value: edit ? edit.value : f.value });
+        }) };
+      }),
+      canAdd: shown < list.max,
+      canRemove: shown > list.min
+    };
+  }
+  function tryLists(page) {
+    var out = [];
+    (page && Array.isArray(page.lists) ? page.lists : []).forEach(function (l) {
+      var gone = false;
+      (T.lay[pagePath] || []).forEach(function (x) { if (x.key === String(l.block) && x.removed) gone = true; });
+      if (!gone) out.push(tryListView(page, l));
+    });
+    return out;
+  }
+  function tryListAction(page, body) {
+    var list = null;
+    (page.lists || []).forEach(function (l) { if (l.block === body.block && l.pointer === body.list) list = l; });
+    if (!list) return tryRefuse("That list can't be changed here.");
+    var blockGone = false;
+    (T.lay[pagePath] || []).forEach(function (x) { if (x.key === String(list.block) && x.removed) blockGone = true; });
+    if (blockGone) return tryRefuse("Take that section back first.");
+    var d = tryItemDraft(list);
+    var refs = tryShownRefs(list, d);
+    var noun = list.label.toLowerCase();
+    var one = list.itemLabel.toLowerCase();
+    var answer = function (id) {
+      var view = tryListView(page, list);
+      var out = { ok: true, count: tryCount(), layout: tryLayoutOf(pagePath), list: view };
+      if (id) out.id = id;
+      return out;
+    };
+    var tooFew = "This section needs at least " + list.min + " " + (list.min === 1 ? one : noun) + ", so this one can't be taken out.";
+    if (body.action === "add-item") {
+      if (refs.length >= list.max) return tryRefuse("This section can show at most " + list.max + " " + noun + ". Take one out before adding another.");
+      if (refs.length === 0) return tryRefuse("There is no " + one + " here to start from, so one can't be added.");
+      var id = d.nextId;
+      d.nextId += 1;
+      var place = refs.length + 1;
+      var from = tryItemFields(page, list, refs[refs.length - 1]);
+      d.added.push({ id: id, fields: from.map(function (f) {
+        var copy = Object.assign({}, f);
+        copy.pointer = list.pointer + "/@" + id + f.pointer.replace(/^\/[A-Za-z][A-Za-z0-9_-]*\/(?:\d+|@\d+)/, "");
+        copy.label = f.label.replace(/ \d+(?=:|$)/, " " + place);
+        return copy;
+      }) });
+      return answer("@" + id);
+    }
+    if (body.action === "restore-item") {
+      if (typeof body.index !== "number" || d.removed.indexOf(body.index) < 0) return tryRefuse("That " + one + " isn't taken out.");
+      if (refs.length >= list.max) return tryRefuse("This section can show at most " + list.max + " " + noun + ". Take one out before taking another back.");
+      d.removed = d.removed.filter(function (i) { return i !== body.index; });
+      return answer();
+    }
+    if (body.action === "remove-item") {
+      var added = typeof body.index === "string" ? /^@([1-9][0-9]*)$/.exec(body.index) : null;
+      if (typeof body.index === "string") {
+        if (!added || !d.added.some(function (a) { return a.id === Number(added[1]); })) return tryRefuse("That item isn't on this page any more. Reload the page and try again.");
+        if (refs.length <= list.min) return tryRefuse(tooFew);
+        d.added = d.added.filter(function (a) { return a.id !== Number(added[1]); });
+        return answer();
+      }
+      if (typeof body.index !== "number" || body.index >= list.live) return tryRefuse("That item isn't on this page any more. Reload the page and try again.");
+      if (d.removed.indexOf(body.index) >= 0) return tryRefuse("That " + one + " is already taken out.");
+      if (refs.length <= list.min) return tryRefuse(tooFew);
+      d.removed.push(body.index);
+      d.removed.sort(function (a, b) { return a - b; });
+      return answer();
+    }
+    return tryRefuse("That can't be done here.");
+  }
+
   function tryApi(method, url, body) {
     var name = String(url).split("?")[0].split("/edit/")[1] || "";
     if (method === "GET" && name === "sections") return trySections();
@@ -607,7 +780,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return tryPage().then(function (page) { return trySave(page, body); });
     }
     if (method === "POST" && name === "request") return Promise.resolve(tryRequest(body));
-    if (method === "POST" && name === "discard") { T.edits = {}; T.lastAsk = null; T.question = null; tryClearDraft(); return Promise.resolve({ ok: true }); }
+    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.lastAsk = null; T.question = null; tryClearDraft(); return Promise.resolve({ ok: true }); }
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/suggest") return BOOT.ask ? tryAskSuggest(body) : Promise.resolve(tryDemo());
@@ -627,11 +800,27 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (src.indexOf("upload:") === 0) return T.photos[src.slice(7)] || "";
     return src;
   };
+  /* A file the visitor picks stays in this tab: a photo as a data: URL (decoded first to prove it is one), a PDF by name only. */
+  function tryAddFile(file, id, kind, url) {
+    T.files.unshift({ id: id, name: String(file.name || (kind === "pdf" ? "File.pdf" : "Photo")).slice(0, 120), kind: kind });
+    return T.files[0];
+  }
   upload = function (input, ctl, prev, note, chosen) {
     var file = input.files && input.files[0];
     if (!file) return;
     ctl.error("");
-    if (file.size > BOOT.photoBytes) { ctl.error("That photo is too big. The most is " + megabytes(BOOT.photoBytes) + "."); return; }
+    if (file.size > BOOT.photoBytes) { ctl.error((isPdf(file) ? "That file" : "That photo") + " is too big. The most is " + megabytes(BOOT.photoBytes) + "."); return; }
+    if (isPdf(file)) {
+      var pid = "t" + T.nextPhoto;
+      T.nextPhoto += 1;
+      chosen.id = pid;
+      chosen.record = tryAddFile(file, pid, "pdf");
+      note.textContent = "File added. It stays in this browser.";
+      noteUpload(chosen.record);
+      trySaveDraft();
+      if (ctl.done) ctl.done(chosen.record);
+      return;
+    }
     var CANT = "This browser can't show that photo. Try a JPEG or PNG.";
     var reader = new FileReader();
     var mine = {};
@@ -654,8 +843,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         T.nextPhoto += 1;
         T.photos[id] = url;
         chosen.id = id;
+        chosen.record = tryAddFile(file, id, "photo");
         prev.setAttribute("src", url);
         note.textContent = "Photo added. It stays in this browser.";
+        noteUpload(chosen.record);
+        trySaveDraft();
+        if (ctl.done) ctl.done(chosen.record);
       };
       probe.src = url;
     };
@@ -837,7 +1030,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* The visitor's words that differ from the page's file: a text's words, a photo's description only (never its picture). */
   function tryEditsToSend() {
-    return Object.keys(T.edits).filter(function (k) { return T.edits[k].page === pagePath && /^\/blocks\/\d+\//.test(T.edits[k].pointer); }).slice(0, 200).map(function (k) {
+    return Object.keys(T.edits).filter(function (k) { return T.edits[k].page === pagePath && /^\/blocks\/\d+\//.test(T.edits[k].pointer) && !/\/@\d+(\/|$)/.test(T.edits[k].pointer); }).slice(0, 200).map(function (k) {
       var v = T.edits[k].value;
       return { pointer: T.edits[k].pointer, value: typeof v === "string" ? v : { alt: v.alt } };
     });

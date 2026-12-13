@@ -29,8 +29,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     check: "M5 12l5 5 9-10"
   };
   var EVERY_LINE = "This shows on every page. A change here changes them all.";
-  /* Files (the upload inbox) is built behind this and stays off in this release. */
-  var FILES_ON = false;
+  /* Files (the upload inbox, build 6 PR 2). */
+  var FILES_ON = true;
   var FOCUS = [["center", "Middle"], ["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"]];
   var STATUS = { "checking": "checking", "stuck": "stuck", "going live": "going live", "live": "live", "stopped": "stopped" };
   var pageEl = document.querySelector("[data-hl-page]");
@@ -236,6 +236,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function paintAll() {
     slots.forEach(paint);
     slots.forEach(paintHref);
+    paintLists();
     paintBrand();
     positionMarks();
   }
@@ -301,6 +302,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         b.fields.forEach(function (f) { byKey[b.index + "|" + b.type + "|" + f.pointer] = f; });
       });
     }
+    /* A list item the owner added: its fields come with the list (their pointers are the page's own, "/blocks/<n>/content/items/@1/question"). */
+    var typeOf = {};
+    if (st.page) st.page.blocks.forEach(function (b) { typeOf[b.index] = b.type; });
+    (st.lists || []).forEach(function (l) {
+      l.added.forEach(function (a) {
+        a.fields.forEach(function (f) { byKey[l.block + "|" + typeOf[l.block] + "|" + f.pointer.replace(/^\/blocks\/\d+\/content/, "")] = f; });
+      });
+    });
     var docFields = {};
     (st.docs || []).forEach(function (d) {
       d.fields.forEach(function (f) { docFields[d.key + "|" + f.pointer] = f; });
@@ -321,6 +330,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var field = byKey[index + "|" + wrap.getAttribute("data-block") + "|" + pointer];
       if (!field) return;
       /* A new section is drawn from its example; show the words the draft holds for it. */
+      if (index.charAt(0) !== "@" && field.kind === "text" && /^\/[^\/]+\/@\d+(\/|$)/.test(pointer) && typeof field.value === "string") {
+        var arrow2 = node.getAttribute("data-hl-arrow") || "";
+        if (field.value === "") clear(node);
+        else renderText(node, arrow2 ? field.value.slice(0, -1).trimEnd() : field.value);
+      }
       if (index.charAt(0) === "@" && field.kind === "text" && typeof field.value === "string" && field.value !== "") {
         var arrow = node.getAttribute("data-hl-arrow") || "";
         renderText(node, arrow ? field.value.slice(0, -1).trimEnd() : field.value);
@@ -344,7 +358,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return known[e.page] ? e.page + e.pointer : null;
   }
   function ingest(res) {
-    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "uploads"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     st = res;
     edits = {};
     pubs = {};
@@ -468,6 +482,13 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".askstatus p{margin:0 0 6px}",
       ".askstatus ul{margin:0 0 6px;padding-left:1.25rem}",
       ".sendus{margin:4px 0 8px}",
+      ".thumbs{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
+      ".thumbs li{margin:0;min-width:0}",
+      "button.thumb,.tfig{position:relative;display:block;width:100%;aspect-ratio:1;padding:0;overflow:hidden;border-radius:12px;border:1px solid " + C.edge + ";background:" + C.soft + "}",
+      ".thumb img,.tfig img{display:block;width:100%;height:100%;object-fit:cover}",
+      ".ontag{position:absolute;left:4px;bottom:4px;right:4px;padding:2px 6px;border-radius:8px;background:" + C.ink + ";color:" + C.white + ";font:600 .8125rem/1.3 system-ui,sans-serif;text-align:center}",
+      ".pdfs{list-style:none;margin:0 0 12px;padding:0}",
+      ".pdfs li{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 0;border-bottom:1px solid " + C.line + ";overflow-wrap:anywhere}",
       /* The touch card: fixed to the top of the screen while typing. */
       "dialog.card{position:fixed;inset:auto;top:calc(8px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;width:min(36rem,calc(100vw - 16px));max-height:none;padding:12px;border:2px solid " + A + ";border-radius:16px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(31,27,45,.3)}",
       "dialog.card::backdrop{background:transparent}",
@@ -501,6 +522,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "[data-hl-pop]{animation:hl-pop 700ms ease-out}" +
       "@keyframes hl-pop{0%{box-shadow:0 0 0 0 rgba(109,40,217,.6)}100%{box-shadow:0 0 0 16px rgba(109,40,217,0)}}" +
       "[data-hl-sect=removed]{display:none!important}" +
+      "[data-hl-item=removed]:not([data-hl-off]){display:none!important}" +
+      "[data-hl-item=new][data-hl-off]{display:none!important}" +
+      "[data-hl-item=new]:not([data-hl-off]){outline:3px dashed " + C.acc + ";outline-offset:3px}" +
       "[data-hl-sect=new]::after,[data-hl-sect=moved]::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border:3px dashed " + C.acc + ";box-shadow:inset 0 0 0 1px " + C.white + "}" +
       "[data-hl-sect=moved]::after{border-style:dotted}" +
       "@media (prefers-reduced-motion: reduce){[data-hl-pop]{animation:none}}";
@@ -1629,7 +1653,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var host = el("div", "");
     if (BOOT.uploadsOn) addAct(host, "Take or choose a photo", function () { swapPhoto(ps); }, "", "swap");
     else addAct(host, "Take or choose a photo", null, "Photo uploads aren't set up on this site yet.", "swap");
-    if (FILES_ON) addAct(host, "Pick from your files", function () { filesView(ctx); }, "", "files");
+    if (FILES_ON) {
+      if (filesOn()) addAct(host, "Pick from your files", function () { filesView(ctx, ps); }, "", "files");
+      else addAct(host, "Pick from your files", null, NO_UPLOADS, "files");
+    }
     addAct(host, "Choose what shows", function () { focusView(ps); }, "", "focus");
     addAct(host, "Change its description", function () { altView(ps); }, "", "alt");
     showView({ id: "image", title: "Image", sub: ps.field.label, nodes: screenNodes(host, ctx) });
@@ -1727,12 +1754,17 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function sectionView(ctx, focusKey) {
     var host = el("div", "");
     var e = entryByKey(ctx.sectionKey);
+    var inItem = itemOf(ctx.slot);
+    if (inItem) {
+      var itemWhy = lay.frozen ? FROZEN : inItem.list.canRemove ? "" : "This section needs at least " + inItem.list.min + " " + (inItem.list.min === 1 ? inItem.list.itemLabel.toLowerCase() : inItem.list.label.toLowerCase()) + ", so this one can't be taken out.";
+      addAct(host, "Take out this item", function () { removeItem(inItem.list, inItem.ref); }, itemWhy, "item-out");
+    }
     if (e && !e.removed && st.layout) {
       var why = lay.frozen ? FROZEN : "";
       addAct(host, "Move up", function () { moveSection(e, "up"); }, why || e.up, "up");
       addAct(host, "Move down", function () { moveSection(e, "down"); }, why || e.down, "down");
       addAct(host, "Remove", function () { removeSection(e); }, why || e.keep, "remove");
-    } else host.appendChild(el("p", "snote", "This section can't change here."));
+    } else if (!inItem) host.appendChild(el("p", "snote", "This section can't change here."));
     var nodes = screenNodes(host, ctx, "Ask for a change to this section");
     showView({ id: "section", title: "Section", sub: ctx.sectionName, nodes: nodes, focus: focusKey ? host.querySelector('[data-act="' + focusKey + '"]') : null });
     sh.err = nodes[1];
@@ -1745,6 +1777,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (after) addAct(host, "Section", function () { openPickerView(after, !entry); }, why, "section");
     else addAct(host, "Section", null, "There is no place to add a section on this page.", "section");
     addAct(host, "Page", function () { newPageView(); }, why, "page");
+    var lists = listsOf(ctx.sectionKey);
+    lists.forEach(function (l) {
+      var label = lists.length === 1 ? "Item in this list" : "New " + l.itemLabel.toLowerCase() + " in " + l.label.toLowerCase();
+      var noItems = why || (l.canAdd ? "" : "This section can show at most " + l.max + " " + l.label.toLowerCase() + ". Take one out before adding another.");
+      addAct(host, label, function () { addItem(l); }, noItems, "item-" + l.pointer.slice(1));
+    });
     var nodes = screenNodes(host, ctx);
     showView({ id: "new", title: "New", nodes: nodes });
     sh.err = nodes[1];
@@ -2036,9 +2074,147 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     });
     showView({ id: "fonts", title: title + " font", nodes: [el("p", "help", "New fonts show on the page once published."), host, err] });
   }
-  function filesView(ctx) {
-    showView({ id: "files", title: "Files", nodes: [el("p", "snote", "Photos you have added will show here.")] });
-    void ctx;
+  /* ---------- Files: the upload inbox, and the same list as a picker for a photo (build 6, PR 2) ---------- */
+
+  var NO_UPLOADS = "Photo uploads aren't set up on this site yet.";
+  var FILE_TYPES = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
+  function filesOn() {
+    return !!BOOT.uploadsOn && !!st && Array.isArray(st.uploads);
+  }
+  function chooseFile(accept, onFile) {
+    if (sh.file) sh.file.remove();
+    var input = el("input", "");
+    input.setAttribute("type", "file");
+    input.setAttribute("accept", accept);
+    input.setAttribute("tabindex", "-1");
+    input.hidden = true;
+    sh.body.appendChild(input);
+    sh.file = input;
+    input.addEventListener("change", function () {
+      if (!input.files || !input.files[0] || !sh.open) return;
+      onFile(input);
+    });
+    input.click();
+  }
+  function thumb(rec, pick) {
+    var li = el("li", "");
+    var frame = el(pick ? "button" : "div", pick ? "thumb" : "tfig");
+    if (pick) frame.setAttribute("type", "button");
+    var img = el("img", "");
+    img.setAttribute("alt", rec.name);
+    img.setAttribute("src", previewUrl("upload:" + rec.id));
+    img.setAttribute("loading", "lazy");
+    frame.appendChild(img);
+    if (rec.onSite) frame.appendChild(el("span", "ontag", "On the site"));
+    li.appendChild(frame);
+    return { li: li, button: pick ? frame : null };
+  }
+  function fillFiles(host, pickSlot, onPick) {
+    clear(host);
+    var all = filesOn() ? st.uploads : [];
+    var photos = all.filter(function (u) { return u.kind !== "pdf"; });
+    var pdfs = pickSlot ? [] : all.filter(function (u) { return u.kind === "pdf"; });
+    if (photos.length === 0 && pdfs.length === 0) {
+      host.appendChild(el("p", "quiet", pickSlot ? "You have no photos yet. Add one from the Files tile, or choose a photo." : "Nothing here yet. Add a photo or file."));
+      return null;
+    }
+    var first = null;
+    if (photos.length > 0) {
+      var lab = el("p", "cl", "Photos");
+      lab.id = "hl-files-photos";
+      host.appendChild(lab);
+      var ul = el("ul", "thumbs");
+      ul.setAttribute("aria-labelledby", lab.id);
+      photos.forEach(function (rec) {
+        var t = thumb(rec, !!pickSlot);
+        if (t.button) {
+          t.button.addEventListener("click", function () { onPick(rec); });
+          if (!first) first = t.button;
+        }
+        ul.appendChild(t.li);
+      });
+      host.appendChild(ul);
+    }
+    if (pdfs.length > 0) {
+      var lab2 = el("p", "cl", "Files");
+      lab2.id = "hl-files-pdfs";
+      host.appendChild(lab2);
+      var list = el("ul", "pdfs");
+      list.setAttribute("aria-labelledby", lab2.id);
+      pdfs.forEach(function (rec) {
+        var li = el("li", "", rec.name);
+        if (rec.onSite) li.appendChild(el("span", "tag", "On the site"));
+        list.appendChild(li);
+      });
+      host.appendChild(list);
+    }
+    return first;
+  }
+  function filesView(ctx, pickSlot) {
+    var host = el("div", "");
+    var title = pickSlot ? "Pick from your files" : "Files";
+    if (!filesOn()) {
+      host.appendChild(el("p", "snote", NO_UPLOADS));
+      var off = screenNodes(host, ctx);
+      showView({ id: "files", title: title, nodes: off });
+      sh.err = off[1];
+      return;
+    }
+    var note = el("p", "help");
+    note.setAttribute("role", "status");
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var listHost = el("div", "");
+    var busy = false;
+    var onPick = function (rec) {
+      var current = shown(pickSlot);
+      if (String(current.alt || "").trim() === "") { pickDescribe(pickSlot, rec); return; }
+      savePhoto(pickSlot, { src: "upload:" + rec.id, alt: current.alt, focus: current.focus || "center" }, err, function (on) { busy = on; });
+    };
+    var addBtn = null;
+    if (!pickSlot) {
+      addBtn = addAct(host, "Add a photo or file", function () {
+        if (busy) return;
+        chooseFile(FILE_TYPES, function (input) {
+          var chosen = { id: null };
+          var ctl = {
+            error: function (text) { err.textContent = text || ""; },
+            busy: function (on) { busy = on; if (on) addBtn.setAttribute("aria-disabled", "true"); else addBtn.removeAttribute("aria-disabled"); },
+            close: function () { closeSheet({}); },
+            done: function (rec) {
+              note.textContent = (rec.kind === "pdf" ? "File added: " : "Photo added: ") + rec.name;
+              fillFiles(listHost, null, null);
+            }
+          };
+          upload(input, ctl, document.createElement("img"), note, chosen);
+        });
+      }, "", "add");
+    }
+    host.appendChild(note);
+    host.appendChild(listHost);
+    var first = fillFiles(listHost, pickSlot || null, onPick);
+    askRow(host, ctx);
+    creditNote(host);
+    showView({ id: pickSlot ? "pick" : "files", title: title, sub: pickSlot ? pickSlot.field.label : "", nodes: [host, err], focus: pickSlot ? first : addBtn });
+    sh.err = err;
+  }
+  /* A picked photo whose place has no description yet: the same required step a new photo gets. */
+  function pickDescribe(slot, rec) {
+    var prev = el("img", "prev");
+    prev.setAttribute("alt", "");
+    prev.setAttribute("src", previewUrl("upload:" + rec.id));
+    var current = shown(slot);
+    var block = altBlock(slot, "");
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var save = button("Save", "primary", function () {
+      var text = needAlt(block.alt, err);
+      if (!text) return;
+      savePhoto(slot, { src: "upload:" + rec.id, alt: text, focus: current.focus || "center" }, err, busyOf(save));
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(save);
+    showView({ id: "pickalt", title: "Describe the photo", sub: slot.field.label, nodes: [prev].concat(block.nodes, [err, acts]), focus: block.alt });
   }
 
   /* ---------- Send this to Huston Logic: a short request that reaches a person, never changes the site ---------- */
@@ -2311,7 +2487,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       st.change = { change: res.change, state: "checking", title: "" };
       st.undoable = true;
       watching = true;
-      if (sectionsMoved) { lay.frozen = true; lay.published = true; applyLayout(); }
+      if (sectionsMoved) { lay.frozen = true; lay.published = true; applyLayout(); applyLists(); }
       paintAll();
       update();
       say(res.message, true);
@@ -2546,11 +2722,20 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     acts.appendChild(save);
     showView({ id: "alt", title: "Change its description", sub: slot.field.label, nodes: block.nodes.concat([err, acts]), focus: block.alt });
   }
+  function isPdf(file) {
+    return /pdf/i.test(file.type || "") || /\.pdf$/i.test(file.name || "");
+  }
+  /* A file added from any screen joins the inbox list the Files screen shows. */
+  function noteUpload(record) {
+    if (!record || !st || !Array.isArray(st.uploads)) return;
+    if (st.uploads.some(function (u) { return u.id === record.id; })) return;
+    st.uploads.unshift({ id: record.id, name: record.name, kind: record.kind === "pdf" ? "pdf" : "photo", onSite: false });
+  }
   function upload(input, ctl, prev, note, chosen) {
     var file = input.files && input.files[0];
     if (!file) return;
     ctl.error("");
-    if (file.size > BOOT.photoBytes) { ctl.error("That photo is too big. The most is " + megabytes(BOOT.photoBytes) + "."); return; }
+    if (!isPdf(file) && file.size > BOOT.photoBytes) { ctl.error("That photo is too big. The most is " + megabytes(BOOT.photoBytes) + "."); return; }
     var form = new FormData();
     form.append("file", file);
     var xhr = new XMLHttpRequest();
@@ -2568,8 +2753,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (!res) { note.textContent = ""; ctl.close(); signedOut(); return; }
       if (!res.ok || !res.upload) { note.textContent = ""; ctl.error(res.message || "That photo could not be added."); return; }
       chosen.id = res.upload.id;
-      prev.setAttribute("src", "/owner/uploads/" + res.upload.id + "/preview");
-      note.textContent = "Photo added.";
+      chosen.record = res.upload;
+      if (res.upload.kind !== "pdf") prev.setAttribute("src", "/owner/uploads/" + res.upload.id + "/preview");
+      note.textContent = res.upload.kind === "pdf" ? "File added." : "Photo added.";
+      noteUpload(res.upload);
+      if (ctl.done) ctl.done(res.upload);
     };
     xhr.onerror = function () { ctl.busy(false); note.textContent = ""; ctl.error(NETWORK); };
     xhr.send(form);
@@ -2604,6 +2792,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function layoutChanged() {
     var any = entries().some(function (e) { return e.isNew || e.removed || e.moved; });
+    if (!any && listsChanged()) return true;
     return any || !!(st && st.newPage) || !!(st && st.newPages && st.newPages.length > 0);
   }
 
@@ -2848,6 +3037,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (!res.ok) { say(res.message); return; }
       ingest(res);
       applyLayout();
+      applyLists();
       collect();
       paintAll();
       update();
@@ -2885,6 +3075,220 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       announce("Took back " + nameOf(e) + ", not published.");
       var m = marks[e.key];
       if (m) m.btn.focus();
+    });
+  }
+
+  /* ---------- list items: add, take out, take back (build 6, PR 2) ---------- */
+
+  var ITEM_F = /^(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+|@\d+)(\/.*)?$/;
+  var FIELD_ITEM = /^\/blocks\/(\d+)\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+|@\d+)(\/.*)?$/;
+  lay.clones = {};
+  lay.itemBars = {};
+
+  function listsOf(sectionKey) {
+    if (sectionKey === null || sectionKey === undefined || !/^\d+$/.test(String(sectionKey)) || !st || !Array.isArray(st.lists)) return [];
+    var n = parseInt(sectionKey, 10);
+    return st.lists.filter(function (l) { return l.block === n; });
+  }
+  function listsChanged() {
+    return !!st && Array.isArray(st.lists) && st.lists.some(function (l) { return l.removed.length > 0 || l.added.length > 0; });
+  }
+  /* The list and item a tapped field sits in, or null. */
+  function itemOf(slot) {
+    if (!slot || slot.target !== pagePath || !st || !Array.isArray(st.lists)) return null;
+    var m = FIELD_ITEM.exec(String(slot.full));
+    if (!m) return null;
+    for (var i = 0; i < st.lists.length; i++) {
+      var l = st.lists[i];
+      if (l.block === Number(m[1]) && l.pointer === m[2]) return { list: l, ref: m[3].charAt(0) === "@" ? m[3] : Number(m[3]) };
+    }
+    return null;
+  }
+  /* An item's element is the largest one around its fields that holds no field of anything else on the page. */
+  function itemEls(wrap, listPtr) {
+    var groups = {};
+    var order = [];
+    wrap.querySelectorAll("[data-hl-f]").forEach(function (n) {
+      var m = ITEM_F.exec(n.getAttribute("data-hl-f") || "");
+      if (!m || m[1] !== listPtr) return;
+      if (!groups[m[2]]) { groups[m[2]] = []; order.push(m[2]); }
+      groups[m[2]].push(n);
+    });
+    var out = {};
+    order.forEach(function (k) {
+      var own = groups[k];
+      var n = own[0];
+      while (n && n !== wrap && !own.every(function (x) { return n.contains(x); })) n = n.parentNode;
+      while (n && n.parentNode && n.parentNode !== wrap) {
+        var up = n.parentNode;
+        var other = Array.prototype.some.call(up.querySelectorAll("[data-hl-f]"), function (f) { return own.indexOf(f) < 0; });
+        if (other) break;
+        n = up;
+      }
+      if (n && n !== wrap) out[k] = n;
+    });
+    return { els: out, order: order };
+  }
+  function removeItemBars() {
+    Object.keys(lay.itemBars).forEach(function (k) { lay.itemBars[k].host.remove(); });
+    lay.itemBars = {};
+  }
+  function itemName(list, index) {
+    return list.itemLabel + " " + (index + 1);
+  }
+  /* A taken-out item is folded to one strip where it was, with Take back. */
+  function makeItemStrip(list, index, target) {
+    var tag = target.parentNode && (target.parentNode.tagName === "UL" || target.parentNode.tagName === "OL") ? "li" : "div";
+    var host = el(tag, "");
+    host.setAttribute("data-hl-strip", "item:" + list.block + list.pointer + "/" + index);
+    host.style.display = "block";
+    host.style.listStyle = "none";
+    var root = host.attachShadow({ mode: "open" });
+    addStyles(root);
+    var name = itemName(list, index);
+    var text = "Item taken out, not published";
+    var box = el("div", "sbar gone");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", text + ": " + name);
+    var top = el("div", "row");
+    var label = el("div", "lab", text);
+    label.setAttribute("tabindex", "-1");
+    top.appendChild(label);
+    if (lay.frozen) top.appendChild(el("span", "tag", "Being published"));
+    box.appendChild(top);
+    var strip = { host: host, label: label, restore: null };
+    if (!lay.frozen) {
+      var acts = el("div", "row");
+      strip.restore = button("Take back", "", function () { restoreItem(list, index); });
+      strip.restore.setAttribute("aria-label", "Take back: " + name);
+      acts.appendChild(strip.restore);
+      box.appendChild(acts);
+    }
+    root.appendChild(box);
+    target.parentNode.insertBefore(host, target);
+    return strip;
+  }
+  /* The clone of an item for one the owner added: the list's last item, its words and picture drawn from the draft. */
+  function fillClone(node, field) {
+    if (field.kind === "text") {
+      var arrow = node.getAttribute("data-hl-arrow") || "";
+      var v = typeof field.value === "string" ? field.value : "";
+      if (v === "") clear(node);
+      else renderText(node, arrow ? v.slice(0, -1).trimEnd() : v);
+    } else if (field.value && typeof field.value === "object") {
+      var img = node.querySelector("img");
+      if (!img) return;
+      img.removeAttribute("srcset");
+      img.removeAttribute("sizes");
+      img.setAttribute("src", previewUrl(field.value.src));
+      img.setAttribute("alt", field.value.alt);
+      img.style.objectPosition = field.value.focus || "center";
+    }
+  }
+  function makeClone(template, list, added) {
+    var c = template.cloneNode(true);
+    ["data-hl-item", "data-hl-off", "data-hl-target", "data-hl-pop"].forEach(function (a) { c.removeAttribute(a); });
+    var all = [c].concat(Array.prototype.slice.call(c.querySelectorAll("*")));
+    all.forEach(function (n) {
+      if (n.tagName === "DETAILS") n.setAttribute("open", "");
+      if (!n.hasAttribute("data-hl-f")) return;
+      ["data-hl-editable", "data-hl-photo", "data-hl-changed", "data-hl-empty", "data-hl-editing", "data-hl-pop", "data-hl-target", "tabindex", "role", "aria-label", "aria-describedby", "contenteditable"].forEach(function (a) { n.removeAttribute(a); });
+      var m = ITEM_F.exec(n.getAttribute("data-hl-f") || "");
+      if (!m) return;
+      var rest = m[3] || "";
+      var rel = list.pointer + "/@" + added.id + rest;
+      n.setAttribute("data-hl-f", rel);
+      var field = null;
+      added.fields.forEach(function (f) { if (f.pointer === "/blocks/" + list.block + "/content" + rel) field = f; });
+      if (field) fillClone(n, field);
+    });
+    uniqueIds(c, "l" + list.block + "n" + added.id);
+    c.setAttribute("data-hl-item", "new");
+    return c;
+  }
+  /* Draws the lists as the draft leaves them: taken-out items folded to strips, added items as copies after the last one. */
+  function applyLists() {
+    removeItemBars();
+    var wanted = {};
+    if (pageEl && st && Array.isArray(st.lists)) {
+      st.lists.forEach(function (list) {
+        var wrap = wrapOf(String(list.block));
+        if (!wrap) return;
+        var found = itemEls(wrap, list.pointer);
+        var isGone = {};
+        list.removed.forEach(function (i) { isGone[i] = true; });
+        var originals = Object.keys(found.els).filter(function (k) { return k.charAt(0) !== "@"; }).map(Number).sort(function (a, b) { return a - b; });
+        originals.forEach(function (i) {
+          var n = found.els[i];
+          if (isGone[i]) {
+            n.setAttribute("data-hl-item", "removed");
+            lay.itemBars[list.block + list.pointer + "|" + i] = makeItemStrip(list, i, n);
+          } else if (n.getAttribute("data-hl-item") === "removed") n.removeAttribute("data-hl-item");
+        });
+        var kept = originals.filter(function (i) { return !isGone[i]; });
+        var tail = found.els[kept.length > 0 ? kept[kept.length - 1] : originals[originals.length - 1]];
+        var template = tail || null;
+        list.added.forEach(function (a) {
+          var key = list.block + "|" + list.pointer + "|" + a.id;
+          wanted[key] = true;
+          var c = lay.clones[key];
+          if (!c && template) { c = makeClone(template, list, a); lay.clones[key] = c; }
+          if (!c) return;
+          if (tail || c.previousSibling) {
+            var after = tail || c.previousSibling;
+            if (after.nextSibling !== c) after.parentNode.insertBefore(c, after.nextSibling);
+          }
+          tail = c;
+        });
+      });
+    }
+    Object.keys(lay.clones).forEach(function (key) {
+      if (!wanted[key]) { lay.clones[key].remove(); delete lay.clones[key]; }
+    });
+  }
+  /* Show before hides the added items and unfolds the taken-out ones. */
+  function paintLists() {
+    document.querySelectorAll("[data-hl-item]").forEach(function (n) {
+      if (showBefore) n.setAttribute("data-hl-off", "");
+      else n.removeAttribute("data-hl-off");
+    });
+    Object.keys(lay.itemBars).forEach(function (k) { lay.itemBars[k].host.style.display = showBefore ? "none" : "block"; });
+  }
+  function firstSlotIn(node) {
+    for (var i = 0; i < slots.length; i++) if (slots[i].node.isConnected && node.contains(slots[i].node)) return slots[i];
+    return null;
+  }
+  function addItem(list) {
+    layoutCall({ action: "add-item", block: list.block, list: list.pointer }, function (res) {
+      closeSheet({ noFocus: true });
+      var key = list.block + "|" + list.pointer + "|" + String(res.id || "").replace("@", "");
+      var node = lay.clones[key];
+      announce("Added a new " + list.itemLabel.toLowerCase() + " at the end, not published. Change its words next.");
+      if (!node) return;
+      if (node.scrollIntoView) node.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+      pop(node);
+      var first = firstSlotIn(node);
+      if (first) first.node.focus({ preventScroll: true });
+    }, sheetSay);
+  }
+  function removeItem(list, ref) {
+    layoutCall({ action: "remove-item", block: list.block, list: list.pointer, index: ref }, function () {
+      closeSheet({ noFocus: true });
+      announce("Took out " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + list.itemLabel.toLowerCase()) + ", not published." + (typeof ref === "number" ? " Take back is where it was." : ""));
+      var strip = typeof ref === "number" ? lay.itemBars[list.block + list.pointer + "|" + ref] : null;
+      var target = strip ? strip.restore || strip.label : null;
+      var m = marks[String(list.block)];
+      if (target) target.focus();
+      else if (m && m.btn.isConnected) m.btn.focus({ preventScroll: true });
+    }, sheetSay);
+  }
+  function restoreItem(list, index) {
+    layoutCall({ action: "restore-item", block: list.block, list: list.pointer, index: index }, function () {
+      announce("Took back " + itemName(list, index).toLowerCase() + ", not published.");
+      var wrap = wrapOf(String(list.block));
+      var n = wrap ? itemEls(wrap, list.pointer).els[index] : null;
+      var first = n ? firstSlotIn(n) : null;
+      if (first) first.node.focus({ preventScroll: true });
     });
   }
 
@@ -3208,6 +3612,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function begin(res) {
     if (res.newPage && showNewPage(res.newPage)) { noAskHere = true; ui.slot.hidden = true; }
     applyLayout();
+    applyLists();
     collect();
     paintAll();
     update();
