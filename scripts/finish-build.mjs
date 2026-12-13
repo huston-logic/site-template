@@ -11,6 +11,7 @@ import { editMarkersFor } from "../src/edit-mode/build.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
 import { tryItDocs } from "../src/edit-mode/try-it-docs.ts";
 import { tryItPage } from "../src/edit-mode/try-it-pages.ts";
+import { tryItBrand, tryItSite } from "../src/edit-mode/try-it-site.ts";
 import { editableFields, valueAt } from "../src/edit-mode/fields.ts";
 import { tryItEditorJs, tryItOptionsFor } from "../worker/editor/edit-mode/try-it/editor-js.ts";
 import { TRY_IT_DIR } from "../worker/editor/edit-mode/try-it/contract.ts";
@@ -48,8 +49,8 @@ export function copyCertificateFonts(outDir, brandFonts, sourceDir = CERTIFICATE
 
 /**
  * Try-it mode's static files (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T4): <outDir>/_try-it/editor.js and
- * <outDir>/_try-it/pages/<page file name>.json for every live page file, and <outDir>/_try-it/docs.json: the editable fields of the
- * live posts and team members and the business details a visitor can already see (design E15). `pagesDir`, `registry` and
+ * <outDir>/_try-it/pages/<page file name>.json for every live page file, and <outDir>/_try-it/docs.json (the editable fields of the
+ * live posts and team members and the business details a visitor can already see, design E15), site.json (the live pages) and brand.json (the brand with its judged swatches, build 6 D8). `pagesDir`, `registry` and
  * `contentDir` (the folder holding collections/ and business.json) are for tests.
  */
 export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES_DIR, registry = blockRegistry, contentDir = CONTENT_DIR) {
@@ -77,6 +78,10 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   const businessFile = join(contentDir, "business.json");
   const business = existsSync(businessFile) ? JSON.parse(readFileSync(businessFile, "utf8")) : null;
   writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business, { blockTypes }))}\n`);
+  writeFileSync(join(target, "site.json"), `${JSON.stringify(tryItSite(files.map(([, file]) => file)))}\n`);
+  const brandFile = join(contentDir, "brand.json");
+  const brand = existsSync(brandFile) ? tryItBrand(JSON.parse(readFileSync(brandFile, "utf8")), siteConfig.fixedBrand === true) : null;
+  if (brand !== null) writeFileSync(join(target, "brand.json"), `${JSON.stringify(brand)}\n`);
 }
 
 /** The page that holds every section piece (src/app/(site)/blocks/sections/page.tsx) and the files Next writes for it. */

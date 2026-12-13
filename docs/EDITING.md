@@ -44,38 +44,48 @@ Edit mode lets the owner change the site by tapping it. The owner taps a piece o
 - The owner publishes with one button. Nothing goes live before that.
 - Unpublished changes are saved on the site, for that owner. They survive closing the browser or changing device. A draft is kept for 30 days after the last change.
 - A bar sits at the bottom of the page. It holds **Editing**, the number of unpublished changes, **Show before**, **Review and publish**, **Discard**, **Exit** and **Undo last change**. With the ask box on, it also holds **Drop last ask**. **Exit** leaves Edit mode on that device. **Undo last change** shows when nothing is waiting to be published.
-- Tapping anything on the page opens a sheet (a panel that slides up from the bottom of the screen). The sheet is for that one thing. See "How the owner uses it" below.
+- Tapping anything on the page opens a sheet (a panel that slides up from the bottom of the screen). The sheet is for that one thing. It opens on big tiles, one word each: the thing you tapped (**Text**, **Image** or **Button**), then **Section**, **Page**, **New** and **Style**. Each tile opens its own screen. See "How the owner uses it" below.
 
 ### How the owner uses it
 
 1. Open `https://[[Site domain]]/owner` and sign in with the email code. Choose **Edit this site**. The first time, a hint says "Tap anything to change it."
-2. Tap anything on the page. One sheet slides up from the bottom. Its title names what you tapped: "This headline", "This paragraph", "This button", "This photo" and so on. Its likeliest actions are listed first.
-3. To change words, choose **Change the words**. On a phone or tablet, a card opens at the top of the screen. It holds the words, a counter, **Bold**, **Done** and **Cancel**. The page shows your change underneath while you type. To make words bold, select them and press **Bold**. The site wraps them in two stars (`**`) and shows them in bold. Press **Done** to keep the change, or **Cancel** to drop it. On a computer with a keyboard, you type in place, as before: Enter or **Done** keeps the change, and Escape or **Cancel** drops it.
-4. With the ask box on, the words part of the sheet also shows suggestions: **Shorter**, **Friendlier**, **Punchier** or **Fix typos** (the set fits what you tapped: a headline, a button or other words). Each gives a few choices, usually two or three. Pick one to put it on the page. It is not published until you publish it. **Something else** opens the ask box, aimed at what you tapped.
-5. For a photo, the sheet shows **Swap photo** (it opens the file chooser at once), **Choose what shows** (middle, top, bottom, left or right, when the photo is cropped) and **Change its description**. A description is required. Write what the photo shows.
-6. For **This section** and **This page**, open the row in the sheet. **This section** has **Add a section below**, **Move up**, **Move down**, **Remove** and **Change this section**. **This page** has **Add a section**, **New page**, **Your new pages** and **Change this page**. Each opens in place, under its row.
-7. A tap on something that cannot change still opens the sheet. The sheet says why in one line. Close the sheet with **Close**, a swipe down, the browser's Back (on an iPhone, swipe in from the left edge), or Escape.
-8. On a keyboard, press Tab to a text or photo, then press Enter to open its sheet. Each section also has a hidden button, "Section 2 of 6: ...", that shows when you Tab to it.
-9. Press **Review and publish**. The change list shows the old and new words. Read it, then press **Publish** only if it is right.
-10. The bar shows **checking**, then **going live**, then **live**. These are the same status words a chat change uses. When a change reaches live, the bar shows a short "Live! Change N is on your site." message. If a check fails, the bar shows **stuck**. The owner page says which check failed.
-11. To take back the last change, press **Undo last change**. It shows its own change list. Press **Publish** to confirm it, as for any change.
+2. Tap anything on the page. One sheet slides up from the bottom. Its small heading names what you tapped: "Headline", "Paragraph", "Button", "Question", "Answer", "Photo", "Phone number", "Email address", "Address line", "Hours note", "Post title", "Summary" or "Words". When nothing you can change was tapped, the heading says "Edit" and one plain line says why.
+3. The first screen shows big tiles, one word each. The thing you tapped comes first, as **Text**, **Image** or **Button**. Below it, two to a row, are **Section** (only when you tapped inside a section), **Page**, **New** and **Style**. At the bottom is **Ask for something else**, when the ask box is on. A thing that cannot change has no tile. The sheet says why, and its bottom row is **Send this to Huston Logic**.
+4. Each tile opens its own screen in the same sheet. Every screen has a **Back** arrow, which always returns you to the tiles, the screen's name and **Close**. The sheet never goes deeper than two levels. Screens slide in from the right. With reduced motion on, they appear at once.
+5. For words, the **Text** screen shows **Change the words**. With the ask box on, it also shows suggestions: **Shorter**, **Friendlier**, **Punchier** or **Fix typos** (the set fits what you tapped: a headline, a button or other words). Each gives a few choices, usually two or three. Pick one to put it on the page. It is not published until you publish it. **Rewrite it for me** opens the ask box, aimed at the section of what you tapped. With the ask box off, or out of credits, **Text** opens the words at once, with no screen in between.
+6. To change words, choose **Change the words**. On a phone or tablet, a card opens at the top of the screen. It holds the words, a counter, **Bold**, **Done** and **Cancel**. The page shows your change underneath while you type. To make words bold, select them and press **Bold**. The site wraps them in two stars (`**`) and shows them in bold. Press **Done** to keep the change, or **Cancel** to drop it. On a computer with a keyboard, you type in place, as before: Enter or **Done** keeps the change, and Escape or **Cancel** drops it.
+7. For a photo, the **Image** screen shows **Take or choose a photo** (it opens the file chooser at once), **Choose what shows** (middle, top, bottom, left or right, when the photo is cropped) and **Change its description**. A description is required. Write what the photo shows.
+8. For a button, the **Button** screen shows **Change the words** and **Change where it goes**. Under **Change where it goes**, tap one of this site's pages, or type a web address that starts with `https://`. The screen shows where the button goes now.
+9. For **Section**, the screen shows **Move up**, **Move down**, **Remove** and **Ask for a change to this section**. A move or removal that is not allowed stays on the screen, turned off, and says why.
+10. For **Page**, **Your pages** lists every live page and each new page you have started, one row each. The page you are on is marked and is not a link. A row goes to that page with Edit mode on and your unpublished changes kept. Under **This page** are three fields on one form screen: **Name in the menu** (when the page is in the menu), **Title for search** and **Description for search**. A menu name shows on every page, so the screen says: "This shows on every page. A change here changes them all."
+11. For **New**, **Section** opens the picker of this site's section designs. The new section goes after the section you tapped. If you did not tap a section, it goes after the last section that is not a closing one. **Page** opens the new-page form: a page name, a title for search, a description for search, and whether to show the page in the menu.
+12. For **Style**, the screen starts with the line "This shows on every page. A change here changes them all." Then **Brand color** and **Accent color** show eight swatches each. A swatch that is hard to read is refused, and the screen says why. A color shows on the page at once. In the owner's editor, **Other color** opens a color picker. Then the three fonts, **Headings**, **Body** and **Accent**, each open a list of this site's allowed fonts for that role. A font shows on the page only after it is published, because only published font files are on the site, and the screen says so. **Logo** shows the logo as it is now, with **Ask for a new logo**, which opens the ask (or **Send this to Huston Logic** when the ask box is off). On a site with a fixed brand, the screen says "Your brand is set by Huston Logic." and offers the ask row, as on every screen. A brand change needs a preview before it can be published (see "Brand guardrails" below).
+13. On a keyboard, press Tab to a text or photo, then press Enter to open its sheet. Each section also has a hidden button, "Section 2 of 6: ...", that shows when you Tab to it.
+14. A tap on something that cannot change still opens the sheet and says why in one line. Close the sheet with **Close**, a swipe down, the browser's Back (on an iPhone, swipe in from the left edge), or Escape.
+15. Every screen ends with an ask row. **Ask for something else** opens the ask box when it is on. **Send this to Huston Logic** is on every screen, with or without the ask box. It opens a box of 1 to 1,000 characters and one button. You can send 5 requests a day. After that the screen says, "You've sent 5 requests to Huston Logic today. Send more tomorrow."
+16. Press **Review and publish**. The change list shows the old and new words. A change to something that shows on every page adds one line above the list: "Shows on every page: <labels>." Read it, then press **Publish** only if it is right.
+17. The bar shows **checking**, then **going live**, then **live**. These are the same status words a chat change uses. When a change reaches live, the bar shows a short "Live! Change N is on your site." message. If a check fails, the bar shows **stuck**. The owner page says which check failed.
+18. To take back the last change, press **Undo last change**. It shows its own change list. Press **Publish** to confirm it, as for any change.
 
 ### What it can change
 
 Edit mode can change:
 
 - Text in a section, such as a heading, a paragraph, a question or an answer.
-- The words on a button.
+- The words on a button, and where it goes: one of this site's pages, or a web address.
 - A photo in a section: the photo itself, its description, and which part is kept when it is cropped.
 - On a blog post's own page: the post's title, its summary (the line under the title) and its photo.
 - A team member's photo, where the team section shows it.
+- A page's name in the menu, and its title and description for search.
+- The brand color and the accent color, and the three fonts (headings, body and accent) from the list the site offers. A font shows once it is published.
 - Sections on a page: add, move and remove them, and make a new page. See "Sections and new pages" below.
 - Business details, where the site shows them: the phone number and email address (in the footer and in a business details section), each address line, and the hours note. Changing the words of a phone number or email keeps its link right: the link is made from the new words when the change is published. On the page you are editing, only the words change until then.
 - An optional line can be emptied: delete all its words and save. The line then shows "This line will be removed" until the change is published, and it is still tappable, so the owner can type the words back (typing the original words, or **Discard**, puts it back as it was). Published, the line is removed from the page. A line that is already gone cannot be tapped, so it is added back by chat.
 
 Edit mode does not change these. Ask by chat for them, or wait for a later build:
 
-- Links, videos, page titles and page descriptions (for search).
+- Videos.
+- The logo. Use **Ask for a new logo** on the **Style** screen, or ask by chat.
 - Adding or removing items in a list, such as a post, a video or a team member.
 - A post's date and body, and other collection items such as videos, episodes and testimonials.
 - The business name, the opening hours (the days and times) and the social links.
@@ -84,13 +94,16 @@ Edit mode does not change these. Ask by chat for them, or wait for a later build
 ### Limits
 
 - Each text box has the length limit of its section. A counter appears at 80% of the limit.
+- A page's title for search is 1 to 60 characters. Its description for search is 50 to 160 characters.
+- A color or font change needs a preview link, set up on the site as it is for a chat change. The review shows the preview link first. Each **Review and publish** of a color or font change makes a new preview, and previews count toward the daily limit, so review once you have made all your style changes.
+- **Send this to Huston Logic** sends up to 5 requests a day.
 - Text is plain text. The only formatting is **bold**. Line breaks are not allowed, and pasted formatting is removed.
 - A required text box cannot be saved empty. An optional one can (see above).
 - A document change (a post, a team photo, the business details) counts toward the 40 changes but not toward the 5 pages; one publish can hold up to 10 items.
 - One publish holds up to 40 changes on up to 5 pages.
 - Only one change can be on its way at a time. A new publish is refused until the first change is live or stopped.
 - Edit mode counts toward the same daily limit as chat (`editor.dailyChangeLimit`, 10 a day by default).
-- Photos need uploads to be set up (see "Set up uploads on one site" below). Without uploads, the photo sheet offers the description only.
+- Photos need uploads to be set up (see "Set up uploads on one site" below). Without uploads, the **Image** screen offers the description only.
 - A photo description is required. It can be up to 200 characters.
 
 ### Set it up on one site
@@ -110,6 +123,7 @@ For tapping, nothing else is needed. There is no new secret and no new binding, 
 - The loader does nothing for a visitor. It loads the editor only when the browser holds the Edit mode cookie, which the owner gets by choosing **Edit this site**. The editor's script comes from `/owner/edit/editor.js`, behind the owner's sign-in. Visitors cannot load it.
 - Previews and CI builds always carry the markers and the loader, as they carry drafts. The accessibility and Lighthouse checks run with them.
 - Build 5 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. The editor's script grew from about 72 KB to 114 KB (20 KB to 31 KB compressed), or 123 KB (33 KB compressed) with the ask box; the demo's script from about 109 KB to 152 KB (41 KB compressed). Visitors never load either.
+- Build 6 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. Visitors never load them. Sizes: the editor's script grew from about 118 KB to 149 KB (32 KB to 40 KB compressed), or 127 KB to 159 KB (34 KB to 42 KB compressed) with the ask box; the demo's script from about 156 KB to 201 KB (41 KB to 53 KB compressed). With Edit mode off, a production build is unchanged: every page is byte for byte the same as before.
 
 ### Known limits
 
@@ -125,24 +139,26 @@ The automatic browser tests cannot prove everything about the phone experience. 
 On an iPhone in Safari, with the address bar at the bottom:
 
 1. Open a page with `?try-it` at the end of its address.
-2. Tap a headline. The sheet slides up. The page stays visible, and the headline is outlined.
-3. Choose **Change the words**. The card is at the top. The cursor and the words are visible above the keyboard and its bar. The page shows the words just under the card while you type.
+2. Tap a headline. The sheet slides up with its tiles. The page stays visible, and the headline is outlined.
+3. Tap **Text**. With the ask box on, choose **Change the words**. The card is at the top. The cursor and the words are visible above the keyboard and its bar. The page shows the words just under the card while you type.
 4. Type until the counter passes 80%.
 5. Press **Bold**.
 6. Press **Done**.
 7. Open the card again and rotate the phone. The card stays at the top, and the words stay visible.
 8. Open a sheet and swipe it down. It closes.
 9. Open a sheet and swipe in from the left edge of the screen (Safari's Back). The sheet closes and the page stays open.
-10. Tap a photo and press **Swap photo**. Choose a portrait photo from the camera roll. It shows in place.
-11. Tap a design image (one built into a section). The sheet says why it cannot change.
-12. Open **This section** and press **Move down**.
-13. Open **This page** and press **Add a section**.
-14. Turn on VoiceOver (the iPhone's screen reader, which reads the screen aloud). Swipe to a section's hidden button, and open its sheet.
-15. Turn on reduced motion (Settings > Accessibility > Motion, a setting that turns off movement on screen). Open a sheet. It appears without sliding.
+10. Tap a photo, tap **Image**, and press **Take or choose a photo**. Choose a portrait photo from the camera roll. It shows in place.
+11. Tap a design image (one built into a section). The sheet says why it cannot change, and it offers **Send this to Huston Logic**. In the demo, it says nothing is sent.
+12. Tap something in a section, open **Section**, and press **Move down**. Then press **Back**. You are back at the tiles.
+13. Open **Page** and choose another page. Your count of unpublished changes is kept.
+14. Open **Style** and tap a brand color swatch. The color changes on the page at once. Tap the pale yellow swatch. It is refused, and the sheet says why.
+15. Open **New** and press **Section**. The picker opens. The sheet is no taller than about half the screen, and a long screen scrolls inside it.
+16. Turn on VoiceOver (the iPhone's screen reader, which reads the screen aloud). Swipe across the tiles. Each one is read as a button with its one word. **Back** and **Close** are read too.
+17. Turn on reduced motion (Settings > Accessibility > Motion, a setting that turns off movement on screen). Open a screen. It appears without sliding.
 
-Then repeat steps 1 to 15 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
+Then repeat steps 1 to 17 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
 
-On Android, repeat steps 1 to 15 in Chrome, with the phone's Back button for step 9 and TalkBack for step 14.
+On Android, repeat steps 1 to 17 in Chrome, with the phone's Back button for step 9 and TalkBack for step 16.
 
 
 ### Sections and new pages
@@ -151,15 +167,15 @@ A section is one block of a page, such as a hero, a set of questions or a closin
 
 #### What it does
 
-- Tap empty space in a section, or anything in it that is not a word or photo, to open its sheet with **This section** open at the top. **This section** lists **Add a section below**, **Move up**, **Move down**, **Remove** and **Change this section**.
-- **This page** in the sheet lists **Add a section**. It adds a section after the last one that is not a closing section.
-- Both add-a-section rows open a picker. The picker lists this site's own section designs. Each one has its plain name, a short description and a picture of it, drawn in the site's own colors, fonts and style.
+- Tap empty space in a section, or anything in it that is not a word or photo, to open the sheet's tiles with **Section** among them. **Section** lists **Move up**, **Move down**, **Remove** and **Ask for a change to this section**.
+- **New**, then **Section**, adds a section. The new section goes after the section you tapped. If you did not tap a section, it goes after the last one that is not a closing section.
+- **Section** under **New** opens a picker. The picker lists this site's own section designs. Each one has its plain name, a short description and a picture of it, drawn in the site's own colors, fonts and style.
 - Press a design to add it. The new section shows with example words and photos, with a dashed outline and a small **New, not published** tag. Tap its words and photos to change them, as for any other text or photo.
 - A moved section appears in its new place, with a dotted outline and a small **Moved** tag.
 - **Remove** folds the section into a bar that says **Section removed, not published**. Press **Take back** to put it back in its place. Take back works until the change is published.
 - Some sections must stay on their page. These are the top section, the contact form on the contact page, the catalog on the catalog page and the list of posts on the blog page. Their **Remove** is turned off, and the button says why. **Move up** is turned off for the section under the top one, and **Move down** for the section that closes the page.
-- **New page** in the sheet (under **This page**) asks for four things: a page name, a title for search (up to 60 characters), a description for search (50 to 160 characters), and whether to show the page in the menu. The new page starts with a top section whose headline is the page name. Its address comes from the name: "Holiday hours" becomes `/holiday-hours`.
-- **Your new pages** in the sheet lists your new pages, one row each. **Back** returns you to the page you were on.
+- **New**, then **Page**, asks for four things: a page name, a title for search (up to 60 characters), a description for search (50 to 160 characters), and whether to show the page in the menu. The new page starts with a top section whose headline is the page name. Its address comes from the name: "Holiday hours" becomes `/holiday-hours`.
+- **Page**, then **Your pages**, lists the live pages and your new pages, one row each. A row goes to that page with your unpublished changes kept.
 
 #### Limits
 
@@ -196,12 +212,12 @@ The ask box is an optional part of Edit mode. The owner types what they want in 
 
 #### What it does
 
-- The ask opens from the sheet, not from the bar. Tap the thing you mean. In its sheet, choose **Something else** (it asks about that thing's section), **Change this section** (it asks about that section) or **Change this page** (it asks about the whole page). Type what you want, for example "make this shorter" or "say we're closed Dec 24 and 25". An ask can be up to 500 characters.
+- The ask opens from the sheet, not from the bar. Tap the thing you mean. On its first screen, choose **Ask for something else** (it asks about that thing's section). On the **Text** screen, **Rewrite it for me** asks about the field's section. On the **Section** screen, **Ask for a change to this section** asks about that section. Type what you want, for example "make this shorter" or "say we're closed Dec 24 and 25". An ask can be up to 500 characters.
 - The section is outlined while the box is open.
 - Every ask ends in one of four ways:
   - **Done.** The changes are made. They show on the page, marked as not yet published. The bar says how many changed. Then the bar shows **Drop last ask**.
   - **One question back.** The AI needs one thing it does not know. It asks in the box. Type your answer in the same box and press **Send**.
-  - **"That needs something Edit mode can't do yet."** The AI gives the reason. Press **Send to Huston Logic** to pass the request on.
+  - **"That needs something Edit mode can't do yet."** The AI gives the reason. Press **Send this to Huston Logic** to pass the request on.
   - **Out of credits.** The box says when credits come back. See "Credits" below.
 - Changes from an ask are not live. They publish only when you press **Publish** after **Review and publish**, the same as tap edits.
 - **Drop last ask** in the bar puts back the words the last ask changed. It does not touch your other edits.
@@ -209,8 +225,8 @@ The ask box is an optional part of Edit mode. The owner types what they want in 
 
 #### Suggestions
 
-- Some words in a section have quick suggestions in the sheet: **Shorter**, **Friendlier**, **Punchier** or **Fix typos**. Each one gives a few choices, usually two or three (**Fix typos** may give one, or say there are none). Pick one to put it on the page.
-- Suggestions work only on words in a section. They do not work on business details (such as the phone number) or on photo descriptions. Use the sheet's other rows for those.
+- Some words in a section have quick suggestions on the **Text** screen: **Shorter**, **Friendlier**, **Punchier** or **Fix typos**. Each one gives a few choices, usually two or three (**Fix typos** may give one, or say there are none). Pick one to put it on the page.
+- Suggestions work only on words in a section. They do not work on business details (such as the phone number) or on photo descriptions. Use the other screens for those.
 - One suggestion costs one credit, however many choices it gives.
 - Suggestions are not shown when the ask box is off. When the credits are used up, they are not shown either, and one quiet line says when they come back. There is never a made-up suggestion.
 - Nothing is published until you press **Publish**.
@@ -218,7 +234,7 @@ The ask box is an optional part of Edit mode. The owner types what they want in 
 #### What it will not do
 
 - It changes only what Edit mode can change, on the page you are viewing: text, the words on a button, a photo's description, and the sections on the page. It does not change the photo itself. It works on a page's sections only, so it does not change a post, a team photo or the business details (tap those instead), and it is hidden on a post's own page.
-- It can add, move and remove a section on the page, for example "add a section about our holiday hours" or "move the reviews above the form". It cannot add, move or remove items in a list, make new pages, change links, swap photos, change settings or change other pages. For those, the owner can press **Send to Huston Logic**.
+- It can add, move and remove a section on the page, for example "add a section about our holiday hours" or "move the reviews above the form". It cannot add, move or remove items in a list, make new pages, change links, swap photos, change settings or change other pages. For those, the owner can press **Send this to Huston Logic**.
 - It never publishes. Only the **Publish** button does.
 
 #### Credits
@@ -273,13 +289,15 @@ Try-it mode is a demo of Edit mode for a visitor with no account. The visitor tr
 
 - A visitor taps a headline and types over it, swaps a photo, presses **Show before**, and sees the change on the page.
 - It is the same editor an owner gets. The bar's title says **Demo**. Its count says "No changes yet" or "N changes, only in this tab".
-- Tapping a thing opens the same sheet an owner gets. When the demo ask box is on, the sheet offers suggestions too.
+- Tapping a thing opens the same sheet an owner gets, with the same tiles. When the demo ask box is on, the **Text** screen offers suggestions too.
+- Page names, search text and a button's link work in the tab too, under the same limits. A link goes to one of the site's own pages or to an `https://` address.
+- On the **Style** screen the demo offers swatches only, with no **Other color**. Each swatch is marked readable or refused. A refused swatch shows the nearest readable shade.
 - In place of **Review and publish**, the bar says "This is a demo. On your own site, this is where you publish."
 - The bar has **Reset** and **Exit**. **Reset** puts the page back as it was. It reloads the page and asks nothing. **Exit** ends the demo.
 - **Undo last change** never shows.
 - Text editing works as it does for an owner: the length limits, the counter at 80%, **bold**, Enter and Escape.
 - A chosen photo shows in its place and stays in the browser. A photo the browser cannot show, such as HEIC outside Safari, is refused with a plain message.
-- Changes live only in that browser tab. A reload, **Reset**, **Exit** or a move to another page clears them.
+- Changes live only in that browser tab. They are kept in the tab's session storage, so they stay through a reload and a move to another of the site's pages. **Reset** and **Exit** clear them.
 - The demo can also add, move and remove sections and make a new page. It does this in the tab only. **Reset** puts the page back.
 
 #### How a visitor turns it on
@@ -291,6 +309,7 @@ Try-it mode is a demo of Edit mode for a visitor with no account. The visitor tr
 #### What it never does
 
 - It never saves anything on the site and never publishes.
+- It never sends a request to Huston Logic. **Send this to Huston Logic** says, "On your own site, this sends your request to Huston Logic."
 - It never uploads a photo.
 - It never writes to the owner's drafts or to the repo.
 - It never calls the owner's routes, the contact routes or any other write route. The owner's routes still refuse a visitor who has no owner sign-in.

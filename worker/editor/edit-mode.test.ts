@@ -85,11 +85,12 @@ test("state lists the page's editable fields per block with their values, the dr
 test("a pointer that is not an editable field, or a value of the wrong shape, is refused in plain words", async () => {
   const t = site();
   for (const [pointer, value] of [
-    ["/blocks/1/content/action/href", "/somewhere"],
+    ["/blocks/1/content/action/label/href", "/somewhere"],
     ["/blocks/1/content/action", { label: "x", href: "/contact" }],
     ["/blocks/0/content/nothing", "x"],
     ["/blocks/7/content/title", "x"],
-    ["/title", "x"],
+    ["/menu", "x"],
+    ["/path", "/else"],
     ["/blocks/0/content/title", 5],
     ["/blocks/1/content/image", "just text"],
     ["/blocks/1/content/image", { src: "/images/other.png", alt: "x" }],

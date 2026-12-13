@@ -88,8 +88,11 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     var sendUs = null;
     var busy = false;
     var sendBtn = button("Send", "primary", function () { send(); });
+    /* Also here (build 6, D5): the typed words can go to Huston Logic instead, through the sheet's own request route. */
+    var sendReq = button("Send this to Huston Logic", "", function () { sendToUs(); });
     var acts = el("div", "acts");
     acts.appendChild(sendBtn);
+    acts.appendChild(sendReq);
     var alive = function () { return ask.cur === token && sh.open; };
     /* A busy or spent Send keeps focus and says why (aria-disabled), instead of dropping focus as a disabled button does. */
     function sendOff(off) {
@@ -175,6 +178,24 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         show([res.message || "That did not work. Try again."]);
       }
       focusOn.focus();
+    }
+    function sendToUs() {
+      var text = box.value.trim();
+      if (busy) return;
+      if (text.length < 1) { show(["Type what you need first."]); box.setAttribute("aria-invalid", "true"); box.focus(); return; }
+      busy = true;
+      sendReq.setAttribute("aria-disabled", "true");
+      show(["Sending"]);
+      sendRequest(text.slice(0, 1000), sh.ctx ? whatOf(sh.ctx) : "").then(function (res) {
+        busy = false;
+        sendReq.removeAttribute("aria-disabled");
+        if (res && res.ok) { box.value = ""; updateCount(); }
+        show([(res && (res.message || words(res.problems))) || "That could not be sent. Try again."]);
+      }).catch(function (err) {
+        busy = false;
+        sendReq.removeAttribute("aria-disabled");
+        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); box.focus(); }
+      });
     }
     function send() {
       var text = box.value.trim();
