@@ -907,3 +907,7 @@ Three PRs, no new dependency. #76 (Grant's answer to Needs Grant 51): the `a11y`
 9. Watch item (design R7): about 1,600 pieces at 3 photos reaches Workers' default 20,000 asset files; each uploaded photo now takes 3 to 6
    Images transformations (5,000 free a month across all sites).
 50. Watch item: one keyboard-only test (`try-it-style.spec.ts`, "one full flow by keyboard only") timed out once waiting for the file chooser; it then passed every run here (about 70 across the owner and demo versions). If `a11y` fails on it, re-run once and tell Huston Logic; do not skip it.
+
+## Record: For the master line moved from STATUS.md on 2026-12-13 (unchanged)
+
+- The Style screen shows the brand's approved colors first; any other color is allowed with a warning; only an unreadable color is refused, with the nearest readable shade offered.

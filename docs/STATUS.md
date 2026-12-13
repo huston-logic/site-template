@@ -9,8 +9,8 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #78 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #78 (Edit mode build 8, PR 2: voice and facts) 2026-12-13. **Open:** Edit mode build 9, PR 1 (fixes from the phone), auto-merge queued.
-- **Edit mode (#61 to #78; build 9 in progress), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
+- **Merged:** PRs #1 to #79 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #79 (Edit mode build 9, PR 1: fixes from the phone) 2026-12-13, all required checks green. **Open:** build 9, PR 2 (asks in three sizes), auto-merge queued.
+- **Edit mode (#61 to #79; build 9 in progress), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
@@ -90,7 +90,6 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 27. Rehearse `docs/OFFBOARDING.md` once on a test site, then change its status line from "Not yet rehearsed".
 29. Copy decision (yours): older client sites may still say "Websites are hosted on Cloudflare, in an account in your name". That is false under
    managed hosting.
-30. Decide whether CI's `check` job should also run `npm run check:process` (owner-only CI edit, like item 18).
 31. Decide the AGENTS.md question from `docs/TEMPLATE.md` section E: which Huston content rules stay as template defaults.
 33. For each new client repo made from this template: turn on "Allow auto-merge", apply the ruleset, set the Worker secrets yourself
    (`docs/pipeline/client-onboarding-checklist.md`, `docs/SECRETS.md`, `docs/ruleset-protect-main.json`, `docs/LAUNCH-CHECKLIST.md`).
@@ -110,7 +109,7 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 41. Walk build 4 on the first real site with Edit mode on (after 35), on a phone: add, edit, move, remove, take back, new page, publish; the live page matches the draft.
 42. Posts, team members and other collection items still cannot be added or removed by tapping (in-block lists can, since build 6). Lists of plain paragraphs and lists nested in a field are not offered either.
 43. Walk builds 6 to 8 on your iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (30 steps; 14 to 19 are build 7, 27 to 30 build 8's looks; tests cannot show iOS keyboards, the bottom address bar or VoiceOver); then `npm run test:sheet` on the Mac (WebKit could not be installed in the cloud).
-44. Decide whether CI's `a11y` job should also run the sheet specs in WebKit (owner-only `ci.yml` edit: install webkit, run `npm run test:sheet`; about 1 minute more).
+44. Decide whether CI's `a11y` job should also run the sheet specs in WebKit (owner-only `ci.yml` edit: install webkit, run `npm run test:sheet`; about 1 minute more). Same kind of decision (was item 30): whether CI's `check` job should also run `npm run check:process`.
 45. Port #71 to each client site: the launch gate (`scripts/check-placeholders.mjs` and its test), the sheet's Escape fix and the burst
    (hustonlogic.com already has `editInPlace`). On each live site, read the Cloudflare build command and run exactly that before a deploy is called safe. Port build 6 to hustonlogic.com too (it has Edit mode and try-it): the editor scripts, `worker/editor/edit-mode/`, `src/edit-mode/`, `scripts/finish-build.mjs`, `scripts/fixed-images.mjs` and their tests, then item 43.
 46. Decide: README and AGENTS.md say the launch gate fails on false `decisionsConfirmed` flags; the template has none (from hustonlogic.com). Drop or port.
@@ -120,8 +119,11 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 52. Decide (design, so yours): whether corner shape becomes a setting a look can change. Today the radii are fixed tokens in `src/app/hl.css`; they could move into `brand.json` with every page pixel-identical, but that reverses "Spacing, shape and motion are not settings" and needs designed alternatives (spec 2026-12-13 build 8, L0 and L7). Button style and spacing stay code either way.
 53. Build 8 copy and ports. Copy to approve: the Business screen's words and the Voice form's labels and hints (`worker/editor/edit-mode/script.ts`, `src/settings/voice.ts`), and `src/content/voice.json`'s seed. Every site needs `src/content/voice.json` now (the content check fails without it): a client port copies it with the code. The build now also refuses a social link that is not https on its network's own site (the draft route already did): check each client's `business.json` before porting. Port builds 6 to 8 to hustonlogic.com with item 45.
 
+54. Build 9 copy and decisions. Copy to approve: the Undo and Redo labels, "Your changes", "Your style now" lines, the Files lines, the say-back ("Here is what I think you want:", "This uses 5 of your credits. Build it?"), the partial and Huston Logic lines, and the three demo samples' words (`worker/editor/edit-mode/script.ts`, `ask-script.ts`, `try-it/script.ts`). Decide: a failed or empty plan gives its 4 credits back (your brief), so a month of failing plans could cost about $30 for one site (2 tries per say-back); keeping the credits when the AI answered but the plan was unusable would close that. Follow-up, not urgent: `editReview` writes the draft twice in one request (from before build 9; Workers KV allows one write per key per second).
+
 ## For the master
 
+- One ask box now sizes the ask: small changes happen at once; bigger ones are said back first, cost 5 credits and are built from existing parts only; anything new goes to Huston Logic with a write-up.
 - Owners can undo and redo their unpublished changes one step at a time; each step is named, such as "Undo: headline on Home".
 - The count of unpublished changes opens a list of every change, with a take back for each one.
 - Owners have a sixth tile, Business: their facts (name, phone, email, address, service area, opening hours, social links) and their voice in one place; no AI cost.
@@ -132,12 +134,13 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 - Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
 - Owners can now change their logo by tapping, with plain instructions; SVG logos still go through Huston Logic, because an SVG can carry hidden code.
 - A picked font shows on the page at once; the font files load only while editing, never for visitors.
-- The Style screen shows the brand's approved colors first; any other color is allowed with a warning; only an unreadable color is refused, with the nearest readable shade offered.
 
 ## Last run: Edit mode, build 9 (2026-12-13, in progress)
 
 Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `docs/superpowers/specs/2026-12-13-edit-mode-build-9-design.md`, `docs/superpowers/plans/2026-12-13-edit-mode-build-9.md`. Opus planned and reviewed; Sonnet implementers in worktrees.
 - **PR 1, fixes from the phone:** named Undo and Redo (history under its own KV key, one write per key per call, a stale step refused); the change list with Take back; Switch page; Style's peek and "Your style now"; Files with where each is used; a11y scans wait for the top. Review: 12 findings (two high: a double KV write Workers KV refuses, Undo from a second window), all fixed. Proof: production `out/` byte-identical to `main` (a leaked Tailwind class caught); a11y suite 444 passed, 0 failed; history specs 112/112 repeated. Weight: owner script 55.8 to 61.5 KB gzipped, demo 81.5 to 90.7 KB; visitors nothing.
+
+- **PR 2, asks in three sizes:** one Haiku call does a small ask or sizes it; a medium ask is said back (5 credits, taken on Build, given back if the plan fails) and a Sonnet plan of existing operations lands as one Undo step, each step checked like a tap; big and Huston Logic asks go out with a write-up; outcome counts on `/owner`; the key read in one place (`ask/key.ts`); three labeled Sample asks in the demo. Review: 11 findings (two high: a 30-second limit too short for plans, and several same-key KV writes per request), all fixed; the ask tests now run on a strict fake KV. Worst case at the defaults: about $3 a site a month (20 medium asks); about $30 if every plan failed (2 tries per say-back).
 
 | Measure | PR 1 |
 |---|---|
