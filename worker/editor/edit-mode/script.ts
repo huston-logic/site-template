@@ -1575,9 +1575,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       var drawn = drawnIn(hex, main);
       if (drawn) return drawn;
     }
+    /* "outline-" and "rust" are split: Tailwind scans this file, and the whole word would add an unused rule to every visitor's CSS. */
     var by = {
       brand: 'a[href], [class*="text-green"], [class*="border-green"], [class*="bg-green"], [class*="bg-tint"]',
-      accent: '[class*="text-rust"], [class*="bg-rust"], [class*="border-rust"], [class*="outline-rust"], a[href]',
+      accent: '[class*="text-rust"], [class*="bg-rust"], [class*="border-rust"], [class*="outline-' + 'rust"], a[href]',
       display: "h1, h2, h3",
       body: "p, li",
       accentFont: '[class*="font-voice"], blockquote, em, [class*="italic"]',
