@@ -42,3 +42,11 @@ export function factsScript() {
   const parts = FACT_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
   return `(function () {\n${parts.join("\n")}\nwindow.HLFacts = { formatHours: formatHours, checkHours: checkHours, checkSocial: checkSocial, checkAddress: checkAddress, aiVoice: aiVoice, aiFacts: aiFacts };\n})();\n`;
 }
+
+const ITEM_SOURCES = ["../src/blocks/embeds.ts", "../src/edit-mode/item-forms.ts"];
+
+/** The script text: defines `window.HLItems` (the short forms for adding a collection item, and the address rules of videos and episodes), from the files the Worker runs. */
+export function itemsScript() {
+  const parts = ITEM_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
+  return `(function () {\n${parts.join("\n")}\nwindow.HLItems = { forms: ITEM_ADD, words: ITEM_WORD, links: ITEM_LINK, linkProblem: linkProblem, newItemFor: newItemFor };\n})();\n`;
+}

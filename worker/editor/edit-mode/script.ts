@@ -4678,6 +4678,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     loadPieces().then(function (pieces) {
       if (!sh.open) return;
       var offered = pieces.filter(function (p) { return p.type === e.type; });
+      if (offered.length < 2) { showView({ id: "design", title: "Design", sub: ctx.sectionName, nodes: [el("p", "snote", "This section has only one design here.")] }); return; }
       var now = edits[ptr] ? edits[ptr].value : e.variant;
       var intro = el("p", "help", "Choose how this section looks. The page shows the new design once you publish.");
       var ul = el("ul", "picks");

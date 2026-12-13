@@ -6,6 +6,7 @@ import type { TryItDoc } from "../../worker/editor/edit-mode/try-it/contract.ts"
 import { businessState } from "./business-state.ts";
 import { BUSINESS_KEY, VOICE_KEY, docEditableFields, itemKey } from "./doc-fields.ts";
 import { valueAt } from "./fields.ts";
+import { ITEM_LINK } from "./item-forms.ts";
 
 export type TryItItemFile = { kind: string; slug: string; data: unknown };
 
@@ -25,8 +26,14 @@ function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = (
     .filter((field) => keep(field.pointer))
     .filter((field) => field.kind !== "text" || (typeof valueAt(doc, field.pointer) === "string" && String(valueAt(doc, field.pointer)).trim() !== ""))
     .map((field) => ({ ...field, value: valueAt(doc, field.pointer) }));
-  return fields.length === 0 ? null : { key, fields };
+  const kind = /^item:([a-z]+)\//.exec(key)?.[1] ?? "";
+  const rule = ITEM_LINK[kind];
+  const url = isRecord(doc) && doc["status"] === "live" ? doc["url"] : undefined;
+  const link = rule && typeof url === "string" ? { pointer: "/url", label: rule.label, kind: rule.kind, value: url } : undefined;
+  return fields.length === 0 && !link ? null : { key, fields, ...(link ? { link } : {}) };
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The live items (in the order given) and then the business details, each with its editable fields, only where a live page shows them (`shown`); documents with nothing to edit are left out. */
 export function tryItDocs(items: readonly TryItItemFile[], business: unknown, shown: TryItShown, voice?: unknown): TryItDoc[] {
