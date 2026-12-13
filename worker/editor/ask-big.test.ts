@@ -56,7 +56,7 @@ test("on: the big say-back offers the allowance, and start, status, ready and ac
   const runner = mockRunner();
   const r = await rig(2, runner);
   const said = await bigAsk(r);
-  assert.deepEqual(said.body.bigBuild, { perMonth: 2, left: 2 });
+  assert.deepEqual({ ...said.body.bigBuild, renews: "x" }, { perMonth: 2, left: 2, renews: "x" });
   const script = await (await r.handle(new Request(`${RIG_SITE}/owner/edit/editor.js`, { headers: await headers() }))).text();
   assert.match(script, /"big":true/);
 
@@ -64,7 +64,7 @@ test("on: the big say-back offers the allowance, and start, status, ready and ac
   assert.equal(started.status, 200);
   assert.equal(started.body.state, "queued");
   assert.equal(started.body.message, "Queued");
-  assert.deepEqual(started.body.bigBuild, { perMonth: 2, left: 1 });
+  assert.deepEqual({ ...started.body.bigBuild, renews: "x" }, { perMonth: 2, left: 1, renews: "x" });
   // The owner's words went to the runner as data.
   assert.equal(runner.started[0]?.ask, "add a pricing calculator with my own design");
   assert.deepEqual(runner.started[0]?.understood, ["You want a pricing calculator."]);
@@ -141,10 +141,11 @@ test("the month's count: taken at start, refused at the limit, given back when t
   assert.equal((await status(r)).body.state, "ready");
   assert.equal((await post<BigAnswer>(r, "/owner/edit/ask/big/accept", {})).body.bigBuild?.left, 0);
   const third = await bigAsk(r);
-  assert.deepEqual(third.body.bigBuild, { perMonth: 1, left: 0 });
+  assert.deepEqual({ ...third.body.bigBuild, renews: "x" }, { perMonth: 1, left: 0, renews: "x" });
+  assert.match(third.body.bigBuild?.renews ?? "", /^[A-Z][a-z]+ 1$/);
   const refused = await start(r);
   assert.equal(refused.status, 429);
-  assert.match(refused.body.message, /You have used all 1 of your big builds this month/);
+  assert.match(refused.body.message, /^You have used all 1 big builds this month\. They renew on [A-Z][a-z]+ 1\.$/);
   assert.equal(runner.calls.filter((call) => call === "start").length, 2);
 });
 
@@ -197,4 +198,43 @@ test("every big route needs the owner's sign-in and the site's own origin", asyn
   assert.equal(r.big?.calls.length, 0);
   assert.equal((await r.handle(new Request(`${RIG_SITE}/owner/edit/ask/big/start`, { headers: await headers() }))).status, 405);
   assert.equal((await r.handle(new Request(`${RIG_SITE}/owner/edit/ask/big/nothing`, { headers: await headers() }))).status, 404);
+});
+
+test("a HEAD on the status route never asks the runner and changes nothing", async () => {
+  const runner = mockRunner();
+  const r = await rig(2, runner);
+  await bigAsk(r);
+  await start(r);
+  const before = runner.calls.length;
+  const response = await r.handle(new Request(`${RIG_SITE}/owner/edit/ask/big/status`, { method: "HEAD", headers: await headers() }));
+  assert.equal(response.status, 200);
+  assert.equal(runner.calls.length, before);
+});
+
+test("accept and drop are safe to repeat in the runner", async () => {
+  const runner = mockRunner();
+  const first = await runner.start({ owner: { email: "a@example.test" } as never, page: "/", ask: "x", understood: [], needs: "" });
+  await runner.accept(first.id);
+  await runner.accept(first.id);
+  await runner.drop(first.id);
+  const failing = mockRunner({ failAct: true });
+  await assert.rejects(failing.accept("x"));
+});
+
+test("a KV write that fails after the runner accepted answers try again, and the retry succeeds", async () => {
+  const runner = mockRunner({ script: [{ state: "ready", previewUrl: MOCK_PREVIEW_URL }] });
+  const r = await rig(2, runner);
+  await bigAsk(r);
+  await start(r);
+  await status(r);
+  const kv = r.t.kv;
+  const real = kv.put.bind(kv);
+  kv.put = async () => { throw new Error("KV down"); };
+  const refused = await post<BigAnswer>(r, "/owner/edit/ask/big/accept", {});
+  assert.equal(refused.status, 503);
+  assert.match(refused.body.message, /Try again/);
+  kv.put = real;
+  const retried = await post<BigAnswer>(r, "/owner/edit/ask/big/accept", {});
+  assert.equal(retried.status, 200);
+  assert.equal(runner.calls.filter((call) => call.startsWith("accept:")).length, 2);
 });

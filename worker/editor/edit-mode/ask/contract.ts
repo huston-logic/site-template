@@ -147,7 +147,7 @@ export interface AskAnswer {
   /** big: what would need building, as text. */
   needs?: string;
   /** big, only while big builds are on and a runner is wired: the month's allowance, for the "Build a preview" offer. */
-  bigBuild?: { perMonth: number; left: number };
+  bigBuild?: { perMonth: number; left: number; renews: string };
   /** done and partial after a plan: what its steps did that is not one field (a section added, moved or removed, a list item, a new page), one plain line each. */
   did?: string[];
   /** partial: the parts that could not be done, in plain words (the landed ones are in `changed`). */
@@ -255,5 +255,5 @@ export interface BigAnswer {
   /** ready: the preview link, always an https address the runner returned. */
   previewUrl?: string;
   /** start and status: the month's allowance after this answer. */
-  bigBuild?: { perMonth: number; left: number };
+  bigBuild?: { perMonth: number; left: number; renews: string };
 }

@@ -117,4 +117,21 @@ test.describe("big builds, signed in, at 390 wide", () => {
     await activate(page, view.getByRole("button", { name: "Done", exact: true }), touch);
     await expect(view.getByRole("button", { name: "Send", exact: true })).toBeVisible();
   });
+
+  test("with no big builds left the say-back says when they renew and Build a preview stays described and aria-disabled", async ({ page, context, browserName }, testInfo) => {
+    test.setTimeout(60_000);
+    const touch = touchOf(testInfo);
+    await start(page, context, browserName, 1, [{ state: "ready", previewUrl: PREVIEW }]);
+    const view = await bigAsk(page, touch);
+    await activate(page, view.getByRole("button", { name: "Build a preview", exact: true }), touch);
+    await activate(page, view.getByRole("button", { name: "Drop", exact: true }), touch);
+    await activate(page, view.getByRole("button", { name: "Done", exact: true }), touch);
+    await view.getByLabel("What would you like to change?").fill("add a calculator that works out my prices");
+    await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
+    await expect(view.getByText(/^You have used all 1 big builds this month\. They renew on [A-Z][a-z]+ 1\.$/)).toBeVisible(SLOW);
+    const build = view.getByRole("button", { name: "Build a preview", exact: true });
+    await expect(build).toHaveAttribute("aria-disabled", "true");
+    await expect(build).toHaveAttribute("aria-describedby", "hl-big-uses");
+    await axeClean(page);
+  });
 });

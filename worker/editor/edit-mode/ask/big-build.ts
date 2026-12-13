@@ -27,6 +27,7 @@ export interface BigStatus {
   message?: string;
 }
 
+/** accept and drop must be safe to repeat for the same id (a retry after a failed save): a second call is a no-op success. */
 export interface BigBuildRunner {
   start(input: BigStartInput): Promise<{ id: string }>;
   status(id: string): Promise<BigStatus>;
@@ -61,6 +62,8 @@ export function mockRunner(options: MockRunnerOptions = {}): MockRunner {
   let count = 0;
   const calls: string[] = [];
   const started: BigStartInput[] = [];
+  /** accept and drop are safe to repeat: a second one for a build already accepted or dropped is a no-op success. */
+  const acted = new Set<string>();
   return {
     calls,
     started,
@@ -84,11 +87,15 @@ export function mockRunner(options: MockRunnerOptions = {}): MockRunner {
     },
     async accept(id) {
       calls.push(`accept:${id}`);
+      if (acted.has(id)) return;
       if (options.failAct) throw new Error("mock accept failed");
+      acted.add(id);
     },
     async drop(id) {
       calls.push(`drop:${id}`);
+      if (acted.has(id)) return;
       if (options.failAct) throw new Error("mock drop failed");
+      acted.add(id);
     },
   };
 }
@@ -147,8 +154,8 @@ export interface BigDeskDeps {
 }
 
 export interface BigDesk {
-  /** The month's allowance, for the say-back of a big ask. */
-  allowance(): Promise<{ perMonth: number; left: number }>;
+  /** The month's allowance, for the say-back of a big ask. Reads only. */
+  allowance(): Promise<{ perMonth: number; left: number; renews: string }>;
   start(owner: Owner): Promise<{ status: number; body: BigAnswer }>;
   status(owner: Owner): Promise<{ status: number; body: BigAnswer }>;
   accept(owner: Owner): Promise<{ status: number; body: BigAnswer }>;
@@ -162,19 +169,36 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
   const { settings } = deps;
   const live: BigDeskDeps = { ...deps, runner };
 
-  /** One request, one buffer: each key is written once, at the end, whether the request answered or threw. */
-  async function within<T>(run: (kv: RequestKv) => Promise<T>): Promise<T> {
+  /**
+   * One request, one buffer: each key is written once, at the end, whether the request answered or threw. A write that fails at the end
+   * answers "try again": accept and drop are safe to repeat, so the retry finds the run as it was.
+   */
+  async function within(run: (kv: RequestKv) => Promise<{ status: number; body: BigAnswer }>): Promise<{ status: number; body: BigAnswer }> {
     const buffer = new RequestKv(live.kv);
+    let result: { status: number; body: BigAnswer };
     try {
-      return await run(buffer);
-    } finally {
-      await buffer.flush();
+      result = await run(buffer);
+    } catch (error) {
+      await buffer.flush().catch(() => undefined);
+      throw error;
     }
+    try {
+      await buffer.flush();
+    } catch {
+      log("big_save_failed");
+      return { status: 503, body: { ok: false, message: "Couldn't save that just now. Try again in a moment." } };
+    }
+    return result;
   }
 
   const monthNow = (): string => monthStamp(live.now(), live.timeZone).month;
   const usedIn = async (kv: RequestKv, month: string): Promise<number> => whole(await kv.get(`bigcount:${month}`, "text").then((raw) => (typeof raw === "string" ? Number(raw) : 0)));
-  const allowanceOf = async (kv: RequestKv, month: string) => ({ perMonth: settings.perMonth, left: Math.max(0, settings.perMonth - (await usedIn(kv, month))) });
+  const renewsOn = (month: string): string => {
+    const [year, number] = month.split("-").map(Number);
+    return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric" }).format(new Date(Date.UTC(year ?? 1970, number ?? 1, 1)));
+  };
+  const allowanceFor = (month: string, used: number) => ({ perMonth: settings.perMonth, left: Math.max(0, settings.perMonth - used), renews: renewsOn(month) });
+  const allowanceOf = async (kv: RequestKv, month: string) => allowanceFor(month, await usedIn(kv, month));
   const reply = (status: number, body: BigAnswer) => ({ status, body });
   const no = (status: number, message: string) => reply(status, { ok: false, message });
 
@@ -187,7 +211,7 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
       const held = await kv.get(`askout:${key}`, "json");
       if (!isObject(held) || typeof held.ask !== "string" || typeof held.page !== "string") return no(400, "There is nothing to build. Ask again first.");
       const used = await usedIn(kv, month);
-      if (used >= settings.perMonth) return no(429, `You have used all ${settings.perMonth} of your big builds this month. They renew next month.`);
+      if (used >= settings.perMonth) return no(429, `You have used all ${settings.perMonth} big builds this month. They renew on ${renewsOn(month)}.`);
       const understood = Array.isArray(held.understood) ? held.understood.filter((line): line is string => typeof line === "string") : [];
       const needs = typeof held.needs === "string" ? held.needs : "";
       let id: string;
@@ -202,7 +226,7 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
       await kv.put(`bigcount:${month}`, String(used + 1), { expirationTtl: COUNT_TTL });
       await kv.put(`bigrun:${key}`, JSON.stringify({ id, month, page: held.page, ready: false, done: false } satisfies Run), { expirationTtl: RUN_TTL });
       await kv.delete(`askout:${key}`);
-      return reply(200, { ok: true, state: "queued", message: BIG_LINES.queued, bigBuild: { perMonth: settings.perMonth, left: Math.max(0, settings.perMonth - used - 1) } });
+      return reply(200, { ok: true, state: "queued", message: BIG_LINES.queued, bigBuild: allowanceFor(month, used + 1) });
     });
   }
 
@@ -233,7 +257,7 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
           used = Math.max(0, used - 1);
           await kv.put(`bigcount:${run.month}`, String(used), { expirationTtl: COUNT_TTL });
         }
-        return reply(200, { ok: true, state: "failed", message: BIG_LINES.failed, bigBuild: { perMonth: settings.perMonth, left: Math.max(0, settings.perMonth - used) } });
+        return reply(200, { ok: true, state: "failed", message: BIG_LINES.failed, bigBuild: allowanceFor(run.month, used) });
       }
       if (found.state === "ready" && !run.ready) await kv.put(`bigrun:${key}`, JSON.stringify({ ...run, ready: true } satisfies Run), { expirationTtl: RUN_TTL });
       return reply(200, { ok: true, state: found.state, message: BIG_LINES[found.state], ...(link ? { previewUrl: link } : {}), bigBuild: left });
@@ -260,7 +284,7 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
   }
 
   return {
-    allowance: () => within((kv) => allowanceOf(kv, monthNow())),
+    allowance: () => allowanceOf(new RequestKv(live.kv), monthNow()),
     start,
     status,
     accept: (owner) => finish(owner, "accept"),
