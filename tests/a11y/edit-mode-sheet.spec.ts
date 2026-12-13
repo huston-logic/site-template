@@ -62,10 +62,11 @@ test.describe("the tap sheet on the home page", () => {
     await expect(tile(dlg, "Files")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Ask for something else" })).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Close" })).toBeVisible();
-    // The tapped thing sits above the sheet, not under it, and the sheet is about half the screen at most.
+    // The tapped thing sits above the sheet, not under it (beside the side panel on a wide screen), and the sheet is about half the screen at most.
     const box = await node.boundingBox();
     const sheetBox = await dlg.boundingBox();
-    expect(box!.y + box!.height).toBeLessThanOrEqual(sheetBox!.y + 1);
+    if (page.viewportSize()!.width >= 1024) expect(box!.x + box!.width).toBeLessThanOrEqual(sheetBox!.x + 1);
+    else expect(box!.y + box!.height).toBeLessThanOrEqual(sheetBox!.y + 1);
     if (mobile) expect(sheetBox!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
     await axeClean(page);
 
@@ -213,8 +214,9 @@ test.describe("the tap sheet on the home page", () => {
     expect(await kept()).toBe(1);
     expect(new URL(page.url()).pathname).toBe("/");
 
-    // After all those, the next open still works, and a swipe down on the handle closes it.
+    // After all those, the next open still works, and a swipe down on the handle closes it (the side panel on a wide screen has no handle to drag).
     dlg = await open();
+    if (page.viewportSize()!.width >= 1024) return;
     const head = dlg.locator(".shead");
     const hb = await head.boundingBox();
     await page.mouse.move(hb!.x + hb!.width / 2, hb!.y + 20);
