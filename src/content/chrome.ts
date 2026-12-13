@@ -7,4 +7,6 @@ export const chrome = {
   addressHeading: "Address",
   contactHeading: "Contact",
   hoursHeading: "Hours",
+  /** The footer's owner sign-in link (editor.signInLink in site.config.ts); it leads to /owner. */
+  signInLink: "Site owner? Sign in",
 } as const;

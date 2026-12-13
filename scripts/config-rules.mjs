@@ -190,6 +190,14 @@ function tryItProblems(c) {
 }
 
 /** Edit mode (`editor.editMode`) is a front door on the owner's editor, so it needs the editor on. Nothing is checked while it is off. */
+function signInLinkProblems(c) {
+  const link = c.editor?.signInLink;
+  if (link === undefined) return [];
+  if (typeof link !== "boolean") return ["site.config.ts  editor.signInLink must be true or false"];
+  if (link && c.editor?.enabled !== true) return ["site.config.ts  editor.signInLink is true, but editor.enabled is not. The link would lead to a page that does not exist, so turn the editor on first"];
+  return [];
+}
+
 function editModeProblems(c) {
   const mode = c.editor?.editMode;
   if (mode === undefined) return [];
@@ -521,7 +529,7 @@ function siteProblems(c) {
   const ids = contact.rateLimitIds;
   if (!ids || typeof ids !== "object") {
     problems.push("site.config.ts  contact.rateLimitIds is missing. Set { production, preview } to two whole numbers from docs/HOSTING.md");
-    return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c), ...editModeProblems(c)];
+    return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c), ...editModeProblems(c), ...signInLinkProblems(c)];
   }
   let numeric = true;
   for (const key of ["production", "preview"]) {
@@ -546,7 +554,7 @@ function siteProblems(c) {
       }
     }
   }
-  return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c), ...editModeProblems(c)];
+  return [...problems, ...formsProblems(c), ...editorProblems(c), ...uploadsProblems(c), ...editModeProblems(c), ...signInLinkProblems(c)];
 }
 
 /**

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { siteConfig as config } from "../../../site.config";
 import { ArrowLabel } from "@/components/hl/Arrow";
 import { Container } from "@/components/hl/Container";
 import { HlLink } from "@/components/hl/HlLink";
@@ -9,6 +10,7 @@ import { BUSINESS_KEY } from "@/edit-mode/doc-keys";
 import { docMark, field } from "@/edit-mode/markers";
 import { contactLines, socialLinks } from "@/lib/chrome-view";
 import { getMenu } from "@/lib/pages";
+import { signInLinkFor } from "@/lib/sign-in-link";
 import { getBusiness } from "@/lib/settings";
 import { Logo } from "./Logo";
 
@@ -95,6 +97,15 @@ export function Footer() {
           ))}
           &copy; {siteConfig.copyrightYear} <Text>{business.name}</Text>
         </p>
+        {signInLinkFor(config, process.env) ? (
+          <p className="text-small text-ink-2">
+            {/* A plain anchor: /owner is the Worker's page, not a route of this app, so a client-side navigation would miss. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a href="/owner" className="inline-flex min-h-11 items-center underline underline-offset-4">
+              {chrome.signInLink}
+            </a>
+          </p>
+        ) : null}
       </Container>
     </footer>
   );
