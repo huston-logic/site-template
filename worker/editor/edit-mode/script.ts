@@ -574,6 +574,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".lookpic .lk-head em{font-style:italic;font-weight:400}",
       ".lookpic .lk-para{font-size:10px;line-height:1.2}",
       ".lookpic .lk-go{margin:auto 0 2px 2px;padding:2px 8px;border-radius:6px;font-size:10px;font-weight:600;outline-offset:2px}",
+      ".look .lk-vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}",
       ".look .lk-name{font-weight:700}",
       ".look .lk-fonts{color:" + C.muted + ";font-size:.8125rem}",
       ".look .lk-check{position:absolute;top:10px;right:10px;width:20px;height:20px;padding:2px;border-radius:50%;background:" + C.white + ";color:" + C.ink + "}",
@@ -2281,7 +2282,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var names = look.fontNames || {};
     var fontsLine = (names.display || "") + " and " + (names.body || "");
     var tried = b.look && b.look.id ? b.look.id : "now";
-    var pressed = look.id === tried;
+    var pressed = look.id === tried || (now && !(b.looks.offers || []).some(function (o) { return o.id === tried; }));
     var card = button("", "look", function () {
       if (now) { announce("This is your look now."); return; }
       saveBrand("/look", look.id, err, card, function () {
@@ -2292,8 +2293,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     });
     card.setAttribute("data-act", now ? "look-now" : "look-" + look.id);
     card.setAttribute("aria-pressed", String(pressed));
-    card.setAttribute("aria-label", (now ? look.name : "Try the look " + look.name) + ": " + fontsLine);
     card.appendChild(lookPicture(b, look));
+    if (!now) card.appendChild(el("span", "lk-vh", "Try the look "));
     card.appendChild(el("span", "lk-name", look.name));
     card.appendChild(el("span", "lk-fonts", fontsLine));
     if (pressed) {

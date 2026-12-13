@@ -43,7 +43,7 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await expect(group).toBeVisible();
     const cards = group.locator("button.look");
     expect(await cards.count()).toBeGreaterThanOrEqual(4);
-    await expect(cards.first()).toHaveAccessibleName(/^Your look now: /);
+    await expect(cards.first()).toHaveAccessibleName(/^Your look now/);
     const offers = group.getByRole("button", { name: /^Try the look / });
     expect(await offers.count()).toBeGreaterThanOrEqual(3);
     for (const card of await offers.all()) {
@@ -70,7 +70,7 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     expect(family).not.toBe("");
     await press(offer, touch);
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
-    await expect(sheet(page, "Style").getByText(/is on every page, not published\./)).toBeVisible();
+    await expect(sheet(page, "Style").locator("p.snote", { hasText: /is on every page, not published\./ })).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
     await expect.poll(() => headingFont(page)).toContain("HL Edit " + family);
     await page.keyboard.press("Escape");

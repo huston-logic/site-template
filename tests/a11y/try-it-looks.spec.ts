@@ -26,7 +26,7 @@ test.describe("Edit mode build 8: Looks in try-it mode, at 390 wide", () => {
     const { bar, style } = await toStyle(page, touch);
     const original = await green(page);
     const group = style.getByRole("group", { name: "Looks" });
-    await expect(group.locator("button.look").first()).toHaveAccessibleName(/^Your look now: /);
+    await expect(group.locator("button.look").first()).toHaveAccessibleName(/^Your look now/);
     const offer = group.getByRole("button", { name: /^Try the look / }).first();
     const brand = hex(await offer.locator(".lk-eye").evaluate((n) => getComputedStyle(n).color));
     const family = /HL Edit ([^",]+)/.exec(await offer.locator(".lk-head").evaluate((n) => getComputedStyle(n).fontFamily))?.[1] ?? "";
@@ -35,6 +35,7 @@ test.describe("Edit mode build 8: Looks in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
     await expect.poll(() => headingFont(page)).toContain("HL Edit " + family);
+    await page.keyboard.press("Escape");
 
     await press(headline(page), touch);
     const pages = await openScreen(page, sheet(page, "Headline"), "Page", touch);
@@ -42,6 +43,7 @@ test.describe("Edit mode build 8: Looks in try-it mode, at 390 wide", () => {
     await expect(page).toHaveURL(/\/about/);
     await expect.poll(() => green(page)).toBe(brand);
     await expect.poll(() => headingFont(page)).toContain("HL Edit " + family);
+    await page.keyboard.press("Escape");
 
     await press(headline(page), touch);
     const again = await openScreen(page, sheet(page, "Headline"), "Style", touch);
