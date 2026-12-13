@@ -173,6 +173,12 @@ export const siteConfig = {
         planModel: "claude-sonnet-5-5" as "claude-haiku-5-5" | "claude-sonnet-5-5",
         monthlyCredits: 100,
         dailyCredits: 30,
+        /**
+         * Big builds (docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md): a big ask can be built as a preview the owner
+         * accepts or drops. `perMonth` is 0 to 10 (0 is off); above 0 it needs the ask box on. `selfServe` stays false until
+         * Huston Logic has reviewed the first ten builds. Without a build runner wired into the Worker the routes answer 404.
+         */
+        bigAsks: { perMonth: 0, selfServe: false },
       },
       /**
        * Try-it mode (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md): a visitor with no account opens any

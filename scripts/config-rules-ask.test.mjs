@@ -73,3 +73,35 @@ describe("wranglerText: ANTHROPIC_API_KEY", () => {
     }
   });
 });
+
+describe("configProblems: editor.editMode.ai.bigAsks", () => {
+  test("missing, zero and a whole number up to 10 have no problems", () => {
+    assert.deepEqual(configProblems(site({ enabled: true, ai: ai() })), []);
+    assert.deepEqual(configProblems(site({ enabled: true, ai: ai({ bigAsks: { perMonth: 0, selfServe: false } }) })), []);
+    assert.deepEqual(configProblems(site({ enabled: true, ai: ai({ bigAsks: { perMonth: 10, selfServe: true } }) })), []);
+    assert.deepEqual(configProblems(site({ enabled: true, ai: ai({ enabled: false, bigAsks: { perMonth: 0, selfServe: false } }) })), []);
+  });
+
+  test("each bad value fails with a plain message naming it", () => {
+    const cases = [
+      [{ perMonth: 11, selfServe: false }, /bigAsks\.perMonth must be a whole number from 0 to 10, not 11/],
+      [{ perMonth: -1, selfServe: false }, /bigAsks\.perMonth must be a whole number from 0 to 10/],
+      [{ perMonth: 1.5, selfServe: false }, /bigAsks\.perMonth must be a whole number from 0 to 10/],
+      [{ perMonth: "2", selfServe: false }, /bigAsks\.perMonth must be a whole number from 0 to 10/],
+      [{ perMonth: 2, selfServe: "no" }, /bigAsks\.selfServe must be true or false/],
+      [{ perMonth: 2, selfServe: false, extra: 1 }, /bigAsks\.extra is not a big builds setting/],
+    ];
+    for (const [bigAsks, pattern] of cases) {
+      const problems = configProblems(site({ enabled: true, ai: ai({ bigAsks }) }));
+      assert.equal(problems.length, 1, JSON.stringify(bigAsks));
+      assert.match(problems[0], pattern);
+    }
+    assert.match(configProblems(site({ enabled: true, ai: ai({ bigAsks: [] }) }))[0], /bigAsks must be \{ perMonth, selfServe \}/);
+  });
+
+  test("perMonth above 0 is refused while the ask box is off", () => {
+    const problems = configProblems(site({ enabled: true, ai: ai({ enabled: false, bigAsks: { perMonth: 2, selfServe: false } }) }));
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /perMonth is 2, but the ask box \(editor\.editMode\.ai\.enabled\) is off/);
+  });
+});
