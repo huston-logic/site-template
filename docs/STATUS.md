@@ -3,22 +3,22 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-13 (#72 merged 01:57 UTC).
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-13 (#73 merged 02:51 UTC, #70 06:10 UTC).
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #72 except #3 (Dependabot, closed unmerged), #43 (a closed proof PR) and #70; #72 (Edit mode build 6, the tile sheet) merged 2026-12-13 01:57 UTC. **Open:** #70 (docs, auto-merge queued; its `a11y` needs a re-run or a branch update after #71) and #73 (build 6 PR 2: files and list items, auto-merge queued).
-- **Edit mode (#61 to #72), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Page, New, Files, Style); words, photos, links, page names and search text,
-  brand colors and fonts, sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only.
+- **Merged:** PRs #1 to #73 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #73 (build 6 PR 2) merged 2026-12-13 02:51 UTC, #70 (docs: auto-merge for every PR) 06:10 UTC after its branch was updated from `main`. **Open:** #74 (Edit mode build 7, auto-merge queued).
+- **Edit mode (#61 to #74), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Page, New, Files, Style); words, photos, links, page names and search text,
+  the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults (item 31).
 
 ## Needs Grant
 
-In order. First: read "Needs your eyes" on #71 (AGENTS.md, README), #68 (AGENTS.md) and #67 (AGENTS.md), then on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
+In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto-merge for every PR), #71 (AGENTS.md, README), #68 (AGENTS.md) and #67 (AGENTS.md), then on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
 
 0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site
    (huston-logic/structural-integrity-engineering), one PR, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
@@ -44,10 +44,7 @@ In order. First: read "Needs your eyes" on #71 (AGENTS.md, README), #68 (AGENTS.
    `checkout.session.expired`, Bookings tabs, test booking). Confirm what mocks could not: the two Google scopes on a shared calendar, the lock
    (a Durable Object) deploys, the 15-minute cron runs on the live Worker.
 4. Decide whether booking's times route needs its own rate-limit binding (design R8's cost; one more namespace id per site).
-5. Before the first site sells gift cards, with a real Stripe test-mode key (accounts, so yours; `docs/PAYMENTS.md`): confirm the restricted key
-   works with Checkout Sessions write, PaymentIntents write and Charges read (the Worker expands the charge; a missing permission fails every
-   confirm), that the pinned `Stripe-Version` (`2025-10-29.clover`) is accepted, that Resend accepts the PDF attachment, and walk one test
-   purchase with card 4242 4242 4242 4242.
+5. Before the first site sells gift cards, with a real Stripe test-mode key (accounts, so yours; `docs/PAYMENTS.md`): confirm the restricted key works with Checkout Sessions write, PaymentIntents write and Charges read (the Worker expands the charge; a missing permission fails every confirm), that the pinned `Stripe-Version` (`2025-10-29.clover`) is accepted, that Resend accepts the PDF attachment, and walk one test purchase with card 4242 4242 4242 4242.
 6. For each site that sells gift cards on the Google Sheet: add the tabs "Gift cards" and "Gift cards preview" with the header row in
    `docs/PAYMENTS.md`, paste the new `docs/apps-script/contact-sheet.gs` and deploy a new version.
 7. Pipeline app (separate repo): `/intake` now takes a payment id as a key, so a repeated webhook makes one record (run 17). This template does not send it
@@ -56,10 +53,7 @@ In order. First: read "Needs your eyes" on #71 (AGENTS.md, README), #68 (AGENTS.
    quote on the preview (Sheet row, both emails); delete the test row.
 9. Watch item (design R7): about 1,600 pieces at 3 photos reaches Workers' default 20,000 asset files; each uploaded photo now takes 3 to 6
    Images transformations (5,000 free a month across all sites).
-10. For each site that saves to the Google Sheet: add five header cells to row 1, `Came from | Campaign | Click ID | First seen (UTC) | Days to
-   note`: columns L to P on "Submissions" and "Preview", G to K on "Forms" and "Forms preview". First check those columns are empty and move any
-   column the owner added there to the right. Rows already save with the new cells (the Apps Script takes up to 20 columns); sites on the
-   Pipeline app need nothing. Every site's privacy page should mention the source cookie, tags or not (`docs/TRACKING.md`, wording).
+10. For each site that saves to the Google Sheet: add five header cells to row 1, `Came from | Campaign | Click ID | First seen (UTC) | Days to note`: columns L to P on "Submissions" and "Preview", G to K on "Forms" and "Forms preview". First check those columns are empty and move any column the owner added there to the right. Rows already save with the new cells (the Apps Script takes up to 20 columns); sites on the Pipeline app need nothing. Every site's privacy page should mention the source cookie, tags or not (`docs/TRACKING.md`, wording).
 11. Before ads run on a site (accounts, so yours): `docs/TRACKING.md`, "Set up one site", steps 1 to 11: GA4 property and two
    enhanced-measurement switches off, Google Ads Lead and Purchase conversion actions and labels, auto-tagging on, enhanced conversions off, link
    Ads to GA4, key events, the Meta Pixel with Automatic advanced matching off. Put the IDs in `site.config.ts`, `npm run sync:config`, PR. Then
@@ -69,11 +63,7 @@ In order. First: read "Needs your eyes" on #71 (AGENTS.md, README), #68 (AGENTS.
    no CSP error, and a Safari visitor back after 7+ days still shows the ad (ruling 2).
 14. Decide whether Google Ads should build remarketing lists. Off now: page views go to GA4 only, because a page view to Ads sets third-party
    cookies on every page (best practices fell to 73). Ruling 17 in `docs/superpowers/specs/2026-11-27-ad-tracking-design.md`.
-15. For each site that saves to the Google Sheet, before its owner adds a form: open the Sheet, add two tabs named "Forms" and "Forms preview",
-   each with the header row `Received (UTC) | Form | Name | Email | Answers | Mode`; for the Apps Script writer, paste the new
-   `docs/apps-script/contact-sheet.gs` into the script, set Script Properties `TAB_FORMS` and `TAB_FORMS_PREVIEW` only if you named the tabs
-   differently, then Deploy, Manage deployments, edit the web app, New version (same URL, so no Worker secret changes). Until then a new form's
-   answers still reach the owner by email, which says "Sheet: NOT saved - add this one by hand". Sites on the Pipeline app need nothing.
+15. For each site that saves to the Google Sheet, before its owner adds a form: open the Sheet, add two tabs named "Forms" and "Forms preview", each with the header row `Received (UTC) | Form | Name | Email | Answers | Mode`; for the Apps Script writer, paste the new `docs/apps-script/contact-sheet.gs` into the script, set Script Properties `TAB_FORMS` and `TAB_FORMS_PREVIEW` only if you named the tabs differently, then Deploy, Manage deployments, edit the web app, New version (same URL, so no Worker secret changes). Until then a new form's answers still reach the owner by email, which says "Sheet: NOT saved - add this one by hand". Sites on the Pipeline app need nothing.
 16. On the first real site with a download form, send one test submission and look at the email the visitor gets (only mocked so far), then
    delete the test row or lead.
 17. For each client site, set the per-client values from the last run: `business.timeZone` in `site.config.ts`, the palette, fonts and logo in
@@ -121,30 +111,33 @@ In order. First: read "Needs your eyes" on #71 (AGENTS.md, README), #68 (AGENTS.
    Mocks could not prove the real Durable Object counts, Turnstile in the ask box on Safari, or the real API.
 41. Walk build 4 on the first real site with Edit mode on (after 35), on a phone: add, edit, move, remove, take back, new page, publish; the live page matches the draft.
 42. Posts, team members and other collection items still cannot be added or removed by tapping (in-block lists can, since build 6). Lists of plain paragraphs and lists nested in a field are not offered either.
-43. Walk build 6 on your iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (21 steps; tests cannot show iOS keyboards, the bottom address bar or VoiceOver); then `npm run test:sheet` on the Mac (WebKit could not be installed in the cloud).
+43. Walk builds 6 and 7 on your iPhone, then Android: `docs/EDITING.md`, "Check it on a real phone" (26 steps, 14 to 19 new in build 7; tests cannot show iOS keyboards, the bottom address bar or VoiceOver); then `npm run test:sheet` on the Mac (WebKit could not be installed in the cloud).
 44. Decide whether CI's `a11y` job should also run the sheet specs in WebKit (owner-only `ci.yml` edit: install webkit, run `npm run test:sheet`; about 1 minute more).
 45. Port #71 to each client site: the launch gate (`scripts/check-placeholders.mjs` and its test), the sheet's Escape fix and the burst
    (hustonlogic.com already has `editInPlace`). On each live site, read the Cloudflare build command and run exactly that before a deploy is called safe. Port build 6 to hustonlogic.com too (it has Edit mode and try-it): the editor scripts, `worker/editor/edit-mode/`, `src/edit-mode/`, `scripts/finish-build.mjs`, `scripts/fixed-images.mjs` and their tests, then item 43.
 46. Decide: README and AGENTS.md say the launch gate fails on false `decisionsConfirmed` flags; the template has none (from hustonlogic.com). Drop or port.
-47. Build 6 judgment calls to confirm (details in the build 6 PRs): the logo is asked for, not tapped; fonts show only once published; the demo offers swatches only; each review of a brand change makes a preview (previews count toward the daily limit); search title 60 and description 50 to 160 are enforced in the draft route (the build allows 70 and 170).
+47. Closed (your answers of 12 December, built in #74): the logo is tapped; fonts show at once; approved colors first, then any color with a warning, contrast the one hard stop; previews have a safety stop of 50 a day, not the publish limit; search text 60 and 160 with the reason.
+48. Build 7 queue (the operation exists, a screen does not yet; design file, R1): opening hours and social links, a section's design, a video's or episode's link, a new page's lists before it is published.
+49. Set `approved` in `src/content/brand.json` on each client site from its style guide (Huston Logic's choice; the template's are examples). Copy to approve: the logo tips and refusals in `src/edit-mode/logo-rules.ts`, the outside-color warning.
+50. Watch item: one keyboard-only test (`try-it-style.spec.ts`, "one full flow by keyboard only") timed out once waiting for the file chooser; it then passed every run here (about 70 across the owner and demo versions). If `a11y` fails on it, re-run once and tell Huston Logic; do not skip it.
 
 ## For the master
 
-- Edit mode's sheet now opens on big one-word tiles (the thing tapped, then Section, Page, New, Files, Style); each tile opens one screen.
-- Owners can now change, by tapping: where a button goes, a page's menu name and search text, and the brand colors and fonts (a brand change shows a preview first).
-- "Send this to Huston Logic" is on every screen of the sheet, with or without the AI ask box, up to 5 requests a day per owner; the demo never sends.
-- Owners can upload photos and files ahead of time and pick from them, and add or take out items in a section's list; posts and team members are still by chat.
-- A section's example words drawn inside its picture must be content fields, so an owner can tap and ask about them; the image report lists the ones that are not.
+- Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
+- Owners can now change their logo by tapping, with plain instructions; SVG logos still go through Huston Logic, because an SVG can carry hidden code.
+- A picked font shows on the page at once; the font files load only while editing, never for visitors.
+- The Style screen shows the brand's approved colors first; any other color is allowed with a warning; only an unreadable color is refused, with the nearest readable shade offered.
+- Previews of a brand change are no longer limited for owners; a safety stop of 50 a day is there only for faults.
+- Owners can also tap to change the business name and the words of testimonials, videos, episodes and team members.
 
-## Last run: Edit mode, build 6, the tile sheet (2026-12-13)
+## Last run: Edit mode, build 7, empower and warn (2026-12-13)
 
-Two PRs, no new dependency; Opus planned and reviewed, four Sonnet implementers in worktrees, Haiku docs; three reviews per PR (no high findings, all fixed or noted).
-- #72 (the tile sheet) merged 01:57 UTC, green on its first CI run. #73 (PR 2: files, list items, words in pictures) is on a new branch: the repo hook blocks the force-push a merged branch needs. Both: production `out/` 47/47 identical to `main`, every page identical in `report:changes -- --all`, a11y 344 and 354 passed.
-- Found and fixed: a tapped brand change could never be published (review now makes the preview the editor requires); a screen's late first focus stole focus under load; an unreadable upload inbox would have blocked all of Edit mode. Screens: https://claude.ai/artifact/ED6D4UDTjeMKtZ2xA7Xmwq (private).
+Unstuck #70 first: merged `main` into its branch (no force-push), kept `main`'s STATUS facts; `a11y` went green and auto-merge took it at 06:10 UTC. Then one PR, #74, no new dependency; Opus planned and reviewed, three Sonnet implementers (Worker, fonts and judge, screens), a Haiku scout and docs writer; three reviews and a design critique, 12 fixes.
+- Proof: production `out/` 50/50 identical to `main` and every `_next/static` file identical; `report:changes -- --all` 20/20 identical; a11y 380 passed, 0 failed (one keyboard test timed out once before the fixes, not reproduced since: Needs Grant 50). Screens (private): https://claude.ai/artifact/Ee4sqQpfikVkwKVV1uuWW6. `build:launch` stops at the template's placeholder gate as on `main`; Cloudflare's build setting was not readable here.
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 3 hours to PR 2 opening (00:06 to about 03:05 UTC) |
-| Commits | 19 for PR 1 (squashed into #72), 9 for PR 2 |
-| Time in checks | about 75 minutes (`check:fast` per commit, 3 full checks, 7 builds incl. 3 production, two `--all` screenshot gates, the a11y suite 7 times at about 4 minutes, repeat runs of the Edit mode specs) |
-| Time waiting on CI | 13 minutes for #72 (01:44 to 01:57 UTC); PR 2: auto-merge queued, see the PR |
+| Wall-clock time | about 1 hour 25 minutes to #74 opening (05:57 to 07:22 UTC) |
+| Commits | 15 on the branch, plus 4 merges (`main` once, three worktrees) |
+| Time in checks | about 40 minutes (`check:fast` per commit, 3 full checks, 6 builds incl. 2 production, an `--all` screenshot gate, the a11y suite 3 times, repeat runs of the keyboard tests) |
+| Time waiting on CI | about 11 minutes for #70 after its update (05:59 to 06:10 UTC); #74: auto-merge queued, see the PR |
