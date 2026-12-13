@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readdirSync, readFileSync } from "node:fs";
 import { GitHubError } from "./github.ts";
 import { accessToken, makeOwnerRig, RIG_SITE, type OwnerRig } from "./edit-mode-rig.ts";
 
@@ -106,4 +107,41 @@ test("a GET is a 405 and the route is a 404 while Edit mode is off", async () =>
   (off.ctx.config as { editMode: boolean }).editMode = false;
   assert.equal((await send(off, good)).status, 404);
   assert.equal(off.t.github.issues.length, 0);
+});
+
+const sitePages = (): Record<string, string> =>
+  Object.fromEntries(readdirSync("src/content/pages").filter((name) => name.endsWith(".json") && name !== "blog.json").map((name) => [`src/content/pages/${name}`, readFileSync(`src/content/pages/${name}`, "utf8")]));
+
+const post = async (rig: OwnerRig, path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
+  const response = await rig.handle(
+    new Request(`${SITE}/owner/edit/${path}`, {
+      method: "POST",
+      headers: { "Cf-Access-Jwt-Assertion": await accessToken(), origin: SITE, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+};
+
+test("a brand change's review makes its preview, so Publish then passes the editor's preview rule", async () => {
+  const r = await makeOwnerRig(sitePages());
+  const color = await post(r, "draft", { page: "settings:brand", pointer: "/colors/brand", value: "#1f6b3a" });
+  assert.equal(color.status, 200, String(color.body.message));
+  const reviewed = await post(r, "review", {});
+  assert.equal(reviewed.status, 200);
+  assert.equal(reviewed.body.brand, true);
+  const preview = reviewed.body.preview as { link: string | null; text: string };
+  assert.match(String(preview.link), /^https:\/\/change-owner-.+\.rig-account\.workers\.dev$/);
+  const published = await post(r, "publish", { proposal: reviewed.body.proposal });
+  assert.equal(published.status, 200, String(published.body.message));
+});
+
+test("a review with no brand change makes no preview", async () => {
+  const r = await makeOwnerRig(sitePages());
+  const saved = await post(r, "draft", { page: "/", pointer: "/blocks/0/content/title", value: "Hello there, a new headline" });
+  assert.equal(saved.status, 200, String(saved.body.message));
+  const reviewed = await post(r, "review", {});
+  assert.equal(reviewed.status, 200, String(reviewed.body.message));
+  assert.equal(reviewed.body.brand, false);
+  assert.equal(reviewed.body.preview, undefined);
 });

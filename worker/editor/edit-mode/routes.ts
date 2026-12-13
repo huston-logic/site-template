@@ -130,8 +130,15 @@ async function post(name: string, body: Record<string, unknown>, ctx: EditRouteC
     }
     case "page/drop":
       return answer(await editor.pageDrop(owner, body.path));
-    case "review":
-      return answer(await editor.editReview(owner));
+    case "review": {
+      const reviewed = await editor.editReview(owner);
+      const data = reviewed.isError || reviewed.data === null || !("proposal" in reviewed.data) ? null : reviewed.data;
+      if (!data || !data.brand) return answer(reviewed);
+      // A brand change publishes only once its preview exists (the editor's own rule), so the review makes that preview.
+      const preview = await editor.preview(data.proposal);
+      const link = isObject(preview.data) && typeof preview.data.link === "string" ? preview.data.link : null;
+      return answer(reviewed, { preview: { link, text: preview.text } });
+    }
     case "publish": {
       const proposal = typeof body.proposal === "string" ? body.proposal : "";
       const result = await editor.publish(proposal, PUBLISH_WORDS, owner);

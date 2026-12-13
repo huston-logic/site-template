@@ -191,6 +191,8 @@ export interface EditReviewData {
   proposal: string;
   changeList: string;
   summary: string;
+  /** The change touches the brand, which the editor publishes only once a preview has been made (build 6, D3). */
+  brand: boolean;
 }
 
 /** What the editor's build says: fine (and how to store it) or the problems in plain words. */
@@ -1027,7 +1029,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         if (stored.isError || typeof data.proposal_id !== "string" || typeof data.change_list !== "string") return fail(stored.text, null);
         draft.review = data.proposal_id;
         await write(owner, draft);
-        return { text: stored.text, data: { proposal: data.proposal_id, changeList: data.change_list, summary } };
+        const brand = operations.some((op) => isObject(op) && (op.op === "set_brand_color" || op.op === "set_font"));
+        return { text: stored.text, data: { proposal: data.proposal_id, changeList: data.change_list, summary, brand } };
       }, null);
     },
 
