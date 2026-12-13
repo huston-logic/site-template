@@ -2,7 +2,7 @@
 // a type import, so Node scripts, Next and the Worker share it.
 import type { Fields } from "../blocks/schema.ts";
 
-export const COLLECTION_KINDS = ["posts", "videos", "episodes", "testimonials", "team", "catalog"] as const;
+export const COLLECTION_KINDS = ["posts", "videos", "episodes", "testimonials", "team", "catalog", "events"] as const;
 export type CollectionKind = (typeof COLLECTION_KINDS)[number];
 
 /** `draft` is built only outside production; `archived` is never shown and never deleted. */
@@ -34,8 +34,8 @@ export type CollectionDefinition = {
   singular: string;
   description: string;
   fields: Fields;
-  /** `date`: newest first. `order`: the item's `order` field, then its label. */
-  sort: "date" | "order";
+  /** `date`: newest first. `start`: soonest first. `order`: the item's `order` field, then its label. */
+  sort: "date" | "start" | "order";
   /** The field that names an item in lists and change lists. */
   labelField: string;
   /** Example items (live), so list blocks can show a full list in the showcase. */

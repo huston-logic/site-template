@@ -1,5 +1,9 @@
 import type { ComponentType } from "react";
-import { blockMark, pageMark } from "@/edit-mode/markers";
+import { blockMark, goneMark, hidMark, lookMark, pageMark } from "@/edit-mode/markers";
+import { EDIT_MARKERS } from "@/edit-mode/marker-flag";
+import { Button } from "@/components/hl/Button";
+import { TextLink } from "@/components/hl/TextLink";
+import { hiddenLists, withoutHidden } from "./hidden";
 import { Glow } from "@/components/hl/Glow";
 import type { LoadedItem } from "@/collections/schema";
 import type { BusinessData } from "@/settings/business";
@@ -56,10 +60,10 @@ export function BlockView({ block, index, previous, primary, items = [], page, b
   const headingId = `${anchor ?? `block-${index}`}-title`;
   const animated = index > 0 && def.motion.entrance !== "none";
   return (
-    <div className={`relative ${spacingFor(def, index, previous)}`} data-block={block.type} {...blockMark(fileIndex)} data-motion={animated ? "enter" : undefined}>
+    <div className={`relative ${spacingFor(def, index, previous)}`} data-block={block.type} {...blockMark(fileIndex)} {...hidMark(hiddenLists(block.content))} data-motion={animated ? "enter" : undefined}>
       {def.placement.position === "first" ? <Glow variant="green" className="hl-glow-hero" /> : null}
       {def.placement.position === "last" ? <Glow variant="seam" className="hl-glow-closing" /> : null}
-      <Component content={block.content} variant={block.variant ?? def.variants[0]?.name ?? "default"} anchor={anchor} headingId={headingId} primary={primary} items={items} page={page} business={business} catalog={catalog} giftCards={giftCards} booking={booking} />
+      <Component content={withoutHidden(block.content)} variant={block.variant ?? def.variants[0]?.name ?? "default"} anchor={anchor} headingId={headingId} primary={primary} items={items} page={page} business={business} catalog={catalog} giftCards={giftCards} booking={booking} />
     </div>
   );
 }
@@ -67,7 +71,7 @@ export function BlockView({ block, index, previous, primary, items = [], page, b
 /**
  * Builds a page's blocks, in order. The content was checked at build time (lib/pages.ts). A list block gets the visible
  * items of its collection and is left out of the page when it has none (no heading over nothing), except the post
- * index, which shows its own empty text. `page` is the page of the post index to show (/blog/page/<n>).
+ * index and the events list, which show their own empty text. `page` is the page of the post index to show (/blog/page/<n>).
  */
 export function BlockRenderer({ blocks, page, path }: { blocks: readonly BlockInstance[]; page?: number; path?: string }) {
   const isCatalogBlock = (type: string) => definitions.get(type)?.collection === "catalog";
@@ -75,28 +79,54 @@ export function BlockRenderer({ blocks, page, path }: { blocks: readonly BlockIn
   const giftCards = blocks.some((block) => block.type === GIFT_CARD_BLOCK) ? getGiftCards() : undefined;
   const booking = blocks.some((block) => block.type === BOOKING_BLOCK) ? (getBooking() ?? undefined) : undefined;
   const shown = blocks.flatMap((block, fileIndex) => {
+    if (block.hidden === true) return [];
     const def = definitions.get(block.type);
     const items = def?.collection === undefined ? [] : getItems(def.collection);
-    return def?.collection !== undefined && items.length === 0 && def.type !== "post-index" ? [] : [{ block, items, fileIndex }];
+    return def?.collection !== undefined && items.length === 0 && def.type !== "post-index" && def.showsWhenEmpty !== true ? [] : [{ block, items, fileIndex }];
   });
+  // A hidden section is not built. A build that carries Edit mode marks leaves an empty stand-in in its place for the editor's "Hidden" bar.
+  const gone = EDIT_MARKERS ? blocks.flatMap((block, fileIndex) => (block.hidden === true ? [{ fileIndex, name: definitions.get(block.type)?.title ?? block.type }] : [])) : [];
+  const sequence = [...shown.map((entry) => ({ at: entry.fileIndex, entry })), ...gone.map((entry) => ({ at: entry.fileIndex, gone: entry }))].sort((a, b) => a.at - b.at);
   return (
     <div className="relative overflow-x-clip" {...(path === undefined ? {} : pageMark(path))}>
-      {shown.map(({ block, items, fileIndex }, index) => (
-        <BlockView
-          key={index}
-          block={block}
-          index={index}
-          fileIndex={fileIndex}
-          previous={index > 0 ? definitions.get(shown[index - 1]?.block.type ?? "") : undefined}
-          primary={index === 0}
-          items={items}
-          page={page}
-          catalog={isCatalogBlock(block.type) ? catalog : undefined}
-          giftCards={block.type === GIFT_CARD_BLOCK ? giftCards : undefined}
-          booking={block.type === BOOKING_BLOCK ? booking : undefined}
-        />
-      ))}
-      <EnterObserver />
+      {sequence.map((slot, at) => {
+        if ("gone" in slot) return <div key={`gone-${slot.gone.fileIndex}`} {...goneMark(slot.gone.fileIndex, slot.gone.name)} />;
+        const { block, items, fileIndex } = slot.entry;
+        const index = sequence.slice(0, at).filter((earlier) => !("gone" in earlier)).length;
+        return (
+          <BlockView
+            key={index}
+            block={block}
+            index={index}
+            fileIndex={fileIndex}
+            previous={index > 0 ? definitions.get(shown[index - 1]?.block.type ?? "") : undefined}
+            primary={index === 0}
+            items={items}
+            page={page}
+            catalog={isCatalogBlock(block.type) ? catalog : undefined}
+            giftCards={block.type === GIFT_CARD_BLOCK ? giftCards : undefined}
+            booking={block.type === BOOKING_BLOCK ? booking : undefined}
+          />
+        );
+      })}
+      {EDIT_MARKERS && path !== undefined ? (
+        <>
+          <EnterObserver />
+          <LookExamples />
+        </>
+      ) : (
+        <EnterObserver />
+      )}
+    </div>
+  );
+}
+
+/** Only in a build that carries Edit mode marks: one of each button look, hidden, so the editor can read the classes of the look an owner picks (never new CSS). */
+function LookExamples() {
+  return (
+    <div hidden aria-hidden="true" data-hl-looks="">
+      <Button href="/" look={lookMark("button")}>Example</Button>
+      <TextLink href="/" look={lookMark("link")}>Example</TextLink>
     </div>
   );
 }

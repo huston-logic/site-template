@@ -35,7 +35,7 @@ const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
-const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history"]);
+const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same"]);
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
 const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
 
@@ -107,12 +107,12 @@ async function postAsk(name: string, body: Record<string, unknown>, ask: AskServ
       : name === "ask/suggest"
         ? await ask.suggest(owner, body)
         : name === "ask/build"
-          ? await ask.build(owner)
+          ? await ask.build(owner, body)
           : name === "ask/cancel"
             ? await ask.cancel(owner)
             : name === "ask/drop"
               ? await ask.drop(owner)
-              : await ask.send(owner);
+              : await ask.send(owner, body);
   // An ask, a build or a drop changes the draft: the answer carries the new Undo and Redo words (build 9, F1).
   if (done.status === 200 && (name === "ask" || name === "ask/build" || name === "ask/drop") && isObject(done.body)) return jsonResponse(200, { ...done.body, history: await editor.historyLabels(owner) });
   return jsonResponse(done.status, done.body);
@@ -142,7 +142,11 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
     case "request":
       return ctx.kv ? postRequest(body, typeof body.page === "string" ? sameSitePath(body.page) : null, editor, ctx.kv, owner, (ctx.now ?? (() => new Date()))()) : no(404, NOT_FOUND);
     case "draft":
+      // "Everywhere" (build 10, E1): the same words in several places, saved all or none as one step of history.
+      if (body.targets !== undefined) return answer(await editor.editSaveGroup(owner, { targets: body.targets, value: body.value, was: body.was }));
       return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value }));
+    case "same":
+      return answer(await editor.editSame(owner, { value: body.value, page: body.page, pointer: body.pointer }));
     case "revert":
       return answer(await editor.editRevert(owner, { page: body.page, pointer: body.pointer }));
     case "history": {

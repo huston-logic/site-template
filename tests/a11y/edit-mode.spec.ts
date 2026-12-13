@@ -221,7 +221,7 @@ test("every field a block lists is marked on the showcase, and nothing else is",
     const def = registry.find((d) => d.type === entry.type)!;
     const expected = editableFields(def.fields, entry.content).map((f) => f.pointer);
     const marked = found[String(index)] ?? [];
-    const missing = expected.filter((p) => !marked.includes(p) && !(entry.type === "post-index" && p === "/emptyText") && !(entry.type === "contact-form" && p === "/buttonLabel"));
+    const missing = expected.filter((p) => !marked.includes(p) && !((entry.type === "post-index" || entry.type === "event-list") && p === "/emptyText") && !(entry.type === "contact-form" && p === "/buttonLabel"));
     const extra = marked.filter((p) => !expected.includes(p));
     if (missing.length > 0 || extra.length > 0) problems.push(`block ${index} (${entry.type}): ${missing.length ? `not marked: ${missing.join(", ")}` : ""}${extra.length ? ` marked but not listed: ${extra.join(", ")}` : ""}`);
   });

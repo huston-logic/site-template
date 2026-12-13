@@ -65,6 +65,29 @@ import { field } from "@/edit-mode/markers";
   own content fields, never the items.
   A text field that is not words on the page (a link address, an aria-label, an id, an image path) sets
   `editInPlace: false` in its definition and carries no mark; Edit mode never offers it, and chat edits still change it.
+- **A mark goes on the element that holds exactly that field's words or picture and nothing else.** Never put a mark on a
+  card, on a link that wraps a card, or on any element that also holds other text or another mark. The editor picks the
+  innermost marked thing under a tap, so a mark on a wrapper makes the words inside it unreachable (or makes a heading
+  in a card read as the button around it). A link around a card carries no mark: its address is the card's link field. An
+  element with a mark inside another mark's element is the same fault. `npm run report:marks` (after `npm run build`)
+  lists marks that wrap another mark or words that are not their own field, and every text field of a block definition that
+  no element in the `/blocks` showcase marks; for a site's own blocks it names the block's source (`site`).
+- Draw a block's button or link with `ActionLink` (`@/components/hl/ActionLink`), giving the look the block uses when the
+  page says nothing (`fallback="button"` or `"link"`). The owner can switch it between the site's button looks in Edit mode
+  (the action's optional `style`, one of `ACTION_STYLES` in `src/blocks/schema.ts`; a site adds a look there and in
+  `actionLook`, `src/blocks/action-look.ts`). With no `style` the page renders exactly as before.
+
+## Repeated items are a list the owner can change
+
+Any items a block repeats (steps, cards, bullets, questions, logos, paragraphs) are one `list` field of `object`s in the block's
+definition. Never numbered fields (`step1`, `step2`) and never a list of plain words (`of: { kind: "text" }`) for something shown
+as items: use `of: { kind: "object", fields: { text: ... } }`. Then Edit mode lets the owner add an item, take one out, move one
+up or down and hide one, with no AI, and the block needs nothing more than to map over `content.items` and mark each field with
+`field(\`/items/${index}/title\`)`. The renderer leaves out an entry the owner hid (`hidden: true`) before the component gets its
+content, so the component never sees it; the editor maps places on the page back to the file with the build's `data-hl-hid`.
+A list taken from a collection (posts, team, testimonials) is not this: its items are documents. `npm run build` and then
+`npm run report:lists` lists every block (and every repeat in the `/blocks` showcase whose marks carry no list index) that breaks
+the rule. It is a report, not a gate; the template's own blocks come out clean.
 
 ## Images the owner can change
 
@@ -95,7 +118,7 @@ appears in the picker only if it meets these rules:
 - Its `example` passes its own fields and reads well as starting words. The owner sees the example and taps to change it,
   so the example holds no `[[placeholders]]`.
 - Every field the owner can change is marked with `field()` (see above), so the owner can tap it.
-- A list section (one with a `collection`) appears only while that collection has a live item.
+- A list section (one with a `collection`) appears only while that collection has a live item, unless its definition sets `showsWhenEmpty: true` (it then shows its own empty text, like the Events list, and the renderer keeps it on the page with no items).
 - Its component renders the same from the example on any page. The picture in the picker and the draft are drawn from
   the build's own rendering of the example.
 - A section that sets its own spacing next to the hero (`placement.joinsHero`) is drawn in the draft with that same

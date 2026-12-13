@@ -198,6 +198,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await axeClean(page);
     await send.getByLabel("What would you like Huston Logic to do?").fill("Please change this picture to our shop front.");
     await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
+    await send.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(send.getByRole("status")).not.toBeEmpty();
     await axeClean(page);
   });

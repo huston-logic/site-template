@@ -1,8 +1,7 @@
-import { Button } from "@/components/hl/Button";
+import { ActionLink } from "@/components/hl/ActionLink";
 import { Container } from "@/components/hl/Container";
 import { Photo } from "@/components/hl/Photo";
 import { Text } from "@/components/ui/Text";
-import { resolveHref } from "@/blocks/links";
 import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
@@ -28,14 +27,14 @@ export function PhotoTextBlock({ content, variant, anchor, headingId }: BlockPro
             </h2>
             <div className="mt-6 space-y-5 text-body">
               {content.paragraphs.map((paragraph, index) => (
-                <p key={index} {...field(`/paragraphs/${index}`)}>
-                  <Text>{paragraph}</Text>
+                <p key={index} {...field(`/paragraphs/${index}/text`)}>
+                  <Text>{paragraph.text}</Text>
                 </p>
               ))}
             </div>
             {content.action ? (
               <div className="mt-8">
-                <Button href={resolveHref(content.action.href)} mark={field("/action/label")}>{content.action.label}</Button>
+                <ActionLink action={content.action} fallback="button" mark={field("/action/label")} />
               </div>
             ) : null}
           </div>

@@ -1,8 +1,7 @@
 import { Container } from "@/components/hl/Container";
 import { PostCard } from "@/components/hl/PostCard";
-import { TextLink } from "@/components/hl/TextLink";
+import { ActionLink } from "@/components/hl/ActionLink";
 import { Text } from "@/components/ui/Text";
-import { resolveHref } from "@/blocks/links";
 import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
@@ -34,7 +33,7 @@ export function LatestPostsBlock({ content, variant, anchor, headingId, items }:
         </ul>
         {content.action ? (
           <div className="mt-10">
-            <TextLink href={resolveHref(content.action.href)} mark={field("/action/label")}>{content.action.label}</TextLink>
+            <ActionLink action={content.action} fallback="link" mark={field("/action/label")} />
           </div>
         ) : null}
       </Container>

@@ -52,8 +52,8 @@ async function publish(t: UploadsEditor): Promise<{ blocks: { type: string; cont
 test("the state answer lists each list of objects in the live page's sections, with its limits", async () => {
   const s = await state(make());
   assert.deepEqual(s.lists, [
-    { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", min: 1, max: 12, live: 3, removed: [], added: [], canAdd: true, canRemove: true },
-    { block: 2, pointer: "/steps", label: "Steps", itemLabel: "Step", min: 2, max: 6, live: 3, removed: [], added: [], canAdd: true, canRemove: true },
+    { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", min: 1, max: 12, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true },
+    { block: 2, pointer: "/steps", label: "Steps", itemLabel: "Step", min: 2, max: 6, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true },
   ]);
   assert.deepEqual((await t0().editor.editState(owner, "/nope")).data?.lists, []);
   assert.equal((await t0().editor.editState(owner, null)).data?.lists, undefined, "a status answer never reads the site");
@@ -76,8 +76,8 @@ test("add an item, edit its words, review and publish: insert_item with the fold
     {
       id: 1,
       fields: [
-        { pointer: "/blocks/1/content/items/@1/question", kind: "text", label: "Questions 4: Question", max: 140, min: 1, required: true, value: "Question 3?" },
-        { pointer: "/blocks/1/content/items/@1/answer", kind: "text", label: "Questions 4: Answer", max: 900, min: 1, required: true, value: "Answer 3." },
+        { pointer: "/blocks/1/content/items/@1/question", kind: "text", label: "Questions 4: Question", max: 140, min: 1, required: true, format: ["bold"], value: "Question 3?" },
+        { pointer: "/blocks/1/content/items/@1/answer", kind: "text", label: "Questions 4: Answer", max: 900, min: 1, required: true, format: ["bold"], value: "Answer 3." },
       ],
     },
   ]);

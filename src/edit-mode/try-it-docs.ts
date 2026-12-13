@@ -19,7 +19,7 @@ export const FACTS_KEY = "facts:business";
 const FOOTER_FIELDS = ["/name", "/phone", "/email"];
 
 /** The block type that shows each kind of item; posts have pages of their own. */
-const SHOWN_BY: Record<string, string> = { team: "team", testimonials: "testimonials", videos: "video-list", episodes: "episode-list" };
+const SHOWN_BY: Record<string, string> = { team: "team", testimonials: "testimonials", videos: "video-list", episodes: "episode-list", events: "event-list" };
 
 function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = () => true): TryItDoc | null {
   const fields = docEditableFields(key, doc)

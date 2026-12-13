@@ -312,7 +312,7 @@ export async function startWords(page: Page, thing: Locator, touch: boolean): Pr
   if (await words.isVisible()) await activate(page, words, touch);
   await expect(page.locator("dialog.sheet")).toBeHidden();
   if (touch) {
-    const card = page.getByRole("dialog").filter({ has: page.locator("textarea") });
+    const card = page.getByRole("dialog").filter({ has: page.locator("[contenteditable]") });
     await expect(card).toBeVisible();
     return card.getByRole("textbox");
   }

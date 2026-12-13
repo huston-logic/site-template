@@ -23,6 +23,8 @@
     "showcase:record": "node --disable-warning=ExperimentalWarning scripts/showcase-record.mjs",
     "report:changes": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/change-report.mjs",
     "report:fixed-images": "node scripts/fixed-images.mjs",
+    "report:marks": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/marks-report.mjs",
+    "report:lists": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/lists-report.mjs",
     "strip:images": "node scripts/strip-image-metadata.mjs",
     "import:catalog": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/import-catalog.mjs",
     "backfill:certificates": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/backfill-gift-certificates.mjs",

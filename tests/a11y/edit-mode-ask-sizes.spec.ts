@@ -79,6 +79,8 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     await expect(view.getByText("Here is what I think you want:")).toBeVisible();
     if (!touch) {
       await page.keyboard.press("Tab");
+      await expect(view.getByRole("button", { name: "Switch to the whole site", exact: true })).toBeFocused();
+      await page.keyboard.press("Tab");
       await expect(view.getByRole("button", { name: "Build", exact: true })).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(view.getByRole("button", { name: "Change my ask", exact: true })).toBeFocused();
@@ -135,6 +137,7 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     expect((await view.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.6);
     await axeClean(page);
     await activate(page, view.getByRole("button", { name: "Send this to Huston Logic" }), touch);
+    await activate(page, view.getByRole("button", { name: "Skip", exact: true }), touch);
     await expect(view.getByText(/Recorded for Huston Logic as request 1/)).toBeVisible();
   });
 

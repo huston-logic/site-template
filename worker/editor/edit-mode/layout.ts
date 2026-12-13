@@ -46,6 +46,7 @@ const ID_RE = /^[a-z0-9]{6}$/;
 const NEW_POINTER_RE = /^\/blocks\/@([a-z0-9]{6})\/content(\/.*)$/;
 const OLD_POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const OLD_VARIANT_RE = /^\/blocks\/(0|[1-9][0-9]*)\/variant$/;
+const OLD_HIDDEN_RE = /^\/blocks\/(0|[1-9][0-9]*)\/hidden$/;
 export const KEY_RE = /^(?:0|[1-9][0-9]*|@[a-z0-9]{6})$/;
 
 /** A new block's id: 6 characters of a to z and 0 to 9, from the platform's random numbers (no modulo bias). */
@@ -68,7 +69,7 @@ export function newBlockPointer(pointer: string): { id: string; field: string } 
 
 /** The page-file block an edit's pointer names (0-based index), or null. */
 export function oldBlockIndex(pointer: string): number | null {
-  const match = OLD_POINTER_RE.exec(pointer) ?? OLD_VARIANT_RE.exec(pointer);
+  const match = OLD_POINTER_RE.exec(pointer) ?? OLD_VARIANT_RE.exec(pointer) ?? OLD_HIDDEN_RE.exec(pointer);
   return match ? Number(match[1]) : null;
 }
 
@@ -292,6 +293,10 @@ export interface LayoutContext {
   liveTypes: readonly string[];
   /** The variant each live block shows. */
   liveVariants: readonly string[];
+  /** Whether each live block is hidden in the page file. */
+  liveHidden?: readonly boolean[];
+  /** The draft's edits, to read a section's hidden state from. */
+  edits?: readonly EditLike[];
 }
 
 export interface EntryView {
@@ -302,6 +307,9 @@ export interface EntryView {
   isNew: boolean;
   removed: boolean;
   moved: boolean;
+  /** Hidden once the draft is applied, and hidden in the page file now. */
+  hidden: boolean;
+  fileHidden: boolean;
   keep: string | null;
   up: string | null;
   down: string | null;
@@ -320,7 +328,10 @@ export function entryViews(entries: readonly LayoutEntry[], ctx: LayoutContext):
     const type = typeOf(entry, ctx);
     const def = ctx.registry.find((item) => item.type === type);
     const variant = isNewEntry(entry) ? (entry.variant ?? def?.variants[0]?.name ?? "default") : (ctx.liveVariants[entry.from] ?? def?.variants[0]?.name ?? "default");
-    const base = { key: keyOf(entry), type, variant, title: def?.title ?? type, isNew: isNewEntry(entry) };
+    const fileHidden = !isNewEntry(entry) && ctx.liveHidden?.[entry.from] === true;
+    const edit = isNewEntry(entry) ? undefined : (ctx.edits ?? []).find((item) => item.page === ctx.page && item.pointer === `/blocks/${entry.from}/hidden`);
+    const hidden = edit ? edit.value === true : fileHidden;
+    const base = { key: keyOf(entry), type, variant, title: def?.title ?? type, isNew: isNewEntry(entry), hidden, fileHidden };
     if (entry.removed === true) return { ...base, removed: true, moved: false, keep: null, up: TAKE_BACK_FIRST, down: TAKE_BACK_FIRST };
     const at = kept.indexOf(entry);
     const keep = mustKeep({ page: ctx.page, type, index: at, contactPath: ctx.contactPath, catalogPath: ctx.catalogPath });

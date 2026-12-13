@@ -17,7 +17,7 @@ const about = page({
   menu: { label: "About", order: 5, places: ["header"] },
   blocks: [
     { type: "hero", content: { title: "About us", eyebrow: "Our story" } },
-    { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: ["We have been here a while."], action: { label: "Get in touch", href: "/contact" } } },
+    { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: [{ text: "We have been here a while." }], action: { label: "Get in touch", href: "/contact" } } },
   ],
 });
 const plain = page({

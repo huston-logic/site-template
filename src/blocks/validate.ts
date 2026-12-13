@@ -17,6 +17,7 @@ import { CONTACT_FORM_ID, SHOWCASE_FORM_ID } from "../forms/schema.ts";
 import type { FormStatus } from "../forms/schema.ts";
 import { audioProviders, parseAudioUrl, parseVideoUrl, videoProviders } from "./embeds.ts";
 import {
+  ACTION_STYLES,
   BODY_HEADING_LEVELS,
   BODY_LIST_ITEMS_MAX,
   BODY_LIST_STYLES,
@@ -58,7 +59,7 @@ export type PageFile = { file: string; data: unknown; error?: string };
 
 export const PAGE_KEYS = ["path", "title", "description", "status", "menu", "blocks"];
 const MENU_KEYS = ["label", "order", "places"];
-const BLOCK_KEYS = ["type", "variant", "anchor", "content"];
+const BLOCK_KEYS = ["type", "variant", "anchor", "hidden", "content"];
 const ANCHOR_RE = /^[a-z][a-z0-9-]{0,39}$/;
 const KEBAB_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const IMAGE_RE = /^\/images\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:jpe?g|png|webp)$/i;
@@ -192,13 +193,14 @@ function actionFields(field: Field): Fields {
   return {
     label: { kind: "text", label: "Label", max: field.kind === "action" ? field.labelMax : 40 },
     href: { kind: "link", label: "Link" },
+    style: { kind: "choice", label: "Style", options: ACTION_STYLES, required: false },
   };
 }
 
 const childLabel = (parent: string, key: string) => (parent === "" ? `"${key}"` : `${parent}, "${key}"`);
 
 /** Checks an object's keys against its fields, then each value. `noun` names what accepts the fields, for the message. */
-function checkObject(value: unknown, fields: Fields, label: string, noun: string, where: string, ctx: Context, out: string[]): void {
+function checkObject(value: unknown, fields: Fields, label: string, noun: string, where: string, ctx: Context, out: string[], listEntry = false): void {
   const prefix = label === "" ? where : `${where}: ${label}`;
   if (!isRecord(value)) {
     out.push(label === "" ? `${where}: the content must be an object.` : `${prefix} must be an object.`);
@@ -206,7 +208,9 @@ function checkObject(value: unknown, fields: Fields, label: string, noun: string
   }
   const names = Object.keys(fields);
   for (const key of Object.keys(value)) {
-    if (!Object.hasOwn(fields, key)) out.push(`${where}: ${childLabel(label, key)} is not a field ${noun}. It accepts: ${names.join(", ")}.`);
+    if (listEntry && key === "hidden") {
+      if (value[key] !== true) out.push(`${where}: ${childLabel(label, key)} must be true (to hide the entry) or left out.`);
+    } else if (!Object.hasOwn(fields, key)) out.push(`${where}: ${childLabel(label, key)} is not a field ${noun}. It accepts: ${names.join(", ")}.`);
   }
   for (const name of names) {
     const field = fields[name] as Field;
@@ -290,6 +294,11 @@ function checkField(field: Field, value: unknown, label: string, where: string, 
       if (!isRealDate(value)) say(`"${value}" is not a real date.`);
       return;
     }
+    case "datetime": {
+      if (typeof value !== "string" || !DATE_TIME_RE.test(value)) return say("must be a date and a time written YYYY-MM-DDTHH:MM, like 2026-03-27T18:30.");
+      if (!isRealDate(value.slice(0, 10)) || Number(value.slice(11, 13)) > 23 || Number(value.slice(14, 16)) > 59) say(`"${value}" is not a real date and time.`);
+      return;
+    }
     case "number": {
       if (typeof value !== "number" || !Number.isInteger(value)) return say("must be a whole number.");
       if (value < field.min) say(`is ${value}; it needs to be at least ${field.min}.`);
@@ -363,10 +372,10 @@ function checkField(field: Field, value: unknown, label: string, where: string, 
     case "list": {
       if (!Array.isArray(value)) return say("must be a list.");
       if (value.length > field.max) say(`has ${count(value.length, "entry", "entries")}; this block takes at most ${field.max}.`);
-      else if (value.length < field.min) say(`has ${count(value.length, "entry", "entries")}; this block needs at least ${field.min}.`);
+      else if (value.filter((entry) => !(isRecord(entry) && entry["hidden"] === true)).length < field.min) say(`has ${count(value.length, "entry", "entries")}; this block needs at least ${field.min}${value.some((entry) => isRecord(entry) && entry["hidden"] === true) ? " that are not hidden" : ""}.`);
       value.forEach((item, index) => {
         const entry = `${label} entry ${index + 1}`;
-        if (field.of.kind === "object") checkObject(item, field.of.fields, entry, "this entry accepts", where, ctx, out);
+        if (field.of.kind === "object") checkObject(item, field.of.fields, entry, "this entry accepts", where, ctx, out, true);
         else checkField(field.of, item, entry, where, ctx, out);
       });
       if (field.of.kind === "object" && field.together !== undefined) {
@@ -387,6 +396,7 @@ function checkField(field: Field, value: unknown, label: string, where: string, 
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 /** True when a YYYY-MM-DD string is a day that exists (no February 30). */
 function isRealDate(text: string): boolean {
@@ -716,6 +726,7 @@ function checkBlocks(file: string, path: string, blocks: unknown, defs: Map<stri
     if (block["content"] === undefined) out.push(`${where}: "content" is missing.`);
     else out.push(...validateContent(def, block["content"], where, ctx));
 
+    if (block["hidden"] !== undefined && block["hidden"] !== true) out.push(`${where}: "hidden" must be true (to hide the section) or left out.`);
     const variant = block["variant"];
     if (variant !== undefined && (typeof variant !== "string" || !def.variants.some((v) => v.name === variant))) {
       out.push(`${where}: variant ${JSON.stringify(variant)} does not exist; this block has: ${def.variants.map((v) => v.name).join(", ")}.`);

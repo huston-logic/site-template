@@ -26,9 +26,9 @@
       "content": {
         "heading": "[[About story heading]]",
         "paragraphs": [
-          "[[About paragraph 1]]",
-          "[[About paragraph 2]]",
-          "[[About paragraph 3]]"
+          { "text": "[[About paragraph 1]]" },
+          { "text": "[[About paragraph 2]]" },
+          { "text": "[[About paragraph 3]]" }
         ]
       }
     },
