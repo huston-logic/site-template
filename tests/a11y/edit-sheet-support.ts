@@ -263,7 +263,7 @@ const otherFile = liveFiles.find((file) => file.path !== "/" && typeof file.bloc
 if (!otherFile) throw new Error("The specs need a second live page with a section that has words, besides Home.");
 export const OTHER_PAGE = { file: `src/content/pages/${otherFile.file}`, path: otherFile.path as string, name: otherFile.menu?.label ?? otherFile.title ?? (otherFile.path as string), text: firstTextOf(otherFile.blocks?.[0]?.type as string) };
 /** The address pattern of that page, as a RegExp that allows a trailing slash. */
-export const otherPageUrl = (suffix = ""): RegExp => new RegExp(`${OTHER_PAGE.path.replace(/[/.]/g, "\\$&")}/?${suffix}$`);
+export const otherPageUrl = (suffix = ""): RegExp => new RegExp(`${OTHER_PAGE.path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/?${suffix}$`);
 
 /** This site's blog: whether the build has the template's example post page. A site whose blog is off (its page file is archived) has none, and says so. */
 export const BLOG_BUILT = existsSync("out/blog/example.html");
