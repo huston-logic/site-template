@@ -144,7 +144,7 @@ Three PRs, no new dependency. #76 (Grant's answer to Needs Grant 51): the `a11y`
 
 | Measure | This run |
 |---|---|
-| Wall-clock time | about 1 hour 25 minutes to PR 2 opening (08:39 to about 10:05 UTC) |
+| Wall-clock time | about 1 hour 55 minutes to PR 2 opening (08:39 to about 10:35 UTC) |
 | Commits | 1 for #76; 10 for #77 (squashed), plus 3 merges; 15 for PR 2, plus 3 merges |
 | Time in checks | about 55 minutes (`check:fast` per commit, 6 full checks, 9 builds incl. 2 production, 4 full a11y runs (one spoiled by a removed config, re-run), the `--all` screenshot gate, repeat runs of the looks specs) |
 | Time waiting on CI | 7 minutes for #76 (09:01 to 09:08 UTC); 7 minutes for #77 (09:28 to 09:35 UTC); PR 2: auto-merge queued, see the PR |
