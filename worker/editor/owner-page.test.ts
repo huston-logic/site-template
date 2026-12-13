@@ -152,7 +152,7 @@ test("the owner page offers the home screen tip, and Edit this site comes first 
 
 test("the editor says plainly when the sign-in has run out and offers Sign in again", async () => {
   const { EDIT_SCRIPT } = await import("./edit-mode/script.ts");
-  assert.ok(EDIT_SCRIPT.includes("Your sign-in has run out. Your unpublished changes are saved. "));
+  assert.ok(EDIT_SCRIPT.includes("Your sign-in has run out. Changes you saved before this are kept. "));
   assert.ok(EDIT_SCRIPT.includes('el("a", "", "Sign in again")'));
   assert.ok(EDIT_SCRIPT.includes('"/owner/edit?to=" + encodeURIComponent(location.pathname)'));
 });

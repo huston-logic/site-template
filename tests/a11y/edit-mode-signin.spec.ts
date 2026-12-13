@@ -43,7 +43,7 @@ test.describe("when the sign-in has run out, in the editor", () => {
     await page.route("**/owner/edit/draft", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html>Sign in</html>" }));
     await changeWords(page, headline(page), isTouch(testInfo), "Words after the sign-in ended");
     const alert = bar.getByRole("alert");
-    await expect(alert).toContainText("Your sign-in has run out. Your unpublished changes are saved.");
+    await expect(alert).toContainText("Your sign-in has run out. Changes you saved before this are kept.");
     const link = alert.getByRole("link", { name: "Sign in again" });
     await expect(link).toHaveAttribute("href", "/owner/edit?to=%2F");
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);

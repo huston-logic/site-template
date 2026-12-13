@@ -821,7 +821,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function signedOut() {
     clear(ui.alert);
     ui.good.textContent = "";
-    ui.alert.appendChild(document.createTextNode("Your sign-in has run out. Your unpublished changes are saved. "));
+    ui.alert.appendChild(document.createTextNode("Your sign-in has run out. Changes you saved before this are kept. "));
     var a = el("a", "", "Sign in again");
     a.setAttribute("href", "/owner/edit?to=" + encodeURIComponent(location.pathname));
     ui.alert.appendChild(a);
