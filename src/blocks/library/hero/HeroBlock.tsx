@@ -1,6 +1,5 @@
-import { Button } from "@/components/hl/Button";
+import { ActionLink } from "@/components/hl/ActionLink";
 import { HeroContent } from "@/components/hl/PageHero";
-import { resolveHref } from "@/blocks/links";
 import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
@@ -12,7 +11,7 @@ export function HeroBlock({ content, anchor, headingId, primary }: BlockProps<Co
       <HeroContent eyebrow={content.eyebrow} title={content.title} intro={content.intro} headingLevel={primary ? "h1" : "h2"} headingId={headingId}
         marks={{ eyebrow: field("/eyebrow"), title: field("/title"), intro: field("/intro") }}
       >
-        {content.action ? <Button href={resolveHref(content.action.href)} mark={field("/action/label")}>{content.action.label}</Button> : null}
+        {content.action ? <ActionLink action={content.action} fallback="button" mark={field("/action/label")} /> : null}
       </HeroContent>
     </section>
   );

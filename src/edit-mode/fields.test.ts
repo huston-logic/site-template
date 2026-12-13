@@ -26,11 +26,11 @@ test("text, button labels and images inside lists and objects, with limits and l
   };
   const content = { heading: "Hi", action: { label: "Go now", href: "/contact" }, href: "/x", items: [{ title: "One", image: { src: "/images/a.jpg", alt: "A cat on a mat" } }, { title: "Two" }] };
   assert.deepEqual(editableFields(fields, content), [
-    { pointer: "/heading", kind: "text", label: "Heading", max: 80, min: 1, required: true },
+    { pointer: "/heading", kind: "text", label: "Heading", max: 80, min: 1, required: true, format: ["bold"] },
     { pointer: "/action/label", kind: "text", label: "Button: button text", max: 30, min: 1, required: true },
-    { pointer: "/items/0/title", kind: "text", label: "Idea 1: Title", max: 60, min: 2, required: true },
+    { pointer: "/items/0/title", kind: "text", label: "Idea 1: Title", max: 60, min: 2, required: true, format: ["bold"] },
     { pointer: "/items/0/image", kind: "image", label: "Idea 1: Photo", shape: "4:3", required: false, altMax: 200 },
-    { pointer: "/items/1/title", kind: "text", label: "Idea 2: Title", max: 60, min: 2, required: true },
+    { pointer: "/items/1/title", kind: "text", label: "Idea 2: Title", max: 60, min: 2, required: true, format: ["bold"] },
   ]);
 });
 
