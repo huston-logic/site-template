@@ -65,6 +65,8 @@ test.describe("the demo's Undo, Redo and change list, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
+    // The editor boots after load: wait for its bar before the first tap.
+    await expect(bar.getByText(/unpublished change|No changes yet|changes? only in this tab/).first()).toBeVisible();
     await changeWords(page, headline(page), touch, "Kept across pages");
     await expect(bar.getByRole("button", { name: "Undo: headline on Home" })).toBeVisible();
     await page.goto("/about?try-it");

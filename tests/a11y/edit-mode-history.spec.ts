@@ -109,6 +109,8 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
+    // The editor boots after load: wait for its bar before the first tap.
+    await expect(bar.getByText(/unpublished change|No changes yet|changes? only in this tab/).first()).toBeVisible();
     await changeWords(page, headline(page), touch, NEW_HEADLINE);
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
 
@@ -154,6 +156,8 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
+    // The editor boots after load: wait for its bar before the first tap.
+    await expect(bar.getByText(/unpublished change|No changes yet|changes? only in this tab/).first()).toBeVisible();
     const before = await page.locator("[data-hl-page] > [data-hl-b]").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-block")));
     // Remove a section from its own sheet.
     const target = highlights(page);
@@ -183,6 +187,8 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     await page.setViewportSize({ width: 800, height: 844 });
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
+    // The editor boots after load: wait for its bar before the first tap.
+    await expect(bar.getByText(/unpublished change|No changes yet|changes? only in this tab/).first()).toBeVisible();
     await changeWords(page, headline(page), touch, NEW_HEADLINE);
     const undo = bar.getByRole("button", { name: "Undo: headline on Home" });
     await expect(undo).toHaveText("Undo: headline on Home");
