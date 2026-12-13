@@ -9,7 +9,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #72 except #3 (Dependabot, closed unmerged), #43 (a closed proof PR) and #70; #72 (Edit mode build 6, the tile sheet) merged 2026-12-13 01:57 UTC. **Open:** #70 (docs, auto-merge queued; its `a11y` needs a re-run or a branch update after #71) and the build 6 PR 2 (files and list items; see Last run).
+- **Merged:** PRs #1 to #72 except #3 (Dependabot, closed unmerged), #43 (a closed proof PR) and #70; #72 (Edit mode build 6, the tile sheet) merged 2026-12-13 01:57 UTC. **Open:** #70 (docs, auto-merge queued; its `a11y` needs a re-run or a branch update after #71) and #73 (build 6 PR 2: files and list items, auto-merge queued).
 - **Edit mode (#61 to #72), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Page, New, Files, Style); words, photos, links, page names and search text,
   brand colors and fonts, sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
@@ -139,7 +139,7 @@ In order. First: read "Needs your eyes" on #71 (AGENTS.md, README), #68 (AGENTS.
 ## Last run: Edit mode, build 6, the tile sheet (2026-12-13)
 
 Two PRs, no new dependency; Opus planned and reviewed, four Sonnet implementers in worktrees, Haiku docs; three reviews per PR (no high findings, all fixed or noted).
-- #72 (the tile sheet) merged 01:57 UTC, green on its first CI run. PR 2 (files, list items, words in pictures) is on a new branch: the repo hook blocks the force-push a merged branch needs. Both: production `out/` 47/47 identical to `main`, every page identical in `report:changes -- --all`, a11y 344 and 354 passed.
+- #72 (the tile sheet) merged 01:57 UTC, green on its first CI run. #73 (PR 2: files, list items, words in pictures) is on a new branch: the repo hook blocks the force-push a merged branch needs. Both: production `out/` 47/47 identical to `main`, every page identical in `report:changes -- --all`, a11y 344 and 354 passed.
 - Found and fixed: a tapped brand change could never be published (review now makes the preview the editor requires); a screen's late first focus stole focus under load; an unreadable upload inbox would have blocked all of Edit mode. Screens: https://claude.ai/artifact/ED6D4UDTjeMKtZ2xA7Xmwq (private).
 
 | Measure | This run |
