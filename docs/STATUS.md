@@ -89,7 +89,7 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 27. Rehearse `docs/OFFBOARDING.md` once on a test site, then change its status line from "Not yet rehearsed".
 29. Copy decision (yours): older client sites may still say "Websites are hosted on Cloudflare, in an account in your name". That is false under
    managed hosting.
-31. Decide the AGENTS.md question from `docs/TEMPLATE.md` section E: which Huston content rules stay as template defaults.
+31. Decide the AGENTS.md question from `docs/TEMPLATE.md` section E: which Huston content rules stay as template defaults. Same kind (was item 46): Decide: README and AGENTS.md say the launch gate fails on false `decisionsConfirmed` flags; the template has none (from hustonlogic.com). Drop or port.
 33. For each new client repo made from this template: turn on "Allow auto-merge", apply the ruleset, set the Worker secrets yourself
    (`docs/pipeline/client-onboarding-checklist.md`, `docs/SECRETS.md`, `docs/ruleset-protect-main.json`, `docs/LAUNCH-CHECKLIST.md`).
 35. Turn Edit mode on for hustonlogic.com later (accounts, so yours). Its code is already there, off (ghuston/huston-tech-website#86). After the
@@ -110,7 +110,6 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 44. Decide whether CI's `a11y` job should also run the sheet specs in WebKit (owner-only `ci.yml` edit: install webkit, run `npm run test:sheet`; about 1 minute more). Same kind of decision (was item 30): whether CI's `check` job should also run `npm run check:process`.
 45. Port #71 to each client site: the launch gate (`scripts/check-placeholders.mjs` and its test), the sheet's Escape fix and the burst
    (hustonlogic.com already has `editInPlace`). On each live site, read the Cloudflare build command and run exactly that before a deploy is called safe. Port build 6 to hustonlogic.com too (it has Edit mode and try-it): the editor scripts, `worker/editor/edit-mode/`, `src/edit-mode/`, `scripts/finish-build.mjs`, `scripts/fixed-images.mjs` and their tests, then item 43.
-46. Decide: README and AGENTS.md say the launch gate fails on false `decisionsConfirmed` flags; the template has none (from hustonlogic.com). Drop or port.
 48. Build 7 queue, mostly done (build 9, PR 3): a section's design (Section, Design) and a video's or episode's address are now screens. Still open: lists inside the sections of a new page before it is published (the operations exist; the draft keeps a new section's words apart from its list, so this needs the draft model to carry list items for new sections, a separate change). Opening hours and social links have the Business screen (build 8).
 49. Set `approved` in `src/content/brand.json` on each client site from its style guide (Huston Logic's choice; the template's are examples). Copy to approve: the logo tips and refusals in `src/edit-mode/logo-rules.ts`, the outside-color warning.
 51. Decided 13 December: the `a11y` suite runs on 2 CI workers (`workers` in `playwright.config.ts`), not a higher cap; the 10-minute cap and the 15-minute job limit stay. Locally with `CI=1` the full suite (380 tests) passed in 6.6 minutes. If a red `a11y` still says "Timed out waiting 600s", re-run failed jobs once and tell Huston Logic.
@@ -119,6 +118,7 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 
 54. Build 9 copy and decisions. Copy to approve: the Undo and Redo labels, "Your changes", "Your style now" lines, the Files lines, the say-back ("Here is what I think you want:", "This uses 5 of your credits. Build it?"), the partial and Huston Logic lines, and the three demo samples' words (`worker/editor/edit-mode/script.ts`, `ask-script.ts`, `try-it/script.ts`). Decide: a failed or empty plan gives its 4 credits back (your brief), so a month of failing plans could cost about $30 for one site (2 tries per say-back); keeping the credits when the AI answered but the plan was unusable would close that. Follow-up, not urgent: `editReview` writes the draft twice in one request (from before build 9; Workers KV allows one write per key per second).
 55. Two decisions from build 9 (details in `docs/EDITING.md`, "Two decisions for Grant (build 9)"). Sign-in: recommended passkeys beside the emailed code and one-month sessions (Zero Trust settings only, no code; steps there; test one passkey on two sites). AI key: recommended Huston Logic's key, one Anthropic workspace per site with a monthly spending limit of about $10, credits bundled in the monthly fee; an owner's own key only as a custom job.
+56. Big asks (Stage 6; design `docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md`): when you want them, follow its B8 (the key answer, the org secret, the Claude GitHub App per repo, two repo variables, the proposed workflow, then `big-ask-scope` as a required check after 5 clean runs and a proof PR). Off by default (`bigAsks.perMonth` 0); a build costs about $2 to $5.
 
 ## For the master
 
@@ -142,9 +142,9 @@ Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `do
 - **PR 3, more by tapping:** Add a team member, post, video or episode (never a testimonial: those need the client's written OK) and Take out any of them (archived, nothing deleted), through the editor's existing `add_item` and `set_item_status`; a section's Design (its declared variants) and a video's or episode's address (the embed rules). A new page's lists before publishing stay queued (Needs Grant 48). Review: 12 findings, none high, all fixed. A padding class in a test helper that leaked into visitors' CSS was caught by the byte-compare and replaced with a style.
 
 - **PR 4, easy sign-in and the showcase recorder:** `editor.signInLink` (off by default) adds "Site owner? Sign in" to the footer only with the editor on, in a production build (and `sync:config` then turns the workers.dev address off, so the link can never be dead); `/owner` leads with Edit this site and a home-screen tip; a run-out sign-in says so and offers Sign in again, back to the same page; `npm run showcase:record` films the demo at 390 by 844 (H.264 mp4 about 290 KB, webm, poster, four stills, captions as data). Review: 9 findings (three medium), all fixed.
-| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 (#81) | PR 4 (#82) | PR 5 (docs) |
+| Measure | PR 1 (#79) | PR 2 (#80) | PR 3 (#81) | PR 4 (#82) | PR 5 (#83) |
 |---|---|---|---|---|---|
-| Wall-clock time | 10:30 to 13:25 UTC | 12:00 to 14:25 | 13:20 to 15:45 | 13:20 to 16:05 | 12:00 to 16:15 |
+| Wall-clock time | 10:30 to 12:20 UTC | 11:20 to 12:50 | 12:30 to 13:35 | 12:30 to 13:50 | 13:00 to 14:00 |
 | Commits | 19 plus 6 merges | 9 plus 5 merges | 9 plus 4 merges | 8 plus 4 merges | 1 plus 3 merges |
 | Time in checks | about 45 minutes | about 35 minutes | about 30 minutes | about 25 minutes | about 2 minutes |
-| Time waiting on CI | about 35 minutes (one a11y fix) | about 25 minutes | about 40 minutes (the suite hit its cap; a test fixed) | about 15 minutes | see the PR |
+| Time waiting on CI | about 30 minutes (one a11y fix) | about 15 minutes | about 35 minutes (the suite hit its cap; a test fixed) | about 15 minutes | about 12 minutes |

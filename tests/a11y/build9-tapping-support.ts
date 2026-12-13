@@ -48,7 +48,9 @@ export async function addSections(page: Page): Promise<void> {
         doc.append(p);
         section.append(h, doc);
         for (const node of [section, p]) standIn(node);
-        (document.querySelector('[data-block="closing-cta"]') ?? null)?.before(section) ?? wrap.append(section);
+        const closing = document.querySelector('[data-block="closing-cta"]');
+        if (closing) closing.before(section);
+        else wrap.append(section);
       }
     }, sections);
     await route.fallback();

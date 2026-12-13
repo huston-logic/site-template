@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addSections, demoFiles, item, ownerPages, YOUTUBE } from "./build9-tapping-support";
-import { axeClean, isTouch, openSheet, ownerSession, press, sheet, tile, assets, webkitHeaders } from "./edit-sheet-support";
+import { item, YOUTUBE } from "./build9-tapping-support";
+import { axeClean, isTouch, openSheet, ownerSession, press, sheet, tile } from "./edit-sheet-support";
 
 // Edit mode build 9, PR 3 (T1, T2): add and take out collection items, a section's design and a video's address, by tapping.
 // Owner and demo run the same checks at 390 wide. Nothing is published; the demo writes nothing anywhere.
