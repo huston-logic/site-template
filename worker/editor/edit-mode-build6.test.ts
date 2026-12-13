@@ -175,9 +175,9 @@ test("a brand color is accepted, shows in the state's palette, and becomes set_b
   assert.deepEqual(first.brand?.colors, { brand: "#1e4fa3", accent: "#9a3412" });
   assert.deepEqual(first.brand?.fonts, { display: "outfit", body: "inter", accent: "newsreader" });
   assert.equal(first.brand?.logo, null);
-  assert.deepEqual(first.brand?.fontOptions.display[0], { id: "outfit", name: "Outfit" });
-  assert.equal(first.brand?.swatches.brand.length, 8);
-  assert.equal(first.brand?.swatches.accent.length, 8);
+  assert.deepEqual(first.brand?.fontOptions.display[0], { id: "outfit", name: "Outfit", file: "/_edit-fonts/display-outfit.woff2" });
+  assert.equal((first.brand?.approved.brand.length ?? 0) + (first.brand?.swatches.brand.length ?? 0), 8);
+  assert.equal((first.brand?.approved.accent.length ?? 0) + (first.brand?.swatches.accent.length ?? 0), 8);
   const saved = await save(t, BRAND_TARGET, "/colors/brand", "#1F6B3A");
   ok(saved);
   assert.equal((saved.data as EditSaveData).count, 1);
@@ -219,10 +219,10 @@ test("a color that is hard to read is refused with the operation's own words and
   const t = make();
   const refused = await save(t, BRAND_TARGET, "/colors/brand", "#f5e663");
   assert.equal(refused.isError, true);
-  assert.match(problems(refused).join(" "), /not strong enough/);
+  assert.match(problems(refused).join(" "), /too hard to read/);
   assert.match(problems(refused).join(" "), /Try #[0-9a-f]{6}/);
   const accent = await save(t, BRAND_TARGET, "/colors/accent", "#fb923c");
-  assert.match(problems(accent).join(" "), /accent color #fb923c is not strong enough/);
+  assert.match(problems(accent).join(" "), /too hard to read/);
   const bad = await save(t, BRAND_TARGET, "/colors/brand", "blue");
   assert.match(problems(bad).join(" "), /is not a color/);
   assert.equal((await save(t, BRAND_TARGET, "/colors/brand", 12)).isError, true);

@@ -34,6 +34,9 @@ const EXPIRED = "That proposal has expired or does not exist. Propose it again."
 const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const KINDS = ["change", "undo", "withdraw"];
 const PREVIEW_COUNT_TTL = 172_800;
+/** A safety stop so a bug cannot build hundreds of previews; it costs no AI money and is not the publish limit. */
+export const PREVIEW_SAFETY_CAP = 50;
+const PREVIEW_PAUSED = "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try again tomorrow, or send this to Huston Logic so they can look into it.";
 const SWEEP_LIMIT = 10;
 const NO_UPLOADS = "Uploads aren't set up on this site yet.";
 const NO_CERTIFICATES = `Gift certificates cannot be looked up on this site yet because they are not accepted at booking. ${AGENCY_NAME} sets that up.`;
@@ -570,6 +573,7 @@ export function createEditor(deps: EditorDeps): Editor {
     registry,
     uploadsOn: inbox !== undefined,
     fixedBrand: config.fixedBrand,
+    photoBytes: config.uploads.maxPhotoBytes,
     readSite: () => readSite(github),
     build: buildForDrafts,
     discardProposal: (id) => editor.discard(id),
@@ -579,7 +583,7 @@ export function createEditor(deps: EditorDeps): Editor {
       // The inbox feeds only the Files screen: if it cannot be read, the rest of Edit mode still opens.
       try {
         const listed = await editor.uploads();
-        return listed.isError ? null : listed.data.map((upload) => ({ id: upload.id, name: upload.name, kind: upload.kind, onSite: upload.onSite }));
+        return listed.isError ? null : listed.data.map((upload) => ({ id: upload.id, name: upload.name, kind: upload.kind, onSite: upload.onSite, ...(upload.width !== undefined && upload.height !== undefined ? { width: upload.width, height: upload.height } : {}) }));
       } catch {
         return null;
       }
@@ -660,7 +664,7 @@ export function createEditor(deps: EditorDeps): Editor {
         if (!preview) {
           if (documentsMoved(await readSite(github), proposal)) return error("The site changed since this was proposed. Propose it again.");
           const used = Number(await kv.get(previewsKey())) || 0;
-          if (used >= config.dailyChangeLimit) return error(`This site has had ${used} previews today, the daily limit. Publish or try tomorrow.`);
+          if (used >= PREVIEW_SAFETY_CAP) return error(PREVIEW_PAUSED);
           await sweep();
           const branch = `${BRANCH_PREFIX}${proposal.id}`;
           const files = await filesToCommit(proposal);

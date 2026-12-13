@@ -3,7 +3,8 @@ import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { audioModel } from "@/blocks/audio-player";
 import { fillCopy, formatDate, itemText } from "@/blocks/list-format";
-import { field } from "@/edit-mode/markers";
+import { itemKey } from "@/edit-mode/doc-keys";
+import { docMark, field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import { playerCopy } from "@/content/players";
@@ -38,7 +39,7 @@ export function EpisodeListBlock({ content, variant, anchor, headingId, items }:
             const date = itemText(item.data, "date");
             const summary = itemText(item.data, "summary");
             return (
-              <li key={item.slug} className={`border-t border-hairline py-8 ${compact ? "" : "lg:grid lg:grid-cols-2 lg:items-center lg:gap-12"}`}>
+              <li key={item.slug} className={`border-t border-hairline py-8 ${compact ? "" : "lg:grid lg:grid-cols-2 lg:items-center lg:gap-12"}`} {...docMark(itemKey("episodes", item.slug))}>
                 <div className={compact ? "flex flex-col gap-x-8 gap-y-2 md:flex-row md:items-baseline md:justify-between" : ""}>
                   <div className="max-w-measure">
                     {date ? (
@@ -46,11 +47,11 @@ export function EpisodeListBlock({ content, variant, anchor, headingId, items }:
                         <time dateTime={date}>{formatDate(date)}</time>
                       </p>
                     ) : null}
-                    <h3 className="mt-1 font-ui text-item font-semibold">
+                    <h3 className="mt-1 font-ui text-item font-semibold" {...field("/title")}>
                       <Text>{title}</Text>
                     </h3>
                     {summary ? (
-                      <p className="mt-2 text-list">
+                      <p className="mt-2 text-list" {...field("/summary")}>
                         <Text>{summary}</Text>
                       </p>
                     ) : null}

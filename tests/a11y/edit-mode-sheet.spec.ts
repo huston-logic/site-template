@@ -243,7 +243,8 @@ test.describe("the tap sheet on the home page", () => {
     test.skip(target === null, "no header control above the sheet at this size");
     await page.mouse.click(target!.x, target!.y);
     await expect(page.getByRole("dialog")).toHaveCount(1);
-    await expect(sheet(page, /^(Link|Edit)$/)).toBeVisible();
+    // The header's home link is the business name now (build 7, R1): it opens its own sheet.
+    await expect(sheet(page, /^(Link|Edit|Words)$/)).toBeVisible();
   });
 
   test("the keyboard reaches each section through its quiet mark", async ({ page }) => {

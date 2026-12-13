@@ -76,7 +76,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await axeClean(page);
   });
 
-  test("Style: a swatch changes the color, a refused one says why, and there is no Other color", async ({ page }, testInfo) => {
+  test("Style: a swatch changes the color, a refused one says why and offers its nearest shade, and Any color is judged in the browser", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     await page.goto("/?try-it");
@@ -85,19 +85,19 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await press(headline(page), touch);
     const style = await openScreen(page, sheet(page), "Style", touch);
     await expect(style.getByText(EVERY)).toBeVisible();
-    await expect(style.getByLabel(/^Other /)).toHaveCount(0);
+    await expect(style.getByLabel("Any brand color")).toBeVisible();
     await axeClean(page);
     const var0 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim());
     await style.getByRole("button", { name: "Brand color: forest green (#1f6b3a)" }).click();
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim())).not.toBe(var0);
-    await style.getByRole("button", { name: "Brand color: pale yellow (#f5e663)" }).click();
-    await expect(style.getByRole("alert")).not.toBeEmpty();
+    await style.getByRole("button", { name: "Brand color: pale yellow (#f5e663), hard to read" }).click();
+    await expect(style.getByRole("alert").filter({ hasText: /\S/ })).toContainText("hard to read");
     await axeClean(page);
     // A font is picked from a list that replaces the screen.
     await style.getByRole("button", { name: /^Headings:/ }).click();
     const fonts = sheet(page, "Headings font");
-    await expect(fonts.getByText("New fonts show on the page once published.").first()).toBeVisible();
+    await expect(fonts.getByText("New fonts show on the page once published.")).toHaveCount(0);
     await axeClean(page);
     await fonts.getByRole("button", { name: "Back", exact: true }).click();
     await expect(tile(sheet(page, "Headline"), "Style")).toBeFocused();

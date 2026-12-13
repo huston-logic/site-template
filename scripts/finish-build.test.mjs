@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { siteConfig } from "../site.config.ts";
-import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, finishBuild, writeTryItFiles } from "./finish-build.mjs";
+import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, copyEditFonts, finishBuild, writeTryItFiles } from "./finish-build.mjs";
 import { headersText } from "./headers-text.mjs";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
 import { editableFields, valueAt } from "../src/edit-mode/fields.ts";
@@ -78,7 +78,7 @@ test("nothing is removed when neither variable is set, or when productionBranch 
 test("a CI build (GITHUB_SHA, no Workers Builds branch) keeps the showcase", () => {
   const outDir = fakeOut();
   const result = finishBuild({ outDir, env: { GITHUB_SHA: "ccc" }, productionBranch: "main" });
-  assert.deepEqual(result, { commit: "ccc", showcaseRemoved: false, drafts: true, giftCardsRemoved: true, bookingRemoved: true, tryItWritten: false });
+  assert.deepEqual(result, { commit: "ccc", showcaseRemoved: false, drafts: true, giftCardsRemoved: true, bookingRemoved: true, tryItWritten: false, editFontsWritten: false });
   assert.equal(existsSync(join(outDir, "blocks", "index.txt")), true);
 });
 
@@ -276,7 +276,8 @@ test("a local build writes try-it's script and one page file per live page", () 
   const result = finishBuild({ outDir, env: {}, productionBranch: "main", siteConfig, pagesDir });
   assert.equal(result.tryItWritten, true);
   const script = readFileSync(join(tryItFiles(outDir), "editor.js"), "utf8");
-  assert.match(script, /^var HL_EDIT_BOOT = /);
+  assert.match(script, /^\(function \(\) \{/);
+  assert.ok(script.indexOf("window.HLJudge") < script.indexOf("var HL_EDIT_BOOT = "), "the judge comes before the editor");
   assert.match(script, /try-it mode/);
   assert.deepEqual(readdirSync(join(tryItFiles(outDir), "pages")).sort(), ["home.json", "services--big.json"]);
   const home = JSON.parse(readFileSync(join(tryItFiles(outDir), "pages", "home.json"), "utf8"));
@@ -443,7 +444,7 @@ test("a local build writes docs.json: the live posts and team members and the bu
   const raw = readFileSync(join(tryItFiles(outDir), "docs.json"), "utf8");
   const docs = JSON.parse(raw);
   assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "settings:business"]);
-  assert.deepEqual(docs[2].fields.map((f) => f.pointer), ["/phone", "/address/0"]);
+  assert.deepEqual(docs[2].fields.map((f) => f.pointer), ["/name", "/phone", "/address/0"]);
   assert.ok(!raw.includes("Secret draft") && !raw.includes("A video"));
 });
 
@@ -470,15 +471,19 @@ test("a local build writes site.json (home, then live pages by menu order) and b
   assert.deepEqual(Object.keys(brand.fontOptions), ["display", "body", "accent"]);
   assert.ok(brand.fontOptions.display.some((f) => f.id === "manrope" && f.name === "Manrope"));
   for (const role of ["brand", "accent"]) {
-    assert.equal(brand.swatches[role].length, 8);
-    const passing = brand.swatches[role].filter((s) => s.ok);
+    const all = [...brand.approved[role], ...brand.swatches[role]];
+    assert.equal(brand.swatches[role].length, role === "brand" ? 5 : 6);
+    const passing = all.filter((s) => s.ok);
     assert.ok(passing.length >= 5 && passing.length < 8, role);
     for (const swatch of passing) assert.equal(swatch.palette.green === swatch.value.toLowerCase() || role === "accent", true);
-    const refused = brand.swatches[role].find((s) => !s.ok);
+    const refused = all.find((s) => !s.ok);
     assert.match(refused.reason, /^That color is too hard to read on this site\.( Try #[0-9a-f]{6}\.)?$/);
     assert.equal(refused.palette, undefined);
   }
-  assert.equal(brand.swatches.accent.find((s) => s.ok && s.value === "#b91c1c").palette.rust, "#b91c1c");
+  assert.equal(brand.approved.accent.find((s) => s.ok && s.value === "#b91c1c").palette.rust, "#b91c1c");
+  assert.equal(brand.fontOptions.display[0].file, "/_edit-fonts/display-outfit.woff2");
+  assert.equal(brand.fontVars.display, "--hl-outfit");
+  assert.equal(brand.logoRules.minWidth, 160);
 });
 
 test("brand.json says when the brand is fixed", () => {
@@ -492,4 +497,39 @@ test("the browser-file check also reads pages and their RSC payloads", () => {
   const outDir = fakeOut();
   writeFileSync(join(outDir, "about.txt"), '0:{"P":null,"ownerEmails":[]}');
   assert.deepEqual(browserFilesWithConfig(outDir), ["about.txt"]);
+});
+
+const editFontNames = (outDir) => (existsSync(join(outDir, "_edit-fonts")) ? readdirSync(join(outDir, "_edit-fonts")).sort() : []);
+const sourceFonts = readdirSync(new URL("../src/brand/edit-fonts/", import.meta.url)).filter((n) => n.endsWith(".woff2")).sort();
+
+test("a build that carries Edit mode markers copies every editor font file", () => {
+  const outDir = fakeOut();
+  const result = finishBuild({ outDir, env: {}, productionBranch: "main", siteConfig });
+  assert.equal(result.editFontsWritten, true);
+  assert.deepEqual(editFontNames(outDir), sourceFonts);
+  assert.equal(sourceFonts.length, 16);
+});
+
+test("a production build with try-it mode on copies the editor fonts", () => {
+  const outDir = fakeOut();
+  const config = withEditMode(false, false);
+  assert.equal(finishBuild({ outDir, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: true }, config) }).editFontsWritten, true);
+  assert.deepEqual(editFontNames(outDir), sourceFonts);
+});
+
+test("a production build with Edit mode and try-it off ships no editor fonts", () => {
+  const outDir = fakeOut();
+  const result = finishBuild({ outDir, env: PROD, productionBranch: "main", siteConfig: noTryIt(withEditMode(false, false)) });
+  assert.equal(result.editFontsWritten, false);
+  assert.equal(existsSync(join(outDir, "_edit-fonts")), false);
+  assert.equal(finishBuild({ outDir: fakeOut(), env: PROD, productionBranch: "main" }).editFontsWritten, false);
+});
+
+test("copyEditFonts copies only woff2 files", () => {
+  const source = mkdtempSync(join(tmpdir(), "edit-fonts-src-"));
+  writeFileSync(join(source, "display-x.woff2"), "a");
+  writeFileSync(join(source, "note.txt"), "b");
+  const outDir = mkdtempSync(join(tmpdir(), "edit-fonts-out-"));
+  assert.equal(copyEditFonts(outDir, source), 1);
+  assert.deepEqual(editFontNames(outDir), ["display-x.woff2"]);
 });

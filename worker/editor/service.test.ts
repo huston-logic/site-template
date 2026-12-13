@@ -4,6 +4,7 @@ import { FakeGitHub } from "./fake-github.ts";
 import { GitHubError, type GitHub } from "./github.ts";
 import { makeTestEditor, seedFiles, seedSite, TEST_NOW, type TestEditor } from "./test-support.ts";
 import type { ToolResult } from "./types.ts";
+import { PREVIEW_SAFETY_CAP } from "./service.ts";
 
 const OWNER = { email: "owner@example.test" };
 const friday = (value: string) => [{ op: "set", page: "/hours", pointer: "/blocks/1/content/paragraphs/1", value }];
@@ -538,19 +539,26 @@ test("a failure after the pull request opened never leaves it open", async () =>
   assert.equal(github.pulls.filter((pull) => pull.state === "open").length, 0);
 });
 
-test("previews are capped per day, and reusing a preview does not count", async () => {
+test("previews do not count against the daily change limit; only a safety cap stops them, and reusing a preview does not count", async () => {
   const t = makeTestEditor({ config: { dailyChangeLimit: 2 } });
   const [a, b, c] = [await propose(t, "Friday: 9 to 1"), await propose(t, "Friday: 9 to 2"), await propose(t, "Friday: 9 to 3")];
   assert.equal((await t.editor.preview(a)).isError, undefined);
   assert.equal((await t.editor.preview(a)).isError, undefined, "the same preview again");
   assert.equal((await t.editor.preview(b)).isError, undefined);
-  const refused = await t.editor.preview(c);
-  assert.equal(refused.text, "This site has had 2 previews today, the daily limit. Publish or try tomorrow.");
-  assert.equal(refused.isError, true);
+  assert.equal((await t.editor.preview(c)).isError, undefined, "a third preview is fine with a limit of 2");
   assert.equal(t.kv.ttlOf("previews:2026-01-01"), 172800);
-  assert.equal(await t.kv.get("previews:2026-01-01", "text"), "2");
+  assert.equal(await t.kv.get("previews:2026-01-01", "text"), "3");
+});
+
+test("the preview safety stop answers in plain words and a new day lifts it", async () => {
+  const t = makeTestEditor();
+  const id = await propose(t, "Friday: 9 to 1");
+  await t.kv.put("previews:2026-01-01", String(PREVIEW_SAFETY_CAP));
+  const refused = await t.editor.preview(id);
+  assert.equal(refused.text, "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try again tomorrow, or send this to Huston Logic so they can look into it.");
+  assert.equal(refused.isError, true);
   t.now.value = new Date(Date.parse(TEST_NOW) + 24 * 3600_000);
-  assert.equal((await t.editor.preview(c)).isError, undefined);
+  assert.equal((await t.editor.preview(id)).isError, undefined);
 });
 
 test("publish does not reuse a preview branch that moved; it builds the commit again", async () => {

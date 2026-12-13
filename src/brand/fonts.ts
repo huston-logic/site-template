@@ -65,7 +65,7 @@ export const DESIGN_FACES: Record<FontRole, { style: "normal" | "italic"; weight
 };
 
 /** The CSS variable each role keeps whatever the choice, so no component changes when a font does. */
-const VARIABLES: Record<FontRole, string> = { display: "--hl-outfit", body: "--font-inter", accent: "--font-newsreader" };
+export const FONT_VARS: Record<FontRole, string> = { display: "--hl-outfit", body: "--font-inter", accent: "--font-newsreader" };
 const EXPORTS: Record<FontRole, string> = { display: "outfit", body: "inter", accent: "newsreader" };
 
 const importName = (family: string) => family.replace(/\s+/g, "_");
@@ -128,7 +128,7 @@ function googleCall(role: FontRole, font: CuratedFont, preload: boolean, comment
   return `/** ${comment} */
 export const ${EXPORTS[role]} = ${importName(font.family)}({
 ${lines}${weight === null ? axesLine(font) : ""}
-  variable: "${VARIABLES[role]}",
+  variable: "${FONT_VARS[role]}",
   display: "swap",
   preload: ${preload},${role === "display" ? `\n  fallback: ["ui-sans-serif", "system-ui", "sans-serif"],` : ""}
 });`;
@@ -169,9 +169,9 @@ function localCalls(role: FontRole, font: CuratedFont, preload: boolean, comment
     if (face.subset === "latin") continue;
     const name = camel(`${binding}-${face.subset}`);
     extras.push(name);
-    parts.push(call(face, name, `${VARIABLES[role]}-${face.subset}`, false));
+    parts.push(call(face, name, `${FONT_VARS[role]}-${face.subset}`, false));
   }
-  parts.push(call(latin, binding, VARIABLES[role], true));
+  parts.push(call(latin, binding, FONT_VARS[role], true));
   return { code: parts.join("\n\n"), binding, extras };
 }
 

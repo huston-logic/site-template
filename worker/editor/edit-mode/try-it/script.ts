@@ -27,8 +27,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_DRAFT = "hl-try-draft";
   var SEND_NOTE = "On your own site, this sends your request to Huston Logic.";
   var BRAND_PAGE = "settings:brand";
+  /* The photo kinds the demo keeps, as data: URLs; never SVG. */
+  var PHOTO_DATA = /^data:image\/(jpeg|png|webp|gif|heic|heif|avif)[;,]/;
+  /* The same sentences the Worker gives (META_FIELDS in drafts.ts), so the demo says why a limit is there. */
+  var WHY_TITLE = "Search results show about 60 characters of a title, so a longer one gets cut off.";
+  var WHY_DESCRIPTION = "Search results show about 160 characters of a description, so a longer one gets cut off. Under 50 doesn't tell searchers enough about the page.";
   SEND_HELP = SEND_NOTE;
-  EXTRA.noOtherColor = true;
   /* A move to another of the site's pages keeps the demo's draft and its count: the tab's own storage holds it, never anything sent anywhere. */
   pageHref = function (path) {
     return path + "?" + TRY_PARAM;
@@ -68,7 +72,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       }
       if (d.photos && typeof d.photos === "object") {
         Object.keys(d.photos).forEach(function (k) {
-          if (typeof d.photos[k] === "string" && /^data:image\//.test(d.photos[k])) T.photos[k] = d.photos[k];
+          if (typeof d.photos[k] === "string" && PHOTO_DATA.test(d.photos[k])) T.photos[k] = d.photos[k];
         });
       }
       if (typeof d.nextPhoto === "number") T.nextPhoto = d.nextPhoto;
@@ -374,42 +378,55 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }).catch(function () { return null; });
     return T.brand;
   }
-  function trySwatches(file, role) {
-    var list = file && file.swatches && Array.isArray(file.swatches[role]) ? file.swatches[role] : [];
-    return list.map(function (s) {
-      var hex = typeof s === "string" ? s : String(s.hex || s.value || s.color || "");
-      return { hex: hex.toLowerCase(), ok: typeof s === "string" ? true : s.ok !== false, palette: typeof s === "object" ? s.palette || null : null, reason: typeof s === "object" ? s.reason || "" : "" };
-    }).filter(function (s) { return s.hex !== ""; });
+  /* The page's colors with the draft's chosen ones on: each judged color's own palette, in order, over the published palette. A pointer can be left out (the one being changed). */
+  function tryDraftPalette(file, skip) {
+    var palette = Object.assign({}, file.palette && typeof file.palette === "object" ? file.palette : {});
+    ["brand", "accent"].forEach(function (role) {
+      var e = T.edits[tryEditKey("/colors/" + role, BRAND_PAGE)];
+      if (!e || ("/colors/" + role) === skip || typeof e.value !== "string") return;
+      var j = window.HLJudge ? window.HLJudge.judge(palette, role, e.value) : null;
+      if (j && j.palette) palette = Object.assign({}, j.palette);
+    });
+    return palette;
   }
-  /* The brand as the draft leaves it: each chosen color's own palette, changed tokens only, over the site's own. */
+  /* A color judged against a palette, in the contract's shape (value, ok, palette or reason and nearest). */
+  function tryJudge(palette, role, hex) {
+    return window.HLJudge ? window.HLJudge.judge(palette, role, hex.toLowerCase()) : { value: hex.toLowerCase(), ok: true };
+  }
+  function tryJudgedList(file, kind, role, palette) {
+    var list = file[kind] && Array.isArray(file[kind][role]) ? file[kind][role] : [];
+    return list.map(function (s) {
+      var hex = typeof s === "string" ? s : String(s.value || s.hex || "");
+      return tryJudge(palette, role, hex);
+    }).filter(function (s) { return /^#[0-9a-f]{6}$/.test(s.value); });
+  }
+  /* The brand as the draft leaves it, in the contract's shape (the owner's brandState): colors, palette, fonts and logo after the draft, every swatch judged against the draft's palette. */
   function tryBrandState(file) {
     if (!file) return null;
     var colors = Object.assign({}, file.colors || {});
     var fonts = Object.assign({}, file.fonts || {});
-    var base = file.palette && typeof file.palette === "object" ? file.palette : {};
-    var palette = Object.assign({}, base);
+    var logo = file.logo || null;
     Object.keys(T.edits).forEach(function (k) {
       var e = T.edits[k];
       if (e.page !== BRAND_PAGE) return;
       var c = /^\/colors\/(brand|accent)$/.exec(e.pointer);
-      if (c) {
-        colors[c[1]] = e.value;
-        trySwatches(file, c[1]).forEach(function (sw) {
-          if (sw.hex !== e.value || !sw.palette) return;
-          Object.keys(sw.palette).forEach(function (token) { if (sw.palette[token] !== base[token]) palette[token] = sw.palette[token]; });
-        });
-      }
+      if (c) colors[c[1]] = e.value;
       var f = /^\/fonts\/(display|body|accent)$/.exec(e.pointer);
       if (f) fonts[f[1]] = e.value;
+      if (e.pointer === "/logo") logo = e.value;
     });
+    var palette = tryDraftPalette(file, "");
     return {
       fixed: !!file.fixed,
       colors: colors,
       palette: palette,
       fonts: fonts,
       fontOptions: file.fontOptions || {},
-      logo: file.logo || null,
-      swatches: { brand: trySwatches(file, "brand").map(function (x) { return x.hex; }), accent: trySwatches(file, "accent").map(function (x) { return x.hex; }) }
+      fontVars: file.fontVars || {},
+      logo: logo,
+      logoRules: file.logoRules || null,
+      approved: { brand: tryJudgedList(file, "approved", "brand", palette), accent: tryJudgedList(file, "approved", "accent", palette) },
+      swatches: { brand: tryJudgedList(file, "swatches", "brand", palette), accent: tryJudgedList(file, "swatches", "accent", palette) }
     };
   }
   function tryMetaValue(path, pointer, original) {
@@ -422,8 +439,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!entry || T.pages[pagePath]) return null;
     var fields = [];
     /* The Worker's order: the search title, its description, then the menu name (MENU_LABEL_MAX, 24). */
-    fields.push({ pointer: "/title", label: "Title for search", value: tryMetaValue(pagePath, "/title", entry.title), min: 1, max: 60 });
-    fields.push({ pointer: "/description", label: "Description for search", value: tryMetaValue(pagePath, "/description", entry.description), min: 50, max: 160 });
+    fields.push({ pointer: "/title", label: "Title for search", value: tryMetaValue(pagePath, "/title", entry.title), min: 1, max: 60, why: WHY_TITLE });
+    fields.push({ pointer: "/description", label: "Description for search", value: tryMetaValue(pagePath, "/description", entry.description), min: 50, max: 160, why: WHY_DESCRIPTION });
     if (entry.menuLabel) fields.push({ pointer: "/menu/label", label: "Name in the menu", value: tryMetaValue(pagePath, "/menu/label", entry.menuLabel), min: 1, max: 24 });
     return { fields: fields };
   }
@@ -562,7 +579,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var v = value.trim();
     var min = pointer === "/title" ? 1 : pointer === "/description" ? 50 : 1;
     var max = pointer === "/title" ? 60 : pointer === "/description" ? 160 : 24;
-    if (v.length < min || v.length > max) return tryRefuse(label + " needs " + min + " to " + max + " characters. It has " + v.length + ".");
+    if (v.length < min || v.length > max) return tryRefuse(label + " needs " + min + " to " + max + " characters. It has " + v.length + "." + (pointer === "/title" ? " " + WHY_TITLE : pointer === "/description" ? " " + WHY_DESCRIPTION : ""));
     tryKeep(pointer, { value: original, label: label }, v);
     return { ok: true, count: tryCount() };
   }
@@ -579,19 +596,35 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     tryKeep(body.pointer, { value: slot.hrefOrig, label: slot.field.label + " link" }, value);
     return { ok: true, count: tryCount() };
   }
-  /* A color is kept only if its swatch is marked readable; a font only if it is one of the list's. */
+  /* A color is kept only if the judge finds it readable against the draft's own palette (the one being changed left out); a font only if it is one of the list's; a logo only after the Worker's own description checks. */
   function trySaveBrand(file, body) {
     if (!file || file.fixed) return tryRefuse("Your brand is set by Huston Logic.");
     var pointer = String(body.pointer);
     var value = body.value;
     var c = /^\/colors\/(brand|accent)$/.exec(pointer);
     if (c) {
-      var hit = null;
-      trySwatches(file, c[1]).forEach(function (sw) { if (typeof value === "string" && sw.hex === value.toLowerCase()) hit = sw; });
-      if (!hit) return tryRefuse("Pick one of the colors shown.");
-      if (!hit.ok) return tryRefuse(hit.reason || "That color is hard to read on the page. Pick another.");
+      if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value.trim())) return tryRefuse("Pick a color.");
+      var j = tryJudge(tryDraftPalette(file, pointer), c[1], value.trim());
+      if (!j.ok) {
+        var r = tryRefuse(j.reason || "That color is hard to read on the page. Pick another.");
+        r.nearest = j.nearest || null;
+        return r;
+      }
       var original = file.colors && file.colors[c[1]] ? file.colors[c[1]] : "";
-      tryKeep(pointer, { value: original, label: c[1] === "brand" ? "Brand color" : "Accent color" }, hit.hex, BRAND_PAGE);
+      tryKeep(pointer, { value: original, label: c[1] === "brand" ? "Brand color" : "Accent color" }, j.value, BRAND_PAGE);
+      return { ok: true, count: tryCount() };
+    }
+    if (pointer === "/logo") {
+      var W = file.logoRules && file.logoRules.words ? file.logoRules.words : {};
+      var live = file.logo || null;
+      if (value === null) { tryKeep(pointer, { value: live, label: "Logo" }, null, BRAND_PAGE); return { ok: true, count: tryCount() }; }
+      var src = value && typeof value === "object" && typeof value.src === "string" ? value.src : "";
+      var data = /^upload:t\d+$/.test(src) ? T.photos[src.slice(7)] : PHOTO_DATA.test(src) ? src : live && src === live.src ? src : "";
+      var alt = value && typeof value === "object" && typeof value.alt === "string" ? value.alt.trim() : "";
+      if (!data) return tryRefuse(W.missing || "That logo file isn't in this tab any more. Choose it again.");
+      if (alt === "") return tryRefuse(W.noAlt);
+      if (alt.length > (file.logoRules ? file.logoRules.altMax : 200)) return tryRefuse(W.altTooLong);
+      tryKeep(pointer, { value: live, label: "Logo" }, { src: data, alt: alt }, BRAND_PAGE);
       return { ok: true, count: tryCount() };
     }
     var f = /^\/fonts\/(display|body|accent)$/.exec(pointer);
@@ -843,7 +876,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     reader.onerror = bad;
     reader.onload = function () {
       var url = typeof reader.result === "string" ? reader.result : "";
-      if (!/^data:image\/(jpeg|png|webp|gif|heic|heif|avif)[;,]/.test(url)) { bad(); return; }
+      if (!PHOTO_DATA.test(url)) { bad(); return; }
       var probe = new Image();
       probe.onerror = bad;
       probe.onload = function () {

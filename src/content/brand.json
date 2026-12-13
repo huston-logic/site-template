@@ -15,5 +15,6 @@
     "line": "#d6d3d1"
   },
   "fonts": { "display": "outfit", "body": "inter", "accent": "newsreader" },
-  "logo": null
+  "logo": null,
+  "approved": { "brand": ["#1e4fa3", "#1f6b3a", "#0f766e"], "accent": ["#9a3412", "#b91c1c"] }
 }

@@ -34,7 +34,7 @@ test("a draft or archived item, an unknown key and a document that is not an obj
   assert.deepEqual(docEditableFields("item:posts/hello", { ...post, status: "draft" }), []);
   assert.deepEqual(docEditableFields("item:posts/hello", { ...post, status: "archived" }), []);
   assert.deepEqual(docEditableFields("item:posts/hello", { title: "No status" }), []);
-  assert.deepEqual(docEditableFields("item:videos/hello", { status: "live", title: "A video" }), []);
+  assert.deepEqual(docEditableFields("item:posts/hello", { status: "live" }), []);
   assert.deepEqual(docEditableFields("item:catalog/hello", { status: "live", name: "A piece" }), []);
   assert.deepEqual(docEditableFields("settings:brand", { colors: {} }), []);
   assert.deepEqual(docEditableFields("nonsense", post), []);
@@ -42,18 +42,27 @@ test("a draft or archived item, an unknown key and a document that is not an obj
   assert.deepEqual(docEditableFields("item:posts/hello", [post]), []);
 });
 
-test("a team member offers only the photo, as a 4:5 image", () => {
+test("a team member offers its name, role, bio and photo (a 4:5 image), and no photo when it has none", () => {
   const fields = docEditableFields("item:team/example", { status: "live", name: "Sam", role: "Owner", bio: "Hi.", photo, order: 1 });
-  assert.deepEqual(fields.map((f) => f.pointer), ["/photo"]);
-  assert.equal(fields[0].kind === "image" && fields[0].shape, "4:5");
-  assert.equal(fields[0].required, false);
-  assert.deepEqual(docEditableFields("item:team/example", { status: "live", name: "Sam", role: "Owner", order: 1 }), []);
+  assert.deepEqual(fields.map((f) => f.pointer), ["/name", "/role", "/bio", "/photo"]);
+  assert.equal(fields[3].kind === "image" && fields[3].shape, "4:5");
+  assert.equal(fields[3].required, false);
+  assert.deepEqual(docEditableFields("item:team/example", { status: "live", name: "Sam", role: "Owner", order: 1 }).map((f) => f.pointer), ["/name", "/role"]);
 });
 
-test("the business details offer phone, email, each address line and the hours note, not the name, hours or social links", () => {
+test("a testimonial, a video and an episode offer their words, never their address, date or order", () => {
+  const quote = docEditableFields("item:testimonials/jo", { status: "live", quote: "Fast.", name: "Jo", role: "Owner", organization: "Cafe", order: 1 });
+  assert.deepEqual(quote.map((f) => f.pointer), ["/quote", "/name", "/role", "/organization"]);
+  assert.equal(quote[0].kind === "text" && quote[0].max, 600);
+  assert.deepEqual(docEditableFields("item:videos/v", { status: "live", title: "T", url: "https://youtu.be/x", caption: "C", date: "2026-01-01" }).map((f) => f.pointer), ["/title", "/caption"]);
+  assert.deepEqual(docEditableFields("item:episodes/e", { status: "live", title: "T", url: "https://open.spotify.com/episode/x", summary: "S", date: "2026-01-01" }).map((f) => f.pointer), ["/title", "/summary"]);
+  assert.deepEqual(docEditableFields("item:testimonials/jo", { status: "draft", quote: "Fast.", name: "Jo" }), []);
+});
+
+test("the business details offer the name, phone, email, each address line and the hours note, not the hours or social links", () => {
   const business = { name: "Acme", phone: "555 0142", email: "hi@example.com", address: ["1 Main Street", "Springfield"], hours: null, hoursNote: "Closed on holidays.", social: [{ network: "x", url: "https://x.com/a" }], listings: [], staffedLocation: false };
   const fields = docEditableFields(BUSINESS_KEY, business);
-  assert.deepEqual(fields.map((f) => f.pointer), ["/phone", "/email", "/address/0", "/address/1", "/hoursNote"]);
+  assert.deepEqual(fields.map((f) => f.pointer), ["/name", "/phone", "/email", "/address/0", "/address/1", "/hoursNote"]);
   const by = Object.fromEntries(fields.map((f) => [f.pointer, f]));
   assert.deepEqual(by["/phone"], { pointer: "/phone", kind: "text", label: "Phone", max: 20, min: 1, required: true });
   assert.equal(by["/email"].required, true);
@@ -63,5 +72,5 @@ test("the business details offer phone, email, each address line and the hours n
 
 test("a business without a note offers no note, and settings files are not 'live' items", () => {
   const fields = docEditableFields(BUSINESS_KEY, { name: "Acme", phone: "555 0142", email: "", address: [], hours: null });
-  assert.deepEqual(fields.map((f) => f.pointer), ["/phone", "/email"]);
+  assert.deepEqual(fields.map((f) => f.pointer), ["/name", "/phone", "/email"]);
 });

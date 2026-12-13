@@ -60,7 +60,7 @@ const no = (status: number, message: string, extra: Record<string, unknown> = {}
 /** The JSON answer for a tool result: ok with the data, or a refusal with the editor's own words. */
 function answer(result: ToolResult, extra: Record<string, unknown> = {}): Response {
   if (result.isError) {
-    const problems = isObject(result.data) && Array.isArray(result.data.problems) ? { problems: result.data.problems } : {};
+    const problems = isObject(result.data) && Array.isArray(result.data.problems) ? { problems: result.data.problems, ...("nearest" in result.data ? { nearest: result.data.nearest } : {}) } : {};
     return no(400, result.text, problems);
   }
   return jsonResponse(200, { ok: true, ...(isObject(result.data) ? result.data : {}), ...extra });

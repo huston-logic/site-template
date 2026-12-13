@@ -150,15 +150,15 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(style.getByText(EVERY)).toBeVisible();
     await axeClean(page);
     const var0 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim());
-    const swatch = style.locator('button.swatch[aria-label^="Brand color"][aria-pressed="false"]').first();
+    const swatch = style.locator('button.swatch[aria-label^="Brand color"][aria-pressed="false"]:not(.hard)').first();
     await swatch.click();
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim())).not.toBe(var0);
-    // Show before takes the draft's colors off; the owner's own color input is refused when it is hard to read.
-    await style.getByLabel("Other brand color").fill("#f5e663");
+    // Show before takes the draft's colors off; the owner's own color input is refused when it is hard to read, and says why.
+    await style.getByLabel("Any brand color").fill("#f5e663");
     await style.getByRole("button", { name: "Use this color for brand color" }).click();
-    await expect(style.getByRole("alert")).toContainText("not strong enough");
-    await expect(style.getByText("New fonts show on the page once published.").first()).toBeVisible();
+    await expect(style.getByRole("alert").filter({ hasText: /\S/ })).toContainText("hard to read");
+    await expect(style.getByText("New fonts show on the page once published.")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await bar.getByRole("button", { name: "Show before" }).click();
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim())).toBe(var0);

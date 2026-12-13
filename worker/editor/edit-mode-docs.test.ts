@@ -25,13 +25,13 @@ const filesOnMain = (t: UploadsEditor) => t.github.filesOn("main");
 test("state lists a document's editable fields only when asked, only live ones, and leaves out the rest", async () => {
   const t = site();
   assert.equal((await state(t, "/")).docs?.length, 0);
-  const s = await state(t, "/blog/example", [POST, TEAM, BUSINESS, "item:posts/nope", "item:videos/example", "settings:brand", "nonsense"]);
+  const s = await state(t, "/blog/example", [POST, TEAM, BUSINESS, "item:posts/nope", "item:videos/missing", "settings:brand", "nonsense"]);
   assert.deepEqual(s.docs?.map((d) => d.key), [POST, TEAM, BUSINESS]);
   const post = s.docs?.find((d) => d.key === POST);
   assert.deepEqual(post?.fields.map((f) => f.pointer), ["/title", "/description"], "the example post holds no photo");
   assert.equal(post?.fields.find((f) => f.pointer === "/title")?.value, "[[Post title]]");
-  assert.deepEqual(s.docs?.find((d) => d.key === TEAM)?.fields.map((f) => f.pointer), ["/photo"]);
-  assert.deepEqual(s.docs?.find((d) => d.key === BUSINESS)?.fields.map((f) => f.pointer), ["/phone", "/email", "/address/0", "/address/1", "/hoursNote"]);
+  assert.deepEqual(s.docs?.find((d) => d.key === TEAM)?.fields.map((f) => f.pointer), ["/name", "/role", "/bio", "/photo"]);
+  assert.deepEqual(s.docs?.find((d) => d.key === BUSINESS)?.fields.map((f) => f.pointer), ["/name", "/phone", "/email", "/address/0", "/address/1", "/hoursNote"]);
   assert.equal(s.page, null, "a post has no page file");
   assert.equal((await t.editor.editState(owner, null, [POST])).data?.docs, undefined, "a status answer reads no documents");
 });
@@ -86,15 +86,15 @@ test("the business phone: saved, painted from the draft, and the editor's own va
 test("a team photo keeps its picture and takes a new description; only the document's own photo can change", async () => {
   const t = site();
   const docs = (await state(t, "/", [TEAM])).docs ?? [];
-  const current = docs[0].fields[0].value as { src: string; alt: string };
+  const current = docs[0].fields.find((f) => f.pointer === "/photo")?.value as { src: string; alt: string };
   const saved = await save(t, TEAM, "/photo", { src: current.src, alt: "Sam at the wheel" });
   assert.equal(saved.isError, undefined, saved.text);
   const edit = (await state(t, "/", [TEAM])).draft.edits[0];
   assert.deepEqual(edit.value, { src: current.src, alt: "Sam at the wheel" });
   assert.deepEqual(edit.before, current);
   assert.equal((await save(t, TEAM, "/photo", { src: "/images/other.png", alt: "x" })).isError, true, "a photo that is not an upload is refused");
-  assert.equal((await save(t, TEAM, "/bio", "A new bio")).isError, true, "the bio is not editable here");
-  assert.equal((await save(t, TEAM, "/name", "Someone Else")).isError, true);
+  assert.equal((await save(t, TEAM, "/order", 5)).isError, true, "the order is not editable here");
+  assert.equal((await save(t, TEAM, "/status", "archived")).isError, true, "the status is not editable here");
   const review = await t.editor.editReview(owner);
   assert.equal(review.isError, undefined, review.text);
   assert.match((review.data as { changeList: string }).changeList, /Sam at the wheel/);
@@ -179,7 +179,7 @@ test("revert and discard work on document edits", async () => {
 
 test("a target that is neither a page nor a document is refused", async () => {
   const t = site();
-  for (const target of ["item:posts/Not A Slug", "settings:brand", "item:videos/example", "blog", "", 5]) {
+  for (const target of ["item:posts/Not A Slug", "settings:brand", "item:nope/example", "blog", "", 5]) {
     const result = await save(t, target as string, "/title", "x");
     assert.equal(result.isError, true, String(target));
   }

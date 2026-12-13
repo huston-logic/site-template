@@ -845,3 +845,26 @@ One PR, #71 (auto-merge queued), no new dependency; Opus planned and reviewed, o
 ## Record: Needs Grant item 1, done parts (moved from STATUS.md unchanged, 2026-12-13)
 
    b, c, e. Done per the client repo's STATUS: the PayPal apps and secrets, `payments` and `giftCardRedemption` on. Five sandbox orders are on the Sheet's preview tab.
+
+## Record: build 6's For the master and last run (moved from STATUS.md unchanged, 2026-12-13)
+
+### For the master
+
+- Edit mode's sheet now opens on big one-word tiles (the thing tapped, then Section, Page, New, Files, Style); each tile opens one screen.
+- Owners can now change, by tapping: where a button goes, a page's menu name and search text, and the brand colors and fonts (a brand change shows a preview first).
+- "Send this to Huston Logic" is on every screen of the sheet, with or without the AI ask box, up to 5 requests a day per owner; the demo never sends.
+- Owners can upload photos and files ahead of time and pick from them, and add or take out items in a section's list; posts and team members are still by chat.
+- A section's example words drawn inside its picture must be content fields, so an owner can tap and ask about them; the image report lists the ones that are not.
+
+### Last run: Edit mode, build 6, the tile sheet (2026-12-13)
+
+Two PRs, no new dependency; Opus planned and reviewed, four Sonnet implementers in worktrees, Haiku docs; three reviews per PR (no high findings, all fixed or noted).
+- #72 (the tile sheet) merged 01:57 UTC, green on its first CI run. #73 (PR 2: files, list items, words in pictures) is on a new branch: the repo hook blocks the force-push a merged branch needs. Both: production `out/` 47/47 identical to `main`, every page identical in `report:changes -- --all`, a11y 344 and 354 passed.
+- Found and fixed: a tapped brand change could never be published (review now makes the preview the editor requires); a screen's late first focus stole focus under load; an unreadable upload inbox would have blocked all of Edit mode. Screens: https://claude.ai/artifact/ED6D4UDTjeMKtZ2xA7Xmwq (private).
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 3 hours to PR 2 opening (00:06 to about 03:05 UTC) |
+| Commits | 19 for PR 1 (squashed into #72), 9 for PR 2 |
+| Time in checks | about 75 minutes (`check:fast` per commit, 3 full checks, 7 builds incl. 3 production, two `--all` screenshot gates, the a11y suite 7 times at about 4 minutes, repeat runs of the Edit mode specs) |
+| Time waiting on CI | 13 minutes for #72 (01:44 to 01:57 UTC); PR 2: auto-merge queued, see the PR |

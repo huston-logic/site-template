@@ -2,7 +2,8 @@ import { Card } from "@/components/hl/Card";
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { itemText } from "@/blocks/list-format";
-import { field } from "@/edit-mode/markers";
+import { itemKey } from "@/edit-mode/doc-keys";
+import { docMark, field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { testimonialsDefinition } from "./definition";
@@ -16,11 +17,12 @@ function Attribution({ quote }: { quote: Quote }) {
   const detail = [quote.role, quote.organization].filter((part): part is string => part !== undefined);
   return (
     <figcaption className="mt-6">
-      <p className="font-ui text-small font-semibold">
+      <p className="font-ui text-small font-semibold" {...field("/name")}>
         <Text>{quote.name}</Text>
       </p>
       {detail.length > 0 ? (
-        <p className="mt-1 text-small text-ink-2">
+        // Role and business share one line, so only a line that holds one of them is a field of its own.
+        <p className="mt-1 text-small text-ink-2" {...(detail.length === 1 ? field(quote.role !== undefined ? "/role" : "/organization") : {})}>
           <Text>{detail.join(", ")}</Text>
         </p>
       ) : null}
@@ -48,9 +50,9 @@ export function TestimonialsBlock({ content, variant, anchor, headingId, items }
         </h2>
         {feature && first ? (
           <>
-            <figure className="mt-12">
+            <figure className="mt-12" {...docMark(itemKey("testimonials", first.slug))}>
               <blockquote className="max-w-title font-voice text-h3 italic leading-snug">
-                <p>
+                <p {...field("/quote")}>
                   <Text>{first.quote}</Text>
                 </p>
               </blockquote>
@@ -59,10 +61,10 @@ export function TestimonialsBlock({ content, variant, anchor, headingId, items }
             {rest.length > 0 ? (
               <ul role="list" className={`mt-14 grid gap-6 md:grid-cols-2 ${rest.length >= 3 ? "lg:grid-cols-3" : ""}`}>
                 {rest.map((quote) => (
-                  <li key={quote.slug}>
+                  <li key={quote.slug} {...docMark(itemKey("testimonials", quote.slug))}>
                     <Card as="figure" className="h-full p-8">
                       <blockquote className="font-voice text-quote italic">
-                        <p>
+                        <p {...field("/quote")}>
                           <Text>{quote.quote}</Text>
                         </p>
                       </blockquote>
@@ -76,10 +78,10 @@ export function TestimonialsBlock({ content, variant, anchor, headingId, items }
         ) : (
           <ul role="list" className={`mt-12 grid gap-6 md:grid-cols-2 ${three ? "lg:grid-cols-3" : ""}`}>
             {quotes.map((quote) => (
-              <li key={quote.slug}>
+              <li key={quote.slug} {...docMark(itemKey("testimonials", quote.slug))}>
                 <Card as="figure" className="h-full p-8">
                   <blockquote className="font-voice text-quote italic">
-                    <p>
+                    <p {...field("/quote")}>
                       <Text>{quote.quote}</Text>
                     </p>
                   </blockquote>

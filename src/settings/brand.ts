@@ -13,6 +13,8 @@ export type BrandData = {
   fonts: Record<FontRole, string>;
   /** Null means the business name is shown as text. */
   logo: Logo | null;
+  /** Colors from the site's style guide that Edit mode offers first (build 7); only Huston Logic writes them. */
+  approved?: { brand: string[]; accent: string[] };
 };
 
 export const LOGO_SRC_RE = /^\/images\/uploads\/[a-z0-9]{8}\.webp$/;
@@ -21,7 +23,9 @@ export const LOGO_MIN_HEIGHT = 80;
 export const LOGO_MAX_RATIO = 6;
 
 const WHERE = "brand.json";
-const KEYS = ["colors", "fonts", "logo"];
+const KEYS = ["colors", "fonts", "logo", "approved"];
+const REQUIRED_KEYS = ["colors", "fonts", "logo"];
+export const APPROVED_MAX = 8;
 const BRAND_TOKENS: readonly ColorToken[] = ["green", ...COMPANION_TOKENS];
 
 const ROLE_NAME: Record<Role, string> = { brand: "brand color", accent: "accent color" };
@@ -124,6 +128,28 @@ function logoProblems(logo: unknown, repo: Repo, fixedBrand: boolean): string[] 
   return out;
 }
 
+const LOWER_HEX_RE = /^#[0-9a-f]{6}$/;
+
+function approvedProblems(approved: unknown): string[] {
+  if (!isRecord(approved)) return [`${WHERE}: "approved" must be an object with "brand" and "accent" lists of colors.`];
+  const out: string[] = [];
+  for (const key of Object.keys(approved)) {
+    if (key !== "brand" && key !== "accent") out.push(`${WHERE}: "approved" has "${key}", which it does not take. It accepts: brand, accent.`);
+  }
+  for (const role of ["brand", "accent"] as const) {
+    const list = approved[role];
+    if (list === undefined) out.push(`${WHERE}: "approved" needs a "${role}" list of colors.`);
+    else if (!Array.isArray(list)) out.push(`${WHERE}: "approved.${role}" must be a list of colors.`);
+    else {
+      if (list.length > APPROVED_MAX) out.push(`${WHERE}: "approved.${role}" has ${list.length} colors; the most it takes is ${APPROVED_MAX}.`);
+      for (const value of list) {
+        if (typeof value !== "string" || !LOWER_HEX_RE.test(value)) out.push(`${WHERE}: the approved ${role} color ${JSON.stringify(value)} must be lower-case #rrggbb, like #1e4fa3.`);
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Why `brand.json` is not acceptable, in plain words (the owner's terms); empty when it is. `fixedBrand` is the site.config.ts
  * setting of that name: the logo may then also be a committed file in public/brand/.
@@ -134,7 +160,7 @@ export function validateBrand(data: unknown, repo: Repo, fixedBrand = false): st
   for (const key of Object.keys(data)) {
     if (!KEYS.includes(key)) out.push(`${WHERE}: "${key}" is not a brand setting. It accepts: ${KEYS.join(", ")}.`);
   }
-  for (const key of KEYS) if (data[key] === undefined) out.push(`${WHERE}: "${key}" is required.`);
+  for (const key of REQUIRED_KEYS) if (data[key] === undefined) out.push(`${WHERE}: "${key}" is required.`);
 
   const colors = data["colors"] === undefined ? [] : colorProblems(data["colors"]);
   out.push(...colors);
@@ -149,6 +175,7 @@ export function validateBrand(data: unknown, repo: Repo, fixedBrand = false): st
     for (const pair of failures) out.push(pairMessage(pair, palette, suggestions));
   }
   if (data["fonts"] !== undefined) out.push(...fontProblems(data["fonts"]));
+  if (data["approved"] !== undefined) out.push(...approvedProblems(data["approved"]));
   if (data["logo"] !== undefined) out.push(...logoProblems(data["logo"], repo, fixedBrand));
   return out;
 }

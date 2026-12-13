@@ -6,9 +6,10 @@ import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
 import { MAX_DOC_KEYS, docEditableFields, parseDocKey } from "../../../src/edit-mode/doc-fields.ts";
 import { editableFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
-import { ACCENT_SWATCHES, BRAND_SWATCHES } from "../../../src/edit-mode/brand-swatches.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
-import { fontOptions, listPages, logoOf, withColor, type FontOptions } from "../../../src/edit-mode/site-view.ts";
+import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type Swatch } from "../../../src/edit-mode/site-view.ts";
+import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
+import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
 import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
 import { GitHubError } from "../github.ts";
@@ -135,8 +136,15 @@ export interface BrandState {
   palette: Record<string, string>;
   fonts: Record<FontRole, string>;
   fontOptions: FontOptions;
-  logo: { src: string; alt: string } | null;
-  swatches: { brand: string[]; accent: string[] };
+  /** The CSS variable each font role sets, so the editor can show a picked font at once. */
+  fontVars: Record<FontRole, string>;
+  /** The logo after the draft; the size is there when the upload's record gives it. */
+  logo: { src: string; alt: string; width?: number; height?: number } | null;
+  logoRules: LogoRulesState;
+  /** The published color first, then the brand file's approved colors, each judged against the draft's palette. */
+  approved: { brand: Swatch[]; accent: Swatch[] };
+  /** The fixed swatches that are not approved, judged the same way. */
+  swatches: { brand: Swatch[]; accent: Swatch[] };
 }
 
 export interface EditStateData {
@@ -174,6 +182,9 @@ export interface StateUpload {
   name: string;
   kind: "photo" | "pdf";
   onSite?: boolean;
+  /** A photo's size in pixels, when its record has one (the logo rules judge it). */
+  width?: number;
+  height?: number;
 }
 
 export interface EditSaveData {
@@ -252,6 +263,8 @@ export interface DraftDeps {
   changes: (wanted?: number) => Promise<ChangeView[] | null>;
   /** The owner's upload inbox for the state answer; null while uploads are off. */
   uploadList: () => Promise<StateUpload[] | null>;
+  /** The most a photo upload may weigh, for the logo screen's own check (defaults to the template's). */
+  photoBytes?: number;
 }
 
 export interface DraftMethods {
@@ -343,8 +356,16 @@ const isTarget = (value: unknown): value is string => typeof value === "string" 
 const isPageTarget = (target: string): boolean => PAGE_PATH_RE.test(target);
 
 const META_FIELDS: readonly EditableText[] = [
-  { pointer: "/title", kind: "text", label: "Title for search", max: 60, min: 1, required: true },
-  { pointer: "/description", kind: "text", label: "Description for search", max: 160, min: 50, required: true },
+  { pointer: "/title", kind: "text", label: "Title for search", max: 60, min: 1, required: true, why: "Search results show about 60 characters of a title, so a longer one gets cut off." },
+  {
+    pointer: "/description",
+    kind: "text",
+    label: "Description for search",
+    max: 160,
+    min: 50,
+    required: true,
+    why: "Search results show about 160 characters of a description, so a longer one gets cut off. Under 50 doesn't tell searchers enough about the page.",
+  },
   { pointer: "/menu/label", kind: "text", label: "Name in the menu", max: MENU_LABEL_MAX, min: 1, required: true },
 ];
 const HREF_MAX = 300;
@@ -354,13 +375,14 @@ const BUTTON_TEXT = ": button text";
 const metaFieldsOf = (page: unknown): EditableText[] =>
   META_FIELDS.filter((field) => field.pointer !== "/menu/label" || (isObject(page) && isObject(page.menu) && typeof page.menu.label === "string"));
 
-type BrandField = { pointer: string; label: string; live: string } & ({ kind: "color"; role: "brand" | "accent" } | { kind: "font"; role: FontRole });
+type BrandField = { pointer: string; label: string; live: string } & ({ kind: "color"; role: "brand" | "accent" } | { kind: "font"; role: FontRole } | { kind: "logo" });
 const BRAND_FIELDS: readonly BrandField[] = [
   { pointer: "/colors/brand", label: "Brand color", live: "/colors/green", kind: "color", role: "brand" },
   { pointer: "/colors/accent", label: "Accent color", live: "/colors/rust", kind: "color", role: "accent" },
   { pointer: "/fonts/display", label: "Heading font", live: "/fonts/display", kind: "font", role: "display" },
   { pointer: "/fonts/body", label: "Body font", live: "/fonts/body", kind: "font", role: "body" },
   { pointer: "/fonts/accent", label: "Accent font", live: "/fonts/accent", kind: "font", role: "accent" },
+  { pointer: "/logo", label: "Logo", live: "/logo", kind: "logo" },
 ];
 const brandField = (pointer: string): BrandField | undefined => BRAND_FIELDS.find((field) => field.pointer === pointer);
 const HEX_RE = /^#[0-9a-f]{6}$/;
@@ -481,7 +503,7 @@ function checkedText(field: EditableText, value: unknown, current: unknown): Loc
   const text = typeof shaped.value === "string" ? shaped.value.trim() : "";
   if (text.length < field.min || text.length > field.max) {
     const range = field.min > 1 ? `${field.min} to ${field.max}` : `up to ${field.max}`;
-    return { ok: false, problem: `"${field.label}" takes ${range} characters; this has ${text.length}.` };
+    return { ok: false, problem: `"${field.label}" takes ${range} characters; this has ${text.length}.${field.why ? ` ${field.why}` : ""}` };
   }
   return { ok: true, field, current, value: text };
 }
@@ -503,10 +525,36 @@ function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot,
   return checkedText(field, value, label.current);
 }
 
+/** The logo edit: no logo (the business name as text), one of the owner's uploads with a description (the upload is judged by `logoUploadProblem`), or the live logo's own file with a new description (its stored size is kept). */
+function locateLogo(snapshot: Snapshot, field: BrandField, value: unknown): Located {
+  const shaped: EditableText = { pointer: field.pointer, kind: "text", label: field.label, max: 400, min: 0, required: false };
+  const current = liveValue(snapshot, BRAND_TARGET, field.pointer);
+  if (value === null) return { ok: true, field: shaped, current, value: null };
+  if (!isObject(value) || Object.keys(value).some((key) => key !== "src" && key !== "alt")) return { ok: false, problem: "The logo takes a file from your uploads and a description." };
+  const live = isObject(current) && typeof current.src === "string" && typeof current.width === "number" && typeof current.height === "number" ? current : null;
+  const keepsLive = live !== null && value.src === live.src;
+  if (typeof value.src !== "string" || (!keepsLive && !UPLOAD_SRC_RE.test(value.src))) return { ok: false, problem: LOGO_WORDS.missing };
+  const alt = typeof value.alt === "string" ? value.alt.trim() : "";
+  if (alt === "") return { ok: false, problem: LOGO_WORDS.noAlt };
+  if (alt.length > LOGO_ALT_MAX) return { ok: false, problem: LOGO_WORDS.altTooLong };
+  if (keepsLive) return { ok: true, field: shaped, current, value: { src: live.src, alt, width: live.width, height: live.height } };
+  return { ok: true, field: shaped, current, value: { src: value.src, alt } };
+}
+
+/** The sentence for an upload that cannot be the logo, or null when it can: judged on the upload's own record, so no route skips it. */
+function logoUploadProblem(uploads: StateUpload[] | null, src: string): string | null {
+  const record = uploads?.find((upload) => `upload:${upload.id}` === src);
+  if (!record) return LOGO_WORDS.missing;
+  if (record.kind !== "photo") return LOGO_WORDS.notPhoto;
+  // A photo with no readable size is left to the build (finishLogo), which says so in its own words.
+  return record.width !== undefined && record.height !== undefined ? logoProblem(record.width, record.height) : null;
+}
+
 /** The brand settings (design D7): a color is held as written (#rrggbb, lower case); the build's operation judges it and the font list. */
 function locateBrand(snapshot: Snapshot, pointer: string, value: unknown): Located {
   const field = brandField(pointer);
   if (!field) return { ok: false, problem: CANNOT };
+  if (field.kind === "logo") return locateLogo(snapshot, field, value);
   if (typeof value !== "string" || value.trim() === "") return { ok: false, problem: field.kind === "color" ? `"${field.label}" takes a color written as #rrggbb, like #1e4fa3.` : `"${field.label}" takes one of the fonts on the list.` };
   const text = field.kind === "color" ? value.trim().toLowerCase() : value.trim();
   const shaped: EditableText = { pointer, kind: "text", label: field.label, max: 40, min: 1, required: true };
@@ -584,6 +632,7 @@ function setOperation(edit: Edit): unknown {
   if (edit.page === BRAND_TARGET) {
     const field = brandField(edit.pointer);
     if (field?.kind === "font") return { op: "set_font", role: field.role, font: edit.value };
+    if (field?.kind === "logo") return { op: "set", settings: "brand", pointer: "/logo", value: edit.value };
     return { op: "set_brand_color", role: field?.kind === "color" ? field.role : "brand", value: edit.value };
   }
   const value = edit.value === "" ? null : edit.value;
@@ -813,30 +862,75 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
   const freshId = (): string => newId();
 
-  /** The brand with the draft's brand edits applied the way the operations apply them (same functions, same order). */
-  function brandState(snapshot: Snapshot, draft: Draft): BrandState | null {
-    const file = snapshot.settings.get("brand");
-    if (!isObject(file) || !isObject(file.colors) || !isObject(file.fonts)) return null;
-    let palette = file.colors as unknown as Palette;
-    const fonts: Record<FontRole, string> = { display: String(file.fonts.display), body: String(file.fonts.body), accent: String(file.fonts.accent) };
+  /** The palette and fonts after the draft's brand edits, applied the way the operations apply them (same functions, same order); `skip` leaves one pointer's edit out. */
+  function draftBrand(file: Record<string, unknown>, draft: Draft, skip?: string): { palette: Palette; fonts: Record<FontRole, string> } {
+    const colors = file.colors as Record<string, unknown>;
+    const fontsFile = file.fonts as Record<string, unknown>;
+    let palette = colors as unknown as Palette;
+    const fonts: Record<FontRole, string> = { display: String(fontsFile.display), body: String(fontsFile.body), accent: String(fontsFile.accent) };
     for (const edit of draft.edits) {
-      const field = edit.page === BRAND_TARGET ? brandField(edit.pointer) : undefined;
-      if (!field || typeof edit.value !== "string") continue;
+      const field = edit.page === BRAND_TARGET && edit.pointer !== skip ? brandField(edit.pointer) : undefined;
+      if (!field || field.kind === "logo" || typeof edit.value !== "string") continue;
       if (field.kind === "font") {
         if (CURATED_FONTS[field.role].some((font) => font.id === edit.value)) fonts[field.role] = edit.value;
       } else if (HEX_RE.test(edit.value)) {
         palette = withColor(palette, field.role, edit.value);
       }
     }
+    return { palette, fonts };
+  }
+
+  /** The logo after the draft: the upload's own size is there when its record has one. */
+  function draftLogo(file: Record<string, unknown>, draft: Draft, uploads: StateUpload[] | null): BrandState["logo"] {
+    const edit = draft.edits.find((item) => item.page === BRAND_TARGET && item.pointer === "/logo");
+    const logo = edit ? edit.value : file.logo;
+    if (!isObject(logo) || typeof logo.src !== "string" || typeof logo.alt !== "string") return null;
+    const { src, alt } = logo;
+    const record = edit ? uploads?.find((upload) => `upload:${upload.id}` === src) : undefined;
+    const width = record?.width ?? logo.width;
+    const height = record?.height ?? logo.height;
+    return { src, alt, ...(typeof width === "number" && typeof height === "number" ? { width, height } : {}) };
+  }
+
+  /** The brand with the draft's brand edits applied. */
+  function brandState(snapshot: Snapshot, draft: Draft, uploads: StateUpload[] | null): BrandState | null {
+    const file = snapshot.settings.get("brand");
+    if (!isObject(file) || !isObject(file.colors) || !isObject(file.fonts)) return null;
+    const { palette, fonts } = draftBrand(file, draft);
+    // Which colors are approved is the site's own (published) color first; each is judged against the draft's palette.
+    const live = file.colors as unknown as Palette;
+    const rejudged = (list: Swatch[], role: "brand" | "accent"): Swatch[] => list.map((swatch) => judgeSwatch(palette, role, swatch.value));
     return {
       fixed: deps.fixedBrand,
       colors: { brand: palette.green, accent: palette.rust },
       palette: { ...palette },
       fonts,
       fontOptions: fontOptions(),
-      logo: logoOf(file),
-      swatches: { brand: [...BRAND_SWATCHES], accent: [...ACCENT_SWATCHES] },
+      fontVars: FONT_VARS,
+      logo: draftLogo(file, draft, uploads),
+      logoRules: logoRulesState(deps.photoBytes ?? DEFAULT_PHOTO_BYTES),
+      approved: { brand: rejudged(approvedSwatches(file, live, "brand"), "brand"), accent: rejudged(approvedSwatches(file, live, "accent"), "accent") },
+      swatches: { brand: rejudged(otherSwatches(file, live, "brand"), "brand"), accent: rejudged(otherSwatches(file, live, "accent"), "accent") },
     };
+  }
+
+  /** The brand edits that need the site or the inbox before they are stored: the fixed brand, an unreadable color and a logo that cannot be one. Null when the edit may go on to the build. */
+  async function brandProblem(snapshot: Snapshot, draft: Draft, pointer: string, value: unknown): Promise<{ problems: string[]; nearest?: string | null } | null> {
+    if (deps.fixedBrand) return { problems: [BRAND_FIXED_MESSAGE] };
+    const field = brandField(pointer);
+    const file = snapshot.settings.get("brand");
+    if (field?.kind === "color" && typeof value === "string" && HEX_RE.test(value.trim().toLowerCase()) && isObject(file) && isObject(file.colors) && isObject(file.fonts)) {
+      const judged = judgeSwatch(draftBrand(file, draft, pointer).palette, field.role, value.trim().toLowerCase());
+      if (!judged.ok) return { problems: [judged.reason ?? "That color is too hard to read on this site."], nearest: judged.nearest ?? null };
+    }
+    if (field?.kind === "logo" && isObject(value) && typeof value.src === "string" && UPLOAD_SRC_RE.test(value.src)) {
+      const alt = typeof value.alt === "string" ? value.alt.trim() : "";
+      if (alt !== "" && alt.length <= LOGO_ALT_MAX) {
+        const problem = logoUploadProblem(await deps.uploadList(), value.src);
+        if (problem !== null) return { problems: [problem] };
+      }
+    }
+    return null;
   }
 
   function metaState(snapshot: Snapshot, draft: Draft, path: string): { fields: EditorField[] } | null {
@@ -937,7 +1031,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
                 uploads,
                 pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
                 meta: PAGE_PATH_RE.test(path) ? metaState(snapshot, draft, path) : null,
-                brand: brandState(snapshot, draft),
+                brand: brandState(snapshot, draft, uploads),
                 layout: layoutView(snapshot, draft, path),
                 newPage: newPage ? { path, name: newPage.name, title: newPage.title, description: newPage.description, menu: newPage.menu } : null,
               }),
@@ -958,8 +1052,13 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       return guarded<EditSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
+        if (page === BRAND_TARGET && deps.fixedBrand) return problemsOf([BRAND_FIXED_MESSAGE]);
         const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists);
         if (!located.ok) return problemsOf([located.problem]);
+        if (page === BRAND_TARGET) {
+          const refused = await brandProblem(snapshot, draft, pointer, value);
+          if (refused) return fail(refused.problems.join("\n"), { problems: refused.problems, ...(refused.nearest !== undefined ? { nearest: refused.nearest } : {}) });
+        }
 
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
@@ -1184,7 +1283,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         if (stored.isError || typeof data.proposal_id !== "string" || typeof data.change_list !== "string") return fail(stored.text, null);
         draft.review = data.proposal_id;
         await write(owner, draft);
-        const brand = operations.some((op) => isObject(op) && (op.op === "set_brand_color" || op.op === "set_font"));
+        const brand = operations.some((op) => isObject(op) && (op.op === "set_brand_color" || op.op === "set_font" || (op.op === "set" && op.settings === "brand")));
         return { text: stored.text, data: { proposal: data.proposal_id, changeList: data.change_list, summary, brand } };
       }, null);
     },
