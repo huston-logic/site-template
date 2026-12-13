@@ -1034,7 +1034,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     afterClose();
   }
   /* Saves words through the draft route (build 1's checks); the answer says whether they were kept. */
-  function commitText(slot, posted) {
+  function commitTextOne(slot, posted) {
     return api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: posted }).then(function (res) {
       if (!res.ok) return { ok: false, message: words(res.problems, res.message || "That could not be saved.") };
       var before = beforeOf(slot);
@@ -3406,8 +3406,66 @@ export const EDIT_SCRIPT = String.raw`"use strict";
 
   var SEND_HELP = "Huston Logic reads it and replies. Nothing on your site changes.";
   var SEND_MAX = 1000;
-  function sendRequest(text, what) {
-    return api("POST", "/owner/edit/request", { words: text, page: pagePath, what: what });
+  function sendRequest(text, what, note) {
+    var body = { words: text, page: pagePath, what: what };
+    if (note) body.note = note;
+    return api("POST", "/owner/edit/request", body);
+  }
+  /* One more step before a request goes (build 10, B1): an optional note for Grant, with Send and Skip (both send). go(note) sends and
+     answers a promise of true once it went; the step hides itself then, and the caller puts its own screen back. A failure leaves the step open. */
+  var SEND_NOTE_MAX = 500;
+  var noteSeq = 0;
+  function noteStep(go, onOpen) {
+    noteSeq += 1;
+    var wrap = el("div", "notestep");
+    wrap.hidden = true;
+    var label = el("label", "fld", "Anything else you want Grant to know? (optional)");
+    var ta = el("textarea", "");
+    ta.id = "hl-note-text-" + noteSeq;
+    ta.setAttribute("maxlength", String(SEND_NOTE_MAX));
+    ta.setAttribute("rows", "3");
+    ta.setAttribute("aria-describedby", ta.id + "-count");
+    label.setAttribute("for", ta.id);
+    var count = el("p", "help");
+    count.id = ta.id + "-count";
+    var level = 0;
+    ta.addEventListener("input", function () {
+      var n = ta.value.length;
+      count.textContent = n >= SEND_NOTE_MAX * 0.8 ? n + " of " + SEND_NOTE_MAX : "";
+      var now = n >= SEND_NOTE_MAX ? 2 : n >= SEND_NOTE_MAX * 0.8 ? 1 : 0;
+      if (now > level) announce(now === 2 ? "That's the most you can write." : n + " of " + SEND_NOTE_MAX + " characters.");
+      level = now;
+    });
+    var busy = false;
+    var buttons = [];
+    function run(note) {
+      if (busy) return;
+      busy = true;
+      buttons.forEach(function (b) { b.setAttribute("aria-disabled", "true"); });
+      Promise.resolve(go(note)).then(function (ok) {
+        busy = false;
+        buttons.forEach(function (b) { b.removeAttribute("aria-disabled"); });
+        if (ok) { wrap.hidden = true; ta.value = ""; count.textContent = ""; level = 0; }
+      });
+    }
+    var sendNow = button("Send", "primary", function () { run(ta.value.trim()); });
+    var skip = button("Skip", "", function () { run(""); });
+    buttons.push(sendNow, skip);
+    var acts = el("div", "acts");
+    acts.appendChild(sendNow);
+    acts.appendChild(skip);
+    wrap.appendChild(label);
+    wrap.appendChild(ta);
+    wrap.appendChild(count);
+    wrap.appendChild(acts);
+    return {
+      node: wrap,
+      open: function () {
+        if (onOpen) onOpen();
+        wrap.hidden = false;
+        ta.focus({ preventScroll: true });
+      }
+    };
   }
   function sendView(ctx, whatOverride, prefill) {
     var what = whatOverride || whatOf(ctx);
@@ -3436,30 +3494,84 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (now > level) announce(now === 2 ? "That's the most you can send." : n + " of " + SEND_MAX + " characters.");
       level = now;
     });
-    var busy = false;
+    var held = "";
+    var acts = el("div", "acts");
+    var shown = function (on) { [label, box, help, count, acts].forEach(function (n) { n.hidden = !on; }); };
+    var step = noteStep(function (note) {
+      err.textContent = "";
+      return sendRequest(held, what, note).then(function (res) {
+        if (res && res.ok) { status.textContent = res.message || "Sent."; box.value = ""; count.textContent = ""; shown(true); box.focus({ preventScroll: true }); return true; }
+        err.textContent = (res && (words(res.problems, res.message))) || "That could not be sent. Try again.";
+        return false;
+      }).catch(function (e) {
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+        return false;
+      });
+    }, function () { shown(false); });
     var send = button("Send this to Huston Logic", "primary", function () {
-      if (busy) return;
       var text = box.value.trim();
       status.textContent = "";
       err.textContent = "";
       if (text.length < 1 || text.length > SEND_MAX) { err.textContent = "Type what you need, in up to " + SEND_MAX + " characters."; box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
-      busy = true;
-      send.setAttribute("aria-disabled", "true");
-      sendRequest(text, what).then(function (res) {
-        busy = false;
-        send.removeAttribute("aria-disabled");
-        if (res && res.ok) { status.textContent = res.message || "Sent."; box.value = ""; count.textContent = ""; box.focus({ preventScroll: true }); return; }
-        err.textContent = (res && (words(res.problems, res.message))) || "That could not be sent. Try again.";
-      }).catch(function (e) {
-        busy = false;
-        send.removeAttribute("aria-disabled");
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
-      });
+      held = text;
+      step.open();
     });
-    var acts = el("div", "acts");
     acts.appendChild(send);
-    showView({ id: "send", title: "Send this to Huston Logic", sub: what, nodes: [label, box, help, count, status, err, acts], focus: box });
+    showView({ id: "send", title: "Send this to Huston Logic", sub: what, nodes: [label, box, help, count, status, err, step.node, acts], focus: box });
     if (prefill) box.setSelectionRange(box.value.length, box.value.length);
+  }
+
+  /* ---------- just this one, or everywhere (build 10, E1) ---------- */
+
+  var SAME_MAX = 40;
+  var SAME_ERR = "That could not be changed everywhere. Try again.";
+  /* Where else the words that are being replaced stand exactly: { choice: "one" } when nowhere (or when asking fails: saving is never held up),
+     { choice: "all", places, old } once the owner picks Everywhere, { choice: "cancel" } to keep editing. A style or any other single value
+     joins the same way: pass its place, the old value and the new one. */
+  function askSame(target, old, next) {
+    var oldText = typeof old === "string" ? old.trim() : "";
+    var one = { choice: "one" };
+    if (oldText === "" || typeof next !== "string" || oldText === next.trim()) return Promise.resolve(one);
+    return api("POST", "/owner/edit/same", { value: oldText, page: target.page, pointer: target.pointer }).then(function (res) {
+      if (!res || !res.ok || !Array.isArray(res.places) || res.places.length === 0 || res.total > SAME_MAX) return one;
+      return new Promise(function (resolve) {
+        var places = res.places;
+        var total = places.length + 1;
+        var asked = false;
+        var pick = function (ctl, answer) { asked = true; ctl.close(); resolve(answer); };
+        var list = el("ul", "samelist");
+        places.forEach(function (place) { list.appendChild(el("li", "", place.label + " on " + place.where)); });
+        var body = [el("p", "", "These words are in " + plural(places.length, "other place") + ":"), list];
+        if (places.some(function (place) { return /^settings:/.test(String(place.page)); })) body.push(el("p", "snote", EVERY_LINE));
+        var ctl = dialog("Change it everywhere?", body, [
+          { label: "Just this one", cls: "", first: true, run: function (c) { pick(c, one); } },
+          { label: "Everywhere it appears (" + total + " places)", cls: "primary", run: function (c) { pick(c, { choice: "all", places: places, old: oldText }); } },
+          { label: "Keep editing", cls: "", run: function (c) { pick(c, { choice: "cancel" }); } }
+        ]);
+        ctl.then = function () { if (!asked) resolve({ choice: "cancel" }); };
+      });
+    }).catch(function () { return { choice: "one" }; });
+  }
+  /* Saves the new words in this place and every place the owner chose, all or none, as one step the editor can undo. */
+  function saveEverywhere(target, next, chosen) {
+    var targets = [{ page: target.page, pointer: target.pointer }].concat(chosen.places.map(function (place) { return { page: place.page, pointer: place.pointer }; }));
+    return api("POST", "/owner/edit/draft", { targets: targets, value: next, was: chosen.old }).then(function (res) {
+      if (!res.ok) return { ok: false, message: words(res.problems, res.message || SAME_ERR) };
+      st.draft.count = res.count;
+      return refresh().then(function () { return { ok: true, changed: true }; });
+    });
+  }
+  /* Every save of words goes through here, so the question is asked wherever they are typed. */
+  function commitText(slot, posted) {
+    /* Words in an item or section the owner added start as a copy, so the copy's own words are never asked about. */
+    if (slot.field.kind !== "text" || /\/@[A-Za-z0-9]+\//.test(String(slot.full))) return commitTextOne(slot, posted);
+    var target = { page: slot.target, pointer: slot.ptr };
+    var current = edits[slot.full] ? edits[slot.full].value : pubs[slot.full] ? pubs[slot.full].value : slot.field.value;
+    return askSame(target, current, posted).then(function (chosen) {
+      if (chosen.choice === "cancel") return { ok: false, message: "" };
+      if (chosen.choice === "all") return saveEverywhere(target, posted, chosen);
+      return commitTextOne(slot, posted);
+    });
   }
 
   /* ---------- words: the card on a touch screen, in place with a mouse and keyboard ---------- */

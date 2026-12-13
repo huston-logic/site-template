@@ -172,6 +172,7 @@ test("something Edit mode cannot do can be sent to Huston Logic", async ({ page,
   await axeClean(page);
 
   await activate(page, sendUs, touch);
+  await activate(page, view.getByRole("button", { name: "Skip", exact: true }), touch);
   await expect(sendUs).toBeHidden();
   await expect(status).not.toBeEmpty();
   await expect(status).not.toContainText("can't do yet");
