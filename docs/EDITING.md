@@ -563,6 +563,22 @@ Set-up, for Huston Logic:
 - If the demo ask is turned off after a deploy, keep its entries in the migrations list in `wrangler.jsonc` by hand, as for booking. A storage class that has shipped cannot be dropped without a delete step.
 - Some private browsing modes block `sessionStorage`. The demo then works on the `?try-it` page itself and ends on the next page.
 
+### The sign-in link
+
+`editor.signInLink` in `site.config.ts` (default `false`) puts a small link, **Site owner? Sign in**, in the site's footer. It goes to `/owner`, where Cloudflare Access asks for the emailed code. It shows only when `signInLink` and `editor.enabled` are both `true` and the build is the production build (the editor's own pages exist only there), so it is never a dead link: a preview or a local build never shows it, and `npm run check:config` refuses `signInLink: true` without `editor.enabled`. A production build with it off is the same as before. The words are `chrome.signInLink` in `src/content/chrome.ts`. The link is plain; it opens the same gate as typing `/owner`.
+
+### When the sign-in has run out
+
+Access ends a sign-in after a while. If the owner is editing when that happens, the next save gets Access's page instead of an answer, and the bar says plainly: "Your sign-in has run out. Your unpublished changes are saved." with a link, **Sign in again**. The link goes through `/owner/edit?to=<this page>`, which signs the owner in and brings them back to the same page with Edit mode on (the return path must start with `/`, so it can only stay on the site). Nothing is lost: unpublished changes live on the site, not in the browser. Nothing here stores or checks a sign-in itself; Cloudflare Access stays the one gate.
+
+### The showcase recorder
+
+`npm run showcase:record` films the try-it editor on an already built site (`npm run build` first) and writes a short showcase to `out-showcase/` (git-ignored). It serves `out/` with `scripts/preview.mjs`, opens `/?try-it` at 390 by 844 with touch, and tells one story in 20 to 30 seconds: tap the headline and change it; ask "Make the whole page friendlier" (the demo's sample medium ask: it says back what it will do, then Build); try a look on the Style screen; press Undo, which names its step.
+
+It makes: `showcase.mp4` (H.264, yuv420p, `+faststart`, no sound, plays in iPhone Safari), `showcase.webm` (VP9), `poster.jpg`, `step-1.png` to `step-4.png`, and `captions.json` (each step's text with start and end seconds; captions are data, never drawn into the video). The three video files together stay under 2 MB; the script tries stronger compression until they do and says so if they cannot. It uses the installed Google Chrome (`SHOWCASE_CHROME` names another browser; default `/usr/bin/google-chrome`) and the system `ffmpeg`, and adds no dependency. Without `ffmpeg` it writes only the stills and `captions.json` and prints one line saying so.
+
+`--live --url <address>` types the medium ask for real instead of playing the sample, for a later run against a live model: for example `npm run showcase:record -- --live --url "https://example.com/?try-it"` on a site whose demo ask is on. It is never the default, because it spends credits.
+
 ## Collections, business details, brand and the notice
 
 Besides page text, the owner can ask for these by chat. Each one goes through the same steps as a page change: the list, the yes, the optional preview, then publish. Limits are the ones the site checks.
@@ -1022,7 +1038,7 @@ On the `brand` settings, only `/logo` can be set with `set` (colors and fonts ha
 
 ## The owner page
 
-The owner signs in at `https://[[Site domain]]/owner`. The page is plain HTML. It loads one small script, which shows upload progress. The upload form works without that script too: a single file always works, and several files post in one request. The signed-in email is shown in the header. When Edit mode is on, the page also has an "Edit this site" button. Below the header, the page has five sections, in this order:
+The owner signs in at `https://[[Site domain]]/owner`. The page is plain HTML. It loads one small script, which shows upload progress. The upload form works without that script too: a single file always works, and several files post in one request. The signed-in email is shown in the header. When Edit mode is on, the page leads with one clear **Edit this site** button, the first thing under the heading. Next comes **Add this to your home screen**, a closed tip that opens to two lines: on an iPhone, tap Share, then Add to Home Screen; on Android, open the browser menu, then Add to Home screen or Install. A phone then opens the owner page, and the button, in one tap. Below that, the page has five sections, in this order:
 
 - **Waiting for your yes.** Each proposal with its change list, a "Review and publish" button and its preview link. Publish and Discard are on the confirmation page. The confirmation page shows the thumbnails of the proposal's new photos beside the change list.
 - **Your uploads.** A form to choose photos or PDFs, with the limits in one line. Below it, a grid of uploads, newest first, each with a thumbnail (PDFs show a document tile), its name, kind and size, the "On your site" tag when it is used, and "Removed in N days". Each upload has Rename and Remove. See Uploads above.
@@ -1159,6 +1175,7 @@ Open `editor` in `site.config.ts` and fill in:
 - `kv.oauth` and `kv.editor`: the two ids from step c.
 - `rateLimitId`: the next free id in the Editor column of [docs/HOSTING.md](HOSTING.md). For the next new site it is `"2003"`.
 - `dailyChangeLimit`: only if it should not be 10.
+- `signInLink`: `false` unless the owner wants it (see "The sign-in link" below).
 
 While `enabled` is `false`, nothing is checked. Once it is `true`, `npm run check:config` names each value that is still missing. Then run:
 
