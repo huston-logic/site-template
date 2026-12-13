@@ -891,7 +891,7 @@ function locateHidden(registry: readonly AnyBlockDefinition[], snapshot: Snapsho
       const kept = entries?.filter((entry) => entry.removed !== true);
       const place = kept ? kept.findIndex((entry) => !isNewEntry(entry) && entry.from === index) : index;
       const keep = mustKeep({ page, type: definition.type, index: place === -1 ? index : place, contactPath, catalogPath });
-      if (keep !== null) return { ok: false, problem: keep.replace("has to stay", "has to stay on the page").replace("needs it", "needs it, so it can't be hidden") };
+      if (keep !== null) return { ok: false, problem: keep };
     }
     return { ok: true, field: { pointer, kind: "text", label: definition.title, max: 1, min: 0, required: false }, current, value: wanted };
   }

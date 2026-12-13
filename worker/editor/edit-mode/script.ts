@@ -577,6 +577,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".sbar{background:" + C.soft + ";color:" + C.ink + ";border:2px solid " + C.line + ";border-radius:16px;margin:8px 12px;padding:8px 12px;font:16px/1.4 system-ui,sans-serif}",
       ".sbar.fresh{border-style:dashed;border-color:" + A + "}",
       ".sbar.gone{border-style:dashed;border-color:" + C.warn + "}",
+      ".sbar.thin{border-style:dotted;margin:4px 12px;padding:2px 12px}",
       ".lab{font-weight:700}",
       ".lab:focus{outline:3px solid " + A + ";outline-offset:2px}",
       ".tag{color:" + C.muted + ";font-weight:600}",
@@ -718,7 +719,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "[data-hl-found][data-hl-b]{outline-offset:-4px!important;box-shadow:inset 0 0 0 8px " + C.white + "!important}" +
       "[data-hl-pop]{animation:hl-pop 700ms ease-out}" +
       "@keyframes hl-pop{0%{box-shadow:0 0 0 0 rgba(109,40,217,.6)}100%{box-shadow:0 0 0 16px rgba(109,40,217,0)}}" +
-      "[data-hl-sect=removed]{display:none!important}" +
+      "[data-hl-sect=removed],[data-hl-sect=hidden]{display:none!important}" +
+      "[data-hl-item=hidden]:not([data-hl-off]){display:none!important}" +
       "[data-hl-item=removed]:not([data-hl-off]){display:none!important}" +
       "[data-hl-item=new][data-hl-off]{display:none!important}" +
       "[data-hl-item=new]:not([data-hl-off]){outline:3px dashed " + C.acc + ";outline-offset:3px}" +
@@ -2119,6 +2121,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (inItem) {
       var itemWhy = lay.frozen ? FROZEN : inItem.list.canRemove ? "" : "This section needs at least " + inItem.list.min + " " + (inItem.list.min === 1 ? inItem.list.itemLabel.toLowerCase() : inItem.list.label.toLowerCase()) + ", so this one can't be taken out.";
       addAct(host, "Take out this item", function () { removeItem(inItem.list, inItem.ref); }, itemWhy, "item-out");
+      addAct(host, "Move this item up", function () { moveItem(inItem.list, inItem.ref, "up"); }, moveWhy(inItem.list, inItem.ref, "up"), "item-up");
+      addAct(host, "Move this item down", function () { moveItem(inItem.list, inItem.ref, "down"); }, moveWhy(inItem.list, inItem.ref, "down"), "item-down");
+      if (typeof inItem.ref === "number") addAct(host, "Hide this item", function () { toggleItem(inItem.list, inItem.ref, true, true); }, lay.frozen ? FROZEN : "", "item-hide");
     }
     var docItem = docItemOf(ctx.slot) || ctx.outDoc;
     if (docItem && docIsOut(docItem.key)) {
@@ -2134,6 +2139,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (/^\d+$/.test(String(ctx.sectionKey))) addAct(host, "Design", function () { designView(ctx); }, why, "design");
       addAct(host, "Move up", function () { moveSection(e, "up"); }, why || e.up, "up");
       addAct(host, "Move down", function () { moveSection(e, "down"); }, why || e.down, "down");
+      addAct(host, "Hide this section", function () { toggleSection(e, true, true); }, why || (e.isNew ? "This new section isn't published yet, so it can't be hidden. Remove it instead." : e.keep), "hide");
       addAct(host, "Remove", function () { removeSection(e); }, why || e.keep, "remove");
     } else if (!inItem && !docItem) host.appendChild(el("p", "snote", "This section can't change here."));
     var nodes = screenNodes(host, ctx, "Ask for a change to this section");
@@ -4300,6 +4306,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
 
   /* Puts the page's sections in the draft's order, folds the removed ones, draws the new ones and rebuilds the strips and marks. */
   function applyLayout() {
+    remapHidden();
     removeBars();
     removeMarkHosts();
     if (!pageEl || !st || !st.layout) { drawMarks(); return; }
@@ -4317,13 +4324,17 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (e.isNew) wanted[e.key.slice(1)] = true;
       var item = { entry: e, wrap: wrap, strip: null };
       if (wrap) {
-        var kind = e.removed ? "removed" : e.isNew ? "new" : e.moved ? "moved" : "";
+        var kind = e.removed ? "removed" : e.isNew ? "new" : e.moved ? "moved" : e.hidden && !e.fileHidden ? "hidden" : "";
         if (kind) wrap.setAttribute("data-hl-sect", kind);
         else wrap.removeAttribute("data-hl-sect");
         if (!e.removed) {
           var info = pieceFor(e.type, e.isNew ? e.variant : null);
           if (info) setSpacing(wrap, info, info.joinsHero === true && prev !== null && rhythmOf(prev.type) === "hero");
-          prev = e;
+          if (!e.hidden) prev = e;
+          if (!e.isNew && (e.hidden || e.fileHidden)) {
+            item.strip = makeHideBar(e);
+            lay.bars[e.key] = item.strip;
+          }
         } else {
           item.strip = makeStrip(e);
           lay.bars[e.key] = item.strip;
@@ -4372,7 +4383,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     report("");
     api("POST", LAYOUT_URL, Object.assign({ page: pagePath }, body)).then(function (res) {
       if (!res.ok) { lay.busy = false; report(words(res.problems, res.message || "That could not be changed.")); return null; }
-      return refresh().then(function () { lay.busy = false; done(res); });
+      return refresh().then(function () { lay.busy = false; update(); done(res); });
     }).catch(function (err) { lay.busy = false; failed(err, report); });
   }
   function moveSection(e, dir) {
@@ -4413,7 +4424,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return st.lists.filter(function (l) { return l.block === n; });
   }
   function listsChanged() {
-    return !!st && Array.isArray(st.lists) && st.lists.some(function (l) { return l.removed.length > 0 || l.added.length > 0; });
+    return !!st && Array.isArray(st.lists) && st.lists.some(function (l) { return l.removed.length > 0 || l.added.length > 0 || l.moved === true; });
   }
   /* The list and item a tapped field sits in, or null. */
   function itemOf(slot) {
@@ -4459,13 +4470,24 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return list.itemLabel + " " + (index + 1);
   }
   /* A taken-out item is folded to one strip where it was, with Take back. */
-  function makeItemStrip(list, index, target) {
-    var tag = target.parentNode && (target.parentNode.tagName === "UL" || target.parentNode.tagName === "OL") ? "li" : "div";
-    var host = el(tag, "");
-    host.setAttribute("data-hl-strip", "item:" + list.block + list.pointer + "/" + index);
+  /* A strip stands among a list's items. An li cannot hold a shadow root, so in a ul or ol the strip's host is a div inside an li that is not a list item (it takes no number). */
+  function itemHost(target, key) {
+    var host = el("div", "");
+    host.setAttribute("data-hl-strip", key);
     host.style.display = "block";
-    host.style.listStyle = "none";
-    var root = host.attachShadow({ mode: "open" });
+    var outer = host;
+    if (target && target.parentNode && (target.parentNode.tagName === "UL" || target.parentNode.tagName === "OL")) {
+      outer = el("li", "");
+      outer.style.display = "block";
+      outer.style.listStyle = "none";
+      outer.appendChild(host);
+    }
+    return { outer: outer, root: host.attachShadow({ mode: "open" }) };
+  }
+  function makeItemStrip(list, index, target) {
+    var made = itemHost(target, "item:" + list.block + list.pointer + "/" + index);
+    var host = made.outer;
+    var root = made.root;
     addStyles(root);
     var name = itemName(list, index);
     var text = "Item taken out, not published";
@@ -4528,8 +4550,169 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     c.setAttribute("data-hl-item", "new");
     return c;
   }
+  /* ---------- hiding and moving (build 10, L2 and L3) ---------- */
+
+  /* A build that carries marks tells which entries of a list its page file hides (data-hl-hid), so a place on the page maps back to the file. */
+  function hidInfo(wrap) {
+    try {
+      var v = JSON.parse(wrap.getAttribute("data-hl-hid") || "[]");
+      return Array.isArray(v) ? v : [];
+    } catch (err) { return []; }
+  }
+  function fileIndexOf(info, place) {
+    var hidden = info.h.map(function (x) { return x.i; });
+    var at = -1;
+    var seen = -1;
+    while (seen < place) {
+      at += 1;
+      if (hidden.indexOf(at) < 0) seen += 1;
+    }
+    return at;
+  }
+  /* Once per block: the marks inside a block that holds hidden entries are numbered by the page, so they are numbered by the file instead. */
+  function remapHidden() {
+    if (!pageEl) return;
+    pageEl.querySelectorAll("[data-hl-hid]").forEach(function (wrap) {
+      if (wrap.getAttribute("data-hl-remapped")) return;
+      wrap.setAttribute("data-hl-remapped", "1");
+      var info = hidInfo(wrap);
+      if (info.length === 0) return;
+      wrap.querySelectorAll("[data-hl-f]").forEach(function (n) {
+        var m = /^(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+)(\/.*)?$/.exec(n.getAttribute("data-hl-f") || "");
+        if (!m) return;
+        info.forEach(function (l) {
+          if (l.p === m[1]) n.setAttribute("data-hl-f", m[1] + "/" + fileIndexOf(l, Number(m[2])) + (m[3] || ""));
+        });
+      });
+    });
+  }
+  /* Hide or show one thing: a set on its hidden, through the draft route, then the state again. */
+  function hideCall(pointer, value, done, fail) {
+    if (lay.busy || lay.frozen) return;
+    var report = fail || say;
+    lay.busy = true;
+    report("");
+    api("POST", "/owner/edit/draft", { page: pagePath, pointer: pointer, value: value }).then(function (res) {
+      if (!res.ok) { lay.busy = false; report(words(res.problems, res.message || "That could not be changed.")); return null; }
+      return refresh().then(function () { lay.busy = false; update(); done(res); });
+    }).catch(function (err) { lay.busy = false; failed(err, report); });
+  }
+  /* One thin bar: what is hidden, and one button to show it again (or hide it again). It stands where the hidden thing was. */
+  function thinBar(host, root, text, name, buttonLabel, run) {
+    addStyles(root);
+    var box = el("div", "sbar thin");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", text);
+    var row = el("div", "row");
+    var label = el("div", "lab", text);
+    label.setAttribute("tabindex", "-1");
+    row.appendChild(label);
+    var btn = null;
+    if (lay.frozen) row.appendChild(el("span", "tag", "Being published"));
+    else {
+      btn = button(buttonLabel, "", run);
+      btn.setAttribute("aria-label", buttonLabel + ": " + name);
+      row.appendChild(btn);
+    }
+    box.appendChild(row);
+    root.appendChild(box);
+    return { host: host, label: label, restore: btn };
+  }
+  function makeHideBar(e) {
+    var name = nameOf(e);
+    var text = e.hidden ? (e.fileHidden ? "Hidden: " : "Hidden, not published: ") + name : "Will show when published: " + name;
+    var h = barHost(e.key);
+    return thinBar(h.host, h.root, text, name, e.hidden ? "Show again" : "Hide again", function () { toggleSection(e, !e.hidden, false); });
+  }
+  function toggleSection(e, hide, fromSheet) {
+    var name = nameOf(e);
+    hideCall("/blocks/" + e.key + "/hidden", hide ? true : null, function () {
+      if (fromSheet) closeSheet({ noFocus: true });
+      announce((hide ? "Hid " : "Showed ") + name + (hide ? "" : " again") + ", not published." + (hide ? " Show again is where it was." : ""));
+      var bar = lay.bars[e.key];
+      var target = hide && bar ? bar.restore || bar.label : null;
+      var m = marks[e.key];
+      if (target) target.focus();
+      else if (m && m.btn.isConnected) m.btn.focus({ preventScroll: true });
+    }, fromSheet ? sheetSay : say);
+  }
+  function itemPointerOf(list, index) {
+    return "/blocks/" + list.block + "/content" + list.pointer + "/" + index + "/hidden";
+  }
+  function hiddenItemName(list, index, wrap) {
+    var found = "";
+    hidInfo(wrap).forEach(function (l) { if (l.p === list.pointer) l.h.forEach(function (x) { if (x.i === index && x.l) found = x.l; }); });
+    return found ? itemName(list, index) + ": " + found : itemName(list, index);
+  }
+  /* A hidden item's bar: where the item was, when the page still holds it (hidden in this draft), else at the end of its section. */
+  function makeItemHideBar(list, index, target, wrap) {
+    var name = hiddenItemName(list, index, wrap);
+    var inFile = (list.fileHidden || []).indexOf(index) >= 0;
+    var hidden = (list.hidden || []).indexOf(index) >= 0;
+    var text = hidden ? (inFile ? "Hidden: " : "Hidden, not published: ") + name : "Will show when published: " + name;
+    var made = itemHost(target, "hid:" + list.block + list.pointer + "/" + index);
+    var host = made.outer;
+    var bar = thinBar(host, made.root, text, name, hidden ? "Show again" : "Hide again", function () { toggleItem(list, index, !hidden); });
+    if (target) target.parentNode.insertBefore(host, target);
+    else wrap.appendChild(host);
+    return bar;
+  }
+  function toggleItem(list, index, hide, fromSheet) {
+    hideCall(itemPointerOf(list, index), hide ? true : null, function () {
+      if (fromSheet) closeSheet({ noFocus: true });
+      announce((hide ? "Hid " : "Showed ") + itemName(list, index).toLowerCase() + (hide ? "" : " again") + ", not published." + (hide ? " Show again is where it was." : ""));
+      var bar = lay.itemBars[list.block + list.pointer + "|" + index];
+      var target = hide && bar ? bar.restore || bar.label : null;
+      var m = marks[String(list.block)];
+      if (target) target.focus();
+      else if (m && m.btn.isConnected) m.btn.focus({ preventScroll: true });
+    }, fromSheet ? sheetSay : say);
+  }
+  /* The items on the page in the owner's order: the nodes that show now swap places until they read in the order the list says. */
+  function placeInOrder(list, found) {
+    var want = [];
+    (list.refs || []).forEach(function (ref) {
+      var n = typeof ref === "number" ? found.els[ref] : lay.clones[list.block + "|" + list.pointer + "|" + String(ref).slice(1)];
+      var mode = n ? n.getAttribute("data-hl-item") : null;
+      if (n && n.isConnected && mode !== "removed" && mode !== "hidden") want.push(n);
+    });
+    if (want.length < 2) return;
+    var now = want.slice().sort(function (a, b) { return a.compareDocumentPosition(b) & 4 ? -1 : 1; });
+    if (now.every(function (n, i) { return n === want[i]; })) return;
+    var marksAt = now.map(function (n) {
+      var m = document.createComment("");
+      n.parentNode.insertBefore(m, n);
+      return m;
+    });
+    want.forEach(function (n, i) { marksAt[i].parentNode.insertBefore(n, marksAt[i]); });
+    marksAt.forEach(function (m) { m.remove(); });
+  }
+  function moveItem(list, ref, dir) {
+    layoutCall({ action: "move-item", block: list.block, list: list.pointer, index: ref, direction: dir }, function () {
+      closeSheet({ noFocus: true });
+      announce("Moved " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + list.itemLabel.toLowerCase()) + " " + dir + ", not published.");
+      var wrap = wrapOf(String(list.block));
+      var n = typeof ref === "number" ? (wrap ? itemEls(wrap, list.pointer).els[ref] : null) : lay.clones[list.block + "|" + list.pointer + "|" + String(ref).slice(1)];
+      var first = n ? firstSlotIn(n) : null;
+      if (n && n.scrollIntoView) n.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+      if (first) first.node.focus({ preventScroll: true });
+      else focusMark(list.block);
+    }, sheetSay);
+  }
+  /* Why an item cannot go up or down: it is first or last among the items that show. */
+  function moveWhy(list, ref, dir) {
+    if (lay.frozen) return FROZEN;
+    var refs = (list.refs || []).filter(function (r) { return typeof r !== "number" || (list.hidden || []).indexOf(r) < 0; });
+    var at = refs.indexOf(ref);
+    if (at < 0) return "";
+    if (dir === "up" && at === 0) return "This " + list.itemLabel.toLowerCase() + " is already first.";
+    if (dir === "down" && at === refs.length - 1) return "This " + list.itemLabel.toLowerCase() + " is already last.";
+    return "";
+  }
+
   /* Draws the lists as the draft leaves them: taken-out items folded to strips, added items as copies after the last one. */
   function applyLists() {
+    remapHidden();
     removeItemBars();
     var wanted = {};
     if (pageEl && st && Array.isArray(st.lists)) {
@@ -4539,15 +4722,25 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         var found = itemEls(wrap, list.pointer);
         var isGone = {};
         list.removed.forEach(function (i) { isGone[i] = true; });
+        var asHidden = {};
+        (list.hidden || []).forEach(function (i) { asHidden[i] = true; });
         var originals = Object.keys(found.els).filter(function (k) { return k.charAt(0) !== "@"; }).map(Number).sort(function (a, b) { return a - b; });
         originals.forEach(function (i) {
           var n = found.els[i];
           if (isGone[i]) {
             n.setAttribute("data-hl-item", "removed");
             lay.itemBars[list.block + list.pointer + "|" + i] = makeItemStrip(list, i, n);
-          } else if (n.getAttribute("data-hl-item") === "removed") n.removeAttribute("data-hl-item");
+          } else if (asHidden[i]) {
+            n.setAttribute("data-hl-item", "hidden");
+            lay.itemBars[list.block + list.pointer + "|" + i] = makeItemHideBar(list, i, n, wrap);
+          } else if (n.getAttribute("data-hl-item") === "removed" || n.getAttribute("data-hl-item") === "hidden") n.removeAttribute("data-hl-item");
         });
-        var kept = originals.filter(function (i) { return !isGone[i]; });
+        /* An item the page file hides is not on the page, so its bar goes at the end of its section. */
+        (list.fileHidden || []).forEach(function (i) {
+          if (!found.els[i]) lay.itemBars[list.block + list.pointer + "|" + i] = makeItemHideBar(list, i, null, wrap);
+        });
+        var kept = originals.filter(function (i) { return !isGone[i] && !asHidden[i]; });
+        if (kept.length === 0) kept = originals.filter(function (i) { return !isGone[i]; });
         var tail = found.els[kept.length > 0 ? kept[kept.length - 1] : originals[originals.length - 1]];
         var template = tail || null;
         list.added.forEach(function (a) {
@@ -4562,6 +4755,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
           }
           tail = c;
         });
+        placeInOrder(list, found);
       });
     }
     Object.keys(lay.clones).forEach(function (key) {

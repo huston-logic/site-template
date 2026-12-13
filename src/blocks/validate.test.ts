@@ -192,3 +192,17 @@ describe("placement.onlyOn", () => {
     assert.deepEqual(validateRegistry([first, { ...hero(), collection: "posts" }]), []);
   });
 });
+
+describe("a hidden section", () => {
+  const registry = [first, { ...hero(), placement: { position: "any" as const, maxPerPage: 2, rhythm: "section" as const } }];
+  const withHidden = (hidden: unknown) => ({
+    file: "home.json",
+    data: { path: "/", title: "t", description: "d", status: "live", blocks: [{ type: "first", content: { heading: "x" } }, { type: "latest", hidden, content: { heading: "x" } }] },
+  });
+  const contact = page("/contact", "contact.json", "first");
+  it("takes hidden: true, and refuses any other value", () => {
+    assert.deepEqual(validatePages([withHidden(true), contact], registry, repo), []);
+    assert.ok(validatePages([withHidden("yes"), contact], registry, repo).some((p) => p.includes('"hidden" must be true')));
+    assert.ok(validatePages([withHidden(false), contact], registry, repo).some((p) => p.includes('"hidden" must be true')));
+  });
+});

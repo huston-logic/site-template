@@ -44,7 +44,7 @@ const targeted = (properties: Record<string, unknown>) => ({
 const position = (what: string) => ({ type: "integer", minimum: 1, description: `${what} (1-based, as the owner sees it).` });
 const pointer = {
   type: "string",
-  description: 'JSON Pointer inside the page, such as "/blocks/1/content/paragraphs/1" (indexes here start at 0).',
+  description: 'JSON Pointer inside the page, such as "/blocks/1/content/paragraphs/1/text" (indexes here start at 0).',
 };
 const strict = (properties: Record<string, unknown>) => ({
   type: "object",

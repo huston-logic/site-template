@@ -397,18 +397,30 @@
             "max": 8
           },
           "of": {
-            "kind": "text",
+            "kind": "object",
             "label": "Paragraph",
             "required": true,
-            "max": 900
+            "fields": [
+              {
+                "name": "text",
+                "kind": "text",
+                "label": "Paragraph",
+                "required": true,
+                "max": 900
+              }
+            ]
           }
         }
       ],
       "example": {
         "heading": "A short heading that says what this section covers",
         "paragraphs": [
-          "A paragraph of plain text that describes itself.",
-          "A second paragraph, also plain text, that continues the thought."
+          {
+            "text": "A paragraph of plain text that describes itself."
+          },
+          {
+            "text": "A second paragraph, also plain text, that continues the thought."
+          }
         ]
       }
     },
@@ -1073,10 +1085,18 @@
             "max": 4
           },
           "of": {
-            "kind": "text",
+            "kind": "object",
             "label": "Paragraph",
             "required": true,
-            "max": 600
+            "fields": [
+              {
+                "name": "text",
+                "kind": "text",
+                "label": "Paragraph",
+                "required": true,
+                "max": 600
+              }
+            ]
           }
         },
         {
@@ -1094,8 +1114,12 @@
         },
         "heading": "A short heading that says what the photo is about",
         "paragraphs": [
-          "A few sentences that tell the story behind the photo in plain words.",
-          "A second paragraph for the detail a visitor would ask about next."
+          {
+            "text": "A few sentences that tell the story behind the photo in plain words."
+          },
+          {
+            "text": "A second paragraph for the detail a visitor would ask about next."
+          }
         ],
         "action": {
           "label": "A short button label",

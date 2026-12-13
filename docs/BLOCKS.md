@@ -18,6 +18,11 @@ may want to change must be content fields in the block's definition, so they can
 Words that are only decoration (never read as content) stay in the design. The same report lists the words drawn inside
 a section's picture that no field marks.
 
+Repeated items are a list. Any items a block repeats (steps, cards, bullets, questions, logos, paragraphs) are one list field
+of objects, never numbered fields (`step1`, `step2`) and never a list of plain words. The owner can then add to the list, take
+from it, move an item up or down and hide an item or the whole section, all by tapping, with no AI. A hidden section or item
+stays in the file with `hidden: true` and visitors do not get it. `npm run report:lists` lists every block that breaks this.
+
 ## Page rules
 
 - **Page file.** One file per page in src/content/pages/. home.json is the home page (/); every other file is named after its path (services.json is /services; services--residential.json is /services/residential, a page under another). Paths are lowercase words joined by hyphens, one or two levels deep, and each is used once. A two-level path cannot start with /blog, the catalog page or another address the site keeps, and the catalog block stays on a one-level page.
@@ -457,7 +462,8 @@ A heading with a few paragraphs under it. Good for a story, a background or a lo
 | Field | What it is | Required | Limits |
 | --- | --- | --- | --- |
 | `heading` | Heading | yes | up to 90 characters |
-| `paragraphs` | Paragraphs | yes | 1 to 8 items, each up to 900 characters |
+| `paragraphs` | Paragraphs | yes | 1 to 8 items |
+| `paragraphs[].text` | Paragraph | yes | up to 900 characters |
 
 **Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
 
@@ -467,8 +473,12 @@ A heading with a few paragraphs under it. Good for a story, a background or a lo
 {
   "heading": "A short heading that says what this section covers",
   "paragraphs": [
-    "A paragraph of plain text that describes itself.",
-    "A second paragraph, also plain text, that continues the thought."
+    {
+      "text": "A paragraph of plain text that describes itself."
+    },
+    {
+      "text": "A second paragraph, also plain text, that continues the thought."
+    }
   ]
 }
 ```
@@ -793,7 +803,8 @@ One photo beside a heading, a few paragraphs and an optional button. Good for an
 | --- | --- | --- | --- |
 | `image` | Photo. Cropped to a 4 by 3 shape. | yes | a picture under /images/ with real alt text, shape 4:3 |
 | `heading` | Heading | yes | up to 90 characters |
-| `paragraphs` | Paragraphs | yes | 1 to 4 items, each up to 600 characters |
+| `paragraphs` | Paragraphs | yes | 1 to 4 items |
+| `paragraphs[].text` | Paragraph | yes | up to 600 characters |
 | `action` | Button | no | button words up to 40 characters, and a link |
 
 **Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
@@ -808,8 +819,12 @@ One photo beside a heading, a few paragraphs and an optional button. Good for an
   },
   "heading": "A short heading that says what the photo is about",
   "paragraphs": [
-    "A few sentences that tell the story behind the photo in plain words.",
-    "A second paragraph for the detail a visitor would ask about next."
+    {
+      "text": "A few sentences that tell the story behind the photo in plain words."
+    },
+    {
+      "text": "A second paragraph for the detail a visitor would ask about next."
+    }
   ],
   "action": {
     "label": "A short button label",

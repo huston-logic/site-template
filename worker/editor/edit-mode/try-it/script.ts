@@ -107,7 +107,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         };
         if (!it.removed.every(whole)) return;
         if (!it.added.every(function (a) { return a && whole(a.id) && Array.isArray(a.fields) && a.fields.every(function (f) { return fieldOk(f, a.id); }); })) return;
-        T.items[k] = { removed: it.removed, added: it.added, nextId: typeof it.nextId === "number" ? it.nextId : 1 };
+        var keptItem = { removed: it.removed, added: it.added, nextId: typeof it.nextId === "number" ? it.nextId : 1 };
+        var okRef = function (r) { return whole(r) || (typeof r === "string" && /^@[1-9][0-9]*$/.test(r)); };
+        if (Array.isArray(it.order) && it.order.every(okRef)) { keptItem.order = it.order; keptItem.label = typeof it.label === "string" ? it.label.slice(0, 60) : "a list"; }
+        T.items[k] = keptItem;
       });
     }
     /* Collection items added or taken out (build 9, T1), read back by the save's rules: a short key and plain words, never markup. */
@@ -208,7 +211,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var parts = k.split("|");
       var removedBlock = false;
       (T.lay[parts[0]] || []).forEach(function (x) { if (x.key === parts[1] && x.removed) removedBlock = true; });
-      if (!removedBlock) n += T.items[k].removed.length + T.items[k].added.length;
+      if (!removedBlock) n += T.items[k].removed.length + T.items[k].added.length + tryMoveCount(T.items[k]);
     });
     n += Object.keys(T.dx).length;
     Object.keys(T.lay).forEach(function (path) {
@@ -240,7 +243,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!page || !Array.isArray(page.layout)) return null;
     if (!T.lay[page.path]) {
       T.lay[page.path] = page.layout.map(function (l) {
-        return tryPlace({ key: String(l.index), from: l.index, type: l.type, variant: l.variant, title: l.title, position: l.position, maxPerPage: l.maxPerPage, keep: l.keep });
+        var placed = tryPlace({ key: String(l.index), from: l.index, type: l.type, variant: l.variant, title: l.title, position: l.position, maxPerPage: l.maxPerPage, keep: l.keep });
+        placed.fileHidden = l.hidden === true;
+        return placed;
       });
     }
     return T.lay[page.path];
@@ -289,7 +294,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var i = live.indexOf(e);
       var lim = i >= 0 ? limits[i] : { up: null, down: null };
       var keep = i === 0 ? TOP_WHY : e.isNew ? null : e.keep;
-      return { key: e.key, type: e.type, variant: e.variant, title: e.title, isNew: e.isNew, removed: e.removed, moved: !e.isNew && !e.removed && !staying[e.from], keep: keep, up: lim.up, down: lim.down };
+      var gone = T.edits[tryEditKey("/blocks/" + e.key + "/hidden", path)];
+      var fileHidden = !e.isNew && e.fileHidden === true;
+      return { key: e.key, type: e.type, variant: e.variant, title: e.title, isNew: e.isNew, removed: e.removed, moved: !e.isNew && !e.removed && !staying[e.from], hidden: !e.isNew && (gone ? gone.value === true : fileHidden), fileHidden: fileHidden, keep: keep, up: lim.up, down: lim.down };
     });
   }
   function tryLayoutOf(path) {
@@ -402,7 +409,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var path = body && body.page;
     if (typeof path !== "string" || path !== pagePath) return Promise.resolve(tryRefuse("That isn't this page."));
     return tryPage().then(function (page) {
-      if (page && (body.action === "add-item" || body.action === "remove-item" || body.action === "restore-item")) return T.pages[path] ? tryRefuse("Publish this new page first; then its lists can be changed.") : tryListAction(page, body);
+      if (page && (body.action === "add-item" || body.action === "remove-item" || body.action === "restore-item" || body.action === "move-item" || body.action === "reset-order")) return T.pages[path] ? tryRefuse("Publish this new page first; then its lists can be changed.") : tryListAction(page, body);
       var list = T.pages[path] ? T.lay[path] : tryEnsure(page);
       if (!list) return tryRefuse("Sections can't be changed on this page.");
       var at = -1;
@@ -952,8 +959,44 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (text.length < 1 || text.length > 1000) return tryRefuse("Type what you need, in up to 1000 characters.");
     return { ok: true, message: SEND_NOTE, left: 5 };
   }
+  var TRY_HIDDEN = /^\/blocks\/(\d+)\/(?:hidden|content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+)\/hidden)$/;
+  /* Hide or show a section or one item of a list in this tab: the same checks as the Worker's (hidden is true, or null to show again; the top section and the last entries a list needs stay). */
+  function tryHide(page, body, m) {
+    var value = body.value;
+    if (value !== true && value !== null && value !== false) return tryRefuse("A section or an item is either hidden or shown.");
+    var wanted = value === true ? true : null;
+    var path = pagePath;
+    var edit = function (ptr) { return T.edits[tryEditKey(ptr, path)]; };
+    if (m[2] === undefined) {
+      var list = tryEnsure(page);
+      var view = list ? tryEntries(path).filter(function (x) { return x.key === m[1]; })[0] : null;
+      if (!view || view.isNew) return tryRefuse("That can't be changed on this page.");
+      if (view.removed) return tryRefuse("Take this section back first.");
+      if (wanted === true && view.keep) return tryRefuse(view.keep);
+      var current = view.fileHidden ? true : null;
+      if (wanted === current) delete T.edits[tryEditKey(body.pointer)];
+      else T.edits[tryEditKey(body.pointer)] = { page: path, pointer: body.pointer, value: wanted, before: current, label: view.title };
+      return { ok: true, count: tryCount() };
+    }
+    var found = null;
+    (page.lists || []).forEach(function (l) { if (String(l.block) === m[1] && l.pointer === m[2]) found = l; });
+    var at = Number(m[3]);
+    if (!found || at >= found.live) return tryRefuse("That can't be changed on this page.");
+    var d = tryItemDraft(found);
+    if (d.removed.indexOf(at) >= 0) return tryRefuse("Take this item back first.");
+    if (wanted === true) {
+      var visible = tryShownRefs(found, d).filter(function (r) { return !tryItemHidden(found, r, body.pointer); }).length;
+      if (visible <= found.min) return tryRefuse("This section needs at least " + found.min + " " + (found.min === 1 ? found.itemLabel.toLowerCase() : found.label.toLowerCase()) + ", so this one can't be hidden.");
+    }
+    var now = (found.hidden || []).indexOf(at) >= 0 ? true : null;
+    if (wanted === now) delete T.edits[tryEditKey(body.pointer)];
+    else T.edits[tryEditKey(body.pointer)] = { page: path, pointer: body.pointer, value: wanted, before: now, label: found.itemLabel + " " + (at + 1) };
+    return { ok: true, count: tryCount() };
+  }
   function trySave(page, body) {
     if (!body || body.page !== pagePath) return tryRefuse("That isn't this page.");
+    var hid = page && body.pointer ? TRY_HIDDEN.exec(String(body.pointer)) : null;
+    if (hid) return tryHide(page, body, hid);
     var field = tryField(page, body.pointer);
     if (!field) return tryRefuse("That can't be changed on this page.");
     var checked = tryCheck(field, body.value);
@@ -981,11 +1024,41 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (m[4] !== undefined) return !d || !d.added.some(function (a) { return a.id === Number(m[4]); });
     return !!d && d.removed.indexOf(Number(m[3])) >= 0;
   }
-  function tryShownRefs(list, d) {
+  function tryNatural(live, d) {
     var refs = [];
-    for (var i = 0; i < list.live; i++) if (d.removed.indexOf(i) < 0) refs.push(i);
+    for (var i = 0; i < live; i++) refs.push(i);
     d.added.forEach(function (a) { refs.push("@" + a.id); });
     return refs;
+  }
+  function tryShownRefs(list, d) {
+    var all = tryNatural(list.live, d);
+    var first = (d.order || []).filter(function (r) { return all.indexOf(r) >= 0; });
+    var full = first.concat(all.filter(function (r) { return first.indexOf(r) < 0; }));
+    return full.filter(function (r) { return typeof r === "string" || d.removed.indexOf(r) < 0; });
+  }
+  /* Whether an item is hidden once this tab's changes are on: a hide or show on an original item, else the page file's. */
+  function tryItemHidden(list, ref, pointer) {
+    if (typeof ref !== "number") return false;
+    var ptr = pointer || "/blocks/" + list.block + "/content" + list.pointer + "/" + ref + "/hidden";
+    var e = T.edits[tryEditKey(ptr)];
+    return e ? e.value === true : (list.hidden || []).indexOf(ref) >= 0;
+  }
+  /* How many items the order moves: the Worker's own count (a remove and an insert for each item out of its place). */
+  function tryMoveCount(d) {
+    if (!d.order) return 0;
+    var live = d.order.filter(function (r) { return typeof r === "number"; }).length;
+    var all = tryNatural(live, d);
+    var wanted = d.order.filter(function (r) { return all.indexOf(r) >= 0 && (typeof r === "string" || d.removed.indexOf(r) < 0); });
+    var now = all.filter(function (r) { return typeof r === "string" || d.removed.indexOf(r) < 0; });
+    var n = 0;
+    wanted.forEach(function (ref, place) {
+      if (now[place] === ref) return;
+      var from = now.indexOf(ref);
+      now.splice(from, 1);
+      now.splice(place, 0, ref);
+      n += 1;
+    });
+    return n;
   }
   /* The fields of one item as the page shows them with this tab's words in: an original's from the page file, an added item's from its own copy. */
   function tryItemFields(page, list, ref) {
@@ -1024,6 +1097,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       max: list.max,
       live: list.live,
       removed: d.removed.slice(),
+      moved: !!d.order,
+      refs: tryShownRefs(list, d),
+      hidden: tryShownRefs(list, d).filter(function (r) { return tryItemHidden(list, r); }),
+      fileHidden: (list.hidden || []).slice(),
       added: d.added.map(function (a) {
         return { id: a.id, fields: a.fields.map(function (f) {
           var full = "/blocks/" + list.block + "/content" + f.pointer;
@@ -1032,7 +1109,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         }) };
       }),
       canAdd: shown < list.max,
-      canRemove: shown > list.min
+      canRemove: tryShownRefs(list, d).filter(function (r) { return !tryItemHidden(list, r); }).length > list.min
     };
   }
   function tryLists(page) {
@@ -1062,12 +1139,42 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return out;
     };
     var tooFew = "This section needs at least " + list.min + " " + (list.min === 1 ? one : noun) + ", so this one can't be taken out.";
+    var visible = refs.filter(function (r) { return !tryItemHidden(list, r); }).length;
+    /* An order that is the page file's own is no order at all. */
+    var settle = function () {
+      if (!d.order) return;
+      var natural = tryNatural(list.live, d);
+      if (d.order.length === natural.length && d.order.every(function (r, i) { return r === natural[i]; })) delete d.order;
+    };
+    if (body.action === "reset-order") {
+      delete d.order;
+      return answer();
+    }
+    if (body.action === "move-item") {
+      var at = refs.indexOf(body.index);
+      if (at < 0 || (body.direction !== "up" && body.direction !== "down")) return tryRefuse("That item isn't on this page any more. Reload the page and try again.");
+      var step = body.direction === "up" ? -1 : 1;
+      var next = at + step;
+      while (next >= 0 && next < refs.length && tryItemHidden(list, refs[next])) next += step;
+      if (next < 0 || next >= refs.length) return tryRefuse("This " + one + " is already " + (body.direction === "up" ? "first" : "last") + ".");
+      var order = d.order ? d.order.slice() : tryNatural(list.live, d);
+      var a = order.indexOf(body.index);
+      var b = order.indexOf(refs[next]);
+      var swap = order[a];
+      order[a] = order[b];
+      order[b] = swap;
+      d.order = order;
+      d.label = list.label;
+      settle();
+      return answer();
+    }
     if (body.action === "add-item") {
       if (refs.length >= list.max) return tryRefuse("This section can show at most " + list.max + " " + noun + ". Take one out before adding another.");
       if (refs.length === 0) return tryRefuse("There is no " + one + " here to start from, so one can't be added.");
       var id = d.nextId;
       d.nextId += 1;
       var place = refs.length + 1;
+      if (d.order) d.order.push("@" + id);
       var from = tryItemFields(page, list, refs[refs.length - 1]);
       d.added.push({ id: id, fields: from.map(function (f) {
         var copy = Object.assign({}, f);
@@ -1087,13 +1194,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var added = typeof body.index === "string" ? /^@([1-9][0-9]*)$/.exec(body.index) : null;
       if (typeof body.index === "string") {
         if (!added || !d.added.some(function (a) { return a.id === Number(added[1]); })) return tryRefuse("That item isn't on this page any more. Reload the page and try again.");
-        if (refs.length <= list.min) return tryRefuse(tooFew);
+        if (visible <= list.min) return tryRefuse(tooFew);
         d.added = d.added.filter(function (a) { return a.id !== Number(added[1]); });
+        if (d.order) d.order = d.order.filter(function (r) { return r !== body.index; });
+        settle();
         return answer();
       }
       if (typeof body.index !== "number" || body.index >= list.live) return tryRefuse("That item isn't on this page any more. Reload the page and try again.");
       if (d.removed.indexOf(body.index) >= 0) return tryRefuse("That " + one + " is already taken out.");
-      if (refs.length <= list.min) return tryRefuse(tooFew);
+      if (visible <= list.min && !tryItemHidden(list, body.index)) return tryRefuse(tooFew);
       d.removed.push(body.index);
       d.removed.sort(function (a, b) { return a - b; });
       return answer();
@@ -1121,6 +1230,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   function tryEditWords(e) {
     var v = e.value;
+    if (TRY_HIDDEN.test(String(e.pointer))) return v === true ? "Hidden: " + e.label : "Shown again: " + e.label;
     if (typeof v === "string") return v.trim() === "" ? e.label + ": removed" : e.label + ": " + tryQuote(v);
     if (v === null) return e.label + ": removed";
     if (v && typeof v === "object" && typeof v.src === "string") return e.label + ": new photo";
@@ -1178,6 +1288,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (blockGone) return;
       d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out item " + (i + 1), back: here ? { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } : null })); });
       d.added.forEach(function (a) { add(Object.assign({}, base, { id: "l:" + k + "|a" + a.id, text: "Added an item", back: here ? { route: "layout", body: { page: parts[0], action: "remove-item", block: Number(parts[1]), list: parts[2], index: "@" + a.id } } : null })); });
+      if (d.order) add(Object.assign({}, base, { id: "l:" + k + "|o", text: "Reordered: " + (d.label || "a list"), back: here ? { route: "layout", body: { page: parts[0], action: "reset-order", block: Number(parts[1]), list: parts[2] } } : null }));
     });
     Object.keys(T.dx).forEach(function (k) {
       var kind = k.split("/")[0];
@@ -1241,6 +1352,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var e = edit(String(b.pointer));
       var label = tryLower(e ? e.label : "text");
       var lead = name === "revert" ? "took back " : "";
+      if (TRY_HIDDEN.test(String(b.pointer))) {
+        var shownLabel = e ? e.label : "section";
+        if (name === "revert") return "took back " + (b.value === true ? "hiding " : "showing ") + shownLabel + " on " + where;
+        return b.value === true ? "hid " + shownLabel + " on " + where : "showed " + shownLabel + " again on " + where;
+      }
       if (page === BRAND_PAGE) return lead + "your " + label;
       if (page.indexOf("settings:") === 0) return name === "revert" ? "took back " + label : (page === VOICE_PAGE ? "your voice" : "your business facts");
       return lead + label + " on " + where;
@@ -1255,6 +1371,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (b.action === "add-item") return "added an item on " + where;
       if (b.action === "remove-item") return "took out an item on " + where;
       if (b.action === "restore-item") return "put back an item on " + where;
+      if (b.action === "move-item") return "moved an item " + (b.direction === "up" ? "up" : "down") + " on " + where;
+      if (b.action === "reset-order") return "put a list back in order on " + where;
       var entries = res && res.layout ? res.layout.entries : [];
       var key = b.action === "add" ? res.id : b.block;
       var title = "a section";

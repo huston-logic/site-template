@@ -177,7 +177,7 @@ const upload = (extra: Record<string, unknown> = {}) => ({
 });
 const pdfUpload = { id: "up000002", kind: "pdf" as const, path: "public/files/price-sheet-up000002.pdf", name: "Price sheet", sha256: "y", bytes: 240_000 };
 const withBlocks = (blocks: unknown[]) => new Map<string, unknown>([["/about", page("/about", { blocks })]]);
-const photoBlock = (image: unknown) => ({ type: "photo-text", content: { image, heading: "Us", paragraphs: ["Hello."] } });
+const photoBlock = (image: unknown) => ({ type: "photo-text", content: { image, heading: "Us", paragraphs: [{ text: "Hello." }] } });
 
 test("a new upload photo gets its own line and the image value names it with its description", () => {
   const before = withBlocks([{ type: "hero", content: { title: "About" } }]);

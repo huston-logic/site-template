@@ -53,6 +53,8 @@ export interface ListView {
   added: { id: number; fields: ValuedField[] }[];
   /** The items the list shows, in the owner's order (taken out ones left out; hidden ones in): an original index or "@<id>". */
   refs: (number | string)[];
+  /** True when the owner moved an item (the order is not the page file's). */
+  moved: boolean;
   /** The original indexes of the items hidden once the draft is applied, and of those the page file already hides. */
   hidden: number[];
   fileHidden: number[];
@@ -256,6 +258,7 @@ export function listViews(
         max: spec.field.max,
         live: live.length,
         removed: draft?.removed ?? [],
+        moved: draft?.order !== undefined,
         refs: shown.map((item) => item.ref),
         hidden: shown.flatMap((item) => (typeof item.ref === "number" && isHiddenContent(item.content) ? [item.ref] : [])).sort((a, b) => a - b),
         fileHidden: live.flatMap((item, at) => (isHiddenContent(item) ? [at] : [])),

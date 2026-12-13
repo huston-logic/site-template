@@ -19,7 +19,7 @@ const about = page({
   menu: { label: "About", order: 5, places: ["header"] },
   blocks: [
     { type: "hero", content: { title: "About us" } },
-    { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: ["We have been here a while."] } },
+    { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: [{ text: "We have been here a while." }] } },
     { type: "closing-cta", content: { heading: "Say hello", action: { label: "Get in touch", href: "/contact" } } },
   ],
 });
@@ -260,7 +260,7 @@ test("unknown ids and bad ids are refused in plain words", async () => {
 test("a draft saved before uploads existed still loads, with no uploads", async () => {
   const t = site();
   const ai = aiApp(t);
-  const proposed = await ai("propose_change", { summary: "Hours", operations: [set("/hours", "/blocks/1/content/paragraphs/1", "Friday: 9 to 3")] });
+  const proposed = await ai("propose_change", { summary: "Hours", operations: [set("/hours", "/blocks/1/content/paragraphs/1/text", "Friday: 9 to 3")] });
   const key = `proposal:${proposalId(proposed)}`;
   const draft = JSON.parse(t.kv.store.get(key)?.value ?? "{}") as Record<string, unknown>;
   delete draft.uploads;
