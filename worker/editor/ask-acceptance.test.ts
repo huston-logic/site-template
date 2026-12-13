@@ -154,7 +154,7 @@ test("needs us: the reason, then Send opens one issue through GitHub, once", asy
   assert.equal(sentIt.body.request, 1);
   assert.equal(rig.t.github.issues.length, 1);
   assert.match(rig.t.github.issues[0].body, /Please add a section about our team/);
-  assert.match(rig.t.github.issues[0].body, /Page: \//);
+  assert.match(rig.t.github.issues[0].body, /Pages and sections: \//);
   assert.match(rig.t.github.issues[0].body, /Asked in Edit mode's ask box\. The AI said: Adding a section is not something Edit mode can do yet\./);
   assert.deepEqual(rig.t.github.issues[0].labels, ["owner-request"]);
 
@@ -384,7 +384,7 @@ test("the owner page shows the month's counts and an estimate, and the usage log
   assert.ok(counts.length >= 3);
   for (const [key, entry] of counts) {
     assert.doesNotMatch(entry.value, /secret|shorter|headline|Things done/, key);
-    if (key.startsWith("askmonth")) assert.deepEqual(Object.values(JSON.parse(entry.value)).map((value) => typeof value), Array(6).fill("number"));
+    if (key.startsWith("askmonth")) assert.deepEqual(Object.values(JSON.parse(entry.value)).map((value) => typeof value), Array(6).fill("number").concat("object"));
     else assert.match(entry.value, /^\d+$/, key);
   }
 });

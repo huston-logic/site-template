@@ -804,6 +804,10 @@ export function createEditor(deps: EditorDeps): Editor {
       }
     },
 
+    async planPhoto(id, side) {
+      return inbox ? inbox.resized(String(id), side) : null;
+    },
+
     async uploads(): Promise<ToolResult<UploadView[]>> {
       if (!inbox) return { text: NO_UPLOADS, data: [], isError: true };
       const records = await inbox.list();

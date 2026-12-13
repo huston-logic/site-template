@@ -132,6 +132,8 @@ export interface AskAnswer {
   cost?: number;
   /** big: what would need building, as text. */
   needs?: string;
+  /** done and partial after a plan: what its steps did that is not one field (a section added, moved or removed, a list item, a new page), one plain line each. */
+  did?: string[];
   /** partial: the parts that could not be done, in plain words (the landed ones are in `changed`). */
   notDone?: string[];
 }

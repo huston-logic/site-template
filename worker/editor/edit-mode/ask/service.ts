@@ -8,10 +8,15 @@ import { ownerKey } from "../../owner-id.ts";
 import type { Editor, Owner } from "../../types.ts";
 import { GITHUB_DOWN } from "../../types.ts";
 import type { EditStateData, LayoutInput, LayoutSaveData, SectionChoice } from "../drafts.ts";
+import { sendRequest } from "../request.ts";
 import {
+  ASK_COSTS,
   ASK_LIMITS,
   ASK_SECTION_TOOLS,
   ASK_TOOLS,
+  PLAN_TOOL,
+  SIZE_TOOL,
+  SIZES,
   type AskAnswer,
   type AskDropAnswer,
   type AskSendAnswer,
@@ -23,7 +28,9 @@ import {
   type SuggestAnswer,
   type SuggestStyle,
 } from "./contract.ts";
+import { askKey } from "./key.ts";
 import { createMeter } from "./meter.ts";
+import { buildPlanContext, buildPlanPrompt, filesBlock, planTools, readPlan, runPlan } from "./plan.ts";
 import { buildPrompt, type AskField, type PageSection } from "./prompt.ts";
 import { callAsk, type ProviderResult } from "./provider.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, type SuggestField } from "./suggest.ts";
@@ -41,7 +48,8 @@ export interface AskDeps {
   settings: AskSettings;
   /** The site's IANA time zone (`business.timeZone`): months and days roll over there. */
   timeZone: string;
-  apiKey: string;
+  /** Where the API key is read from (`askKey`): the Worker's environment. */
+  env: { ANTHROPIC_API_KEY?: string | undefined };
   fetch?: typeof fetch;
   now?: () => Date;
 }
@@ -50,6 +58,10 @@ export interface AskService {
   ask(owner: Owner, body: unknown): Promise<{ status: number; body: AskAnswer }>;
   /** One suggestion for one text field: nothing is saved (design P6). */
   suggest(owner: Owner, body: unknown): Promise<{ status: number; body: SuggestAnswer }>;
+  /** Build, after a say-back: takes the rest of the credits, asks the plan model and puts the plan in the draft as one step (build 9, A3). */
+  build(owner: Owner): Promise<{ status: number; body: AskAnswer }>;
+  /** Cancel or Change my ask: forgets the say-back. Nothing was spent beyond the first ask. */
+  cancel(owner: Owner): Promise<{ status: number; body: AskDropAnswer }>;
   drop(owner: Owner): Promise<{ status: number; body: AskDropAnswer }>;
   send(owner: Owner): Promise<{ status: number; body: AskSendAnswer }>;
   /** The state answer's `ask` key; `lastAsk` is what the draft already reported. */
@@ -63,6 +75,8 @@ const TAP_FIRST = "That is too much to look at at once. Tap the section you mean
 const NO_PAGE = "That page can't be changed here.";
 const EXPIRED_QUESTION = "That question has timed out. Say the whole thing again.";
 const NOTHING_TO_SEND = "There is nothing to send. Ask again first.";
+const SAY_BACK_GONE = "That timed out, so nothing was spent. Say the whole thing again.";
+const PLAN_UNUSABLE = "I couldn't make a plan for that, so nothing changed and the extra asks were given back. Try Build again, or say it another way.";
 
 const SUGGEST_UNUSABLE = "That didn't work, and nothing changed. Try again.";
 const SUGGEST_NOT_TEXT = "Only words can get suggestions. Tap the words you mean.";
@@ -191,7 +205,9 @@ export function createAsk(deps: AskDeps): AskService {
     }
 
     const structure = await structureOf(data);
+    const files = data.uploads === null || data.uploads === undefined ? null : filesBlock({ pages: [], draftEdits: [], uploads: data.uploads });
     const prompt = buildPrompt({
+      sizes: { files },
       ask: body.ask,
       path: body.page,
       blocks: pageBlocks,
@@ -218,7 +234,7 @@ export function createAsk(deps: AskDeps): AskService {
     // A credit is given back only while no answer has come back: once the AI has answered, the ask was paid for (design A9).
     let answered = false;
     try {
-      const result: ProviderResult = await callAsk({ apiKey: deps.apiKey, model: settings.model, system: prompt.system, user: prompt.user, fieldIds: prompt.fields.map((field) => field.id), ...(structure ? { sections: { types: [...new Set(structure.choices.map((choice) => choice.type))], variants: [...new Set(structure.choices.map((choice) => choice.variant))] } } : {}), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      const result: ProviderResult = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system: prompt.system, user: prompt.user, fieldIds: prompt.fields.map((field) => field.id), size: true, ...(structure ? { sections: { types: [...new Set(structure.choices.map((choice) => choice.type))], variants: [...new Set(structure.choices.map((choice) => choice.variant))] } } : {}), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await meter.refund(taken.charged);
         log("ask_no_answer", { status: result.status });
@@ -228,11 +244,12 @@ export function createAsk(deps: AskDeps): AskService {
       await meter.addUsage(settings.model, result.usage);
       // An answer ends a waiting "send to Huston Logic"; a question back is kept for a retry until the ask is done or sent on.
       await kv.delete(`askout:${key}`);
+      await kv.delete(`asksize:${key}`);
       if (result.kind === "unusable") {
         log("ask_unusable");
         return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
       }
-      return await outcome(owner, key, body, earlier, prompt.fields, result, structure);
+      return await outcome(owner, key, body, earlier, prompt.fields, result, structure, data);
     } catch {
       if (!answered) await meter.refund(taken.charged);
       log("ask_failed");
@@ -285,7 +302,7 @@ export function createAsk(deps: AskDeps): AskService {
 
     let answered = false;
     try {
-      const result = await callAsk({ apiKey: deps.apiKey, model: settings.model, system: prompt.system, user: prompt.user, fieldIds: [], tools: suggestTools(), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      const result = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system: prompt.system, user: prompt.user, fieldIds: [], tools: suggestTools(), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await meter.refund(taken.charged);
         log("suggest_no_answer", { status: result.status });
@@ -326,16 +343,20 @@ export function createAsk(deps: AskDeps): AskService {
     fields: AskField[],
     result: Extract<ProviderResult, { kind: "tool" }>,
     structure: Structure | null,
+    data: EditStateData,
   ): Promise<{ status: number; body: AskAnswer }> {
     const unusable = async () => {
       log("ask_unusable");
       return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
     };
 
+    if (result.name === SIZE_TOOL) return sizeOutcome(key, body, earlier, result.input, data, structure);
+
     if (result.name === ASK_TOOLS.question) {
       const question = oneLine(stringField(result.input, "question"), ASK_LIMITS.maxQuestionChars);
       if (question === null) return unusable();
       await kv.put(`askq:${key}`, JSON.stringify({ page: body.page, ask: earlier?.ask ?? body.ask, question }), { expirationTtl: ASK_LIMITS.holdSeconds });
+      await meter.recordEnd("question");
       return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question });
     }
 
@@ -369,6 +390,7 @@ export function createAsk(deps: AskDeps): AskService {
     const done = applied.data !== null && "changed" in applied.data ? applied.data : { count: 0, changed: [] };
     const { changed } = done;
     const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : `Done: ${plural(changed.length, "change", "changes")}, not yet published.`;
+    await meter.recordEnd("done");
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
   }
 
@@ -412,12 +434,153 @@ export function createAsk(deps: AskDeps): AskService {
       ...(done.position === undefined ? {} : { position: done.position, total: done.total ?? 0 }),
     };
     const message = `Done: ${action.words}, not yet published.`;
+    await meter.recordEnd("done");
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed: [], layout });
+  }
+
+  interface SizeInput {
+    size: (typeof SIZES)[number];
+    understood: string[];
+    needs: string;
+    pages: string[];
+    photos: string[];
+  }
+
+  /** size_up's input: exactly its five keys, a size from the list, one to three understood lines; the rest cleaned to what the plan may use. */
+  function parseSize(input: unknown): SizeInput | null {
+    if (!isObject(input) || Object.keys(input).sort().join(",") !== "needs,pages,photos,size,understood") return null;
+    const { size, understood, needs, pages, photos } = input;
+    if (typeof size !== "string" || !(SIZES as readonly string[]).includes(size) || !Array.isArray(understood) || typeof needs !== "string" || !Array.isArray(pages) || !Array.isArray(photos)) return null;
+    const lines = understood.map((line) => oneLine(line, ASK_LIMITS.maxUnderstoodChars)).filter((line): line is string => line !== null).slice(0, 3);
+    if (lines.length === 0) return null;
+    const unique = (list: unknown[], ok: (value: string) => boolean, max: number): string[] => [...new Set(list.filter((item): item is string => typeof item === "string" && ok(item)))].slice(0, max);
+    return {
+      size: size as SizeInput["size"],
+      understood: lines,
+      needs: oneLine(needs, ASK_LIMITS.maxNeedsChars) ?? "",
+      pages: unique(pages, (value) => PAGE_PATH_RE.test(value), ASK_LIMITS.maxPlanPages),
+      photos: unique(photos, (value) => /^[a-z0-9]{8}$/.test(value), ASK_LIMITS.maxPlanPhotos),
+    };
+  }
+
+  /** A medium ask is held for Build; a big or Huston Logic ask is held for Send. */
+  async function sizeOutcome(key: string, body: Body, earlier: { ask: string; question: string } | undefined, input: unknown, data: EditStateData, structure: Structure | null): Promise<{ status: number; body: AskAnswer }> {
+    const parsed = parseSize(input);
+    if (parsed === null) {
+      log("ask_unusable");
+      return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
+    }
+    await kv.delete(`askq:${key}`);
+    const asked = earlier ? `${earlier.ask}\n${body.ask}` : body.ask;
+    if (parsed.size === "medium") {
+      await kv.put(`asksize:${key}`, JSON.stringify({ page: body.page, block: body.block, ask: asked, understood: parsed.understood, pages: parsed.pages, photos: parsed.photos }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
+      return reply(200, { ok: true, outcome: "say-back", message: "Here is what I think you want:", understood: parsed.understood, cost: ASK_COSTS.medium });
+    }
+    const pageName = data.pages?.find((page) => page.path === body.page)?.name ?? body.page;
+    const section = body.block === null ? undefined : (structure?.sections.find((entry) => entry.key === String(body.block))?.title ?? data.layout?.entries.find((entry) => entry.key === String(body.block))?.title);
+    await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: asked, understood: parsed.understood, needs: parsed.needs, where: `${pageName} (${body.page})${section ? `, the ${section} section` : ""}` }), { expirationTtl: ASK_LIMITS.holdSeconds });
+    return reply(200, { ok: true, outcome: "big", message: "This needs Huston Logic to build.", understood: parsed.understood, ...(parsed.needs === "" ? {} : { needs: parsed.needs }) });
+  }
+
+  const toBase64 = (bytes: Uint8Array): string => {
+    let binary = "";
+    for (let at = 0; at < bytes.length; at += 8192) binary += String.fromCharCode(...bytes.subarray(at, at + 8192));
+    return btoa(binary);
+  };
+
+  async function build(owner: Owner): Promise<{ status: number; body: AskAnswer }> {
+    const key = await ownerKey(owner.email);
+    const held = await kv.get(`asksize:${key}`, "json");
+    if (!isObject(held) || typeof held.page !== "string" || typeof held.ask !== "string" || !Array.isArray(held.understood) || !Array.isArray(held.photos)) return refuse(SAY_BACK_GONE);
+    const understood = held.understood.filter((line): line is string => typeof line === "string");
+    const photoIds = held.photos.filter((id): id is string => typeof id === "string");
+
+    const extra = ASK_COSTS.medium - ASK_COSTS.small;
+    const taken = await meter.take(key, extra);
+    if (!taken.ok) {
+      const credits = await meter.credits();
+      if (taken.reason === "too-fast") return { status: 429, body: { ok: false, outcome: "too-fast", message: "That is a lot of asks at once. Wait a minute, then try again.", credits } };
+      const have = taken.which === "month" ? `You have ${credits.left} left this month, and they renew ${credits.renews}.` : `You have ${credits.dailyLeft} left today, and they renew tomorrow.`;
+      return { status: 429, body: { ok: false, outcome: "no-credits", message: `Building this takes ${extra} more asks. ${have} Nothing was spent.`, credits } };
+    }
+
+    // The extra asks are given back unless the plan model answered with a plan: a failed or empty plan costs nothing more (design A3).
+    let paid = true;
+    const giveBack = async (): Promise<void> => {
+      if (!paid) return;
+      paid = false;
+      await meter.refund(taken.charged);
+    };
+    try {
+      const outline = await editor.planOutline(owner);
+      if (outline.isError || !outline.data) {
+        await giveBack();
+        return reply(502, { ok: false, outcome: "unavailable", message: outline.isError ? outline.text : GITHUB_DOWN });
+      }
+      const offered = await editor.editSections();
+      const ctx = buildPlanContext(outline.data, !offered.isError && Array.isArray(offered.data) ? offered.data : [], held.page);
+      const images: string[] = [];
+      const sent: string[] = [];
+      for (const id of photoIds.slice(0, ASK_LIMITS.maxPlanPhotos)) {
+        if (!ctx.photos.has(id)) continue;
+        const bytes = await editor.planPhoto(id, ASK_LIMITS.planPhotoPx);
+        if (bytes) {
+          images.push(toBase64(bytes));
+          sent.push(id);
+        }
+      }
+      const prompt = buildPlanPrompt({ ask: held.ask, understood, ctx, voice: await voiceGuide(), files: filesBlock(outline.data), context: await editor.aiContext(owner), photoIds: sent });
+      const result = await callAsk({ apiKey: askKey(deps.env), model: settings.planModel, system: prompt.system, user: prompt.user, fieldIds: [], tools: planTools(ctx), forceTool: PLAN_TOOL, maxTokens: ASK_LIMITS.maxPlanOutputTokens, images, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      if (result.kind === "no-answer") {
+        await giveBack();
+        log("plan_no_answer", { status: result.status });
+        return reply(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
+      }
+      await meter.addUsage(settings.planModel, result.usage);
+      const plan = result.kind === "tool" && result.name === PLAN_TOOL ? readPlan(result.input, ctx) : null;
+      if (plan === null || (plan.steps.length === 0 && plan.notDone.length === 0)) {
+        await giveBack();
+        log("plan_unusable");
+        return reply(200, { ok: false, outcome: "unusable", message: PLAN_UNUSABLE });
+      }
+      const applied = await editor.planApply(owner, askLabel(held.ask), async (ops) => {
+        const run = await runPlan(ops, owner, plan, ctx);
+        return { landed: run.landed, value: run };
+      });
+      if (applied.isError || !applied.data) {
+        await giveBack();
+        return reply(502, { ok: false, outcome: "unavailable", message: applied.isError ? applied.text : GITHUB_DOWN });
+      }
+      await kv.delete(`asksize:${key}`);
+      const run = applied.data;
+      const status = await editor.editState(owner, null);
+      const count = status.data?.draft.count ?? 0;
+      if (run.landed === 0) {
+        if (run.notDone.length === 0) return reply(200, { ok: true, outcome: "done", message: "Those changes are already on the pages, so nothing changed.", count, changed: [] });
+        return reply(200, { ok: false, outcome: "refused", message: "None of those changes could be made, so nothing changed.", problems: run.notDone });
+      }
+      if (run.notDone.length > 0) {
+        await meter.recordEnd("partial");
+        return reply(200, { ok: true, outcome: "partial", message: `I couldn't do ${plural(run.notDone.length, "part", "parts")}:`, count, changed: run.changed, did: run.did, notDone: run.notDone });
+      }
+      await meter.recordEnd("done");
+      return reply(200, { ok: true, outcome: "done", message: `Done: ${plural(run.landed, "change", "changes")}, not yet published.`, count, changed: run.changed, did: run.did });
+    } catch {
+      await giveBack();
+      log("plan_failed");
+      return reply(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
+    }
   }
 
   return {
     ask,
     suggest,
+    build,
+
+    async cancel(owner) {
+      await kv.delete(`asksize:${await ownerKey(owner.email)}`);
+      return { status: 200, body: { ok: true, count: 0, message: "Cancelled. Nothing was changed." } };
+    },
 
     async drop(owner) {
       const result = await editor.editDropAsk(owner);
@@ -429,14 +592,22 @@ export function createAsk(deps: AskDeps): AskService {
     async send(owner) {
       const key = await ownerKey(owner.email);
       const held = await kv.get(`askout:${key}`, "json");
-      if (!isObject(held) || typeof held.ask !== "string" || typeof held.page !== "string" || typeof held.reason !== "string") {
-        return { status: 400, body: { ok: false, message: NOTHING_TO_SEND } };
-      }
-      const sent = await editor.requestFeature({ request: `${held.ask}\nPage: ${held.page}`, laneReason: `Asked in Edit mode's ask box. The AI said: ${held.reason}` }, owner);
-      if (sent.isError) return { status: 502, body: { ok: false, message: sent.text } };
+      if (!isObject(held) || typeof held.ask !== "string" || typeof held.page !== "string") return { status: 400, body: { ok: false, message: NOTHING_TO_SEND } };
+      const needs = typeof held.needs === "string" && held.needs !== "" ? held.needs : typeof held.reason === "string" ? held.reason : "";
+      const understood = Array.isArray(held.understood) ? held.understood.filter((line): line is string => typeof line === "string").join("; ") : "";
+      const where = typeof held.where === "string" ? held.where : held.page;
+      // The write-up (A5): one plain-text request, within the 2,000 characters the editor takes.
+      const writeUp = [
+        `Owner's words: ${held.ask}`,
+        `What the AI understood: ${understood === "" ? "(not given)" : understood}`,
+        `Pages and sections: ${where}`,
+        `What would need building: ${needs === "" ? "(not given)" : needs}`,
+      ].join("\n").slice(0, 2000);
+      const sent = await sendRequest(editor, kv, owner, now(), writeUp, `Asked in Edit mode's ask box. ${needs === "" ? "" : `The AI said: ${needs}`}`.trim().slice(0, 500));
+      if (!sent.ok) return { status: sent.status, body: { ok: false, message: sent.message } };
       await kv.delete(`askout:${key}`);
-      const request = isObject(sent.data) && typeof sent.data.request === "number" ? sent.data.request : undefined;
-      return { status: 200, body: { ok: true, message: sent.text, ...(request === undefined ? {} : { request }) } };
+      await meter.recordEnd("sent");
+      return { status: 200, body: { ok: true, message: sent.message, ...(sent.request === undefined ? {} : { request: sent.request }) } };
     },
 
     state: async (lastAsk) => ({ credits: await meter.credits(), lastAsk }),

@@ -181,7 +181,7 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     theme: THEME,
     ...(options.assets ? { assets: options.assets } : {}),
     fetch: (async () => Response.json({ keys: [jwk] })) as typeof fetch,
-    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, apiKey: "test-key", fetch: fakeAi, now }) } : {}),
+    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, env: { ANTHROPIC_API_KEY: "test-key" }, fetch: fakeAi, now }) } : {}),
   };
   return { t, ctx, handle: async (request) => handleOwner(request, ctx), requests, queue, clock };
 }

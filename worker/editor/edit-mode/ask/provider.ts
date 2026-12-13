@@ -1,7 +1,7 @@
 // The one call to the AI (design A3): a plain `fetch` to the Messages API, no SDK. No tool results go back and nothing loops, so
 // one ask is one billed request. The key, the request body and every word in it are never logged.
 import { isObject } from "../../json.ts";
-import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_SECTION_TOOLS, ASK_TOOLS, type AskModel } from "./contract.ts";
+import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_SECTION_TOOLS, ASK_TOOLS, SIZE_TOOL, SIZES, type AskModel } from "./contract.ts";
 import type { TokenCounts } from "./meter.ts";
 
 /** The sections the ask may add (the pieces the editor offers): the enums of the section tools. */
@@ -21,6 +21,14 @@ export interface ProviderInput {
   sections?: SectionTools;
   /** Replaces the ask's tools (a suggestion offers its own two). */
   tools?: unknown[];
+  /** The size_up tool is offered with the others (build 9, A1). */
+  size?: boolean;
+  /** Pictures sent after the text (the plan call): base64 WebP. */
+  images?: string[];
+  /** The most the answer may write; the plan call needs more than an ask. */
+  maxTokens?: number;
+  /** Makes this tool the only answer (the plan call). */
+  forceTool?: string;
   fetch?: typeof fetch;
 }
 
@@ -31,8 +39,8 @@ export type ProviderResult =
   | { kind: "unusable"; usage: TokenCounts };
 
 /** Strict tool schemas use a subset of JSON Schema: no lengths or counts. The Worker enforces those. */
-export function askTools(fieldIds: string[], sections?: SectionTools): unknown[] {
-  const tools = [
+export function askTools(fieldIds: string[], sections?: SectionTools, size = false): unknown[] {
+  const tools: unknown[] = [
     {
       name: ASK_TOOLS.change,
       description: "Change the words of one or more of the offered fields. Use it when the owner's ask can be done by rewording the offered fields. Give the complete new text of each field you change.",
@@ -70,7 +78,7 @@ export function askTools(fieldIds: string[], sections?: SectionTools): unknown[]
       input_schema: { type: "object", properties: { reason: { type: "string", description: "One short sentence in plain words saying what is needed." } }, required: ["reason"], additionalProperties: false },
     },
   ];
-  if (!sections) return tools;
+  if (!sections) return size ? [...tools, sizeTool()] : tools;
   const number = (description: string) => ({ type: "integer", description });
   return [
     ...tools,
@@ -106,19 +114,41 @@ export function askTools(fieldIds: string[], sections?: SectionTools): unknown[]
       strict: true,
       input_schema: { type: "object", properties: { section: number("The number of the section to remove, as listed.") }, required: ["section"], additionalProperties: false },
     },
+    ...(size ? [sizeTool()] : []),
   ];
 }
 
+function sizeTool(): unknown {
+  return {
+    name: SIZE_TOOL,
+    description: "Say that the ask is not a small one: a medium ask the owner can have built after they say yes, or one that needs something Huston Logic has to build. Use it only when the other tools cannot do the whole ask.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        size: { type: "string", enum: [...SIZES], description: "medium, big or huston." },
+        understood: { type: "array", description: "One to three short plain lines saying what you think the owner wants.", items: { type: "string" } },
+        needs: { type: "string", description: "For big and huston: what would have to be built or set up. Empty for medium." },
+        pages: { type: "array", description: "For medium: the paths of the pages involved, at most 5. Empty otherwise.", items: { type: "string" } },
+        photos: { type: "array", description: "For medium: the ids of the owner's files to look at, at most 6. Empty otherwise.", items: { type: "string" } },
+      },
+      required: ["size", "understood", "needs", "pages", "photos"],
+      additionalProperties: false,
+    },
+  };
+}
+
 /** The request body: no sampling parameters and no thinking setting (the API version refuses the first, and the model's default is fine). */
-export function askBody(input: Pick<ProviderInput, "model" | "system" | "user" | "fieldIds" | "sections" | "tools">): Record<string, unknown> {
+export function askBody(input: Pick<ProviderInput, "model" | "system" | "user" | "fieldIds" | "sections" | "tools" | "size" | "images" | "maxTokens" | "forceTool">): Record<string, unknown> {
+  const content = input.images && input.images.length > 0 ? [{ type: "text", text: input.user }, ...input.images.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/webp", data } }))] : input.user;
   return {
     model: input.model,
-    max_tokens: ASK_LIMITS.maxOutputTokens,
+    max_tokens: input.maxTokens ?? ASK_LIMITS.maxOutputTokens,
     system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
-    tools: input.tools ?? askTools(input.fieldIds, input.sections),
-    tool_choice: { type: "auto", disable_parallel_tool_use: true },
+    tools: input.tools ?? askTools(input.fieldIds, input.sections, input.size === true),
+    tool_choice: input.forceTool ? { type: "tool", name: input.forceTool, disable_parallel_tool_use: true } : { type: "auto", disable_parallel_tool_use: true },
     output_config: { effort: "low" },
-    messages: [{ role: "user", content: input.user }],
+    messages: [{ role: "user", content }],
   };
 }
 

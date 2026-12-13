@@ -36,7 +36,7 @@ const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
 const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history"]);
-const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest"]);
+const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
 
 /** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
 export function sameSitePath(value: string | null): string | null {
@@ -100,9 +100,20 @@ async function latestChange(editor: Editor): Promise<number | null> {
 }
 
 async function postAsk(name: string, body: Record<string, unknown>, ask: AskService, owner: Owner, editor: Editor): Promise<Response> {
-  const done = name === "ask" ? await ask.ask(owner, body) : name === "ask/suggest" ? await ask.suggest(owner, body) : name === "ask/drop" ? await ask.drop(owner) : await ask.send(owner);
-  // An ask or a drop changes the draft: the answer carries the new Undo and Redo words (build 9, F1).
-  if (done.status === 200 && (name === "ask" || name === "ask/drop") && isObject(done.body)) return jsonResponse(200, { ...done.body, history: await editor.historyLabels(owner) });
+  const done =
+    name === "ask"
+      ? await ask.ask(owner, body)
+      : name === "ask/suggest"
+        ? await ask.suggest(owner, body)
+        : name === "ask/build"
+          ? await ask.build(owner)
+          : name === "ask/cancel"
+            ? await ask.cancel(owner)
+            : name === "ask/drop"
+              ? await ask.drop(owner)
+              : await ask.send(owner);
+  // An ask, a build or a drop changes the draft: the answer carries the new Undo and Redo words (build 9, F1).
+  if (done.status === 200 && (name === "ask" || name === "ask/build" || name === "ask/drop") && isObject(done.body)) return jsonResponse(200, { ...done.body, history: await editor.historyLabels(owner) });
   return jsonResponse(done.status, done.body);
 }
 

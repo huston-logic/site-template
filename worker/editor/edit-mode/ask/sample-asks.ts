@@ -40,7 +40,7 @@ export async function runModel(options: RunOptions): Promise<ModelReport> {
     kv: t.kv.asNamespace(),
     settings: { enabled: true, model: options.model, planModel: options.model, monthlyCredits: 1000, dailyCredits: 1000 },
     timeZone: "UTC",
-    apiKey: options.apiKey,
+    env: { ANTHROPIC_API_KEY: options.apiKey },
     ...(options.fetch ? { fetch: options.fetch } : {}),
     now: () => new Date(clock.at),
   });

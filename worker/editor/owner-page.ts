@@ -346,6 +346,7 @@ function askSection({ usage, monthlyCredits }: NonNullable<HomeData["ask"]>): st
   const n = (value: number): string => value.toLocaleString("en-US");
   return `<h2>Ask box this month</h2>
 <p>${e(`${n(usage.asks)} of ${n(monthlyCredits)} asks used.`)}</p>
+<p>${e(`Asks this month: ${n(usage.ended.done)} done, ${n(usage.ended.question)} needed a question, ${n(usage.ended.partial)} could not do part, ${n(usage.ended.sent)} sent to Huston Logic.`)}</p>
 <p>${e(`Words read by the AI: ${n(usage.tokensIn)} tokens in, ${n(usage.tokensOut)} tokens out. Estimated cost: ${dollars(usage.costMicros)}.`)}</p>
 `;
 }
