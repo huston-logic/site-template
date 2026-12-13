@@ -3,7 +3,7 @@ import { assets, axeClean, isTouch, openSheet, ownerSession, pageFiles, press } 
 
 // Edit mode build 10 (L3): a page whose file already hides a section and a list item, as the build leaves it for the editor (an empty
 // stand-in where the section was; the hidden entries listed in data-hl-hid, the marks numbered by the page). The page here is the
-// site's own /services, cut by hand the way the renderer cuts it, with its scripts left out so nothing hydrates over the cut.
+// site's own /services, cut by hand the way the renderer cuts it, with its script files blocked so nothing hydrates over the cut.
 const FAQ_TEXT = (s: string) => s.replace(/\[\[([^\]]+)\]\]/g, "$1 here");
 
 /** Cuts the balanced <div> that starts at `from`. */
@@ -19,11 +19,12 @@ function cutDiv(html: string, from: number): { before: string; after: string } {
 }
 
 async function builtWithHidden(page: Page): Promise<void> {
+  // The page's own scripts never load, so nothing hydrates over the cut below; the inline Edit mode loader still runs.
+  await page.route("**/_next/static/chunks/**", (route) => (new URL(route.request().url()).pathname.endsWith(".js") ? route.abort() : route.continue()));
   await page.route("**/services", async (route) => {
     if (route.request().resourceType() !== "document") return route.continue();
     const response = await route.fetch();
     let html = FAQ_TEXT(await response.text());
-    html = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, (tag) => (tag.includes("hl_edit") ? tag : ""));
     // The highlights section becomes the stand-in.
     const open = html.lastIndexOf("<div", html.indexOf('data-block="highlights"'));
     const cutSection = cutDiv(html, open);
