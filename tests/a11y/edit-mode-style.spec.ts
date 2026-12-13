@@ -293,7 +293,7 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText(/No unpublished changes|unpublished change/)).toBeVisible();
     await press(headline(page), touch);
-    const meta = await openScreen(page, sheet(page, "Headline"), "Page", touch);
+    const meta = await openScreen(page, sheet(page, "Headline"), "Switch page", touch);
     await press(meta.getByRole("button", { name: /^Title for search:/ }), touch);
     const view = sheet(page, "This page");
     await expect(view).toBeVisible();

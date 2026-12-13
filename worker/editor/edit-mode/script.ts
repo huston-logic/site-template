@@ -1746,7 +1746,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var grid = el("div", "tiles");
     var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
     if (entry && !entry.removed && st && st.layout) addTile(grid, "Section", "section", "section", function () { sectionView(ctx); });
-    addTile(grid, "Page", "page", "page", function () { pageView(ctx); });
+    addTile(grid, "Switch page", "page", "page", function () { pageView(ctx); });
     if (st && st.layout) addTile(grid, "New", "new", "new", function () { newView(ctx); });
     if (FILES_ON) addTile(grid, "Files", "files", "files", function () { filesView(ctx); });
     addTile(grid, "Style", "style", "style", function () { styleView(ctx); });
@@ -2006,7 +2006,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       host.appendChild(meta);
     }
     var nodes = screenNodes(host, ctx, "Ask for a change to this page");
-    showView({ id: "page", title: "Page", nodes: nodes });
+    showView({ id: "page", title: "Switch page", nodes: nodes });
     sh.err = nodes[1];
   }
   /* One form for the page's name in the menu, its title and its description for search. Each changed field is saved through the draft route, one after another. */

@@ -37,7 +37,7 @@ async function pageRows(page: Page, thing: Locator, touch: boolean): Promise<Loc
   const dlg = sheet(page);
   await expect(dlg).toBeVisible();
   await expect(dlg.locator(":focus")).toHaveCount(1);
-  return openScreen(page, dlg, "Page", touch);
+  return openScreen(page, dlg, "Switch page", touch);
 }
 
 test.describe("sections and new pages in Edit mode, at 390 wide", () => {

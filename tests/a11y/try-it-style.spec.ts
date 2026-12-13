@@ -253,7 +253,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await page.goto("/?try-it");
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
     await press(headline(page), touch);
-    const pages = await openScreen(page, sheet(page), "Page", touch);
+    const pages = await openScreen(page, sheet(page), "Switch page", touch);
     await press(pages.getByRole("button", { name: /^Title for search:/ }), touch);
     const view = sheet(page, "This page");
     await expect(view.locator("#hl-meta-w0")).toBeHidden();

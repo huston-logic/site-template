@@ -38,7 +38,7 @@ test.describe("Edit mode build 8: Looks in try-it mode, at 390 wide", () => {
     await page.keyboard.press("Escape");
 
     await press(headline(page), touch);
-    const pages = await openScreen(page, sheet(page, "Headline"), "Page", touch);
+    const pages = await openScreen(page, sheet(page, "Headline"), "Switch page", touch);
     await press(pages.getByRole("button", { name: "About", exact: true }), touch);
     await expect(page).toHaveURL(/\/about/);
     // The demo is ready on the new page once the bar shows the tab's count; a tap before that opens no sheet.

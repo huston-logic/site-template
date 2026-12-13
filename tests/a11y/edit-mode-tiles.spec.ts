@@ -26,7 +26,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const dlg = sheet(page, "Headline");
     await expect(dlg).toBeVisible();
     await expect(tile(dlg, "Text")).toBeFocused();
-    for (const name of ["Section", "Page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
+    for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Ask for something else" })).toBeVisible();
     await expect(dlg.getByText("This headline")).toHaveCount(0);
@@ -34,7 +34,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const fits = await dlg.locator(".sbody").evaluate((n) => n.scrollHeight <= n.clientHeight + 1);
     expect(fits).toBe(true);
     expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
-    for (const name of ["Text", "Section", "Page", "New", "Style"]) expect((await tile(dlg, name).boundingBox())!.height).toBeGreaterThanOrEqual(64);
+    for (const name of ["Text", "Section", "Switch page", "New", "Style"]) expect((await tile(dlg, name).boundingBox())!.height).toBeGreaterThanOrEqual(64);
     await axeClean(page);
     // With the ask box off, Text goes straight to typing.
     await (touch ? tile(dlg, "Text").tap() : tile(dlg, "Text").click());
@@ -102,7 +102,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await changeWords(page, headline(page), touch, "A headline for the tour");
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await (touch ? headline(page).tap() : headline(page).click());
-    const pages = await openScreen(page, sheet(page), "Page", touch);
+    const pages = await openScreen(page, sheet(page), "Switch page", touch);
     await expect(pages.locator('[aria-current="page"]')).toHaveCount(1);
     await axeClean(page);
 
@@ -115,7 +115,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
 
     await (touch ? headline(page).tap() : headline(page).click());
-    const again = await openScreen(page, sheet(page), "Page", touch);
+    const again = await openScreen(page, sheet(page), "Switch page", touch);
     await again.getByRole("button", { name: "About", exact: true }).click();
     await expect(page).toHaveURL(/\/about$/);
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();

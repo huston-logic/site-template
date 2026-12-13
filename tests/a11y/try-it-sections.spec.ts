@@ -173,7 +173,7 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     await expect(page.locator('[data-hl-page="/"] [data-block="hero"]')).toBeVisible();
     // A new page counts as one change, with its sections, as the Worker counts it (spec S7); the sheet offers the way back to it.
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
-    const home = await openOn(page, heroHeading, touch, "Page");
+    const home = await openOn(page, heroHeading, touch, "Switch page");
     await expect(home.getByRole("button", { name: /^Our process/ })).toBeVisible();
   });
 });
