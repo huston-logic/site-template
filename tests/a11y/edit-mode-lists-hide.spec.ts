@@ -60,6 +60,7 @@ test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () 
     const touch = isTouch(testInfo);
     await openOwnerDemo(page, browserName, ["faq"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
     const before = await questions(page).allInnerTexts();
     expect(before).toHaveLength(2);
     await questions(page).nth(0).scrollIntoViewIfNeeded();
@@ -87,6 +88,7 @@ test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () 
     const touch = isTouch(testInfo);
     await openOwnerDemo(page, browserName, ["highlights"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
     const heading = page.locator('[data-block="highlights"] [data-hl-f="/heading"]').first();
     await heading.scrollIntoViewIfNeeded();
     const dlg = await openSheet(page, heading, touch);
@@ -127,6 +129,7 @@ test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () 
     const touch = isTouch(testInfo);
     await openOwnerDemo(page, browserName, ["faq"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
     await questions(page).nth(0).scrollIntoViewIfNeeded();
     const q = await openSheet(page, questions(page).nth(0), touch, "Question");
     const section = await openScreen(page, q, "Section", touch);
@@ -153,6 +156,7 @@ test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () 
     const touch = isTouch(testInfo);
     await openOwnerDemo(page, browserName, ["highlights"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
     const heading = page.locator('[data-block="highlights"] [data-hl-f="/heading"]').first();
     await heading.scrollIntoViewIfNeeded();
     const section = await openScreen(page, await openSheet(page, heading, touch), "Section", touch);
