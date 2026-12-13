@@ -606,7 +606,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.count.textContent = n === 0 ? "No unpublished changes" : plural(n, "unpublished change");
     ui.review.disabled = n === 0 || !!session;
     ui.discard.hidden = n === 0;
-    ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length === 0;
+    ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length + Object.keys(brandEdits).length === 0;
     ui.undo.hidden = !(st && n === 0 && st.undoable);
     ui.status.textContent = statusText();
     fitBody();
@@ -1955,7 +1955,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ol.setAttribute("for", other.id);
       var use = button("Use this color", "", function () { saveBrand("/colors/" + role, other.value.toLowerCase(), err, use, function () { styleView(ctx, "other-" + role); announce(title + " changed, not published."); }); });
       use.setAttribute("data-act", "other-" + role);
-      use.setAttribute("aria-label", "Use this " + title.toLowerCase());
+      use.setAttribute("aria-label", "Use this color for " + title.toLowerCase());
       group.appendChild(ol);
       var line = el("div", "row");
       line.appendChild(other);
@@ -2234,7 +2234,24 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     list.setAttribute("tabindex", "0");
     list.setAttribute("aria-label", "The change list");
     var every = everyPageLine();
-    dialog("Review your changes", every ? [el("p", "", intro), el("p", "", every), list] : [el("p", "", intro), list], [
+    var parts = [el("p", "", intro)];
+    if (every) parts.push(el("p", "", every));
+    /* A brand change is published only after a preview exists: the review made it, and says where it is. */
+    if (res.preview) {
+      var note = el("p", "", "Brand changes show on a preview first.");
+      parts.push(note);
+      if (typeof res.preview.link === "string") {
+        var link = el("a", "", "Open the preview (opens in a new tab)");
+        link.setAttribute("href", res.preview.link);
+        link.setAttribute("target", "_blank");
+        link.setAttribute("rel", "noopener noreferrer");
+        var holder = el("p", "");
+        holder.appendChild(link);
+        parts.push(holder);
+      } else if (res.preview.text) parts.push(el("p", "", String(res.preview.text)));
+    }
+    parts.push(list);
+    dialog("Review your changes", parts, [
       { label: "Publish", cls: "primary", run: function (ctl) { publish(res.proposal, ctl); } },
       { label: "Keep editing", cls: "", run: function (ctl) { ctl.close(); } }
     ]);
