@@ -5,8 +5,12 @@ import { IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
 import { MAX_DOC_KEYS, docEditableFields, parseDocKey } from "../../../src/edit-mode/doc-fields.ts";
-import { editableFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
+import { editableFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
+import { ACCENT_SWATCHES, BRAND_SWATCHES } from "../../../src/edit-mode/brand-swatches.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
+import { fontOptions, listPages, logoOf, withColor, type FontOptions } from "../../../src/edit-mode/site-view.ts";
+import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
+import type { Palette } from "../../../src/brand/contrast-pairs.ts";
 import { GitHubError } from "../github.ts";
 import { isObject } from "../json.ts";
 import { MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
@@ -100,6 +104,17 @@ export interface LayoutView {
   entries: EntryView[];
 }
 
+/** What the Style screen shows (build 6, D3). `palette` is every color token after the draft's edits, as the operation would leave it. */
+export interface BrandState {
+  fixed: boolean;
+  colors: { brand: string; accent: string };
+  palette: Record<string, string>;
+  fonts: Record<FontRole, string>;
+  fontOptions: FontOptions;
+  logo: { src: string; alt: string } | null;
+  swatches: { brand: string[]; accent: string[] };
+}
+
 export interface EditStateData {
   /** The page's editable fields; null when there is no live page file there; absent from a status answer, which never reads the site. A new block's index is "@<id>". For a draft new page, the page's own new blocks. */
   page?: { path: string; blocks: { index: number | string; type: string; fields: EditorField[] }[] } | null;
@@ -109,6 +124,12 @@ export interface EditStateData {
   newPage?: { path: string; name: string; title: string; description: string; menu: boolean } | null;
   /** Every draft new page. */
   newPages: { path: string; name: string }[];
+  /** Every live page file (name: its menu label, else its title), menu order first, then by path. Absent from a status answer. */
+  pages?: { path: string; name: string }[];
+  /** A live page's search title, search description and menu name (draft values applied); null for a draft new page or a path with no page. Absent from a status answer. */
+  meta?: { fields: EditorField[] } | null;
+  /** The brand with the draft's brand edits applied. Absent from a status answer; null when the site's brand file cannot be read. */
+  brand?: BrandState | null;
   /** The documents asked for with `docs`, only those that are live and have editable fields; absent from a status answer. */
   docs?: EditorDoc[];
   draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null };
@@ -179,6 +200,8 @@ export interface DraftDeps {
   kv: KVNamespace;
   registry: readonly AnyBlockDefinition[];
   uploadsOn: boolean;
+  /** The site's brand is set by Huston Logic (`fixedBrand`): the Style screen says so, and the build refuses every brand edit. */
+  fixedBrand: boolean;
   readSite: () => Promise<Snapshot>;
   build: (summary: string, operations: unknown, owner: Owner, snapshot: Snapshot) => Promise<BuildOutcome>;
   discardProposal: (id: string) => Promise<unknown>;
@@ -267,21 +290,57 @@ function livePage(snapshot: Snapshot, path: string): { blocks: unknown[] } | nul
   return { blocks: page.blocks };
 }
 
-/** A target is a page path or the key of a document Edit mode changes. */
-const isTarget = (value: unknown): value is string => typeof value === "string" && (PAGE_PATH_RE.test(value) || parseDocKey(value) !== null);
+/** The brand settings as an edit target (build 6, D7). Not a document in `docEditableFields`, which the ask box and try-it mode use. */
+export const BRAND_TARGET = "settings:brand";
+
+/** A target is a page path, the key of a document Edit mode changes, or the brand settings. */
+const isTarget = (value: unknown): value is string => typeof value === "string" && (PAGE_PATH_RE.test(value) || value === BRAND_TARGET || parseDocKey(value) !== null);
 const isPageTarget = (target: string): boolean => PAGE_PATH_RE.test(target);
+
+const META_FIELDS: readonly EditableText[] = [
+  { pointer: "/title", kind: "text", label: "Title for search", max: 60, min: 1, required: true },
+  { pointer: "/description", kind: "text", label: "Description for search", max: 160, min: 50, required: true },
+  { pointer: "/menu/label", kind: "text", label: "Name in the menu", max: MENU_LABEL_MAX, min: 1, required: true },
+];
+const HREF_MAX = 300;
+const BUTTON_TEXT = ": button text";
+
+/** A live page's own search text and menu name; the menu name only when the page has a menu entry. */
+const metaFieldsOf = (page: unknown): EditableText[] =>
+  META_FIELDS.filter((field) => field.pointer !== "/menu/label" || (isObject(page) && isObject(page.menu) && typeof page.menu.label === "string"));
+
+type BrandField = { pointer: string; label: string; live: string } & ({ kind: "color"; role: "brand" | "accent" } | { kind: "font"; role: FontRole });
+const BRAND_FIELDS: readonly BrandField[] = [
+  { pointer: "/colors/brand", label: "Brand color", live: "/colors/green", kind: "color", role: "brand" },
+  { pointer: "/colors/accent", label: "Accent color", live: "/colors/rust", kind: "color", role: "accent" },
+  { pointer: "/fonts/display", label: "Heading font", live: "/fonts/display", kind: "font", role: "display" },
+  { pointer: "/fonts/body", label: "Body font", live: "/fonts/body", kind: "font", role: "body" },
+  { pointer: "/fonts/accent", label: "Accent font", live: "/fonts/accent", kind: "font", role: "accent" },
+];
+const brandField = (pointer: string): BrandField | undefined => BRAND_FIELDS.find((field) => field.pointer === pointer);
+const HEX_RE = /^#[0-9a-f]{6}$/;
 
 /** The file a target names, as the site holds it now: a page file, an item file or a settings file. */
 function rootOf(snapshot: Snapshot, target: string): unknown {
   if (isPageTarget(target)) return snapshot.pages.get(target);
+  if (target === BRAND_TARGET) return snapshot.settings.get("brand");
   const doc = parseDocKey(target);
   if (doc === null) return undefined;
   return doc.type === "item" ? snapshot.items.get(`${doc.kind}/${doc.slug}`) : snapshot.settings.get(doc.name);
 }
 
+/** The value an edit's pointer names in the file as it is now; the brand's color pointers name the palette's own tokens. */
+function liveValue(snapshot: Snapshot, target: string, pointer: string): unknown {
+  const root = rootOf(snapshot, target);
+  if (target !== BRAND_TARGET) return valueAt(root, pointer);
+  const field = brandField(pointer);
+  return field ? valueAt(root, field.live) : undefined;
+}
+
 /** The target in the owner's words, for a stale-edit message. */
 function whereIs(target: string): string {
   if (isPageTarget(target)) return target;
+  if (target === BRAND_TARGET) return "your brand";
   const doc = parseDocKey(target);
   if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
   return "your business details";
@@ -326,8 +385,67 @@ type Located = { ok: true; field: EditableField; current: unknown; value: unknow
 
 const CANNOT = "That part of the page can't be changed here. Ask your AI app instead.";
 
+/** A block field on a page and where its current value is: `fieldPointer` names the field in the block's definition, `pointer` the value (the same, except for a button's link). */
+function pageField(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, layouts: Layouts, fieldPointer = pointer): { field: EditableField; current: unknown } | null {
+  const named = newBlockPointer(pointer);
+  if (named) {
+    // A section the owner added: its words start from the example it was made from, and are checked like any other field.
+    const entry = own(layouts, page)?.find((item) => isNewEntry(item) && item.id === named.id && item.removed !== true);
+    const fieldNamed = newBlockPointer(fieldPointer);
+    if (!entry || !isNewEntry(entry) || !fieldNamed) return null;
+    const field = fieldsOf(registry, { type: entry.type, content: entry.content })?.fields.find((item) => item.pointer === fieldNamed.field);
+    return field ? { field, current: valueAt(entry.content, named.field) } : null;
+  }
+  const live = livePage(snapshot, page);
+  const match = POINTER_RE.exec(pointer);
+  const fieldMatch = POINTER_RE.exec(fieldPointer);
+  if (!live || !match || !fieldMatch) return null;
+  const field = fieldsOf(registry, live.blocks[Number(match[1])])?.fields.find((entry) => entry.pointer === fieldMatch[2]);
+  return field ? { field, current: valueAt(snapshot.pages.get(page), pointer) } : null;
+}
+
+/** A text edit's value checked against the limits the field names (the build's validator judges the rest). */
+function checkedText(field: EditableText, value: unknown, current: unknown): Located {
+  const shaped = checkShape(field, value, current);
+  if (!shaped.ok) return { ok: false, problem: shaped.problem };
+  const text = typeof shaped.value === "string" ? shaped.value.trim() : "";
+  if (text.length < field.min || text.length > field.max) {
+    const range = field.min > 1 ? `${field.min} to ${field.max}` : `up to ${field.max}`;
+    return { ok: false, problem: `"${field.label}" takes ${range} characters; this has ${text.length}.` };
+  }
+  return { ok: true, field, current, value: text };
+}
+
+/** A live page's own search title and description and menu name (design D7). */
+function locateMeta(snapshot: Snapshot, page: string, pointer: string, value: unknown): Located | null {
+  if (!META_FIELDS.some((field) => field.pointer === pointer)) return null;
+  const live = livePage(snapshot, page);
+  const field = metaFieldsOf(snapshot.pages.get(page)).find((item) => item.pointer === pointer);
+  if (!live || !field) return { ok: false, problem: CANNOT };
+  return checkedText(field, value, valueAt(snapshot.pages.get(page), pointer));
+}
+
+/** A button's link: the pointer is the action's `/href`, and its `/label` must be a button label the owner can already change. `label.current` is the link's own value. */
+function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts): Located {
+  const label = pageField(registry, snapshot, page, pointer, layouts, `${pointer.slice(0, -"/href".length)}/label`);
+  if (!label || label.field.kind !== "text" || !label.field.label.endsWith(BUTTON_TEXT)) return { ok: false, problem: CANNOT };
+  const field: EditableText = { pointer, kind: "text", label: `${label.field.label.slice(0, -BUTTON_TEXT.length)}: where it goes`, max: HREF_MAX, min: 1, required: true };
+  return checkedText(field, value, label.current);
+}
+
+/** The brand settings (design D7): a color is held as written (#rrggbb, lower case); the build's operation judges it and the font list. */
+function locateBrand(snapshot: Snapshot, pointer: string, value: unknown): Located {
+  const field = brandField(pointer);
+  if (!field) return { ok: false, problem: CANNOT };
+  if (typeof value !== "string" || value.trim() === "") return { ok: false, problem: field.kind === "color" ? `"${field.label}" takes a color written as #rrggbb, like #1e4fa3.` : `"${field.label}" takes one of the fonts on the list.` };
+  const text = field.kind === "color" ? value.trim().toLowerCase() : value.trim();
+  const shaped: EditableText = { pointer, kind: "text", label: field.label, max: 40, min: 1, required: true };
+  return { ok: true, field: shaped, current: liveValue(snapshot, BRAND_TARGET, pointer), value: text };
+}
+
 /** The field a pointer names on a live page or in a live document, its current value, and the value checked for shape (build 1's per-field checks). */
 function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts = {}): Located {
+  if (page === BRAND_TARGET) return locateBrand(snapshot, pointer, value);
   if (!isPageTarget(page)) {
     const doc = rootOf(snapshot, page);
     const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
@@ -336,25 +454,13 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
     const shaped = checkShape(found, value, current);
     return shaped.ok ? { ok: true, field: found, current, value: shaped.value } : { ok: false, problem: shaped.problem };
   }
-  const named = newBlockPointer(pointer);
-  if (named) {
-    // A section the owner added: its words start from the example it was made from, and are checked like any other field.
-    const entry = own(layouts, page)?.find((item) => isNewEntry(item) && item.id === named.id && item.removed !== true);
-    if (!entry || !isNewEntry(entry)) return { ok: false, problem: CANNOT };
-    const field = fieldsOf(registry, { type: entry.type, content: entry.content })?.fields.find((item) => item.pointer === named.field);
-    if (!field) return { ok: false, problem: CANNOT };
-    const current = valueAt(entry.content, named.field);
-    const shaped = checkShape(field, value, current);
-    return shaped.ok ? { ok: true, field, current, value: shaped.value } : { ok: false, problem: shaped.problem };
-  }
-  const live = livePage(snapshot, page);
-  const match = POINTER_RE.exec(pointer);
-  if (!live || !match) return { ok: false, problem: CANNOT };
-  const field = fieldsOf(registry, live.blocks[Number(match[1])])?.fields.find((entry) => entry.pointer === match[2]);
-  if (!field) return { ok: false, problem: CANNOT };
-  const current = valueAt(snapshot.pages.get(page), pointer);
-  const shaped = checkShape(field, value, current);
-  return shaped.ok ? { ok: true, field, current, value: shaped.value } : { ok: false, problem: shaped.problem };
+  const meta = locateMeta(snapshot, page, pointer, value);
+  if (meta) return meta;
+  if (pointer.endsWith("/href")) return locateHref(registry, snapshot, page, pointer, value, layouts);
+  const where = pageField(registry, snapshot, page, pointer, layouts);
+  if (!where) return { ok: false, problem: CANNOT };
+  const shaped = checkShape(where.field, value, where.current);
+  return shaped.ok ? { ok: true, field: where.field, current: where.current, value: shaped.value } : { ok: false, problem: shaped.problem };
 }
 
 /** The edits with one more field set. A value equal to where the field started drops the edit. */
@@ -398,6 +504,11 @@ const summaryFor = (content: Content): string => {
 
 /** An emptied optional line is "set to nothing", which removes the key from its file. */
 function setOperation(edit: Edit): unknown {
+  if (edit.page === BRAND_TARGET) {
+    const field = brandField(edit.pointer);
+    if (field?.kind === "font") return { op: "set_font", role: field.role, font: edit.value };
+    return { op: "set_brand_color", role: field?.kind === "color" ? field.role : "brand", value: edit.value };
+  }
   const value = edit.value === "" ? null : edit.value;
   if (isPageTarget(edit.page)) return { op: "set", page: edit.page, pointer: edit.pointer, value };
   const doc = parseDocKey(edit.page);
@@ -498,11 +609,11 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
       // An edit made while a change is publishing starts from that change's text, which the page file only has once it is live.
       const publishing = held.some((h) => h.page === edit.page && h.pointer === edit.pointer && deepEqual(h.value, edit.before));
       // A document must still be one Edit mode changes (a live item, a field it offers): an item archived since is not published.
-      if (!isPageTarget(edit.page) && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer)) {
+      if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer)) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Use Discard and make your other changes again.`);
         continue;
       }
-      if (!publishing && !deepEqual(valueAt(rootOf(snapshot, edit.page), edit.pointer), edit.before)) {
+      if (!publishing && !deepEqual(liveValue(snapshot, edit.page, edit.pointer), edit.before)) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} has changed since you edited it. Use Discard and make that change again.`);
       }
     }
@@ -595,6 +706,38 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
   const freshId = (): string => newId();
 
+  /** The brand with the draft's brand edits applied the way the operations apply them (same functions, same order). */
+  function brandState(snapshot: Snapshot, draft: Draft): BrandState | null {
+    const file = snapshot.settings.get("brand");
+    if (!isObject(file) || !isObject(file.colors) || !isObject(file.fonts)) return null;
+    let palette = file.colors as unknown as Palette;
+    const fonts: Record<FontRole, string> = { display: String(file.fonts.display), body: String(file.fonts.body), accent: String(file.fonts.accent) };
+    for (const edit of draft.edits) {
+      const field = edit.page === BRAND_TARGET ? brandField(edit.pointer) : undefined;
+      if (!field || typeof edit.value !== "string") continue;
+      if (field.kind === "font") {
+        if (CURATED_FONTS[field.role].some((font) => font.id === edit.value)) fonts[field.role] = edit.value;
+      } else if (HEX_RE.test(edit.value)) {
+        palette = withColor(palette, field.role, edit.value);
+      }
+    }
+    return {
+      fixed: deps.fixedBrand,
+      colors: { brand: palette.green, accent: palette.rust },
+      palette: { ...palette },
+      fonts,
+      fontOptions: fontOptions(),
+      logo: logoOf(file),
+      swatches: { brand: [...BRAND_SWATCHES], accent: [...ACCENT_SWATCHES] },
+    };
+  }
+
+  function metaState(snapshot: Snapshot, draft: Draft, path: string): { fields: EditorField[] } | null {
+    if (livePage(snapshot, path) === null) return null;
+    const page = snapshot.pages.get(path);
+    return { fields: metaFieldsOf(page).map((field) => ({ ...field, value: draft.edits.find((edit) => edit.page === path && edit.pointer === field.pointer)?.value ?? valueAt(page, field.pointer) })) };
+  }
+
   return {
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
@@ -637,6 +780,9 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
             : {
                 page: found || newPage ? { path: path ?? "", blocks } : null,
                 docs,
+                pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
+                meta: PAGE_PATH_RE.test(path) ? metaState(snapshot, draft, path) : null,
+                brand: brandState(snapshot, draft),
                 layout: layoutView(snapshot, draft, path),
                 newPage: newPage ? { path, name: newPage.name, title: newPage.title, description: newPage.description, menu: newPage.menu } : null,
               }),

@@ -569,6 +569,7 @@ export function createEditor(deps: EditorDeps): Editor {
     kv,
     registry,
     uploadsOn: inbox !== undefined,
+    fixedBrand: config.fixedBrand,
     readSite: () => readSite(github),
     build: buildForDrafts,
     discardProposal: (id) => editor.discard(id),
