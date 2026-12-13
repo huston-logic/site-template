@@ -59,6 +59,9 @@ Every limit that stays, and why, is in the table in `docs/superpowers/specs/2026
 - The owner publishes with one button. Nothing goes live before that.
 - Unpublished changes are saved on the site, for that owner. They survive closing the browser or changing device. A draft is kept for 30 days after the last change.
 - A bar sits at the bottom of the page. It holds **Editing**, the number of unpublished changes, **Show before**, **Review and publish**, **Discard**, **Exit** and **Undo last change**. With the ask box on, it also holds **Drop last ask**. **Exit** leaves Edit mode on that device. **Undo last change** shows when nothing is waiting to be published.
+- **Undo and Redo** step through the unpublished changes, one at a time, in order. Each button names its step: "Undo: headline on Home", "Redo: moved Reviews up". They show once there is a step to undo or redo. A new change clears Redo. The history is kept on the site with the draft, for up to 40 steps each way (the oldest drops). **Review and publish** and **Discard** (all) clear it. A step is refused, and the history cleared, if the page changed since (a published change, another device): "That step can't be undone now: the page changed since." An ask is one step, whatever it changes. In the demo the same history lives in the tab.
+- The count in the bar ("3 unpublished changes") is a button. It opens **Your changes** in the sheet: one row per change, newest first, in plain words ("Headline: Fresh bread daily", "Moved section: Reviews", "New page: Pricing") with the page each is on. A row is a link: on that page it scrolls the changed thing into view and outlines it until the next tap or key. Each row has **Take back**, which reverses only that change (a moved section goes back where it was). It is one Undo step. With no changes, the count is only words. **Review and publish** shows the same rows, drawn by the same code, above the old and new words, without Take back.
+- Three ways back, in order of how much they undo: **Undo** and **Redo** step through your unpublished changes in order. A take-back bar (a look's **Take it back**, **Drop last ask**) reverses one look or one ask, even after other changes. **Undo last change** takes back something already live, through a new publish.
 - Tapping anything on the page opens a sheet (a panel that slides up from the bottom of the screen). The sheet is for that one thing. It opens on big tiles, one word each: the thing you tapped (**Text**, **Image** or **Button**), then **Section**, **Page**, **New**, **Files**, **Style** and **Business**. Each tile opens its own screen. See "How the owner uses it" below.
 
 ### How the owner uses it
@@ -89,6 +92,7 @@ Every limit that stays, and why, is in the table in `docs/superpowers/specs/2026
 18. Press **Review and publish**. The change list shows the old and new words. A change to something that shows on every page adds one line above the list: "Shows on every page: <labels>." Read it, then press **Publish** only if it is right.
 19. The bar shows **checking**, then **going live**, then **live**. These are the same status words a chat change uses. When a change reaches live, the bar shows a short "Live! Change N is on your site." message. If a check fails, the bar shows **stuck**. The owner page says which check failed.
 20. To take back the last change, press **Undo last change**. It shows its own change list. Press **Publish** to confirm it, as for any change.
+20a. To step back through changes you have not published, press **Undo** (and **Redo** to go forward again). To see everything waiting, press the count in the bar; **Take back** on a row reverses just that change. To take back the last change that is already live, press **Undo last change**.
 
 ### What it can change
 
@@ -451,7 +455,7 @@ Try-it mode is a demo of Edit mode for a visitor with no account. The visitor tr
 - On the **Style** screen the demo offers the same choices as the owner's editor: approved colors, other colors, any color, the three fonts and the logo. It judges each color in the browser, with the same rules, and marks it readable or hard to read. A color that is hard to read is not used, and the screen offers the nearest readable shade. Nothing is saved and nothing is uploaded. A chosen logo stays in the tab.
 - In place of **Review and publish**, the bar says "This is a demo. On your own site, this is where you publish."
 - The bar has **Reset** and **Exit**. **Reset** puts the page back as it was. It reloads the page and asks nothing. **Exit** ends the demo.
-- **Undo last change** never shows.
+- **Undo last change** never shows. **Undo** and **Redo** show instead, for the changes in the tab, and the count opens the same list of changes (a row for a section on another page has no **Take back**: use **Undo**).
 - Text editing works as it does for an owner: the length limits, the counter at 80%, **bold**, Enter and Escape.
 - A chosen photo shows in its place and stays in the browser. A photo the browser cannot show, such as HEIC outside Safari, is refused with a plain message.
 - Changes live only in that browser tab. They are kept in the tab's session storage, so they stay through a reload and a move to another of the site's pages. **Reset** and **Exit** clear them.
