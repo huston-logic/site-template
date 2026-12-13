@@ -123,7 +123,7 @@ async function post(name: string, body: Record<string, unknown>, ctx: EditRouteC
     case "discard":
       return answer(await editor.editDiscard(owner));
     case "layout":
-      return answer(await editor.layoutSave(owner, { page: body.page, action: body.action, after: body.after, type: body.type, variant: body.variant, block: body.block, direction: body.direction, to: body.to }));
+      return answer(await editor.layoutSave(owner, { page: body.page, action: body.action, after: body.after, type: body.type, variant: body.variant, block: body.block, direction: body.direction, to: body.to, list: body.list, index: body.index }));
     case "page": {
       const made = await editor.pageSave(owner, { name: body.name, title: body.title, description: body.description, menu: body.menu });
       return answer(made);

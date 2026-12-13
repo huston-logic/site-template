@@ -574,6 +574,11 @@ export function createEditor(deps: EditorDeps): Editor {
     build: buildForDrafts,
     discardProposal: (id) => editor.discard(id),
     changes,
+    uploadList: async () => {
+      if (inbox === undefined) return null;
+      const listed = await editor.uploads();
+      return listed.isError ? null : listed.data.map((upload) => ({ id: upload.id, name: upload.name, kind: upload.kind, onSite: upload.onSite }));
+    },
   });
 
   const statusResult = (status: ChangeStatus): ToolResult => ({ text: statusLine(status), data: status });
