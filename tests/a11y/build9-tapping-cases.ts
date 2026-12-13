@@ -79,6 +79,24 @@ export function registerCases(mode: Mode): void {
       await axeClean(page);
     });
 
+    test("a taken-out item is marked, offers Take back and not its words, and Take back brings its words back", async ({ page }, testInfo) => {
+      const touch = isTouch(testInfo);
+      let dlg = await openSheet(page, item(page, "item:team/ann"), touch);
+      await press(tile(dlg, "Section"), touch);
+      await press(sheet(page, "Section").getByRole("button", { name: "Take out this team member" }), touch);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.locator('[data-hl-doc="item:team/ann"]')).toHaveAttribute("data-hl-docout", "");
+      await expect(page.locator("#hl-edit-host")).toBeAttached();
+      dlg = await openSheet(page, item(page, "item:team/ann"), touch);
+      await expect(dlg.getByRole("button", { name: "Take back this team member" })).toBeVisible();
+      await expect(dlg.getByRole("button", { name: "Text", exact: true })).toHaveCount(0);
+      await axeClean(page);
+      await press(dlg.getByRole("button", { name: "Take back this team member" }), touch);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.locator('[data-hl-doc="item:team/ann"]')).not.toHaveAttribute("data-hl-docout", "");
+      await expect(bar(page).getByText(mode.ready, { exact: true })).toBeVisible();
+    });
+
     test("a section's design: the designs its block lists, one chosen, shown after publishing", async ({ page }, testInfo) => {
       const touch = isTouch(testInfo);
       const dlg = await openSheet(page, page.locator('[data-block="highlights"] [data-hl-f="/heading"]').first(), touch);

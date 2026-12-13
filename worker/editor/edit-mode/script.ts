@@ -722,7 +722,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "[data-hl-item=new][data-hl-off]{display:none!important}" +
       "[data-hl-item=new]:not([data-hl-off]){outline:3px dashed " + C.acc + ";outline-offset:3px}" +
       "[data-hl-docout]:not([data-hl-off]){outline:2px dashed " + C.warn + ";outline-offset:3px}" +
-      "[data-hl-docout]:not([data-hl-off])>*{opacity:.5}" +
+      "[data-hl-docout]:not([data-hl-off])>*{filter:grayscale(1)}" +
       "[data-hl-docout]:not([data-hl-off])::before{content:'Taken out, not published';display:block;padding:4px 10px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.warn + ";background:" + C.white + "}" +
       "[data-hl-sect=new]::after,[data-hl-sect=moved]::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border:3px dashed " + C.acc + ";box-shadow:inset 0 0 0 1px " + C.white + "}" +
       "[data-hl-sect=moved]::after{border-style:dotted}" +
