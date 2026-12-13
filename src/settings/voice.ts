@@ -28,7 +28,7 @@ export const VOICE_FIELDS: Fields = {
 
 export const VOICE_HINTS: Record<VoiceKey, string> = {
   tone: "calm, direct, warm",
-  speaks: "Short sentences. Plain words. Say what the thing is, then what the visitor gets.",
+  speaks: "For example: friendly and plain, like talking to a neighbour",
   use: "three to six words you use about your work",
   avoid: "words you never use",
   example: "One sentence you would be happy to see on your site",

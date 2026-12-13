@@ -558,8 +558,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "label.fld{display:block;font-weight:600;margin:12px 0 4px}",
       "legend.fld{font-weight:600;padding:0 4px}",
       "h3.part{font-size:1.0625rem;line-height:1.3;margin:14px 0 4px}",
-      ".hrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;border-top:1px solid " + C.line + ";padding:6px 0}",
-      ".hrow .dn{flex:1 1 6rem;font-weight:600}",
+      /* A day is one row: its name and Open on top, then opens and closes side by side, so the two times line up day after day. */
+      ".hrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:4px 10px;border-top:1px solid " + C.line + ";padding:6px 0}",
+      ".hrow .dn{font-weight:600}",
       ".hrow label.tm{display:flex;flex-direction:column;font-size:.875rem;color:" + C.muted + "}",
       "input[type=time]{min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
       "input[type=tel],input[type=email],input[type=url],input[type=text]{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
