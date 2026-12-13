@@ -51,3 +51,10 @@ export function docMark(key: string): { "data-hl-doc"?: string } {
 export function logoMark(labelPattern: string): { "data-hl-logo"?: string } {
   return EDIT_MARKERS ? { "data-hl-logo": labelPattern } : {};
 }
+
+export type LookMark = { "data-hl-look"?: string; "data-hl-look-set"?: string };
+
+/** On a button's link: which look it has now ("button" or "link"), so the editor can tell and swap it. Nothing in a build without markers. */
+export function lookMark(look: string, explicit = false): LookMark {
+  return EDIT_MARKERS ? { "data-hl-look": look, ...(explicit ? { "data-hl-look-set": "" } : {}) } : {};
+}

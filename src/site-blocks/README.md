@@ -65,6 +65,17 @@ import { field } from "@/edit-mode/markers";
   own content fields, never the items.
   A text field that is not words on the page (a link address, an aria-label, an id, an image path) sets
   `editInPlace: false` in its definition and carries no mark; Edit mode never offers it, and chat edits still change it.
+- **A mark goes on the element that holds exactly that field's words or picture and nothing else.** Never put a mark on a
+  card, on a link that wraps a card, or on any element that also holds other text or another mark. The editor picks the
+  innermost marked thing under a tap, so a mark on a wrapper makes the words inside it unreachable (or makes a heading
+  in a card read as the button around it). A link around a card carries no mark: its address is the card's link field. An
+  element with a mark inside another mark's element is the same fault. `npm run report:marks` (after `npm run build`)
+  lists marks that wrap another mark or words that are not their own field, and every text field of a block definition that
+  no element in the `/blocks` showcase marks; for a site's own blocks it names the block's source (`site`).
+- Draw a block's button or link with `ActionLink` (`@/components/hl/ActionLink`), giving the look the block uses when the
+  page says nothing (`fallback="button"` or `"link"`). The owner can switch it between the site's button looks in Edit mode
+  (the action's optional `style`, one of `ACTION_STYLES` in `src/blocks/schema.ts`; a site adds a look there and in
+  `actionLook`, `src/blocks/action-look.ts`). With no `style` the page renders exactly as before.
 
 ## Repeated items are a list the owner can change
 

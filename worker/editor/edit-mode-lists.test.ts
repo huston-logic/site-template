@@ -76,8 +76,8 @@ test("add an item, edit its words, review and publish: insert_item with the fold
     {
       id: 1,
       fields: [
-        { pointer: "/blocks/1/content/items/@1/question", kind: "text", label: "Questions 4: Question", max: 140, min: 1, required: true, value: "Question 3?" },
-        { pointer: "/blocks/1/content/items/@1/answer", kind: "text", label: "Questions 4: Answer", max: 900, min: 1, required: true, value: "Answer 3." },
+        { pointer: "/blocks/1/content/items/@1/question", kind: "text", label: "Questions 4: Question", max: 140, min: 1, required: true, format: ["bold"], value: "Question 3?" },
+        { pointer: "/blocks/1/content/items/@1/answer", kind: "text", label: "Questions 4: Answer", max: 900, min: 1, required: true, format: ["bold"], value: "Answer 3." },
       ],
     },
   ]);

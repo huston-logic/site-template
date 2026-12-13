@@ -107,7 +107,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
 
     // The marker is tapped like the words were, and the words field starts empty.
     const field = await startWords(page, intro, touch);
-    if (touch) await expect(field).toHaveValue("");
+    if (touch) await expect(field).toHaveText("");
     else await expect(field).toHaveText("");
     if (touch) {
       await field.fill("Back for good");

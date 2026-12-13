@@ -1,7 +1,7 @@
 // Edit mode's drafts (design E5 and E6): the owner's unpublished edits, kept in KV between taps and devices. A draft is a
 // list of edits, never a proposal: each save runs the editor's own build (the same operations, validator and change list as
 // the chat tools) and stores nothing but the draft. Review stores an ordinary proposal; publishing goes through the editor.
-import { IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
+import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
@@ -773,6 +773,15 @@ function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot,
   return checkedText(field, value, label.current);
 }
 
+/** A button's look (build 10, T4): the action's `/style`, one of the site's `ACTION_STYLES`, set with the existing `set`. "" takes the key out, so the block's own look shows again. Null when the pointer is not an action's. */
+function locateStyle(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts, lists: Lists): Located | null {
+  const label = pageField(registry, snapshot, page, pointer, layouts, lists, `${pointer.slice(0, -"/style".length)}/label`);
+  if (!label || label.field.kind !== "text" || !label.field.label.endsWith(BUTTON_TEXT)) return null;
+  const field: EditableText = { pointer, kind: "text", label: `${label.field.label.slice(0, -BUTTON_TEXT.length)}: look`, max: 12, min: 0, required: false };
+  if (typeof value !== "string" || (value !== "" && !ACTION_STYLES.some((style) => style === value))) return { ok: false, problem: "That isn't one of this site's button looks." };
+  return { ok: true, field, current: typeof label.current === "string" ? label.current : "", value };
+}
+
 /** The logo edit: no logo (the business name as text), one of the owner's uploads with a description (the upload is judged by `logoUploadProblem`), or the live logo's own file with a new description (its stored size is kept). */
 function locateLogo(snapshot: Snapshot, field: BrandField, value: unknown): Located {
   const shaped: EditableText = { pointer: field.pointer, kind: "text", label: field.label, max: 400, min: 0, required: false };
@@ -851,6 +860,7 @@ function locateFact(snapshot: Snapshot, pointer: string, value: unknown): Locate
   return problem ? { ok: false, problem } : located;
 }
 
+const STYLE_RE = /\/style$/;
 const VARIANT_RE = /^\/blocks\/(0|[1-9][0-9]*)\/variant$/;
 
 /** The design a live section shows: the one its file names, else the first its block lists (so choosing the first is no change). */
@@ -961,6 +971,10 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
   const meta = locateMeta(snapshot, page, pointer, value);
   if (meta) return meta;
   if (VARIANT_RE.test(pointer)) return locateVariant(registry, snapshot, page, pointer, value);
+  if (pointer.endsWith("/style")) {
+    const look = locateStyle(registry, snapshot, page, pointer, value, layouts, lists);
+    if (look) return look;
+  }
   if (isHiddenPointer(pointer)) return locateHidden(registry, snapshot, page, pointer, value, layouts, lists, edits, CONTACT_PATH, catalogPathIn(snapshot));
   if (pointer.endsWith("/href")) return locateHref(registry, snapshot, page, pointer, value, layouts, lists);
   const where = pageField(registry, snapshot, page, pointer, layouts, lists);
@@ -1307,7 +1321,7 @@ function build(deps: DraftDeps): Built {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Use Discard and make your other changes again.`);
         continue;
       }
-      if (!publishing && !deepEqual(VARIANT_RE.test(edit.pointer) && isPageTarget(edit.page) ? variantNow(registry, snapshot, edit.page, edit.pointer) : isHiddenPointer(edit.pointer) && isPageTarget(edit.page) ? hiddenNow(snapshot, edit.page, edit.pointer) : liveValue(snapshot, edit.page, edit.pointer), edit.before)) {
+      if (!publishing && !deepEqual(VARIANT_RE.test(edit.pointer) && isPageTarget(edit.page) ? variantNow(registry, snapshot, edit.page, edit.pointer) : isHiddenPointer(edit.pointer) && isPageTarget(edit.page) ? hiddenNow(snapshot, edit.page, edit.pointer) : STYLE_RE.test(edit.pointer) && edit.before === "" ? liveValue(snapshot, edit.page, edit.pointer) ?? "" : liveValue(snapshot, edit.page, edit.pointer), edit.before)) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} has changed since you edited it. Use Discard and make that change again.`);
       }
     }
@@ -2337,6 +2351,13 @@ function build(deps: DraftDeps): Built {
           const edit = heldAndDraft(draft).filter((item) => item.page === entry.path && item.pointer === pointer).pop();
           const value = edit ? edit.value : valueAt(content, field.pointer);
           if (typeof value === "string" && value.trim() === wanted) places.push({ page: entry.path, pointer, label: field.label, where: entry.name });
+          // A button's look is held next to its label; an absent look never matches (build 10: Everywhere for a look).
+          if (ACTION_STYLES.some((style) => style === wanted) && field.pointer.endsWith("/label") && field.label.endsWith(BUTTON_TEXT)) {
+            const stylePointer = `${pointer.slice(0, -"/label".length)}/style`;
+            const styleEdit = heldAndDraft(draft).filter((item) => item.page === entry.path && item.pointer === stylePointer).pop();
+            const stored = styleEdit ? styleEdit.value : valueAt(content, `${field.pointer.slice(0, -"/label".length)}/style`);
+            if (stored === wanted) places.push({ page: entry.path, pointer: stylePointer, label: `${field.label.slice(0, -BUTTON_TEXT.length)}: look`, where: entry.name });
+          }
         }
       });
     }

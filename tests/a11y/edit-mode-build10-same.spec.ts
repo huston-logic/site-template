@@ -102,7 +102,7 @@ test.describe("just this one, or everywhere, signed in, at 390 wide", () => {
     await expect(question(page)).toBeHidden();
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     // Still typing: the words are there, and Escape closes the editing without a change.
-    if (touch) await expect(page.getByRole("dialog").locator("textarea")).toHaveValue("Welcome in");
+    if (touch) await expect(page.getByRole("dialog").locator("[contenteditable]")).toHaveText("Welcome in");
     else await expect(page.locator("[contenteditable]")).toHaveText("Welcome in");
     await page.keyboard.press("Enter");
     await expect(question(page)).toBeVisible();

@@ -81,6 +81,9 @@ export type TextField = FieldBase &
     editInPlace?: false;
   };
 export type LinkField = FieldBase & Optionality & { kind: "link" };
+/** The looks a button may take: the filled Button and the green Text link. A site adds one here and in `actionLook` (src/blocks/action-look.ts). */
+export const ACTION_STYLES = ["button", "link"] as const;
+export type ActionStyle = (typeof ACTION_STYLES)[number];
 export type ActionField = FieldBase & Optionality & { kind: "action"; labelMax: number };
 export type ImageField = FieldBase & Optionality & { kind: "image"; shape: ImageShape };
 export type VideoField = FieldBase & Optionality & { kind: "video" };
@@ -170,7 +173,7 @@ type ValueOf<T> = T extends { kind: "text" | "link" | "video" | "date" | "dateti
     : T extends { kind: "body" }
       ? BodyPart[]
   : T extends { kind: "action" }
-    ? { label: string; href: string }
+    ? { label: string; href: string; style?: ActionStyle }
     : T extends { kind: "image" }
       ? { src: string; alt: string; focus?: ImageFocus }
       : T extends { kind: "boolean" }
