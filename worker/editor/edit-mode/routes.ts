@@ -99,8 +99,10 @@ async function latestChange(editor: Editor): Promise<number | null> {
   return first && first.state !== "stopped" ? first.change : null;
 }
 
-async function postAsk(name: string, body: Record<string, unknown>, ask: AskService, owner: Owner): Promise<Response> {
+async function postAsk(name: string, body: Record<string, unknown>, ask: AskService, owner: Owner, editor: Editor): Promise<Response> {
   const done = name === "ask" ? await ask.ask(owner, body) : name === "ask/suggest" ? await ask.suggest(owner, body) : name === "ask/drop" ? await ask.drop(owner) : await ask.send(owner);
+  // An ask or a drop changes the draft: the answer carries the new Undo and Redo words (build 9, F1).
+  if (done.status === 200 && (name === "ask" || name === "ask/drop") && isObject(done.body)) return jsonResponse(200, { ...done.body, history: await editor.historyLabels(owner) });
   return jsonResponse(done.status, done.body);
 }
 
@@ -111,7 +113,18 @@ async function askExtra(ctx: EditRouteContext, result: ToolResult<{ draft: { las
   return { ask: await ask.state(result.data.draft.lastAsk) };
 }
 
+/** The routes that change the draft answer with what Undo and Redo would do now, so the bar never shows an old label. */
+const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history"]);
+
 async function post(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
+  const response = await postRoute(name, body, ctx, owner);
+  if (!HISTORY_ROUTES.has(name) || response.status !== 200) return response;
+  const data: unknown = await response.json();
+  if (!isObject(data)) return jsonResponse(200, data);
+  return jsonResponse(200, { ...data, history: await ctx.editor.historyLabels(owner) });
+}
+
+async function postRoute(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
   const { editor } = ctx;
   switch (name) {
     case "request":
@@ -206,5 +219,5 @@ export async function handleEditMode(
   if (method !== "POST") return no(405, "That is not something this page does.", {});
   const body = await readJson(request, ctx.config);
   if (body instanceof Response) return body;
-  return ask ? postAsk(sub, body, ask, owner) : post(sub, body, ctx, owner);
+  return ask ? postAsk(sub, body, ask, owner, ctx.editor) : post(sub, body, ctx, owner);
 }

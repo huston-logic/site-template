@@ -282,6 +282,8 @@ export interface EditReviewData {
   summary: string;
   /** The change touches the brand, which the editor publishes only once a preview has been made (build 6, D3). */
   brand: boolean;
+  /** The same rows as the change list in the sheet (build 9, F2). */
+  changes: ChangeRow[];
 }
 
 /** What the editor's build says: fine (and how to store it) or the problems in plain words. */
@@ -312,6 +314,8 @@ export interface DraftMethods {
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
   editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[], options?: { label?: string }): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
+  /** What Undo and Redo would do now, in plain words: one read of the draft, no site read (build 9, F1). */
+  historyLabels(owner: Owner): Promise<{ undo: string | null; redo: string | null }>;
   /** Undo or Redo the newest step of the draft's history (build 9, F1). */
   editHistory(owner: Owner, action: unknown): Promise<ToolResult<HistoryData | { problems: string[] } | null>>;
   /** What the AI is told about the business and its voice: the site's settings with the owner's draft applied, each null when there is nothing to say. */
@@ -1371,7 +1375,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
     const was = rowSigs(before);
     const now = rowSigs(after);
     const stamps: Record<string, number> = {};
-    const at = Date.now();
+    const at = Math.max(Date.now(), ...Object.values(after.stamps ?? {}), 0) + 1;
     for (const [id, sig] of now) stamps[id] = was.get(id) === sig ? (after.stamps?.[id] ?? 0) : at;
     after.stamps = stamps;
     const history = after.history ?? emptyHistory();
@@ -1455,7 +1459,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
   }
 
 
-  const inner: Omit<DraftMethods, "editHistory"> = {
+  const inner: Omit<DraftMethods, "editHistory" | "historyLabels"> = {
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
         const draft = await load(owner);
@@ -1784,7 +1788,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
         const brand = operations.some((op) => isObject(op) && (op.op === "set_brand_color" || op.op === "set_font" || (op.op === "set" && op.settings === "brand")));
         const tried = coveredBy(draft.look, draft.edits).length > 0 ? draft.look : undefined;
         const changeList = tried ? `New look: ${tried.name}\n${data.change_list}` : data.change_list;
-        return { text: stored.text, data: { proposal: data.proposal_id, changeList, summary, brand } };
+        return { text: stored.text, data: { proposal: data.proposal_id, changeList, summary, brand, changes: rowsOf(snapshot, draft) } };
       }, null);
     },
 
@@ -1812,6 +1816,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
   return {
     ...inner,
     editHistory: stepHistory,
+    historyLabels: async (owner) => nextLabels((await load(owner)).history),
     editSave: (owner, input) => tracked(owner, pageOf(input.page), () => inner.editSave(owner, input), (before, after) => editLabel(before, after, pageOf(input.page), String(input.pointer))),
     editRevert: (owner, input) =>
       tracked(

@@ -1,11 +1,15 @@
 // Edit mode, build 9 (F1 and F2): Undo and Redo for unpublished changes, and the change list. The browser side is tests/a11y.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import vm from "node:vm";
+import { describe, test } from "node:test";
 import { DEFAULT_UPLOADS } from "../config.ts";
 import type { EditReviewData, EditStateData, HistoryData, LayoutSaveData } from "./edit-mode/drafts.ts";
 import { HISTORY_CAP } from "./edit-mode/history.ts";
 import { ownerKey } from "./owner-id.ts";
-import { seedSite } from "./test-support.ts";
+import { judgeSwatch } from "../../src/edit-mode/judge.ts";
+import { tryItBrand } from "../../src/edit-mode/try-it-site.ts";
+import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
+import { seedFiles, seedSite } from "./test-support.ts";
 import { makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
@@ -236,7 +240,7 @@ test("the change list: newest first, plain words, the page, and a take-back requ
         ? await t.editor.editRevert(owner, back.body as { page: string; pointer: string })
         : back.route === "page/drop"
           ? await t.editor.pageDrop(owner, back.body.path)
-          : await t.editor.layoutSave(owner, back.body as Parameters<UploadsEditor["editor"]["layoutSave"]>[1]);
+          : await t.editor.layoutSave(owner, back.body as unknown as Parameters<UploadsEditor["editor"]["layoutSave"]>[1]);
     ok(result);
     left -= 1;
     assert.equal((await state(t)).draft.count, left, row.text);
@@ -265,4 +269,85 @@ test("the history route's answer carries the new labels, and layoutSave data is 
   assert.ok((saved.data as LayoutSaveData).layout);
   const done = await undo(t);
   assert.deepEqual((done.data as HistoryData).history, { undo: null, redo: (done.data as HistoryData).label });
+});
+
+describe("the demo keeps the same history in the tab", () => {
+  const brandFile = JSON.parse(seedFiles({})["src/content/brand.json"]) as Record<string, unknown>;
+  const file = tryItBrand(brandFile as Parameters<typeof tryItBrand>[0], false);
+  assert.ok(file);
+
+  /** The try-it layer run on its own, with every name it takes from the editor's script stubbed (as the looks tests do). */
+  function layer() {
+    const stub = (): unknown => new Proxy(function () {}, { get: (_t, key) => (key === Symbol.toPrimitive ? () => "" : stub()), set: () => true, apply: () => stub() });
+    const memory = new Map<string, string>();
+    const sandbox: Record<string, unknown> = {
+      BOOT: { tryIt: { ai: false, turnstileSiteKey: null } },
+      pagePath: "/",
+      same: (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b),
+      plural: (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`,
+      window: { HLJudge: { judge: judgeSwatch } },
+      sessionStorage: { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) },
+      location: { href: "https://example.test/?try-it", pathname: "/", search: "?try-it" },
+      fetch: async (url: string) => (String(url) === "/_try-it/brand.json" ? { ok: true, json: async () => file } : { ok: false, json: async () => null }),
+      console,
+    };
+    const context = vm.createContext(sandbox);
+    for (let tries = 0; tries < 200; tries++) {
+      try {
+        vm.runInContext(TRY_IT_SCRIPT, context);
+        return context as Record<string, (...args: unknown[]) => unknown> & Record<string, unknown>;
+      } catch (caught) {
+        const named = /^(\w+) is not defined$/.exec(String((caught as { message?: unknown }).message));
+        if (!named) throw caught;
+        sandbox[named[1]] = stub();
+      }
+    }
+    throw new Error("the try-it layer needed too many stubs");
+  }
+  type Layer = ReturnType<typeof layer>;
+  const post = async (ctx: Layer, name: string, body: unknown): Promise<Record<string, unknown>> => JSON.parse(JSON.stringify(await (ctx.api as (m: string, u: string, b: unknown) => Promise<unknown>)("POST", `/owner/edit/${name}`, body))) as Record<string, unknown>;
+  const labels = (ctx: Layer) => (ctx.tryLabels as () => { undo: string | null; redo: string | null })();
+  const rows = (ctx: Layer) => (ctx.tryRows as () => { id: string; text: string; back: { route: string; body: unknown } | null }[])();
+
+  test("steps, labels, undo, redo, the cap and the list", async () => {
+    const ctx = layer();
+    const tried = await post(ctx, "draft", { page: "settings:brand", pointer: "/look", value: "classic:#1f6b3a:#9a3412" });
+    assert.equal(tried.ok, true);
+    assert.deepEqual(tried.history, { undo: "look Classic in forest green", redo: null });
+    const hand = await post(ctx, "draft", { page: "settings:brand", pointer: "/fonts/display", value: "manrope" });
+    assert.equal(hand.ok, true);
+    assert.match(labels(ctx).undo ?? "", /^your .*font$/);
+    const before = rows(ctx).length;
+    assert.ok(before >= 2, "the look's edits, and the hand font");
+    const hand1 = rows(ctx).find((row) => /Headings font: manrope$/.test(row.text));
+    assert.ok(hand1);
+
+    const back = hand1.back;
+    assert.ok(back);
+    assert.equal((await post(ctx, back.route, back.body)).ok, true);
+    assert.match(labels(ctx).undo ?? "", /^took back .*font$/);
+    assert.equal(rows(ctx).length, before - 1);
+
+    const undone = await post(ctx, "history", { action: "undo" });
+    assert.equal(undone.ok, true);
+    assert.match(String(undone.label), /^took back .*font$/);
+    assert.equal(rows(ctx).length, before);
+    assert.match(labels(ctx).redo ?? "", /^took back .*font$/);
+    assert.equal((await post(ctx, "history", { action: "redo" })).ok, true);
+    assert.equal(rows(ctx).length, before - 1);
+    assert.equal(labels(ctx).redo, null);
+    assert.equal((await post(ctx, "history", { action: "redo" })).ok, false);
+
+    // A new change clears redo.
+    await post(ctx, "history", { action: "undo" });
+    assert.ok(labels(ctx).redo);
+    await post(ctx, "draft", { page: "settings:brand", pointer: "/fonts/display", value: "outfit" });
+    assert.equal(labels(ctx).redo, null);
+
+    // The cap: 40 steps.
+    for (let i = 0; i < 45; i++) await post(ctx, "draft", { page: "settings:brand", pointer: "/fonts/display", value: i % 2 === 0 ? "outfit" : "manrope" });
+    let undos = 0;
+    while (((await post(ctx, "history", { action: "undo" })) as { ok: boolean }).ok) undos += 1;
+    assert.equal(undos, 40);
+  });
 });

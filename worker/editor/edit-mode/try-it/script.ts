@@ -19,7 +19,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_ACTION = "try-it-ask";
   var TRY_TS_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
   var BREAK = /[\r\n\u2028\u2029]/;
-  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1, site: null, brand: null, files: [], items: {}, look: null };
+  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1, site: null, brand: null, files: [], items: {}, look: null, hist: { undo: [], redo: [] }, stamps: {}, names: {} };
   /* The first words of an address that belong to the site (RESERVED_FIRST_SEGMENTS in src/blocks/schema.ts; a test keeps the two equal). */
   var RESERVED = ["blocks", "api", "_next", "mcp", "owner", "oauth", "booking", "gift-cards", "files", "images", "brand"];
   var TOP_WHY = "This is the top of the page. It holds the page's main heading, so it has to stay.";
@@ -45,7 +45,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return path + "?" + TRY_PARAM;
   };
   function trySaveDraft() {
-    var data = { edits: T.edits, photos: T.photos, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files, items: T.items, look: T.look };
+    var data = { edits: T.edits, photos: T.photos, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files, items: T.items, look: T.look, hist: T.hist, stamps: T.stamps };
     try {
       sessionStorage.setItem(TRY_DRAFT, JSON.stringify(data));
     } catch (e) {
@@ -55,7 +55,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var v = T.edits[k].value;
         if (!(v && typeof v === "object" && String(v.src).indexOf("upload:") === 0)) kept[k] = T.edits[k];
       });
-      try { sessionStorage.setItem(TRY_DRAFT, JSON.stringify({ edits: kept, photos: {}, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files.filter(function (f) { return f.kind === "pdf"; }), items: T.items, look: T.look })); } catch (e2) { /* in memory only */ }
+      try { sessionStorage.setItem(TRY_DRAFT, JSON.stringify({ edits: kept, photos: {}, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files.filter(function (f) { return f.kind === "pdf"; }), items: T.items, look: T.look, hist: { undo: [], redo: [] }, stamps: T.stamps })); } catch (e2) { /* in memory only */ }
     }
   }
   function tryClearDraft() {
@@ -68,6 +68,18 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     LOOK_POINTERS.forEach(function (ptr) { if (typeof l.values[ptr] === "string") values[ptr] = l.values[ptr]; });
     var before = l.before.filter(function (e) { return e && typeof e === "object" && e.page === BRAND_PAGE && LOOK_POINTERS.indexOf(e.pointer) >= 0 && typeof e.label === "string"; });
     return { id: l.id, name: l.name, values: values, before: before, prior: depth > 0 ? tryReadLook(l.prior, depth - 1) : null };
+  }
+  /* The steps behind Undo and Redo, read back: a label, a page and the draft as it was (a string), at most 40 each way. */
+  function tryReadHist(h) {
+    var out = { undo: [], redo: [] };
+    ["undo", "redo"].forEach(function (k) {
+      if (!h || !Array.isArray(h[k])) return;
+      h[k].forEach(function (x) {
+        if (x && typeof x.label === "string" && typeof x.page === "string" && typeof x.snap === "string" && x.snap.length < 600000) out[k].push({ label: x.label.slice(0, 120), page: x.page, snap: x.snap });
+      });
+      out[k] = out[k].slice(-40);
+    });
+    return out;
   }
   function tryLoadDraft() {
     var raw = null;
@@ -120,6 +132,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (Array.isArray(d.order)) T.order = d.order;
       if (typeof d.nextId === "number") T.nextId = d.nextId;
       T.look = tryReadLook(d.look, 1);
+      T.hist = tryReadHist(d.hist);
+      if (d.stamps && typeof d.stamps === "object") Object.keys(d.stamps).forEach(function (k) { if (typeof d.stamps[k] === "number") T.stamps[k] = d.stamps[k]; });
     } catch (e) { /* an unreadable draft is no draft */ }
   }
   tryLoadDraft();
@@ -308,6 +322,16 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         e.removed = true;
         return tryLayoutAnswer(path);
       }
+      if (body.action === "move" && typeof body.to === "number") {
+        if (body.to < 1 || body.to > live.length || Math.floor(body.to) !== body.to) return tryRefuse("There is no such place on this page.");
+        var rest = list.filter(function (x) { return x !== e; });
+        var keptRest = rest.filter(function (x) { return !x.removed; });
+        var before = keptRest[body.to - 1];
+        rest.splice(before ? rest.indexOf(before) : rest.length, 0, e);
+        list.length = 0;
+        rest.forEach(function (x) { list.push(x); });
+        return tryLayoutAnswer(path, { position: body.to });
+      }
       if (body.action === "move") {
         var dir = body.direction === "up" ? "up" : body.direction === "down" ? "down" : "";
         if (!dir) return tryRefuse("Move a section up or down.");
@@ -491,6 +515,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return site.map(function (p) {
       var edit = T.edits[tryEditKey("/menu/label", p.path)];
       var edited = edit ? edit.value : p.name;
+      T.names[p.path] = edited;
       return { path: p.path, name: edited };
     });
   }
@@ -522,7 +547,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryState(page, docs, extra) {
     var list = Object.keys(T.edits).map(function (k) { return T.edits[k]; });
     var last = T.lastAsk ? { count: T.lastAsk.items.length } : null;
-    var res = { ok: true, draft: { edits: list, count: tryCount(), review: null, published: null, lastAsk: last }, publishedDone: null, change: null, undoable: false, uploadsOn: true, newPages: tryNewPages() };
+    var res = { ok: true, draft: { edits: list, count: tryCount(), review: null, published: null, lastAsk: last, changes: tryRows() }, history: tryLabels(), publishedDone: null, change: null, undoable: false, uploadsOn: true, newPages: tryNewPages() };
     if (page !== undefined) {
       res.page = page ? Object.assign({}, page, { blocks: tryBlocks(page.path, page) }) : page;
       res.newPage = null;
@@ -946,6 +971,178 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return tryRefuse("That can't be done here.");
   }
 
+
+  /* ---------- Undo and Redo, and the change list (build 9, F1 and F2): the same words and rules as the Worker's, in this tab ---------- */
+
+  function tryLower(text) { return text.charAt(0).toLowerCase() + text.slice(1); }
+  function tryUpper(text) { return text.charAt(0).toUpperCase() + text.slice(1); }
+  function tryQuote(v) {
+    var one = String(v).replace(/\s+/g, " ").trim();
+    return one.length > 50 ? one.slice(0, 49).replace(/\s+$/, "") + "…" : one;
+  }
+  function tryWhere(target) {
+    if (target === BRAND_PAGE) return "Your brand";
+    if (target === VOICE_PAGE) return "Your voice";
+    if (target.indexOf("settings:") === 0) return "Your business facts";
+    if (target.charAt(0) !== "/") return target.replace(/^item:/, "");
+    if (T.pages[target]) return T.pages[target].name;
+    if (T.names[target]) return T.names[target];
+    return target === "/" ? "Home" : tryUpper(target.split("/").pop().replace(/-/g, " "));
+  }
+  function tryEditWords(e) {
+    var v = e.value;
+    if (typeof v === "string") return v.trim() === "" ? e.label + ": removed" : e.label + ": " + tryQuote(v);
+    if (v === null) return e.label + ": removed";
+    if (v && typeof v === "object" && typeof v.src === "string") return e.label + ": new photo";
+    return e.label + ": changed";
+  }
+  /* Where a moved section goes back to: after the last original section that started before it, among the sections still there (1-based). */
+  function tryBackPlace(list, e) {
+    var place = 1;
+    var kept = list.filter(function (x) { return !x.removed && x !== e; });
+    kept.forEach(function (x, i) { if (!x.isNew && !e.isNew && x.from < e.from) place = i + 2; });
+    return place;
+  }
+  function tryRows() {
+    var rows = [];
+    var add = function (row) { row.at = T.stamps[row.id] || 0; rows.push(row); };
+    var lookCovered = {};
+    if (T.look) LOOK_POINTERS.forEach(function (ptr) {
+      var e = T.edits[tryEditKey(ptr, BRAND_PAGE)];
+      if (e && e.value === T.look.values[ptr]) lookCovered[e.page + "|" + e.pointer] = true;
+    });
+    Object.keys(T.edits).forEach(function (k) {
+      var e = T.edits[k];
+      if (lookCovered[k]) return;
+      var list = T.lay[e.page];
+      var m = /^\/blocks\/(@[a-z0-9]+|\d+)\//.exec(String(e.pointer));
+      var gone = false;
+      if (list && m) list.forEach(function (x) { if (x.key === m[1] && x.removed) gone = true; });
+      if (gone || tryItemGone(e)) return;
+      var onPage = e.page.charAt(0) === "/";
+      add({ id: "e:" + e.page + "|" + e.pointer, text: tryEditWords(e), where: tryWhere(e.page), href: onPage ? e.page : null, target: onPage ? e.pointer : e.page + e.pointer, back: { route: "revert", body: { page: e.page, pointer: e.pointer } } });
+    });
+    if (T.look && Object.keys(lookCovered).length > 0) add({ id: "look", text: "New look: " + T.look.name, where: "Your brand", href: null, target: null, back: { route: "revert", body: { page: BRAND_PAGE, pointer: "/look" } } });
+    T.order.forEach(function (path) { add({ id: "p:" + path, text: "New page: " + T.pages[path].name, where: T.pages[path].name, href: null, target: null, back: { route: "page/drop", body: { path: path } } }); });
+    Object.keys(T.lay).forEach(function (path) {
+      if (T.pages[path]) return;
+      var list = T.lay[path];
+      var views = tryEntries(path);
+      views.forEach(function (v, i) {
+        var e = list[i];
+        var here = path === pagePath;
+        var base = { id: "s:" + path + "|" + e.key, where: tryWhere(path), href: path };
+        if (v.isNew) {
+          if (!v.removed) add(Object.assign(base, { text: "Added section: " + v.title, target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "remove", block: e.key } } : null }));
+        } else if (v.removed) add(Object.assign(base, { text: "Removed section: " + v.title, target: null, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
+        else if (v.moved) add(Object.assign(base, { text: "Moved section: " + v.title, target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } : null }));
+      });
+    });
+    Object.keys(T.items).forEach(function (k) {
+      var parts = k.split("|");
+      var here = parts[0] === pagePath;
+      var d = T.items[k];
+      var base = { where: tryWhere(parts[0]), href: parts[0], target: "section:" + parts[1] };
+      var blockGone = false;
+      (T.lay[parts[0]] || []).forEach(function (x) { if (x.key === parts[1] && x.removed) blockGone = true; });
+      if (blockGone) return;
+      d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out item " + (i + 1), back: here ? { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } : null })); });
+      d.added.forEach(function (a) { add(Object.assign({}, base, { id: "l:" + k + "|a" + a.id, text: "Added an item", back: here ? { route: "layout", body: { page: parts[0], action: "remove-item", block: Number(parts[1]), list: parts[2], index: "@" + a.id } } : null })); });
+    });
+    return rows.reverse().sort(function (a, b) { return b.at - a.at; });
+  }
+  function tryLabels() {
+    var u = T.hist.undo.length ? T.hist.undo[T.hist.undo.length - 1].label : null;
+    var r = T.hist.redo.length ? T.hist.redo[T.hist.redo.length - 1].label : null;
+    return { undo: u, redo: r };
+  }
+  function trySnap() {
+    return JSON.stringify({ edits: T.edits, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, items: T.items, look: T.look, lastAsk: T.lastAsk, stamps: T.stamps });
+  }
+  /* What Undo puts back: everything but the stamps (only for ordering the list). */
+  function tryContent(snap) {
+    var d = JSON.parse(snap);
+    delete d.stamps;
+    return JSON.stringify(d);
+  }
+  function tryRestore(snap) {
+    var d = JSON.parse(snap);
+    T.edits = d.edits || {};
+    T.lay = d.lay || {};
+    T.pages = d.pages || {};
+    T.order = d.order || [];
+    T.nextId = typeof d.nextId === "number" ? d.nextId : T.nextId;
+    T.items = d.items || {};
+    T.look = d.look || null;
+    T.lastAsk = d.lastAsk || null;
+    T.stamps = d.stamps || {};
+  }
+  function tryRowTexts() {
+    var out = {};
+    tryRows().forEach(function (row) { out[row.id] = row.text; });
+    return out;
+  }
+  function tryLabelFor(name, body, res, before) {
+    var b = body || {};
+    var page = typeof b.page === "string" ? b.page : pagePath;
+    var where = tryWhere(page);
+    var was = JSON.parse(before);
+    var edit = function (ptr) { var k = tryEditKey(ptr, page); return T.edits[k] || (was.edits && was.edits[k]) || null; };
+    if (name === "draft" || name === "revert") {
+      if (page === BRAND_PAGE && b.pointer === "/look") return name === "revert" ? "took back look " + (was.look ? was.look.name : "") : "look " + (T.look ? T.look.name : "");
+      var e = edit(String(b.pointer));
+      var label = tryLower(e ? e.label : "text");
+      var lead = name === "revert" ? "took back " : "";
+      if (page === BRAND_PAGE) return lead + "your " + label;
+      if (page.indexOf("settings:") === 0) return name === "revert" ? "took back " + label : (page === VOICE_PAGE ? "your voice" : "your business facts");
+      return lead + label + " on " + where;
+    }
+    if (name === "layout") {
+      if (b.action === "add-item") return "added an item on " + where;
+      if (b.action === "remove-item") return "took out an item on " + where;
+      if (b.action === "restore-item") return "put back an item on " + where;
+      var entries = res && res.layout ? res.layout.entries : [];
+      var key = b.action === "add" ? res.id : b.block;
+      var title = "a section";
+      entries.forEach(function (x) { if (x.key === key) title = x.title; });
+      if (b.action === "add") return "added " + title + " on " + where;
+      if (b.action === "remove") return "removed " + title + " from " + where;
+      if (b.action === "restore") return "put back " + title + " on " + where;
+      return "moved " + title + (b.direction === "up" ? " up" : b.direction === "down" ? " down" : " on " + where);
+    }
+    if (name === "page") return "new page " + String(b.name || "").trim();
+    if (name === "page/drop") return "dropped new page" + (was.pages && was.pages[b.path] ? " " + was.pages[b.path].name : "");
+    if (name === "ask") return "your ask: " + tryQuote(b.ask || "").slice(0, 40);
+    return "dropped your last ask";
+  }
+  var TRY_TRACKED = { draft: 1, layout: 1, page: 1, "page/drop": 1, revert: 1, ask: 1, "ask/drop": 1 };
+  /* One step for a change that really changed the draft; an ask, whatever it changes, is one. */
+  function tryPush(before, beforeRows, name, body, res) {
+    if (tryContent(before) === tryContent(trySnap())) return;
+    var now = tryRowTexts();
+    var stamps = {};
+    var top = 0;
+    Object.keys(T.stamps).forEach(function (k) { if (T.stamps[k] > top) top = T.stamps[k]; });
+    var at = Math.max(Date.now(), top) + 1;
+    Object.keys(now).forEach(function (id) { stamps[id] = beforeRows[id] === now[id] ? (T.stamps[id] || 0) : at; });
+    T.stamps = stamps;
+    T.hist.undo.push({ label: tryLabelFor(name, body, res, before).slice(0, 120), page: typeof (body && body.page) === "string" ? body.page : pagePath, snap: before });
+    T.hist.undo = T.hist.undo.slice(-40);
+    T.hist.redo = [];
+  }
+  function tryHistory(action) {
+    if (action !== "undo" && action !== "redo") return tryRefuse("Say whether to undo or redo.");
+    var from = action === "undo" ? T.hist.undo : T.hist.redo;
+    var to = action === "undo" ? T.hist.redo : T.hist.undo;
+    var step = from[from.length - 1];
+    if (!step) return tryRefuse(action === "undo" ? "There is nothing to undo." : "There is nothing to redo.");
+    from.pop();
+    to.push({ label: step.label, page: step.page, snap: trySnap() });
+    while (to.length > 40) to.shift();
+    tryRestore(step.snap);
+    return { ok: true, count: tryCount(), label: step.label, history: tryLabels() };
+  }
+
   function tryApi(method, url, body) {
     var name = String(url).split("?")[0].split("/edit/")[1] || "";
     if (method === "GET" && name === "sections") return trySections();
@@ -979,8 +1176,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return tryPage().then(function (page) { return trySave(page, body); });
     }
     if (method === "POST" && name === "request") return Promise.resolve(tryRequest(body));
-    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.look = null; T.lastAsk = null; T.question = null; tryClearDraft(); return Promise.resolve({ ok: true }); }
+    if (method === "POST" && name === "history") return Promise.resolve(tryHistory(body && body.action));
+    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.look = null; T.lastAsk = null; T.question = null; T.hist = { undo: [], redo: [] }; T.stamps = {}; tryClearDraft(); return Promise.resolve({ ok: true }); }
     if (method === "POST" && name === "revert" && body && body.page === BRAND_PAGE && body.pointer === "/look") return Promise.resolve(tryLookBack());
+    if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") { delete T.edits[tryEditKey(body.pointer, body.page)]; return Promise.resolve({ ok: true, count: tryCount() }); }
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/suggest") return BOOT.ask ? tryAskSuggest(body) : Promise.resolve(tryDemo());
@@ -988,8 +1187,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return Promise.reject(new Error("demo"));
   }
   api = function (method, url, body) {
+    var name = String(url).split("?")[0].split("/edit/")[1] || "";
+    var track = method === "POST" && TRY_TRACKED[name] === 1;
+    var before = track ? trySnap() : "";
+    var beforeRows = track ? tryRowTexts() : null;
     return tryApi(method, url, body).then(function (res) {
+      if (track && res && res.ok !== false) tryPush(before, beforeRows, name, body, res);
       if (method === "POST") trySaveDraft();
+      if (res && ((res.ok !== false && track) || name === "history")) res.history = tryLabels();
+      if (typeof noteHistory === "function") noteHistory(res);
       return res;
     });
   };
@@ -1131,7 +1337,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   update = function () {
     tryBaseUpdate();
     var n = st ? st.draft.count : 0;
-    ui.count.textContent = n === 0 ? "No changes yet" : plural(n, "change") + ", only in this tab";
+    var words = n === 0 ? "No changes yet" : plural(n, "change") + ", only in this tab";
+    ui.countText.textContent = n === 0 ? words : "";
+    ui.changesBtn.textContent = n === 0 ? "" : words;
+    ui.changesBtn.hidden = n === 0;
     ui.review.hidden = true;
     ui.undo.hidden = true;
     ui.status.textContent = "";

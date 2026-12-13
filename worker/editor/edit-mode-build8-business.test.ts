@@ -16,6 +16,9 @@ import { handleOwner } from "./owner-routes.ts";
 import { seedSite } from "./test-support.ts";
 import { OWNER, makeUploadsEditor, type UploadsEditor } from "./uploads-test-support.ts";
 
+/** A tab answer without the Undo and Redo words (build 9), which these tests do not look at. */
+const bare = (answer: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(answer).filter(([key]) => key !== "history"));
+
 const owner = { email: OWNER };
 const open = { opens: "09:00", closes: "17:00" };
 const week: Hours = { monday: open, tuesday: open, wednesday: open, thursday: open, friday: open, saturday: "closed", sunday: "closed" };
@@ -434,30 +437,30 @@ describe("the demo's in-tab voice and facts", () => {
     const first = await businessOf(ctx);
     assert.equal(first?.facts.name, "Ridgeline Inspections");
     const shorter = { ...week, friday: { opens: "09:00", closes: "15:00" } };
-    assert.deepEqual(await draft(ctx, BUSINESS_KEY, "/hours", shorter), { ok: true, count: 1 });
+    assert.equal((await draft(ctx, BUSINESS_KEY, "/hours", shorter)).count, 1);
     assert.deepEqual((await businessOf(ctx))?.hoursRows[1], { days: "Friday", time: "9 am to 3 pm" });
     const refused = await draft(ctx, BUSINESS_KEY, "/hours", { ...week, saturday: { opens: "10:00", closes: "09:00" } });
     assert.equal(refused.ok, false);
     assert.equal(refused.message, "Saturday closes at or before it opens. Pick a later closing time.");
-    assert.deepEqual(await draft(ctx, BUSINESS_KEY, "/hours", week), { ok: true, count: 0 });
+    assert.equal((await draft(ctx, BUSINESS_KEY, "/hours", week)).count, 0);
 
     const links = [{ network: "facebook", url: "https://www.facebook.com/ridgeline" }];
-    assert.deepEqual(await draft(ctx, BUSINESS_KEY, "/social", links), { ok: true, count: 1 });
+    assert.deepEqual(bare(await draft(ctx, BUSINESS_KEY, "/social", links)), { ok: true, count: 1 });
     assert.deepEqual((await businessOf(ctx))?.facts.social, links);
     assert.equal((await draft(ctx, BUSINESS_KEY, "/social", [{ network: "facebook", url: "https://example.com/x" }])).ok, false);
 
-    assert.deepEqual(await draft(ctx, BUSINESS_KEY, "/serviceArea", ""), { ok: true, count: 2 });
+    assert.deepEqual(bare(await draft(ctx, BUSINESS_KEY, "/serviceArea", "")), { ok: true, count: 2 });
     assert.equal((await businessOf(ctx))?.facts.serviceArea, "");
     assert.equal((await draft(ctx, BUSINESS_KEY, "/serviceArea", "x".repeat(121))).ok, false);
 
-    assert.deepEqual(await draft(ctx, BUSINESS_KEY, "/address/0", "14 Main Street"), { ok: true, count: 3 });
-    assert.deepEqual(await draft(ctx, BUSINESS_KEY, "/address", ["1 Road", "Town", ""]), { ok: true, count: 3 });
+    assert.deepEqual(bare(await draft(ctx, BUSINESS_KEY, "/address/0", "14 Main Street")), { ok: true, count: 3 });
+    assert.deepEqual(bare(await draft(ctx, BUSINESS_KEY, "/address", ["1 Road", "Town", ""])), { ok: true, count: 3 });
     assert.deepEqual((await businessOf(ctx))?.facts.address, ["1 Road", "Town"]);
-    assert.deepEqual(await draft(ctx, BUSINESS_KEY, "/address/1", "City"), { ok: true, count: 3 });
+    assert.deepEqual(bare(await draft(ctx, BUSINESS_KEY, "/address/1", "City")), { ok: true, count: 3 });
     assert.deepEqual((await businessOf(ctx))?.facts.address, ["1 Road", "City"]);
     assert.equal((await draft(ctx, BUSINESS_KEY, "/address", ["a", "b", "c", "d", "e"])).ok, false);
 
-    assert.deepEqual(await draft(ctx, VOICE_KEY, "/tone", "warm and plain"), { ok: true, count: 4 });
+    assert.deepEqual(bare(await draft(ctx, VOICE_KEY, "/tone", "warm and plain")), { ok: true, count: 4 });
     assert.equal((await businessOf(ctx))?.voice.tone, "warm and plain");
     assert.equal((await draft(ctx, VOICE_KEY, "/use", "<b>")).ok, false);
     assert.equal((await draft(ctx, VOICE_KEY, "/tone", "x".repeat(61))).ok, false);
