@@ -868,3 +868,19 @@ Two PRs, no new dependency; Opus planned and reviewed, four Sonnet implementers 
 | Commits | 19 for PR 1 (squashed into #72), 9 for PR 2 |
 | Time in checks | about 75 minutes (`check:fast` per commit, 3 full checks, 7 builds incl. 3 production, two `--all` screenshot gates, the a11y suite 7 times at about 4 minutes, repeat runs of the Edit mode specs) |
 | Time waiting on CI | 13 minutes for #72 (01:44 to 01:57 UTC); PR 2: auto-merge queued, see the PR |
+
+## Last run (moved 2026-12-13): Edit mode, build 7, empower and warn (2026-12-13)
+
+Unstuck #70 first: merged `main` into its branch (no force-push), kept `main`'s STATUS facts; `a11y` went green and auto-merge took it at 06:10 UTC. Then one PR, #74, no new dependency; Opus planned and reviewed, three Sonnet implementers (Worker, fonts and judge, screens), a Haiku scout and docs writer; three reviews and a design critique, 12 fixes.
+- Proof: production `out/` 50/50 identical to `main` and every `_next/static` file identical; `report:changes -- --all` 20/20 identical; a11y 380 passed, 0 failed (one keyboard test timed out once before the fixes, not reproduced since: Needs Grant 50). Screens (private): https://claude.ai/artifact/Ee4sqQpfikVkwKVV1uuWW6. `build:launch` stops at the template's placeholder gate as on `main`; Cloudflare's build setting was not readable here.
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 1 hour 25 minutes to #74 opening (05:57 to 07:22 UTC) |
+| Commits | 15 on the branch, plus 4 merges (`main` once, three worktrees) |
+| Time in checks | about 40 minutes (`check:fast` per commit, 3 full checks, 6 builds incl. 2 production, an `--all` screenshot gate, the a11y suite 3 times, repeat runs of the keyboard tests) |
+| Time waiting on CI | about 11 minutes for #70 (05:59 to 06:10 UTC); 25 minutes for #74 (07:22 to 07:47 UTC), including one re-run of `a11y` (the suite cap, Needs Grant 51) and `lighthouse` (`/blocks` dipped to 0.86 on the runner; locally 0.98 to 1.0, the same as `main`) |
+
+Needs Grant item moved 2026-12-13 (closed):
+
+47. Closed (your answers of 12 December, built in #74): the logo is tapped; fonts show at once; approved colors first, then any color with a warning, contrast the one hard stop; previews have a safety stop of 50 a day, not the publish limit; search text 60 and 160 with the reason.

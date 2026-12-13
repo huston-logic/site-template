@@ -92,6 +92,8 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await expect.poll(() => headingFont(page)).toContain("HL Edit " + family);
 
     await page.goto("/");
+    // The editor is ready (and has read the draft) once the bar shows the count; a tap before that opens no sheet.
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await headline(page).scrollIntoViewIfNeeded();
     await press(headline(page), touch);
     const again = await openScreen(page, sheet(page, "Headline"), "Style", touch);

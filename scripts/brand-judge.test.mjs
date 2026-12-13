@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
-import { brandJudgeScript } from "./brand-judge.mjs";
+import { brandJudgeScript, factsScript } from "./brand-judge.mjs";
 import { judgeSwatch } from "../src/edit-mode/judge.ts";
+import { aiFacts, aiVoice } from "../src/edit-mode/ai-context.ts";
+import { checkAddress, checkHours, checkSocial, formatHours } from "../src/settings/business-facts.ts";
 
 const palette = JSON.parse(readFileSync(new URL("../src/content/brand.json", import.meta.url), "utf8")).colors;
 
@@ -52,4 +54,40 @@ test("the bundled judge answers exactly as judgeSwatch for 300 seeded colors in 
     }
   }
   assert.ok(ok > 0 && refused > 0, `both kinds should occur (ok ${ok}, refused ${refused})`);
+});
+
+function loadFacts() {
+  const window = {};
+  vm.runInNewContext(factsScript(), { window, URL });
+  return window.HLFacts;
+}
+
+test("the facts script holds no import, export or eval and defines only window.HLFacts", () => {
+  const script = factsScript();
+  assert.doesNotMatch(script, /^\s*(import|export)\b/m);
+  assert.doesNotMatch(script, /\beval\s*\(|new Function|Function\s*\(/);
+  const window = {};
+  const context = vm.createContext({ window });
+  vm.runInContext(script, context);
+  assert.deepEqual(Object.keys(window), ["HLFacts"]);
+  assert.deepEqual(Object.keys(context).sort(), ["window"]);
+  assert.deepEqual(Object.keys(window.HLFacts).sort(), ["aiFacts", "aiVoice", "checkAddress", "checkHours", "checkSocial", "formatHours"]);
+});
+
+test("the bundled facts functions answer exactly as the TypeScript does", () => {
+  const facts = loadFacts();
+  const open = { opens: "09:00", closes: "17:00" };
+  const week = { monday: open, tuesday: open, wednesday: open, thursday: { opens: "10:30", closes: "20:00" }, friday: open, saturday: "closed", sunday: "closed" };
+  const same = (a, b, label) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), label);
+  for (const hours of [null, week, { ...week, monday: "closed" }, { ...week, sunday: { opens: "08:00", closes: "08:00" } }, { ...week, tuesday: { opens: "9", closes: "x" } }, "none", {}]) {
+    same(facts.checkHours(hours), checkHours(hours), "checkHours");
+    if (hours !== "none" && checkHours(hours) === null) same(facts.formatHours(hours), formatHours(hours), "formatHours");
+  }
+  const socials = [[], [{ network: "instagram", url: "https://instagram.com/a" }], [{ network: "instagram", url: "http://instagram.com/a" }], [{ network: "x", url: "https://x.com/a" }, { network: "x", url: "https://twitter.com/b" }], [{ network: "tiktok", url: "https://youtube.com/a" }], "x"];
+  for (const social of socials) same(facts.checkSocial(social), checkSocial(social), "checkSocial");
+  for (const address of [[], ["a", "b"], ["a", "b", "c", "d", "e"], ["x".repeat(81)], ["a\nb"], "x"]) same(facts.checkAddress(address), checkAddress(address), "checkAddress");
+  const voices = [null, {}, { tone: "  calm  ", avoid: "x".repeat(400), use: "words" }, { example: "[[x]]" }];
+  for (const voice of voices) same(facts.aiVoice(voice), aiVoice(voice), "aiVoice");
+  const businesses = [null, { name: "Acme", phone: "555 0142", email: "a@b.co", address: ["1 Main", "", "Town"], serviceArea: "The valley", hours: week, hoursNote: "Holidays closed", social: [{ network: "x", url: "https://x.com/a" }] }, { name: "[[n]]", hours: null }, { name: "n".repeat(200), address: ["a".repeat(300), "b".repeat(300), "c".repeat(300), "d".repeat(300)], hours: week }];
+  for (const business of businesses) same(facts.aiFacts(business), aiFacts(business), "aiFacts");
 });

@@ -2,28 +2,19 @@ import type { Fields } from "../blocks/schema.ts";
 import type { Context } from "../blocks/validate.ts";
 import { checkFields, isRecord } from "./check.ts";
 
-export const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
-export type Weekday = (typeof WEEKDAYS)[number];
-export type DayHours = "closed" | { opens: string; closes: string };
-export type Hours = Record<Weekday, DayHours>;
+import { ADDRESS_LINES_MAX, ADDRESS_LINE_MAX, SERVICE_AREA_MAX, SOCIAL_MAX, SOCIAL_NETWORKS, WEEKDAYS, checkHours, checkSocial, formatHours } from "./business-facts.ts";
+import type { Hours, SocialNetwork } from "./business-facts.ts";
 
-export const SOCIAL_NETWORKS = [
-  { id: "instagram", label: "Instagram", hosts: ["instagram.com"] },
-  { id: "facebook", label: "Facebook", hosts: ["facebook.com", "fb.com"] },
-  { id: "linkedin", label: "LinkedIn", hosts: ["linkedin.com"] },
-  { id: "youtube", label: "YouTube", hosts: ["youtube.com", "youtu.be"] },
-  { id: "tiktok", label: "TikTok", hosts: ["tiktok.com"] },
-  { id: "x", label: "X", hosts: ["x.com", "twitter.com"] },
-  { id: "pinterest", label: "Pinterest", hosts: ["pinterest.com", "pin.it"] },
-  { id: "threads", label: "Threads", hosts: ["threads.net", "threads.com"] },
-] as const;
-export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number]["id"];
+export { SOCIAL_NETWORKS, WEEKDAYS, formatHours };
+export type { DayHours, Hours, SocialNetwork, Weekday } from "./business-facts.ts";
 
 export type BusinessData = {
   name: string;
   phone: string;
   email: string;
   address: string[];
+  /** Where the business works, for the AI only (up to 120 characters); shown on no page. */
+  serviceArea?: string;
   hours: Hours | null;
   hoursNote?: string;
   social: { network: SocialNetwork; url: string }[];
@@ -34,11 +25,10 @@ export type BusinessData = {
 };
 
 const WHERE = "business.json";
-const KEYS = ["name", "phone", "email", "address", "hours", "hoursNote", "social", "listings", "staffedLocation"];
+const KEYS = ["name", "phone", "email", "address", "serviceArea", "hours", "hoursNote", "social", "listings", "staffedLocation"];
 const PLACEHOLDER = /\[\[[^\]]+\]\]/;
 const PHONE_CHARS = /^[0-9 +()\-.]+$/;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
-const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 /** The plain names of the business fields, shared by the validator's messages and the editor's change list. */
 export const BUSINESS_LABELS = {
@@ -46,6 +36,7 @@ export const BUSINESS_LABELS = {
   phone: "Phone",
   email: "Email",
   address: "Address lines",
+  serviceArea: "Service area",
   addressLine: "Address line",
   hours: "Hours",
   opens: "Opens",
@@ -62,7 +53,8 @@ export const BUSINESS_LABELS = {
 
 const TEXT_FIELDS: Fields = {
   name: { kind: "text", label: BUSINESS_LABELS.name, max: 80 },
-  address: { kind: "list", label: BUSINESS_LABELS.address, min: 0, max: 4, of: { kind: "text", label: BUSINESS_LABELS.addressLine, max: 80 } },
+  address: { kind: "list", label: BUSINESS_LABELS.address, min: 0, max: ADDRESS_LINES_MAX, of: { kind: "text", label: BUSINESS_LABELS.addressLine, max: ADDRESS_LINE_MAX } },
+  serviceArea: { kind: "text", label: BUSINESS_LABELS.serviceArea, max: SERVICE_AREA_MAX, required: false },
   hoursNote: { kind: "text", label: BUSINESS_LABELS.hoursNote, max: 120, required: false },
   listings: { kind: "list", label: BUSINESS_LABELS.listings, min: 0, max: 6, of: { kind: "text", label: BUSINESS_LABELS.listing, max: 300 }, required: false },
   staffedLocation: { kind: "boolean", label: BUSINESS_LABELS.staffedLocation, required: false },
@@ -70,7 +62,7 @@ const TEXT_FIELDS: Fields = {
     kind: "list",
     label: BUSINESS_LABELS.social,
     min: 0,
-    max: 8,
+    max: SOCIAL_MAX,
     of: {
       kind: "object",
       label: BUSINESS_LABELS.socialLink,
@@ -89,15 +81,6 @@ function isPhone(value: string): boolean {
   return value.length >= 7 && value.length <= 20 && PHONE_CHARS.test(value) && digits(value).length >= 7;
 }
 
-function hostMatches(url: string, hosts: readonly string[]): boolean {
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    return hosts.some((h) => host === h || host.endsWith(`.${h}`));
-  } catch {
-    return false;
-  }
-}
-
 function isHttpsAddress(value: string): boolean {
   if (/[\s\u0000-\u001f]/.test(value)) return false;
   try {
@@ -106,32 +89,6 @@ function isHttpsAddress(value: string): boolean {
   } catch {
     return false;
   }
-}
-
-const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-
-function hoursProblems(hours: unknown): string[] {
-  if (hours === null) return [];
-  if (!isRecord(hours)) return [`${WHERE}: "hours" must be null (no hours shown) or a list of the seven days.`];
-  const out: string[] = [];
-  for (const key of Object.keys(hours)) {
-    if (!(WEEKDAYS as readonly string[]).includes(key)) out.push(`${WHERE}: "hours" has "${key}", which is not a day. The days are ${WEEKDAYS.join(", ")}.`);
-  }
-  for (const day of WEEKDAYS) {
-    const value = hours[day];
-    if (value === undefined) {
-      out.push(`${WHERE}: "hours" needs ${day}: its opening and closing times, or "closed".`);
-    } else if (value === "closed") {
-      continue;
-    } else if (!isRecord(value) || Object.keys(value).some((k) => k !== "opens" && k !== "closes")) {
-      out.push(`${WHERE}: "hours", ${day} must be "closed" or { "opens": "09:00", "closes": "17:00" }.`);
-    } else if (typeof value["opens"] !== "string" || !TIME_RE.test(value["opens"]) || typeof value["closes"] !== "string" || !TIME_RE.test(value["closes"])) {
-      out.push(`${WHERE}: "hours", ${day} needs times written as 24-hour HH:MM, like "09:00" and "17:00".`);
-    } else if (minutes(value["closes"]) <= minutes(value["opens"])) {
-      out.push(`${WHERE}: "hours", ${day} closes (${value["closes"]}) at or before it opens (${value["opens"]}).`);
-    }
-  }
-  return out;
 }
 
 /** Why `business.json` is not acceptable, in plain words; empty when it is. */
@@ -160,19 +117,14 @@ export function validateBusiness(data: unknown, ctx: Context): string[] {
   }
 
   const text: Record<string, unknown> = {};
-  for (const key of ["name", "address", "hoursNote", "social", "listings", "staffedLocation"]) if (data[key] !== undefined) text[key] = data[key];
+  for (const key of ["name", "address", "serviceArea", "hoursNote", "social", "listings", "staffedLocation"]) if (data[key] !== undefined) text[key] = data[key];
   out.push(...checkFields(TEXT_FIELDS, text, WHERE, ctx));
 
   if (Array.isArray(data["social"])) {
-    data["social"].forEach((entry: unknown, index) => {
-      if (!isRecord(entry) || typeof entry["url"] !== "string" || typeof entry["network"] !== "string") return;
-      const network = SOCIAL_NETWORKS.find((n) => n.id === entry["network"]);
-      const url = entry["url"];
-      if (network === undefined || !url.toLowerCase().startsWith("https://")) return;
-      if (!hostMatches(url, network.hosts)) {
-        out.push(`${WHERE}: "social" entry ${index + 1}: "${url}" is not a ${network.label} address. The ${network.label} link must be an https:// address on ${network.hosts.join(" or ")}.`);
-      }
-    });
+    // The draft route's rules, so a link the build accepts is one the editor could have saved (a [[placeholder]] address is left to the launch check).
+    const real = data["social"].filter((entry: unknown) => !(isRecord(entry) && typeof entry["url"] === "string" && PLACEHOLDER.test(entry["url"])));
+    const problem = checkSocial(real);
+    if (problem !== null && !out.some((m) => m.includes(problem))) out.push(`${WHERE}: ${problem}`);
   }
 
   if (Array.isArray(data["listings"])) {
@@ -191,53 +143,11 @@ export function validateBusiness(data: unknown, ctx: Context): string[] {
     }
   }
 
-  if (data["hours"] !== undefined) out.push(...hoursProblems(data["hours"]));
-  return out;
-}
-
-const DAY_NAMES: Record<Weekday, string> = {
-  monday: "Monday",
-  tuesday: "Tuesday",
-  wednesday: "Wednesday",
-  thursday: "Thursday",
-  friday: "Friday",
-  saturday: "Saturday",
-  sunday: "Sunday",
-};
-
-function clock(time: string): string {
-  const hour = Number(time.slice(0, 2));
-  const minute = time.slice(3);
-  const suffix = hour < 12 ? "am" : "pm";
-  const shown = hour % 12 === 0 ? 12 : hour % 12;
-  return minute === "00" ? `${shown} ${suffix}` : `${shown}:${minute} ${suffix}`;
-}
-
-const sameDay = (a: DayHours, b: DayHours) => (a === "closed" || b === "closed" ? a === b : a.opens === b.opens && a.closes === b.closes);
-
-/** The week as the visitor reads it: runs of days with the same hours, in order, such as "Monday to Thursday" / "9 am to 5 pm". */
-export function formatHours(hours: Hours | null): { days: string; time: string }[] {
-  if (hours === null) return [];
-  const runs: { first: Weekday; last: Weekday; count: number; value: DayHours }[] = [];
-  for (const day of WEEKDAYS) {
-    const value = hours[day];
-    const run = runs[runs.length - 1];
-    if (run !== undefined && sameDay(run.value, value)) {
-      run.last = day;
-      run.count += 1;
-    } else {
-      runs.push({ first: day, last: day, count: 1, value });
-    }
+  if (data["hours"] !== undefined) {
+    const problem = checkHours(data["hours"]);
+    if (problem !== null) out.push(`${WHERE}: ${problem}`);
   }
-  return runs.map((run) => ({
-    days:
-      run.count === 1
-        ? DAY_NAMES[run.first]
-        : run.count === 2
-          ? `${DAY_NAMES[run.first]} and ${DAY_NAMES[run.last]}`
-          : `${DAY_NAMES[run.first]} to ${DAY_NAMES[run.last]}`,
-    time: run.value === "closed" ? "closed" : `${clock(run.value.opens)} to ${clock(run.value.closes)}`,
-  }));
+  return out;
 }
 
 /** A `tel:` link for a real phone number, or null (empty, a [[placeholder]] or not a phone number). Keeps a leading +. */

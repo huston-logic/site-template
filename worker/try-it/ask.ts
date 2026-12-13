@@ -5,10 +5,12 @@ import { PAGE_PATH_RE, fileForPath } from "../../src/blocks/schema.ts";
 import type { EditorConfig, TryItConfig } from "../config.ts";
 import { log, resolveMode, type ContactEnv } from "../env.ts";
 import { ASK_LIMITS, ASK_TOOLS, SUGGEST_STYLES, SUGGEST_TOOLS, type SuggestStyle } from "../editor/edit-mode/ask/contract.ts";
-import { buildPrompt, type AskField } from "../editor/edit-mode/ask/prompt.ts";
+import { buildPrompt, type AskContext, type AskField } from "../editor/edit-mode/ask/prompt.ts";
 import { callAsk } from "../editor/edit-mode/ask/provider.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, type SuggestField } from "../editor/edit-mode/ask/suggest.ts";
 import type { Edit } from "../editor/edit-mode/drafts.ts";
+import { aiVoice, cutFacts } from "../../src/edit-mode/ai-context.ts";
+import { VOICE_KEYS, VOICE_MAX } from "../../src/settings/voice-keys.ts";
 import { isObject } from "../editor/json.ts";
 import {
   TRY_IT_ASK_PATH,
@@ -155,12 +157,46 @@ function editFits(field: TryItField, value: unknown): boolean {
   return isObject(value) && typeof value.alt === "string" && !LINE_BREAK.test(value.alt) && value.alt.length <= field.altMax;
 }
 
+/** The facts a tab may send, and the most any one of them may hold (the server cuts the whole to ai-context's cap). */
+const FACT_KEYS = ["name", "phone", "email", "address", "serviceArea", "hours", "hoursNote", "social"] as const;
+const FACT_TEXT_MAX = 300;
+const FACT_LIST_MAX = 12;
+
+/** The voice and facts a tab sends with an ask (build 8, V4), or null when anything is off: unknown keys, wrong types, over a cap, a < or >. */
+function parseContext(raw: Record<string, unknown>): AskContext | null {
+  const { voice, facts } = raw;
+  const out: AskContext = { voice: null, facts: null };
+  if (voice !== undefined && voice !== null) {
+    if (!isObject(voice)) return null;
+    const fields: Record<string, string> = {};
+    for (const [key, value] of Object.entries(voice)) {
+      if (!(VOICE_KEYS as readonly string[]).includes(key) || typeof value !== "string" || value.length > VOICE_MAX[key as (typeof VOICE_KEYS)[number]] || /[<>]/.test(value)) return null;
+      fields[key] = value;
+    }
+    out.voice = aiVoice(fields);
+  }
+  if (facts !== undefined && facts !== null) {
+    if (!isObject(facts)) return null;
+    const fields: Record<string, string | string[]> = {};
+    for (const [key, value] of Object.entries(facts)) {
+      if (!(FACT_KEYS as readonly string[]).includes(key)) return null;
+      const short = (text: unknown): text is string => typeof text === "string" && text.length <= FACT_TEXT_MAX && !/[<>]/.test(text);
+      if (short(value)) fields[key] = value;
+      else if (Array.isArray(value) && value.length <= FACT_LIST_MAX && value.every(short)) fields[key] = value;
+      else return null;
+    }
+    out.facts = cutFacts(fields);
+  }
+  return out;
+}
+
 interface Body {
   page: string;
   block: number | null;
   ask: string;
   earlier: { ask: string; question: string } | undefined;
   edits: TryItEdit[];
+  context: AskContext;
   token: string;
 }
 
@@ -194,7 +230,9 @@ function parseBody(raw: unknown): Body | null {
   const list = parseEdits(edits);
   if (list === null) return null;
   if (typeof token !== "string" || token.length > MAX_TOKEN) return null;
-  return { page, block, ask: trimmed, earlier: before, edits: list, token };
+  const context = parseContext(raw);
+  if (context === null) return null;
+  return { page, block, ask: trimmed, earlier: before, edits: list, context, token };
 }
 
 interface SuggestBody {
@@ -202,6 +240,7 @@ interface SuggestBody {
   pointer: string;
   style: SuggestStyle;
   edits: TryItEdit[];
+  context: AskContext;
   token: string;
 }
 
@@ -212,7 +251,9 @@ function parseSuggestBody(raw: Record<string, unknown>): SuggestBody | null {
   if (typeof pointer !== "string" || !/^\/blocks\/\d+\/content\/.+/.test(pointer) || typeof style !== "string" || !(SUGGEST_STYLES as readonly string[]).includes(style)) return null;
   const list = parseEdits(edits);
   if (list === null || typeof token !== "string" || token.length > MAX_TOKEN) return null;
-  return { page, pointer, style: style as SuggestStyle, edits: list, token };
+  const context = parseContext(raw);
+  if (context === null) return null;
+  return { page, pointer, style: style as SuggestStyle, edits: list, context, token };
 }
 
 async function loadPage(env: ContactEnv, url: URL, path: string): Promise<TryItPage | null> {
@@ -332,7 +373,7 @@ async function suggestion(raw: Record<string, unknown>, env: ContactEnv, url: UR
   const current = typeof value === "string" ? value : "";
   if (current.trim() === "") return reply(400, "bad", WORDS.suggestEmpty);
   const field: SuggestField = { label: found.label, max: found.max, min: found.min, current };
-  const prompt = buildSuggestPrompt({ style: body.style, field, voice: null });
+  const prompt = buildSuggestPrompt({ style: body.style, field, voice: null, context: body.context });
 
   const admitted = await admit(env, url, body.token, ip, visitor, limits, meter, options.verifyTurnstile);
   if (admitted instanceof Response) return admitted;
@@ -424,7 +465,7 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
   if (inScope.length === 0) return reply(400, "bad", body.block === null ? WORDS.tapFirst : WORDS.noSection);
   // The earlier ask and question come back from the visitor's tab, so they are the visitor's words, never the AI's own turn.
   const askText = body.earlier ? `Earlier I asked: ${JSON.stringify(body.earlier.ask)}. You asked me: ${JSON.stringify(body.earlier.question)}. My answer: ${body.ask}` : body.ask;
-  const prompt = buildPrompt({ ask: askText, path: page.path, blocks: page.blocks, draftEdits, block: body.block, voice: null });
+  const prompt = buildPrompt({ ask: askText, path: page.path, blocks: page.blocks, draftEdits, block: body.block, voice: null, context: body.context });
   if (prompt.fields.length === 0 || prompt.pageDataChars > ASK_LIMITS.maxPageDataChars) return reply(400, "bad", WORDS.tapFirst);
 
   const admitted = await admit(env, url, body.token, ip, visitor, limits, meter, options.verifyTurnstile);

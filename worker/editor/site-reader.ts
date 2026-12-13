@@ -106,7 +106,7 @@ export async function readSite(github: GitHub): Promise<Snapshot> {
     imagesTree: entries.find((e) => e.type === "tree" && e.path === IMAGES_DIR)?.sha ?? "none",
     filesTree: entries.find((e) => e.type === "tree" && e.path === FILES_DIR)?.sha ?? "none",
     collectionsTree: entries.find((e) => e.type === "tree" && e.path === ITEM_DIR)?.sha ?? "none",
-    settingsShas: { business: "none", brand: "none", notice: "none", catalog: "none", pricing: "none", "gift-cards": "none", booking: "none" },
+    settingsShas: { business: "none", brand: "none", notice: "none", catalog: "none", pricing: "none", "gift-cards": "none", booking: "none", voice: "none" },
   };
   for (const entry of entries) {
     if (entry.type === "blob" && entry.path.startsWith(`${IMAGES_DIR}/`)) snapshot.images.add(entry.path.slice("public".length));
@@ -201,6 +201,7 @@ export function validateSet(
       pricing: documents.settings.get("pricing"),
       "gift-cards": documents.settings.get("gift-cards"),
       booking: documents.settings.get("booking"),
+      voice: documents.settings.get("voice"),
       settingsErrors: snapshot.settingsErrors,
     },
     registry,

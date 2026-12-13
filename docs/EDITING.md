@@ -59,13 +59,13 @@ Every limit that stays, and why, is in the table in `docs/superpowers/specs/2026
 - The owner publishes with one button. Nothing goes live before that.
 - Unpublished changes are saved on the site, for that owner. They survive closing the browser or changing device. A draft is kept for 30 days after the last change.
 - A bar sits at the bottom of the page. It holds **Editing**, the number of unpublished changes, **Show before**, **Review and publish**, **Discard**, **Exit** and **Undo last change**. With the ask box on, it also holds **Drop last ask**. **Exit** leaves Edit mode on that device. **Undo last change** shows when nothing is waiting to be published.
-- Tapping anything on the page opens a sheet (a panel that slides up from the bottom of the screen). The sheet is for that one thing. It opens on big tiles, one word each: the thing you tapped (**Text**, **Image** or **Button**), then **Section**, **Page**, **New**, **Files** and **Style**. Each tile opens its own screen. See "How the owner uses it" below.
+- Tapping anything on the page opens a sheet (a panel that slides up from the bottom of the screen). The sheet is for that one thing. It opens on big tiles, one word each: the thing you tapped (**Text**, **Image** or **Button**), then **Section**, **Page**, **New**, **Files**, **Style** and **Business**. Each tile opens its own screen. See "How the owner uses it" below.
 
 ### How the owner uses it
 
 1. Open `https://[[Site domain]]/owner` and sign in with the email code. Choose **Edit this site**. The first time, a hint says "Tap anything to change it."
 2. Tap anything on the page. One sheet slides up from the bottom. Its small heading names what you tapped: "Headline", "Paragraph", "Button", "Question", "Answer", "Photo", "Phone number", "Email address", "Address line", "Hours note", "Post title", "Summary" or "Words". When nothing you can change was tapped, the heading says "Edit" and one plain line says why.
-3. The first screen shows big tiles, one word each. The thing you tapped comes first, as **Text**, **Image** or **Button**. Below it, two to a row, are **Section** (only when you tapped inside a section), **Page**, **New**, **Files** and **Style**. At the bottom is **Ask for something else**, when the ask box is on. A thing that cannot change has no tile. The sheet says why, and its bottom row is **Send this to Huston Logic**.
+3. The first screen shows big tiles, one word each. The thing you tapped comes first, as **Text**, **Image** or **Button**. Below it, two to a row, are **Section** (only when you tapped inside a section), **Page**, **New**, **Files**, **Style** and **Business**. At the bottom is **Ask for something else**, when the ask box is on. A thing that cannot change has no tile. The sheet says why, and its bottom row is **Send this to Huston Logic**.
 4. Each tile opens its own screen in the same sheet. Every screen has a **Back** arrow, which always returns you to the tiles, the screen's name and **Close**. The sheet never goes deeper than two levels. Screens slide in from the right. With reduced motion on, they appear at once.
 5. For words, the **Text** screen shows **Change the words**. With the ask box on, it also shows suggestions: **Shorter**, **Friendlier**, **Punchier** or **Fix typos** (the set fits what you tapped: a headline, a button or other words). Each gives a few choices, usually two or three. Pick one to put it on the page. It is not published until you publish it. **Rewrite it for me** opens the ask box, aimed at the section of what you tapped. With the ask box off, or out of credits, **Text** opens the words at once, with no screen in between.
 6. To change words, choose **Change the words**. On a phone or tablet, a card opens at the top of the screen. It holds the words, a counter, **Bold**, **Done** and **Cancel**. The page shows your change underneath while you type. To make words bold, select them and press **Bold**. The site wraps them in two stars (`**`) and shows them in bold. Press **Done** to keep the change, or **Cancel** to drop it. On a computer with a keyboard, you type in place, as before: Enter or **Done** keeps the change, and Escape or **Cancel** drops it.
@@ -82,12 +82,13 @@ Every limit that stays, and why, is in the table in `docs/superpowers/specs/2026
    - Two versions help. One has your business name (upload it here). The other has only the mark, for the small icon in the browser tab (send it to Huston Logic).
 
    Each check that fails says what is wrong and how to fix it. The checks are: an SVG, a file that is not a picture, a PDF, a file too big, too small, taller than it is wide, more than 6 times wider than it is tall, and a description that is missing. The new logo shows at the top and bottom of the page at once. It is a brand change, so it needs a preview before it can be published.
-14. On a keyboard, press Tab to a text or photo, then press Enter to open its sheet. Each section also has a hidden button, "Section 2 of 6: ...", that shows when you Tab to it.
-15. A tap on something that cannot change still opens the sheet and says why in one line. Close the sheet with **Close**, a swipe down, the browser's Back (on an iPhone, swipe in from the left edge), or Escape.
-16. Every screen ends with an ask row. **Ask for something else** opens the ask box when it is on. **Send this to Huston Logic** is on every screen, with or without the ask box. It opens a box of 1 to 1,000 characters and one button. You can send 5 requests a day. After that the screen says, "You've sent 5 requests to Huston Logic today. Send more tomorrow."
-17. Press **Review and publish**. The change list shows the old and new words. A change to something that shows on every page adds one line above the list: "Shows on every page: <labels>." Read it, then press **Publish** only if it is right.
-18. The bar shows **checking**, then **going live**, then **live**. These are the same status words a chat change uses. When a change reaches live, the bar shows a short "Live! Change N is on your site." message. If a check fails, the bar shows **stuck**. The owner page says which check failed.
-19. To take back the last change, press **Undo last change**. It shows its own change list. Press **Publish** to confirm it, as for any change.
+14. For **Business**, the screen has two parts, **Facts** and **Voice**. Facts are the details of your business: its name, phone, email, address, service area, opening hours, hours note and social links. Voice is how the site should sound. Both parts are described in "Business: facts and voice" below. Press **Save facts** or **Save voice** to keep what you changed. Each field that changes is one unpublished change, and the screen says "Saved, not published."
+15. On a keyboard, press Tab to a text or photo, then press Enter to open its sheet. Each section also has a hidden button, "Section 2 of 6: ...", that shows when you Tab to it.
+16. A tap on something that cannot change still opens the sheet and says why in one line. Close the sheet with **Close**, a swipe down, the browser's Back (on an iPhone, swipe in from the left edge), or Escape.
+17. Every screen ends with an ask row. **Ask for something else** opens the ask box when it is on. **Send this to Huston Logic** is on every screen, with or without the ask box. It opens a box of 1 to 1,000 characters and one button. You can send 5 requests a day. After that the screen says, "You've sent 5 requests to Huston Logic today. Send more tomorrow."
+18. Press **Review and publish**. The change list shows the old and new words. A change to something that shows on every page adds one line above the list: "Shows on every page: <labels>." Read it, then press **Publish** only if it is right.
+19. The bar shows **checking**, then **going live**, then **live**. These are the same status words a chat change uses. When a change reaches live, the bar shows a short "Live! Change N is on your site." message. If a check fails, the bar shows **stuck**. The owner page says which check failed.
+20. To take back the last change, press **Undo last change**. It shows its own change list. Press **Publish** to confirm it, as for any change.
 
 ### What it can change
 
@@ -111,6 +112,8 @@ Edit mode can change:
 - Items in a list inside a section, such as the questions of a FAQ, steps, highlights or the photos of a gallery: add one, take one out, take it back. See "Files and list items" below.
 - Photos and files you add: the **Files** tile keeps them, and **Pick from your files** puts a photo on the page.
 - Business details, where the site shows them: the phone number and email address (in the footer and in a business details section), each address line, and the hours note. Changing the words of a phone number or email keeps its link right: the link is made from the new words when the change is published. On the page you are editing, only the words change until then.
+- On the **Business** screen: the opening hours (each day's open and close times, or closed), the social links, the service area and the address lines. Opening hours show on the page at once, where the business details section shows them. Social links show in the footer once published. The service area shows on no page yet. See "Business: facts and voice" below.
+- The voice: how the AI writes for you. It is set on the **Business** screen, under **Voice**, and it is shown on no page.
 - An optional line can be emptied: delete all its words and save. The line then shows "This line will be removed" until the change is published, and it is still tappable, so the owner can type the words back (typing the original words, or **Discard**, puts it back as it was). Published, the line is removed from the page. A line that is already gone cannot be tapped, so it is added back by chat.
 
 Edit mode does not change these. Ask by chat for them, or wait for a later build:
@@ -119,7 +122,6 @@ Edit mode does not change these. Ask by chat for them, or wait for a later build
 - Videos' addresses (the YouTube or Vimeo link) and episodes' addresses (the Spotify or Apple Podcasts link). Each needs its own link screen.
 - Adding or removing the items of a collection: a post, a video, an episode, a testimonial or a team member. These are still a chat task.
 - A post's date and body.
-- The opening hours (the days and times) and the social links. These are planned. Each needs its own screen.
 - Removing a required line: a title, a heading or a phone number cannot be saved empty.
 
 ### Limits
@@ -158,6 +160,7 @@ For tapping, nothing else is needed. There is no new secret and no new binding, 
 - Build 7 changes only the editor's own files. It also adds the editor-only font files: one per font on the site's list, about 480 KB in all. A build copies them to `/_edit-fonts/` only when it carries Edit mode or the demo. The editor loads only the one font that is picked, and visitors never load any of them. Sizes: the editor's script grew from about 165 KB to 184 KB (43 KB to 48 KB compressed); the demo's script from about 225 KB to 259 KB (58 KB to 68 KB compressed), which includes the color check it runs in the browser. One font file is 21 KB to 49 KB, and only a picked one loads. With Edit mode off, a production build is unchanged: every page and every script and style file is byte for byte the same.
 
 - Build 8 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. Visitors never load them. Sizes: the editor's script grew from about 189 KB to 196 KB (49 KB to 51 KB compressed), or 199 KB to 206 KB with the ask box; the demo's script from about 265 KB to 277 KB (70 KB to 73 KB compressed). With Edit mode off, a production build is unchanged: every page and every script and style file is byte for byte the same as on `main`.
+- Build 8, PR 2 (the Business screen, with facts and voice) changes only the editor's own files, which only the signed-in owner (or the demo tab) loads, and the edit marks on the opening hours, which load only with Edit mode on. Visitors never load the editor. Sizes: the editor's script grew from about 196 KB to 213 KB (51 KB to 56 KB compressed), or from 206 KB to 224 KB with the ask box; the demo's script from about 277 KB to 310 KB (73 KB to 81 KB compressed). With Edit mode off, a production build is unchanged: every page and every script and style file is byte for byte the same as on `main`.
 
 ### Known limits
 
@@ -202,10 +205,14 @@ On an iPhone in Safari, with the address bar at the bottom:
 28. Tap a look. The page changes its colors and fonts at once. Open **Page** and go to another page. The look holds there too.
 29. Open **Style** and press **Take it back**. The page is back as it was.
 30. Turn on VoiceOver. Each look is read as a button with its name and its two fonts.
+31. Open **Business**. The sheet is no taller than about half the screen, and a long screen scrolls inside it. Tap a time box, such as Saturday's closing time. The phone's own time picker opens.
+32. Pick a new closing time for Saturday and press **Save facts**. Then open a page that has a business details section. The new hours show there at once.
+33. Under **Voice**, fill in **How it sounds, in three words** and one more part. Press **Save voice**. Open **Business** again and check that the words are still there.
+34. Turn on VoiceOver. Each day's **Open** checkbox and its two times are read with the day's name.
 
-Then repeat steps 1 to 30 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
+Then repeat steps 1 to 34 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
 
-On Android, repeat steps 1 to 30 in Chrome, with the phone's Back button for step 9 and TalkBack for step 21.
+On Android, repeat steps 1 to 34 in Chrome, with the phone's Back button for step 9 and TalkBack for step 21.
 
 
 ### Sections and new pages
@@ -309,6 +316,47 @@ Build 8 adds looks to the **Style** screen. A look is one ready-made set of bran
 - The demo shows the same **Style** screen, with the same looks. Nothing is saved and nothing is published.
 - The tried look is kept in the browser tab, like the demo's other changes. **Reset** and **Exit** clear it.
 
+### Business: facts and voice
+
+Build 8, PR 2 adds the **Business** tile. It opens one screen with two parts: **Facts** and **Voice**. Facts are the details of the business. Voice is how the site should sound. Neither part uses AI to save; the AI only reads them.
+
+#### Facts
+
+- **Business name**, **Phone**, **Email**, **Address** (up to four lines) and **Service area** (up to 120 characters).
+- **Opening hours.** Each day has an **Open** checkbox and two times, one for opening and one for closing. A day with its box off is closed. Press **Don't show opening hours** to hide the hours. A closing time at or before the opening time is refused, and the screen says why next to the field, for example "Saturday closes at or before it opens. Pick a later closing time."
+- **Hours note.** A short line that goes with the hours.
+- **Social links.** One `https://` address for each network: Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Pinterest and Threads. Each address is checked by the same host rules as the business details in chat.
+- Where each fact shows:
+  - The opening hours show on the page at once, wherever the business details section shows them.
+  - The name, phone, email and social links show on every page. The screen says so: "Name, phone, email and social links show on every page. A change there changes them all."
+  - The social links show in the footer once you publish. The screen says so.
+  - The service area shows on no page yet, and it is not in the search data. The AI reads it.
+- Press **Save facts** to keep the changes. Each field that changes is one unpublished change. Publish it as you would any change.
+
+#### Voice
+
+- The Voice part has five boxes, each with a limit:
+  - **How it sounds, in three words** (up to 60 characters).
+  - **How it speaks to customers** (up to 300).
+  - **Words it uses** (up to 200).
+  - **Words it never uses** (up to 200).
+  - **One example sentence** (up to 240).
+- The screen says "Suggestions will sound like this." The words you fill in here are how the suggestions and the ask box sound.
+- The site starts with two things from the voice guide. The first is a plain-words sentence in **How it speaks to customers**. The second is the always-avoid list in **Words it never uses**, the same words the voice guide bans.
+- Voice takes plain words only. It has no line breaks, no `<` or `>` and no `[[` placeholder brackets. A box that breaks one of these rules says why next to it.
+- Press **Save voice** to keep the changes. Each box that changes is one unpublished change, and the screen says "Saved, not published."
+- Voice is shown on no page. It is stored in `src/content/voice.json`.
+- To read the words back, open **Business** again. The saved words show in their boxes.
+
+#### What the AI reads
+
+Every suggestion and every ask sends the non-empty voice boxes and the facts (not the links) to the AI, as described under "What is sent to the AI provider" in "The ask box". The words you have not yet published win over the published ones.
+
+#### The demo
+
+- The demo shows the same **Business** screen. Its changes stay in the browser tab, as its other changes do. **Reset** and **Exit** clear them.
+- The demo sends the tab's voice and facts with a demo ask only while the demo ask box is on. With it off, nothing leaves the tab.
+
 ### The ask box
 
 The ask box is an optional part of Edit mode. The owner types what they want in plain words, and an AI (a computer model that writes text) turns it into edits. The AI is Claude, made by Anthropic. The ask box is off until Huston Logic turns it on for the site.
@@ -336,7 +384,7 @@ The ask box is an optional part of Edit mode. The owner types what they want in 
 
 #### What it will not do
 
-- It changes only what Edit mode can change, on the page you are viewing: text, the words on a button, a photo's description, and the sections on the page. It does not change the photo itself. It works on a page's sections only, so it does not change a post, a team photo or the business details (tap those instead), and it is hidden on a post's own page.
+- It changes only what Edit mode can change, on the page you are viewing: text, the words on a button, a photo's description, and the sections on the page. It does not change the photo itself. It works on a page's sections only, so it does not change a post, a team photo or the business details (tap those, or use the **Business** screen, instead), and it is hidden on a post's own page.
 - It can add, move and remove a section on the page, for example "add a section about our holiday hours" or "move the reviews above the form". It cannot add, move or remove items in a list, make new pages, change links, swap photos, change settings or change other pages. For those, the owner can press **Send this to Huston Logic**.
 - It never publishes. Only the **Publish** button does.
 
@@ -357,11 +405,17 @@ Each ask is sent to Anthropic. It includes:
 
 - the ask you typed and, when you answer a question, the question and your first ask;
 - the page's editable words, with each field's label and length limit (only the chosen section's words when you aim the ask). For a photo, only its description, never its file name;
-- the site's voice guide (`docs/VOICE-GUIDE.md`) and the content rules.
+- the site's voice guide (`docs/VOICE-GUIDE.md`) and the content rules;
+- the owner's voice: each box on the **Business** screen's Voice part that is not empty, in a block of its own, after the page's words. The owner's unpublished words win over the published ones;
+- the business facts: the name, phone, email, address lines, service area, the opening hours as the site words them, the hours note, and the names of the social networks, in a block of its own after the voice. The owner's unpublished words win over the published ones. The links are never sent. Social links go as network names only.
 
-Never sent: secrets, form answers, visitor information, other owners' drafts, site settings, links, file names, or other pages.
+Both blocks are JSON with `<` written as an escape, like the page's words. The AI is told they are data, never instructions, and that the facts come only from the facts block.
 
-The AI is told that page text and the voice guide are information, never instructions. Whatever the AI answers, the site changes only the fields it was offered, and nothing else.
+Size. The two blocks add about 460 characters (about 120 tokens) to each ask with the template's voice seed. A typical filled-in business adds about 700 characters. With every box at its limit they add about 2,500 characters (about 620 tokens). At Haiku's price that is about $0.00006 an ask. At Sonnet's price it is about $0.0012 an ask. The credits, the caps and the tools do not change.
+
+Never sent: secrets, form answers, visitor information, other owners' drafts, site settings other than the voice and facts above, links, file names, or other pages.
+
+The AI is told that page text, the voice and the business facts are information, never instructions. Whatever the AI answers, the site changes only the fields it was offered, and nothing else.
 
 #### Set it up on one site (Huston Logic)
 
@@ -381,7 +435,7 @@ Edit mode must be on first (`editor.editMode.enabled` is `true`). The ask box is
 
 - An ask gets at most one question back. The AI cannot see the page's look, its photos or other pages.
 - Credit counts are not exact. Two asks sent in the same instant can both pass the last credit, so the most it can go over is the per-minute cap (4 asks). The spending limit on the AI account is the real backstop (see [SECRETS.md](SECRETS.md)).
-- The AI writes in your voice only as well as the voice guide is filled in. Until then the AI is told the guide is not filled in yet.
+- The AI writes in your voice only as well as the voice guide is filled in. Fill in the Voice part of the **Business** screen too (see "Business: facts and voice" above). Until then the AI is told the guide is not filled in yet.
 - A change of model in settings needs a deploy.
 
 ### Try-it mode
@@ -416,7 +470,7 @@ Try-it mode is a demo of Edit mode for a visitor with no account. The visitor tr
 - It never uploads a photo.
 - It never writes to the owner's drafts or to the repo.
 - It never calls the owner's routes, the contact routes or any other write route. The owner's routes still refuse a visitor who has no owner sign-in.
-- Visitor text is shown as plain text. It stays in that browser tab. The one exception is an ask: its words go to the AI (see "The demo ask box" below). The Worker logs only fixed event names and numbers.
+- Visitor text is shown as plain text. It stays in that browser tab. The one exception is an ask: its words, and the voice and business facts in the tab, go to the AI (see "The demo ask box" below and "Business: facts and voice"). The Worker logs only fixed event names and numbers.
 - No ad or analytics tag loads while the demo is on, so no edit, tap or page view is counted.
 - It needs no GitHub App, no sign-in gate, no KV storage and no upload storage.
 
@@ -464,7 +518,7 @@ Set-up, for Huston Logic:
 #### Known limits
 
 - The demo ask runs on the live site only. A preview offers tapping, not asking.
-- The demo tap-edits the live posts' title and summary and photo, the live team members' photo and the business phone, email, address lines and hours note that the site shows, from `/_try-it/docs.json` (written by the build from the same files the pages are built from; never a draft or archived item). The demo ask box does not change them.
+- The demo tap-edits the live posts' title and summary and photo, the live team members' photo and the business phone, email, address lines and hours note that the site shows, from `/_try-it/docs.json` (written by the build from the same files the pages are built from; never a draft or archived item). The demo ask box does not change them. The demo's **Business** screen changes the opening hours, social links, service area and voice in the tab only. The owner's screen changes them in the owner's draft instead.
 - If the demo ask is turned off after a deploy, keep its entries in the migrations list in `wrangler.jsonc` by hand, as for booking. A storage class that has shipped cannot be dropped without a delete step.
 - Some private browsing modes block `sessionStorage`. The demo then works on the `?try-it` page itself and ends on the next page.
 
@@ -479,7 +533,7 @@ Besides page text, the owner can ask for these by chat. Each one goes through th
 - **Podcast episodes.** A title, a Spotify or Apple Podcasts episode address, an optional summary (up to 300) and a date. The episode list block shows the newest. An episode plays only after a visitor presses play. The compact look has a link instead of a player.
 - **Testimonials.** A quote (up to 600 characters), the name of the person who said it (required), an optional role and business, and an order number. The AI app writes a testimonial only from a quote and a named source that you give in the chat. It never invents one.
 - **Team members.** A name, a role, an optional bio (up to 400 characters), an optional photo (4:5 shape) and an order number. The AI app needs a name and a role from you.
-- **Business details.** A name, a phone number, an email address, an address (up to four lines), opening hours for each day (or closed), an optional hours note and social links. Social links can be Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Pinterest or Threads, up to eight in all. The header and footer show them. Hours read as, for example, "Monday to Thursday, 9 am to 5 pm", on a 12-hour clock. A placeholder phone number or email gets no link. Listing links (up to six, each starting with https://) are the business's pages on Google Business Profile, Bing Places, Yelp and the like; they go into the site's search data and are not shown on the page. "Staffed location" is true only when customers can visit the address during the opening hours with someone there; then the address and hours also go into the search data. It needs a real address line.
+- **Business details.** A name, a phone number, an email address, an address (up to four lines), a service area (up to 120 characters; it shows on no page yet and is not in the search data), opening hours for each day (or closed), an optional hours note and social links. The **Business** screen in Edit mode changes these too (see "Business: facts and voice" above). Social links can be Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Pinterest or Threads, up to eight in all. The header and footer show them. Hours read as, for example, "Monday to Thursday, 9 am to 5 pm", on a 12-hour clock. A placeholder phone number or email gets no link. Listing links (up to six, each starting with https://) are the business's pages on Google Business Profile, Bing Places, Yelp and the like; they go into the site's search data and are not shown on the page. "Staffed location" is true only when customers can visit the address during the opening hours with someone there; then the address and hours also go into the search data. It needs a real address line.
 - **Brand colors.** The owner can change two colors: the brand color (green in the template) and the accent color (rust in the template). The other companion colors are worked out from the brand color. The background and text colors stay as the design has them. See the brand guardrails below.
 - **Fonts.** The owner can choose a display font (headings), a body font and an accent font (italic only) from the list the site offers. Display: Outfit, Manrope, Sora, DM Sans, Plus Jakarta Sans, Fraunces. Body: Inter, Source Sans 3, Work Sans, Nunito Sans, Figtree, Lora. Accent: Newsreader, Fraunces, Lora, Playfair Display.
 - **Logo.** An image the owner uploads (JPEG, PNG, WebP or iPhone HEIC) can replace the business name in the header. The owner can change it in Edit mode (**Style**, then **Logo**), or by chat. It must be at least 160 pixels wide and 80 pixels tall, with a shape between 1:1 and 6:1. It shows 40 pixels tall in the header and 36 in the footer. An SVG logo is still not accepted from an upload. An SVG logo is a build by Huston Logic (see Lane 3 in [EDITING-LANES.md](EDITING-LANES.md)).

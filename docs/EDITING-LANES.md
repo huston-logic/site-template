@@ -30,10 +30,10 @@ There are three ways: by chat, by tapping the page, or by asking in the ask box.
 ### By tapping the page (Edit mode)
 
 1. Open your owner page and choose **Edit this site**.
-2. Tap anything on the page. One sheet slides up from the bottom with big tiles, one word each. The thing you tapped comes first, as **Text**, **Image** or **Button**. Then come **Section**, **Page**, **New**, **Files** and **Style**. Each tile opens its own screen, with **Back** to return.
+2. Tap anything on the page. One sheet slides up from the bottom with big tiles, one word each. The thing you tapped comes first, as **Text**, **Image** or **Button**. Then come **Section**, **Page**, **New**, **Files**, **Style** and **Business**. Each tile opens its own screen, with **Back** to return.
 3. To change words, open **Text** and choose **Change the words**. On a phone, the words open in a card at the top of the screen, so the keyboard never covers them. With the ask box on, you can also pick one of the suggestions on the same screen.
 4. To move or remove a section, open **Section**. To add a section, or make a new page, open **New**. To add one more item to a list in a section (a question, a step), open **New** and choose **Item in this list**. To take an item out, tap it and open **Section**, then **Take out this item**. The photos and files you have added are in **Files**, and **Pick from your files** on an image puts one on the page. Posts, team members and the other collection items are still asked for by chat.
-5. To change a page's name in the menu, or its title and description for search, open **Page**. To change the brand colors or fonts, open **Style**. A color shows on the page at once. A picked font shows on the page at once. To try a whole look (the colors and fonts together), tap one under **Looks**. The page changes at once, and **Take it back** undoes it.
+5. To change a page's name in the menu, or its title and description for search, open **Page**. To change the brand colors or fonts, open **Style**. A color shows on the page at once. A picked font shows on the page at once. To try a whole look (the colors and fonts together), tap one under **Looks**. The page changes at once, and **Take it back** undoes it. To change your opening hours, social links, service area or address, open **Business** and press **Save facts**. To set how the site sounds, open **Business**, then **Voice**, and press **Save voice**. Each change shows as not yet live until you publish it.
 6. You see each change on the page, marked as not yet live. Nothing is live until you press **Review and publish**, read the list, then press **Publish**.
 7. The bar says when it is live. **Undo last change** takes it back.
 
@@ -84,8 +84,13 @@ Ask for any of these in plain words.
 - **Add testimonials.** You give the quote and the name of the person who said it. The AI app never writes a quote or
   a name you did not give it. Works today.
 - **Add team members.** A name, a role, an optional bio and an optional photo. Works today.
-- **Change your business details**: phone number, email address, address, opening hours and social links. They show in
-  the header and footer and on any page with a business details section. Works today.
+- **Change your business details**: phone number, email address, address, service area, opening hours and social links.
+  They show in the header and footer and on any page with a business details section. The service area shows on no
+  page yet. Works today. You can also change them on the **Business** screen in Edit mode, once Edit mode is on for your
+  site. See "Business: facts and voice" in [EDITING.md](EDITING.md).
+- **Set your voice.** The words that tell the AI how your site sounds: how it sounds, how it speaks to customers, words
+  it uses and never uses, and one example sentence. Shown on no page. Works today on the **Business** screen in Edit
+  mode, under **Voice**, once Edit mode is on for your site.
 - **Change your brand colors.** You can change the brand color and the accent color. A color that makes text hard to
   read is refused, and the AI app offers the nearest shade that passes. A brand change is previewed before you say
   yes. Works today.

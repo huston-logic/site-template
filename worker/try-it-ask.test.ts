@@ -638,3 +638,73 @@ describe("suggestions (build 5, P6)", () => {
     assert.equal(user.replace(/<\/?(instruction|page_data)>/g, "").includes("<"), false);
   });
 });
+
+describe("voice and facts from the tab (build 8, V4)", () => {
+  const HEADLINE = "/blocks/0/content/headline";
+  const SUGGEST = { page: "/", suggest: { pointer: HEADLINE, style: "shorter" }, edits: [], token: TOKEN };
+  const VOICE = { tone: "calm, direct", avoid: "unlock" };
+  const FACTS = { name: "Ridgeline", phone: "555 0142", address: ["12 Main Street"], hours: ["Monday to Friday: 9 am to 5 pm"], social: ["Instagram"] };
+  const tagged = (user: string, name: string): unknown => {
+    const found = new RegExp(`<${name}>(.*?)</${name}>`, "s").exec(user);
+    return found ? JSON.parse(found[1]) : undefined;
+  };
+  const userOf = (index = 0): string => (JSON.parse(aiCalls[index].body) as { messages: { content: string }[] }).messages[0].content;
+
+  test("an ask with a voice and facts carries them after the page data; the same for a suggestion", async () => {
+    const asked = await ask({ ...GOOD, voice: VOICE, facts: FACTS });
+    assert.equal(asked.response.status, 200);
+    let user = userOf();
+    assert.deepEqual(tagged(user, "owner_voice"), VOICE);
+    assert.deepEqual(tagged(user, "business_facts"), FACTS);
+    assert.ok(user.indexOf("</page_data>") < user.indexOf("<owner_voice>"));
+    assert.match((JSON.parse(aiCalls[0].body) as { system: { text: string }[] }).system[0].text, /<business_facts> are the only facts/);
+    aiReply = () => toolReply("offer_options", { options: ["Plain sites"] });
+    await ask({ ...SUGGEST, voice: VOICE, facts: FACTS });
+    user = userOf(1);
+    assert.deepEqual(tagged(user, "owner_voice"), VOICE);
+    assert.deepEqual(tagged(user, "business_facts"), FACTS);
+  });
+
+  test("empty fields are dropped, and null or missing sends no tag", async () => {
+    await ask({ ...GOOD, voice: { tone: "", avoid: "" }, facts: null });
+    assert.doesNotMatch(userOf(), /owner_voice|business_facts/);
+    await ask({ ...GOOD });
+    assert.doesNotMatch(userOf(1), /owner_voice|business_facts/);
+  });
+
+  test("facts are cut by the server to 1200 characters, from the end", async () => {
+    const long = { name: "n".repeat(300), phone: "5".repeat(300), email: "e".repeat(300), address: ["a".repeat(300), "b".repeat(300)], hours: ["h".repeat(300)] };
+    await ask({ ...GOOD, facts: long });
+    const facts = tagged(userOf(), "business_facts") as Record<string, unknown>;
+    assert.ok(JSON.stringify(facts).length <= 1200);
+    assert.ok("name" in facts && !("hours" in facts));
+  });
+
+  test("anything else is 400 before Turnstile and the meter", async () => {
+    const bad: [string, Record<string, unknown>][] = [
+      ["a voice that is a list", { voice: ["calm"] }],
+      ["an unknown voice key", { voice: { mood: "calm" } }],
+      ["a voice value that is not text", { voice: { tone: 3 } }],
+      ["a voice value over its cap", { voice: { tone: "x".repeat(61) } }],
+      ["a < in the voice", { voice: { use: "<b>" } }],
+      ["a > in the voice", { voice: { use: "a > b" } }],
+      ["a < in a fact", { facts: { name: "<b>Ridgeline" } }],
+      ["a > in a listed fact", { facts: { address: ["1 Main > 2"] } }],
+      ["facts that are a list", { facts: ["Ridgeline"] }],
+      ["an unknown fact", { facts: { secret: "x" } }],
+      ["a fact that is an object", { facts: { name: { first: "x" } } }],
+      ["a fact over 300 characters", { facts: { name: "x".repeat(301) } }],
+      ["a list of numbers", { facts: { address: [1, 2] } }],
+      ["a list of 13", { facts: { address: Array.from({ length: 13 }, () => "a") } }],
+    ];
+    for (const [name, extra] of bad) {
+      const { response, answer } = await ask({ ...GOOD, ...extra });
+      assert.equal(response.status, 400, name);
+      assert.equal(answer.outcome, "bad", name);
+      const suggested = await ask({ ...SUGGEST, ...extra });
+      assert.equal(suggested.response.status, 400, `${name} (suggestion)`);
+    }
+    untouched();
+    assert.deepEqual(turnstileCalls, []);
+  });
+});

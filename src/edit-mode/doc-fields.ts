@@ -6,10 +6,11 @@ import type { Fields } from "../blocks/schema.ts";
 import { COLLECTION_KINDS, SLUG_RE, type CollectionKind } from "../collections/schema.ts";
 import { collections } from "../collections/definitions.ts";
 import { BUSINESS_LABELS } from "../settings/business.ts";
-import { BUSINESS_KEY, itemKey } from "./doc-keys.ts";
+import { VOICE_FIELDS, VOICE_KEYS } from "../settings/voice.ts";
+import { BUSINESS_KEY, VOICE_KEY, itemKey } from "./doc-keys.ts";
 import { editableFields, type EditableField } from "./fields.ts";
 
-export type DocTarget = { type: "item"; kind: CollectionKind; slug: string } | { type: "settings"; name: "business" };
+export type DocTarget = { type: "item"; kind: CollectionKind; slug: string } | { type: "settings"; name: "business" | "voice" };
 
 /** The most document keys one state call may ask about. */
 export const MAX_DOC_KEYS = 20;
@@ -34,12 +35,13 @@ const BUSINESS_FIELDS: Fields = {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-export { BUSINESS_KEY, itemKey };
+export { BUSINESS_KEY, VOICE_KEY, itemKey };
 
 /** The document a key names, or null when it is not a key (wrong shape, unknown kind, bad slug). */
 export function parseDocKey(key: unknown): DocTarget | null {
   if (typeof key !== "string") return null;
   if (key === BUSINESS_KEY) return { type: "settings", name: "business" };
+  if (key === VOICE_KEY) return { type: "settings", name: "voice" };
   const match = /^item:([a-z]+)\/([^/]+)$/.exec(key);
   if (!match) return null;
   const kind = COLLECTION_KINDS.find((entry) => entry === match[1]);
@@ -48,7 +50,7 @@ export function parseDocKey(key: unknown): DocTarget | null {
 
 /** The field rules the key's document is judged by, or null for a document Edit mode does not change. */
 function fieldsFor(target: DocTarget): Fields | null {
-  if (target.type === "settings") return BUSINESS_FIELDS;
+  if (target.type === "settings") return target.name === "voice" ? VOICE_FIELDS : BUSINESS_FIELDS;
   const names = ITEM_FIELDS[target.kind];
   const definition = collections.find((entry) => entry.kind === target.kind);
   if (!names || !definition) return null;
@@ -61,5 +63,8 @@ export function docEditableFields(key: string, doc: unknown): EditableField[] {
   if (!target || !isRecord(doc)) return [];
   if (target.type === "item" && doc.status !== "live") return [];
   const fields = fieldsFor(target);
-  return fields ? editableFields(fields, doc) : [];
+  if (!fields) return [];
+  // Every voice field is offered, even one the file leaves out: it is empty until the owner writes it.
+  if (target.type === "settings" && target.name === "voice") return editableFields(fields, Object.fromEntries(VOICE_KEYS.map((name) => [name, typeof doc[name] === "string" ? doc[name] : ""])));
+  return editableFields(fields, doc);
 }

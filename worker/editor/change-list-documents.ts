@@ -11,6 +11,7 @@ import { validateCatalogSettings, validatePricing } from "../../src/catalog/vali
 import { catalogWords } from "../../src/content/catalog.ts";
 import { BUSINESS_LABELS } from "../../src/settings/business.ts";
 import { NOTICE_LABELS } from "../../src/settings/notice.ts";
+import { VOICE_KEYS, VOICE_LABELS } from "../../src/settings/voice.ts";
 import { collectionFor } from "../../src/collections/definitions.ts";
 import type { CollectionDefinition } from "../../src/collections/schema.ts";
 import { siteWarnings } from "../../src/collections/site-validate.ts";
@@ -332,6 +333,7 @@ const BUSINESS_FIELDS: Field = {
     phone: text(B.phone),
     email: text(B.email),
     address: { kind: "list", label: B.address, min: 0, max: 4, of: text(B.addressLine) },
+    serviceArea: text(B.serviceArea),
     hours: {
       kind: "object",
       label: B.hours,
@@ -517,6 +519,18 @@ function noticeSection(old: Record<string, unknown>, now: Record<string, unknown
   return lines.join("\n");
 }
 
+const VOICE_CHANGE_FIELDS: Field = {
+  kind: "object",
+  label: "",
+  fields: Object.fromEntries(VOICE_KEYS.map((key) => [key, text(VOICE_LABELS[key])])),
+};
+
+function voiceSection(old: Record<string, unknown>, now: Record<string, unknown>, ctx: Ctx): string {
+  const entries: Entry[] = [];
+  diffValue(nothing(old), nothing(now), VOICE_CHANGE_FIELDS, [], entries, ctx);
+  return ["Voice:", ...render(entries), "  Suggestions will sound like this. The voice shows on no page."].join("\n");
+}
+
 function businessSection(old: Record<string, unknown>, now: Record<string, unknown>, ctx: Ctx): string {
   const entries: Entry[] = [];
   diffValue(nothing(old), nothing(now), BUSINESS_FIELDS, [], entries, ctx);
@@ -546,6 +560,7 @@ export function documentSections(change: DocumentChange, ctx: Ctx, registry: rea
     else if (name === "pricing") sections.push(pricingSection(old, now, ctx));
     else if (name === "gift-cards") sections.push(giftCardsSection(old, now, ctx));
     else if (name === "booking") sections.push(bookingSection(old, now, change.currency ? SYMBOLS[change.currency] : "$"));
+    else if (name === "voice") sections.push(voiceSection(old, now, ctx));
     else sections.push(noticeSection(old, now, change.today, ctx));
   }
   const notes = [...emptyListNotes(change, registry), ...formNotes(change)];

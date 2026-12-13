@@ -9,6 +9,7 @@ import catalog from "../content/catalog.json" with { type: "json" };
 import pricing from "../content/pricing.json" with { type: "json" };
 import giftCards from "../content/gift-cards.json" with { type: "json" };
 import booking from "../content/booking.json" with { type: "json" };
+import voice from "../content/voice.json" with { type: "json" };
 import bookingForm from "../content/forms/booking.json" with { type: "json" };
 import quote from "../content/forms/quote.json" with { type: "json" };
 import type { ItemFile } from "./schema.ts";
@@ -41,7 +42,7 @@ const post = (data: Record<string, unknown> = {}): ItemFile => ({
   slug: "hello",
   data: { status: "live", title: "T", description: "D", date: "2026-03-27", body: [{ type: "paragraph", text: "Hi" }], ...data },
 });
-const site = (over: Partial<SiteInput> = {}): SiteInput => ({ pages: [page("/"), page("/contact")], items: [], forms: [], business, brand, notice, catalog, pricing, "gift-cards": giftCards, booking, ...over });
+const site = (over: Partial<SiteInput> = {}): SiteInput => ({ pages: [page("/"), page("/contact")], items: [], forms: [], business, brand, notice, catalog, pricing, "gift-cards": giftCards, booking, voice, ...over });
 const has = (problems: string[], text: string) => assert.ok(problems.some((p) => p.includes(text)), `${text} in ${JSON.stringify(problems)}`);
 
 describe("validateSite", () => {
