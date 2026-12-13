@@ -1,27 +1,48 @@
-// `npm run showcase:record`: films the try-it editor on a built site (out/) at 390 by 844 and writes a short showcase video, a
-// poster, a still per step and the captions as data (docs/EDITING.md, "The showcase recorder"; design: build 9, S3).
+// `npm run showcase:record`: films the try-it editor on a built site (out/) twice, at 390 by 844 in a phone frame and at 1280 by 800 in a
+// browser frame, and writes each film with a poster, a still per step and its captions (WebVTT and data) (docs/EDITING.md, "The showcase recorder"; design: build 9, S3).
 // It uses @playwright/test's chromium (SHOWCASE_CHROME, default /usr/bin/google-chrome) and the system ffmpeg; nothing is installed.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { existsSync } from "node:fs";
 import { isAbsolute, join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const SIZE = { width: 390, height: 844 };
-export const MIN_SECONDS = 20;
-export const MAX_SECONDS = 30;
-export const BUDGET_BYTES = 2 * 1024 * 1024;
+export const COMPUTER_SIZE = { width: 1280, height: 800 };
+export const MIN_SECONDS = 40;
+// Grant: "longer is fine", so the ceiling is a warning only, set where a calm pace lands (about 65 seconds).
+export const MAX_SECONDS = 75;
+export const BUDGET_BYTES = 4 * 1024 * 1024;
 export const OUT_DIR = "out-showcase";
 export const MEDIUM_ASK = "Make the whole page friendlier";
+export const EVENTS_ASK = "Make me an events page tied to my calendar";
+export const NEW_HEADLINE = "Fresh bread, baked at dawn";
 
-/** The four steps of the story: the words on screen are data in captions.json, never drawn into the video. */
-export const STEPS = [
-  "Tap the headline and type a new one.",
-  "Ask for something bigger: “Make the whole page friendlier”. It says back what it will do; press Build.",
-  "Try a new look: one tap changes the colors and fonts of the whole page.",
-  "Press Undo. It names the step it takes back.",
+/** The pace: a hold with the outline on before every tap, a hold on every result, typing at about nine letters a second. */
+export const HOLD_BEFORE_TAP_MS = 1500;
+export const HOLD_AFTER_MS = 2000;
+export const TYPE_DELAY_MS = 110;
+
+/** The four chapters, in order. Each line is one caption: plain, present tense, one short sentence. */
+export const CHAPTERS = [
+  { title: "Change a headline by tapping", lines: ["Tap the headline.", "Pick Text.", "Type a new one.", "The page changes at once."] },
+  { title: "Ask for something bigger", lines: ["Ask for something bigger.", "It says what it will do, and what it costs.", "Press Build.", "The whole page changes, and a note says what changed."] },
+  { title: "Try a look and undo it", lines: ["Open Style.", "Try a look: the colors and fonts change together.", "Undo it, by its name."] },
+  { title: "Ask for an events page", lines: ["Ask for an events page tied to a calendar.", "It says what it can build now, and what needs a setup.", "Press Build.", "A new page appears with sample events, and three choices."] },
 ];
+
+/** Every caption, one per step; captions.vtt, captions.json and captions.txt are written from these. */
+export const STEPS = CHAPTERS.flatMap((chapter) => chapter.lines);
+
+/**
+ * The two films. The frame is drawn by the recorder around the recording (a phone body, or a browser window), never by the
+ * editor or the site: `at` is where the page sits inside the frame, `canvas` the size of the film.
+ */
+export const FILMS = {
+  phone: { viewport: SIZE, touch: true, canvas: { width: 442, height: 896 }, at: { x: 26, y: 26 } },
+  computer: { viewport: COMPUTER_SIZE, touch: false, canvas: { width: 1320, height: 884 }, at: { x: 20, y: 64 } },
+};
 
 /** The output folder must be a plain relative path that stays inside the project and never touches the built site (out/). */
 export function checkOut(value) {
@@ -77,6 +98,26 @@ export function captionTimes(marks, totalMs, texts = STEPS) {
   }));
 }
 
+/** A WebVTT time: hours:minutes:seconds.milliseconds. */
+export function vttTime(seconds) {
+  const ms = Math.round(Math.max(0, seconds) * 1000);
+  const pad = (n, width = 2) => String(n).padStart(width, "0");
+  return `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor(ms / 60_000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}.${pad(ms % 1000, 3)}`;
+}
+
+/** captions.vtt: one cue per caption, timed to the film (a <track kind="captions"> reads it; so does the page's visible line). */
+export function vttFromCaptions(captions) {
+  const cues = captions.map((c) => `${c.step}\n${vttTime(c.start)} --> ${vttTime(c.end)}\n${c.text}\n`);
+  return `WEBVTT\n\n${cues.join("\n")}`;
+}
+
+/** captions.txt: the text version for screen readers, one list per film. The lines are the same; the times are each film's own. */
+export function captionsText(byFilm) {
+  return Object.entries(byFilm)
+    .map(([name, captions]) => `${name} film\n${captions.map((c) => `${c.step}. ${c.text}`).join("\n")}\n`)
+    .join("\n");
+}
+
 /** How long to hold the last frame so the film reaches the minimum; 0 when it is long enough. */
 export function holdFor(elapsedMs, minMs = MIN_SECONDS * 1000) {
   return Math.max(0, minMs - elapsedMs);
@@ -106,129 +147,217 @@ function ffmpeg(args) {
   if (run.status !== 0) throw new Error(`ffmpeg failed: ${(run.stderr || "").trim().split("\n").slice(-2).join(" ")}`);
 }
 
-/** A small dot where a finger lands, so the video shows what was tapped. Only the recording page gets it. */
-const TAP_DOT = `(() => {
+/**
+ * What the recorder adds to the page it films: a ring where the finger (or the click) lands, and an outline on the thing about to be
+ * tapped. Both are drawn here, in the recording's own init script, as top-layer popovers that sit above the editor's sheet; the editor
+ * and the site never contain them.
+ */
+const RECORDER_MARKS = `(() => {
+  const live = new Set();
+  const layer = (el) => {
+    el.setAttribute("popover", "manual");
+    document.documentElement.appendChild(el);
+    try { el.showPopover(); } catch (e) {}
+    live.add(el);
+  };
+  // The editor's sheet is a modal dialog in the top layer; keeping the marks showing last keeps them above it.
+  setInterval(() => live.forEach((el) => { try { el.hidePopover(); el.showPopover(); } catch (e) {} }), 120);
+  const base = "position:fixed;inset:auto;margin:0;padding:0;overflow:visible;pointer-events:none;background:transparent;box-sizing:border-box;";
+  let outlined = null;
+  window.__rec = {
+    outline(target) {
+      this.clear();
+      const r = target.getBoundingClientRect();
+      const el = document.createElement("div");
+      el.style.cssText = base + "border:4px solid #ff4d2e;border-radius:10px;box-shadow:0 0 0 6px rgba(255,77,46,.28);left:" + (r.left - 6) + "px;top:" + (r.top - 6) + "px;width:" + (r.width + 12) + "px;height:" + (r.height + 12) + "px";
+      layer(el);
+      outlined = el;
+    },
+    clear() {
+      if (outlined) { live.delete(outlined); outlined.remove(); outlined = null; }
+    },
+  };
   addEventListener("pointerdown", (e) => {
-    const dot = document.createElement("div");
-    dot.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:rgba(255,255,255,.55);border:2px solid rgba(0,0,0,.45);left:" + e.clientX + "px;top:" + e.clientY + "px";
-    document.documentElement.appendChild(dot);
-    setTimeout(() => dot.remove(), 420);
+    const ring = document.createElement("div");
+    ring.style.cssText = base + "width:64px;height:64px;border-radius:50%;border:5px solid #ff4d2e;background:rgba(255,77,46,.25);border-color:#ff4d2e;left:" + (e.clientX - 32) + "px;top:" + (e.clientY - 32) + "px";
+    layer(ring);
+    ring.animate([{ transform: "scale(.55)", opacity: 1 }, { transform: "scale(1.25)", opacity: 0.9, offset: 0.4 }, { transform: "scale(1.5)", opacity: 0 }], { duration: 800, fill: "forwards" });
+    setTimeout(() => { live.delete(ring); ring.remove(); }, 850);
   }, true);
 })();`;
 
-async function film({ args, baseUrl, tmp }) {
-  const { chromium } = await import("@playwright/test");
-  const browser = await chromium.launch({ executablePath: process.env.SHOWCASE_CHROME || "/usr/bin/google-chrome" });
+const FRAME_HTML = {
+  phone: ({ canvas, at, viewport }) => `<body style="margin:0;background:#eef0f3"><div style="position:absolute;left:0;top:0;width:${canvas.width}px;height:${canvas.height}px;box-sizing:border-box;background:#17181c;border-radius:58px"></div>
+<div style="position:absolute;left:${(canvas.width - 70) / 2}px;top:9px;width:70px;height:7px;border-radius:4px;background:#34363d"></div>
+<div style="position:absolute;left:${at.x}px;top:${at.y}px;width:${viewport.width}px;height:${viewport.height}px;background:#fff"></div></body>`,
+  computer: ({ canvas, at, viewport }) => `<body style="margin:0;background:#e6e8ec;font:14px system-ui,sans-serif"><div style="position:absolute;left:${at.x}px;top:${at.y - 44}px;width:${viewport.width}px;height:${viewport.height + 44}px;background:#fff;border-radius:12px;box-shadow:0 8px 30px rgba(20,24,40,.25)"></div>
+<div style="position:absolute;left:${at.x}px;top:${at.y - 44}px;width:${viewport.width}px;height:44px;background:#d9dce2;border-radius:12px 12px 0 0">
+<span style="position:absolute;left:18px;top:15px;width:14px;height:14px;border-radius:50%;background:#ff5f57"></span><span style="position:absolute;left:42px;top:15px;width:14px;height:14px;border-radius:50%;background:#febc2e"></span><span style="position:absolute;left:66px;top:15px;width:14px;height:14px;border-radius:50%;background:#28c840"></span>
+<span style="position:absolute;left:${(viewport.width - 460) / 2}px;top:8px;width:460px;height:28px;border-radius:14px;background:#f3f4f6;color:#555;line-height:28px;text-align:center">yoursite.example</span></div></body>`,
+};
+
+async function film({ name, spec, args, baseUrl, tmp, browser }) {
+  const outDir = join(args.out, name);
+  mkdirSync(outDir, { recursive: true });
+  mkdirSync(join(tmp, name, "frames"), { recursive: true });
   const context = await browser.newContext({
-    viewport: SIZE,
+    viewport: spec.viewport,
     deviceScaleFactor: 1,
-    hasTouch: true,
-    isMobile: true,
+    hasTouch: spec.touch,
+    isMobile: spec.touch,
     reducedMotion: "no-preference",
   });
   try {
     const page = await context.newPage();
-    await page.addInitScript(TAP_DOT);
+    await page.addInitScript(RECORDER_MARKS);
     // Frames come from Chrome's own screencast and go to the system ffmpeg: Playwright's recorder needs a browser download of its own.
     const frames = [];
     let firstAt = null;
     const cdp = await context.newCDPSession(page);
     cdp.on("Page.screencastFrame", (frame) => {
-      const file = join(tmp, "frames", `f${String(frames.length).padStart(5, "0")}.jpg`);
+      const file = join(tmp, name, "frames", `f${String(frames.length).padStart(5, "0")}.jpg`);
       writeFileSync(file, Buffer.from(frame.data, "base64"));
       if (firstAt === null) firstAt = Date.now() - t0;
       frames.push({ file, t: frame.metadata.timestamp });
       cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => {});
     });
-    mkdirSync(join(tmp, "frames"), { recursive: true });
     const t0 = Date.now();
-    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: SIZE.width, maxHeight: SIZE.height, everyNthFrame: 1 });
+    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: spec.viewport.width, maxHeight: spec.viewport.height, everyNthFrame: 1 });
     const at = () => Date.now() - t0;
-    const outDir = args.out;
-    const shot = (name) => page.screenshot({ path: join(outDir, name) });
     const pause = (ms) => page.waitForTimeout(ms);
-    const sheet = (name) => page.getByRole("dialog", name ? { name } : undefined);
+    const sheet = (title) => page.getByRole("dialog", title ? { name: title } : undefined);
     const bar = () => page.getByRole("region", { name: /^Edit mode/ });
 
     await page.goto(args.url ?? `${baseUrl}/?try-it`);
     await bar().getByText(/No (unpublished )?changes( yet)?/).waitFor({ timeout: 30_000 });
     const lead = Math.max(0, at() - 300);
-    await shot("initial.png");
-    const marks = [];
-    const headline = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
+    await page.screenshot({ path: join(outDir, "initial.png") });
 
-    // 1. Tap the headline, change the words (a touch screen types in the card at the top).
-    marks.push({ startMs: at() - lead });
-    await headline.scrollIntoViewIfNeeded();
-    await headline.tap();
-    await sheet().getByRole("button", { name: /^(Text|Button)$/ }).tap();
+    // Captions are marked as the story reaches them; a step's still is taken just before the next one starts.
+    const marks = [];
+    let line = 0;
+    const cue = async () => {
+      if (marks.length > 0) await page.screenshot({ path: join(outDir, `step-${marks.length}.png`) });
+      if (line >= STEPS.length) throw new Error("The film has more steps than captions.");
+      marks.push({ startMs: at() - lead });
+      line += 1;
+    };
+    // The outline shows on the thing for 1.5 seconds, then the tap (a click on a computer) lands with its ring.
+    const touch = async (target) => {
+      await target.scrollIntoViewIfNeeded();
+      await target.evaluate((el) => window.__rec.outline(el));
+      await pause(HOLD_BEFORE_TAP_MS);
+      await target.evaluate(() => window.__rec.clear());
+      if (spec.touch) await target.tap();
+      else await target.click();
+    };
+    const result = (ms = HOLD_AFTER_MS) => pause(ms);
+    const headline = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
+    const openHeadline = async () => {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await touch(headline);
+    };
+    const tile = (dialog, text) => dialog.getByRole("button", { name: text, exact: true });
+
+    // Chapter 1: change the headline by tapping.
+    await cue();
+    await openHeadline();
+    await result(700);
+    await cue();
+    await touch(tile(sheet(), /^(Text|Button)$/));
     await pause(500);
     const change = sheet().getByRole("button", { name: "Change the words", exact: true });
-    if (await change.isVisible()) await change.tap();
-    const box = page.getByRole("dialog").filter({ has: page.locator("textarea") }).getByRole("textbox");
+    if (await change.isVisible()) await touch(change);
+    await cue();
+    const box = page.locator("[contenteditable]").first();
     await box.waitFor();
-    await pause(500);
-    await box.fill("Fresh bread, baked at dawn");
     await pause(700);
-    await box.press("Enter");
-    await page.getByRole("dialog").first().waitFor({ state: "hidden" }).catch(() => {});
-    await pause(1300);
-    await shot("step-1.png");
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type(NEW_HEADLINE, { delay: TYPE_DELAY_MS });
+    await pause(500);
+    await page.keyboard.press("Enter");
+    await page.locator("dialog.sheet").waitFor({ state: "hidden" }).catch(() => {});
+    await cue();
+    await result(HOLD_AFTER_MS + 500);
 
-    // 2. The medium ask: the sample in the demo, typed for real with --live.
-    marks.push({ startMs: at() - lead });
-    await headline.tap();
-    await sheet().getByRole("button", { name: /^(Text|Button)$/ }).tap();
-    await sheet().getByRole("button", { name: "Rewrite it for me", exact: true }).tap();
-    await pause(600);
-    if (args.live) {
-      const ask = sheet().getByRole("textbox");
-      await ask.fill(MEDIUM_ASK);
+    // A sample ask: the headline, Text, Rewrite it for me, then the sample (or, with --live, the typed ask).
+    const ask = async (sample, typed) => {
+      await cue();
+      await openHeadline();
+      await result(500);
+      await touch(tile(sheet(), /^(Text|Button)$/));
+      await touch(tile(sheet(), "Rewrite it for me"));
       await pause(600);
-      await sheet().getByRole("button", { name: "Send", exact: true }).tap();
-    } else {
-      await sheet().getByRole("button", { name: new RegExp("^" + MEDIUM_ASK) }).tap();
-    }
-    const say = page.getByRole("dialog").getByRole("button", { name: "Build", exact: true });
-    await say.waitFor({ timeout: args.live ? 120_000 : 15_000 });
-    await pause(2200);
-    await say.tap();
-    await page.locator("dialog.sheet").waitFor({ state: "hidden", timeout: args.live ? 120_000 : 15_000 });
-    await pause(1500);
-    await shot("step-2.png");
+      if (args.live) {
+        const field = sheet().getByRole("textbox");
+        await field.click();
+        await field.pressSequentially(typed, { delay: TYPE_DELAY_MS });
+        await pause(600);
+        await touch(tile(sheet(), "Send"));
+      } else {
+        await touch(sheet().getByRole("button", { name: new RegExp("^" + sample) }));
+      }
+      await cue();
+      const build = page.getByRole("dialog").getByRole("button", { name: "Build", exact: true });
+      await build.waitFor({ timeout: args.live ? 120_000 : 15_000 });
+      await result(3500);
+      await cue();
+      await touch(build);
+      await page.locator("dialog.sheet").waitFor({ state: "hidden", timeout: args.live ? 120_000 : 15_000 });
+      await cue();
+    };
+    const note = page.getByRole("region", { name: "What changed" });
+    const finishNote = async () => {
+      await note.waitFor({ timeout: 4000 }).catch(() => {});
+      await result(HOLD_AFTER_MS + 1000);
+    };
 
-    // 3. A look: the colors and fonts of the whole page change.
-    marks.push({ startMs: at() - lead });
-    await headline.scrollIntoViewIfNeeded();
-    await headline.tap();
-    await sheet().getByRole("button", { name: "Style", exact: true }).tap();
+    // Chapter 2: the medium sample ask.
+    await ask(MEDIUM_ASK, MEDIUM_ASK);
+    await finishNote();
+    if (await note.isVisible()) await touch(note.getByRole("button", { name: "Done", exact: true }));
+
+    // Chapter 3: a look, then Undo by its name.
+    await cue();
+    await openHeadline();
+    await touch(tile(sheet(), "Style"));
     const looks = sheet("Style").getByRole("group", { name: "Looks" });
     await looks.waitFor();
-    await pause(900);
-    await looks.getByRole("button", { name: /^Try the look / }).first().tap();
-    await pause(600);
+    await pause(700);
+    await cue();
+    await touch(looks.getByRole("button", { name: /^Try the look / }).first());
+    await pause(500);
     await page.keyboard.press("Escape");
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await pause(1800);
-    await shot("step-3.png");
+    await result();
+    await cue();
+    await touch(bar().getByRole("button", { name: /^Undo/ }));
+    await result(HOLD_AFTER_MS + 500);
 
-    // 4. Undo, by its label.
-    marks.push({ startMs: at() - lead });
-    const undo = bar().getByRole("button", { name: /^Undo/ });
-    await undo.waitFor();
-    await pause(900);
-    await undo.tap();
-    await pause(1800);
-    await shot("step-4.png");
+    // Chapter 4: the events ask, to its three choices.
+    await ask(EVENTS_ASK, EVENTS_ASK);
+    await note.waitFor({ timeout: 6000 }).catch(() => {});
+    await page.getByRole("heading", { name: "Open evening" }).first().scrollIntoViewIfNeeded().catch(() => {});
+    await result(HOLD_AFTER_MS + 1500);
+    if (await note.isVisible()) await note.scrollIntoViewIfNeeded().catch(() => {});
+    await result(HOLD_AFTER_MS + 1000);
 
+    if (line !== STEPS.length) throw new Error(`The film has ${line} steps but there are ${STEPS.length} captions.`);
+    await page.screenshot({ path: join(outDir, `step-${marks.length}.png`) });
     const hold = holdFor(at() - lead);
     if (hold > 0) await pause(hold);
     const totalMs = at() - lead;
     await cdp.send("Page.stopScreencast");
+
+    // The frame: a phone body or a browser window, drawn once in Chrome and laid under every frame of the film.
+    const framePage = await browser.newPage({ viewport: spec.canvas });
+    await framePage.setContent(FRAME_HTML[name]({ ...spec, canvas: spec.canvas }));
+    await framePage.screenshot({ path: join(tmp, name, "frame.png") });
+    await framePage.close();
     await context.close();
     return { marks, totalMs, lead, frames, firstAt: firstAt ?? 0 };
-  } finally {
-    await browser.close();
+  } catch (error) {
+    await context.close().catch(() => {});
+    throw error;
   }
 }
 
@@ -248,20 +377,34 @@ export function concatList(frames, endSeconds) {
   return lines.join("\n") + `\nfile '${quote(frames[frames.length - 1].file)}'\n`;
 }
 
-function encode({ frames, tmp, lead, totalMs, out }) {
-  const list = join(tmp, "frames.txt");
+/** Lays a picture of the page (a screenshot) into the frame; a still with its frame. */
+function frameStill({ frame, spec, file }) {
+  const tmpFile = `${file}.framed.png`;
+  ffmpeg(["-i", frame, "-i", file, "-filter_complex", `[0:v][1:v]overlay=${spec.at.x}:${spec.at.y}`, "-frames:v", "1", tmpFile]);
+  renameSync(tmpFile, file);
+}
+
+function encode({ name, spec, frames, tmp, lead, totalMs, out }) {
+  const list = join(tmp, name, "frames.txt");
+  const frame = join(tmp, name, "frame.png");
   writeFileSync(list, concatList(frames, (lead + totalMs) / 1000));
-  const trim = ["-f", "concat", "-safe", "0", "-i", list, "-ss", String(lead / 1000), "-t", String(totalMs / 1000), "-an"];
-  const scale = ["-vf", "fps=25,tpad=stop_mode=clone:stop_duration=30,scale=trunc(iw/2)*2:trunc(ih/2)*2"];
+  const inputs = ["-f", "concat", "-safe", "0", "-i", list, "-loop", "1", "-i", frame];
+  const seconds = String(totalMs / 1000);
+  const place = (extra) => [
+    "-filter_complex",
+    `[0:v]fps=25,tpad=stop_mode=clone:stop_duration=30,scale=${spec.viewport.width}:${spec.viewport.height}[v];[1:v][v]overlay=${spec.at.x}:${spec.at.y}:shortest=1${extra}`,
+  ];
+  const cut = ["-ss", String(lead / 1000), "-t", seconds, "-an"];
   const poster = join(out, "poster.jpg");
+  frameStill({ frame, spec, file: join(out, "initial.png") });
   ffmpeg(["-i", join(out, "initial.png"), "-q:v", "4", poster]);
   const sizes = {};
   let chosen = null;
   for (let i = 0; i < MP4_CRF.length; i += 1) {
-    ffmpeg([...trim, "-c:v", "libx264", "-preset", "slower", "-crf", String(MP4_CRF[i]), "-pix_fmt", "yuv420p", "-profile:v", "main", "-movflags", "+faststart", ...scale, join(out, "showcase.mp4")]);
-    ffmpeg([...trim, "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", String(WEBM_CRF[i]), "-row-mt", "1", ...scale, join(out, "showcase.webm")]);
-    sizes.mp4 = statSync(join(out, "showcase.mp4")).size;
-    sizes.webm = statSync(join(out, "showcase.webm")).size;
+    ffmpeg([...inputs, ...place(",format=yuv420p"), ...cut, "-c:v", "libx264", "-preset", "slower", "-crf", String(MP4_CRF[i]), "-pix_fmt", "yuv420p", "-profile:v", "main", "-movflags", "+faststart", join(out, "film.mp4")]);
+    ffmpeg([...inputs, ...place(""), ...cut, "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", String(WEBM_CRF[i]), "-row-mt", "1", join(out, "film.webm")]);
+    sizes.mp4 = statSync(join(out, "film.mp4")).size;
+    sizes.webm = statSync(join(out, "film.webm")).size;
     sizes.poster = statSync(poster).size;
     chosen = { mp4Crf: MP4_CRF[i], webmCrf: WEBM_CRF[i] };
     if (budgetCheck(sizes).ok) break;
@@ -281,21 +424,40 @@ export async function main(argv) {
     server = await startPreviewServer({ port: 0, host: "127.0.0.1" });
     baseUrl = `http://127.0.0.1:${server.port}`;
   }
+  const { chromium } = await import("@playwright/test");
+  const browser = await chromium.launch({ executablePath: process.env.SHOWCASE_CHROME || "/usr/bin/google-chrome" });
   try {
-    const { marks, totalMs, lead, frames, firstAt } = await film({ args, baseUrl, tmp });
-    writeFileSync(join(args.out, "captions.json"), JSON.stringify(captionTimes(marks, totalMs), null, 2) + "\n");
-    if (!lengthOk(totalMs)) console.log(`The film is ${(totalMs / 1000).toFixed(1)} seconds, outside ${MIN_SECONDS} to ${MAX_SECONDS}.`);
-    if (!ffmpegPresent() || frames.length === 0) {
-      console.log("ffmpeg is not installed here, so only the step stills and captions.json were written (no mp4, webm or poster).");
-      return;
+    const byFilm = {};
+    for (const [name, spec] of Object.entries(FILMS)) {
+      const out = join(args.out, name);
+      const { marks, totalMs, lead, frames, firstAt } = await film({ name, spec, args, baseUrl, tmp, browser });
+      const captions = captionTimes(marks, totalMs);
+      byFilm[name] = captions;
+      writeFileSync(join(out, "captions.json"), JSON.stringify(captions, null, 2) + "\n");
+      writeFileSync(join(out, "captions.vtt"), vttFromCaptions(captions));
+      console.log(`${name}: ${(totalMs / 1000).toFixed(1)} seconds, ${captions.length} captions.`);
+      if (!lengthOk(totalMs)) console.log(`The ${name} film is outside ${MIN_SECONDS} to ${MAX_SECONDS} seconds.`);
+      if (!ffmpegPresent() || frames.length === 0) {
+        console.log(`ffmpeg is not installed here, so only the ${name} step stills and captions were written (no mp4, webm or poster).`);
+        continue;
+      }
+      let sizes;
+      try {
+        ({ sizes } = encode({ name, spec, frames, tmp, lead: lead - firstAt, totalMs, out }));
+      } catch (error) {
+        console.log(`The ${name} film could not be encoded (${error instanceof Error ? error.message : String(error)}); the stills and captions are written.`);
+        continue;
+      }
+      const check = budgetCheck(sizes);
+      for (const [file, bytes] of Object.entries(sizes)) console.log(`  ${file}: ${(bytes / 1024).toFixed(0)} KB`);
+      console.log(`  ${check.ok ? "Within" : "OVER"} the ${(check.limit / 1024 / 1024).toFixed(0)} MB budget: ${(check.total / 1024).toFixed(0)} KB together.`);
+      if (!check.ok) process.exitCode = 1;
+      for (let i = 1; i <= marks.length; i += 1) frameStill({ frame: join(tmp, name, "frame.png"), spec, file: join(out, `step-${i}.png`) });
+      rmSync(join(out, "initial.png"), { force: true });
     }
-    const { sizes, chosen } = encode({ frames, tmp, lead: lead - firstAt, totalMs, out: args.out });
-    const check = budgetCheck(sizes);
-    for (const [name, bytes] of Object.entries(sizes)) console.log(`${name}: ${(bytes / 1024).toFixed(0)} KB`);
-    console.log(`${check.ok ? "Within" : "OVER"} the ${(check.limit / 1024 / 1024).toFixed(0)} MB budget: ${(check.total / 1024).toFixed(0)} KB together (crf ${chosen.mp4Crf} and ${chosen.webmCrf}).`);
-    if (!check.ok) process.exitCode = 1;
-    rmSync(join(args.out, "initial.png"), { force: true });
+    writeFileSync(join(args.out, "captions.txt"), captionsText(byFilm));
   } finally {
+    await browser.close();
     if (server) await server.close();
     rmSync(tmp, { recursive: true, force: true });
   }
