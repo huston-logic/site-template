@@ -102,7 +102,7 @@ test("the whole flow: add, edit, move, remove and take back, a new page, review,
   assert.equal(newBlock?.fields.find((f) => f.pointer === "/heading")?.value, "A short heading that introduces the questions");
 
   const word = await post(r, "/owner/edit/draft", { page: "/", pointer: `/blocks/${id}/content/heading`, value: "Holiday questions" });
-  assert.deepEqual(word.body, { ok: true, count: 2 });
+  assert.equal((word.body as { count: number }).count, 2);
   const moved = await layout(r, { page: "/", action: "move", block: id, direction: "up" });
   assert.equal(moved.status, 200, JSON.stringify(moved.body));
   assert.equal(moved.body.position, 2);
@@ -239,7 +239,7 @@ test("at most five pages in one publish, new pages counted; a new page can be dr
   const heroKey = state.layout?.entries[0].key ?? "";
   await post(r, "/owner/edit/draft", { page: "/extra-page-1", pointer: `/blocks/${heroKey}/content/title`, value: "Changed words" });
   const dropped = await post(r, "/owner/edit/page/drop", { path: "/extra-page-1" });
-  assert.deepEqual(dropped.body, { ok: true, count: 4 });
+  assert.equal((dropped.body as { count: number }).count, 4);
   assert.equal((await stateOf(r, "/extra-page-1")).layout, null);
   assert.equal((await post(r, "/owner/edit/page/drop", { path: "/extra-page-1" })).status, 400);
   assert.equal((await post(r, "/owner/edit/page/drop", { path: "/services" })).status, 400);

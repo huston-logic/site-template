@@ -40,8 +40,8 @@ test("a post title and the business phone: state with docs, save, review lists b
   assert.equal(phone?.required, true);
   assert.equal(start.docs[1].fields.find((f) => f.pointer === "/hoursNote")?.required, false);
 
-  assert.deepEqual((await post(r, "/owner/edit/draft", { page: "item:posts/example", pointer: "/title", value: "A title I typed" })).body, { ok: true, count: 1 });
-  assert.deepEqual((await post(r, "/owner/edit/draft", { page: "settings:business", pointer: "/phone", value: "555 0199" })).body, { ok: true, count: 2 });
+  assert.deepEqual(withWords((await post(r, "/owner/edit/draft", { page: "item:posts/example", pointer: "/title", value: "A title I typed" })).body), { ok: true, count: 1, history: { undo: "title on posts/example", redo: null } });
+  assert.deepEqual(withWords((await post(r, "/owner/edit/draft", { page: "settings:business", pointer: "/phone", value: "555 0199" })).body), { ok: true, count: 2, history: { undo: "your business facts", redo: null } });
 
   const again = await get(r, `/owner/edit/state?path=${encodeURIComponent("/")}&docs=${encodeURIComponent("settings:business")}`);
   assert.equal(again.draft.count, 2, "the draft is the same on another page");
@@ -82,3 +82,5 @@ test("a refused document save answers in plain words, and the docs list is cappe
   assert.equal(capped.ok, true);
   assert.deepEqual(capped.docs, [], "keys past the 20th are not read, and unknown keys are left out");
 });
+
+const withWords = (body: object): object => ({ ...body, history: { undo: (body as { history: { undo: unknown } }).history.undo, redo: (body as { history: { redo: unknown } }).history.redo } });

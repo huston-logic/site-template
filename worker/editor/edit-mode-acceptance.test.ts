@@ -116,7 +116,7 @@ test("a headline and a photo: save, reload the draft, review, publish, go live, 
   assert.ok(start.page.blocks[0].fields.some((f) => f.pointer === "/title"));
 
   const headline = await r.json("/owner/edit/draft", { page: "/", pointer: "/blocks/0/content/title", value: "A headline I typed" });
-  assert.deepEqual(headline.body, { ok: true, count: 1 });
+  assert.deepEqual({ ...headline.body, history: words(headline.body.history) }, { ok: true, count: 1, history: { undo: "headline on Home", redo: null } });
 
   const form = new FormData();
   form.append("file", new File([JPEG], "team.jpg", { type: "image/jpeg" }));
@@ -129,7 +129,7 @@ test("a headline and a photo: save, reload the draft, review, publish, go live, 
   assert.equal((await r.get(`/owner/uploads/${upload.id}/preview`)).status, 200);
 
   const photo = await r.json("/owner/edit/draft", { page: "/about", pointer: "/blocks/1/content/image", value: { src: `upload:${upload.id}`, alt: "The team on the steps", focus: "top" } });
-  assert.deepEqual(photo.body, { ok: true, count: 2 });
+  assert.equal((photo.body as { count: number }).count, 2);
 
   const again = await stateOf(r, "/about");
   assert.equal(again.draft.count, 2, "the draft survives a new request");
@@ -276,3 +276,5 @@ test("an edit made while a change is publishing starts from that change's text a
   assert.equal((s.draft.edits[0] as unknown as { before: string }).before, "Published text");
   assert.equal((await r.json("/owner/edit/draft", { page: "/", pointer: "/blocks/0/content/intro", value: "More words" })).body.ok, true);
 });
+
+const words = (h: unknown): { undo: unknown; redo: unknown } => ({ undo: (h as { undo: unknown }).undo, redo: (h as { redo: unknown }).redo });

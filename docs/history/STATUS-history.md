@@ -884,3 +884,26 @@ Unstuck #70 first: merged `main` into its branch (no force-push), kept `main`'s 
 Needs Grant item moved 2026-12-13 (closed):
 
 47. Closed (your answers of 12 December, built in #74): the logo is tapped; fonts show at once; approved colors first, then any color with a warning, contrast the one hard stop; previews have a safety stop of 50 a day, not the publish limit; search text 60 and 160 with the reason.
+
+## Record: moved from STATUS.md on 2026-12-13 (unchanged)
+
+- Previews of a brand change are no longer limited for owners; a safety stop of 50 a day is there only for faults.
+- Owners can also tap to change the business name and the words of testimonials, videos, episodes and team members.
+
+## Last run: Edit mode, build 8, looks, and voice and facts (2026-12-13)
+
+Three PRs, no new dependency. #76 (Grant's answer to Needs Grant 51): the `a11y` suite on 2 CI workers, merged 09:08 UTC (the CI suite fell from about 9 to 6.6 minutes). #77 (PR 1, looks), merged 09:35 UTC, all required checks green. PR 2 (voice and facts, the Business tile) opened from the updated `main`, auto-merge queued. Opus planned, merged and reviewed; four Sonnet implementers (two per PR), Haiku for the docs; three reviews per PR and a design critique from 390-wide screenshots (PR 1: 6 fixes, 2 design changes; PR 2: 14 fixes).
+- Proof: production `out/` byte-identical to `main` (66 page files, 45 `_next/static` files); `report:changes -- --all` 20/20 identical; the a11y suite with `CI=1` locally (PR 1: 389 passed, 1 load timeout that passed on re-run; a flaky looks step found by PR 2's implementer was fixed at its cause, 60/60 repeats). `build:launch` stops at the template's placeholder gate (153) as on `main`; Cloudflare's build setting was not readable here. PR 2: the a11y suite 400 passed, 0 failed (5.3 minutes); production `out/` again byte-identical. Screens (private): https://claude.ai/artifact/X1GtcYx2ZrDSAdBM1Wnch1
+
+| Measure | This run |
+|---|---|
+| Wall-clock time | about 1 hour 40 minutes to PR 2 opening (08:39 to 10:18 UTC) |
+| Commits | 1 for #76; 10 for #77 (squashed), plus 3 merges; 15 for PR 2, plus 3 merges |
+| Time in checks | about 55 minutes (`check:fast` per commit, 6 full checks, 9 builds incl. 2 production, 4 full a11y runs (one spoiled by a removed config, re-run), the `--all` screenshot gate, repeat runs of the looks specs) |
+| Time waiting on CI | 7 minutes for #76 (09:01 to 09:08 UTC); 7 minutes for #77 (09:28 to 09:35 UTC); PR 2: auto-merge queued, see the PR |
+
+## Record: watch items moved from STATUS.md Needs Grant on 2026-12-13 (unchanged)
+
+9. Watch item (design R7): about 1,600 pieces at 3 photos reaches Workers' default 20,000 asset files; each uploaded photo now takes 3 to 6
+   Images transformations (5,000 free a month across all sites).
+50. Watch item: one keyboard-only test (`try-it-style.spec.ts`, "one full flow by keyboard only") timed out once waiting for the file chooser; it then passed every run here (about 70 across the owner and demo versions). If `a11y` fails on it, re-run once and tell Huston Logic; do not skip it.

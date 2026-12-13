@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type FileChooser, type Locator, type Page } from "@playwright/test";
 import { LOGO_WORDS } from "../../src/edit-mode/logo-rules";
 import { SVG, assets, axeClean, changeWords, chooseFile, headline, isTouch, makePng, openScreen, ownerSession, press, sheet, tile } from "./edit-sheet-support";
 
@@ -217,6 +217,9 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
 
   test("one full flow by keyboard only: a color, a font and the Logo screen", async ({ page, browserName }, testInfo) => {
     test.skip(isTouch(testInfo) || browserName !== "chromium", "the keyboard flow runs once, in the desktop project");
+    // The file chooser is caught from the start: arming it just before Enter raced the key press now and then (STATUS watch item).
+    const choosers: FileChooser[] = [];
+    page.on("filechooser", (c) => choosers.push(c));
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText(/No unpublished changes|unpublished change/)).toBeVisible();
@@ -250,9 +253,9 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     const logo = sheet(page, "Logo");
     await expect(logo).toBeVisible();
     await expect(logo.getByRole("button", { name: "Choose a logo file" })).toBeFocused();
-    const chooser = page.waitForEvent("filechooser");
     await page.keyboard.press("Enter");
-    await chooseFile(page, await chooser, { name: "logo.png", mimeType: "image/png", buffer: makePng(600, 200) });
+    await expect.poll(() => choosers.length).toBe(1);
+    await chooseFile(page, choosers[0] as FileChooser, { name: "logo.png", mimeType: "image/png", buffer: makePng(600, 200) });
     await expect(logo.getByText("Logo file added. Describe it, then choose Use this logo.")).toBeVisible();
     await key(logo.getByLabel("Describe your logo"));
     await page.keyboard.press("Control+A");
@@ -293,7 +296,7 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText(/No unpublished changes|unpublished change/)).toBeVisible();
     await press(headline(page), touch);
-    const meta = await openScreen(page, sheet(page, "Headline"), "Page", touch);
+    const meta = await openScreen(page, sheet(page, "Headline"), "Switch page", touch);
     await press(meta.getByRole("button", { name: /^Title for search:/ }), touch);
     const view = sheet(page, "This page");
     await expect(view).toBeVisible();

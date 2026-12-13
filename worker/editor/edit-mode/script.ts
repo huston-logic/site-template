@@ -63,7 +63,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   /* The ask box (ask-script.ts) plugs in here when it is spliced in; with it off nothing about it shows. */
   var ASKHOOK = null;
   /* Try-it mode's layer plugs in here: extra nodes for a view that waits on the server, and what to do when that view is left. */
-  var EXTRA = { nodes: function () { return []; }, leave: function () {}, fileOnly: false };
+  var EXTRA = { nodes: function () { return []; }, leave: function () {}, fileOnly: false, filesLine: "Your AI can see these files and their descriptions when you ask it to use them." };
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -123,7 +123,11 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     return fetch(url, init).then(function (response) {
       if ((response.headers.get("content-type") || "").indexOf("application/json") < 0) throw new Error("signin");
       return response.json();
-    });
+    }).then(function (res) { noteHistory(res); return res; });
+  }
+  /* Every answer that changed the draft says what Undo and Redo would do now (build 9, F1). */
+  function noteHistory(res) {
+    if (res && res.history && typeof res.history === "object" && st) { st.history = res.history; update(); }
   }
 
   /* ---------- text: ** runs are bold ---------- */
@@ -486,6 +490,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function ingest(res) {
     if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "uploads", "business"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
     edits = {};
     pubs = {};
@@ -525,6 +530,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;max-height:50vh;overflow:auto;background:" + C.white + ";color:" + C.ink + ";border-top:2px solid " + A + ";padding:8px 12px calc(8px + env(safe-area-inset-bottom));font:16px/1.4 system-ui,sans-serif}",
       ".title:focus{outline:none}",
       ".row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
+      ".hbtn{max-width:min(24rem,100%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".grow{flex:1 1 12rem;min-width:0}",
       ".title{font-weight:700}",
       ".note{color:" + C.muted + "}",
@@ -580,6 +586,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       /* The sheet: one dialog from the bottom of the screen, at most about half of it (build 6). */
       "dialog.sheet{position:fixed;inset:auto 0 0 0;margin:auto auto 0;width:min(36rem,100vw);max-width:100vw;max-height:52vh;max-height:min(52dvh,640px);padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:20px 20px 0 0;background:" + C.white + ";color:" + C.ink + ";font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 30px rgba(31,27,45,.28);overflow:hidden;transform:translateY(100%);transition:transform 320ms cubic-bezier(.22,1.25,.36,1)}",
       "dialog.sheet[open]{display:flex;flex-direction:column}",
+      ".peekbar{display:none}",
+      "dialog.sheet.peek .stitle,dialog.sheet.peek .sbody{display:none}",
+      "dialog.sheet.peek .peekbar{display:flex;align-items:center;gap:12px;padding:6px 16px 12px}",
+      ".peektext{flex:1;min-width:0;margin:0;font-weight:600;overflow-wrap:anywhere}",
       "dialog.sheet.in{transform:none}",
       "dialog.sheet::backdrop{background:rgba(31,27,45,.12)}",
       ".shead{position:relative;flex:none;display:flex;align-items:center;gap:4px;min-height:52px;padding:8px 4px 0 16px;touch-action:none;cursor:grab}",
@@ -643,13 +653,29 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       ".askstatus p{margin:0 0 6px}",
       ".askstatus ul{margin:0 0 6px;padding-left:1.25rem}",
       ".sendus{margin:4px 0 8px}",
+      "button.linkbtn{min-height:44px;border:0;background:transparent;color:" + A + ";text-decoration:underline;padding:8px 6px;font-weight:600;border-radius:8px}",
+      ".crows{list-style:none;margin:4px 0 8px;padding:0}",
+      ".crow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 0;border-bottom:1px solid " + C.line + "}",
+      ".crow .ctext{flex:1 1 12rem;min-width:0;display:flex;flex-direction:column;align-items:flex-start;overflow-wrap:anywhere}",
+      ".crow .cmain{font-weight:600;padding:4px 0}",
+      ".crow a{padding:0 6px 0 0;min-height:44px;text-align:left}",
+      ".crow .cwhere{color:" + C.muted + ";font-size:.9375rem}",
       ".thumbs{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
       ".thumbs li{margin:0;min-width:0}",
       "button.thumb,.tfig{position:relative;display:block;width:100%;aspect-ratio:1;padding:0;overflow:hidden;border-radius:12px;border:1px solid " + C.edge + ";background:" + C.soft + "}",
       ".thumb img,.tfig img{display:block;width:100%;height:100%;object-fit:cover}",
       ".ontag{position:absolute;left:4px;bottom:4px;right:4px;padding:2px 6px;border-radius:8px;background:" + C.ink + ";color:" + C.white + ";font:600 .8125rem/1.3 system-ui,sans-serif;text-align:center}",
-      ".pdfs{list-style:none;margin:0 0 12px;padding:0}",
-      ".pdfs li{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 0;border-bottom:1px solid " + C.line + ";overflow-wrap:anywhere}",
+      ".nowlist{list-style:none;margin:0 0 8px;padding:0}",
+      ".nowlist li{margin:0;padding:4px 0;font-size:.9375rem}",
+      ".frows{list-style:none;margin:0 0 12px;padding:0}",
+      ".frow{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:10px 0;border-bottom:1px solid " + C.line + "}",
+      ".fthumb,.fmark{flex:none;display:flex;align-items:center;justify-content:center;width:56px;height:56px;overflow:hidden;border-radius:10px;border:1px solid " + C.edge + ";background:" + C.soft + "}",
+      ".fthumb img{display:block;width:100%;height:100%;object-fit:cover}",
+      ".fmark{font:700 .875rem/1 system-ui,sans-serif;color:" + C.ink + "}",
+      ".ftext{min-width:0;flex:1;overflow-wrap:anywhere}",
+      ".ftext p{margin:0}",
+      ".fname{font-weight:600}",
+      ".fdesc,.fused{font-size:.9375rem;color:" + C.ink + "}",
       /* The touch card: fixed to the top of the screen while typing. */
       "dialog.card{position:fixed;inset:auto;top:calc(8px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;width:min(36rem,calc(100vw - 16px));max-height:none;padding:12px;border:2px solid " + A + ";border-radius:16px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(31,27,45,.3)}",
       "dialog.card::backdrop{background:transparent}",
@@ -680,6 +706,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       "[data-hl-f][data-hl-editing]:empty{display:block;min-height:1.5em;min-width:3em}" +
       "[data-hl-target]{outline:3px solid " + C.acc + "!important;outline-offset:3px!important;box-shadow:0 0 0 6px " + C.white + "!important}" +
       "[data-hl-target][data-hl-b]{outline-offset:-3px!important;box-shadow:inset 0 0 0 6px " + C.white + "!important}" +
+      "[data-hl-found]{outline:4px solid " + C.acc + "!important;outline-offset:4px!important;box-shadow:0 0 0 8px " + C.white + "!important}" +
+      "[data-hl-found][data-hl-b]{outline-offset:-4px!important;box-shadow:inset 0 0 0 8px " + C.white + "!important}" +
       "[data-hl-pop]{animation:hl-pop 700ms ease-out}" +
       "@keyframes hl-pop{0%{box-shadow:0 0 0 0 rgba(109,40,217,.6)}100%{box-shadow:0 0 0 16px rgba(109,40,217,0)}}" +
       "[data-hl-sect=removed]{display:none!important}" +
@@ -721,6 +749,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     row.appendChild(ui.heading);
     ui.count = el("span", "note");
     ui.count.setAttribute("aria-live", "polite");
+    ui.countText = el("span", "");
+    ui.changesBtn = button("", "linkbtn", openChanges);
+    ui.changesBtn.setAttribute("aria-haspopup", "dialog");
+    ui.changesBtn.setAttribute("title", "Show the list of unpublished changes");
+    ui.count.appendChild(ui.countText);
+    ui.count.appendChild(ui.changesBtn);
     row.appendChild(ui.count);
     ui.status = el("span", "note");
     ui.status.setAttribute("aria-live", "polite");
@@ -732,8 +766,12 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.review = button("Review and publish", "primary", reviewDraft);
     ui.discard = button("Discard", "", askDiscard);
     ui.undo = button("Undo last change", "", undoLast);
+    ui.hundo = button("Undo", "hbtn", function () { stepHistory("undo"); });
+    ui.hredo = button("Redo", "hbtn", function () { stepHistory("redo"); });
+    ui.hundo.hidden = true;
+    ui.hredo.hidden = true;
     ui.exit = button("Exit", "", exitEdit);
-    [ui.toggle, ui.undo, ui.discard, ui.review, ui.exit].forEach(function (b) { row.appendChild(b); });
+    [ui.toggle, ui.hundo, ui.hredo, ui.undo, ui.discard, ui.review, ui.exit].forEach(function (b) { row.appendChild(b); });
     bar.appendChild(row);
     ui.alert = el("p", "err");
     ui.alert.setAttribute("role", "alert");
@@ -752,7 +790,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     ui.baseTop = parseFloat(window.getComputedStyle(document.body).paddingTop) || 0;
     fitBody();
     if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); positionMarks(); }).observe(document.body);
-    window.addEventListener("resize", function () { fitBody(); positionMarks(); placeToolbar(); });
+    window.addEventListener("resize", function () { update(); positionMarks(); placeToolbar(); });
     document.addEventListener("click", onTap, true);
     document.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType || ""; }, true);
     window.addEventListener("popstate", onPop);
@@ -789,7 +827,25 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   function update() {
     var n = st ? st.draft.count : 0;
-    ui.count.textContent = n === 0 ? "No unpublished changes" : plural(n, "unpublished change");
+    var countWords = n === 0 ? "No unpublished changes" : plural(n, "unpublished change");
+    /* With changes the count is a button that opens the list; with none it is only words. */
+    ui.countText.textContent = n === 0 ? countWords : "";
+    ui.changesBtn.textContent = n === 0 ? "" : countWords;
+    ui.changesBtn.hidden = n === 0;
+    var hist = st && st.history ? st.history : { undo: null, redo: null };
+    var busy = !!session || lay.busy;
+    ui.hundo.hidden = !(hist.undo || hist.redo);
+    ui.hredo.hidden = ui.hundo.hidden;
+    ui.hundo.disabled = !hist.undo || busy;
+    ui.hredo.disabled = !hist.redo || busy;
+    /* Wide enough, the button says its whole step; on a narrow phone it says Undo or Redo and the step is in its name, which starts with what is shown. */
+    var wide = window.innerWidth > 480;
+    [["hundo", "Undo", hist.undo], ["hredo", "Redo", hist.redo]].forEach(function (p) {
+      var full = p[2] ? p[1] + ": " + p[2] : p[1];
+      ui[p[0]].textContent = wide ? full : p[1];
+      ui[p[0]].setAttribute("aria-label", full);
+      ui[p[0]].setAttribute("title", full);
+    });
     ui.review.disabled = n === 0 || !!session;
     ui.discard.hidden = n === 0;
     ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length + Object.keys(brandEdits).length === 0;
@@ -1283,7 +1339,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
 
   /* ---------- the sheet: one tap, one dialog from the bottom of the screen ---------- */
 
-  var sh = { dlg: null, head: null, back: null, title: null, sub: null, body: null, live: null, err: null, ctx: null, open: false, pushed: false, ignorePop: 0, leave: null, view: "", keepFocus: "", tile: "", drag: null, opener: null, file: null };
+  var sh = { dlg: null, head: null, back: null, title: null, sub: null, body: null, live: null, err: null, ctx: null, open: false, pushed: false, ignorePop: 0, leave: null, view: "", keepFocus: "", tile: "", drag: null, opener: null, file: null, peekText: null, peekBtn: null, peekTimer: 0, peekKey: "", shown: null };
 
   function icon(name) {
     var svg = document.createElementNS(SVGNS, "svg");
@@ -1321,13 +1377,18 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var close = button("Close", "sclose", function () { closeSheet({}); });
     close.setAttribute("aria-label", "Close");
     head.appendChild(close);
+    var peekbar = el("div", "peekbar");
+    sh.peekText = el("p", "peektext");
+    sh.peekBtn = button("Show the sheet", "primary", function () { endPeek(true); });
+    peekbar.appendChild(sh.peekText);
+    peekbar.appendChild(sh.peekBtn);
     var titles = el("div", "stitle");
     sh.sub = el("p", "ssub");
     titles.appendChild(sh.sub);
     sh.body = el("div", "sbody");
     sh.live = el("div", "sr");
     sh.live.setAttribute("aria-live", "polite");
-    [head, titles, sh.body, sh.live].forEach(function (n) { d.appendChild(n); });
+    [head, peekbar, titles, sh.body, sh.live].forEach(function (n) { d.appendChild(n); });
     sh.dlg = d;
     sh.head = head;
     d.addEventListener("close", function () { if (!d.open) teardown({}); });
@@ -1406,6 +1467,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function teardown(opts) {
     if (!sh.open) return;
     sh.open = false;
+    endPeek(false);
+    clearShown();
     leaveView();
     clearTarget();
     sh.dlg.classList.remove("in");
@@ -1469,6 +1532,116 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (sh.open && sh.err) sh.err.textContent = text || "";
     else say(text);
   }
+  /* ---------- A change you can see: Style and Looks change the page at once, so the sheet gets out of the way (build 9, F4) ---------- */
+
+  function calmMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+  function clearShown() {
+    if (sh.shown) sh.shown.removeAttribute("data-hl-shown");
+    sh.shown = null;
+  }
+  function isShowable(n) {
+    if (!n || n.closest("[hidden]")) return false;
+    var r = n.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && n.getClientRects().length > 0;
+  }
+  function firstShowable(selector, scope) {
+    var list = (scope || document).querySelectorAll(selector);
+    for (var i = 0; i < list.length; i++) if (isShowable(list[i])) return list[i];
+    return null;
+  }
+  function rgbOf(hex) {
+    var probe = document.createElement("span");
+    probe.style.color = hex;
+    ui.root.appendChild(probe);
+    var v = window.getComputedStyle(probe).color;
+    probe.remove();
+    return v;
+  }
+  /* The first showable thing on the page that is drawn in this color: its text, fill, border or outline. */
+  function drawnIn(hex, scope) {
+    var rgb = rgbOf(hex);
+    var list = scope.querySelectorAll("*");
+    for (var i = 0; i < list.length && i < 1500; i++) {
+      var n = list[i];
+      if (!isShowable(n)) continue;
+      var cs = window.getComputedStyle(n);
+      var hit = cs.color === rgb || cs.backgroundColor === rgb || (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopColor === rgb) || (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0 && cs.outlineColor === rgb);
+      if (hit && n.tagName !== "SCRIPT" && n.tagName !== "STYLE") return n;
+    }
+    return null;
+  }
+  /* The part of the page a pick changes: where the color, the font or the logo shows first. */
+  function changedNode(kind, hex) {
+    var main = document.querySelector("main") || document.body;
+    if (hex && (kind === "brand" || kind === "accent")) {
+      var drawn = drawnIn(hex, main);
+      if (drawn) return drawn;
+    }
+    /* "outline-" and "rust" are split: Tailwind scans this file, and the whole word would add an unused rule to every visitor's CSS. */
+    var by = {
+      brand: 'a[href], [class*="text-green"], [class*="border-green"], [class*="bg-green"], [class*="bg-tint"]',
+      accent: '[class*="text-rust"], [class*="bg-rust"], [class*="border-rust"], [class*="outline-' + 'rust"], a[href]',
+      display: "h1, h2, h3",
+      body: "p, li",
+      accentFont: '[class*="font-voice"], blockquote, em, [class*="italic"]',
+      look: "h1, h2, h3"
+    };
+    if (kind === "logo") return firstShowable("header a[data-hl-logo], footer a[data-hl-logo]") || firstShowable("header");
+    return firstShowable(by[kind] || "h1, h2, h3", main) || (kind === "accentFont" ? firstShowable(by.accentFont) : null) || firstShowable("h1, h2, h3", main) || firstShowable("h1, h2, h3");
+  }
+  function fixedAbove(n) {
+    for (var a = n; a && a !== document.documentElement; a = a.parentElement) {
+      var pos = window.getComputedStyle(a).position;
+      if (pos === "fixed" || pos === "sticky") return true;
+    }
+    return false;
+  }
+  /* Scrolls so the node sits above the sheet, whatever the sheet's height right now. */
+  function bringIntoView(n) {
+    if (!n || !sh.open) return;
+    window.requestAnimationFrame(function () {
+      if (!sh.open || !n.isConnected || fixedAbove(n)) return;
+      var avail = window.innerHeight - sh.dlg.offsetHeight;
+      var r = n.getBoundingClientRect();
+      var dy = 0;
+      if (r.height > avail - 16) dy = r.top - 8;
+      else if (r.bottom > avail - 8) dy = r.bottom - (avail - 8);
+      else if (r.top < 8) dy = r.top - 8;
+      if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: "instant" });
+    });
+  }
+  /* After a pick: the changed part is marked and brought above the sheet. Unless motion is switched off, the sheet also lowers to a short peek (its heading, the picked row and Show the sheet) for four seconds or until tapped. */
+  function showChange(kind, text, key, hex) {
+    if (!sh.open) return;
+    clearShown();
+    var n = changedNode(kind, hex);
+    if (n) { n.setAttribute("data-hl-shown", ""); sh.shown = n; }
+    if (!calmMotion()) {
+      sh.peekKey = key || "";
+      sh.peekText.textContent = text;
+      sh.dlg.classList.add("peek");
+      if (sh.peekTimer) window.clearTimeout(sh.peekTimer);
+      sh.peekTimer = window.setTimeout(function () { endPeek("timer"); }, 4000);
+      sh.peekBtn.focus({ preventScroll: true });
+    }
+    bringIntoView(n);
+  }
+  /* The sheet comes back up: when restoring, focus returns to the control that was picked and the change is kept above the sheet. */
+  function endPeek(restore) {
+    if (sh.peekTimer) window.clearTimeout(sh.peekTimer);
+    sh.peekTimer = 0;
+    if (!sh.dlg || !sh.dlg.classList.contains("peek")) return;
+    var held = ui.root.activeElement === sh.peekBtn;
+    sh.dlg.classList.remove("peek");
+    if (!restore || !sh.open) return;
+    /* When the four seconds run out, focus moves only if it is still on Show the sheet; where the owner has gone, the sheet just comes back up. */
+    if (restore === "timer" && !held) { bringIntoView(sh.shown); return; }
+    var f = (sh.peekKey ? sh.body.querySelector('[data-act="' + sh.peekKey + '"]') : null) || sh.body.querySelector("button:not([aria-disabled=true]),input,textarea,select") || sh.back;
+    if (f && f.isConnected) f.focus({ preventScroll: true });
+    bringIntoView(sh.shown);
+  }
   /* Back from a screen: always to the tiles (two levels, never more), with focus on the tile that opened the screen. */
   function backToMain() {
     sh.keepFocus = sh.tile || "";
@@ -1476,6 +1649,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   /* Shows one screen in the sheet in place of the tiles (never a second dialog); Back returns to the tiles. A screen shown again in place (after a move, say) does not slide in a second time. */
   function showView(spec) {
+    endPeek(false);
     leaveView();
     var again = sh.view === spec.id;
     sh.view = spec.id;
@@ -1719,6 +1893,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   function renderMain() {
     var ctx = sh.ctx;
     if (!ctx) return;
+    endPeek(false);
     leaveView();
     sh.view = "main";
     sh.n = 0;
@@ -1746,7 +1921,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var grid = el("div", "tiles");
     var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
     if (entry && !entry.removed && st && st.layout) addTile(grid, "Section", "section", "section", function () { sectionView(ctx); });
-    addTile(grid, "Page", "page", "page", function () { pageView(ctx); });
+    addTile(grid, "Switch page", "page", "page", function () { pageView(ctx); });
     if (st && st.layout) addTile(grid, "New", "new", "new", function () { newView(ctx); });
     if (FILES_ON) addTile(grid, "Files", "files", "files", function () { filesView(ctx); });
     addTile(grid, "Style", "style", "style", function () { styleView(ctx); });
@@ -2006,7 +2181,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       host.appendChild(meta);
     }
     var nodes = screenNodes(host, ctx, "Ask for a change to this page");
-    showView({ id: "page", title: "Page", nodes: nodes });
+    showView({ id: "page", title: "Switch page", nodes: nodes });
     sh.err = nodes[1];
   }
   /* One form for the page's name in the menu, its title and its description for search. Each changed field is saved through the draft route, one after another. */
@@ -2464,6 +2639,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   }
   /* A refused color answers with its reason and, when one exists, the nearest shade that is readable: refused(res) is told, otherwise the words show in err. */
   function saveBrand(pointer, value, err, control, after, refused) {
+    /* A save can come back after the owner has moved to another screen: it then only says so, and never redraws or moves focus. */
+    var from = sh.view;
     err.textContent = "";
     if (control) control.setAttribute("aria-disabled", "true");
     api("POST", "/owner/edit/draft", { page: "settings:brand", pointer: pointer, value: value }).then(function (res) {
@@ -2475,7 +2652,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         return null;
       }
       if (st) st.draft.count = res.count;
-      return refresh().then(function () { after(); });
+      return refresh().then(function () { if (sh.open && sh.view === from) after(); else announce("Saved, not published."); });
     }).catch(function (e) {
       if (control) control.removeAttribute("aria-disabled");
       if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
@@ -2494,6 +2671,10 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     h *= 60;
     var name = h < 15 || h >= 345 ? "red" : h < 40 ? "orange" : h < 70 ? "yellow" : h < 160 ? "green" : h < 195 ? "teal" : h < 255 ? "blue" : h < 290 ? "violet" : "pink";
     return tone + name;
+  }
+  function colorName(hex) {
+    var h = String(hex).toLowerCase();
+    return /^#[0-9a-f]{6}$/.test(h) ? COLOR_WORDS[h] || guessWord(h) : h;
   }
   function colorWord(hex) {
     var h = String(hex).toLowerCase();
@@ -2521,7 +2702,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (typeof nearest === "string" && /^#[0-9a-fA-F]{6}$/.test(nearest)) {
       var hex = nearest.toLowerCase();
       go = button("Use " + colorWord(hex) + " instead", "act", function () {
-        saveBrand("/colors/" + role, hex, err, go, function () { styleView(ctx, "sw-" + role + hex); announce(title + " changed, not published."); });
+        saveBrand("/colors/" + role, hex, err, go, function () { styleView(ctx, "sw-" + role + hex); showChange(role === "accent" ? "accent" : "brand", title + ": " + colorName(hex), "sw-" + role + hex, hex); announce(title + " changed, not published."); });
       });
       go.setAttribute("data-act", "near-" + role);
       go.setAttribute("aria-describedby", why.id);
@@ -2544,6 +2725,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       saveBrand("/colors/" + role, hex, err, control, function () {
         sh.lastAct = key;
         styleView(ctx, key);
+        showChange(role === "accent" ? "accent" : "brand", title + ": " + colorName(hex), key, hex);
         var b2 = brandOf();
         announce(title + " changed, not published." + (b2 && !isApproved(b2, role) ? " " + OUTSIDE : ""));
       }, function (res) { unreadable(box, role, title, words(res.problems, res.message), res.nearest, err, ctx); });
@@ -2669,6 +2851,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         /* The tried look is the look now, so it leaves the offers: focus goes to Your look now, which is pressed. */
         sh.lastAct = "look-now";
         styleView(ctx, "look-now");
+        showChange("look", "Look: " + look.name, "look-now");
         announce(look.name + " is on every page, not published.");
       });
     });
@@ -2710,7 +2893,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         api("POST", "/owner/edit/revert", { page: "settings:brand", pointer: "/look" }).then(function (res) {
           if (!res.ok) { back.removeAttribute("aria-disabled"); err.textContent = words(res.problems, res.message || "That could not be taken back."); return null; }
           if (st) st.draft.count = res.count;
-          return refresh().then(function () { sh.lastAct = "look-now"; styleView(ctx, "look-now"); announce("Your look is back as it was."); });
+          return refresh().then(function () { sh.lastAct = "look-now"; styleView(ctx, "look-now"); showChange("look", "Your look is back as it was", "look-now"); announce("Your look is back as it was."); });
         }).catch(function (e) {
           back.removeAttribute("aria-disabled");
           if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
@@ -2726,6 +2909,26 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     addAct(group, "Ask for a new look", function () { sendView(ctx, undefined, "A new look: "); }, "", "look-ask");
     host.appendChild(group);
   }
+  /* Your style now: each brand color and each font in plain words, with where it shows. No design terms, at most twelve words a line. */
+  function yourStyle(host, b) {
+    var group = el("div", "grp");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-labelledby", "hl-now-label");
+    var lab = el("p", "cl rl", "Your style now");
+    lab.id = "hl-now-label";
+    group.appendChild(lab);
+    var list = el("ul", "nowlist");
+    var cap = function (t) { return t.charAt(0).toUpperCase() + t.slice(1); };
+    [
+      "Brand color, " + colorName(b.colors && b.colors.brand) + ": links, small headings and soft backgrounds.",
+      "Second color, " + colorName(b.colors && b.colors.accent) + ": focus ring, link underlines and warnings.",
+      fontName("display") + " is for headings.",
+      fontName("body") + " is for body text.",
+      fontName("accent") + " is for quotes and accents."
+    ].forEach(function (line) { list.appendChild(el("li", "", cap(line))); });
+    group.appendChild(list);
+    host.appendChild(group);
+  }
   function styleView(ctx, focusKey) {
     var b = brandOf();
     var host = el("div", "");
@@ -2734,6 +2937,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     if (!b) host.appendChild(el("p", "snote", "Colors and fonts can't be changed on this page."));
     else if (b.fixed) host.appendChild(el("p", "snote", "Your brand is set by Huston Logic."));
     else {
+      yourStyle(host, b);
       host.appendChild(el("p", "snote", EVERY_LINE));
       if (!isApproved(b, "brand") || !isApproved(b, "accent")) {
         var warn = el("div", "warnbox");
@@ -2781,7 +2985,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var host = el("div", "");
     opts.forEach(function (o) {
       var btn = button(o.name, "act", function () {
-        saveBrand("/fonts/" + role, o.id, err, btn, function () { styleView(ctx, "font-" + role); announce(title + " font changed, not published."); });
+        saveBrand("/fonts/" + role, o.id, err, btn, function () { styleView(ctx, "font-" + role); showChange(role === "display" ? "display" : role === "body" ? "body" : "accentFont", title + " font: " + o.name, "font-" + role); announce(title + " font changed, not published."); });
       });
       btn.setAttribute("aria-pressed", String(o.id === id));
       host.appendChild(btn);
@@ -2927,7 +3131,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     host.appendChild(help);
     host.appendChild(count);
     host.appendChild(altErr);
-    var done = function () { styleView(ctx, "logo"); announce("Logo changed, not published."); };
+    var done = function () { styleView(ctx, "logo"); showChange("logo", "Logo changed", "logo"); announce("Logo changed, not published."); };
     var use = button("Use this logo", "primary", function () {
       if (use.getAttribute("aria-disabled") === "true") return;
       altErr.textContent = "";
@@ -2991,13 +3195,43 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     li.appendChild(frame);
     return { li: li, button: pick ? frame : null };
   }
+  /* One upload as the Files screen lists it: its picture (or a file mark), its name, its description and where it is used. */
+  function fileRow(rec) {
+    var li = el("li", "frow");
+    var mark;
+    if (rec.kind === "pdf") {
+      mark = el("span", "fmark", "PDF");
+      mark.setAttribute("aria-hidden", "true");
+    } else {
+      mark = el("span", "fthumb");
+      var img = el("img", "");
+      img.setAttribute("alt", "");
+      img.setAttribute("src", previewUrl("upload:" + rec.id));
+      img.setAttribute("loading", "lazy");
+      mark.appendChild(img);
+    }
+    li.appendChild(mark);
+    var text = el("div", "ftext");
+    text.appendChild(el("p", "fname", rec.name));
+    if (rec.description) text.appendChild(el("p", "fdesc", rec.description));
+    var pages = Array.isArray(rec.usedOn) ? rec.usedOn : [];
+    text.appendChild(el("p", "fused", pages.length > 0 ? "Used on " + pages.join(", ") : "Not used yet"));
+    li.appendChild(text);
+    return li;
+  }
   function fillFiles(host, pickSlot, onPick) {
     clear(host);
     var all = filesOn() ? st.uploads : [];
     var photos = all.filter(function (u) { return u.kind !== "pdf"; });
-    var pdfs = pickSlot ? [] : all.filter(function (u) { return u.kind === "pdf"; });
-    if (photos.length === 0 && pdfs.length === 0) {
+    if (pickSlot ? photos.length === 0 : all.length === 0) {
       host.appendChild(el("p", "quiet", pickSlot ? "You have no photos yet. Add one from the Files tile, or choose a photo." : "Nothing here yet. Add a photo or file."));
+      return null;
+    }
+    if (!pickSlot) {
+      var rows = el("ul", "frows");
+      rows.setAttribute("aria-label", "Your files");
+      all.forEach(function (rec) { rows.appendChild(fileRow(rec)); });
+      host.appendChild(rows);
       return null;
     }
     var first = null;
@@ -3016,19 +3250,6 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         ul.appendChild(t.li);
       });
       host.appendChild(ul);
-    }
-    if (pdfs.length > 0) {
-      var lab2 = el("p", "cl", "Files");
-      lab2.id = "hl-files-pdfs";
-      host.appendChild(lab2);
-      var list = el("ul", "pdfs");
-      list.setAttribute("aria-labelledby", lab2.id);
-      pdfs.forEach(function (rec) {
-        var li = el("li", "", rec.name);
-        if (rec.onSite) li.appendChild(el("span", "tag", "On the site"));
-        list.appendChild(li);
-      });
-      host.appendChild(list);
     }
     return first;
   }
@@ -3055,6 +3276,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     };
     var addBtn = null;
     if (!pickSlot) {
+      host.appendChild(el("p", "help", EXTRA.filesLine));
       addBtn = addAct(host, "Add a photo or file", function () {
         if (busy) return;
         chooseFile(FILE_TYPES, function (input) {
@@ -3075,6 +3297,14 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     host.appendChild(note);
     host.appendChild(listHost);
     var first = fillFiles(listHost, pickSlot || null, onPick);
+    /* Where each upload is used can have changed since the state was read (a photo just placed): read it again, and redraw the list in place. */
+    if (!pickSlot) {
+      api("GET", stateUrl(pagePath)).then(function (res) {
+        if (!res || !res.ok || !Array.isArray(res.uploads) || !sh.open || sh.view !== "files" || !listHost.isConnected) return;
+        st.uploads = res.uploads;
+        fillFiles(listHost, null, null);
+      }).catch(function () { /* the list stays as it was */ });
+    }
     askRow(host, ctx);
     creditNote(host);
     showView({ id: pickSlot ? "pick" : "files", title: title, sub: pickSlot ? pickSlot.field.label : "", nodes: [host, err], focus: pickSlot ? first : addBtn });
@@ -3320,6 +3550,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     var every = draftReview ? everyPageLine() : "";
     var parts = [el("p", "", intro)];
     if (every) parts.push(el("p", "", every));
+    /* The same list the bar's count opens, from the same builder, without Take back: Publish is the one thing to do here. */
+    var rowsList = draftReview && Array.isArray(res.changes) && res.changes.length > 0 ? renderChangeList(res.changes, { label: "What will change" }) : null;
     /* A brand change is published only after a preview exists: the review made it, and says where it is. */
     if (res.preview) {
       var note = el("p", "", "Brand changes show on a preview first.");
@@ -3334,11 +3566,172 @@ export const EDIT_SCRIPT = String.raw`"use strict";
         parts.push(holder);
       } else if (res.preview.text) parts.push(el("p", "", String(res.preview.text)));
     }
+    if (rowsList) {
+      parts.push(rowsList);
+      parts.push(el("p", "help", "The old and new words:"));
+    }
     parts.push(list);
     dialog("Review your changes", parts, [
       { label: "Publish", cls: "primary", run: function (ctl) { publish(res.proposal, ctl); } },
       { label: "Keep editing", cls: "", run: function (ctl) { ctl.close(); } }
     ]);
+  }
+  /* ---------- the change list and Undo and Redo (build 9, F1 and F2) ---------- */
+
+  /* One builder for the sheet's list and the Review dialog's: a list of rows. With opts.links a row on a page is a link to it; with opts.back each row has Take back. */
+  function renderChangeList(rows, opts) {
+    var list = el("ul", "crows");
+    list.setAttribute("aria-label", opts.label || "The changes");
+    rows.forEach(function (row) {
+      var li = el("li", "crow");
+      var main = el("div", "ctext");
+      if (opts.links && row.href) {
+        var a = el("a", "", row.text);
+        a.setAttribute("href", pageHref(row.href));
+        a.setAttribute("aria-label", row.text + ", on " + row.where);
+        a.addEventListener("click", function (e) { e.preventDefault(); showRow(row); });
+        main.appendChild(a);
+      } else main.appendChild(el("span", "cmain", row.text));
+      main.appendChild(el("span", "cwhere", row.where));
+      li.appendChild(main);
+      if (opts.back && row.back) {
+        var b = button("Take back", "", function () { opts.back(row, b); });
+        b.setAttribute("aria-label", "Take back: " + row.text);
+        li.appendChild(b);
+      }
+      list.appendChild(li);
+    });
+    return list;
+  }
+  function changeRows() {
+    return st && st.draft && Array.isArray(st.draft.changes) ? st.draft.changes : [];
+  }
+  function foundNode(target) {
+    if (!target) return null;
+    if (target.indexOf("section:") === 0) return wrapOf(target.slice(8));
+    for (var i = 0; i < slots.length; i++) if (slots[i].full === target && slots[i].node.isConnected) return slots[i].node;
+    return null;
+  }
+  function clearFound() {
+    if (ui.foundTimer) window.clearTimeout(ui.foundTimer);
+    ui.foundTimer = 0;
+    if (ui.found) ui.found.removeAttribute("data-hl-found");
+    ui.found = null;
+  }
+  /* The changed thing is scrolled into view and outlined until the next tap or key, or eight seconds. */
+  function showFound(target) {
+    var n = foundNode(target);
+    if (!n) return false;
+    clearFound();
+    n.setAttribute("data-hl-found", "");
+    ui.found = n;
+    n.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+    ui.foundTimer = window.setTimeout(clearFound, 8000);
+    var off = function () {
+      document.removeEventListener("pointerdown", off, true);
+      document.removeEventListener("keydown", off, true);
+      clearFound();
+    };
+    document.addEventListener("pointerdown", off, true);
+    document.addEventListener("keydown", off, true);
+    return true;
+  }
+  /* A row opens its page with Edit mode on; on this page the sheet closes and the thing is outlined. */
+  function showRow(row) {
+    if (row.href === pagePath) {
+      closeSheet({ noFocus: true });
+      var shown = showFound(row.target);
+      var node = shown ? ui.found : null;
+      if (node) {
+        if (!node.matches("a[href],button,input,select,textarea,summary,[tabindex]")) node.setAttribute("tabindex", "-1");
+        node.focus({ preventScroll: true });
+      } else if (ui.changesBtn.hidden) ui.heading.focus({ preventScroll: true });
+      else ui.changesBtn.focus({ preventScroll: true });
+      return;
+    }
+    try { sessionStorage.setItem("hl-edit-show", JSON.stringify({ path: row.href, target: row.target })); } catch (e) { /* no storage */ }
+    leaveTo(pageHref(row.href));
+  }
+  function takeBackRow(row, btn) {
+    if (btn.getAttribute("aria-disabled") === "true") return;
+    btn.setAttribute("aria-disabled", "true");
+    var gone = row.back.route === "page/drop" && row.back.body.path === pagePath;
+    api("POST", "/owner/edit/" + row.back.route, row.back.body).then(function (res) {
+      if (!res.ok) { btn.removeAttribute("aria-disabled"); sheetSay(words(res.problems, res.message || "That could not be taken back.")); return null; }
+      if (gone) { try { sessionStorage.setItem("hl-edit-note", "Took back: " + row.text + "."); } catch (e) { /* no storage */ } if (lay.inPlace) location.reload(); else location.assign("/"); return null; }
+      var items = btn.closest ? btn.closest("ul") : null;
+      var buttons = items ? Array.prototype.slice.call(items.querySelectorAll("li button")) : [];
+      var at = buttons.indexOf(btn);
+      return refresh().then(function () {
+        if (sh.open && sh.view === "changes") {
+          changesView();
+          /* Focus goes to the row that took its place: the next Take back, else the one before, else the list's heading. */
+          var left = Array.prototype.slice.call(sh.body.querySelectorAll("li button"));
+          var next = left.length === 0 ? null : left[Math.min(Math.max(at, 0), left.length - 1)];
+          (next || sh.body.querySelector("a,button") || sh.back).focus({ preventScroll: true });
+        }
+        announce("Took back: " + row.text + ".");
+        sheetSay("");
+      });
+    }).catch(function (err) { btn.removeAttribute("aria-disabled"); if (isSignin(err)) { closeSheet({}); signedOut(); } else sheetSay(NETWORK); });
+  }
+  function changesView() {
+    var rows = changeRows();
+    var host = el("div", "");
+    if (rows.length === 0) host.appendChild(el("p", "snote", "No unpublished changes."));
+    else {
+      host.appendChild(el("p", "help", "Newest first. Tap a change to see it on its page."));
+      host.appendChild(renderChangeList(rows, { label: "Your unpublished changes", links: true, back: takeBackRow }));
+    }
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    showView({ id: "changes", title: "Your changes", sub: rows.length === 0 ? "" : plural(rows.length, "unpublished change"), nodes: [host, err], focus: host.querySelector("a,button") || sh.back });
+    sh.err = err;
+  }
+  /* The bar's count: the state is read again first, so the list is never older than the last change. */
+  function openChanges() {
+    if (!st || session || dead) return;
+    say("");
+    if (showBefore) toggleBefore();
+    refresh().then(function () {
+      if (sh.open) return;
+      openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Your changes", note: "", sectionKey: null, sectionName: "", href: "" });
+      changesView();
+    }).catch(function (err) { failed(err); });
+  }
+  /* After Undo or Redo the pressed button may be disabled or gone: focus goes to the other history button, else the count button, else the bar's heading. */
+  function afterStep(pressed) {
+    var usable = function (b) { return b && b.isConnected && !b.hidden && !b.disabled; };
+    if (usable(pressed)) return;
+    var other = pressed === ui.hundo ? ui.hredo : ui.hundo;
+    var to = usable(other) ? other : usable(ui.changesBtn) ? ui.changesBtn : ui.heading;
+    to.focus({ preventScroll: true });
+  }
+  /* Undo or Redo the newest step of the unpublished changes. The step the button showed goes with the request, so another window's newer step is never taken by mistake. */
+  function stepHistory(action) {
+    if (session || lay.busy || ui.stepping) return;
+    ui.stepping = true;
+    say("");
+    if (showBefore) toggleBefore();
+    var pressed = action === "undo" ? ui.hundo : ui.hredo;
+    var hist = st && st.history ? st.history : {};
+    var expect = action === "undo" ? hist.undoAt : hist.redoAt;
+    var here = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
+    api("POST", "/owner/edit/history", expect ? { action: action, expect: expect } : { action: action }).then(function (res) {
+      if (!res.ok) { say(res.message || "That could not be changed."); return refresh().then(function () { afterStep(pressed); }); }
+      var text = (action === "undo" ? "Undid: " : "Redid: ") + res.label + ".";
+      return refresh().then(function () {
+        var still = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
+        if (here && !still) {
+          try { sessionStorage.setItem("hl-edit-note", text); } catch (e) { /* no storage */ }
+          if (lay.inPlace) location.reload(); else location.assign("/");
+          return;
+        }
+        /* One live region speaks: the bar's status line. */
+        say(text, true);
+        afterStep(pressed);
+      });
+    }).catch(function (err) { failed(err); }).then(function () { ui.stepping = false; });
   }
   function reviewDraft() {
     say("");
@@ -3367,7 +3760,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       if (moved) {
         Object.keys(edits).forEach(function (k) { pubs[k] = edits[k]; });
         edits = {};
-        st.draft = { edits: [], count: 0, review: null, published: { change: res.change, edits: Object.keys(pubs).map(function (k) { return pubs[k]; }) } };
+        st.draft = { edits: [], count: 0, review: null, changes: [], published: { change: res.change, edits: Object.keys(pubs).map(function (k) { return pubs[k]; }) } };
+        st.history = { undo: null, redo: null };
       }
       st.change = { change: res.change, state: "checking", title: "" };
       st.undoable = true;
@@ -4459,7 +4853,8 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     say("");
     dead = true;
     [ui.toggle, ui.review, ui.discard, ui.undo].forEach(function (b) { b.hidden = true; });
-    ui.count.textContent = "This page can't be edited here.";
+    ui.countText.textContent = "This page can't be edited here.";
+    ui.changesBtn.hidden = true;
   }
   /* The page's own scripts hydrate it after load; changing its text or adding to the body before they finish makes React
      throw the page away. React marks each node it has hydrated with a __reactFiber key, so wait for that. */
@@ -4520,6 +4915,9 @@ export const EDIT_SCRIPT = String.raw`"use strict";
     }
     if (res.draft.published) { watching = true; startPolling(); poll(); }
     showFirstHint();
+    var wanted = null;
+    try { wanted = JSON.parse(sessionStorage.getItem("hl-edit-show") || "null"); sessionStorage.removeItem("hl-edit-show"); } catch (e) { wanted = null; }
+    if (wanted && wanted.path === pagePath && typeof wanted.target === "string") window.setTimeout(function () { showFound(wanted.target); }, 50);
   }
   afterHydration(start, 0);
 })();

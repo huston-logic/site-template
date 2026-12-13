@@ -9,8 +9,8 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #77 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #76 (the a11y suite on 2 CI workers) 2026-12-13 09:08 UTC, #77 (Edit mode build 8, PR 1: looks) 09:35 UTC. **Open:** Edit mode build 8, PR 2 (voice and facts), auto-merge queued.
-- **Edit mode (#61 to #77; build 8 PR 2 open), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Page, New, Files, Style, Business); words, photos, links, page names and search text,
+- **Merged:** PRs #1 to #78 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); #78 (Edit mode build 8, PR 2: voice and facts) 2026-12-13. **Open:** Edit mode build 9, PR 1 (fixes from the phone), auto-merge queued.
+- **Edit mode (#61 to #78; build 9 in progress), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
@@ -51,8 +51,6 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    yet: send `key`, `kind`, `value` and `details` from the payment and booking handlers and correct `docs/TRACKING.md` and `docs/PAYMENTS.md`. Its own run.
 8. First catalog site: `docs/EDITING.md`, "Catalog" (settings, import dry run then `--write`, a page with the `catalog` block), then one real
    quote on the preview (Sheet row, both emails); delete the test row.
-9. Watch item (design R7): about 1,600 pieces at 3 photos reaches Workers' default 20,000 asset files; each uploaded photo now takes 3 to 6
-   Images transformations (5,000 free a month across all sites).
 10. For each site that saves to the Google Sheet: add five header cells to row 1, `Came from | Campaign | Click ID | First seen (UTC) | Days to note`: columns L to P on "Submissions" and "Preview", G to K on "Forms" and "Forms preview". First check those columns are empty and move any column the owner added there to the right. Rows already save with the new cells (the Apps Script takes up to 20 columns); sites on the Pipeline app need nothing. Every site's privacy page should mention the source cookie, tags or not (`docs/TRACKING.md`, wording).
 11. Before ads run on a site (accounts, so yours): `docs/TRACKING.md`, "Set up one site", steps 1 to 11: GA4 property and two
    enhanced-measurement switches off, Google Ads Lead and Purchase conversion actions and labels, auto-tagging on, enhanced conversions off, link
@@ -118,13 +116,14 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 46. Decide: README and AGENTS.md say the launch gate fails on false `decisionsConfirmed` flags; the template has none (from hustonlogic.com). Drop or port.
 48. Build 7 queue, still open (the operation exists, a screen does not yet; design file, R1): a section's design, a video's or episode's link, a new page's lists before it is published. Opening hours and social links now have the Business screen (build 8).
 49. Set `approved` in `src/content/brand.json` on each client site from its style guide (Huston Logic's choice; the template's are examples). Copy to approve: the logo tips and refusals in `src/edit-mode/logo-rules.ts`, the outside-color warning.
-50. Watch item: one keyboard-only test (`try-it-style.spec.ts`, "one full flow by keyboard only") timed out once waiting for the file chooser; it then passed every run here (about 70 across the owner and demo versions). If `a11y` fails on it, re-run once and tell Huston Logic; do not skip it.
 51. Decided 13 December: the `a11y` suite runs on 2 CI workers (`workers` in `playwright.config.ts`), not a higher cap; the 10-minute cap and the 15-minute job limit stay. Locally with `CI=1` the full suite (380 tests) passed in 6.6 minutes. If a red `a11y` still says "Timed out waiting 600s", re-run failed jobs once and tell Huston Logic.
 52. Decide (design, so yours): whether corner shape becomes a setting a look can change. Today the radii are fixed tokens in `src/app/hl.css`; they could move into `brand.json` with every page pixel-identical, but that reverses "Spacing, shape and motion are not settings" and needs designed alternatives (spec 2026-12-13 build 8, L0 and L7). Button style and spacing stay code either way.
 53. Build 8 copy and ports. Copy to approve: the Business screen's words and the Voice form's labels and hints (`worker/editor/edit-mode/script.ts`, `src/settings/voice.ts`), and `src/content/voice.json`'s seed. Every site needs `src/content/voice.json` now (the content check fails without it): a client port copies it with the code. The build now also refuses a social link that is not https on its network's own site (the draft route already did): check each client's `business.json` before porting. Port builds 6 to 8 to hustonlogic.com with item 45.
 
 ## For the master
 
+- Owners can undo and redo their unpublished changes one step at a time; each step is named, such as "Undo: headline on Home".
+- The count of unpublished changes opens a list of every change, with a take back for each one.
 - Owners have a sixth tile, Business: their facts (name, phone, email, address, service area, opening hours, social links) and their voice in one place; no AI cost.
 - What the owner writes as their voice, and their facts, now go with every AI suggestion and rewrite, as information only; links never go.
 - Owners can try a whole new look for their site in one tap: a set of their approved brand colors and a font pairing, shown on every page at once, published as one change; no AI.
@@ -134,17 +133,15 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 - Owners can now change their logo by tapping, with plain instructions; SVG logos still go through Huston Logic, because an SVG can carry hidden code.
 - A picked font shows on the page at once; the font files load only while editing, never for visitors.
 - The Style screen shows the brand's approved colors first; any other color is allowed with a warning; only an unreadable color is refused, with the nearest readable shade offered.
-- Previews of a brand change are no longer limited for owners; a safety stop of 50 a day is there only for faults.
-- Owners can also tap to change the business name and the words of testimonials, videos, episodes and team members.
 
-## Last run: Edit mode, build 8, looks, and voice and facts (2026-12-13)
+## Last run: Edit mode, build 9 (2026-12-13, in progress)
 
-Three PRs, no new dependency. #76 (Grant's answer to Needs Grant 51): the `a11y` suite on 2 CI workers, merged 09:08 UTC (the CI suite fell from about 9 to 6.6 minutes). #77 (PR 1, looks), merged 09:35 UTC, all required checks green. PR 2 (voice and facts, the Business tile) opened from the updated `main`, auto-merge queued. Opus planned, merged and reviewed; four Sonnet implementers (two per PR), Haiku for the docs; three reviews per PR and a design critique from 390-wide screenshots (PR 1: 6 fixes, 2 design changes; PR 2: 14 fixes).
-- Proof: production `out/` byte-identical to `main` (66 page files, 45 `_next/static` files); `report:changes -- --all` 20/20 identical; the a11y suite with `CI=1` locally (PR 1: 389 passed, 1 load timeout that passed on re-run; a flaky looks step found by PR 2's implementer was fixed at its cause, 60/60 repeats). `build:launch` stops at the template's placeholder gate (153) as on `main`; Cloudflare's build setting was not readable here. PR 2: the a11y suite 400 passed, 0 failed (5.3 minutes); production `out/` again byte-identical. Screens (private): https://claude.ai/artifact/X1GtcYx2ZrDSAdBM1Wnch1
+Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `docs/superpowers/specs/2026-12-13-edit-mode-build-9-design.md`, `docs/superpowers/plans/2026-12-13-edit-mode-build-9.md`. Opus planned and reviewed; Sonnet implementers in worktrees.
+- **PR 1, fixes from the phone:** named Undo and Redo (history under its own KV key, one write per key per call, a stale step refused); the change list with Take back; Switch page; Style's peek and "Your style now"; Files with where each is used; a11y scans wait for the top. Review: 12 findings (two high: a double KV write Workers KV refuses, Undo from a second window), all fixed. Proof: production `out/` byte-identical to `main` (a leaked Tailwind class caught); a11y suite 444 passed, 0 failed; history specs 112/112 repeated. Weight: owner script 55.8 to 61.5 KB gzipped, demo 81.5 to 90.7 KB; visitors nothing.
 
-| Measure | This run |
+| Measure | PR 1 |
 |---|---|
-| Wall-clock time | about 1 hour 40 minutes to PR 2 opening (08:39 to 10:18 UTC) |
-| Commits | 1 for #76; 10 for #77 (squashed), plus 3 merges; 15 for PR 2, plus 3 merges |
-| Time in checks | about 55 minutes (`check:fast` per commit, 6 full checks, 9 builds incl. 2 production, 4 full a11y runs (one spoiled by a removed config, re-run), the `--all` screenshot gate, repeat runs of the looks specs) |
-| Time waiting on CI | 7 minutes for #76 (09:01 to 09:08 UTC); 7 minutes for #77 (09:28 to 09:35 UTC); PR 2: auto-merge queued, see the PR |
+| Wall-clock time | 10:30 to about 12:45 UTC |
+| Commits | 14 plus 4 merges |
+| Time in checks | about 35 minutes (two full a11y runs, repeat runs, three production builds) |
+| Time waiting on CI | see the PR |

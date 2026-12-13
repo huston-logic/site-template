@@ -85,7 +85,7 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await expect.poll(() => green(page)).toBe(brand);
 
     await press(headline(page), touch);
-    const pages = await openScreen(page, sheet(page, "Headline"), "Page", touch);
+    const pages = await openScreen(page, sheet(page, "Headline"), "Switch page", touch);
     await press(pages.getByRole("button", { name: "About", exact: true }), touch);
     await expect(page).toHaveURL(/\/about$/);
     await expect.poll(() => green(page)).toBe(brand);

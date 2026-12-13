@@ -13,6 +13,9 @@ import { lookColorWord } from "../../src/edit-mode/looks.ts";
 import { seedFiles, seedSite } from "./test-support.ts";
 import { OWNER, makeUploadsEditor, type UploadsEditor } from "./uploads-test-support.ts";
 
+/** A tab answer without the Undo and Redo words (build 9), which these tests do not look at. */
+const bare = (answer: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(answer).filter(([key]) => key !== "history"));
+
 const owner = { email: OWNER };
 const CLASSIC = "classic:#1f6b3a:#9a3412";
 const FRIENDLY = "friendly:#1f6b3a:#b91c1c";
@@ -193,7 +196,7 @@ describe("the demo's in-tab looks", () => {
   test("trying a look is one change in the tab, offers leave out the look in the tab, take it back and a hand edit end it", async () => {
     const ctx = layer();
     const tried = await post(ctx, "draft", { page: BRAND_TARGET, pointer: "/look", value: CLASSIC });
-    assert.deepEqual(tried, { ok: true, count: 1 });
+    assert.equal(tried.count, 1);
     const s = brandOf(ctx);
     assert.equal(s.look?.id, CLASSIC);
     assert.equal(s.colors.brand, "#1f6b3a");
@@ -202,16 +205,16 @@ describe("the demo's in-tab looks", () => {
     const refused = await post(ctx, "draft", { page: BRAND_TARGET, pointer: "/look", value: "classic:#123456:#9a3412" });
     assert.equal(refused.ok, false);
     assert.equal(refused.message, "That look isn't offered any more. Pick another.");
-    assert.deepEqual(await post(ctx, "draft", { page: BRAND_TARGET, pointer: "/look", value: FRIENDLY }), { ok: true, count: 1 });
-    assert.deepEqual(await post(ctx, "revert", { page: BRAND_TARGET, pointer: "/look" }), { ok: true, count: 1 });
+    assert.equal((await post(ctx, "draft", { page: BRAND_TARGET, pointer: "/look", value: FRIENDLY })).count, 1);
+    assert.equal((await post(ctx, "revert", { page: BRAND_TARGET, pointer: "/look" })).count, 1);
     assert.equal(brandOf(ctx).look?.id, CLASSIC);
-    assert.deepEqual(await post(ctx, "revert", { page: BRAND_TARGET, pointer: "/look" }), { ok: true, count: 0 });
+    assert.deepEqual(bare(await post(ctx, "revert", { page: BRAND_TARGET, pointer: "/look" })), { ok: true, count: 0 });
     const back = brandOf(ctx);
     assert.equal(back.look, null);
     assert.equal(back.fonts.display, "outfit");
     await post(ctx, "draft", { page: BRAND_TARGET, pointer: "/look", value: CLASSIC });
     const hand = await post(ctx, "draft", { page: BRAND_TARGET, pointer: "/colors/accent", value: "#b91c1c" });
-    assert.deepEqual(hand, { ok: true, count: 5 });
+    assert.deepEqual(bare(hand), { ok: true, count: 5 });
     assert.equal(brandOf(ctx).look, null);
   });
 });

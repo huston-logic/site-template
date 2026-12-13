@@ -312,6 +312,12 @@ export function createAsk(deps: AskDeps): AskService {
     }
   }
 
+  /** The history step an ask makes: "your ask: <the first words>". */
+  const askLabel = (text: string): string => {
+    const one = text.replace(/\s+/g, " ").trim();
+    return `your ask: ${one.length > 40 ? `${one.slice(0, 39).trimEnd()}\u2026` : one}`;
+  };
+
   async function outcome(
     owner: Owner,
     key: string,
@@ -351,7 +357,7 @@ export function createAsk(deps: AskDeps): AskService {
       pointer: field.pointer,
       value: field.kind === "image" ? (isObject(field.current) ? { ...field.current, alt: text } : null) : text,
     }));
-    const applied = await editor.editApplyAsk(owner, body.page, items);
+    const applied = await editor.editApplyAsk(owner, body.page, items, { label: askLabel(body.ask) });
     if (applied.isError) {
       const problems = isObject(applied.data) && Array.isArray(applied.data.problems) ? applied.data.problems.map(String) : [applied.text];
       if (problems.length === 1 && problems[0] === GITHUB_DOWN) {
@@ -392,7 +398,7 @@ export function createAsk(deps: AskDeps): AskService {
       await kv.delete(`askq:${key}`);
       return reply(200, { ok: true, outcome: "done", message: "That section is already there, so nothing changed.", count: 0, changed: [] });
     }
-    const saved = await editor.layoutSave(owner, { ...input, page: body.page }, { fromAsk: true });
+    const saved = await editor.layoutSave(owner, { ...input, page: body.page }, { fromAsk: true, label: askLabel(body.ask) });
     if (saved.isError) {
       const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
       if (problems.length === 1 && problems[0] === GITHUB_DOWN) return reply(502, { ok: false, outcome: "unavailable", message: GITHUB_DOWN });

@@ -26,7 +26,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const dlg = sheet(page, "Headline");
     await expect(dlg).toBeVisible();
     await expect(tile(dlg, "Text")).toBeFocused();
-    for (const name of ["Section", "Page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
+    for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Ask for something else" })).toBeVisible();
     await expect(dlg.getByText("This headline")).toHaveCount(0);
@@ -34,7 +34,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const fits = await dlg.locator(".sbody").evaluate((n) => n.scrollHeight <= n.clientHeight + 1);
     expect(fits).toBe(true);
     expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
-    for (const name of ["Text", "Section", "Page", "New", "Style"]) expect((await tile(dlg, name).boundingBox())!.height).toBeGreaterThanOrEqual(64);
+    for (const name of ["Text", "Section", "Switch page", "New", "Style"]) expect((await tile(dlg, name).boundingBox())!.height).toBeGreaterThanOrEqual(64);
     await axeClean(page);
     // With the ask box off, Text goes straight to typing.
     await (touch ? tile(dlg, "Text").tap() : tile(dlg, "Text").click());
@@ -102,7 +102,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await changeWords(page, headline(page), touch, "A headline for the tour");
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await (touch ? headline(page).tap() : headline(page).click());
-    const pages = await openScreen(page, sheet(page), "Page", touch);
+    const pages = await openScreen(page, sheet(page), "Switch page", touch);
     await expect(pages.locator('[aria-current="page"]')).toHaveCount(1);
     await axeClean(page);
 
@@ -115,7 +115,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
 
     await (touch ? headline(page).tap() : headline(page).click());
-    const again = await openScreen(page, sheet(page), "Page", touch);
+    const again = await openScreen(page, sheet(page), "Switch page", touch);
     await again.getByRole("button", { name: "About", exact: true }).click();
     await expect(page).toHaveURL(/\/about$/);
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
@@ -238,7 +238,9 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await press(files.getByRole("button", { name: "Add a photo or file" }), touch);
     await chooseFile(page, await chooser, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
     await expect(files.getByText("Photo added: team")).toBeVisible();
-    await expect(files.getByRole("img", { name: "team", exact: true })).toBeVisible();
+    await expect(files.locator("li", { hasText: "team" }).locator("img")).toBeVisible();
+    await expect(files.getByText("Not used yet")).toBeVisible();
+    await expect(files.getByText("Your AI can see these files and their descriptions when you ask it to use them.")).toBeVisible();
     // A file the Worker refuses is refused in its words.
     const chooser2 = page.waitForEvent("filechooser");
     await press(files.getByRole("button", { name: "Add a photo or file" }), touch);
@@ -274,6 +276,13 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await expect(img).toHaveAttribute("src", /\/owner\/uploads\/up\d{6}\/preview$/);
     await expect(img).toHaveAttribute("alt", alt!);
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    // The Files screen now says where the photo is used, and the description written beside it.
+    const used = await openSheet(page, headline(page), touch);
+    const again = await openScreen(page, used, "Files", touch);
+    const photoRow = again.getByRole("listitem").filter({ hasText: "team" }).first();
+    await expect(photoRow.getByText(/^Used on .+/)).toBeVisible();
+    await expect(photoRow.getByText(alt!)).toBeVisible();
+    await expect(again.getByRole("listitem").filter({ hasText: "menu" }).getByText("Not used yet")).toBeVisible();
   });
 
   test("a question is added from New, its words change, then a question is taken out and taken back", async ({ page, context, browserName }, testInfo) => {
