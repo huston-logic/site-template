@@ -3,6 +3,7 @@
 // views, so scripts/finish-build.mjs and the tests use them.
 import type { Palette } from "../brand/contrast-pairs.ts";
 import type { FontRole } from "../brand/fonts.ts";
+import { looksFor, lookNow, type LookView } from "./looks.ts";
 import { FONT_VARS, DEFAULT_PHOTO_BYTES, approvedSwatches, fontOptions, listPages, logoOf, logoRulesState, otherSwatches, type FontOptions, type LogoRulesState, type PageEntry, type Swatch } from "./site-view.ts";
 
 export interface TrySiteFile {
@@ -20,6 +21,8 @@ export interface TryBrandFile {
   logoRules: LogoRulesState;
   approved: { brand: Swatch[]; accent: Swatch[] };
   swatches: { brand: Swatch[]; accent: Swatch[] };
+  /** The looks offered against the published palette (build 8); none on a fixed brand. */
+  looks: LookView[];
 }
 
 export const tryItSite = (pages: Iterable<unknown>): TrySiteFile => ({ pages: listPages(pages) });
@@ -40,5 +43,6 @@ export function tryItBrand(brand: unknown, fixed: boolean, photoBytes: number = 
     logoRules: logoRulesState(photoBytes),
     approved: { brand: approvedSwatches(brand, colors, "brand"), accent: approvedSwatches(brand, colors, "accent") },
     swatches: { brand: otherSwatches(brand, colors, "brand"), accent: otherSwatches(brand, colors, "accent") },
+    looks: fixed ? [] : looksFor(colors, brand, lookNow(colors, fonts)),
   };
 }
