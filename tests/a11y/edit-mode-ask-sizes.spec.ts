@@ -52,6 +52,9 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     // Nothing is spent or changed yet, and the first thing in the say-back has the focus.
     await expect(headline(page)).toHaveText(original);
     await expect(view.getByText("Here is what I think you want:")).toBeFocused();
+    // The typed words are read-only while the say-back is up, and the hint that describes the box says what to do.
+    await expect(view.getByLabel("What would you like to change?")).toHaveAttribute("readonly", "");
+    await expect(view.getByLabel("What would you like to change?")).toHaveAccessibleDescription(/Build, change or cancel this ask first\./);
     // Targets are 44 px tall and the sheet is at most about half the phone screen.
     for (const name of ["Build", "Change my ask", "Cancel"]) expect((await view.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await view.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.6);
@@ -83,6 +86,7 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     await activate(page, view.getByRole("button", { name: "Change my ask", exact: true }), touch);
     await expect(view.getByText("Here is what I think you want:")).toBeHidden();
     await expect(view.getByLabel("What would you like to change?")).toBeFocused();
+    await expect(view.getByLabel("What would you like to change?")).not.toHaveAttribute("readonly", "");
     await expect(view.getByLabel("What would you like to change?")).toHaveValue("make over the home page");
     await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
     await expect(view.getByText("Here is what I think you want:")).toBeVisible();
