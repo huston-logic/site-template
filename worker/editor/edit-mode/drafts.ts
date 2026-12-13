@@ -155,7 +155,8 @@ export interface EditorDoc {
 
 /** A section that shows a collection (build 9, T1): what the New screen offers there. */
 export interface CollectionView {
-  block: number;
+  /** The page-file index of the section, or "@id" for a section the owner added. */
+  block: number | string;
   kind: string;
   /** The owner's word for one item ("team member"). */
   word: string;
@@ -165,7 +166,7 @@ export interface CollectionView {
   /** The items of this kind the draft takes out ("<kind>/<slug>"), so the page can offer Take back and not their words. */
   out: string[];
   /** The short form (empty when nothing can be added). */
-  fields: { name: string; label: string; kind: "text" | "video" | "audio"; max: number; help?: string }[];
+  fields: { name: string; label: string; kind: "text" | "video" | "audio" | "datetime"; max: number; help?: string }[];
 }
 
 /** A page's sections as the owner sees them (design S8). */
@@ -343,6 +344,18 @@ export interface PlanOutlinePage {
   lists: ListView[];
 }
 
+/** One place that holds the same words (build 10, E1): the page path or document key, the pointer there, the field's name and where it is in the owner's words. */
+export interface SamePlace {
+  page: string;
+  pointer: string;
+  label: string;
+  where: string;
+}
+
+/** The most places "everywhere" changes at once (the editor's own caps, MAX_OPERATIONS, are the second limit). */
+export const SAME_MAX = 40;
+const SAME_WORDS_MAX = 200;
+
 export interface PlanOutline {
   pages: PlanOutlinePage[];
   draftEdits: Edit[];
@@ -351,7 +364,7 @@ export interface PlanOutline {
 }
 
 /** The draft methods a plan's steps go through: the ones every tap uses. */
-export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave">;
+export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave" | "itemSave">;
 
 /** One section the owner may pick, one design of it: what the ask box is offered. */
 export interface SectionChoice {
@@ -422,7 +435,7 @@ export interface DraftMethods {
   /** Adds, moves, removes or takes back a section (design S8). `fromAsk` makes it the last ask, so it can be dropped. Nothing is stored unless the whole draft builds. */
   layoutSave(owner: Owner, input: LayoutInput, options?: { fromAsk?: boolean; label?: string }): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>>;
   /** Starts a new page with a hero whose headline is its name. */
-  pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string } | { problems: string[] } | null>>;
+  pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string; first: string } | { problems: string[] } | null>>;
   /** Adds a collection item (`add-doc`: `kind` and `values` from the kind's short form), takes a live one out (`remove-doc`) or takes it back (`restore-doc`): `item` is "<kind>/<slug>". */
   itemSave(owner: Owner, input: ItemInput): Promise<ToolResult<ItemSaveData | { problems: string[] } | null>>;
   /** Drops a draft new page with its sections and edits. */
@@ -434,6 +447,17 @@ export interface DraftMethods {
    * "last ask". `run` says how many steps landed; with none, the draft and its history are left as they were.
    */
   planApply<V>(owner: Owner, label: string, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number } | null>>;
+  /**
+   * Where else on the site the words `value` stand exactly (after trimming): the live pages' text fields as the draft has them, and the
+   * business details. `page` and `pointer` name the place being changed, which is left out (build 10, E1). At most SAME_MAX places are
+   * listed; `total` counts them all.
+   */
+  editSame(owner: Owner, input: { value: unknown; page: unknown; pointer: unknown }): Promise<ToolResult<{ places: SamePlace[]; total: number } | { problems: string[] } | null>>;
+  /**
+   * Saves one value in every place of `targets` as one step of history, all or none (build 10, E1). Each target must hold exactly the words
+   * `was` now; `was` only names the step ("everywhere: <was> to <value>").
+   */
+  editSaveGroup(owner: Owner, input: { targets: unknown; value: unknown; was: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   /** The sections the owner may pick, each design of each (the ask box's list). */
   editSections(): Promise<ToolResult<SectionChoice[] | null>>;
   editDiscard(owner: Owner): Promise<ToolResult<null>>;
@@ -1217,7 +1241,7 @@ class BufferedKv {
   }
 }
 
-type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels" | "planOutline" | "planApply">;
+type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels" | "planOutline" | "planApply" | "editSame" | "editSaveGroup">;
 
 interface Built {
   methods: DraftMethods;
@@ -1345,18 +1369,20 @@ function build(deps: DraftDeps): Built {
   const catalogPathOf = catalogPathIn;
 
   /** The sections of a live page that show a collection, and what the owner may add in each. */
-  function collectionViews(blocks: unknown[], draft: Draft): CollectionView[] {
+  function collectionViews(blocks: unknown[], draft: Draft, path: string): CollectionView[] {
     const out: CollectionView[] = [];
     const takenOut = (kind: string): string[] => Object.entries(draft.items).filter(([key, entry]) => key.startsWith(`${kind}/`) && !isAdded(entry)).map(([key]) => key);
-    blocks.forEach((block, index) => {
-      const kind = isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined;
+    const push = (block: number | string, kind: string | undefined): void => {
       if (kind === undefined) return;
       const word = ITEM_WORD[kind];
       if (word === undefined) return;
       const form = ITEM_ADD[kind];
       const why = draft.published ? PUBLISHING : kind === "testimonials" ? TESTIMONIAL_WHY : undefined;
-      out.push({ block: index, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), fields: form && why === undefined ? form.fields : [] });
-    });
+      out.push({ block, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), fields: form && why === undefined ? form.fields : [] });
+    };
+    blocks.forEach((block, index) => push(index, isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined));
+    // A section the owner added (on a live page or a new one) that lists a collection takes new items too.
+    for (const entry of own(draft.layouts, path) ?? []) if (isNewEntry(entry) && entry.removed !== true) push(`@${entry.id}`, registry.find((def) => def.type === entry.type)?.collection);
     return out;
   }
 
@@ -1839,7 +1865,7 @@ function build(deps: DraftDeps): Built {
                 page: found || newPage ? { path: path ?? "", blocks } : null,
                 docs,
                 business: businessState(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft)), withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, heldAndDraft(draft))),
-                collections: found ? collectionViews(found.blocks, draft) : [],
+                collections: collectionViews(found?.blocks ?? [], draft, path ?? ""),
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
                 uploads: withUsage(uploads, snapshot, draft),
                 pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
@@ -2051,7 +2077,7 @@ function build(deps: DraftDeps): Built {
       if (menu && name.trim().length > MENU_LABEL_MAX) {
         return problemsOf([`A name shown in the menu can be at most ${MENU_LABEL_MAX} characters. Use a shorter name, or leave the page out of the menu.`]);
       }
-      return guarded<{ count: number; path: string } | { problems: string[] }>(async () => {
+      return guarded<{ count: number; path: string; first: string } | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
         if (draft.published) return problemsOf([PUBLISHING]);
@@ -2070,7 +2096,7 @@ function build(deps: DraftDeps): Built {
         draft.pages = pages;
         draft.layouts = layouts;
         await write(owner, draft);
-        return { text: countText(draft), data: { count: countOf(draft), path: made.path } };
+        return { text: countText(draft), data: { count: countOf(draft), path: made.path, first: keyOf(hero) } };
       }, { problems: [GITHUB_DOWN] });
     },
 
@@ -2249,6 +2275,86 @@ function build(deps: DraftDeps): Built {
     return { path, name, isNew, blocks, layout: layoutView(snapshot, draft, path), lists: found ? listViews(found.blocks, registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [] };
   }
 
+  /** Runs `run` over one read of the site and makes what it landed one step of history. With `asAsk` it is also the "last ask". */
+  async function applyAsOne<V>(owner: Owner, label: string, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean): Promise<ToolResult<{ value: V; count: number } | null>> {
+    let snapshot: Snapshot;
+    try {
+      snapshot = await deps.readSite();
+    } catch (caught) {
+      if (caught instanceof GitHubError) return fail(GITHUB_DOWN, null);
+      throw caught;
+    }
+    // The same methods as every tap, over the site as read once and a buffered store: the plan's many steps neither read the site
+    // again nor write a KV key more than once (Workers KV refuses a second write to a key within a second).
+    const buffer = new BufferedKv(kv);
+    const scoped = build({ ...deps, kv: buffer as unknown as DraftKv, readSite: async () => snapshot });
+    const start = await scoped.load(owner);
+    const startSnap = snapOf(start);
+    const history = await scoped.loadHistory(owner);
+    const done = await run(scoped.methods);
+    const after = await scoped.load(owner);
+    if (done.landed === 0 || contentKey(after) === contentKey(start)) {
+      // Nothing landed: the steps' own history entries are dropped with the buffer, and the stored draft and history stay as they were.
+      return { text: "Nothing changed.", data: { value: done.value, count: countOf(after) } };
+    }
+    const at = new Date().toISOString();
+    const kept = trimmedHistory({ undo: pushed(history.undo, { label: label.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
+    after.top = topOf(kept);
+    if (asAsk) after.lastAsk = { items: [], plan: { step: at, count: done.landed } };
+    const flat = new BufferedKv(kv);
+    const out = build({ ...deps, kv: flat as unknown as DraftKv, readSite: async () => snapshot });
+    await out.write(owner, after);
+    await out.saveHistory(owner, kept);
+    await flat.flush();
+    return { text: countText(after), data: { value: done.value, count: countOf(after) } };
+  }
+
+  /** Every text place on the live pages (as the draft has it) and in the business details that holds exactly `wanted`, the place being changed included. */
+  function placesHolding(snapshot: Snapshot, draft: Draft, wanted: string): SamePlace[] {
+    const places: SamePlace[] = [];
+    for (const entry of listPages(snapshot.pages.values())) {
+      const page = snapshot.pages.get(entry.path);
+      const blocks = isObject(page) && Array.isArray(page.blocks) ? page.blocks : [];
+      const removed = new Set<number>((own(draft.layouts, entry.path) ?? []).flatMap((item) => (item.removed === true && "from" in item ? [item.from] : [])));
+      const listed = listViews(blocks, registry, entry.path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined);
+      blocks.forEach((block, index) => {
+        if (removed.has(index)) return;
+        const found = fieldsOf(registry, block);
+        if (!found) return;
+        const content = isObject(block) ? block.content : undefined;
+        // A hidden section or list entry is not on the page, so it is not a place the words appear.
+        const hiddenAt = (pointer: string, fileValue: unknown): boolean => {
+          const edit = heldAndDraft(draft).filter((item) => item.page === entry.path && item.pointer === pointer).pop();
+          return edit ? edit.value === true : fileValue === true;
+        };
+        if (hiddenAt(`/blocks/${index}/hidden`, isObject(block) ? block.hidden : undefined)) return;
+        for (const field of found.fields) {
+          if (field.kind !== "text") continue;
+          const pointer = `/blocks/${index}/content${field.pointer}`;
+          const inEntry = /^(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+)\//.exec(field.pointer);
+          if (inEntry && hiddenAt(`/blocks/${index}/content${inEntry[1]}/${inEntry[2]}/hidden`, valueAt(content, `${inEntry[1]}/${inEntry[2]}/hidden`))) continue;
+          if (listed.some((list) => list.block === index && list.removed.some((key) => field.pointer.startsWith(`${list.pointer}/${key}/`)))) continue;
+          const edit = heldAndDraft(draft).filter((item) => item.page === entry.path && item.pointer === pointer).pop();
+          const value = edit ? edit.value : valueAt(content, field.pointer);
+          if (typeof value === "string" && value.trim() === wanted) places.push({ page: entry.path, pointer, label: field.label, where: entry.name });
+        }
+      });
+    }
+    const business = withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft));
+    for (const field of docEditableFields(BUSINESS_KEY, business)) {
+      if (field.kind !== "text") continue;
+      const value = valueAt(business, field.pointer);
+      if (typeof value === "string" && value.trim() === wanted) places.push({ page: BUSINESS_KEY, pointer: field.pointer, label: field.label, where: "Your business details" });
+    }
+    return places;
+  }
+
+  const sameWords = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" && value.trim().length <= SAME_WORDS_MAX ? value.trim() : null);
+  const cutWords = (text: string): string => {
+    const one = text.replace(/\s+/g, " ").trim();
+    return one.length > 24 ? `${one.slice(0, 23).trimEnd()}\u2026` : one;
+  };
+
   // Every call that changes the draft records one step of history; an ask, whatever it changes, is one step.
   const methods: DraftMethods = {
     ...inner,
@@ -2261,37 +2367,42 @@ function build(deps: DraftDeps): Built {
         ];
         return { text: "The site's outline.", data: { pages, draftEdits: draft.edits, uploads: withUsage(uploads, snapshot, draft) } };
       }, null),
-    async planApply(owner, label, run) {
-      let snapshot: Snapshot;
-      try {
-        snapshot = await deps.readSite();
-      } catch (caught) {
-        if (caught instanceof GitHubError) return fail(GITHUB_DOWN, null);
-        throw caught;
-      }
-      // The same methods as every tap, over the site as read once and a buffered store: the plan's many steps neither read the site
-      // again nor write a KV key more than once (Workers KV refuses a second write to a key within a second).
-      const buffer = new BufferedKv(kv);
-      const scoped = build({ ...deps, kv: buffer as unknown as DraftKv, readSite: async () => snapshot });
-      const start = await scoped.load(owner);
-      const startSnap = snapOf(start);
-      const history = await scoped.loadHistory(owner);
-      const done = await run(scoped.methods);
-      const after = await scoped.load(owner);
-      if (done.landed === 0 || contentKey(after) === contentKey(start)) {
-        // Nothing landed: the steps' own history entries are dropped with the buffer, and the stored draft and history stay as they were.
-        return { text: "Nothing changed.", data: { value: done.value, count: countOf(after) } };
-      }
-      const at = new Date().toISOString();
-      const kept = trimmedHistory({ undo: pushed(history.undo, { label: label.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
-      after.top = topOf(kept);
-      after.lastAsk = { items: [], plan: { step: at, count: done.landed } };
-      const flat = new BufferedKv(kv);
-      const out = build({ ...deps, kv: flat as unknown as DraftKv, readSite: async () => snapshot });
-      await out.write(owner, after);
-      await out.saveHistory(owner, kept);
-      await flat.flush();
-      return { text: countText(after), data: { value: done.value, count: countOf(after) } };
+    planApply: (owner, label, run) => applyAsOne(owner, label, run, true),
+    editSame: (owner, input) =>
+      guarded<{ places: SamePlace[]; total: number } | { problems: string[] }>(async () => {
+        const wanted = sameWords(input.value);
+        if (wanted === null || !isTarget(input.page) || typeof input.pointer !== "string") return problemsOf(["Say which words and which place."]);
+        const places = placesHolding(await deps.readSite(), await load(owner), wanted).filter((place) => !(place.page === input.page && place.pointer === input.pointer));
+        return { text: places.length === 0 ? "Nowhere else." : `${plural(places.length, "other place", "other places")}.`, data: { places: places.slice(0, SAME_MAX), total: places.length } };
+      }, { problems: [GITHUB_DOWN] }),
+    async editSaveGroup(owner, input) {
+      const wanted = sameWords(input.was);
+      const targets = Array.isArray(input.targets) ? input.targets : [];
+      const picked = targets.filter((entry): entry is { page: string; pointer: string } => isObject(entry) && isTarget(entry.page) && typeof entry.pointer === "string");
+      const keys = new Set(picked.map((entry) => `${entry.page}\n${entry.pointer}`));
+      if (wanted === null || typeof input.value !== "string" || picked.length < 2 || picked.length !== targets.length || keys.size !== picked.length || picked.length > SAME_MAX) return problemsOf(["Say which words, and the places to change."]);
+      return guarded<EditSaveData | { problems: string[] }>(async () => {
+        const holding = new Set(placesHolding(await deps.readSite(), await load(owner), wanted).map((place) => `${place.page}\n${place.pointer}`));
+        if (picked.some((entry) => !holding.has(`${entry.page}\n${entry.pointer}`))) return problemsOf(["Those words have changed since you looked. Try again."]);
+        const problems: string[] = [];
+        const label = `everywhere: ${cutWords(wanted)} \u2192 ${cutWords(input.value as string)}`;
+        const done = await applyAsOne(owner, label, async (ops) => {
+          let landed = 0;
+          for (const entry of picked) {
+            const saved = await ops.editSave(owner, { page: entry.page, pointer: entry.pointer, value: input.value });
+            if (saved.isError) {
+              const list = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
+              problems.push(...list);
+              return { landed: 0, value: null };
+            }
+            landed += 1;
+          }
+          return { landed, value: null };
+        }, false);
+        if (done.isError) return problemsOf([done.text]);
+        if (problems.length > 0) return problemsOf(problems.slice(0, 3));
+        return { text: done.text, data: { count: done.data?.count ?? 0 } };
+      }, { problems: [GITHUB_DOWN] });
     },
     editHistory: stepHistory,
     historyLabels: async (owner) => nextLabels((await load(owner)).top),

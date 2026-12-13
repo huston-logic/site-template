@@ -106,6 +106,7 @@ function fieldInfo(name: string, field: Field): FieldInfo {
   else if (field.kind === "option-groups") info.note = "up to 4 option group ids from pricing.json";
   else if (field.kind === "catalog-item") info.note = "the slug of a live catalog piece";
   else if (field.kind === "date") info.note = "a date written YYYY-MM-DD";
+  else if (field.kind === "datetime") info.note = "a date and a time written YYYY-MM-DDTHH:MM in the site's time zone, like 2026-03-27T18:30";
   else if (field.kind === "body") info.note = `a list of parts, up to ${field.maxParts} parts and ${field.maxChars} characters`;
   else if (field.kind === "list") {
     info.min = field.min;
@@ -269,7 +270,7 @@ export function collectionResult(kind: string, snapshot: Snapshot): ToolResult {
     item: `${def.kind}/${item.slug}`,
     label: labelOf(def, item.slug, item.data),
     status: item.status,
-    ...(typeof item.data.date === "string" ? { date: item.data.date } : {}),
+    ...(typeof item.data.date === "string" ? { date: item.data.date } : typeof item.data.start === "string" ? { date: item.data.start } : {}),
     ...(typeof item.data.order === "number" ? { order: item.data.order } : {}),
     ...(def.kind === "catalog" ? { estimate: itemEstimate(item.data, pricing, item.slug) } : {}),
   }));
@@ -282,7 +283,7 @@ export function collectionResult(kind: string, snapshot: Snapshot): ToolResult {
     ...fields.flatMap((f) => fieldLines(f, "  ")),
     ...(def.kind === "posts" ? ["", BODY_PARTS_HELP] : []),
     "",
-    items.length === 0 ? "No items yet." : `Items (${def.sort === "date" ? "newest first" : "in the owner's order"}):`,
+    items.length === 0 ? "No items yet." : `Items (${def.sort === "date" ? "newest first" : def.sort === "start" ? "soonest first" : "in the owner's order"}):`,
     ...items.map((i) => `  ${i.item} ${JSON.stringify(i.label)}: ${i.status}${"date" in i ? `, ${i.date}` : ""}${"order" in i ? `, order ${i.order}` : ""}${"estimate" in i && typeof i.estimate === "string" ? `, estimate ${i.estimate}` : ""}`),
     ...(def.kind === "catalog"
       ? ["", "The price of a piece is { low, high } in whole currency units, or the text \"ask\" for price on request. Never invent a price; use only figures the owner gave you."]

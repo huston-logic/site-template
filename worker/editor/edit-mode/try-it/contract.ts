@@ -104,7 +104,7 @@ export interface TryItPage {
   /** The lists a block holds, only when the page has one. */
   lists?: TryItList[];
   /** The sections that show a collection, only when the page has one (build 9, T1): the same shape as the state answer's `collections`. */
-  collections?: { block: number; kind: string; word: string; canAdd: boolean; why?: string; out?: string[]; fields: { name: string; label: string; kind: "text" | "video" | "audio"; max: number; help?: string }[] }[];
+  collections?: { block: number | string; kind: string; word: string; canAdd: boolean; why?: string; out?: string[]; fields: { name: string; label: string; kind: "text" | "video" | "audio" | "datetime"; max: number; help?: string }[] }[];
 }
 
 /** One document in `/_try-it/docs.json` (a live post or team member, the business details): build 1's state answer shape for a document. */

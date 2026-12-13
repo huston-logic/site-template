@@ -1,7 +1,7 @@
 // The one call to the AI (design A3): a plain `fetch` to the Messages API, no SDK. No tool results go back and nothing loops, so
 // one ask is one billed request. The key, the request body and every word in it are never logged.
 import { isObject } from "../../json.ts";
-import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_SECTION_TOOLS, ASK_TOOLS, SIZE_TOOL, SIZES, type AskModel } from "./contract.ts";
+import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_SECTION_TOOLS, ASK_TOOLS, REACHES, SIZE_TOOL, SIZES, type AskModel } from "./contract.ts";
 import type { TokenCounts } from "./meter.ts";
 
 /** The sections the ask may add (the pieces the editor offers): the enums of the section tools. */
@@ -133,8 +133,11 @@ function sizeTool(): unknown {
         needs: { type: "string", description: "For big and huston: what would have to be built or set up. Empty for medium." },
         pages: { type: "array", description: "For medium: the paths of the pages involved, at most 5. Empty otherwise.", items: { type: "string" } },
         photos: { type: "array", description: "For medium: the ids of the owner's files to look at, at most 6. Empty otherwise.", items: { type: "string" } },
+        huston_part: { type: "string", description: "For medium: a short phrase, with no full stop, for the part of the ask the allowed steps cannot do and only Huston Logic can, like \"Connecting your calendar\" or \"Taking payments\". It is shown as \"<phrase> needs a one-time setup with Huston Logic.\" Empty when there is none." },
+
+        reach: { type: "string", enum: [...REACHES], description: "For medium: page when the ask is about the page the owner is on only, site when it touches other pages or the whole site. page otherwise." },
       },
-      required: ["size", "understood", "needs", "pages", "photos"],
+      required: ["size", "understood", "needs", "pages", "photos", "huston_part", "reach"],
       additionalProperties: false,
     },
   };

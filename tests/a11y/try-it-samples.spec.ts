@@ -108,6 +108,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     for (const label of ["Your words", "What I understood", "Pages involved", "What would need building"]) await expect(say.getByText(label + ":")).toBeVisible();
     await axeClean(page);
     await activate(page, say.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);
+    await activate(page, say.getByRole("button", { name: "Skip", exact: true }), touch);
     await expect(say.getByRole("status").filter({ hasText: "On your own site, this sends your request to Huston Logic." })).toBeVisible();
     await expect(bar.getByText("No changes yet")).toBeVisible();
     expectNoWrites(seen);

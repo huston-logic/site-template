@@ -24,7 +24,7 @@ import { headersText } from "./headers-text.mjs";
 const PAGES_DIR = fileURLToPath(new URL("../src/content/pages/", import.meta.url));
 const CONTENT_DIR = fileURLToPath(new URL("../src/content/", import.meta.url));
 /** The item kinds whose documents try-it mode can change (src/edit-mode/doc-fields.ts). */
-const TRY_IT_ITEM_KINDS = ["posts", "team", "testimonials", "videos", "episodes"];
+const TRY_IT_ITEM_KINDS = ["posts", "team", "testimonials", "videos", "episodes", "events"];
 const EDIT_FONTS_DIR = fileURLToPath(new URL("../src/brand/edit-fonts/", import.meta.url));
 const CERTIFICATE_FONTS_DIR = fileURLToPath(new URL("../src/brand/certificate-fonts/", import.meta.url));
 
@@ -132,7 +132,7 @@ export function cutTemplates(html) {
 /**
  * Edit mode's section pieces (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S2): cuts every template out of
  * <outDir>/blocks/sections.html and writes <outDir>/_sections/pieces.json when `owner`, and <outDir>/_try-it/sections.json
- * (no list blocks, no business details) when `tryIt`. The page's own files are always removed, so a build that writes
+ * (no list blocks that need items, no business details) when `tryIt`. The page's own files are always removed, so a build that writes
  * neither ships nothing new. A first-position block (a new page's hero) is a piece with `pickable: false`.
  * Throws when a file is wanted and the page holds no pieces.
  */
@@ -165,11 +165,12 @@ export function writeSectionPieces(outDir, { owner, tryIt, registry = blockRegis
       writeFileSync(join(outDir, dir, name), `${JSON.stringify({ sections: list })}\n`);
     };
     if (owner) write("_sections", "pieces.json", sections);
-    const shown = sections.filter((section) => defs.get(section.type)?.collection === undefined && section.type !== "business-details");
+    // A list that shows its own empty text (the events list) needs no items, so the demo can add it; its sample items are drawn into its piece.
+    const shown = sections.filter((section) => (defs.get(section.type)?.collection === undefined || defs.get(section.type)?.showsWhenEmpty === true) && section.type !== "business-details");
     // Try-it keeps no server, so each section carries its tappable fields with the example's values (same shape as a try-it page's block fields).
     const withFields = shown.map((section) => {
       const def = defs.get(section.type);
-      return { ...section, fields: editableFields(def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) })) };
+      return { ...section, ...(def.collection === undefined ? {} : { collection: def.collection }), fields: editableFields(def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) })) };
     });
     if (tryIt) write(TRY_IT_DIR, "sections.json", withFields);
     return { owner: owner ? sections.length : 0, tryIt: tryIt ? shown.length : 0 };
