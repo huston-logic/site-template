@@ -105,7 +105,7 @@ test("an unreadable color is refused with the reason and the nearest readable sh
   ok(await save(t, BRAND_TARGET, "/colors/accent", "#a21caf"));
 });
 
-test("the state gives the approved colors first (the published one, then the brand file's list) and the other swatches, all judged against the draft", async () => {
+test("the state gives the approved colors first (the published one, then the brand file's list) and the other swatches, all judged against the draft palette", async () => {
   const t = make();
   const first = await state(t);
   assert.deepEqual(first.brand?.approved.brand.map((s) => s.value), ["#1e4fa3", "#1f6b3a", "#0f766e"]);
@@ -115,9 +115,14 @@ test("the state gives the approved colors first (the published one, then the bra
   assert.deepEqual(first.brand?.fontVars, { display: "--hl-outfit", body: "--font-inter", accent: "--font-newsreader" });
   ok(await save(t, BRAND_TARGET, "/colors/brand", "#1f6b3a"));
   const next = await state(t);
-  assert.equal(next.brand?.approved.brand[0].value, "#1f6b3a", "the published color is the one the draft now has");
-  assert.deepEqual(next.brand?.approved.brand.map((s) => s.value), ["#1f6b3a", "#1e4fa3", "#0f766e"]);
-  assert.equal(next.brand?.approved.brand[0].palette?.green, "#1f6b3a");
+  // The approved list is the published brand's, not the draft's: a color picked in the draft is approved only if the style guide approves it.
+  assert.deepEqual(next.brand?.approved.brand.map((s) => s.value), ["#1e4fa3", "#1f6b3a", "#0f766e"]);
+  assert.equal(next.brand?.colors.brand, "#1f6b3a");
+  ok(await save(t, BRAND_TARGET, "/colors/brand", "#6d28d9"));
+  const outside = await state(t);
+  assert.equal(outside.brand?.colors.brand, "#6d28d9");
+  assert.equal(outside.brand?.approved.brand.some((s) => s.value === "#6d28d9"), false, "a color outside the approved set stays outside it");
+  assert.deepEqual(outside.brand?.swatches.brand.map((s) => s.value), ["#6d28d9", "#be123c", "#334155", "#9a3412", "#f5e663"]);
 });
 
 test("no editor operation writes the approved colors", async () => {
