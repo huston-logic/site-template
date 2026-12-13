@@ -21,10 +21,11 @@ export default defineConfig({
   // Build 10 (judgment call, Needs Grant): the suite outgrew 10 minutes on two workers, so CI runs three (the public runner
   // has 4 cores); the cap and the job limit stay. One line to change back.
   workers: process.env.CI ? 3 : undefined,
-  // A cap for a run that hangs, not a speed target: each test still has its own 30 second limit. On one worker 354 tests
-  // took 9.2 minutes on the runner (December 2026); two workers keep the suite well inside 10 minutes, which leaves room
-  // inside the a11y job's 15 minute limit in ci.yml.
-  globalTimeout: 10 * 60 * 1000,
+  // A cap for a run that hangs, not a speed target: each test still has its own 30 second limit. With build 10 the suite
+  // (673 tests) took 9.6 of 10 minutes on three workers, and the runner is CPU-bound, so more workers barely help. Grant
+  // (2026-12-13): fix it. The cap is 13 minutes: install, build and Chromium take about one minute, so the a11y job's 15
+  // minute limit in ci.yml still stops a hang. The lasting fix is three shards (a proposed ci.yml; docs/STATUS.md).
+  globalTimeout: 13 * 60 * 1000,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL,
