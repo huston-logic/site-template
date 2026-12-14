@@ -2,6 +2,7 @@ import { Container } from "@/components/hl/Container";
 import { TextLink } from "@/components/hl/TextLink";
 import { Text } from "@/components/ui/Text";
 import { siteConfig } from "@/content/site";
+import { arrive } from "@/motion/attrs";
 import { field } from "@/edit-mode/markers";
 import { Marked } from "@/edit-mode/Marked";
 import type { BlockProps } from "@/blocks/types";
@@ -12,12 +13,12 @@ export function StepsBlock({ content, anchor, headingId }: BlockProps<ContentOf<
   return (
     <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
       <Container>
-        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
+        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")} {...arrive("rise")}>
           <Text>{content.heading}</Text>
         </h2>
         <ol className="mt-8 max-w-measure space-y-5 text-list">
           {content.steps.map((step, index) => (
-            <li key={index} className="flex gap-4">
+            <li key={index} className="flex gap-4" {...arrive("rise", index + 1)}>
               <span aria-hidden="true" className="w-6 shrink-0 font-ui text-item font-semibold text-green">
                 {index + 1}
               </span>

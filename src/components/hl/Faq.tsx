@@ -1,3 +1,4 @@
+import { arrive } from "@/motion/attrs";
 import { Text } from "@/components/ui/Text";
 import { field } from "@/edit-mode/markers";
 import { FadingDivider } from "./FadingDivider";
@@ -16,7 +17,7 @@ export function Faq({ items, pointer }: FaqProps) {
   return (
     <div>
       {items.map((item, index) => (
-        <div key={item.question}>
+        <div key={item.question} {...arrive("rise", index + 1)}>
           {index > 0 ? <FadingDivider /> : null}
           <details className="group">
             <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-6 py-3 font-ui text-question font-semibold [&::-webkit-details-marker]:hidden">

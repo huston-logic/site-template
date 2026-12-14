@@ -2,6 +2,7 @@ import { CellDividers } from "@/components/hl/CellDividers";
 import { Container } from "@/components/hl/Container";
 import { Photo } from "@/components/hl/Photo";
 import { Text } from "@/components/ui/Text";
+import { arrive } from "@/motion/attrs";
 import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
@@ -14,12 +15,12 @@ export function HighlightsBlock({ content, variant, anchor, headingId }: BlockPr
   return (
     <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
       <Container>
-        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
+        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")} {...arrive("rise")}>
           <Text>{content.heading}</Text>
         </h2>
         <ul className={`mt-12 grid gap-x-12 gap-y-14 md:grid-cols-2 ${three ? "lg:grid-cols-3" : ""}`}>
           {content.items.map((item, index) => (
-            <li key={index} className="relative">
+            <li key={index} className="relative" {...arrive("rise", (index % 3) + 1)}>
               {item.image ? (
                 <Photo
                   image={item.image}

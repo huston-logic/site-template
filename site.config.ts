@@ -258,6 +258,14 @@ export const siteConfig = {
    * message and the Edit mode sheet offers none. Owner-only file: no chat tool can turn it on.
    */
   fixedMenu: false as boolean,
+  /**
+   * The optional motion layer (AGENTS.md "Motion rules"; docs/TEMPLATE.md, "H. Motion options"). All three are off, and a build
+   * with one off is byte-for-byte the page it was without it (no attributes, classes or script). `heroEntrance`: the first
+   * block's eyebrow, heading, intro and action rise in on load, a short stagger. `arrive`: parts inside blocks (headings,
+   * list items) fade or rise in the first time they show. `press`: cards lift on hover and focus, buttons press on tap.
+   * Reduced motion and no JavaScript show everything at rest. Owner-only file: no chat tool can change it.
+   */
+  motion: { heroEntrance: false, arrive: false, press: false } as { heroEntrance: boolean; arrive: boolean; press: boolean },
   /** Published price text. Empty means none is published (not a launch blocker). */
   prices: { website: "" },
   /** Extra origins appended to the CSP in public/_headers. */

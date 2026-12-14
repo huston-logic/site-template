@@ -302,3 +302,24 @@ is set by Huston Logic, so it cannot be changed here. Ask Huston Logic." The she
 page form has no menu checkbox. Everything else (titles, descriptions, sections, new pages without a menu entry) works as usual.
 With `fixedMenu` false (the default) nothing changes. The editor tests and browser specs read `fixedMenu` and `fixedBrand` from
 `site.config.ts` and test the refusal there; no test is skipped (`worker/editor/test-support.ts`, `SITE`).
+
+## H. Motion options
+
+Three optional parts of the motion design, each a switch in `site.config.ts` (`motion`, owner-only: no chat tool can change it).
+All are off in the template. `npm run check:config` checks each is `true` or `false`. A build with an option off is the page it
+was before: the same HTML (no attribute, class or script), the same look. `next.config.ts` swaps each option's flag in
+(`src/motion/*-flag-on.ts`), and the arrive script's slot, so a build without `arrive` has none of its code.
+
+- `heroEntrance`: the first block's eyebrow, heading, intro and action rise in on load, with a 90 ms stagger (`data-hero-step`,
+  `hl-hero-in` keyframes in `hl.css`). A new hero-like component marks its parts with `heroStep(0 to 3)` from `src/motion/attrs.ts`.
+- `arrive`: parts inside blocks (headings, list items) fade or rise in the first time they show (`data-arrive="fade" | "rise"`,
+  `data-arrive-step` 1 to 8 to stagger neighbours). `ArriveObserver` sets `data-arrived` with an IntersectionObserver at
+  threshold 0 and releases anything already in view or above it at once; a MutationObserver releases elements added later (Edit mode, try-it). A block opts a part in with `{...arrive("rise", n)}`.
+  Today: the headings and items of highlights, steps, FAQ and testimonials.
+- `press`: cards lift 2px on hover and focus-within (`liftClass`, on the testimonial cards) and buttons press in on `:active`
+  (`pressClass`, on `Button`).
+
+Nothing is hidden without JavaScript or under reduced motion: the hidden start frames of `arrive` are behind the `hl-arrive` class
+(set on <html> by the observer once it is running, so a failed script hides nothing) and `prefers-reduced-motion: no-preference`; the hero entrance is a keyframe animation that ends at rest. The timings are tokens in
+`globals.css` (`--duration-hero`, `--hero-stagger`, `--duration-arrive`, `--arrive-stagger`, ...). The block entrance
+(`EnterObserver`, `motion.entrance`) is unchanged and works alongside.
