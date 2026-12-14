@@ -3,13 +3,13 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-13 (#74 merged 07:46 UTC).
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-14 (#96 merged 02:05 UTC).
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #91 merged 2026-12-13, all required checks green; PR G (ready for any client site) open, auto-merge queued.
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 open, auto-merge queued.
 - **Edit mode (#61 to #91; build 10 nearly done), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
@@ -45,30 +45,13 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    (a Durable Object) deploys, the 15-minute cron runs on the live Worker.
 4. Decide whether booking's times route needs its own rate-limit binding (design R8's cost; one more namespace id per site).
 5. Before the first site sells gift cards, with a real Stripe test-mode key (accounts, so yours; `docs/PAYMENTS.md`): confirm the restricted key works with Checkout Sessions write, PaymentIntents write and Charges read (the Worker expands the charge; a missing permission fails every confirm), that the pinned `Stripe-Version` (`2025-10-29.clover`) is accepted, that Resend accepts the PDF attachment, and walk one test purchase with card 4242 4242 4242 4242.
-6. For each site that sells gift cards on the Google Sheet: add the tabs "Gift cards" and "Gift cards preview" with the header row in
-   `docs/PAYMENTS.md`, paste the new `docs/apps-script/contact-sheet.gs` and deploy a new version.
-7. Pipeline app (separate repo): `/intake` now takes a payment id as a key, so a repeated webhook makes one record (run 17). This template does not send it
-   yet: send `key`, `kind`, `value` and `details` from the payment and booking handlers and correct `docs/TRACKING.md` and `docs/PAYMENTS.md`. Its own run.
-8. First catalog site: `docs/EDITING.md`, "Catalog" (settings, import dry run then `--write`, a page with the `catalog` block), then one real
-   quote on the preview (Sheet row, both emails); delete the test row.
-10. For each site that saves to the Google Sheet: add five header cells to row 1, `Came from | Campaign | Click ID | First seen (UTC) | Days to note`: columns L to P on "Submissions" and "Preview", G to K on "Forms" and "Forms preview". First check those columns are empty and move any column the owner added there to the right. Rows already save with the new cells (the Apps Script takes up to 20 columns); sites on the Pipeline app need nothing. Every site's privacy page should mention the source cookie, tags or not (`docs/TRACKING.md`, wording).
 11. Before ads run on a site (accounts, so yours): `docs/TRACKING.md`, "Set up one site", steps 1 to 11: GA4 property and two
    enhanced-measurement switches off, Google Ads Lead and Purchase conversion actions and labels, auto-tagging on, enhanced conversions off, link
    Ads to GA4, key events, the Meta Pixel with Automatic advanced matching off. Put the IDs in `site.config.ts`, `npm run sync:config`, PR. Then
    test each tag on the live site and update the privacy page (`docs/LAUNCH-CHECKLIST.md` D12 to D15; the privacy wording is a copy decision for
    you and the client).
-12. On the first live site with tracking, confirm what local tests could not: GA4 DebugView and Meta Test events show the events, the console has
-   no CSP error, and a Safari visitor back after 7+ days still shows the ad (ruling 2).
 14. Decide whether Google Ads should build remarketing lists. Off now: page views go to GA4 only, because a page view to Ads sets third-party
    cookies on every page (best practices fell to 73). Ruling 17 in `docs/superpowers/specs/2026-11-27-ad-tracking-design.md`.
-15. For each site that saves to the Google Sheet, before its owner adds a form: open the Sheet, add two tabs named "Forms" and "Forms preview", each with the header row `Received (UTC) | Form | Name | Email | Answers | Mode`; for the Apps Script writer, paste the new `docs/apps-script/contact-sheet.gs` into the script, set Script Properties `TAB_FORMS` and `TAB_FORMS_PREVIEW` only if you named the tabs differently, then Deploy, Manage deployments, edit the web app, New version (same URL, so no Worker secret changes). Until then a new form's answers still reach the owner by email, which says "Sheet: NOT saved - add this one by hand". Sites on the Pipeline app need nothing.
-16. On the first real site with a download form, send one test submission and look at the email the visitor gets (only mocked so far), then
-   delete the test row or lead.
-17. For each client site, set the per-client values from the last run: `business.timeZone` in `site.config.ts`, the palette, fonts and logo in
-   `src/content/brand.json`, the business details in `src/content/business.json`, then `npm run sync:config`. Remove or archive the template's
-   example posts, videos, episodes, testimonials and team member the site does not use (the launch gate fails on their placeholders).
-18. `.github/workflows/ci.yml` in `main` has no content or design check steps, and the uncommitted steps from an earlier run are no longer in your
-   working copy (read on the Mac, 2026-12-07). Item 19's proposed file includes them.
 19. Decide the content fast lane: `docs/proposals/content-fast-lane.md` (it names its rule 18, but 18 and 19 are now taken: use 20). To adopt it: first change the "Protect
    main" ruleset to add `change-scope` as a required check, then on a new branch run `cp docs/proposals/content-fast-lane-files/ci.yml.proposed
    .github/workflows/ci.yml`, `cp docs/proposals/content-fast-lane-files/lighthouserc.cjs.proposed lighthouserc.cjs` and `cp
@@ -83,9 +66,6 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 22. Turn uploads on for that site: `docs/EDITING.md`, "Set up uploads on one site", steps h to l. Then confirm a portrait iPhone HEIC photo shows
    upright, a PDF downloads with the sandbox header, a phone video is refused, and a transparent PNG logo stays transparent.
 23. Decide the one-connector option for clients with a site and the Pipeline app: `docs/proposals/one-connector.md`.
-26. Connect a site to a Pipeline app copy (only mocked tests so far): set `INTAKE_SECRET` in the app copy and the site, set `contact.destination`
-   to `"pipeline"`, `contact.pipelineUrl` and `contact.rateLimitIds`, `npm run sync:config`, merge, then send one test note and delete the test
-   lead. Optional: teach the intake a form-name field (today the form's name is the first line of the message).
 29. Copy decision (yours): older client sites may still say "Websites are hosted on Cloudflare, in an account in your name". That is false under
    managed hosting.
 31. Decide the AGENTS.md question from `docs/TEMPLATE.md` section E: which Huston content rules stay as template defaults. Same kind (was item 46): Decide: README and AGENTS.md say the launch gate fails on false `decisionsConfirmed` flags; the template has none (from hustonlogic.com). Drop or port.
@@ -120,11 +100,25 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 56. Big asks (Stage 6; design `docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md`): when you want them, follow its B8 (the key answer, the org secret, the Claude GitHub App per repo, two repo variables, the proposed workflow, then `big-ask-scope` as a required check after 5 clean runs and a proof PR). Off by default (`bigAsks.perMonth` 0); a build costs about $2 to $5.
 57. Build 10 (`docs/superpowers/specs/2026-12-13-edit-mode-build-10-design.md`). Copy to approve: the new words listed in #86 to #92 (Something else here?, Format, button looks, Everywhere, reach, the note box, hide and move, Events and its sample events, the fourth sample, What changed, the film captions). Decide or check: (a) the a11y suite's time, see item 51; (b) `ink` no longer ignores the brand (a leftover `#29332d` in `globals.css`), so template text is the brand ink `#1c1917`; client ports keep their ink where a page would change; (c) `prose` and `photo-text` `paragraphs` are lists of `{ text }`: each port runs `node scripts/migrate-paragraphs.mjs`; (d) `/blocks` sits near Lighthouse's 0.9 performance bar (one #88 run 0.87); (e) on your iPhone: the `contenteditable` typing card (Chromium-checked only), Format, Something else here?, hide and Show again, the films; (f) worst case at the defaults: $3.08 a site a month; about $30 only if the AI service billed every plan call yet timed out.
 
+58. Owner home, guide and note (#95 to #97; spec `docs/superpowers/specs/2026-12-13-owner-home-guide-and-note-design.md`).
+   a. Per site: fill in `src/content/handoff.json` (plan, fee), then `npm run build` and `npm run handoff:guide -- --shots`, and walk
+      the PDF with the owner (`docs/LAUNCH-CHECKLIST.md`). Commit the stills with `--keep-shots` if the in-site guide should show them.
+   b. Google reports (accounts, so yours; `docs/TRACKING.md`, "Reports for the monthly note"): one Google Cloud project with the
+      Analytics Data API and Search Console API on, one service account, its key file on your Mac (`GOOGLE_REPORTS_KEY_FILE`). Per
+      client: add the service account as Viewer in GA4 and as a Restricted user in Search Console, set `reports` in `site.config.ts`,
+      and add the privacy sentence. Re-check the API facts listed there first: Google's docs could not be read from the cloud session.
+   c. Counts and credits are read with your own Wrangler login: `npm run owner-note -- --month YYYY-MM --kv`. The Lighthouse artifact
+      download was blocked in the cloud session (a storage host), so speed and accessibility scores were proved only with fakes.
+   d. Not built, each needs an account of yours: Meta ad spend (a system user token), a direct Google Ads link (a developer token),
+      uptime from an outside monitor (a service and its key). Sending the note: `docs/proposals/monthly-note-send.md`.
+   e. Copy to approve: the tile lines, the Connections lines, the guide's words (`src/handoff/guide.ts`), the note's words and rules
+      (`scripts/owner-note/render.mjs`, `rules.mjs`). Decide whether to adopt `docs/proposals/handoff-skill.md`.
+
 ## For the master
 
-- One ask box now sizes the ask: small changes happen at once; bigger ones are said back first, cost 5 credits and are built from existing parts only; anything new goes to Huston Logic with a write-up.
-- Owners can add and take out team members, posts, videos and episodes by tapping, change a section's design and a video's link; new reviews still need the client's written OK through Huston Logic.
-- Owners can undo and redo their unpublished changes one step at a time; each step is named, such as "Undo: headline on Home".
+- Owners have one home at /owner with four tiles: Edit this site, Your guide, Your notes and Connections (read-only).
+- Every client gets a guide to their own site at handoff, as a page and a PDF, built from its settings; the plans (Standard $17, Plus $39 a month) are words in one file per site.
+- Each owner gets one short monthly note (site health, people who reached out, what changed); Plus adds search and ad results read from Google Analytics and Search Console. Sending is not built yet.
 - Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
 - A tap now picks the most specific thing under the finger; when several things are there, the sheet lists them under "Something else here?".
 - While typing, bold shows as bold (never symbols); only the formats a site allows are offered, and no per-word colors, sizes or fonts.
@@ -135,16 +129,21 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 - Every ask now shows each thing it changed, one at a time, with Undo; on a computer the editor is a side panel.
 - Every "Send this to Huston Logic" offers one optional box for anything else the owner wants Grant to know.
 
-## Last run: Edit mode, build 10 (2026-12-13)
+## Last run: owner home, handoff guide and monthly note (2026-12-14)
 
-Process run from Grant's brief of 13 December, stage 1 of 4 (then hustonlogic.com, Structural Integrity Engineering and Jewelry Creation Studios). Spec and plan: `docs/superpowers/specs/2026-12-13-edit-mode-build-10-design.md`, `docs/superpowers/plans/2026-12-13-edit-mode-build-10.md`. Opus planned, merged and reviewed; six Sonnet implementers in parallel worktrees; one session branch, one PR at a time; the brief's 1.1 to 1.8 and add-ons A to D grouped into seven PRs.
-- **#86** (C) the editor on a computer: a side panel at 1024 px and wider with a mouse, hover outline, keyboard at 1280. **#87** (1.4, 1.5, B) Everywhere, reach, credits kept on unusable plans, the note box. **#88** (1.6, A) Events (off by default), the calendar sample and its real path, What changed. **#89** (1.3) reorder and hide, `report:lists`, the paragraphs migration. **#90** (1.1, 1.2) tap what I meant, Something else here?, button looks, Format, `report:marks`. **#91** (1.7, D) two films, 66 s each (2.0 and 2.8 MB), WebVTT captions. **#92** (1.8) `/blocks/dark` and a dark a11y project, the `ink` fix, `fixedMenu`, editor specs that read the site's own pages and settings; a client simulation (fixed brand and menu, a different Home) passed every editor spec.
-- **Caught by CI and fixed at the cause:** a Send spec broken by the note box; an unmarked empty-list field; a regex filtering `<script>` in a test (CodeQL); a spec racing the editor's start; the a11y suite passing its 10 minute cap (now 3 workers).
-- **Proof:** every production build byte-identical to `main` (#92: CSS ink only); `check:fast` on every merge; full a11y suite 673 passed, 0 failed locally on 3 workers. **Weight:** owner script 243 to 289 KB (63 to 75 KB gzipped), 313 KB (81) with the ask box; demo 389 to 458 KB (100 to 117 KB gzipped). Visitors get nothing new.
+Process run from Grant's brief of 13 December, stage 1 of 3 (then Structural Integrity Engineering, then hustonlogic.com). Opus
+planned, reviewed and merged; three Sonnet implementers in parallel worktrees; PRs one at a time from the session branch.
+- **#95** the owner home: four tiles, read-only Connections, `/owner/guide` and `/owner/notes` served from `out/_owner/` behind the
+  sign-in (public `/_owner/` is a 404). **#96** the handoff guide (`handoff.json`, nine sections, cover, DRAFT marks, print and PDF,
+  try-it stills). **#97** the monthly note (`npm run owner-note`, GitHub, counts, credits and Google readers with provenance;
+  monthly counts in `EDITOR_KV`; review fixes to the guide).
+- **Caught and fixed:** CodeQL flagged a hand-escaped regex in a test (#95); the guide's bare file names would have resolved
+  outside `/owner/guide/`; the guide promised credits and an Edit mode step while they were off.
+- **Proof:** an editor-off production build of each PR is identical to `main` file for file (ids normalized). Visitors get nothing new.
 
-| Measure | #86 | #87 | #88 | #89 | #90 | #91 | #92 |
-|---|---|---|---|---|---|---|---|
-| Wall-clock time | 18:24 to 19:01 UTC | 18:35 to 19:36 | 18:35 to 20:01 | 18:30 to 20:28 | 18:30 to 20:56 | 20:05 to 21:06 | 18:30 to 21:30 |
-| Commits | 1 | 3 plus 1 fix | 2 plus 1 fix | 2 plus 2 fixes | 3 plus 1 fix | 1 | 6 |
-| Time in checks | about 6 minutes | about 8 minutes | about 8 minutes | about 8 minutes | about 10 minutes | about 3 minutes | about 15 minutes |
-| Time waiting on CI | about 8 minutes | about 20 minutes | about 22 minutes (one a11y fix) | about 25 minutes (CodeQL and a11y fixes) | about 24 minutes (a11y cap) | about 8 minutes | see the PR |
+| Measure | #95 | #96 | #97 |
+|---|---|---|---|
+| Wall-clock time | 01:18 to 01:54 UTC | 01:20 to 02:05 | 01:20 to see the PR |
+| Commits | 5 | 4 plus the merge | 4 plus the merge |
+| Time in checks | about 6 minutes | about 5 minutes | about 5 minutes |
+| Time waiting on CI | 17 minutes (one CodeQL fix) | 9 minutes | see the PR |

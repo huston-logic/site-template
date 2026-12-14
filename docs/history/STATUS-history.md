@@ -943,3 +943,48 @@ Process run from Grant's brief of 13 December (stage 1 of 6). Spec and plan: `do
 - A look changes only colors and fonts; corner shape, button style and spacing stay part of the design (whether shape becomes a setting is open).
 - The accessibility check in CI now runs two test workers side by side instead of raising its time limit.
 - Owners can now change their logo by tapping, with plain instructions; SVG logos still go through Huston Logic, because an SVG can carry hidden code.
+
+## Record: moved from STATUS.md on 2026-12-14 (unchanged)
+
+## Last run: Edit mode, build 10 (2026-12-13)
+
+Process run from Grant's brief of 13 December, stage 1 of 4 (then hustonlogic.com, Structural Integrity Engineering and Jewelry Creation Studios). Spec and plan: `docs/superpowers/specs/2026-12-13-edit-mode-build-10-design.md`, `docs/superpowers/plans/2026-12-13-edit-mode-build-10.md`. Opus planned, merged and reviewed; six Sonnet implementers in parallel worktrees; one session branch, one PR at a time; the brief's 1.1 to 1.8 and add-ons A to D grouped into seven PRs.
+- **#86** (C) the editor on a computer: a side panel at 1024 px and wider with a mouse, hover outline, keyboard at 1280. **#87** (1.4, 1.5, B) Everywhere, reach, credits kept on unusable plans, the note box. **#88** (1.6, A) Events (off by default), the calendar sample and its real path, What changed. **#89** (1.3) reorder and hide, `report:lists`, the paragraphs migration. **#90** (1.1, 1.2) tap what I meant, Something else here?, button looks, Format, `report:marks`. **#91** (1.7, D) two films, 66 s each (2.0 and 2.8 MB), WebVTT captions. **#92** (1.8) `/blocks/dark` and a dark a11y project, the `ink` fix, `fixedMenu`, editor specs that read the site's own pages and settings; a client simulation (fixed brand and menu, a different Home) passed every editor spec.
+- **Caught by CI and fixed at the cause:** a Send spec broken by the note box; an unmarked empty-list field; a regex filtering `<script>` in a test (CodeQL); a spec racing the editor's start; the a11y suite passing its 10 minute cap (now 3 workers).
+- **Proof:** every production build byte-identical to `main` (#92: CSS ink only); `check:fast` on every merge; full a11y suite 673 passed, 0 failed locally on 3 workers. **Weight:** owner script 243 to 289 KB (63 to 75 KB gzipped), 313 KB (81) with the ask box; demo 389 to 458 KB (100 to 117 KB gzipped). Visitors get nothing new.
+
+| Measure | #86 | #87 | #88 | #89 | #90 | #91 | #92 |
+|---|---|---|---|---|---|---|---|
+| Wall-clock time | 18:24 to 19:01 UTC | 18:35 to 19:36 | 18:35 to 20:01 | 18:30 to 20:28 | 18:30 to 20:56 | 20:05 to 21:06 | 18:30 to 21:30 |
+| Commits | 1 | 3 plus 1 fix | 2 plus 1 fix | 2 plus 2 fixes | 3 plus 1 fix | 1 | 6 |
+| Time in checks | about 6 minutes | about 8 minutes | about 8 minutes | about 8 minutes | about 10 minutes | about 3 minutes | about 15 minutes |
+| Time waiting on CI | about 8 minutes | about 20 minutes | about 22 minutes (one a11y fix) | about 25 minutes (CodeQL and a11y fixes) | about 24 minutes (a11y cap) | about 8 minutes | see the PR |
+
+## Record: For the master lines moved from STATUS.md on 2026-12-14 (unchanged)
+
+- One ask box now sizes the ask: small changes happen at once; bigger ones are said back first, cost 5 credits and are built from existing parts only; anything new goes to Huston Logic with a write-up.
+- Owners can add and take out team members, posts, videos and episodes by tapping, change a section's design and a video's link; new reviews still need the client's written OK through Huston Logic.
+- Owners can undo and redo their unpublished changes one step at a time; each step is named, such as "Undo: headline on Home".
+
+## Record: per-site setup items moved from STATUS.md Needs Grant on 2026-12-14 (unchanged; each is described in the doc it names)
+
+6. For each site that sells gift cards on the Google Sheet: add the tabs "Gift cards" and "Gift cards preview" with the header row in
+   `docs/PAYMENTS.md`, paste the new `docs/apps-script/contact-sheet.gs` and deploy a new version.
+7. Pipeline app (separate repo): `/intake` now takes a payment id as a key, so a repeated webhook makes one record (run 17). This template does not send it
+   yet: send `key`, `kind`, `value` and `details` from the payment and booking handlers and correct `docs/TRACKING.md` and `docs/PAYMENTS.md`. Its own run.
+8. First catalog site: `docs/EDITING.md`, "Catalog" (settings, import dry run then `--write`, a page with the `catalog` block), then one real
+   quote on the preview (Sheet row, both emails); delete the test row.
+10. For each site that saves to the Google Sheet: add five header cells to row 1, `Came from | Campaign | Click ID | First seen (UTC) | Days to note`: columns L to P on "Submissions" and "Preview", G to K on "Forms" and "Forms preview". First check those columns are empty and move any column the owner added there to the right. Rows already save with the new cells (the Apps Script takes up to 20 columns); sites on the Pipeline app need nothing. Every site's privacy page should mention the source cookie, tags or not (`docs/TRACKING.md`, wording).
+12. On the first live site with tracking, confirm what local tests could not: GA4 DebugView and Meta Test events show the events, the console has
+   no CSP error, and a Safari visitor back after 7+ days still shows the ad (ruling 2).
+15. For each site that saves to the Google Sheet, before its owner adds a form: open the Sheet, add two tabs named "Forms" and "Forms preview", each with the header row `Received (UTC) | Form | Name | Email | Answers | Mode`; for the Apps Script writer, paste the new `docs/apps-script/contact-sheet.gs` into the script, set Script Properties `TAB_FORMS` and `TAB_FORMS_PREVIEW` only if you named the tabs differently, then Deploy, Manage deployments, edit the web app, New version (same URL, so no Worker secret changes). Until then a new form's answers still reach the owner by email, which says "Sheet: NOT saved - add this one by hand". Sites on the Pipeline app need nothing.
+16. On the first real site with a download form, send one test submission and look at the email the visitor gets (only mocked so far), then
+   delete the test row or lead.
+17. For each client site, set the per-client values from the last run: `business.timeZone` in `site.config.ts`, the palette, fonts and logo in
+   `src/content/brand.json`, the business details in `src/content/business.json`, then `npm run sync:config`. Remove or archive the template's
+   example posts, videos, episodes, testimonials and team member the site does not use (the launch gate fails on their placeholders).
+18. `.github/workflows/ci.yml` in `main` has no content or design check steps, and the uncommitted steps from an earlier run are no longer in your
+   working copy (read on the Mac, 2026-12-07). Item 19's proposed file includes them.
+26. Connect a site to a Pipeline app copy (only mocked tests so far): set `INTAKE_SECRET` in the app copy and the site, set `contact.destination`
+   to `"pipeline"`, `contact.pipelineUrl` and `contact.rateLimitIds`, `npm run sync:config`, merge, then send one test note and delete the test
+   lead. Optional: teach the intake a form-name field (today the form's name is the first line of the message).
