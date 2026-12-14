@@ -145,6 +145,13 @@ what enforces it. `npm run check:process` fails if a rule has no "Why" or this f
 - **Decided:** Grant, 2026-11-27
 - **Enforced by:** Convention (no automatic check): the build plan's first step checks that `incoming/` holds all three files.
 
+### 20. Every PR description carries an Owner note
+
+- **What:** Every pull request description has a line `Owner note: <one plain sentence>` saying what the site owner would see or understand changed ("Your menu now has a Services link."). It is one line, plain words, no markdown, links or code, under 160 characters. A PR that changes nothing the owner would notice (docs, tooling, tests, upkeep) says `Owner note: none`. The pull request template (`.github/pull_request_template.md`) has the line.
+- **Why:** The monthly note lists what Huston Logic did for the owner (`plainWords` in `scripts/owner-note/sources.mjs`). Without the line it falls back to the PR title, which reads as developer shorthand and can mislead.
+- **Decided:** Grant, 2026-12-14
+- **Enforced by:** The pull request template (the line is there to fill in); `scripts/owner-note/sources.mjs` trims the line, drops markdown and treats `none` as upkeep (tests in `scripts/owner-note-sources.test.mjs`); otherwise convention.
+
 ## What still stops for Grant
 
 - Adding or upgrading a dependency. (In an autonomous run this item is replaced; see "Autonomous runs" in CLAUDE.md.)

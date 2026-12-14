@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { classify, gatherGithub, gatherGoogle, gatherKv, gatherLighthouse, median, plainWords } from "./owner-note/sources.mjs";
+import { classify, gatherGithub, gatherGoogle, gatherKv, gatherLighthouse, isUpkeep, median, ownerNoteLine, plainWords } from "./owner-note/sources.mjs";
 
 const json = (value) => ({ code: 0, stdout: Buffer.from(JSON.stringify(value)), stderr: "" });
 const fail = (stderr = "boom") => ({ code: 1, stdout: Buffer.alloc(0), stderr });
@@ -13,6 +13,33 @@ test("plain words: an Owner note line wins, else the title without its prefix an
   assert.equal(plainWords({ title: "feat(hero): add a spring offer (#12)", body: "" }), "Add a spring offer");
   assert.equal(plainWords({ title: "fix: x", body: "Details\nOwner note: Made the menu easier to tap\nMore" }), "Made the menu easier to tap");
   assert.equal(plainWords({ title: "", body: "" }), "A change to your site");
+});
+
+test("the Owner note line is one safe line: no markdown, links or HTML, capped, and a blank next line is not borrowed", () => {
+  assert.equal(ownerNoteLine("x"), null);
+  assert.equal(ownerNoteLine("Owner note: Your **menu** now has a [Services](https://x.test/a) link, see `nav`.\r\nMore"), "Your menu now has a Services link, see nav.");
+  assert.equal(ownerNoteLine("Owner note:\nThis is the next line"), "", "a blank note does not take the next line");
+  assert.equal(ownerNoteLine("Owner note: <!-- one line -->"), "");
+  assert.equal(ownerNoteLine("- Owner note: Faster photos"), "Faster photos");
+  const long = ownerNoteLine(`Owner note: ${"word ".repeat(80)}`);
+  assert.ok(long && long.length <= 160 && long.endsWith("\u2026"), long ?? "");
+  for (const none of ["none", "None.", "n/a", "upkeep", "-"]) assert.equal(ownerNoteLine(`Owner note: ${none}`), "");
+});
+
+test("a note that says none falls back to the title and counts as upkeep; a note with words never does", () => {
+  const upkeep = { title: "feat(x): add a thing (#3)", body: "Owner note: none" };
+  assert.equal(plainWords(upkeep), "Add a thing");
+  assert.equal(isUpkeep(upkeep), true);
+  assert.equal(isUpkeep({ title: "docs: guide", body: "Owner note: Your guide has a new page." }), false);
+  assert.equal(plainWords({ title: "docs: guide", body: "Owner note: Your guide has a new page." }), "Your guide has a new page.");
+  assert.equal(isUpkeep({ title: "feat: a page", body: "" }), false);
+});
+
+test("every listed pull request goes through plainWords and isUpkeep", async () => {
+  const day = "2026-11-10T00:00:00Z";
+  const run = async () => json([pull(5, "chore: bump", "grant", "chore/x", day, "Owner note: none"), pull(6, "feat: x", "grant", "feat/x", day, "Owner note: Your **home page** has a new offer\n")]);
+  const out = await gatherGithub({ repo: "o/r", month: "2026-11", run });
+  assert.deepEqual(out.lists.work.map((w) => [w.text, w.upkeep === true]), [["Bump", true], ["Your home page has a new offer", false]]);
 });
 
 test("classify: Dependabot is security, the editor is the owner, the rest is Huston Logic's", () => {
