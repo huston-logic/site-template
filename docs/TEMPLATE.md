@@ -314,12 +314,12 @@ was before: the same HTML (no attribute, class or script), the same look. `next.
   `hl-hero-in` keyframes in `hl.css`). A new hero-like component marks its parts with `heroStep(0 to 3)` from `src/motion/attrs.ts`.
 - `arrive`: parts inside blocks (headings, list items) fade or rise in the first time they show (`data-arrive="fade" | "rise"`,
   `data-arrive-step` 1 to 8 to stagger neighbours). `ArriveObserver` sets `data-arrived` with an IntersectionObserver at
-  threshold 0 and releases anything already in view or above it at once. A block opts a part in with `{...arrive("rise", n)}`.
+  threshold 0 and releases anything already in view or above it at once; a MutationObserver releases elements added later (Edit mode, try-it). A block opts a part in with `{...arrive("rise", n)}`.
   Today: the headings and items of highlights, steps, FAQ and testimonials.
 - `press`: cards lift 2px on hover and focus-within (`liftClass`, on the testimonial cards) and buttons press in on `:active`
   (`pressClass`, on `Button`).
 
-Nothing is hidden without JavaScript or under reduced motion: the hidden start frames of `arrive` are behind `.js` and
-`prefers-reduced-motion: no-preference`; the hero entrance is a keyframe animation that ends at rest. The timings are tokens in
+Nothing is hidden without JavaScript or under reduced motion: the hidden start frames of `arrive` are behind the `hl-arrive` class
+(set on <html> by the observer once it is running, so a failed script hides nothing) and `prefers-reduced-motion: no-preference`; the hero entrance is a keyframe animation that ends at rest. The timings are tokens in
 `globals.css` (`--duration-hero`, `--hero-stagger`, `--duration-arrive`, `--arrive-stagger`, ...). The block entrance
 (`EnterObserver`, `motion.entrance`) is unchanged and works alongside.
