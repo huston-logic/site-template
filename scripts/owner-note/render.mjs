@@ -27,8 +27,10 @@ export function buildNote(data) {
     const security = has(data, "changes.security") ? val(data, "changes.security") : 0;
     if (mine > 0) paragraphs.push(`You published ${num(mine)} of them yourself.`);
     if (security > 0) paragraphs.push(`${plural(security, "was a security update", "were security updates")}.`);
-    const work = (data.lists?.work ?? []).slice(0, 4).map((w) => w.text);
-    const more = Math.max(0, (data.lists?.work ?? []).length - work.length);
+    // Upkeep (docs, tooling, status notes) is counted above but not listed: the owner reads only work they would notice.
+    const shown = (data.lists?.work ?? []).filter((w) => w.upkeep !== true);
+    const work = shown.slice(0, 4).map((w) => w.text);
+    const more = Math.max(0, shown.length - work.length);
     if (work.length > 0) paragraphs.push("What I did for you:");
     sections.push({ heading: "What changed", paragraphs, items: work, after: more > 0 ? `And ${plural(more, "more", "more")}.` : undefined });
   }
@@ -209,7 +211,7 @@ export function renderReview(data, { theme } = {}) {
     .join("");
   const listRows = (name, rows, show) => (rows ?? []).map((r) => `<tr><td>${escapeHtml(name)}</td><td>${escapeHtml(show(r))}</td><td><small>${escapeHtml(r.source)}</small></td></tr>`).join("");
   const lists =
-    listRows("work", data.lists?.work, (r) => r.text) +
+    listRows("work", data.lists?.work, (r) => (r.upkeep === true ? `${r.text} (upkeep: counted, not listed for the owner)` : r.text)) +
     listRows("source", data.lists?.sources, (r) => `${r.name}: ${r.value}`) +
     listRows("campaign", data.lists?.campaigns, (r) => `${r.name}: ${r.visits} visits, ${r.keyEvents} key events${r.cost !== undefined ? `, cost ${r.cost}` : ""}`) +
     listRows("search", data.lists?.queries, (r) => `${r.name}: ${r.clicks} clicks, ${r.impressions} impressions`);

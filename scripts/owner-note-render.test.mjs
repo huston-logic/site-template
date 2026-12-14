@@ -77,3 +77,18 @@ test("the next-step rules, first match wins", () => {
   assert.equal(nextThing({ facts: { ...f("changes.owner", 1), ...f("count.contact", 0) } }), "Nothing needs your attention this month.");
   assert.equal(nextThing({ facts: {} }), "Nothing needs your attention this month.");
 });
+
+test("upkeep is counted but not listed in the owner's note, and the review copy says so", async () => {
+  const { isUpkeep } = await import("./owner-note/sources.mjs");
+  assert.equal(isUpkeep({ title: "docs: tidy the guide" }), true);
+  assert.equal(isUpkeep({ title: "Close the run in STATUS.md" }), true);
+  assert.equal(isUpkeep({ title: "chore(deps): bump a tool" }), true);
+  assert.equal(isUpkeep({ title: "docs: the new menu", body: "Owner note: Your menu now has a Services link." }), false);
+  assert.equal(isUpkeep({ title: "feat: a new services page" }), false);
+  const data = { month: "2026-11", plan: "standard", from: { name: "Grant Huston", business: "Huston Logic" }, facts: { "changes.passed": { value: 2, source: "GitHub" } }, lists: { work: [{ text: "A new services page", source: "#2" }, { text: "Tidy the guide", source: "#1", upkeep: true }] }, missing: [], next: "Nothing needs your attention this month." };
+  const { renderOwnerNote: renderNote, renderReview } = await import("./owner-note/render.mjs");
+  const note = renderNote(data);
+  assert.match(note, /A new services page/);
+  assert.doesNotMatch(note, /Tidy the guide/);
+  assert.match(renderReview(data), /Tidy the guide \(upkeep: counted, not listed for the owner\)/);
+});
