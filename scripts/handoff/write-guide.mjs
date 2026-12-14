@@ -18,7 +18,7 @@ export function writeOwnerGuide(outDir, siteConfig, root = REPO) {
   const names = shotsIn(join(root, SHOTS_DIR));
   for (const name of names) copyFileSync(join(root, SHOTS_DIR, `${name}.jpg`), join(target, `${name}.jpg`));
   const data = gatherGuideData({ root, siteConfig, shots: names, target: "site" });
-  const shots = Object.fromEntries(names.map((name) => [name, `${name}.jpg`]));
+  const shots = Object.fromEntries(names.map((name) => [name, `/owner/guide/${name}.jpg`]));
   writeFileSync(join(target, "index.html"), renderGuide(data, { shots, printScript: true }));
   writeFileSync(join(target, "print.js"), PRINT_JS);
   return names;

@@ -327,7 +327,7 @@ ${checked(data)}
 ${planSection(data)}
 ${card(data)}
 </main>
-${options.printScript ? `<script src="print.js" defer></script>\n` : ""}</body>
+${options.printScript ? `<script src="/owner/guide/print.js" defer></script>\n` : ""}</body>
 </html>
 `;
 }

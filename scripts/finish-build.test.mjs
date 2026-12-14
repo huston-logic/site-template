@@ -551,7 +551,7 @@ test("a build with the editor on writes the owner's handoff guide, its print scr
   assert.equal(result.ownerGuideWritten, true);
   const html = readFileSync(join(outDir, "_owner", "guide", "index.html"), "utf8");
   assert.match(html, /<h1[^>]*>.*your site guide<\/h1>/);
-  assert.match(html, /<script src="print.js" defer>/);
+  assert.match(html, /<script src="\/owner\/guide\/print.js" defer>/);
   assert.match(readFileSync(join(outDir, "_owner", "guide", "print.js"), "utf8"), /window\.print/);
   assert.ok(readdirSync(join(outDir, "_owner")).every((name) => name === "guide"));
 });

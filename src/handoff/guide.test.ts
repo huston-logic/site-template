@@ -45,7 +45,7 @@ test("no inline style attribute, no inline script, and one stylesheet", () => {
   assert.ok(!/\sstyle=/.test(html));
   assert.ok(!/<script(?![^>]*\ssrc=)/.test(html));
   assert.equal((html.match(/<style>/g) ?? []).length, 1);
-  assert.match(html, /<script src="print.js" defer>/);
+  assert.match(html, /<script src="\/owner\/guide\/print.js" defer>/);
   assert.match(html, /<button type="button" id="print" hidden>/);
   const portable = renderGuide(complete, { shots: {}, printScript: false });
   assert.ok(!portable.includes("<script") && !portable.includes('id="print"'));
