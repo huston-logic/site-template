@@ -653,6 +653,20 @@ describe("the walk: times, checkout, payment, one signed webhook", () => {
     assert.equal(session.piMetadata["hl_ledger"], "saved");
   });
 
+  test("a paid booking adds one to the month's booking count, however many times the webhook comes", async () => {
+    const data = new Map<string, string>();
+    const kv = { get: async (key: string) => data.get(key) ?? null, put: async (key: string, value: string) => void data.set(key, value) } as unknown as KVNamespace;
+    const w = worker();
+    const { body } = await checkout(w, baseBody([FIRST(), SECOND()]));
+    assert.ok(body.ok);
+    const [session] = sessions;
+    assert.ok(session);
+    pay(session);
+    for (let i = 0; i < 3; i++) assert.equal((await deliver(w, session, "checkout.session.completed", env({ EDITOR_KV: kv }))).status, 200);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual([...data.entries()], [[`count:booking:${new Date(clock).toISOString().slice(0, 7)}`, "1"]]);
+  });
+
   test("the same webhook three times, and async_payment_succeeded after, still gives one of each", async () => {
     const w = worker();
     const { body } = await checkout(w, baseBody([FIRST(), SECOND()]));

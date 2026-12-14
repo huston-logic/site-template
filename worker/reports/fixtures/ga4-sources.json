@@ -1,0 +1,6 @@
+{"dimensionHeaders":[{"name":"sessionSourceMedium"}],"metricHeaders":[{"name":"sessions","type":"TYPE_INTEGER"}],"rows":[
+{"dimensionValues":[{"value":"google / organic"}],"metricValues":[{"value":"640"}]},
+{"dimensionValues":[{"value":"(direct) / (none)"}],"metricValues":[{"value":"310"}]},
+{"dimensionValues":[{"value":"example.com / referral"}],"metricValues":[{"value":"120"}]},
+{"dimensionValues":[{"value":"google / cpc"}],"metricValues":[{"value":"90"}]},
+{"dimensionValues":[{"value":"newsletter / email"}],"metricValues":[{"value":"40"}]}]}

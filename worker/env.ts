@@ -18,6 +18,8 @@ export interface ContactEnv {
   PAYPAL_CLIENT_ID?: string;
   PAYPAL_CLIENT_SECRET?: string;
   CONTACT_RATE_LIMIT?: RateLimit;
+  /** Present only with the editor on (wrangler.jsonc). The contact Worker adds one to a monthly count in it (worker/counts.ts) and nothing else. */
+  EDITOR_KV?: KVNamespace;
   /** The site's own static assets: the quote form reads `/catalog.json` (its price source) through it. */
   ASSETS?: Fetcher;
   /** Present while `booking` is set (wrangler.jsonc): the one-per-site lock that makes a time go to exactly one visitor (booking design R9). */

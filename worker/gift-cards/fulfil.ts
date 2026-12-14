@@ -165,8 +165,10 @@ export async function fulfil(deps: GiftCardDeps, provider: PaymentProvider, sess
   // 4. The note to the owner, once.
   if (marks.hl_owner === undefined) {
     const email = ownerEmail(deps, siteEmail, sale, session, soldAtIso, { buyerLate: alerted, recipient, ledger, webhookMissing: options.webhookMissing });
-    if (await sendEmail(env.RESEND_API_KEY, email, idempotency(payment.id, "owner"), "gift_owner")) await mark("hl_owner", "sent");
-    else stepFailed = true;
+    if (await sendEmail(env.RESEND_API_KEY, email, idempotency(payment.id, "owner"), "gift_owner")) {
+      await mark("hl_owner", "sent");
+      deps.tally?.("order");
+    } else stepFailed = true;
   }
 
   if (marksFailed && !stepFailed) log("payment_marks_failed");
