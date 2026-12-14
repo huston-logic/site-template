@@ -52,6 +52,7 @@ export const EDITOR_PATHS = [
   "/owner/*",
   "/oauth/*",
   "/_sections/*",
+  "/_owner/*",
   "/.well-known/oauth-authorization-server",
   "/.well-known/oauth-protected-resource",
   "/.well-known/oauth-protected-resource/*",

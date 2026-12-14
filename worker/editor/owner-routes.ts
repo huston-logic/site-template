@@ -5,13 +5,16 @@
 import type { EditorConfig } from "../config.ts";
 import { BASE_HEADERS } from "../http.ts";
 import { readBody } from "../read-body.ts";
+import { connectionRows, type ConnectionsConfig } from "./connections.ts";
 import { ownerFromRequest } from "./access.ts";
 import type { AskService } from "./edit-mode/ask/service.ts";
 import { handleEditMode } from "./edit-mode/routes.ts";
+import { ownerFileHeaders, ownerFileTarget, readOwnerAsset } from "./owner-files.ts";
 import { ownerKey } from "./owner-id.ts";
 import { postUploads, uploadsAsset, uploadsJson } from "./owner-uploads.ts";
 import {
   renderConfirm,
+  renderConnections,
   renderConsent,
   renderMessage,
   renderOwnerHome,
@@ -62,6 +65,10 @@ export interface OwnerContext {
   assets?: AssetsLike;
   /** EDITOR_KV, for Edit mode's daily count of requests to Huston Logic. */
   kv?: KVNamespace;
+  /** What the Connections page reads: settings only. Absent means every row is off. */
+  connections?: ConnectionsConfig;
+  /** The names (never values) of the Worker secrets that exist and are not empty. */
+  secrets?: Set<string>;
   rateLimit?: RateLimit;
   fetch?: typeof fetch;
   now?: () => Date;
@@ -120,6 +127,8 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     crossSite: (to) => html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link: { href: to === null ? "/owner/edit" : `/owner/edit?to=${encodeURIComponent(to)}`, label: "Open Edit mode" } }), 403),
   });
   if (edit) return edit;
+  const owned = await ownerPages(request, path, url, ctx, base, message);
+  if (owned) return owned;
   const routes: Record<string, string[]> = {
     "/owner": ["GET"],
     "/owner/publish": ["GET", "POST"],
@@ -232,6 +241,49 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
   }
 
   return connect(request, ctx, base, form, owner.email, message);
+}
+
+const NOT_READY = {
+  guide: { title: "Your guide isn't ready yet", body: "Your guide is made when your site is built. Check back after your next update, or ask Huston Logic." },
+  notes: { title: "No notes yet", body: "Your first monthly note will show up here. Notes are written once a month." },
+} as const;
+
+const OFF_CONNECTIONS: ConnectionsConfig = {
+  destination: "sheet",
+  sheetWriter: "apps-script",
+  payments: null,
+  booking: null,
+  editor: { ask: { enabled: false } },
+};
+
+/** The guide, the notes and Connections: read-only pages for the signed-in owner. Returns null for any other path. */
+async function ownerPages(
+  request: Request,
+  path: string,
+  url: URL,
+  ctx: OwnerContext,
+  base: PageBase,
+  message: (title: string, body: string, status?: number) => Response,
+): Promise<Response | null> {
+  const isGuide = path === "/owner/guide" || path.startsWith("/owner/guide/");
+  const isNotes = path === "/owner/notes" || path.startsWith("/owner/notes/");
+  if (!isGuide && !isNotes && path !== "/owner/connections") return null;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const response = message("Method not allowed", "That is not something this page does.", 405);
+    response.headers.set("allow", "GET");
+    return response;
+  }
+  if (path === "/owner/connections") {
+    return html(renderConnections({ ...base, rows: connectionRows(ctx.connections ?? OFF_CONNECTIONS, ctx.secrets ?? new Set()) }));
+  }
+  const target = ownerFileTarget(path);
+  if (!target) return message("Page not found", "There is nothing at this address.", 404);
+  const bytes = await readOwnerAsset(ctx.assets, target.asset, url.origin);
+  if (bytes === null) {
+    // A page that is not made yet is a friendly page; a picture or script that is missing is a plain 404.
+    return target.html ? message(NOT_READY[target.section].title, NOT_READY[target.section].body) : message("Page not found", "There is nothing at this address.", 404);
+  }
+  return new Response(bytes, { status: 200, headers: ownerFileHeaders(target, BASE_CSP) });
 }
 
 const EXPIRED = "This sign-in link has expired or was already used. Start again from your AI app.";

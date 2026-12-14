@@ -314,3 +314,109 @@ test("an expired or reused handle is the 400 page, and a cross-origin consent PO
   assert.equal(cross.status, 403);
   assert.deepEqual(fake.calls, []);
 });
+
+const MISSING_ASSETS = { fetch: async () => new Response("missing", { status: 404 }) };
+
+function assetsOf(files: Record<string, { body: string; type?: string }>, seen: string[] = []): NonNullable<OwnerContext["assets"]> {
+  return {
+    fetch: async (request) => {
+      const { pathname } = new URL(request.url);
+      seen.push(pathname);
+      const file = files[pathname];
+      return file ? new Response(file.body, { headers: { "content-type": file.type ?? "application/octet-stream" } }) : new Response("missing", { status: 404 });
+    },
+  };
+}
+
+const NEW_PATHS = ["/owner/guide", "/owner/guide/shot-1.png", "/owner/notes", "/owner/notes/2026-11", "/owner/connections"];
+
+test("the guide, notes and Connections need the signed-in owner, and take only GET and HEAD", async () => {
+  const fake = fakeEditor();
+  const ctx = context(fake.editor, fakeOAuth().oauth, { assets: assetsOf({}) });
+  for (const path of NEW_PATHS) {
+    assert.equal((await call(ctx, path, { email: null })).status, 401, `${path} without a token`);
+    assert.equal((await call(ctx, path, { email: "stranger@example.test" })).status, 403, `${path} for a stranger`);
+    const post = await call(ctx, path, { method: "POST", form: { a: "b" } });
+    assert.equal(post.status, 405, `POST ${path}`);
+    assert.equal(post.headers.get("allow"), "GET");
+    assert.equal((await call(ctx, path, { method: "HEAD" })).status, path.endsWith(".png") ? 404 : 200, `HEAD ${path}`);
+  }
+});
+
+test("a guide or notes file that is not built yet is a friendly page, not an error", async () => {
+  const ctx = context(fakeEditor().editor, fakeOAuth().oauth, { assets: MISSING_ASSETS });
+  const guide = await call(ctx, "/owner/guide");
+  assert.equal(guide.status, 200);
+  assert.match(await guide.text(), /Your guide isn(&#39;|')t ready yet/);
+  const notes = await call(ctx, "/owner/notes");
+  assert.equal(notes.status, 200);
+  assert.match(await notes.text(), /No notes yet/);
+  assert.match(await (await call(context(fakeEditor().editor, fakeOAuth().oauth), "/owner/notes/2026-11")).text(), /No notes yet/, "no ASSETS binding");
+  assert.equal((await call(ctx, "/owner/guide/shot-1.png")).status, 404, "a missing picture is a plain 404");
+});
+
+test("owner files are read through ASSETS and served with their type, no-store and the owner CSP", async () => {
+  const seen: string[] = [];
+  const assets = assetsOf(
+    {
+      "/_owner/guide/index.html": { body: "<h1>Guide</h1>" },
+      "/_owner/guide/print.js": { body: "window.print" },
+      "/_owner/guide/shot-1.png": { body: "PNG" },
+      "/_owner/guide/guide.css": { body: "a{}" },
+      "/_owner/notes/index.html": { body: "<h1>Notes</h1>" },
+      "/_owner/notes/2026-11.html": { body: "<h1>November</h1>" },
+    },
+    seen,
+  );
+  const ctx = context(fakeEditor().editor, fakeOAuth().oauth, { assets });
+  const guide = await call(ctx, "/owner/guide");
+  assert.equal(await guide.text(), "<h1>Guide</h1>");
+  assert.equal(guide.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(guide.headers.get("cache-control"), "no-store");
+  assert.match(guide.headers.get("content-security-policy") ?? "", /script-src 'self'/);
+  const notes = await call(ctx, "/owner/notes/2026-11");
+  assert.equal(await notes.text(), "<h1>November</h1>");
+  assert.doesNotMatch(notes.headers.get("content-security-policy") ?? "", /script-src/);
+  assert.equal((await call(ctx, "/owner/notes")).status, 200);
+  for (const [path, type] of [["/owner/guide/print.js", "text/javascript; charset=utf-8"], ["/owner/guide/shot-1.png", "image/png"], ["/owner/guide/guide.css", "text/css; charset=utf-8"]] as const) {
+    const file = await call(ctx, path);
+    assert.equal(file.status, 200, path);
+    assert.equal(file.headers.get("content-type"), type, path);
+    assert.equal(file.headers.get("cache-control"), "no-store", path);
+    assert.equal(file.headers.get("x-content-type-options"), "nosniff", path);
+  }
+  assert.ok(seen.includes("/_owner/guide/index.html") && seen.includes("/_owner/notes/2026-11.html"));
+});
+
+test("an assets redirect for a file name is followed only inside /_owner/", async () => {
+  const hop: NonNullable<OwnerContext["assets"]> = {
+    fetch: async (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/_owner/guide/index.html") return new Response(null, { status: 307, headers: { location: "/_owner/guide/" } });
+      if (pathname === "/_owner/guide/") return new Response("<h1>Guide</h1>");
+      if (pathname === "/_owner/notes/index.html") return new Response(null, { status: 307, headers: { location: "https://other.test/x" } });
+      return new Response("missing", { status: 404 });
+    },
+  };
+  const ctx = context(fakeEditor().editor, fakeOAuth().oauth, { assets: hop });
+  assert.equal(await (await call(ctx, "/owner/guide")).text(), "<h1>Guide</h1>");
+  assert.match(await (await call(ctx, "/owner/notes")).text(), /No notes yet/);
+});
+
+test("names outside the fixed shapes never reach ASSETS", async () => {
+  const seen: string[] = [];
+  const ctx = context(fakeEditor().editor, fakeOAuth().oauth, { assets: assetsOf({}, seen) });
+  for (const path of ["/owner/guide/../x", "/owner/guide/a.b.png", "/owner/guide/Shot.png", "/owner/guide/shot.svg", "/owner/guide/shot.html", "/owner/guide/a/b.png", "/owner/guide/%2e%2e%2fsecret.png", "/owner/notes/2026-13", "/owner/notes/2026-00", "/owner/notes/26-11", "/owner/notes/2026-11.html", "/owner/notes/index", "/owner/connections/x"]) {
+    assert.equal((await call(ctx, path)).status, 404, path);
+  }
+  assert.deepEqual(seen, []);
+});
+
+test("Connections shows tags from settings and secret names, with no value anywhere", async () => {
+  const connections = { destination: "pipeline" as const, sheetWriter: "apps-script" as const, payments: null, booking: null, editor: { ask: { enabled: true } } };
+  const secrets = new Set(["RESEND_API_KEY", "TURNSTILE_SECRET_KEY", "INTAKE_SECRET"]);
+  const page = await (await call(context(fakeEditor().editor, fakeOAuth().oauth, { connections, secrets }), "/owner/connections")).text();
+  assert.match(page, /<h2>Form messages<\/h2><p><span class="tag">Connected<\/span>/);
+  assert.match(page, /<h2>Ask box<\/h2><p><span class="tag">Not connected<\/span>/);
+  assert.match(page, /<h2>Google Analytics<\/h2><p><span class="tag">Not connected<\/span><\/p><p>Not set up yet\. Huston Logic connects it\./);
+});
