@@ -391,7 +391,7 @@ describe("the walk: checkout, payment, one signed webhook", () => {
 
     assert.deepEqual(
       Object.keys(session.piMetadata).filter((key) => key.startsWith("hl_")).sort(),
-      ["hl_buyer", "hl_ledger", "hl_owner", "hl_recipient"],
+      ["hl_buyer", "hl_counted", "hl_ledger", "hl_owner", "hl_recipient"],
     );
     assert.equal(session.piMetadata["hl_ledger"], "saved");
 
@@ -432,6 +432,40 @@ describe("the walk: checkout, payment, one signed webhook", () => {
     assert.equal(first.unit_amount, 7500);
     assert.equal(second.unit_amount, 2500);
     assert.notEqual(first.metadata["code"], second.metadata["code"]);
+  });
+});
+
+describe("the monthly count of orders", () => {
+  const data = new Map<string, string>();
+  const kv = { get: async (key: string) => data.get(key) ?? null, put: async (key: string, value: string) => void data.set(key, value) } as unknown as KVNamespace;
+  const counted = async (): Promise<number> => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return Number(data.get(`count:order:${new Date(clock).toISOString().slice(0, 7)}`) ?? 0);
+  };
+  beforeEach(() => data.clear());
+
+  test("a paid sale is one count however often the webhook comes, and a buyer email that fails does not hide or repeat it", async () => {
+    const w = worker();
+    await w.fetch(checkoutRequest(valid), env());
+    const [session] = sessions;
+    assert.ok(session);
+    pay(session);
+    resendFails = () => true;
+    await deliver(w, session, "checkout.session.completed", env({ EDITOR_KV: kv }));
+    assert.equal(await counted(), 1);
+    resendFails = () => false;
+    await deliver(w, session, "checkout.session.completed", env({ EDITOR_KV: kv }));
+    await deliver(w, session, "checkout.session.async_payment_succeeded", env({ EDITOR_KV: kv }));
+    assert.equal(await counted(), 1);
+  });
+
+  test("a sale that was never paid is zero", async () => {
+    const w = worker();
+    await w.fetch(checkoutRequest(valid), env());
+    const [session] = sessions;
+    assert.ok(session);
+    await deliver(w, session, "checkout.session.completed", env({ EDITOR_KV: kv }));
+    assert.equal(await counted(), 0);
   });
 });
 
@@ -1131,7 +1165,7 @@ describe("redemption: the sale opens the certificate's account (gift certificate
       assert.deepEqual(ledgerCalls(), []);
       assert.equal(ledger.calls.length, 0);
       assert.equal(session.piMetadata["hl_account"], undefined);
-      assert.deepEqual(Object.keys(session.piMetadata).filter((key) => key.startsWith("hl_")).sort(), ["hl_buyer", "hl_ledger", "hl_owner", "hl_recipient"]);
+      assert.deepEqual(Object.keys(session.piMetadata).filter((key) => key.startsWith("hl_")).sort(), ["hl_buyer", "hl_counted", "hl_ledger", "hl_owner", "hl_recipient"]);
     }
   });
 });

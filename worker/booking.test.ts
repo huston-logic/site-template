@@ -647,7 +647,7 @@ describe("the walk: times, checkout, payment, one signed webhook", () => {
 
     assert.deepEqual(
       Object.keys(session.piMetadata).filter((key) => key.startsWith("hl_")).sort(),
-      ["hl_buyer", "hl_calendar", "hl_ledger", "hl_owner"],
+      ["hl_buyer", "hl_calendar", "hl_counted", "hl_ledger", "hl_owner"],
     );
     assert.equal(session.piMetadata["hl_calendar"], "booked");
     assert.equal(session.piMetadata["hl_ledger"], "saved");
@@ -1838,3 +1838,86 @@ describe("a service that names its unit (design G17)", () => {
 
 void HOUR;
 void DAY;
+
+describe("the monthly count: one booking is one count, at the moment the calendar has it", () => {
+  const data = new Map<string, string>();
+  const kv = { get: async (key: string) => data.get(key) ?? null, put: async (key: string, value: string) => void data.set(key, value) } as unknown as KVNamespace;
+  const counted = async (): Promise<number> => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return Number(data.get(`count:booking:${new Date(clock).toISOString().slice(0, 7)}`) ?? 0);
+  };
+  const counting = () => env({ EDITOR_KV: kv });
+  const confirm = (w: ReturnType<typeof worker>, id: string) => w.fetch(new Request(`${ORIGIN}/api/booking/confirm?session_id=${id}`, { headers: { "sec-fetch-site": "same-origin", "cf-connecting-ip": "203.0.113.9" } }), counting());
+  beforeEach(() => data.clear());
+
+  test("a free booking is one count", async () => {
+    const result = await checkout(worker(), baseBody([local("2026-12-02", "10:00")], { service: "consult", party: 1, answers: { name: NAME, email: EMAIL, phone: PHONE } }), counting());
+    assert.ok(result.body.ok);
+    assert.equal(await counted(), 1);
+  });
+
+  test("a paid booking is one count, and the same webhook again, and async_payment_succeeded after, add nothing", async () => {
+    const w = worker();
+    await checkout(w, baseBody([FIRST(), SECOND()]));
+    const [session] = sessions;
+    assert.ok(session);
+    pay(session);
+    assert.equal((await deliver(w, session, "checkout.session.completed", counting())).status, 200);
+    assert.equal(await counted(), 1);
+    assert.equal(session.piMetadata["hl_counted"], "1");
+    await deliver(w, session, "checkout.session.completed", counting());
+    await deliver(w, session, "checkout.session.async_payment_succeeded", counting());
+    assert.equal(await counted(), 1);
+  });
+
+  test("the thank-you page's repair and the webhook for the same payment are one count, in either order", async () => {
+    const w = worker();
+    await checkout(w, baseBody([FIRST(), SECOND()]));
+    const [session] = sessions;
+    assert.ok(session);
+    pay(session, clock - 300_000);
+    assert.equal((await (await confirm(w, session.id)).json() as { booked: string }).booked, "booked");
+    assert.equal(await counted(), 1);
+    assert.equal((await deliver(w, session, "checkout.session.completed", counting())).status, 200);
+    assert.equal((await confirm(w, session.id)).status, 200);
+    assert.equal(await counted(), 1);
+  });
+
+  test("two deliveries at the same moment are one count", async () => {
+    const w = worker();
+    await checkout(w, baseBody([FIRST(), SECOND()]));
+    const [session] = sessions;
+    assert.ok(session);
+    pay(session);
+    await Promise.all([deliver(w, session, "checkout.session.completed", counting()), deliver(w, session, "checkout.session.completed", counting())]);
+    assert.equal(await counted(), 1);
+  });
+
+  test("a failed confirmation is zero, and the run that later succeeds is one", async () => {
+    const w = worker();
+    await checkout(w, baseBody([FIRST(), SECOND()]));
+    const [session] = sessions;
+    assert.ok(session);
+    pay(session);
+    calendar.outage = true;
+    assert.equal((await deliver(w, session, "checkout.session.completed", counting())).status, 500);
+    assert.equal(await counted(), 0);
+    calendar.outage = false;
+    assert.equal((await deliver(w, session, "checkout.session.completed", counting())).status, 200);
+    assert.equal(await counted(), 1);
+  });
+
+  test("a clash, where no time is confirmed, is zero", async () => {
+    const w = worker();
+    await checkout(w, baseBody([FIRST(), SECOND()]));
+    const [session] = sessions;
+    assert.ok(session);
+    const [gone] = holdsIn(REAL_CAL).sort((a, b) => a.start - b.start);
+    assert.ok(gone);
+    calendar.events.delete(`${REAL_CAL}/${gone.id}`);
+    pay(session);
+    await deliver(w, session, "checkout.session.completed", counting());
+    assert.equal(session.piMetadata["hl_calendar"], "clash");
+    assert.equal(await counted(), 0);
+  });
+});

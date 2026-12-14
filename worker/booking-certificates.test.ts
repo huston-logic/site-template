@@ -649,7 +649,7 @@ describe("a certificate pays part, the card pays the rest", () => {
 
     assert.equal(holdsOf(accountId)[0]?.metadata["state"], "spent");
     assert.equal(session.piMetadata["hl_gift"], "spent");
-    assert.deepEqual(Object.keys(session.piMetadata).filter((key) => key.startsWith("hl_")).sort(), ["hl_buyer", "hl_calendar", "hl_gift", "hl_ledger", "hl_owner"]);
+    assert.deepEqual(Object.keys(session.piMetadata).filter((key) => key.startsWith("hl_")).sort(), ["hl_buyer", "hl_calendar", "hl_counted", "hl_gift", "hl_ledger", "hl_owner"]);
     assert.deepEqual(uses, [{ tab: "Gift cards", use: { code: CODE, used: "$149.00", balance: "$0.00" } }]);
 
     const [buyer] = emailsOf("buyer");
@@ -706,6 +706,16 @@ describe("a certificate pays part, the card pays the rest", () => {
 });
 
 describe("a certificate pays all of it", () => {
+  test("a covered booking is one count in the month's booking count", async () => {
+    const data = new Map<string, string>();
+    const kv = { get: async (key: string) => data.get(key) ?? null, put: async (key: string, value: string) => void data.set(key, value) } as unknown as KVNamespace;
+    await issue(CODE, 49_800);
+    const result = await checkout(worker(), withGift([at(1)], 24_900), env({ EDITOR_KV: kv }));
+    assert.ok(result.body.ok && result.body.kind === "booked");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual([...data.entries()], [[`count:booking:${new Date(clock).toISOString().slice(0, 7)}`, "1"]]);
+  });
+
   test("no Stripe page: booked at once, marked spent, one email each, the Sheet copy, the answer says so", async () => {
     const accountId = await issue(CODE, 49_800);
     const w = worker();
@@ -1346,7 +1356,7 @@ describe("the record of a booking", () => {
     const lead = Object.keys(metadata).filter((key) => key.startsWith("src_pipe")).length;
     const worst = Object.keys(metadata).length - lead + 8;
     assert.ok(worst + MARK_KEYS.length <= 50, `${worst} keys plus ${MARK_KEYS.length} marks`);
-    assert.equal(MARK_KEYS.length, 10);
+    assert.equal(MARK_KEYS.length, 11);
     assert.ok(Object.values(metadata).every((value) => value.length <= 500));
     assert.ok("gift" in metadata);
   });
