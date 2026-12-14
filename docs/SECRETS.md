@@ -45,6 +45,8 @@ Setup for payments is in [docs/PAYMENTS.md](PAYMENTS.md). Setup for booking, inc
 
 `INTAKE_SECRET` is also set on the Pipeline app copy, with the same value. The Worker never sends it to a browser.
 
+The monthly note (docs/TRACKING.md, "Reports for the monthly note") adds **no new secret name**. `npm run owner-note` reads a service account key from a file on Grant's Mac, named by the environment variable `GOOGLE_REPORTS_KEY_FILE`; the file stays outside every repo and is never printed. The Connections page checks the existing name `GOOGLE_SERVICE_ACCOUNT_KEY` by name only. The monthly counts use the editor's existing `EDITOR_KV` binding.
+
 ## Bindings (not secrets)
 
 A binding is a resource that Cloudflare attaches to the Worker by name. Nothing is typed in for a binding, so it is not a secret.

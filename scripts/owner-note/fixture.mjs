@@ -1,5 +1,6 @@
 // A full fake month for the owner-note tests (obviously fake numbers and names).
 const src = (s) => ({ source: s });
+/** @param {Record<string, unknown>} [overrides] */
 export function fullData(overrides = {}) {
   return {
     month: "2026-11",

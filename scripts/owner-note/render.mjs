@@ -100,7 +100,7 @@ export function noteProblems(note) {
 const DEFAULT_THEME = { ink: "#1c1917", ink2: "#44403c", silver: "#f5f5f4", line: "#a8a29e", link: "#1e4fa3", white: "#ffffff" };
 const themeOf = (theme = {}) => ({ ...DEFAULT_THEME, ...theme });
 
-function bodyHtml(note, t) {
+function bodyHtml(note) {
   return note.sections
     .map((s) => {
       const paragraphs = s.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("");
@@ -151,15 +151,23 @@ ${inner}
 `;
 }
 
-/** The owner's page. `back` adds a link to the notes list (used inside the owner area). */
+/**
+ * The owner's page. `back` adds a link to the notes list (used inside the owner area).
+ * @param {object} data
+ * @param {{ theme?: object, back?: string }} [options]
+ */
 export function renderOwnerNote(data, { theme, back } = {}) {
   const note = buildNote(data);
   const backLink = back ? `<p><a class="link" href="${escapeHtml(back)}">All your notes</a></p>` : "";
-  const inner = `${backLink}<h1>${escapeHtml(note.title)}</h1>\n<p>${escapeHtml(note.intro)}</p>\n${bodyHtml(note, themeOf(theme))}\n<p>${escapeHtml(note.signoff)}</p>`;
+  const inner = `${backLink}<h1>${escapeHtml(note.title)}</h1>\n<p>${escapeHtml(note.intro)}</p>\n${bodyHtml(note)}\n<p>${escapeHtml(note.signoff)}</p>`;
   return pageShell(note.title, inner, theme);
 }
 
-/** Email-safe: tables and inline styles only, no style block, no script, no outside resource. */
+/**
+ * Email-safe: tables and inline styles only, no style block, no script, no outside resource.
+ * @param {object} data
+ * @param {{ theme?: object }} [options]
+ */
 export function renderNoteEmail(data, { theme } = {}) {
   const t = themeOf(theme);
   const note = buildNote(data);
@@ -175,17 +183,23 @@ export function renderNoteEmail(data, { theme } = {}) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(note.title)}</title></head>
 <body style="margin:0;padding:0;background:${t.white}">
+<main>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${t.white}"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
 <tr><td style="${font}"><h1 style="font-size:26px;line-height:1.2;margin:0 0 10px 0;color:${t.ink}">${escapeHtml(note.title)}</h1><p style="margin:6px 0">${escapeHtml(note.intro)}</p></td></tr>
 ${rows}
 <tr><td style="padding:20px 0 0 0;${font}">${escapeHtml(note.signoff)}</td></tr>
 </table></td></tr></table>
+</main>
 </body></html>
 `;
 }
 
-/** Grant's copy: the note, then every number with its source, then what is left out and the word count. */
+/**
+ * Grant's copy: the note, then every number with its source, then what is left out and the word count.
+ * @param {object} data
+ * @param {{ theme?: object }} [options]
+ */
 export function renderReview(data, { theme } = {}) {
   const note = buildNote(data);
   const words = wordCount(noteText(note));
@@ -213,13 +227,17 @@ ${skipped ? `<h2>Left out on purpose</h2><ul>${skipped}</ul>` : ""}
 <div style="border:1px solid #a8a29e;padding:1rem">
 <h3>${escapeHtml(note.title)}</h3>
 <p>${escapeHtml(note.intro)}</p>
-${bodyHtml(note, themeOf(theme)).replace(/<h2>/g, "<h4>").replace(/<\/h2>/g, "</h4>")}
+${bodyHtml(note).replace(/<h2>/g, "<h4>").replace(/<\/h2>/g, "</h4>")}
 <p>${escapeHtml(note.signoff)}</p>
 </div>`;
   return pageShell(`Review copy: ${monthName(data.month)}`, inner, theme);
 }
 
-/** The notes list the build writes into the owner area, newest first. Notes are `{ month }`. */
+/**
+ * The notes list the build writes into the owner area, newest first.
+ * @param {string[]} months
+ * @param {{ theme?: object, home?: string }} [options]
+ */
 export function renderNotesList(months, { theme, home = "/owner" } = {}) {
   const sorted = [...months].sort().reverse();
   const items = sorted.map((m) => `<li><a class="link" href="/owner/notes/${escapeHtml(m)}">${escapeHtml(monthName(m))}</a></li>`).join("");
