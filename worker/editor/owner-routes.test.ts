@@ -362,7 +362,6 @@ test("owner files are read through ASSETS and served with their type, no-store a
       "/_owner/guide/index.html": { body: "<h1>Guide</h1>" },
       "/_owner/guide/print.js": { body: "window.print" },
       "/_owner/guide/shot-1.png": { body: "PNG" },
-      "/_owner/guide/guide.css": { body: "a{}" },
       "/_owner/notes/index.html": { body: "<h1>Notes</h1>" },
       "/_owner/notes/2026-11.html": { body: "<h1>November</h1>" },
     },
@@ -378,7 +377,7 @@ test("owner files are read through ASSETS and served with their type, no-store a
   assert.equal(await notes.text(), "<h1>November</h1>");
   assert.doesNotMatch(notes.headers.get("content-security-policy") ?? "", /script-src/);
   assert.equal((await call(ctx, "/owner/notes")).status, 200);
-  for (const [path, type] of [["/owner/guide/print.js", "text/javascript; charset=utf-8"], ["/owner/guide/shot-1.png", "image/png"], ["/owner/guide/guide.css", "text/css; charset=utf-8"]] as const) {
+  for (const [path, type] of [["/owner/guide/print.js", "text/javascript; charset=utf-8"], ["/owner/guide/shot-1.png", "image/png"]] as const) {
     const file = await call(ctx, path);
     assert.equal(file.status, 200, path);
     assert.equal(file.headers.get("content-type"), type, path);
@@ -406,7 +405,7 @@ test("an assets redirect for a file name is followed only inside /_owner/", asyn
 test("names outside the fixed shapes never reach ASSETS", async () => {
   const seen: string[] = [];
   const ctx = context(fakeEditor().editor, fakeOAuth().oauth, { assets: assetsOf({}, seen) });
-  for (const path of ["/owner/guide/../x", "/owner/guide/a.b.png", "/owner/guide/Shot.png", "/owner/guide/shot.svg", "/owner/guide/shot.html", "/owner/guide/a/b.png", "/owner/guide/%2e%2e%2fsecret.png", "/owner/notes/2026-13", "/owner/notes/2026-00", "/owner/notes/26-11", "/owner/notes/2026-11.html", "/owner/notes/index", "/owner/connections/x"]) {
+  for (const path of ["/owner/guide/../x", "/owner/guide/a.b.png", "/owner/guide/Shot.png", "/owner/guide/shot.svg", "/owner/guide/guide.css", "/owner/guide/shot.html", "/owner/guide/a/b.png", "/owner/guide/%2e%2e%2fsecret.png", "/owner/notes/2026-13", "/owner/notes/2026-00", "/owner/notes/26-11", "/owner/notes/2026-11.html", "/owner/notes/index", "/owner/connections/x"]) {
     assert.equal((await call(ctx, path)).status, 404, path);
   }
   assert.deepEqual(seen, []);

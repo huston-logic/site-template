@@ -19,10 +19,9 @@ const TYPES: Record<string, string> = {
   png: "image/png",
   webp: "image/webp",
   js: "text/javascript; charset=utf-8",
-  css: "text/css; charset=utf-8",
 };
 
-const GUIDE_FILE = /^([a-z0-9-]+)\.(jpg|png|webp|js|css)$/;
+const GUIDE_FILE = /^([a-z0-9-]+)\.(jpg|png|webp|js)$/;
 const NOTE_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const HTML = "text/html; charset=utf-8";
 

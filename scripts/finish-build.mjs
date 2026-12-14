@@ -20,6 +20,7 @@ import { paymentsForBuild } from "../src/payments/config.ts";
 import { FIXTURE_ENV, FIXTURE_TRACKING } from "../src/tracking/config.ts";
 import { brandJudgeScript, factsScript, itemsScript } from "./brand-judge.mjs";
 import { headersText } from "./headers-text.mjs";
+import { writeOwnerGuide } from "./handoff/write-guide.mjs";
 
 const PAGES_DIR = fileURLToPath(new URL("../src/content/pages/", import.meta.url));
 const CONTENT_DIR = fileURLToPath(new URL("../src/content/", import.meta.url));
@@ -210,9 +211,10 @@ export function browserFilesWithConfig(outDir) {
  * While payments (`siteConfig.payments`, or PAYMENTS_FIXTURE=1) are off, removes the gift card thank-you page's files from <outDir>/gift-cards (and the folder if that leaves it empty).
  * While booking (`siteConfig.booking`, or BOOKING_FIXTURE=1) is off, removes the booking thank-you page's files from <outDir>/booking the same way.
  * In a build that carries try-it mode (`tryItFor`, with a `siteConfig`), writes <outDir>/_try-it/ (see writeTryItFiles); otherwise nothing.
+ * With the editor on (`siteConfig.editor.enabled`), writes the owner's handoff guide to <outDir>/_owner/guide/ (scripts/handoff/write-guide.mjs); otherwise no _owner folder.
  * First it throws if a browser file carries site.config.ts (browserFilesWithConfig).
  */
-export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFonts, pagesDir, registry }) {
+export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFonts, pagesDir, registry, root }) {
   const leaked = browserFilesWithConfig(outDir);
   if (leaked.length > 0) {
     throw new Error(`site.config.ts reached a browser file (${leaked.join(", ")}). Pass the browser only the values it needs, as src/edit-mode/marker-flag.ts does.`);
@@ -255,7 +257,10 @@ export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFo
   }
   // Try-it mode (design T2, T4): only a build that carries it ships its files; `siteConfig` is optional, and without it try-it counts as off.
   if (tryItWritten) writeTryItFiles(outDir, siteConfig, showcaseRemoved, pagesDir, registry);
-  return { commit, showcaseRemoved, drafts, giftCardsRemoved, bookingRemoved, tryItWritten, editFontsWritten };
+  // The owner's handoff guide (docs/superpowers/specs/2026-12-13-owner-home-guide-and-note-design.md, O2, B5): only a site with the editor on has an _owner folder.
+  const ownerGuideWritten = siteConfig?.editor?.enabled === true;
+  if (ownerGuideWritten) writeOwnerGuide(outDir, siteConfig, root);
+  return { commit, showcaseRemoved, drafts, giftCardsRemoved, bookingRemoved, tryItWritten, editFontsWritten, ownerGuideWritten };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -263,6 +268,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { siteConfig } = await import(pathToFileURL(join(root, "site.config.ts")).href);
   const { fonts: brandFonts } = JSON.parse(readFileSync(join(root, "src/content/brand.json"), "utf8"));
   const result = finishBuild({ outDir: join(root, "out"), env: process.env, productionBranch: siteConfig.domain.productionBranch, siteConfig, brandFonts });
-  console.log(`Build stamp: ${result.commit ?? "no commit known"}${result.showcaseRemoved ? "; /blocks removed (production build)" : ""}${result.giftCardsRemoved ? "; gift cards not shipped (payments off)" : ""}${result.bookingRemoved ? "; booking not shipped (calendar off)" : ""}${result.tryItWritten ? "; try-it mode files written" : ""}${result.editFontsWritten ? "; editor font files copied" : ""}`);
+  console.log(`Build stamp: ${result.commit ?? "no commit known"}${result.showcaseRemoved ? "; /blocks removed (production build)" : ""}${result.giftCardsRemoved ? "; gift cards not shipped (payments off)" : ""}${result.bookingRemoved ? "; booking not shipped (calendar off)" : ""}${result.tryItWritten ? "; try-it mode files written" : ""}${result.editFontsWritten ? "; editor font files copied" : ""}${result.ownerGuideWritten ? "; owner handoff guide written" : ""}`);
   if (result.drafts) console.log("Drafts included (not a production build)");
 }

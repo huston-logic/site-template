@@ -21,6 +21,7 @@
     "check:search": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-search.mjs",
     "check:process": "node scripts/check-process.mjs",
     "showcase:record": "node --disable-warning=ExperimentalWarning scripts/showcase-record.mjs",
+    "handoff:guide": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/handoff-guide.mjs",
     "report:changes": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/change-report.mjs",
     "report:fixed-images": "node scripts/fixed-images.mjs",
     "report:marks": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/marks-report.mjs",

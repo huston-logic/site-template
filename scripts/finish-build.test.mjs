@@ -78,7 +78,7 @@ test("nothing is removed when neither variable is set, or when productionBranch 
 test("a CI build (GITHUB_SHA, no Workers Builds branch) keeps the showcase", () => {
   const outDir = fakeOut();
   const result = finishBuild({ outDir, env: { GITHUB_SHA: "ccc" }, productionBranch: "main" });
-  assert.deepEqual(result, { commit: "ccc", showcaseRemoved: false, drafts: true, giftCardsRemoved: true, bookingRemoved: true, tryItWritten: false, editFontsWritten: false });
+  assert.deepEqual(result, { commit: "ccc", showcaseRemoved: false, drafts: true, giftCardsRemoved: true, bookingRemoved: true, tryItWritten: false, editFontsWritten: false, ownerGuideWritten: false });
   assert.equal(existsSync(join(outDir, "blocks", "index.txt")), true);
 });
 
@@ -535,4 +535,23 @@ test("copyEditFonts copies only woff2 files", () => {
   const outDir = mkdtempSync(join(tmpdir(), "edit-fonts-out-"));
   assert.equal(copyEditFonts(outDir, source), 1);
   assert.deepEqual(editFontNames(outDir), ["display-x.woff2"]);
+});
+
+test("a build with the editor off writes no _owner folder", () => {
+  const outDir = fakeOut();
+  const result = finishBuild({ outDir, env: {}, productionBranch: "main", siteConfig });
+  assert.equal(result.ownerGuideWritten, false);
+  assert.equal(existsSync(join(outDir, "_owner")), false);
+});
+
+test("a build with the editor on writes the owner's handoff guide, its print script and nothing else under _owner", () => {
+  const outDir = fakeOut();
+  const config = { ...siteConfig, editor: { ...siteConfig.editor, enabled: true } };
+  const result = finishBuild({ outDir, env: {}, productionBranch: "main", siteConfig: config });
+  assert.equal(result.ownerGuideWritten, true);
+  const html = readFileSync(join(outDir, "_owner", "guide", "index.html"), "utf8");
+  assert.match(html, /<h1[^>]*>.*your site guide<\/h1>/);
+  assert.match(html, /<script src="\/owner\/guide\/print.js" defer>/);
+  assert.match(readFileSync(join(outDir, "_owner", "guide", "print.js"), "utf8"), /window\.print/);
+  assert.ok(readdirSync(join(outDir, "_owner")).every((name) => name === "guide"));
 });
