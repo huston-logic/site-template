@@ -129,8 +129,8 @@ export async function fulfil(deps: GiftCardDeps, provider: PaymentProvider, sess
   }
 
   // 2a. The one count of this sale (the monthly note): the payment is matched and paid and the ledger step has run, whatever the emails
-  // do next. One KV key per payment (worker/counts.ts), so a repeated or racing run counts it once.
-  deps.tally?.("order", payment.id, paidMs);
+  // do next. One KV key per payment (worker/counts.ts), in the month the session was created (`paidAt` can arrive later), so a repeated or racing run counts it once.
+  deps.tally?.("order", payment.id, session.created * 1000);
 
   // 2b. The certificate's account in the ledger, only while redemption is on and only for a sale started while it was on (sale.ts). Its last day is the certificate's own (one source, emails.ts).
   // On a PayPal site the row just saved IS the account, so there is nothing to open.

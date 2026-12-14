@@ -1918,6 +1918,22 @@ describe("the monthly count: one booking is one count, at the moment the calenda
     assert.equal(store.data.size, 1);
   });
 
+  test("the same payment seen with no paid time and again with one in the next month is one key, in the month it was created", async () => {
+    const w = worker();
+    await checkout(w, baseBody([FIRST(), SECOND()]));
+    const [session] = sessions;
+    assert.ok(session);
+    session.status = "complete";
+    session.payment_status = "paid";
+    session.chargeAt = null;
+    assert.equal((await deliver(w, session, "checkout.session.completed", counting())).status, 200);
+    session.chargeAt = Math.floor(Date.UTC(2026, 11, 2) / 1000);
+    assert.equal((await deliver(w, session, "checkout.session.completed", counting())).status, 200);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(store.data.size, 1);
+    assert.ok([...store.data.keys()][0]?.startsWith(`count:booking:${new Date(session.created * 1000).toISOString().slice(0, 7)}:`));
+  });
+
   test("a failed confirmation is zero, and the run that later succeeds is one", async () => {
     const w = worker();
     await checkout(w, baseBody([FIRST(), SECOND()]));
