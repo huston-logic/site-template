@@ -28,7 +28,7 @@ test("buildData assembles every gatherer from fakes, with nothing real reached",
   };
   const data = await buildData({
     args: { month: "2026-11", repo: "example/site", kv: false },
-    siteConfig: { editor: { enabled: false }, reports: { ga4PropertyId: null, searchConsoleSite: null } },
+    siteConfig: { editor: { enabled: true, editMode: { enabled: true } }, reports: { ga4PropertyId: null, searchConsoleSite: null } },
     handoff: { plan: "standard", from: { name: "Grant Huston", business: "Huston Logic" } },
     deps: { run, getToken: async () => null, readGa4: async () => assert.fail("x"), readSearch: async () => assert.fail("x"), fetch: () => {} },
   });

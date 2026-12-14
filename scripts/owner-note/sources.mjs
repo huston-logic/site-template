@@ -40,6 +40,13 @@ export function plainWords(pull) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** True for upkeep an owner would not care to read about (docs, tooling, tests, status notes), unless it has an `Owner note:` line. */
+export function isUpkeep(pull) {
+  if (/^\s*Owner note:/im.test(String(pull.body ?? ""))) return false;
+  const title = String(pull.title ?? "");
+  return /^(docs|chore|ci|test|build)(\([^)]*\))?!?:/i.test(title) || /\b(STATUS|PROCESS|CLAUDE|AGENTS)\.md\b|pre-commit|pre-push|\bhooks?\b/i.test(title);
+}
+
 /** "security" (Dependabot), "owner" (the owner's own published change) or "work" (Huston Logic's). */
 export function classify(pull) {
   const login = String(pull.user?.login ?? "");
@@ -81,7 +88,7 @@ export async function gatherGithub({ repo, month, run }) {
   out.facts["changes.passed"] = fact(merged.length, source);
   out.facts["changes.owner"] = fact(kinds.filter((k) => k === "owner").length, `${source}, made by the site editor`);
   out.facts["changes.security"] = fact(kinds.filter((k) => k === "security").length, `${source}, made by Dependabot`);
-  out.lists.work = merged.filter((_, i) => kinds[i] === "work").map((p) => ({ text: plainWords(p), source: `GitHub pull request #${p.number}` }));
+  out.lists.work = merged.filter((_, i) => kinds[i] === "work").map((p) => ({ text: plainWords(p), source: `GitHub pull request #${p.number}`, ...(isUpkeep(p) ? { upkeep: true } : {}) }));
   return out;
 }
 

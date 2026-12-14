@@ -10,9 +10,10 @@ const readJson = (file, fallback = null) => (existsSync(file) ? JSON.parse(readF
 const clean = (value) => (typeof value === "string" ? value.trim() : "");
 const MIME = { ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
 
-/** The page's name for an owner: its menu name, else the SEO title. */
-function pageName(file) {
-  return clean(file.menu?.label) || clean(file.title) || file.path;
+/** The page's name for an owner: its menu name, else the SEO title without its " | Business name" ending. */
+export function pageName(file) {
+  const title = clean(file.title).split(/\s+[|\u2013\u2014]\s+/)[0] ?? "";
+  return clean(file.menu?.label) || title.trim() || file.path;
 }
 
 /** The first heading-like words on the home page: the hero's `title`, else the first block's `title`. */
