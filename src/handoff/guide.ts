@@ -170,7 +170,7 @@ function signingIn(data: GuideData): string {
     : `Open ${data.host}/owner.`;
   return `<section id="signing-in" aria-labelledby="h-signin"><h2 id="h-signin">2. Signing in</h2>
 <p>There is one place to sign in.</p>
-${ol([where, "Type your email address. You sign in with the code we email you, or a passkey if you set one up.", "Choose Edit this site to change your pages. The first time, a hint says: Tap anything to change it."])}
+${ol([where, "Type your email address, then the code sent to it.", ...(data.on.editMode ? ["Choose Edit this site to change your pages. The first time, a hint says: Tap anything to change it."] : [])])}
 <h3>Add it to your home screen</h3>
 ${ul(["iPhone: tap Share, then Add to Home Screen.", "Android: open the browser menu, then Add to Home screen or Install."])}
 </section>`;
@@ -211,9 +211,11 @@ function asking(data: GuideData): string {
     ? "The ask box lets you say what you want in plain words. Open it with Ask for something else, or with Rewrite it for me on a text screen. It shows what it will do before it changes anything, and nothing goes public until you publish."
     : "The ask box is not switched on for your site yet, so asks go to Huston Logic (section 6). Here is what you can ask once it is on.";
   const credits =
-    data.credits !== null
+    data.on.askBox && data.credits !== null
       ? `Your plan has ${data.credits} AI credits a month. A small ask uses 1 credit. A medium ask uses 5.`
-      : "Your plan's AI credits a month are listed in section 8.";
+      : data.credits !== null
+        ? `Once the ask box is on, your plan has ${data.credits} AI credits a month. A small ask uses 1 credit. A medium ask uses 5.`
+        : "Your plan's AI credits a month are listed in section 8.";
   const ask = (title: string, a: { say: string; what: string }): string =>
     `<div class="ask"><h3>${esc(title)}</h3><q>${esc(a.say)}</q><p>${esc(a.what)}</p></div>`;
   return `<section id="asking" aria-labelledby="h-ask"><h2 id="h-ask">4. Asking</h2>
