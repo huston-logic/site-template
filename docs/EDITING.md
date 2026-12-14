@@ -564,7 +564,8 @@ Try-it mode is a demo of Edit mode for a visitor with no account. The visitor tr
 #### How a visitor turns it on
 
 - Add `?try-it` to any page's address, for example `https://[[Site domain]]/?try-it`.
-- A site can show a button or a link to try it. Its link is the page's path followed by `?try-it`, for example `/services?try-it`. The content check accepts only that form. The button's words are the page's own copy, as for any button.
+- A site can show a button or a link to try it. Its link is the page's path followed by `?try-it`, for example `/services?try-it`. The content check accepts that form and `?try-it=<step>` (below), nothing else. The button's words are the page's own copy, as for any button.
+- **A link can open the demo at one screen.** `?try-it=headline` opens the page's headline on its Text screen, `?try-it=style` opens the Style screen and `?try-it=sample` plays the demo's first sample ask (it scrolls to the headline and shows the change). The list is `TRY_IT_STEPS` in `src/edit-mode/try-it-steps.ts`; the content check refuses any other value in a link, and a visitor who types another value gets the plain demo. The value leaves the address once the demo has started, so a reload is the plain demo. A step the page cannot show does nothing. Nothing is sent or saved. The demo ask (`tryIt.ai` on) has no `sample` step.
 - A signed-in owner with Edit mode always gets the real editor, not the demo.
 
 #### What it never does

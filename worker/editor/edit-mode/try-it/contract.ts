@@ -7,6 +7,8 @@ import type { EditableField } from "../../../../src/edit-mode/fields.ts";
 
 /** The address form that turns try-it mode on: any page with `?try-it`. */
 export const TRY_IT_PARAM = "try-it";
+/** The steps a link can name as `?try-it=<step>` (src/edit-mode/try-it-steps.ts). */
+export { TRY_IT_STEPS, type TryItStep } from "../../../../src/edit-mode/try-it-steps.ts";
 /** The tab's flag (`sessionStorage`), set by the loader while the visitor is in try-it mode; Exit removes it. */
 export const TRY_IT_FLAG = "hl-try";
 /** Where finish-build.mjs writes try-it's static files inside ./out (and so their served paths). */

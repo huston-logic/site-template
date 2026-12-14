@@ -2,6 +2,7 @@
 // file, the block number and the field. Pure (no file access): the caller passes the pages and a small view of the repo.
 // Import-free apart from its siblings, so Node scripts and Next both load it.
 import { BOOKING_FORM_ID } from "../booking/schema.ts";
+import { TRY_IT_STEPS } from "../edit-mode/try-it-steps.ts";
 import {
   CATALOG_BLOCK,
   ID_RE,
@@ -127,7 +128,8 @@ export function vagueLinkProblem(text: string, what: string): string | null {
 
 const LINK_HELP = "Use /page, /page#anchor, https://..., mailto:, tel:, @booking or a PDF like /files/price-sheet-k3x9q2mz.pdf.";
 
-const TRY_IT_SUFFIX = "?try-it";
+// `?try-it` or `?try-it=<step>` (src/edit-mode/try-it-steps.ts): nothing else after it.
+const TRY_IT_SUFFIX = new RegExp(`\\?try-it(?:=(?:${TRY_IT_STEPS.join("|")}))?$`);
 
 /** Why a link is not allowed, or null. */
 function linkProblem(href: string, ctx: Context): string | null {
@@ -162,8 +164,8 @@ function linkProblem(href: string, ctx: Context): string | null {
   }
   if (href.startsWith("/")) {
     // Try-it mode's way in (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T3): `<page path>?try-it`, nothing after it.
-    const tryIt = href.endsWith(TRY_IT_SUFFIX) && !href.includes("#");
-    const target = tryIt ? href.slice(0, -TRY_IT_SUFFIX.length) : href;
+    const tryIt = TRY_IT_SUFFIX.exec(href);
+    const target = tryIt !== null && !href.includes("#") ? href.slice(0, tryIt.index) : href;
     const hash = target.indexOf("#");
     const path = hash === -1 ? target : target.slice(0, hash);
     const anchor = hash === -1 ? null : target.slice(hash + 1);
