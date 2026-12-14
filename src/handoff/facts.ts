@@ -25,6 +25,8 @@ export interface ResolvedFacts {
   priceText: string;
   /** True when the fee override replaces the plan's price. */
   feeOverride: boolean;
+  /** True when the fee override says the plan costs nothing ("No charge"); the guide then shows no price. */
+  free: boolean;
   lines: string[];
   note: string;
   both: string[];
@@ -47,6 +49,33 @@ export function creditsFromLines(lines: readonly string[]): number | null {
     if (match?.[1] !== undefined) return Number(match[1].replace(/,/g, ""));
   }
   return null;
+}
+
+/** An explicit "costs nothing" fee: "No charge", "Free", "Free for now", "No cost", "Included", "Complimentary", "Waived", "$0". */
+export function isFreeFee(fee: unknown): boolean {
+  const value = text(fee).replace(/[.!\s]+$/, "");
+  if (/\b(then|after|until)\b/i.test(value)) return false;
+  if (/\d/.test(value) && !/^\$0(\.0+)?(\s*(a|per|\/)\s*(month|mo))?$/i.test(value)) return false;
+  return /^(no[ -]?(charge|cost|fee)|free( for now)?|at no (charge|cost)|included( at no (charge|cost))?|complimentary|waived|nil|\$0(\.0+)?(\s*(a|per|\/)\s*(month|mo))?)$/i.test(value);
+}
+
+export type Speaker = "we" | "I" | "neutral";
+
+/**
+ * Who the site speaks as, from `speaks` in voice.json. "we", "our", "us" or "the business's own voice" is we; "I", "my",
+ * "first person", "one person" or "solo" is I; blank, both, or neither is neutral (the business is "the business"/"your").
+ * A word after never, not, no, without or avoid ("never we") does not count.
+ */
+export function speakerFor(speaks: unknown): Speaker {
+  const raw = text(speaks);
+  // A negation takes the whole phrase after it, up to the next full stop, comma or semicolon.
+  const words = raw.replace(/\b(never|not|no|without|avoid|don['’]t|do not)\b[^.,;]*/gi, " ");
+  const we = /\b(we|our)\b/i.test(words) || /(^|[^A-Za-z-])us(?![A-Za-z-])/.test(words) || /business['’]?s? own voice|voice of the business|first[ -]person plural/i.test(words);
+  const plural = /first[ -]person plural/i.test(words);
+  const one = /\bI\b/.test(words) || /\b(my|me)\b|one person|\bsolo\b|\bsole\b/i.test(words) || (!plural && /first[ -]person/i.test(words));
+  if (we && !one) return "we";
+  if (one && !we) return "I";
+  return "neutral";
 }
 
 export function resolveFacts(input: unknown): ResolvedFacts {
@@ -77,6 +106,7 @@ export function resolveFacts(input: unknown): ResolvedFacts {
     planName,
     priceText: fee !== "" ? fee : planPrice,
     feeOverride: fee !== "",
+    free: isFreeFee(fee),
     lines,
     note: text(plan?.note),
     both,

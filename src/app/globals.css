@@ -13,6 +13,14 @@
   --ease-hover: ease-out;
   --motion-enter-distance: 16px;
   --duration-enter: 600ms;
+  /* The optional motion layer (site.config.ts `motion`): hero entrance, arrive-on-scroll, press. Used by hl.css only. */
+  --duration-hero: 700ms;
+  --hero-stagger: 90ms;
+  --motion-hero-distance: 18px;
+  --duration-arrive: 600ms;
+  --arrive-stagger: 70ms;
+  --motion-arrive-distance: 20px;
+  --press-scale: 0.99;
 
   --default-transition-duration: var(--duration-feedback);
   --default-transition-timing-function: var(--ease-site);

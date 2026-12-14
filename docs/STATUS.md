@@ -9,7 +9,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 (follow-up) open, auto-merge queued.
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #100 (handoff guide) merged; #99 (try-it deep links), #101 (monthly note counts and Owner note line), #102 (motion options) and the a11y hydration PR open, auto-merge queued.
 - **Edit mode (#61 to #91; build 10 nearly done), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
@@ -120,31 +120,31 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 - Every client gets a guide to their own site at handoff, as a page and a PDF, built from its settings; the plans (Standard $17, Plus $39 a month) are words in one file per site.
 - Each owner gets one short monthly note (site health, people who reached out, what changed); Plus adds search and ad results read from Google Analytics and Search Console. Sending is not built yet.
 - Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
-- A tap now picks the most specific thing under the finger; when several things are there, the sheet lists them under "Something else here?".
-- While typing, bold shows as bold (never symbols); only the formats a site allows are offered, and no per-word colors, sizes or fonts.
 - Owners can add, take out, reorder and hide any repeated items (steps, cards, questions) and hide any section; hidden things are kept and never shown to visitors.
 - Words that appear in several places can be changed in one place or everywhere, as one step; a medium ask says whether it reaches one page or the whole site.
-- An AI plan that answered but could not be used keeps its credits; credits come back only when the AI service itself failed.
 - Events is a new building block (off by default); an events page can be asked for, and connecting a calendar goes to Huston Logic as a one-time setup.
 - Every ask now shows each thing it changed, one at a time, with Undo; on a computer the editor is a side panel.
 - Every "Send this to Huston Logic" offers one optional box for anything else the owner wants Grant to know.
+- The monthly note counts each booking and order exactly once, and lists changes in plain words from each PR's "Owner note:" line.
+- The handoff guide speaks as the site speaks and shows only examples of what the site has; a free plan reads as included.
+- A site can turn on gentle motion (hero entrance, arrive on scroll, press states); it is off unless Huston Logic turns it on.
 
-## Last run: owner home, handoff guide and monthly note (2026-12-14)
+## Last run: guide, monthly note, try-it links, motion options (2026-12-14)
 
-Process run from Grant's brief of 13 December, stage 1 of 3 (then Structural Integrity Engineering, then hustonlogic.com). Opus
-planned, reviewed and merged; three Sonnet implementers in parallel worktrees; PRs one at a time from the session branch.
-- **#95** the owner home: four tiles, read-only Connections, `/owner/guide` and `/owner/notes` served from `out/_owner/` behind the
-  sign-in (public `/_owner/` is a 404). **#96** the handoff guide (`handoff.json`, nine sections, cover, DRAFT marks, print and PDF,
-  try-it stills). **#97** the monthly note (`npm run owner-note`, GitHub, counts, credits and Google readers with provenance;
-  monthly counts in `EDITOR_KV`; review fixes to the guide).
-- **#98** words that read wrong on a real site, found by building Dylan's guide and note: "added to your site", not "went live"; no tapping tip while Edit mode is off; page names without the " | Business" ending; upkeep counted but not listed for the owner.
-- **Caught and fixed:** CodeQL flagged a hand-escaped regex in a test (#95); the guide's bare file names would have resolved
-  outside `/owner/guide/`; the guide promised credits and an Edit mode step while they were off.
-- **Proof:** an editor-off production build of each PR is identical to `main` file for file (ids normalized). Visitors get nothing new.
+Process run, stage 4 of Grant's brief of 14 December (stages 1 to 3 were on hustonlogic.com). Opus planned and reviewed; four
+Sonnet implementers in parallel worktrees; paused once for usage and resumed (22:29 UTC). One PR per feature area.
+- **#100** the handoff guide (merged): speaks as the site (`speakerFor` reads `voice.json`), examples only for what the site has
+  (no booking for an engineering firm), a free plan reads as included, "editing not on" said once at the top.
+- **#101** the monthly note: one booking or order is one count by construction (one opaque KV key per item, the month from the
+  checkout's creation time; races, re-deliveries and retries count once); `Owner note:` lines read safely; the PR template and
+  PROCESS.md rule 20.
+- **#99** `?try-it=<step>` links ported (output unchanged); **#102** motion options, off by default (off = 22 screens identical).
+- **This PR:** specs that rebuild the showcase wait for hydration (a race seen on hustonlogic.com: 4 in 10 failed; now 0).
+- **Caught in review:** marks could double count (now per-item keys); "Free for 3 months, then $20" read as free; hidden arrivals.
 
-| Measure | #95 | #96 | #97 |
-|---|---|---|---|
-| Wall-clock time | 01:18 to 01:54 UTC | 01:20 to 02:05 | 01:20 to see the PR |
-| Commits | 5 | 4 plus the merge | 4 plus the merge |
-| Time in checks | about 6 minutes | about 5 minutes | about 5 minutes |
-| Time waiting on CI | 17 minutes (one CodeQL fix) | 9 minutes | see the PR |
+| Measure | Value |
+|---|---|
+| Wall-clock time | about 1 hour of work across 08:00 to 08:31 and 22:29 to 23:30 UTC (paused between) |
+| Commits | about 20 across five branches |
+| Time in checks | about 25 minutes (full checks, two pixel-identical proofs, a11y specs) |
+| Time waiting on CI | auto-merge queued; see each PR |

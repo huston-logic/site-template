@@ -14,6 +14,7 @@ import { getGiftCards } from "@/lib/gift-cards";
 import { BOOKING_BLOCK } from "@/booking/schema";
 import { GIFT_CARD_BLOCK } from "@/gift-cards/schema";
 import { blockComponents } from "./components";
+import { WithArrive } from "@/motion/arrive-slot";
 import { EnterObserver } from "./EnterObserver";
 import { registry } from "./definitions";
 import { spacingFor } from "./rhythm";
@@ -111,11 +112,15 @@ export function BlockRenderer({ blocks, page, path }: { blocks: readonly BlockIn
       })}
       {EDIT_MARKERS && path !== undefined ? (
         <>
-          <EnterObserver />
+          <WithArrive>
+            <EnterObserver />
+          </WithArrive>
           <LookExamples />
         </>
       ) : (
-        <EnterObserver />
+        <WithArrive>
+          <EnterObserver />
+        </WithArrive>
       )}
     </div>
   );

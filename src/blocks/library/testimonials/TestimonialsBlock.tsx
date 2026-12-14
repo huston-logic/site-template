@@ -3,6 +3,7 @@ import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { itemText } from "@/blocks/list-format";
 import { itemKey } from "@/edit-mode/doc-keys";
+import { arrive, liftClass } from "@/motion/attrs";
 import { docMark, field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
@@ -45,7 +46,7 @@ export function TestimonialsBlock({ content, variant, anchor, headingId, items }
   return (
     <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
       <Container>
-        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
+        <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")} {...arrive("rise")}>
           <Text>{content.heading}</Text>
         </h2>
         {feature && first ? (
@@ -60,9 +61,9 @@ export function TestimonialsBlock({ content, variant, anchor, headingId, items }
             </figure>
             {rest.length > 0 ? (
               <ul role="list" className={`mt-14 grid gap-6 md:grid-cols-2 ${rest.length >= 3 ? "lg:grid-cols-3" : ""}`}>
-                {rest.map((quote) => (
-                  <li key={quote.slug} {...docMark(itemKey("testimonials", quote.slug))}>
-                    <Card as="figure" className="h-full p-8">
+                {rest.map((quote, index) => (
+                  <li key={quote.slug} {...docMark(itemKey("testimonials", quote.slug))} {...arrive("rise", (index % 3) + 1)}>
+                    <Card as="figure" className={`h-full p-8${liftClass}`}>
                       <blockquote className="font-voice text-quote italic">
                         <p {...field("/quote")}>
                           <Text>{quote.quote}</Text>
@@ -77,9 +78,9 @@ export function TestimonialsBlock({ content, variant, anchor, headingId, items }
           </>
         ) : (
           <ul role="list" className={`mt-12 grid gap-6 md:grid-cols-2 ${three ? "lg:grid-cols-3" : ""}`}>
-            {quotes.map((quote) => (
-              <li key={quote.slug} {...docMark(itemKey("testimonials", quote.slug))}>
-                <Card as="figure" className="h-full p-8">
+            {quotes.map((quote, index) => (
+              <li key={quote.slug} {...docMark(itemKey("testimonials", quote.slug))} {...arrive("rise", (index % 3) + 1)}>
+                <Card as="figure" className={`h-full p-8${liftClass}`}>
                   <blockquote className="font-voice text-quote italic">
                     <p {...field("/quote")}>
                       <Text>{quote.quote}</Text>

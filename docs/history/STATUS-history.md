@@ -4,6 +4,33 @@ Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; t
 Rules for keeping it: CLAUDE.md, "Status and source of truth". Task list for the Nov 18 autonomous run: `docs/PLAN.md`.
 Last verified with `gh` on 2026-11-22.
 
+
+## Last run: owner home, handoff guide and monthly note (2026-12-14)
+
+Process run from Grant's brief of 13 December, stage 1 of 3 (then Structural Integrity Engineering, then hustonlogic.com). Opus
+planned, reviewed and merged; three Sonnet implementers in parallel worktrees; PRs one at a time from the session branch.
+- **#95** the owner home: four tiles, read-only Connections, `/owner/guide` and `/owner/notes` served from `out/_owner/` behind the
+  sign-in (public `/_owner/` is a 404). **#96** the handoff guide (`handoff.json`, nine sections, cover, DRAFT marks, print and PDF,
+  try-it stills). **#97** the monthly note (`npm run owner-note`, GitHub, counts, credits and Google readers with provenance;
+  monthly counts in `EDITOR_KV`; review fixes to the guide).
+- **#98** words that read wrong on a real site, found by building Dylan's guide and note: "added to your site", not "went live"; no tapping tip while Edit mode is off; page names without the " | Business" ending; upkeep counted but not listed for the owner.
+- **Caught and fixed:** CodeQL flagged a hand-escaped regex in a test (#95); the guide's bare file names would have resolved
+  outside `/owner/guide/`; the guide promised credits and an Edit mode step while they were off.
+- **Proof:** an editor-off production build of each PR is identical to `main` file for file (ids normalized). Visitors get nothing new.
+
+| Measure | #95 | #96 | #97 |
+|---|---|---|---|
+| Wall-clock time | 01:18 to 01:54 UTC | 01:20 to 02:05 | 01:20 to see the PR |
+| Commits | 5 | 4 plus the merge | 4 plus the merge |
+| Time in checks | about 6 minutes | about 5 minutes | about 5 minutes |
+| Time waiting on CI | 17 minutes (one CodeQL fix) | 9 minutes | see the PR |
+
+For the master lines moved here on 2026-12-14 (unchanged):
+
+- A tap now picks the most specific thing under the finger; when several things are there, the sheet lists them under "Something else here?".
+- While typing, bold shows as bold (never symbols); only the formats a site allows are offered, and no per-word colors, sizes or fonts.
+- An AI plan that answered but could not be used keeps its credits; credits come back only when the AI service itself failed.
+
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template (`is_template` is true). Default branch `main`, ruleset

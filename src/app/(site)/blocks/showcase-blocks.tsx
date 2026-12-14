@@ -1,6 +1,7 @@
 import { BlockView } from "@/blocks/BlockRenderer";
 import { collectionFor } from "@/collections/definitions";
 import { EnterObserver } from "@/blocks/EnterObserver";
+import { WithArrive } from "@/motion/arrive-slot";
 import { registry } from "@/blocks/definitions";
 import type { AnyBlockDefinition, BlockInstance } from "@/blocks/schema";
 import { Container } from "@/components/hl/Container";
@@ -70,7 +71,9 @@ export function ShowcaseBlocks() {
           );
         }),
       )}
-      <EnterObserver />
+      <WithArrive>
+        <EnterObserver />
+      </WithArrive>
     </div>
   );
 }
