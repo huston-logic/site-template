@@ -21,9 +21,11 @@ const complete: GuideData = {
     small: { say: "Make the home page headline shorter. It says: Fresh bread, baked at dawn", what: "Changes one headline." },
     medium: { say: "Make the About page friendlier.", what: "Rewrites one page." },
     big: { say: "Sell gift cards on the site.", what: "A new feature." },
+    more: [{ say: "Add a new event to the Events page.", what: "Adds one event." }],
   },
+  speaker: "neutral",
   brand: { palette: { ink: "#1c1917", accent: "#1e4fa3", tint: "#e8eefa", line: "#d6d3d1" }, logo: null },
-  facts: { planName: "Standard", priceText: "$17 a month", feeOverride: false, lines: ["Hosting", "100 AI credits a month"], note: "Requests to Huston Logic are quoted one at a time.", both: ["Grant answers within two business days."], fromName: "Grant Huston", fromBusiness: "Huston Logic" },
+  facts: { planName: "Standard", priceText: "$17 a month", feeOverride: false, free: false, lines: ["Hosting", "100 AI credits a month"], note: "Requests to Huston Logic are quoted one at a time.", both: ["Grant answers within two business days."], fromName: "Grant Huston", fromBusiness: "Huston Logic" },
   missing: [],
 };
 // A 1 by 1 picture stands in for each screenshot.
