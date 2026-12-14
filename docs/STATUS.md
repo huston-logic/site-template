@@ -9,7 +9,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 open, auto-merge queued.
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 (follow-up) open, auto-merge queued.
 - **Edit mode (#61 to #91; build 10 nearly done), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
@@ -137,6 +137,7 @@ planned, reviewed and merged; three Sonnet implementers in parallel worktrees; P
   sign-in (public `/_owner/` is a 404). **#96** the handoff guide (`handoff.json`, nine sections, cover, DRAFT marks, print and PDF,
   try-it stills). **#97** the monthly note (`npm run owner-note`, GitHub, counts, credits and Google readers with provenance;
   monthly counts in `EDITOR_KV`; review fixes to the guide).
+- **#98** words that read wrong on a real site, found by building Dylan's guide and note: "added to your site", not "went live"; no tapping tip while Edit mode is off; page names without the " | Business" ending; upkeep counted but not listed for the owner.
 - **Caught and fixed:** CodeQL flagged a hand-escaped regex in a test (#95); the guide's bare file names would have resolved
   outside `/owner/guide/`; the guide promised credits and an Edit mode step while they were off.
 - **Proof:** an editor-off production build of each PR is identical to `main` file for file (ids normalized). Visitors get nothing new.
