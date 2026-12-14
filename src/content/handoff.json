@@ -1,0 +1,34 @@
+{
+  "plan": "standard",
+  "fee": null,
+  "plans": {
+    "standard": {
+      "name": "Standard",
+      "price": "$17 a month",
+      "lines": [
+        "Hosting",
+        "Every change checked before it goes live",
+        "Security updates",
+        "The editor, with unlimited changes by tapping",
+        "100 AI credits a month",
+        "This guide",
+        "A monthly note on your site's health, the people who reached out, and what changed"
+      ],
+      "note": "Requests to Huston Logic are quoted one at a time."
+    },
+    "plus": {
+      "name": "Plus",
+      "price": "$39 a month",
+      "lines": [
+        "Everything in Standard",
+        "300 AI credits a month",
+        "Search and ad results in the monthly note, with written suggestions",
+        "A search refresh each quarter",
+        "One blog post each quarter, drafted in your voice and checked by Grant"
+      ],
+      "note": ""
+    }
+  },
+  "both": ["Grant answers within two business days.", "Small changes are included for six weeks after launch."],
+  "from": { "name": "Grant Huston", "business": "Huston Logic" }
+}

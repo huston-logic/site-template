@@ -68,3 +68,6 @@ secrets/
 
 # Claude Code's temporary git worktrees
 /.claude/worktrees/
+
+# The handoff guide and its pictures (npm run handoff:guide)
+/out-handoff/

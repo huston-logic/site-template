@@ -89,6 +89,7 @@ Search steps not in this repo live in the Drive doc "10 Huston Logic: SEO and AI
 |---|---|---|---|
 | E1 | Handoff guide lists what Huston Logic holds and what the client holds (every account, who owns it, how to log in, who to call), and says the client can ask for it all to be moved (see `docs/OFFBOARDING.md`) | G | Doc in `03 Ship` |
 | E2 | Walkthrough done (screen share) | G + C | Date logged |
+| E2a | The owner's site guide is built (`npm run handoff:guide -- --shots --keep-shots`), shows no DRAFT mark, and is walked through with the owner on the E2 call (`docs/EDITING.md`, "The handoff guide") | G + C | `out-handoff/guide.pdf` has no DRAFT mark; the walk is recorded in `docs/STATUS.md` |
 | E3 | Access review: who has access to what is listed, Grant's access included; client knows how to remove it | G | Record in `03 Ship` |
 
 ### F. After launch

@@ -664,6 +664,16 @@ The captions are the exported constant `STEPS` (grouped in `CHAPTERS`) in `scrip
 
 `--live --url <address>` types the asks for real instead of playing the samples, for a later run against a live model: for example `npm run showcase:record -- --live --url "https://example.com/?try-it"` on a site whose demo ask is on. It is never the default, because it spends credits. `scripts/showcase-record.test.mjs` tests the pure parts (arguments, the story, the frame sizes, the WebVTT writer, the budget).
 
+### The handoff guide
+
+At handoff the owner gets a guide to their own site: what is live, how to sign in, how to change things by tapping, how to ask, what only Huston Logic changes, what is checked, the plan, and a one-page card of the five things they will do most. It is drawn by one pure renderer, `src/handoff/guide.ts`, from facts that `scripts/handoff/guide-data.mjs` reads from this site's own files (`site.config.ts`, the live page files, `business.json`, `brand.json`), so it only promises what this site's settings allow (no Style steps on a `fixedBrand` site, no photo steps while uploads are off).
+
+- **In the site.** While `editor.enabled` is true, the build writes `out/_owner/guide/index.html`, `print.js` and any pictures from `src/content/handoff-shots/` (`[a-z0-9-]+.jpg`). With the editor off there is no `_owner` folder. The Worker serves them to the signed-in owner at `/owner/guide`.
+- **As a file.** `npm run handoff:guide` writes `out-handoff/guide.html` (one file, pictures inside, no script) and `out-handoff/guide.pdf` (Letter, "Page N of M" and the business name in the footer), using the installed Chrome (`SHOWCASE_CHROME`, default `/usr/bin/google-chrome`). `out-handoff/` is git-ignored.
+- **Pictures.** `-- --shots` first photographs this site's try-it editor at 390 by 844 (run `npm run build` first) into `out-handoff/shots/`: `text`, `photo`, `button`, `section`, `switch-page`, `style`, `business`, `files`, `undo` and `publish`. A screen the demo does not have on this site is skipped and reported (the demo has no Review and publish step, and a site with no photo has no `photo`). `--keep-shots` also copies them to `src/content/handoff-shots/`, which the in-site guide shows once committed. Without pictures every step is still a complete numbered list. `--out <folder>` changes the output folder.
+- **The facts.** `src/content/handoff.json` holds the plan (`standard` or `plus`), an optional `fee` that replaces the price ("No charge"), the two plans' names, prices and lines, the two lines both plans share and who the guide is from. Any value may be blank. These are words in a guide only; they change no credit setting.
+- **DRAFT.** While any fact is blank (or the business name, the address or the home headline is still a placeholder), a "DRAFT: not ready to hand over" mark repeats on every printed page and a "Missing before handoff" list sits on the cover. A blank never fails a build.
+
 ## Collections, business details, brand and the notice
 
 Besides page text, the owner can ask for these by chat. Each one goes through the same steps as a page change: the list, the yes, the optional preview, then publish. Limits are the ones the site checks.
