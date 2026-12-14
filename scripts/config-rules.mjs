@@ -490,6 +490,21 @@ function redemptionProblems(c) {
   return problems;
 }
 
+/** Problems with the `reports` group (the monthly note's Google readers). Missing, or both null, is off. */
+export function reportsProblems(r) {
+  if (r === undefined || r === null) return [];
+  const problems = [];
+  const { ga4PropertyId, searchConsoleSite } = r;
+  if (ga4PropertyId !== null && ga4PropertyId !== undefined && !(typeof ga4PropertyId === "string" && /^\d{5,15}$/.test(ga4PropertyId))) {
+    problems.push(`site.config.ts  reports.ga4PropertyId must be null or the GA4 property number (digits only, as a string), not ${JSON.stringify(ga4PropertyId)}`);
+  }
+  if (searchConsoleSite !== null && searchConsoleSite !== undefined) {
+    const ok = typeof searchConsoleSite === "string" && (/^sc-domain:[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(searchConsoleSite) || /^https:\/\/[^\s/]+\/(?:[^\s]*\/)?$/.test(searchConsoleSite));
+    if (!ok) problems.push(`site.config.ts  reports.searchConsoleSite must be null, "sc-domain:example.com" or an https address ending in "/", not ${JSON.stringify(searchConsoleSite)}`);
+  }
+  return problems;
+}
+
 /** Problems with the `fixedMenu` setting. Missing or false is off (each page file's `menu` entry is the menu). */
 function fixedMenuProblems(c) {
   const f = c.fixedMenu;
@@ -531,7 +546,7 @@ function contactPathProblems(c) {
 
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...tryItProblems(c), ...trackingProblems(c.tracking)];
+  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...tryItProblems(c), ...trackingProblems(c.tracking), ...reportsProblems(c.reports)];
 }
 
 function siteProblems(c) {

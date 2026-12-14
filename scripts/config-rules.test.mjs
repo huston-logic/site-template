@@ -487,6 +487,21 @@ describe("forms caps", () => {
   });
 });
 
+describe("configProblems: reports", () => {
+  test("null and missing are fine; good values pass", () => {
+    assert.deepEqual(configProblems({ ...config(), reports: { ga4PropertyId: null, searchConsoleSite: null } }), []);
+    assert.deepEqual(configProblems({ ...config(), reports: { ga4PropertyId: "123456789", searchConsoleSite: "sc-domain:example.com" } }), []);
+    assert.deepEqual(configProblems({ ...config(), reports: { ga4PropertyId: "123456789", searchConsoleSite: "https://www.example.com/" } }), []);
+  });
+  test("a measurement id, a number, or a site without the slash fails", () => {
+    const problems = configProblems({ ...config(), reports: { ga4PropertyId: "G-ABC123DEF4", searchConsoleSite: "https://www.example.com" } });
+    assert.equal(problems.length, 2);
+    assert.match(problems[0], /reports\.ga4PropertyId/);
+    assert.match(problems[1], /reports\.searchConsoleSite/);
+    assert.equal(configProblems({ ...config(), reports: { ga4PropertyId: 123456789, searchConsoleSite: "example.com" } }).length, 2);
+  });
+});
+
 describe("configProblems: tracking", () => {
   const none = { ga4MeasurementId: null, googleAds: { id: null, leadLabel: null, purchaseLabel: null }, metaPixelId: null };
 

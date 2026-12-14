@@ -71,3 +71,5 @@ secrets/
 
 # The handoff guide and its pictures (npm run handoff:guide)
 /out-handoff/
+# The monthly note's working files (npm run owner-note)
+/out-notes/

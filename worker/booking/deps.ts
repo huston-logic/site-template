@@ -1,6 +1,7 @@
 import type { BookingConfig, BookingSettings } from "../../src/booking/schema.ts";
 import type { FormDefinition } from "../../src/forms/schema.ts";
 import type { PaymentsConfig } from "../../src/payments/config.ts";
+import type { CountKind } from "../counts.ts";
 import type { WorkerConfig } from "../config.ts";
 import type { ContactEnv, Mode, SaveStatus } from "../env.ts";
 import type { Delivery } from "../forms.ts";
@@ -37,4 +38,6 @@ export interface BookingDeps {
   lock: SlotLock | null;
   /** The one place a ledger row is saved (`saveSubmission` in worker/contact.ts). */
   save: (mode: Mode, delivery: Delivery) => Promise<SaveStatus>;
+  /** Adds one to the month's count (worker/counts.ts). Absent in tests and off the live site; never awaited. */
+  tally?: (kind: CountKind) => void;
 }

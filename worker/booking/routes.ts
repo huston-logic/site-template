@@ -1,4 +1,5 @@
 import { CHECKOUT_PATH, CONFIRM_PATH, GIFT_CERTIFICATE_PATH, RELEASE_PATH, TIMES_PATH } from "../../src/booking/api.ts";
+import type { CountKind } from "../counts.ts";
 import { BOOKING_FORM_ID, type BookingSettings } from "../../src/booking/schema.ts";
 import bundledBooking from "../../src/content/booking.json" with { type: "json" };
 import { parseForm } from "../../src/forms/validate.ts";
@@ -42,10 +43,11 @@ export interface BuildInput {
   url: URL;
   options: BookingOptions & { now?: () => number };
   save: (mode: Mode, delivery: Delivery) => Promise<SaveStatus>;
+  tally?: (kind: CountKind) => void;
 }
 
 /** The deps for one request or cron run, or null when booking is off or the details form is not usable (fails closed). */
-export function buildBookingDeps({ config, env, mode, url, options, save }: BuildInput): BookingDeps | null {
+export function buildBookingDeps({ config, env, mode, url, options, save, tally }: BuildInput): BookingDeps | null {
   const { booking } = config;
   if (!booking) return null;
   const entry = formFiles.find((file) => file.id === BOOKING_FORM_ID);
@@ -67,6 +69,7 @@ export function buildBookingDeps({ config, env, mode, url, options, save }: Buil
     calendar: options.calendar ?? googleCalendar(env.GOOGLE_SERVICE_ACCOUNT_KEY),
     lock: options.lock ?? durableLock(env.BOOKING_LOCK),
     save,
+    ...(tally ? { tally } : {}),
   };
 }
 

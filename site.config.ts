@@ -281,4 +281,14 @@ export const siteConfig = {
     /** Meta Pixel ID (15 to 17 digits). */
     metaPixelId: null as string | null,
   },
+  /**
+   * Where the monthly note reads its totals (docs/TRACKING.md, "Reports for the monthly note"). Owner-only; both null means the
+   * note leaves those sections out. `ga4PropertyId` is the GA4 property's number (digits only, not the "G-" measurement ID);
+   * `searchConsoleSite` is "sc-domain:example.com" or an https address ending in "/". The service account must be added as a
+   * viewer of each. No secret lives here.
+   */
+  reports: {
+    ga4PropertyId: null as string | null,
+    searchConsoleSite: null as string | null,
+  },
 } as const;

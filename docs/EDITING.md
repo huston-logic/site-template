@@ -1144,6 +1144,16 @@ The owner signs in at `https://[[Site domain]]/owner`. The page is plain HTML. I
 
 Review and publish, Withdraw and Undo all go to a confirmation page that shows the change list before anything happens.
 
+## Your notes
+
+Once a month Huston Logic can write the owner a short note about the site: what changed, how fast and accessible it is, how many people got in touch and, on the Plus plan, where visits and searches came from. It is under 250 words, written in the first person, with no AI call. It never holds a name or a word from a form, only counts.
+
+- **Making one** (Huston Logic, on its own computer): `npm run owner-note -- --month 2026-11 [--repo owner/name] [--kv] [--suggestions file] [--save]`. It writes `out-notes/<month>/`: `note.html` (the owner's page), `note-email.html` (tables and inline styles only), `review.html` (Grant's copy: each number with its source, then a "not connected" list for every part it could not reach) and `data.json`. `--kv` reads the monthly counts and the asks used with Wrangler and Huston Logic's own Cloudflare login; without it those parts are "not connected". `--suggestions` is a plain-text file of lines for the Plus note's "My suggestions". The command never runs in CI.
+- **Saving one:** `--save` writes `src/content/owner-notes/<month>.json` (the owner's sections only: counts, words, scores and their source labels). The build renders it to `out/_owner/notes/` while `editor.enabled` is true; the signed-in owner reads the list at `/owner/notes` and a month at `/owner/notes/<month>`, newest first. A site with no saved note, or with the editor off, builds no notes folder.
+- **Where the numbers come from:** GitHub (merged pull requests, Dependabot as security updates, the editor's changes as the owner's own, the rest as Huston Logic's work, each in plain words from an `Owner note:` line in the pull request or its cleaned title), the Lighthouse reports of the latest green `main` run (GitHub keeps them 14 days), the monthly counts the contact Worker keeps (`count:<kind>:<month>` in the editor's KV: a number and nothing else), the ask box's counts, and, on Plus, Google Analytics and Search Console (docs/TRACKING.md, "Reports for the monthly note").
+- **Plain rules for "One thing worth doing next month":** accessibility under 100, then no change of the owner's own, then a contact count of 0 with visits, then a neutral line. First that applies wins.
+- **Sending** is only a proposal: docs/proposals/monthly-note-send.md.
+
 ## Speed
 
 These are measured on real runs of GitHub Actions, on 2026-11-24 and 2026-11-25:

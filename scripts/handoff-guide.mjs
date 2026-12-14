@@ -20,7 +20,7 @@ export function checkOut(value) {
   if (value.split(/[\\/]+/).includes("..")) throw new Error('--out must stay inside the project: no ".." in it.');
   const clean = normalize(value).split(sep).filter((part) => part !== "." && part !== "");
   if (clean.length === 0) throw new Error("--out needs a folder name, not the project folder itself.");
-  if (["out", "src", "public", "worker", "scripts"].includes(clean[0])) throw new Error(`--out cannot be inside ${clean[0]}/.`);
+  if (!clean[0].startsWith("out-")) throw new Error("--out must be a folder whose name starts with out- (for example out-handoff), so nothing tracked is overwritten.");
   return value;
 }
 

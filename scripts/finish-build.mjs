@@ -21,6 +21,7 @@ import { FIXTURE_ENV, FIXTURE_TRACKING } from "../src/tracking/config.ts";
 import { brandJudgeScript, factsScript, itemsScript } from "./brand-judge.mjs";
 import { headersText } from "./headers-text.mjs";
 import { writeOwnerGuide } from "./handoff/write-guide.mjs";
+import { writeOwnerNotes } from "./owner-note/site-notes.mjs";
 
 const PAGES_DIR = fileURLToPath(new URL("../src/content/pages/", import.meta.url));
 const CONTENT_DIR = fileURLToPath(new URL("../src/content/", import.meta.url));
@@ -260,6 +261,8 @@ export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFo
   // The owner's handoff guide (docs/superpowers/specs/2026-12-13-owner-home-guide-and-note-design.md, O2, B5): only a site with the editor on has an _owner folder.
   const ownerGuideWritten = siteConfig?.editor?.enabled === true;
   if (ownerGuideWritten) writeOwnerGuide(outDir, siteConfig, root);
+  // The owner's saved monthly notes (src/content/owner-notes), only with the editor on; the Worker serves them to the signed-in owner.
+  writeOwnerNotes(outDir, siteConfig);
   return { commit, showcaseRemoved, drafts, giftCardsRemoved, bookingRemoved, tryItWritten, editFontsWritten, ownerGuideWritten };
 }
 

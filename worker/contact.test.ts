@@ -930,3 +930,56 @@ describe("the Pipeline app destination", () => {
     }
   });
 });
+
+describe("the monthly count", () => {
+  class CountKv {
+    data = new Map<string, string>();
+    fail = false;
+    async get(key: string): Promise<string | null> {
+      if (this.fail) throw new Error("kv down");
+      return this.data.get(key) ?? null;
+    }
+    async put(key: string, value: string): Promise<void> {
+      if (this.fail) throw new Error("kv down");
+      this.data.set(key, value);
+    }
+  }
+  const waiting = (): { ctx: ExecutionContext; done: () => Promise<unknown> } => {
+    const list: Promise<unknown>[] = [];
+    return { ctx: { waitUntil: (p: Promise<unknown>) => void list.push(p), passThroughOnException() {} } as unknown as ExecutionContext, done: () => Promise.all(list) };
+  };
+  const month = new Date().toISOString().slice(0, 7);
+
+  test("a saved message adds one to the month, and the answer is the same as without a store", async () => {
+    const kv = new CountKv();
+    const { ctx, done } = waiting();
+    const counted = await worker.fetch(post(valid), env({ EDITOR_KV: kv as unknown as KVNamespace }), ctx);
+    await done();
+    const plain = await worker.fetch(post(valid), env());
+    assert.equal(counted.status, 200);
+    assert.deepEqual(await bodyOf(counted), await bodyOf(plain));
+    assert.equal(kv.data.get(`count:contact:${month}`), "1");
+    assert.deepEqual([...kv.data.keys()], [`count:contact:${month}`]);
+  });
+
+  test("a failing store changes nothing the visitor gets", async () => {
+    const kv = new CountKv();
+    kv.fail = true;
+    const { ctx, done } = waiting();
+    const response = await worker.fetch(post(valid), env({ EDITOR_KV: kv as unknown as KVNamespace }), ctx);
+    await done();
+    assert.equal(response.status, 200);
+    assert.equal((await bodyOf(response)).ok, true);
+  });
+
+  test("a refused message, a preview and a development run count nothing", async () => {
+    const kv = new CountKv();
+    const { ctx, done } = waiting();
+    await worker.fetch(post({ ...valid, company_fax: "bot" }), env({ EDITOR_KV: kv as unknown as KVNamespace }), ctx);
+    responders.siteverify = () => jsonResponse({ success: true, hostname: PREVIEW_HOST, action: "contact" });
+    const preview = await worker.fetch(post(valid, { origin: `https://${PREVIEW_HOST}`, url: `https://${PREVIEW_HOST}/api/contact` }), env({ SITE_ENV: "preview", EDITOR_KV: kv as unknown as KVNamespace }), ctx);
+    assert.equal(preview.status, 200);
+    await done();
+    assert.equal(kv.data.size, 0);
+  });
+});

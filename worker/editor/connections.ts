@@ -1,6 +1,7 @@
 // What is connected to the site, for the owner's Connections page. Reads the settings and only the NAMES of the secrets the Worker
 // holds (a Set of names that exist and are not empty); a value never reaches this file.
 import type { WorkerConfig } from "../config.ts";
+import { reportsConnections } from "../reports/connections.ts";
 
 export interface ConnectionRow {
   name: string;
@@ -8,7 +9,7 @@ export interface ConnectionRow {
   line: string;
 }
 
-/** Settings for the monthly note's Google reports. Absent today; the reports work adds them to the config and passes them here. */
+/** Settings for the monthly note's Google reports (`reports` in site.config.ts). */
 export interface ReportsSettings {
   ga4PropertyId: string | null;
   searchConsoleSite: string | null;
@@ -64,14 +65,9 @@ export function connectionRows(config: ConnectionsConfig, present: Set<string>):
   const reports = config.reports ?? null;
   return [
     { name: "Form messages", connected: forms, line: forms ? "Messages from your contact form reach you." : "Not set up yet. Huston Logic connects it." },
-    reportRow("Google Analytics", reports?.ga4PropertyId ?? null, "Your monthly note can read your visits."),
-    reportRow("Google Search Console", reports?.searchConsoleSite ?? null, "Your monthly note can read how people find you."),
+    ...reportsConnections({ ga4PropertyId: reports?.ga4PropertyId ?? null, searchConsoleSite: reports?.searchConsoleSite ?? null }, present),
     { name: "Payments", connected: payments, line: payments ? "Your site can take payments." : config.payments === null ? "Not turned on for this site." : NOT_SET_UP },
     { name: "Booking", connected: booking, line: booking ? "Your calendar is connected for bookings." : config.booking === null ? "Not turned on for this site." : NOT_SET_UP },
     { name: "Ask box", connected: ask, line: ask ? "The ask box in Edit mode is on." : config.editor.ask.enabled ? NOT_SET_UP : "Not turned on for this site." },
   ];
-}
-
-function reportRow(name: string, setting: string | null, onLine: string): ConnectionRow {
-  return setting === null ? { name, connected: false, line: NOT_SET_UP } : { name, connected: true, line: onLine };
 }

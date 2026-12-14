@@ -242,6 +242,47 @@ number of days to note. Today the app's `/intake` stores `source` and ignores th
   submission still goes through in every case.
 - Remarketing and conversions depend on the tags. GPC turns the tags off but not the source record.
 
+## Reports for the monthly note
+
+The monthly note (docs/EDITING.md, "Your notes") needs a few numbers that live in Google. Two small readers fetch them, read-only, as a service account: `worker/reports/ga4.ts` and `worker/reports/search-console.ts`, signed in through `worker/google-auth.ts` (the booking calendar's pattern). They run from `npm run owner-note`, on Grant's computer.
+
+| Number | Where it comes from | Reader |
+|---|---|---|
+| Visits (GA4 sessions) | Google Analytics Data API, `runReport`, no dimension, metric `sessions` | `readGa4Month` |
+| Top five sources | `runReport`, dimension `sessionSourceMedium`, metric `sessions`, ordered by sessions | `readGa4Month` |
+| Campaigns: visits, key events, cost | `runReport`, dimension `sessionCampaignName`, metrics `sessions`, `keyEvents`, `advertiserAdCost` | `readGa4Month` |
+| Clicks and impressions | Search Console API, `searchanalytics.query` with no dimension | `readSearchMonth` |
+| Top five searches | `searchanalytics.query`, dimension `query`, five rows | `readSearchMonth` |
+
+**Cost is left out, never shown as 0.** GA4 reports `advertiserAdCost` only when Google Ads is linked to the property. With no link, or no cost recorded for a campaign, the campaign has no cost field and the note shows none.
+
+**Facts to re-check against Google's pages.** These readers were written from knowledge of the APIs: this build's session could not reach `developers.google.com`. Before the first real run, read the current pages for the GA4 Data API v1beta `properties.runReport` (the URL `https://analyticsdata.googleapis.com/v1beta/properties/<id>:runReport`, the body fields `dateRanges`, `dimensions`, `metrics`, `orderBys`, `limit`, the metric names `sessions`, `keyEvents` and `advertiserAdCost`, and the scope `analytics.readonly`) and for the Search Console API `searchanalytics.query` (the URL `https://www.googleapis.com/webmasters/v3/sites/<encoded site>/searchAnalytics/query`, the body fields `startDate`, `endDate`, `dimensions`, `rowLimit`, and the scope `webmasters.readonly`). The tests use recorded sample answers only, so a changed field name would show only on the first real run.
+
+### Setup for Grant (once)
+
+1. In Google Cloud, make one project for Huston Logic's reports.
+2. Enable two APIs in it: the Google Analytics Data API and the Google Search Console API.
+3. Make one service account in the project and download its JSON key.
+4. Keep the key file outside every repo, on Grant's Mac. Put its path in the environment variable `GOOGLE_REPORTS_KEY_FILE` (in the shell profile). The command reads the file and never prints it.
+5. Later, for a monthly send from a Worker (docs/proposals/monthly-note-send.md), the existing Worker secret name `GOOGLE_SERVICE_ACCOUNT_KEY` is the one the Connections page checks. This build adds no new secret name.
+
+### Setup for each client
+
+1. **Google Analytics:** Admin, Property access management, add the service account's email as **Viewer**. Put the property's number (digits only, not the `G-` measurement ID) in `reports.ga4PropertyId` in `site.config.ts`.
+2. **Search Console:** Settings, Users and permissions, add the service account's email as a user with **Restricted** permission. Put the property in `reports.searchConsoleSite`: `sc-domain:example.com` for a domain property, or the https address ending in `/` for a URL-prefix one.
+3. **Cost (optional):** link Google Ads to the GA4 property (Admin, Product links, Google Ads links).
+4. Run `npm run check:config`: it checks the two formats.
+
+Until both are set, the note leaves those sections out and lists them in Grant's review copy as "not connected", with the next step.
+
+### Privacy page sentence
+
+Add this one sentence to the privacy page of a site that uses these readers:
+
+> We use Google Analytics to count visits and see where visitors come from; Huston Logic reads these totals to send the owner a monthly note.
+
+The privacy page copy is not changed by this run.
+
 ## Privacy page wording (suggestion)
 
 The privacy page copy is not changed by this run. Every site sets the source cookie from now on, tags or not, so every

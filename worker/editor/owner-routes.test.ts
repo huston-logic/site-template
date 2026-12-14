@@ -417,5 +417,5 @@ test("Connections shows tags from settings and secret names, with no value anywh
   const page = await (await call(context(fakeEditor().editor, fakeOAuth().oauth, { connections, secrets }), "/owner/connections")).text();
   assert.match(page, /<h2>Form messages<\/h2><p><span class="tag">Connected<\/span>/);
   assert.match(page, /<h2>Ask box<\/h2><p><span class="tag">Not connected<\/span>/);
-  assert.match(page, /<h2>Google Analytics<\/h2><p><span class="tag">Not connected<\/span><\/p><p>Not set up yet\. Huston Logic connects it\./);
+  assert.match(page, /<h2>Google Analytics<\/h2><p><span class="tag">Not connected<\/span><\/p><p>Gives the monthly note your visits and where they came from\. Ask Huston Logic to connect it\./);
 });

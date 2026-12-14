@@ -14,13 +14,13 @@ test("the options", () => {
   assert.equal(parseArgs(["--shots"]).shots, true);
   const keep = parseArgs(["--keep-shots"]);
   assert.equal(keep.keepShots && keep.shots, true);
-  assert.equal(parseArgs(["--out", "my-guide"]).out, "my-guide");
+  assert.equal(parseArgs(["--out", "out-my-guide"]).out, "out-my-guide");
   assert.throws(() => parseArgs(["--nope"]), /Unknown option --nope/);
   assert.throws(() => parseArgs(["--out"]), /needs a folder name/);
 });
 
 test("--out stays a plain folder inside the project", () => {
-  for (const bad of ["/tmp/x", "../x", "out", "out/guide", "src/content", ".", "C:\\x"]) assert.throws(() => checkOut(bad), Error, bad);
+  for (const bad of ["/tmp/x", "../x", "out", "out/guide", "src/content", "docs", ".github", "node_modules", ".", "C:\\x"]) assert.throws(() => checkOut(bad), Error, bad);
   assert.equal(checkOut("out-handoff"), "out-handoff");
 });
 

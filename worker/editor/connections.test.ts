@@ -31,11 +31,14 @@ test("payments, booking and the ask box need their setting and their secrets", (
   assert.equal(by(connectionRows(off, new Set(["ANTHROPIC_API_KEY"])), "Ask box")?.connected, false);
 });
 
-test("the reports hook: Google rows are Not connected until a setting exists", () => {
-  assert.equal(by(connectionRows(off, new Set()), "Google Analytics")?.line, "Not set up yet. Huston Logic connects it.");
+test("the Google rows: Connected only with the setting and the service account secret, never showing an id", () => {
+  assert.equal(by(connectionRows(off, new Set()), "Google Analytics")?.connected, false);
   const reports = { ...off, reports: { ga4PropertyId: "123456", searchConsoleSite: null } };
-  assert.equal(by(connectionRows(reports, new Set()), "Google Analytics")?.connected, true);
-  assert.equal(by(connectionRows(reports, new Set()), "Google Search Console")?.connected, false);
+  assert.equal(by(connectionRows(reports, new Set()), "Google Analytics")?.connected, false);
+  const key = new Set(["GOOGLE_SERVICE_ACCOUNT_KEY"]);
+  assert.equal(by(connectionRows(reports, key), "Google Analytics")?.connected, true);
+  assert.equal(by(connectionRows(reports, key), "Google Search Console")?.connected, false);
+  assert.ok(!connectionRows(reports, key).some((row) => row.line.includes("123456")));
 });
 
 test("presentSecretNames keeps names only, and only non-empty strings", () => {

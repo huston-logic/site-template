@@ -223,8 +223,10 @@ export async function fulfil(deps: BookingDeps, provider: PaymentProvider, sessi
   // 5. The owner's note, once.
   if (marks.hl_owner === undefined) {
     const email = ownerEmail(deps, siteEmail, booking, payment.id, bookedAtIso, { visitor: visitorSent ? "sent" : "not-sent", ledger, late: earlierAlert, repairedByThanksPage: options.webhookMissing });
-    if (await sendEmail(env.RESEND_API_KEY, email, idempotency(payment.id, "owner"), "booking_owner")) await mark("hl_owner", "sent");
-    else stepFailed = true;
+    if (await sendEmail(env.RESEND_API_KEY, email, idempotency(payment.id, "owner"), "booking_owner")) {
+      await mark("hl_owner", "sent");
+      deps.tally?.("booking");
+    } else stepFailed = true;
   }
 
   if (marksFailed && !stepFailed) log("payment_marks_failed");
@@ -248,6 +250,7 @@ export async function finishFree(deps: BookingDeps, siteEmail: string, booking: 
     idempotency(booking.reference, "owner"),
     "booking_owner",
   );
+  if (ownerSent || ledger === "saved") deps.tally?.("booking");
   return ownerSent || ledger === "saved";
 }
 
