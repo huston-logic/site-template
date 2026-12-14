@@ -194,6 +194,11 @@ export async function fulfil(deps: BookingDeps, provider: PaymentProvider, sessi
     await mark("hl_ledger", ledger);
   }
 
+  // 2b. The one count of this booking (the monthly note), at the one moment the calendar's answer is "booked". The count is one KV key
+  // per payment (worker/counts.ts), in the month the checkout session was created (the one time that never changes, unlike `paidAt`), so any run for this payment, repeated or racing, writes the same key and it is counted once.
+  // A clash or a failure counts nothing; the run that later succeeds counts it.
+  if (calendar === "booked") deps.tally?.("booking", payment.id, session.created * 1000);
+
   // 3. Not booked: the owner's alert (the whole booking) and the visitor's "I will contact you", each once.
   if (calendar !== "booked") {
     const why = calendar === "clash" ? "clash" : "failed";
@@ -225,7 +230,6 @@ export async function fulfil(deps: BookingDeps, provider: PaymentProvider, sessi
     const email = ownerEmail(deps, siteEmail, booking, payment.id, bookedAtIso, { visitor: visitorSent ? "sent" : "not-sent", ledger, late: earlierAlert, repairedByThanksPage: options.webhookMissing });
     if (await sendEmail(env.RESEND_API_KEY, email, idempotency(payment.id, "owner"), "booking_owner")) {
       await mark("hl_owner", "sent");
-      deps.tally?.("booking");
     } else stepFailed = true;
   }
 
@@ -240,7 +244,8 @@ export async function fulfil(deps: BookingDeps, provider: PaymentProvider, sessi
  */
 export async function finishFree(deps: BookingDeps, siteEmail: string, booking: Booking): Promise<boolean> {
   const { env } = deps;
-  const bookedAtIso = new Date(deps.now()).toISOString();
+  const createdMs = deps.now();
+  const bookedAtIso = new Date(createdMs).toISOString();
   const ledger = await saveLedger(deps, booking, booking.reference, bookedAtIso, "Booked");
   const visitorSent = await sendEmail(env.RESEND_API_KEY, visitorEmail(deps, siteEmail, booking), idempotency(booking.reference, "buyer"), "booking_visitor");
   if (!visitorSent) log("booking_visitor_email_failed");
@@ -250,8 +255,10 @@ export async function finishFree(deps: BookingDeps, siteEmail: string, booking: 
     idempotency(booking.reference, "owner"),
     "booking_owner",
   );
-  if (ownerSent || ledger === "saved") deps.tally?.("booking");
-  return ownerSent || ledger === "saved";
+  // Counted only when the visitor is told it is booked: the owner has it in the note or the ledger. One key per reference.
+  const recorded = ownerSent || ledger === "saved";
+  if (recorded) deps.tally?.("booking", booking.reference, createdMs);
+  return recorded;
 }
 
 /**

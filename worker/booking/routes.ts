@@ -43,7 +43,7 @@ export interface BuildInput {
   url: URL;
   options: BookingOptions & { now?: () => number };
   save: (mode: Mode, delivery: Delivery) => Promise<SaveStatus>;
-  tally?: (kind: CountKind) => void;
+  tally?: (kind: CountKind, id?: string, atMs?: number) => void;
 }
 
 /** The deps for one request or cron run, or null when booking is off or the details form is not usable (fails closed). */

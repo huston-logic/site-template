@@ -32,17 +32,45 @@ export function monthBounds(month) {
 
 const CONVENTIONAL = /^(feat|fix|chore|docs|test|tests|refactor|perf|ci|build|style|revert)(\([^)]*\))?!?:\s*/i;
 
+const NOTE_MAX = 160;
+const NO_NOTE = /^(none|n\/a|na|no|nothing|upkeep|-|\.|tbd)\.?$/i;
+
+/** One safe line from a pull request's `Owner note:` line: first line only, markdown and HTML taken out, at most NOTE_MAX characters. "" when it is blank or says none. null when the body has no such line. */
+export function ownerNoteLine(body) {
+  const found = /^[ \t>*_-]*Owner note:[ \t]*(.*)$/im.exec(String(body ?? ""));
+  if (!found) return null;
+  let text = found[1]
+    // Plain text only: comments (the template's hint) go first, then every angle bracket, so no tag can survive in any form.
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
+    .replace(/<[a-zA-Z/!][^<>]*>/g, " ")
+    .replace(/[<>]/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_~#>|\\]/g, "")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\[\[|\]\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (NO_NOTE.test(text)) return "";
+  if (text.length > NOTE_MAX) {
+    const cut = text.slice(0, NOTE_MAX - 1);
+    text = `${cut.slice(0, Math.max(cut.lastIndexOf(" "), NOTE_MAX / 2)).replace(/[\s,;:.-]+$/, "")}\u2026`;
+  }
+  return text;
+}
+
 /** A pull request in plain words: its `Owner note:` line if it has one, else its title without a `feat(x):` prefix and `(#12)` suffix. */
 export function plainWords(pull) {
-  const noted = /^\s*Owner note:\s*(.+)$/im.exec(String(pull.body ?? ""));
-  let text = noted ? noted[1].trim() : String(pull.title ?? "").replace(CONVENTIONAL, "").replace(/\s*\(#\d+\)\s*$/, "").trim();
+  const noted = ownerNoteLine(pull.body);
+  let text = noted ? noted : String(pull.title ?? "").replace(CONVENTIONAL, "").replace(/\s*\(#\d+\)\s*$/, "").trim();
   if (text === "") text = "A change to your site";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** True for upkeep an owner would not care to read about (docs, tooling, tests, status notes), unless it has an `Owner note:` line. */
+/** True for upkeep an owner would not care to read about (docs, tooling, tests, status notes). An `Owner note:` with words is never upkeep; one that says none always is. */
 export function isUpkeep(pull) {
-  if (/^\s*Owner note:/im.test(String(pull.body ?? ""))) return false;
+  const noted = ownerNoteLine(pull.body);
+  if (noted === "") return true;
+  if (noted !== null) return false;
   const title = String(pull.title ?? "");
   return /^(docs|chore|ci|test|build)(\([^)]*\))?!?:/i.test(title) || /\b(STATUS|PROCESS|CLAUDE|AGENTS)\.md\b|pre-commit|pre-push|\bhooks?\b/i.test(title);
 }
@@ -173,9 +201,31 @@ export async function gatherKv({ month, kv, run, siteConfig }) {
     if (r.code === 0) return { ok: true, text: r.stdout.toString("utf8").trim() };
     return /not found|could not find|no such/i.test(r.stderr) ? { ok: true, text: null } : { ok: false, text: null };
   };
-  const source = (kind) => `Monthly count kept by the contact Worker (count:${kind}:${month})`;
+  const source = (kind) => `Monthly count kept by the contact Worker (count:${kind}:${month}${kind === "booking" || kind === "order" ? ":*, one key each" : ""})`;
+  // A booking or an order is one opaque key under `count:<kind>:<month>:`; wrangler lists every page of them.
+  const listCount = async (prefix) => {
+    const r = await run("npx", ["wrangler", "kv", "key", "list", "--binding", "EDITOR_KV", "--remote", "--prefix", prefix]);
+    if (r.code !== 0) return { ok: false, count: 0 };
+    try {
+      const keys = JSON.parse(r.stdout.toString("utf8"));
+      return Array.isArray(keys) ? { ok: true, count: keys.length } : { ok: false, count: 0 };
+    } catch {
+      return { ok: false, count: 0 };
+    }
+  };
+  const offered = { contact: true, form: true, booking: siteConfig.booking != null, order: siteConfig.payments != null };
   const counts = {};
   for (const kind of ["contact", "form", "booking", "order"]) {
+    if (!offered[kind]) continue;
+    if (kind === "booking" || kind === "order") {
+      const listed = await listCount(`count:${kind}:${month}:`);
+      if (!listed.ok) {
+        out.missing.push({ section: "People who got in touch", step: KV_NEED });
+        return out;
+      }
+      counts[kind] = listed.count;
+      continue;
+    }
     const r = await get(`count:${kind}:${month}`);
     if (!r.ok) {
       out.missing.push({ section: "People who got in touch", step: KV_NEED });
@@ -185,8 +235,7 @@ export async function gatherKv({ month, kv, run, siteConfig }) {
     counts[kind] = Number.isInteger(n) && n >= 0 ? n : 0;
   }
   // A kind the site does not offer is not worth a line.
-  const offered = { contact: true, form: true, booking: siteConfig.booking != null, order: siteConfig.payments != null };
-  for (const kind of Object.keys(counts)) if (offered[kind]) out.facts[`count.${kind}`] = fact(counts[kind], source(kind));
+  for (const kind of Object.keys(counts)) out.facts[`count.${kind}`] = fact(counts[kind], source(kind));
 
   if (siteConfig.editor.editMode?.ai?.enabled === true) {
     const [charged, used] = [await get(`askmonth:${month}`), await get(`askuse:${month}`)];

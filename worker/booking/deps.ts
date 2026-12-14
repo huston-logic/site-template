@@ -39,5 +39,5 @@ export interface BookingDeps {
   /** The one place a ledger row is saved (`saveSubmission` in worker/contact.ts). */
   save: (mode: Mode, delivery: Delivery) => Promise<SaveStatus>;
   /** Adds one to the month's count (worker/counts.ts). Absent in tests and off the live site; never awaited. */
-  tally?: (kind: CountKind) => void;
+  tally?: (kind: CountKind, id?: string, atMs?: number) => void;
 }

@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { classify, gatherGithub, gatherGoogle, gatherKv, gatherLighthouse, median, plainWords } from "./owner-note/sources.mjs";
+import { classify, gatherGithub, gatherGoogle, gatherKv, gatherLighthouse, isUpkeep, median, ownerNoteLine, plainWords } from "./owner-note/sources.mjs";
 
 const json = (value) => ({ code: 0, stdout: Buffer.from(JSON.stringify(value)), stderr: "" });
 const fail = (stderr = "boom") => ({ code: 1, stdout: Buffer.alloc(0), stderr });
@@ -13,6 +13,33 @@ test("plain words: an Owner note line wins, else the title without its prefix an
   assert.equal(plainWords({ title: "feat(hero): add a spring offer (#12)", body: "" }), "Add a spring offer");
   assert.equal(plainWords({ title: "fix: x", body: "Details\nOwner note: Made the menu easier to tap\nMore" }), "Made the menu easier to tap");
   assert.equal(plainWords({ title: "", body: "" }), "A change to your site");
+});
+
+test("the Owner note line is one safe line: no markdown, links or HTML, capped, and a blank next line is not borrowed", () => {
+  assert.equal(ownerNoteLine("x"), null);
+  assert.equal(ownerNoteLine("Owner note: Your **menu** now has a [Services](https://x.test/a) link, see `nav`.\r\nMore"), "Your menu now has a Services link, see nav.");
+  assert.equal(ownerNoteLine("Owner note:\nThis is the next line"), "", "a blank note does not take the next line");
+  assert.equal(ownerNoteLine("Owner note: <!-- one line -->"), "");
+  assert.equal(ownerNoteLine("- Owner note: Faster photos"), "Faster photos");
+  const long = ownerNoteLine(`Owner note: ${"word ".repeat(80)}`);
+  assert.ok(long && long.length <= 160 && long.endsWith("\u2026"), long ?? "");
+  for (const none of ["none", "None.", "n/a", "upkeep", "-"]) assert.equal(ownerNoteLine(`Owner note: ${none}`), "");
+});
+
+test("a note that says none falls back to the title and counts as upkeep; a note with words never does", () => {
+  const upkeep = { title: "feat(x): add a thing (#3)", body: "Owner note: none" };
+  assert.equal(plainWords(upkeep), "Add a thing");
+  assert.equal(isUpkeep(upkeep), true);
+  assert.equal(isUpkeep({ title: "docs: guide", body: "Owner note: Your guide has a new page." }), false);
+  assert.equal(plainWords({ title: "docs: guide", body: "Owner note: Your guide has a new page." }), "Your guide has a new page.");
+  assert.equal(isUpkeep({ title: "feat: a page", body: "" }), false);
+});
+
+test("every listed pull request goes through plainWords and isUpkeep", async () => {
+  const day = "2026-11-10T00:00:00Z";
+  const run = async () => json([pull(5, "chore: bump", "grant", "chore/x", day, "Owner note: none"), pull(6, "feat: x", "grant", "feat/x", day, "Owner note: Your **home page** has a new offer\n")]);
+  const out = await gatherGithub({ repo: "o/r", month: "2026-11", run });
+  assert.deepEqual(out.lists.work.map((w) => [w.text, w.upkeep === true]), [["Bump", true], ["Your home page has a new offer", false]]);
 });
 
 test("classify: Dependabot is security, the editor is the owner, the rest is Huston Logic's", () => {
@@ -122,6 +149,24 @@ test("counts: reads each key through the runner, a missing key is zero, a failur
   assert.deepEqual(down.facts, {});
 });
 
+test("counts: bookings and orders are the keys listed under their month's prefix", async () => {
+  const lists = [];
+  const run = async (_cmd, args) => {
+    if (args.includes("list")) {
+      const prefix = args[args.indexOf("--prefix") + 1];
+      lists.push(prefix);
+      return json(prefix.startsWith("count:booking:") ? [{ name: "count:booking:2026-11:aaaaaaaaaaaaaaaa" }, { name: "count:booking:2026-11:bbbbbbbbbbbbbbbb" }, { name: "count:booking:2026-11:cccccccccccccccc" }] : []);
+    }
+    return fail("Value not found");
+  };
+  const r = await gatherKv({ month: "2026-11", kv: true, run, siteConfig: { ...siteConfig, booking: { calendarId: "x" }, payments: { provider: "stripe" } } });
+  assert.equal(r.facts["count.booking"].value, 3);
+  assert.equal(r.facts["count.order"].value, 0);
+  assert.deepEqual(lists, ["count:booking:2026-11:", "count:order:2026-11:"]);
+  const broken = await gatherKv({ month: "2026-11", kv: true, run: async (_c, args) => (args.includes("list") ? json({ nope: 1 }) : fail("Value not found")), siteConfig: { ...siteConfig, booking: { calendarId: "x" } } });
+  assert.equal(broken.missing.length, 1);
+});
+
 test("Google: standard plan skips; plus without ids or key is not connected with the exact next step", async () => {
   const base = { month: "2026-11", getToken: async () => null, readGa4: async () => assert.fail("no call"), readSearch: async () => assert.fail("no call"), fetch: () => {} };
   const standard = await gatherGoogle({ ...base, plan: "standard", reports: { ga4PropertyId: "123456", searchConsoleSite: null } });
@@ -160,3 +205,11 @@ test("Google: a refused property is not connected with the reader's plain reason
   assert.match(r.missing[0].step, /^add the service account as a Viewer/);
   assert.equal(r.facts["visits.total"], undefined);
 });
+
+test("ownerNoteLine keeps plain text only: comments, tags and stray angle brackets go, even an unclosed comment", () => {
+  assert.equal(ownerNoteLine("Owner note: <!-- one line for the owner --> New page <b>x</b>"), "New page x");
+  assert.equal(ownerNoteLine("Owner note: a <script>alert(1)</script> b"), "a alert(1) b");
+  assert.equal(ownerNoteLine("Owner note: <!-- unclosed hint"), "");
+  assert.equal(ownerNoteLine("Owner note: 3 < 4 and 5 > 2"), "3 4 and 5 2");
+});
+

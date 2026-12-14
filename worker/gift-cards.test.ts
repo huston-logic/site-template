@@ -4,6 +4,8 @@
 // is a fake that returns `%PDF-1.7 fake`. Nothing leaves the process and every value is obviously fake.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { readCounts } from "./counts.ts";
+import { FakeCountKv } from "./fake-count-kv.ts";
 import { isGiftCode } from "../src/gift-cards/code.ts";
 import type { GiftCardSettings } from "../src/gift-cards/schema.ts";
 import { buildWorkerConfig, type WorkerSiteConfig } from "./config.ts";
@@ -432,6 +434,40 @@ describe("the walk: checkout, payment, one signed webhook", () => {
     assert.equal(first.unit_amount, 7500);
     assert.equal(second.unit_amount, 2500);
     assert.notEqual(first.metadata["code"], second.metadata["code"]);
+  });
+});
+
+describe("the monthly count of orders", () => {
+  const store = new FakeCountKv();
+  const kv = store.asKv();
+  const counted = async (): Promise<number> => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return (await readCounts(kv, new Date(clock).toISOString().slice(0, 7)))?.order ?? -1;
+  };
+  beforeEach(() => store.data.clear());
+
+  test("a paid sale is one count however often the webhook comes, and a buyer email that fails does not hide or repeat it", async () => {
+    const w = worker();
+    await w.fetch(checkoutRequest(valid), env());
+    const [session] = sessions;
+    assert.ok(session);
+    pay(session);
+    resendFails = () => true;
+    await deliver(w, session, "checkout.session.completed", env({ EDITOR_KV: kv }));
+    assert.equal(await counted(), 1);
+    resendFails = () => false;
+    await deliver(w, session, "checkout.session.completed", env({ EDITOR_KV: kv }));
+    await deliver(w, session, "checkout.session.async_payment_succeeded", env({ EDITOR_KV: kv }));
+    assert.equal(await counted(), 1);
+  });
+
+  test("a sale that was never paid is zero", async () => {
+    const w = worker();
+    await w.fetch(checkoutRequest(valid), env());
+    const [session] = sessions;
+    assert.ok(session);
+    await deliver(w, session, "checkout.session.completed", env({ EDITOR_KV: kv }));
+    assert.equal(await counted(), 0);
   });
 });
 

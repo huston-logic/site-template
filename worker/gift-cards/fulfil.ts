@@ -128,6 +128,10 @@ export async function fulfil(deps: GiftCardDeps, provider: PaymentProvider, sess
     else await mark("hl_ledger", ledger);
   }
 
+  // 2a. The one count of this sale (the monthly note): the payment is matched and paid and the ledger step has run, whatever the emails
+  // do next. One KV key per payment (worker/counts.ts), in the month the session was created (`paidAt` can arrive later), so a repeated or racing run counts it once.
+  deps.tally?.("order", payment.id, session.created * 1000);
+
   // 2b. The certificate's account in the ledger, only while redemption is on and only for a sale started while it was on (sale.ts). Its last day is the certificate's own (one source, emails.ts).
   // On a PayPal site the row just saved IS the account, so there is nothing to open.
   if (config.giftCardRedemption && sale.redeemable && marks.hl_account === undefined && !provider.ledger.atomic) {
@@ -167,7 +171,6 @@ export async function fulfil(deps: GiftCardDeps, provider: PaymentProvider, sess
     const email = ownerEmail(deps, siteEmail, sale, session, soldAtIso, { buyerLate: alerted, recipient, ledger, webhookMissing: options.webhookMissing });
     if (await sendEmail(env.RESEND_API_KEY, email, idempotency(payment.id, "owner"), "gift_owner")) {
       await mark("hl_owner", "sent");
-      deps.tally?.("order");
     } else stepFailed = true;
   }
 
