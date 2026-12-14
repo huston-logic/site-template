@@ -57,7 +57,7 @@ export async function buildData({ args, siteConfig, handoff, deps }) {
     gatherGoogle({ month: args.month, reports: siteConfig.reports, plan, getToken: deps.getToken, readGa4: deps.readGa4, readSearch: deps.readSearch, fetch: deps.fetch }),
   ]);
   const merged = mergeParts(parts);
-  const data = { month: args.month, plan, from, ...merged, suggestions: plan === "plus" ? deps.suggestions ?? [] : [] };
+  const data = { month: args.month, plan, from, editMode: siteConfig.editor?.enabled === true && siteConfig.editor?.editMode?.enabled === true, ...merged, suggestions: plan === "plus" ? deps.suggestions ?? [] : [] };
   data.next = nextThing(data);
   return data;
 }

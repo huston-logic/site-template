@@ -71,7 +71,8 @@ test("the notes list is newest first and links inside the owner area", () => {
 test("the next-step rules, first match wins", () => {
   const f = (id, value) => ({ [id]: { value, source: "x" } });
   assert.equal(nextThing({ facts: { ...f("speed.accessibility", 96), ...f("changes.owner", 0) } }), "Let me fix the accessibility items the checks found.");
-  assert.equal(nextThing({ facts: { ...f("speed.accessibility", 100), ...f("changes.owner", 0) } }), "Try changing one photo or headline by tapping; it takes a minute.");
+  assert.equal(nextThing({ editMode: true, facts: { ...f("speed.accessibility", 100), ...f("changes.owner", 0) } }), "Try changing one photo or headline by tapping; it takes a minute.");
+  assert.equal(nextThing({ facts: { ...f("speed.accessibility", 100), ...f("changes.owner", 0) } }), "Nothing needs your attention this month.", "no tapping tip while Edit mode is off");
   assert.equal(nextThing({ facts: { ...f("changes.owner", 1), ...f("count.contact", 0), ...f("visits.total", 50) } }), "Check that the contact page is easy to find from Home.");
   assert.equal(nextThing({ facts: { ...f("changes.owner", 1), ...f("count.contact", 0) } }), "Nothing needs your attention this month.");
   assert.equal(nextThing({ facts: {} }), "Nothing needs your attention this month.");

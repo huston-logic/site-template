@@ -22,7 +22,7 @@ export function buildNote(data) {
   const sections = [];
 
   if (has(data, "changes.passed")) {
-    const paragraphs = [`${plural(val(data, "changes.passed"), "change", "changes")} passed their checks and went live.`];
+    const paragraphs = [`${plural(val(data, "changes.passed"), "change", "changes")} passed their checks and were added to your site.`];
     const mine = has(data, "changes.owner") ? val(data, "changes.owner") : 0;
     const security = has(data, "changes.security") ? val(data, "changes.security") : 0;
     if (mine > 0) paragraphs.push(`You published ${num(mine)} of them yourself.`);

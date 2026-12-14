@@ -76,3 +76,11 @@ test("the real template folder gathers", () => {
   assert.equal(data.facts.draft, false);
   assert.deepEqual(shotsIn(join(root, "no-such-folder")), []);
 });
+
+test("a page is named by its menu name, else its SEO title without the business name ending", async () => {
+  const { pageName } = await import("./handoff/guide-data.mjs");
+  assert.equal(pageName({ path: "/about-us", title: "About Dylan | Structural Integrity Engineering" }), "About Dylan");
+  assert.equal(pageName({ path: "/x", title: "Services — Example Co" }), "Services");
+  assert.equal(pageName({ path: "/x", title: "Plain title", menu: { label: "Menu name" } }), "Menu name");
+  assert.equal(pageName({ path: "/x", title: "" }), "/x");
+});
