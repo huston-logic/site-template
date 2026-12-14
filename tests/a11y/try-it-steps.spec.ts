@@ -21,7 +21,7 @@ test.describe("?try-it=<step> links into the demo, at 390 wide", () => {
     await expect(text).toBeVisible({ timeout: 15_000 });
     await expect(text.getByRole("button", { name: "Change the words", exact: true })).toBeVisible();
     expect(new URL(page.url()).search).toBe("?try-it");
-    await expect(page.locator("h1 [data-hl-f]").first()).toBeInViewport();
+    await expect(headline(page)).toBeInViewport();
     expectNoWrites(seen);
   });
 
