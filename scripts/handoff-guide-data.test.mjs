@@ -133,3 +133,16 @@ test("the site's voice file picks the speaker", () => {
   writeFileSync(join(dir, "src/content/voice.json"), JSON.stringify({ speaks: "" }));
   assert.equal(gatherGuideData({ root: dir, siteConfig: config }).speaker, "neutral");
 });
+
+test("the glance says visitors can book only when a live page shows booking, and a lone video block is no videos example", () => {
+  const dir = fixture();
+  const content = join(dir, "src/content");
+  const put = (path, value) => { mkdirSync(join(content, path, ".."), { recursive: true }); writeFileSync(join(content, path), JSON.stringify(value)); };
+  const withBooking = { ...config, booking: { calendarId: "x" } };
+  assert.equal(gatherGuideData({ root: dir, siteConfig: withBooking }).on.booking, false);
+  put("pages/book.json", { path: "/book", title: "Book | Dawn", status: "live", blocks: [{ type: "booking", content: {} }] });
+  assert.equal(gatherGuideData({ root: dir, siteConfig: withBooking }).on.booking, true);
+  put("pages/film.json", { path: "/film", title: "Film | Dawn", status: "live", blocks: [{ type: "video", content: {} }] });
+  put("collections/videos/v.json", { status: "live" });
+  assert.ok(!/video/i.test(JSON.stringify(gatherGuideData({ root: dir, siteConfig: config }).asks.more)));
+});

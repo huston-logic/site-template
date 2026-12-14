@@ -75,7 +75,7 @@ export function featuresFor({ pageFiles, itemCounts, siteConfig }) {
     events: live("events") ? shownOn("event-list") : null,
     team: live("team") ? shownOn("team") : null,
     posts: live("posts") ? shownOn("post-index") ?? shownOn("latest-posts") : null,
-    videos: live("videos") ? shownOn("video-list") ?? shownOn("video-grid") ?? shownOn("video") : null,
+    videos: live("videos") ? shownOn("video-list") ?? shownOn("video-grid") : null,
     episodes: live("episodes") ? shownOn("episode-list") : null,
   };
 }
@@ -188,7 +188,7 @@ export function gatherGuideData({ root, siteConfig, shots = [], target = "site" 
       editMode: editor.enabled === true && edit.enabled === true,
       askBox: aiOn,
       uploads: editor.enabled === true && editor.uploads?.enabled === true,
-      booking: bookingOn,
+      booking: bookingOn && features.booking !== null,
       payments: paymentsOn,
       signInLink: editor.enabled === true && editor.signInLink === true,
     },

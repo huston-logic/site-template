@@ -54,7 +54,9 @@ export function creditsFromLines(lines: readonly string[]): number | null {
 /** An explicit "costs nothing" fee: "No charge", "Free", "Free for now", "No cost", "Included", "Complimentary", "Waived", "$0". */
 export function isFreeFee(fee: unknown): boolean {
   const value = text(fee).replace(/[.!\s]+$/, "");
-  return /^(no[ -]?(charge|cost|fee)|free\b|at no (charge|cost)|included\b|complimentary\b|waived\b|nil$|\$?0(\.0+)?(\s*(a|per|\/)\s*month)?$)/i.test(value);
+  if (/\b(then|after|until)\b/i.test(value)) return false;
+  if (/\d/.test(value) && !/^\$0(\.0+)?(\s*(a|per|\/)\s*(month|mo))?$/i.test(value)) return false;
+  return /^(no[ -]?(charge|cost|fee)|free( for now)?|at no (charge|cost)|included( at no (charge|cost))?|complimentary|waived|nil|\$0(\.0+)?(\s*(a|per|\/)\s*(month|mo))?)$/i.test(value);
 }
 
 export type Speaker = "we" | "I" | "neutral";
@@ -65,9 +67,12 @@ export type Speaker = "we" | "I" | "neutral";
  * A word after never, not, no, without or avoid ("never we") does not count.
  */
 export function speakerFor(speaks: unknown): Speaker {
-  const words = text(speaks).replace(/\b(never|not|no|without|avoid|don't|do not)\s+["'“‘]?(we|our|us|I|my|me|first person)\b/gi, " ");
-  const we = /\b(we|our|us)\b/i.test(words) || /business['’]?s? own voice|voice of the business/i.test(words);
-  const one = /\bI\b/.test(words) || /\b(my|me)\b|first[ -]person|one person|solo|sole/i.test(words);
+  const raw = text(speaks);
+  // A negation takes the whole phrase after it, up to the next full stop, comma or semicolon.
+  const words = raw.replace(/\b(never|not|no|without|avoid|don['’]t|do not)\b[^.,;]*/gi, " ");
+  const we = /\b(we|our)\b/i.test(words) || /(^|[^A-Za-z-])us(?![A-Za-z-])/.test(words) || /business['’]?s? own voice|voice of the business|first[ -]person plural/i.test(words);
+  const plural = /first[ -]person plural/i.test(words);
+  const one = /\bI\b/.test(words) || /\b(my|me)\b|one person|\bsolo\b|\bsole\b/i.test(words) || (!plural && /first[ -]person/i.test(words));
   if (we && !one) return "we";
   if (one && !we) return "I";
   return "neutral";

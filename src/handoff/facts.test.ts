@@ -74,3 +74,19 @@ test("the speaker comes from how the site speaks", () => {
   assert.equal(speakerFor(null), "neutral");
   assert.equal(speakerFor("we and I"), "neutral");
 });
+
+test("a fee is free only when the whole value says so", () => {
+  for (const fee of ["Free for 3 months, then $20 a month", "No charge for the first year, then $30", "Included in setup, $40/mo after", "Free until June", "$0 now, $20 later"]) assert.equal(isFreeFee(fee), false, fee);
+  assert.equal(isFreeFee("Free for now!"), true);
+  assert.equal(isFreeFee("$0/mo"), true);
+});
+
+test("the speaker rule respects word edges and whole-phrase negation", () => {
+  for (const speaks of ["Plain words, in the console style", "We resolve things", "soloist tone"]) assert.notEqual(speakerFor(speaks), "I", speaks);
+  assert.equal(speakerFor("Plain console words"), "neutral");
+  assert.equal(speakerFor("US English, US-based firm"), "neutral");
+  assert.equal(speakerFor("Speak to us"), "we");
+  assert.equal(speakerFor("First person plural"), "we");
+  assert.equal(speakerFor("Say I; never the business's own voice"), "I");
+  assert.equal(speakerFor("First person singular"), "I");
+});
