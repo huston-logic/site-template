@@ -417,6 +417,76 @@
   }
 }
 
+/* The optional motion layer (site.config.ts `motion`, AGENTS.md "Motion rules"). Nothing here matches unless a build with the
+   option on adds its attribute or class, so a site with it off is unchanged. Every start frame is behind `.js` (set in <head>
+   before first paint) and no-preference motion; opacity and transform only.
+   Hero entrance: the first block's eyebrow, heading, intro and action (data-hero-step 0 to 3) rise in on load, by keyframes
+   with `both` fill, so no JavaScript is needed and the end state is the resting design. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-hero-step] {
+    animation: hl-hero-in var(--duration-hero) var(--ease-site) both;
+  }
+
+  [data-hero-step="1"] { animation-delay: calc(var(--hero-stagger) * 1); }
+  [data-hero-step="2"] { animation-delay: calc(var(--hero-stagger) * 2); }
+  [data-hero-step="3"] { animation-delay: calc(var(--hero-stagger) * 3); }
+
+  @keyframes hl-hero-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--motion-hero-distance));
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Arrive-on-scroll: data-arrive="fade" or "rise" (data-arrive-step 1 to 8 staggers neighbours); ArriveObserver sets
+     data-arrived the first time the element is in view. */
+  .js [data-arrive] {
+    transition-property: opacity, transform;
+    transition-duration: var(--duration-arrive);
+    transition-timing-function: var(--ease-site);
+  }
+
+  .js [data-arrive="fade"]:not([data-arrived]) {
+    opacity: 0;
+  }
+
+  .js [data-arrive="rise"]:not([data-arrived]) {
+    opacity: 0;
+    transform: translateY(var(--motion-arrive-distance));
+  }
+
+  .js [data-arrive-step="1"] { transition-delay: calc(var(--arrive-stagger) * 1); }
+  .js [data-arrive-step="2"] { transition-delay: calc(var(--arrive-stagger) * 2); }
+  .js [data-arrive-step="3"] { transition-delay: calc(var(--arrive-stagger) * 3); }
+  .js [data-arrive-step="4"] { transition-delay: calc(var(--arrive-stagger) * 4); }
+  .js [data-arrive-step="5"] { transition-delay: calc(var(--arrive-stagger) * 5); }
+  .js [data-arrive-step="6"] { transition-delay: calc(var(--arrive-stagger) * 6); }
+  .js [data-arrive-step="7"] { transition-delay: calc(var(--arrive-stagger) * 7); }
+  .js [data-arrive-step="8"] { transition-delay: calc(var(--arrive-stagger) * 8); }
+
+  /* Press: tappable things press in on :active; cards lift on hover and when something inside has focus. */
+  .hl-press {
+    transition: transform var(--duration-feedback) var(--ease-site);
+  }
+
+  .hl-press:active {
+    transform: translateY(1px) scale(var(--press-scale));
+  }
+
+  .hl-hover-lift {
+    transition: transform var(--duration-lift) var(--ease-hover);
+  }
+
+  .hl-hover-lift:is(:hover, :focus-within) {
+    transform: translateY(-2px);
+  }
+}
+
 /* The card's second photo fades in when a rule shows it. Opacity only; under reduced motion it simply appears. */
 @media (prefers-reduced-motion: no-preference) {
   .hl-card-second {

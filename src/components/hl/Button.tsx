@@ -1,4 +1,5 @@
 import type { FieldMark, LookMark } from "@/edit-mode/markers";
+import { pressClass } from "@/motion/attrs";
 import { ArrowLabel } from "./Arrow";
 import { HlLink } from "./HlLink";
 
@@ -21,7 +22,7 @@ export function Button({ href, children, fullWidthOnMobile = false, className = 
     <HlLink
       href={href}
       look={look}
-      className={`inline-flex min-h-13.5 items-center rounded-btn bg-ink pl-5.5 pr-6 font-ui text-btn font-semibold text-silver [--hl-u-color:var(--hl-silver)] ${width} ${className}`}
+      className={`inline-flex min-h-13.5 items-center rounded-btn bg-ink pl-5.5 pr-6 font-ui text-btn font-semibold text-silver [--hl-u-color:var(--hl-silver)] ${width} ${className}${pressClass}`}
     >
       <ArrowLabel mark={mark}>{children}</ArrowLabel>
     </HlLink>
