@@ -3,7 +3,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { editableFields } from "../../src/edit-mode/fields";
-import { activate, axeClean, changeWords, chooseFile, headline, HEADLINE_WORDS, isTouch, JPEG, makeRig, openScreen, openSheet, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, routeOwner, sheet, startWords, type OwnerRig, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, changeWords, chooseFile, headline, HEADLINE_WORDS, isTouch, JPEG, makeRig, openScreen, openSheet, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, routeOwner, sheet, startWords, type OwnerRig, webkitHeaders, blocksHydrated } from "./edit-sheet-support";
 
 // Edit mode in a real browser: the built site, with every /owner/** request answered by the real Worker route code over the
 // editor's fakes (a fake sign-in, fake GitHub, KV and uploads). Since build 5 every change starts with a tap (or Enter) on the thing,
@@ -143,6 +143,7 @@ test.describe("Edit mode on a photo", () => {
 
     await page.goto("/blocks");
     await page.waitForLoadState("networkidle");
+    await page.waitForFunction(blocksHydrated);
     await page.evaluate(() => {
       const heroWrap = document.querySelector('[data-block="hero"][data-hl-b]')!;
       const root = heroWrap.parentElement!;

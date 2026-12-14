@@ -4,7 +4,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
-import { activate, axeClean, changeWords, chooseFile, expectNoWrites, headline as heroHeadline, HEADLINE_LABEL, isTouch, openScreen, openSheet, order, PNG, press, sheet, tile, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, changeWords, chooseFile, expectNoWrites, headline as heroHeadline, HEADLINE_LABEL, isTouch, openScreen, openSheet, order, PNG, press, sheet, tile, watch, webkitHeaders, blocksHydrated } from "./edit-sheet-support";
 
 // Try-it mode with the tap sheet (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md, P10): the walk a visitor makes with
 // no sign-in (no hl_edit cookie; "/?try-it") at 390 wide: tap the words and change them (in the top card on a touch screen, in place with
@@ -185,6 +185,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
 
     await page.goto("/blocks");
     await page.waitForLoadState("networkidle");
+    await page.waitForFunction(blocksHydrated);
     await page.evaluate(() => {
       const heroWrap = document.querySelector('[data-block="hero"][data-hl-b]')!;
       const root = heroWrap.parentElement!;
