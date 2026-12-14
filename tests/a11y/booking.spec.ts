@@ -128,8 +128,19 @@ async function pickTime(section: Locator) {
   await expect(first).toBeChecked();
 }
 
+/**
+ * The flow is a client component: a choice made before React hydrates it is lost (the radio shows checked, React never hears it,
+ * and choosing it again does nothing). Waits until React owns the service radios.
+ */
+async function hydrated(flow: Locator) {
+  const radio = flow.getByRole("radio").first();
+  await expect.poll(() => radio.evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps"))), { timeout: 15_000 }).toBe(true);
+}
+
 async function chooseService(flow: Locator, name: string) {
+  await hydrated(flow);
   await flow.getByRole("radio", { name: new RegExp(`^${name}`) }).check({ force: true });
+  await expect(flow.getByRole("group", { name: words.dayGroupLegend }).first().or(flow.getByText(words.timesFailed))).toBeVisible();
 }
 
 async function fillDetails(flow: Locator) {
@@ -162,6 +173,7 @@ test.describe("the block on the showcase", () => {
     await expect(flow.getByText("25% deposit")).toBeVisible();
     await expect(flow.getByText(words.free, { exact: true })).toBeVisible();
     await expect(flow.getByRole("heading", { level: 3 })).toHaveCount(0);
+    await hydrated(flow);
     await group.getByRole("radio").first().focus();
     await page.keyboard.press("ArrowDown");
     await expect(group.getByRole("radio").nth(1)).toBeChecked();
@@ -251,6 +263,7 @@ test.describe("the block on the showcase", () => {
     await page.goto("/blocks", { waitUntil: "networkidle" });
     const flow = block(page);
     const group = flow.getByRole("radiogroup", { name: words.serviceLegend });
+    await hydrated(flow);
     await group.getByRole("radio").first().focus();
     await page.keyboard.press("Space");
     await expect(group.getByRole("radio").first()).toBeChecked();
