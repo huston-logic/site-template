@@ -2272,7 +2272,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     tryBaseBegin(res);
     var step = tryStepName();
     if (!step) return;
-    try { window.history.replaceState(window.history.state, "", window.location.pathname + "?" + TRY_PARAM + window.location.hash); } catch (e) { /* no history */ }
+    // The step runs once: its value leaves the address (other query words and the hash stay), so a reload is the plain demo.
+    try {
+      var params = new URLSearchParams(window.location.search);
+      params.delete(TRY_PARAM);
+      var rest = params.toString();
+      window.history.replaceState(window.history.state, "", window.location.pathname + "?" + TRY_PARAM + (rest ? "&" + rest : "") + window.location.hash);
+    } catch (e) { /* no history */ }
+    // A short wait lets the page settle and the sheet's opening motion play from rest before the step opens its screen.
     window.setTimeout(function () { if (!tour && !dead) tryStepRun(step); }, 450);
   };
 
