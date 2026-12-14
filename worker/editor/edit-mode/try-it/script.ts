@@ -2226,6 +2226,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     askAbout = function (aim) { sampleAsk(aim); };
   }
 
+  EXTRA.ownerHome = false;
   EXTRA.filesLine = "Files you add stay in this browser.";
 
   /* The ask box is in the sheet. Its credits are the demo's own, read fresh each time; the Turnstile widget is slotted into whatever view waits on the server. */
