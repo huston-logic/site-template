@@ -16,10 +16,12 @@ export const complete: GuideData = {
   asks: {
     small: { say: "Make the home page headline shorter. It says: Fresh bread, baked at dawn", what: "Changes one headline." },
     medium: { say: "Make the About page friendlier.", what: "Rewrites one page." },
-    big: { say: "Add online booking, so people can pick a time.", what: "A new feature." },
+    big: { say: "Add a new page about how the business works.", what: "A new page." },
+    more: [],
   },
+  speaker: "neutral",
   brand: { palette: { ink: "#1c1917", accent: "#1e4fa3", tint: "#e8eefa", line: "#d6d3d1" }, logo: null },
-  facts: { planName: "Standard", priceText: "$17 a month", feeOverride: false, lines: ["Hosting", "100 AI credits a month"], note: "Requests to Huston Logic are quoted one at a time.", both: ["Grant answers within two business days."], fromName: "Grant Huston", fromBusiness: "Huston Logic" },
+  facts: { planName: "Standard", priceText: "$17 a month", feeOverride: false, free: false, lines: ["Hosting", "100 AI credits a month"], note: "Requests to Huston Logic are quoted one at a time.", both: ["Grant answers within two business days."], fromName: "Grant Huston", fromBusiness: "Huston Logic" },
   missing: [],
 };
 const opts = { shots: {}, printScript: true };
@@ -60,20 +62,59 @@ test("every value is escaped", () => {
 });
 
 test("what the settings do not allow is not promised", () => {
-  const fixed = renderGuide({ ...complete, limits: { fixedBrand: true, fixedMenu: true }, on: { ...complete.on, uploads: false, askBox: false, editMode: false, editor: false } }, opts);
+  const fixed = renderGuide({ ...complete, limits: { fixedBrand: true, fixedMenu: true }, on: { ...complete.on, uploads: false, askBox: false } }, opts);
   assert.match(fixed, /Your colors, fonts and logo are part of your site's design/);
   assert.ok(!fixed.includes("Try the look"));
   assert.ok(!fixed.includes("Take or choose a photo"));
   assert.match(fixed, /Photos need uploads/);
   assert.match(fixed, /The ask box is not switched on/);
-  assert.match(fixed, /not switched on for your site yet/);
   assert.match(fixed, /The menu<\/dt>/);
   assert.ok(!renderGuide(complete, opts).includes("The menu</dt>"));
 });
 
+const off = { ...complete, on: { ...complete.on, editor: false, editMode: false, askBox: false, uploads: false, signInLink: false } };
+
+test("with the editor off, it says so once at the top and the rest stays readable", () => {
+  const html = renderGuide(off, opts);
+  assert.equal((html.match(/not switched on/gi) ?? []).length, 1);
+  assert.ok(html.indexOf("Editing is not switched on") < html.indexOf('id="glance"'));
+  assert.match(html, /Open dawn\.test\/owner\./);
+  assert.match(html, /Tap anything on your site/);
+  assert.match(html, /Take or choose a photo/);
+  assert.ok(!html.includes("Photos need uploads"));
+  assert.ok(!html.includes("The ask box</dt>"));
+  assert.ok(!renderGuide(complete, opts).includes("Before you start"));
+});
+
+test("with signing in on but tapping off, it says so once", () => {
+  const html = renderGuide({ ...off, on: { ...off.on, editor: true } }, opts);
+  assert.equal((html.match(/not switched on/gi) ?? []).length, 1);
+  assert.match(html, /Tapping is not|Changing things by tapping, and the ask box, are not switched on/);
+  assert.ok(!html.includes("Choose Edit this site"));
+});
+
+test("the guide speaks as the site speaks", () => {
+  const we = renderGuide({ ...complete, speaker: "we", on: { ...complete.on, booking: true } }, opts);
+  assert.match(we, /Visitors can send us a message from our contact page/);
+  assert.match(we, /Visitors can book a time with us\./);
+  assert.match(renderGuide({ ...complete, speaker: "I" }, opts), /send me a message from my contact page/);
+  assert.match(renderGuide(complete, opts), /send you a message from your contact page/);
+});
+
+test("example asks for a feature are shown only when the site has it", () => {
+  const html = renderGuide({ ...complete, asks: { ...complete.asks, more: [{ say: "Add a new team member to the Team page.", what: "Adds one person." }] } }, opts);
+  assert.match(html, /More that fit your site/);
+  assert.match(html, /Add a new team member to the Team page\./);
+  assert.ok(!renderGuide(complete, opts).includes("More that fit your site"));
+});
+
 test("the credits come from the plan, and a fee override reads as a fee", () => {
   assert.match(renderGuide({ ...complete, credits: 300 }, opts), /300 AI credits a month/);
-  assert.match(renderGuide({ ...complete, facts: { ...complete.facts, priceText: "No charge", feeOverride: true } }, opts), /Your fee: No charge\./);
+  assert.match(renderGuide({ ...complete, facts: { ...complete.facts, priceText: "$5 a month", feeOverride: true } }, opts), /Your fee: \$5 a month\./);
+  const free = renderGuide({ ...complete, facts: { ...complete.facts, priceText: "No charge", feeOverride: true, free: true } }, opts);
+  assert.match(free, /This plan is included at no charge\./);
+  assert.ok(!/Your (fee|price)/.test(free));
+  assert.ok(!free.includes("$17"));
 });
 
 test("screenshots become figures with alt text only when they exist", () => {
