@@ -205,3 +205,11 @@ test("Google: a refused property is not connected with the reader's plain reason
   assert.match(r.missing[0].step, /^add the service account as a Viewer/);
   assert.equal(r.facts["visits.total"], undefined);
 });
+
+test("ownerNoteLine keeps plain text only: comments, tags and stray angle brackets go, even an unclosed comment", () => {
+  assert.equal(ownerNoteLine("Owner note: <!-- one line for the owner --> New page <b>x</b>"), "New page x");
+  assert.equal(ownerNoteLine("Owner note: a <script>alert(1)</script> b"), "a alert(1) b");
+  assert.equal(ownerNoteLine("Owner note: <!-- unclosed hint"), "");
+  assert.equal(ownerNoteLine("Owner note: 3 < 4 and 5 > 2"), "3 4 and 5 2");
+});
+

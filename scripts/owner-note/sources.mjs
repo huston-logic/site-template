@@ -40,8 +40,10 @@ export function ownerNoteLine(body) {
   const found = /^[ \t>*_-]*Owner note:[ \t]*(.*)$/im.exec(String(body ?? ""));
   if (!found) return null;
   let text = found[1]
-    .replace(/<!--.*?-->/g, " ")
-    .replace(/<[^>]*>/g, " ")
+    // Plain text only: comments (the template's hint) go first, then every angle bracket, so no tag can survive in any form.
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
+    .replace(/<[a-zA-Z/!][^<>]*>/g, " ")
+    .replace(/[<>]/g, " ")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[`*_~#>|\\]/g, "")
     .replace(/https?:\/\/\S+/g, "")
