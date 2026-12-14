@@ -2014,6 +2014,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       { label: "Drop it", run: function () { tourUndo(); } }
     ];
   };
+  /* Set below (without the demo ask) to the function that plays the first sample; ?try-it=sample runs it. */
+  var trySample = null;
   if (!BOOT.ask) {
     var SAMPLE_CONNECT = /\s+(?:a|an|the|and|or|of|to|for|with|in|on|at|by|your|our|my|that|is|are)$/i;
     var SAMPLE_SHORT = "Short and clear";
@@ -2221,6 +2223,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var note = el("p", "help", "These are prepared answers, not a live AI. Nothing is sent or saved.");
       showView({ id: "ask", title: aim.block === null && aim.text.indexOf("whole page") >= 0 ? "Change this page" : "Something else", sub: aim.text, nodes: [label, box, line, lead, host, note], focus: host.querySelector("button") });
     }
+    trySample = function () {
+      var small = sampleSmall();
+      if (small) samplePlay(small, false);
+    };
     askRowsOk = function () { return !!st && !!st.page && !noAskHere && !T.noEdit; };
     suggestOk = function () { return false; };
     askAbout = function (aim) { sampleAsk(aim); };
@@ -2228,6 +2234,55 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
 
   EXTRA.ownerHome = false;
   EXTRA.filesLine = "Files you add stay in this browser.";
+
+  /* ?try-it=<step> (TRY_IT_STEPS in contract.ts): a link into the demo at one screen. It runs once the page is ready and the page has no tour waiting, then
+     the value leaves the address, so a reload is the plain demo. A step the page cannot show does nothing. */
+  var TRY_STEPS = ["headline", "style", "sample"];
+  function tryStepName() {
+    var value = null;
+    try { value = new URLSearchParams(window.location.search).get(TRY_PARAM); } catch (e) { value = null; }
+    return value && TRY_STEPS.indexOf(value) >= 0 ? value : null;
+  }
+  /* The page's headline: the first words inside its h1, else the first heading-like field of its own sections. */
+  function tryHeadline() {
+    var found = null;
+    slots.forEach(function (s) {
+      if (!found && s.field.kind === "text" && s.target === pagePath && !isDoc(s) && /^\/blocks\/\d+\//.test(String(s.full)) && s.node.closest("h1")) found = s;
+    });
+    slots.forEach(function (s) {
+      if (!found && s.field.kind === "text" && s.target === pagePath && !isDoc(s) && /^\/blocks\/\d+\//.test(String(s.full)) && (/^H[1-3]$/.test(s.node.tagName) || /\/(title|heading|headline)$/.test(String(s.full)))) found = s;
+    });
+    return found;
+  }
+  function tryStepRun(step) {
+    if (step === "headline") {
+      var slot = tryHeadline();
+      var ctx = slot ? ctxFor(slot.node) : null;
+      if (!ctx) return;
+      slot.node.scrollIntoView({ block: "center", behavior: "auto" });
+      openSheet(ctx);
+      if (ctx.kind === "text") textView(ctx);
+    } else if (step === "style") {
+      openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Style", note: "", sectionKey: null, sectionName: "", href: "" });
+      styleView(sh.ctx);
+    } else if (step === "sample" && trySample) trySample();
+  }
+  var tryBaseBegin = begin;
+  begin = function (res) {
+    tryBaseBegin(res);
+    var step = tryStepName();
+    if (!step) return;
+    // The step runs once: its value leaves the address (other query words and the hash stay), so a reload is the plain demo.
+    try {
+      var params = new URLSearchParams(window.location.search);
+      params.delete(TRY_PARAM);
+      var rest = params.toString();
+      window.history.replaceState(window.history.state, "", window.location.pathname + "?" + TRY_PARAM + (rest ? "&" + rest : "") + window.location.hash);
+    } catch (e) { /* no history */ }
+    // A short wait lets the page settle and the sheet's opening motion play from rest before the step opens its screen.
+    window.setTimeout(function () { if (!tour && !dead) tryStepRun(step); }, 450);
+  };
+
 
   /* The ask box is in the sheet. Its credits are the demo's own, read fresh each time; the Turnstile widget is slotted into whatever view waits on the server. */
   if (BOOT.ask) {

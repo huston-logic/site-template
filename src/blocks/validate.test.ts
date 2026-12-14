@@ -112,8 +112,10 @@ describe("body field", () => {
   it("allows <page path>?try-it, judged like the page path, and nothing else after the path", () => {
     const withPages: Context = { repo, pages: new Map([["/", { status: "live", anchors: new Set(["top"]) }], ["/contact", { status: "live", anchors: new Set<string>() }]]) };
     for (const href of ["/?try-it", "/contact?try-it"]) assert.deepEqual(body([para([{ text: "x", href }])], withPages), [], href);
-    has(body([para([{ text: "x", href: "/missing?try-it" }], )], withPages), "not a page on this site");
+    has(body([para([{ text: "x", href: "/missing?try-it" }])], withPages), "not a page on this site");
     has(body([para([{ text: "x", href: "/contact?try-it#top" }])], withPages), "not a page address");
+    for (const href of ["/?try-it=headline", "/contact?try-it=style", "/?try-it=sample"]) assert.deepEqual(body([para([{ text: "x", href }])], withPages), [], href);
+    for (const href of ["/?try-it=other", "/?try-it=", "/?try-it=headline&x=1", "/?try-it=headline#top"]) has(body([para([{ text: "x", href }])], withPages), "not a page address");
     has(body([para([{ text: "x", href: "/contact#top?try-it" }])], withPages), "not lowercase");
     has(body([para([{ text: "x", href: "/contact?try-it=1" }])], withPages), "not a page address");
     has(body([para([{ text: "x", href: "/contact?other" }])], withPages), "not a page address");

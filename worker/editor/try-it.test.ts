@@ -12,11 +12,19 @@ import { tryItEditorJs, tryItOptionsFor } from "./edit-mode/try-it/editor-js.ts"
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
 import { TRY_IT_LOADER } from "../../src/edit-mode/loader.ts";
 import { RESERVED_FIRST_SEGMENTS } from "../../src/blocks/schema.ts";
+import { TRY_IT_STEPS } from "../../src/edit-mode/try-it-steps.ts";
 
 const colors = siteConfig.editor.pageColors;
 const opts = (ai: boolean) => ({ colors, photoBytes: TRY_IT_LIMITS.maxPhotoBytes, ai, turnstileSiteKey: ai ? "0xKEY" : null });
 
 describe("the try-it editor script", () => {
+  it("knows every step a link can name, as ?try-it=<step>, and no other", () => {
+    const listed = /var TRY_STEPS = (\[[^\]]*\]);/.exec(TRY_IT_SCRIPT);
+    assert.ok(listed, "the layer lists its steps");
+    assert.deepEqual(JSON.parse(listed[1] as string), [...TRY_IT_STEPS]);
+    assert.match(TRY_IT_LOADER, /\(&\|=\|\$\)/, "the loader already takes ?try-it= with a value");
+  });
+
   it("is a boot line, then build 1's script with the marker replaced by the layer", () => {
     const js = tryItEditorJs(opts(false));
     const [boot, ...rest] = js.split("\n");
