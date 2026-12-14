@@ -308,9 +308,9 @@ function cover(data: GuideData, o: GuideOptions): string {
   const who = data.facts.fromName !== "" ? data.facts.fromName : "Huston Logic";
   const notOn =
     state === "off"
-      ? `<div class="box" role="note"><h2>Before you start</h2><p>Editing is not switched on for your site yet. Huston Logic switches it on before handoff. The steps below show how it works once it is on, and until then you can ask ${esc(who)} for any change.</p></div>`
+      ? `<div class="box" role="note"><h2>Before you start</h2><p>Editing is not switched on for your site yet. The steps below show how it works once it is on, and until then you can ask ${esc(who)} for any change.</p></div>`
       : state === "tap-off"
-        ? `<div class="box" role="note"><h2>Before you start</h2><p>Changing things by tapping, and the ask box, are not switched on for your site yet. Huston Logic switches them on before handoff. The steps below show how they work once they are on.</p></div>`
+        ? `<div class="box" role="note"><h2>Before you start</h2><p>Changing things by tapping, and the ask box, are not switched on for your site yet. The steps below show how they work once they are on.</p></div>`
         : "";
   return `<section id="cover" class="cover" aria-labelledby="h-cover">
 ${logo}
