@@ -9,6 +9,16 @@ import { tryItPage } from "../../src/edit-mode/try-it-pages";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type BrowserContext, type FileChooser, type Locator, type Page, type Request as PwRequest, type TestInfo } from "@playwright/test";
 
+/**
+ * True once React has hydrated every block on the page. A spec that rebuilds the showcase in the browser (replaceChildren) must
+ * wait for this: surgery before hydration makes React re-render the root on the mismatch and put the removed blocks back.
+ */
+export const blocksHydrated = (): boolean => {
+  const blocks = [...document.querySelectorAll("[data-hl-b]")];
+  return blocks.length > 0 && blocks.every((el) => Object.keys(el).some((key) => key.startsWith("__reactFiber")));
+};
+
+
 // Shared by the Edit mode browser specs (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md): the owner rig's routing,
 // the axe check, and the few moves every spec makes through the sheet (tap or press Enter on a thing, then a row of the sheet).
 export const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -420,6 +430,7 @@ export function photoPage(path: string, title: string): { file: { path: string; 
 export async function drawPhotoPage(page: Page, path: string): Promise<void> {
   await page.goto("/blocks");
   await page.waitForLoadState("networkidle");
+  await page.waitForFunction(blocksHydrated);
   await page.evaluate((to) => {
     const heroWrap = document.querySelector('[data-block="hero"][data-hl-b]')!;
     const root = heroWrap.parentElement!;
@@ -502,6 +513,7 @@ export function exampleItems(type: string, list: string): number {
 async function rearrangeDemo(page: Page, types: readonly string[], path: string): Promise<void> {
   await page.goto("/blocks");
   await page.waitForLoadState("networkidle");
+  await page.waitForFunction(blocksHydrated);
   await page.evaluate(([list, to]) => {
     const wraps = (list as string[]).map((type) => document.querySelector(`[data-block="${type}"][data-hl-b]`)!);
     const root = wraps[0]!.parentElement!;
