@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatTime, renderConfirm, renderConsent, renderMessage, renderOwnerHome, renderRemoveConfirm, type PageBase } from "./owner-page.ts";
+import { formatTime, renderConfirm, renderConnections, renderConsent, renderMessage, renderOwnerHome, renderRemoveConfirm, type PageBase } from "./owner-page.ts";
 
 const base: PageBase = {
   siteName: "Example Co",
@@ -47,7 +47,7 @@ test("every page has the shell: lang, viewport, noindex, skip link, one h1, one 
 });
 
 test("home: sections in order and the connector address", () => {
-  const order = ["Waiting for your yes", "Recent changes", "Connect your AI app", "What you can change"].map((h) => pages.home.indexOf(`<h2>${h}</h2>`));
+  const order = ["Waiting for your yes", "Recent changes", "Connect your AI app", "What you can change"].map((h) => pages.home.indexOf(h === "Waiting for your yes" ? `<h2 id="waiting">${h}</h2>` : `<h2>${h}</h2>`));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.ok(order.every((i) => i > 0));
   assert.match(pages.home, /<code>https:\/\/example\.test\/mcp<\/code>/);
@@ -147,7 +147,35 @@ test("the owner page offers the home screen tip, and Edit this site comes first 
   assert.ok(home.indexOf("Edit this site") > 0 && home.indexOf("Edit this site") < home.indexOf("Add this to your home screen"));
   assert.ok(home.indexOf("Add this to your home screen") < home.indexOf("Waiting for your yes"));
   const off = renderOwnerHome({ ...base, proposals: [], changes: [] });
-  assert.doesNotMatch(off, /Edit this site/);
+  assert.doesNotMatch(off, /href="\/owner\/edit"/);
+});
+
+test("home: four tiles at the top, each a link with one line, and Edit mode off says so and goes to the waiting list", () => {
+  const on = renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true });
+  for (const [href, name, line] of [
+    ["/owner/edit", "Edit this site", "Change words and photos right on your pages, then publish with one button."],
+    ["/owner/guide", "Your guide", "How your site works and how to change it."],
+    ["/owner/notes", "Your notes", "A short note on your site each month."],
+    ["/owner/connections", "Connections", "What is connected to your site."],
+  ] as const) {
+    assert.ok(on.includes(`<h2><a href="${href}">${name}</a></h2><p>${line}</p>`), name);
+  }
+  assert.ok(on.indexOf("Your guide") < on.indexOf("Waiting for your yes"));
+  assert.equal(on.match(/class="card tile"/g)?.length, 4);
+  const off = renderOwnerHome({ ...base, proposals: [], changes: [] });
+  assert.match(off, /<h2><a href="#waiting">Edit this site<\/a><\/h2><p>Edit mode isn(&#39;|')t on for this site yet\.<\/p>/);
+  assert.match(off, /<h2 id="waiting">Waiting for your yes<\/h2>/);
+});
+
+test("Connections: a tag in words for each row, the line, and a way back", () => {
+  const page = renderConnections({ ...base, rows: [{ name: "Form messages", connected: true, line: "Messages reach you." }, { name: "Payments", connected: false, line: "Not set up yet. Huston Logic connects it." }] });
+  assert.match(page, /<h1>Connections<\/h1>/);
+  assert.match(page, /This page only shows what is connected\. To connect something, use Send this to Huston Logic or write to Huston Logic\./);
+  assert.match(page, /<h2>Form messages<\/h2><p><span class="tag">Connected<\/span><\/p><p>Messages reach you\.<\/p>/);
+  assert.match(page, /<h2>Payments<\/h2><p><span class="tag">Not connected<\/span><\/p>/);
+  assert.match(page, /<a class="nav-link" href="\/owner">Back to the owner page<\/a>/);
+  assert.doesNotMatch(page, /<script|\sstyle=/);
+  assert.match(renderConnections({ ...base, rows: [{ name: "<b>x</b>", connected: false, line: "<i>" }] }), /&lt;b&gt;x&lt;\/b&gt;/);
 });
 
 test("the editor says plainly when the sign-in has run out and offers Sign in again", async () => {

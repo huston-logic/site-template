@@ -2,6 +2,7 @@
 // resources, no style attributes. The home page carries one same-origin script tag (the upload form's progress). Every interpolated value goes through escapeHtml.
 
 import { escapeHtml } from "../html.ts";
+import type { ConnectionRow } from "./connections.ts";
 import type { AskUsage } from "./edit-mode/ask/contract.ts";
 import type { ChangeView, ProposalView, UploadView } from "./views.ts";
 import { AGENCY_NAME } from "./words.ts";
@@ -55,6 +56,10 @@ export interface HomeData extends PageBase {
   editMode?: boolean;
   /** The ask box's month so far, only while the box is on: counts and an estimate, never words. */
   ask?: { usage: AskUsage; monthlyCredits: number };
+}
+
+export interface ConnectionsData extends PageBase {
+  rows: ConnectionRow[];
 }
 
 export interface RemoveData extends PageBase {
@@ -166,6 +171,16 @@ progress{width:100%;height:.75rem;accent-color:${c("green", "#1e4fa3")}}
 .files{display:flex;flex-wrap:wrap;gap:.75rem;list-style:none;margin:0 0 1rem}
 .files li{width:9rem}
 .files p{margin:.25rem 0 0;font-weight:600;font-size:.875rem;overflow-wrap:anywhere}
+.tiles{display:grid;grid-template-columns:1fr;gap:.75rem;margin:1rem 0 0}
+@media (min-width:40rem){.tiles{grid-template-columns:1fr 1fr}}
+.tile{position:relative;margin:0;display:flex;flex-direction:column;justify-content:center;min-height:44px}
+.tile:focus-within{outline:3px solid ${c("rust", "#9a3412")};outline-offset:2px}
+.tile h2{font-size:1.125rem;margin:0 0 .25rem}
+.tile a{display:flex;align-items:center;min-height:44px;text-decoration:none}
+.tile a:focus-visible{outline:none}
+.tile a::after{content:"";position:absolute;inset:0}
+.tile p{margin:0}
+.rows h2{font-size:1.0625rem;margin:0 0 .5rem}
 .warn{border:2px solid ${c("rust", "#9a3412")};border-radius:8px;padding:.75rem;margin:1rem 0}
 `;
 }
@@ -362,6 +377,16 @@ const HOME_SCREEN_TIP = `<details class="tip">
 </details>
 `;
 
+function homeTiles(editMode: boolean): string {
+  const tile = (href: string, name: string, line: string): string => `<li class="card tile"><h2><a href="${e(href)}">${e(name)}</a></h2><p>${e(line)}</p></li>`;
+  return `<ul class="tiles plain" role="list">
+${editMode ? tile("/owner/edit", "Edit this site", "Change words and photos right on your pages, then publish with one button.") : tile("#waiting", "Edit this site", "Edit mode isn't on for this site yet.")}
+${tile("/owner/guide", "Your guide", "How your site works and how to change it.")}
+${tile("/owner/notes", "Your notes", "A short note on your site each month.")}
+${tile("/owner/connections", "Connections", "What is connected to your site.")}
+</ul>`;
+}
+
 export function renderOwnerHome(data: HomeData): string {
   const waiting =
     data.proposals === null
@@ -375,14 +400,11 @@ export function renderOwnerHome(data: HomeData): string {
       : data.changes.length === 0
         ? `<p>No changes yet.</p>`
         : `<ol class="list" role="list">${data.changes.map(changeItem).join("\n")}</ol>`;
-  const edit = data.editMode
-    ? `<p><a class="btn primary" href="/owner/edit">Edit this site</a></p>
-<p>Change words and photos right on your pages, then publish with one button.</p>
-`
-    : "";
+  const tiles = homeTiles(data.editMode === true);
   const ask = data.ask ? askSection(data.ask) : "";
   const body = `<h1>Your site</h1>
-${edit}${HOME_SCREEN_TIP}${ask}<h2>Waiting for your yes</h2>
+${tiles}
+${HOME_SCREEN_TIP}${ask}<h2 id="waiting">Waiting for your yes</h2>
 ${waiting}
 ${data.uploads ? uploadsSection(data.uploads) : ""}
 <h2>Recent changes</h2>
@@ -458,4 +480,17 @@ export function renderMessage(data: MessageData): string {
 <p>${e(data.body).replace(/\n/g, "<br>")}</p>
 ${data.link ? `<p><a class="btn primary" href="${e(data.link.href)}">${e(data.link.label)}</a></p>\n` : ""}<p><a class="nav-link" href="/owner">Back to the owner page</a></p>`;
   return wrap(data, data.title, body);
+}
+
+export function renderConnections(data: ConnectionsData): string {
+  const rows = data.rows
+    .map((row) => `<li class="card rows"><h2>${e(row.name)}</h2><p><span class="tag">${row.connected ? "Connected" : "Not connected"}</span></p><p>${e(row.line)}</p></li>`)
+    .join("\n");
+  const body = `<h1>Connections</h1>
+<p>This page only shows what is connected. To connect something, use Send this to ${e(AGENCY_NAME)} or write to ${e(AGENCY_NAME)}.</p>
+<ul class="plain" role="list">
+${rows}
+</ul>
+<p><a class="nav-link" href="/owner">Back to the owner page</a></p>`;
+  return wrap(data, "Connections", body);
 }

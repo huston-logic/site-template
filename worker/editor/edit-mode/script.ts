@@ -66,7 +66,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
   /* The ask box (ask-script.ts) plugs in here when it is spliced in; with it off nothing about it shows. */
   var ASKHOOK = null;
   /* Try-it mode's layer plugs in here: extra nodes for a view that waits on the server, and what to do when that view is left. */
-  var EXTRA = { nodes: function () { return []; }, leave: function () {}, fileOnly: false, filesLine: "Your AI can see these files and their descriptions when you ask it to use them." };
+  var EXTRA = { nodes: function () { return []; }, leave: function () {}, fileOnly: false, ownerHome: true, filesLine: "Your AI can see these files and their descriptions when you ask it to use them." };
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -2799,6 +2799,7 @@ export const EDIT_SCRIPT = String.raw`"use strict";
       });
       host.appendChild(meta);
     }
+    if (EXTRA.ownerHome) addAct(host, "Owner home", function () { leaveTo("/owner"); }, "", "owner-home");
     var nodes = screenNodes(host, ctx, "Ask for a change to this page");
     showView({ id: "page", title: "Switch page", nodes: nodes });
     sh.err = nodes[1];

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { siteConfig } from "../../site.config";
-import { renderConfirm, renderConsent, renderMessage, renderOwnerHome, renderRemoveConfirm, type PageBase, type UploadsSection } from "../../worker/editor/owner-page";
+import { renderConfirm, renderConnections, renderConsent, renderMessage, renderOwnerHome, renderRemoveConfirm, type PageBase, type UploadsSection } from "../../worker/editor/owner-page";
 
 // Same tag set as site.a11y.spec.ts.
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -45,6 +45,15 @@ const states: Record<string, string> = {
   "home uploads unavailable": renderOwnerHome({ ...base, proposals: [], changes: [], uploads: { items: null, limits, now: uploads.now } }),
   "confirm with uploads": renderConfirm({ ...base, proposal: { ...proposal, uploads: [{ id: "up000002", name: "Shop front", kind: "photo" }, { id: "up000003", name: "Price sheet", kind: "pdf" }] } }),
   "remove confirm": renderRemoveConfirm({ ...base, upload: uploadItems[1] }),
+  "home with tiles, Edit mode on": renderOwnerHome({ ...base, proposals: [proposal], changes: [], editMode: true }),
+  connections: renderConnections({
+    ...base,
+    rows: [
+      { name: "Form messages", connected: true, line: "Messages from your contact form reach you." },
+      { name: "Google Analytics", connected: false, line: "Not set up yet. Huston Logic connects it." },
+      { name: "Payments", connected: false, line: "Not turned on for this site." },
+    ],
+  }),
   "home empty": renderOwnerHome({ ...base, proposals: [], changes: [] }),
   "home unavailable": renderOwnerHome({ ...base, proposals: null, changes: null }),
   confirm: renderConfirm({ ...base, proposal }),
@@ -70,3 +79,21 @@ for (const [state, html] of Object.entries(states)) {
     });
   }
 }
+
+test.describe("the home tiles", () => {
+  for (const [width, columns] of [[390, 1], [1280, 2]] as const) {
+    test(`${width} wide: ${columns} column(s), 44px targets, a visible focus ring`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.setContent(renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true }));
+      const tiles = page.locator(".tile");
+      await expect(tiles).toHaveCount(4);
+      const xs = await tiles.evaluateAll((nodes) => new Set(nodes.map((n) => Math.round(n.getBoundingClientRect().x))).size);
+      expect(xs).toBe(columns);
+      for (const link of await page.locator(".tile a").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      const outline = await page.evaluate(() => getComputedStyle(document.activeElement!.closest(".tile")!).outlineStyle);
+      expect(outline).toBe("solid");
+    });
+  }
+});
