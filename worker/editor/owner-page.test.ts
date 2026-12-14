@@ -158,7 +158,7 @@ test("home: four tiles at the top, each a link with one line, and Edit mode off 
     ["/owner/notes", "Your notes", "A short note on your site each month."],
     ["/owner/connections", "Connections", "What is connected to your site."],
   ] as const) {
-    assert.match(on, new RegExp(`<h2><a href="${href.replace(/\//g, "\\/")}">${name}</a></h2><p>${line.replace(/\./g, "\\.")}</p>`), name);
+    assert.ok(on.includes(`<h2><a href="${href}">${name}</a></h2><p>${line}</p>`), name);
   }
   assert.ok(on.indexOf("Your guide") < on.indexOf("Waiting for your yes"));
   assert.equal(on.match(/class="card tile"/g)?.length, 4);
