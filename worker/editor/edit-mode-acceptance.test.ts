@@ -232,13 +232,15 @@ test("every Edit mode route is a 404 while Edit mode is off, and the owner page 
   for (const name of ["draft", "revert", "discard", "review", "publish", "undo"]) {
     assert.equal((await r.json(`/owner/edit/${name}`, {})).status, 404, name);
   }
-  assert.doesNotMatch(await (await r.get("/owner")).text(), /Edit this site/);
+  const off = await (await r.get("/owner")).text();
+  assert.doesNotMatch(off, /href="\/owner\/edit"/);
+  assert.match(off, /Edit mode isn(&#39;|')t on for this site yet\./);
 });
 
 test("with Edit mode on the owner page offers Edit this site; the routes still need the signed-in owner", async () => {
   const r = rig();
   const home = await (await r.get("/owner")).text();
-  assert.match(home, /<a class="btn primary" href="\/owner\/edit">Edit this site<\/a>/);
+  assert.match(home, /<a href="\/owner\/edit">Edit this site<\/a>/);
   assert.match(home, /Change words and photos right on your pages, then publish with one button\./);
   for (const path of ["/owner/edit", "/owner/edit/editor.js", "/owner/edit/state"]) {
     assert.equal((await handleOwner(new Request(`${SITE}${path}`), r.ctx)).status, 401, path);
