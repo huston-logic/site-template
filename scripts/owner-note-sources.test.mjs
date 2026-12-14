@@ -149,6 +149,24 @@ test("counts: reads each key through the runner, a missing key is zero, a failur
   assert.deepEqual(down.facts, {});
 });
 
+test("counts: bookings and orders are the keys listed under their month's prefix", async () => {
+  const lists = [];
+  const run = async (_cmd, args) => {
+    if (args.includes("list")) {
+      const prefix = args[args.indexOf("--prefix") + 1];
+      lists.push(prefix);
+      return json(prefix.startsWith("count:booking:") ? [{ name: "count:booking:2026-11:aaaaaaaaaaaaaaaa" }, { name: "count:booking:2026-11:bbbbbbbbbbbbbbbb" }, { name: "count:booking:2026-11:cccccccccccccccc" }] : []);
+    }
+    return fail("Value not found");
+  };
+  const r = await gatherKv({ month: "2026-11", kv: true, run, siteConfig: { ...siteConfig, booking: { calendarId: "x" }, payments: { provider: "stripe" } } });
+  assert.equal(r.facts["count.booking"].value, 3);
+  assert.equal(r.facts["count.order"].value, 0);
+  assert.deepEqual(lists, ["count:booking:2026-11:", "count:order:2026-11:"]);
+  const broken = await gatherKv({ month: "2026-11", kv: true, run: async (_c, args) => (args.includes("list") ? json({ nope: 1 }) : fail("Value not found")), siteConfig: { ...siteConfig, booking: { calendarId: "x" } } });
+  assert.equal(broken.missing.length, 1);
+});
+
 test("Google: standard plan skips; plus without ids or key is not connected with the exact next step", async () => {
   const base = { month: "2026-11", getToken: async () => null, readGa4: async () => assert.fail("no call"), readSearch: async () => assert.fail("no call"), fetch: () => {} };
   const standard = await gatherGoogle({ ...base, plan: "standard", reports: { ga4PropertyId: "123456", searchConsoleSite: null } });

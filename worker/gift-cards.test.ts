@@ -4,6 +4,8 @@
 // is a fake that returns `%PDF-1.7 fake`. Nothing leaves the process and every value is obviously fake.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { readCounts } from "./counts.ts";
+import { FakeCountKv } from "./fake-count-kv.ts";
 import { isGiftCode } from "../src/gift-cards/code.ts";
 import type { GiftCardSettings } from "../src/gift-cards/schema.ts";
 import { buildWorkerConfig, type WorkerSiteConfig } from "./config.ts";
@@ -391,7 +393,7 @@ describe("the walk: checkout, payment, one signed webhook", () => {
 
     assert.deepEqual(
       Object.keys(session.piMetadata).filter((key) => key.startsWith("hl_")).sort(),
-      ["hl_buyer", "hl_counted", "hl_ledger", "hl_owner", "hl_recipient"],
+      ["hl_buyer", "hl_ledger", "hl_owner", "hl_recipient"],
     );
     assert.equal(session.piMetadata["hl_ledger"], "saved");
 
@@ -436,13 +438,13 @@ describe("the walk: checkout, payment, one signed webhook", () => {
 });
 
 describe("the monthly count of orders", () => {
-  const data = new Map<string, string>();
-  const kv = { get: async (key: string) => data.get(key) ?? null, put: async (key: string, value: string) => void data.set(key, value) } as unknown as KVNamespace;
+  const store = new FakeCountKv();
+  const kv = store.asKv();
   const counted = async (): Promise<number> => {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    return Number(data.get(`count:order:${new Date(clock).toISOString().slice(0, 7)}`) ?? 0);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return (await readCounts(kv, new Date(clock).toISOString().slice(0, 7)))?.order ?? -1;
   };
-  beforeEach(() => data.clear());
+  beforeEach(() => store.data.clear());
 
   test("a paid sale is one count however often the webhook comes, and a buyer email that fails does not hide or repeat it", async () => {
     const w = worker();
@@ -1165,7 +1167,7 @@ describe("redemption: the sale opens the certificate's account (gift certificate
       assert.deepEqual(ledgerCalls(), []);
       assert.equal(ledger.calls.length, 0);
       assert.equal(session.piMetadata["hl_account"], undefined);
-      assert.deepEqual(Object.keys(session.piMetadata).filter((key) => key.startsWith("hl_")).sort(), ["hl_buyer", "hl_counted", "hl_ledger", "hl_owner", "hl_recipient"]);
+      assert.deepEqual(Object.keys(session.piMetadata).filter((key) => key.startsWith("hl_")).sort(), ["hl_buyer", "hl_ledger", "hl_owner", "hl_recipient"]);
     }
   });
 });

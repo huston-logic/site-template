@@ -24,7 +24,7 @@ export interface GiftCardDeps {
   /** The one place a submission is saved (`saveSubmission` in worker/contact.ts), so the ledger follows `contact.destination`. */
   save: (mode: Mode, delivery: Delivery) => Promise<SaveStatus>;
   /** Adds one to the month's count (worker/counts.ts). Absent in tests and off the live site; never awaited. */
-  tally?: (kind: CountKind) => void;
+  tally?: (kind: CountKind, id?: string, atMs?: number) => void;
   /**
    * Booking's share of the webhook: set only while `booking` is on. It gets every event for a session whose metadata says
    * `kind: booking` and answers true when done (false asks Stripe to deliver again). Absent, such a session is ignored.

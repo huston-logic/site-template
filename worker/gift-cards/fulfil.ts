@@ -128,12 +128,9 @@ export async function fulfil(deps: GiftCardDeps, provider: PaymentProvider, sess
     else await mark("hl_ledger", ledger);
   }
 
-  // 2a. The one count of this sale (the monthly note): the payment is matched and paid and the sale is on record, whatever the emails
-  // do next. The mark is written first and the count scheduled only when it was accepted, so a repeated run counts nothing more.
-  if (deps.tally && marks.hl_counted === undefined) {
-    await mark("hl_counted", "1");
-    if (marks.hl_counted !== undefined) deps.tally("order");
-  }
+  // 2a. The one count of this sale (the monthly note): the payment is matched and paid and the ledger step has run, whatever the emails
+  // do next. One KV key per payment (worker/counts.ts), so a repeated or racing run counts it once.
+  deps.tally?.("order", payment.id, paidMs);
 
   // 2b. The certificate's account in the ledger, only while redemption is on and only for a sale started while it was on (sale.ts). Its last day is the certificate's own (one source, emails.ts).
   // On a PayPal site the row just saved IS the account, so there is nothing to open.

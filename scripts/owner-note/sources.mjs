@@ -199,9 +199,31 @@ export async function gatherKv({ month, kv, run, siteConfig }) {
     if (r.code === 0) return { ok: true, text: r.stdout.toString("utf8").trim() };
     return /not found|could not find|no such/i.test(r.stderr) ? { ok: true, text: null } : { ok: false, text: null };
   };
-  const source = (kind) => `Monthly count kept by the contact Worker (count:${kind}:${month})`;
+  const source = (kind) => `Monthly count kept by the contact Worker (count:${kind}:${month}${kind === "booking" || kind === "order" ? ":*, one key each" : ""})`;
+  // A booking or an order is one opaque key under `count:<kind>:<month>:`; wrangler lists every page of them.
+  const listCount = async (prefix) => {
+    const r = await run("npx", ["wrangler", "kv", "key", "list", "--binding", "EDITOR_KV", "--remote", "--prefix", prefix]);
+    if (r.code !== 0) return { ok: false, count: 0 };
+    try {
+      const keys = JSON.parse(r.stdout.toString("utf8"));
+      return Array.isArray(keys) ? { ok: true, count: keys.length } : { ok: false, count: 0 };
+    } catch {
+      return { ok: false, count: 0 };
+    }
+  };
+  const offered = { contact: true, form: true, booking: siteConfig.booking != null, order: siteConfig.payments != null };
   const counts = {};
   for (const kind of ["contact", "form", "booking", "order"]) {
+    if (!offered[kind]) continue;
+    if (kind === "booking" || kind === "order") {
+      const listed = await listCount(`count:${kind}:${month}:`);
+      if (!listed.ok) {
+        out.missing.push({ section: "People who got in touch", step: KV_NEED });
+        return out;
+      }
+      counts[kind] = listed.count;
+      continue;
+    }
     const r = await get(`count:${kind}:${month}`);
     if (!r.ok) {
       out.missing.push({ section: "People who got in touch", step: KV_NEED });
@@ -211,8 +233,7 @@ export async function gatherKv({ month, kv, run, siteConfig }) {
     counts[kind] = Number.isInteger(n) && n >= 0 ? n : 0;
   }
   // A kind the site does not offer is not worth a line.
-  const offered = { contact: true, form: true, booking: siteConfig.booking != null, order: siteConfig.payments != null };
-  for (const kind of Object.keys(counts)) if (offered[kind]) out.facts[`count.${kind}`] = fact(counts[kind], source(kind));
+  for (const kind of Object.keys(counts)) out.facts[`count.${kind}`] = fact(counts[kind], source(kind));
 
   if (siteConfig.editor.editMode?.ai?.enabled === true) {
     const [charged, used] = [await get(`askmonth:${month}`), await get(`askuse:${month}`)];
