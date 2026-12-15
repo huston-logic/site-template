@@ -563,11 +563,13 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
     /** Records `fn`; `zoomOn` is a locator to punch in on (never so far that it is cut at the sides); `card` is the words over it. `fn` gets a `mark()` that says where the beat's still is taken. */
     const shoot = async ({ zoomOn, card, still = false, bannerAt, scale = spec.zoom }, fn) => {
       let point = null;
+      let wide = false;
       if (zoomOn) {
         await zoomOn.evaluate((el) => (el.closest("dialog") ? el.scrollIntoView({ block: "center", inline: "nearest" }) : el.scrollIntoView({ block: "nearest", inline: "nearest" }))).catch(() => {});
         await pause(250);
         const box = await zoomOn.boundingBox();
         if (box) {
+          wide = box.width > 0.55 * view.width;
           point = { x: (box.x + box.width / 2) / view.width, y: (box.y + box.height / 2) / view.height };
           scale = Math.max(1, Math.min(scale, (0.94 * view.width) / box.width, (0.8 * view.height) / box.height));
         }
@@ -577,7 +579,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
       await fn(() => { markAt = now() - from; });
       const to = now();
       const pos = bannerAt ?? (point && point.y < 0.5 ? "bottom" : "top");
-      shots.push({ beat: beatIndex, kind: "footage", from, to, rawMs: (to - from) * 1000, zoom: point && scale > 1.02 ? { ...point, scale } : null, card: card ?? null, pos, holdMs: card ? holdMs(card) : 0, still, markAt });
+      shots.push({ beat: beatIndex, kind: "footage", from, to, rawMs: (to - from) * 1000, zoom: point && scale > 1.02 && !wide ? { ...point, scale } : null, card: card ?? null, pos, holdMs: card ? holdMs(card) : 0, still, markAt });
     };
     const fullShot = (kind, text) => {
       shots.push({ beat: beatIndex, kind, text, rawMs: 0, holdMs: holdMs(text), still: true });
