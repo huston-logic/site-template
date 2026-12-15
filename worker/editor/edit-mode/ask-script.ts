@@ -74,11 +74,12 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     lineMax(ASK && ASK.maxAskChars ? ASK.maxAskChars : 500);
     var box = line.box;
     /* The result area describes the box, so a question back or a problem is read with the field it is about. */
-    box.setAttribute("aria-describedby", "hl-line-chip hl-line-status hl-ask-status");
+    box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status hl-ask-status");
     var status = el("div", "askstatus");
     status.id = "hl-ask-status";
     status.setAttribute("role", "status");
     var busy = false;
+    var reqNow = null;
     /* Also here (build 6, D5): the typed words can go to Huston Logic instead, through the sheet's own request route. */
     var sendReq = button("Send this to Huston Logic", "", function () { sendToUs(); });
     var acts = el("div", "acts");
@@ -386,12 +387,13 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       if (sendUs) sendUs.remove();
       sendUs = null;
     }
-    function onAnswer(res) {
+    /* current: this answer is for the newest request of this screen. An older one still lands a change that was made (the draft has it), but never touches the screen or the question back of a newer ask. */
+    function onAnswer(res, current) {
       if (res.credits) { ask.credits = res.credits; askRender(); }
-      var open = alive();
+      var open = current && alive();
       if (res.outcome === "done") {
         var n = res.changed ? res.changed.length : 0;
-        ask.answering = false;
+        if (current) ask.answering = false;
         if (n > 0 || res.layout) ask.last = { count: n > 0 ? n : 1 };
         askRender();
         if (open) closeSheet({});
@@ -399,11 +401,15 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         return;
       }
       /* The question back has run out (it is kept 15 minutes): the next Send starts a new ask. */
-      if (res.outcome === "refused" && ask.answering && !(res.problems && res.problems.length)) {
+      if (current && res.outcome === "refused" && ask.answering && !(res.problems && res.problems.length)) {
         ask.answering = false;
         lineLabel(null);
       }
-      if (!open) return;
+      if (!open) {
+        /* A say-back or write-up nobody is looking at is let go, so the server does not hold it. */
+        if (res.outcome === "say-back" || res.outcome === "big") forget();
+        return;
+      }
       if (res.outcome === "say-back") { show([]); showSay(res); return; }
       if (res.outcome === "big") { show([]); showBig(res); return; }
       ask.spent = res.outcome === "no-credits";
@@ -473,19 +479,21 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       if (text.length < 2) { show(["Type what you would like to change first."]); box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
       removeSendUs();
       busy = true;
+      var req = {};
+      reqNow = req;
       sendOff(true);
       show(["Working on it"]);
       var chip = lineChipNow();
       var body = { page: pagePath, block: chip.block, ask: text, answering: ask.answering };
       if (chip.tapped) body.tapped = chip.tapped;
       return api("POST", "/owner/edit/ask", body).then(function (res) {
-        busy = false;
-        sendOff(false);
-        onAnswer(res);
+        var current = reqNow === req;
+        if (current) { busy = false; reqNow = null; sendOff(false); }
+        onAnswer(res, current);
       }).catch(function (err) {
-        busy = false;
-        sendOff(false);
-        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); box.focus({ preventScroll: true }); }
+        var current = reqNow === req;
+        if (current) { busy = false; reqNow = null; sendOff(false); }
+        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (current && alive()) { show([NETWORK]); box.focus({ preventScroll: true }); }
       });
     }
     ask.go = send;
@@ -500,6 +508,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       onLeave: function () {
         bigStop();
         if (sayUp) forget();
+        reqNow = null;
         if (ask.cur === token) { ask.cur = null; ask.go = null; }
         ask.answering = false;
         ask.spent = false;
@@ -507,7 +516,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         lineLabel(null);
         lineLock(false);
         lineBusy(false);
-        box.setAttribute("aria-describedby", "hl-line-chip hl-line-status");
+        box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status");
       }
     };
   }

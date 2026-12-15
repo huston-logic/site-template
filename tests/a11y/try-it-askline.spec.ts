@@ -37,7 +37,36 @@ test.describe("the demo's ask line", () => {
     expect(smallBox.y).toBeGreaterThanOrEqual(lineBox.y + lineBox.height);
     expect((await events.boundingBox())!.y + (await events.boundingBox())!.height).toBeLessThanOrEqual(textTile.y + 1);
     await expect(dlg.getByText("prepared answers, not a live AI")).toBeVisible();
+    // At 390 wide the first sheet still shows its first tile: the samples are one row that scrolls sideways, not a stack.
+    const body = (await dlg.locator(".sbody").boundingBox())!;
+    expect(textTile.y + textTile.height).toBeLessThanOrEqual(body.y + body.height);
+    expect(await dlg.locator(".sbody").evaluate((n) => n.scrollTop)).toBe(0);
+    const row = dlg.getByRole("group", { name: "Try a sample:" });
+    await expect(row).toBeVisible();
+    const chips = row.getByRole("button");
+    expect(await chips.count()).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < (await chips.count()); i++) expect((await chips.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await small.boundingBox())!.y).toBe((await events.boundingBox())!.y);
     await axeClean(page);
+  });
+
+  test("pressing Send or the microphone on the greyed line says the demo's note, and both stay on the keyboard's path", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await page.goto("/?try-it");
+    await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
+    const dlg = await openSheet(page, headline(page), touch);
+    const send = dlg.getByRole("button", { name: "Send", exact: true });
+    const mic = dlg.getByRole("button", { name: "Speak your ask", exact: true });
+    for (const control of [send, mic]) {
+      await expect(control).toHaveAttribute("aria-disabled", "true");
+      await expect(control).toHaveAccessibleDescription("On your own site you type or speak anything here.");
+    }
+    // aria-disabled buttons are still pressed: Playwright's own tap would wait for them to be enabled.
+    const press = async (b: typeof send) => (touch ? b.tap({ force: true }) : activate(page, b, touch));
+    await press(send);
+    await expect(dlg.locator("#hl-line-status")).toHaveText("On your own site you type or speak anything here.");
+    await press(mic);
+    await expect(dlg.locator("#hl-line-status")).toHaveText("On your own site you type or speak anything here.");
   });
 
   test("the line stays on the other screens, the samples do not, and its Send is switched off", async ({ page }, testInfo) => {
