@@ -137,8 +137,8 @@ test("Save voice keeps the words, and the next ask carries the voice and the fac
   await press(again.getByRole("button", { name: "Back" }), touch);
   const text = await openScreen(page, sheet(page, HEADLINE_LABEL), "Text", touch);
   await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-  const ask = sheet(page, "Something else");
-  await ask.getByLabel("What would you like to change?").fill("make the headline shorter");
+  const ask = sheet(page);
+  await ask.getByLabel("Ask for a change").fill("make the headline shorter");
   await activate(page, ask.getByRole("button", { name: "Send", exact: true }), touch);
   await expect(headline(page)).toHaveText("A shorter headline");
   const body = JSON.stringify(requests[requests.length - 1]);

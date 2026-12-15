@@ -9,11 +9,9 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     await webkitHeaders(page, browserName);
   });
 
+  // Build 11: the samples sit under the greyed-out ask line on the first sheet, so the sheet is all it takes.
   async function openAsk(page: import("@playwright/test").Page, touch: boolean) {
-    const dlg = await openSheet(page, headline(page), touch);
-    await activate(page, dlg.getByRole("button", { name: /^(Text|Button)$/ }), touch);
-    await activate(page, dlg.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-    const ask = sheet(page, /Change this page|Something else/);
+    const ask = await openSheet(page, headline(page), touch);
     await expect(ask).toBeVisible();
     return ask;
   }
@@ -29,7 +27,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     const original = await hero.innerText();
     const ask = await openAsk(page, touch);
     await expect(ask.getByRole("textbox")).toBeDisabled();
-    await expect(ask.getByText("On your own site you type anything here.")).toBeVisible();
+    await expect(ask.getByText("On your own site you type or speak anything here.")).toBeVisible();
     await expect(ask.getByText("prepared answers, not a live AI")).toBeVisible();
     for (const name of ["Make this headline shorter", "Make the whole page friendlier", "Add online booking with payments"]) {
       await expect(ask.getByRole("button", { name: new RegExp("^" + name + " Sample$") })).toBeVisible();
@@ -88,8 +86,8 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     const ask = await openAsk(page, touch);
     await activate(page, ask.getByRole("button", { name: /^Make the whole page friendlier/ }), touch);
     await activate(page, sheet(page, "Sample answer").getByRole("button", { name: "Change my ask", exact: true }), touch);
-    await expect(sheet(page, /Change this page|Something else/).getByRole("button", { name: /^Add online booking with payments/ })).toBeVisible();
-    await activate(page, sheet(page, /Change this page|Something else/).getByRole("button", { name: /^Make the whole page friendlier/ }), touch);
+    await expect(sheet(page).getByRole("button", { name: /^Add online booking with payments/ })).toBeVisible();
+    await activate(page, sheet(page).getByRole("button", { name: /^Make the whole page friendlier/ }), touch);
     await activate(page, sheet(page, "Sample answer").getByRole("button", { name: "Cancel", exact: true }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(bar.getByText("No changes yet")).toBeVisible();

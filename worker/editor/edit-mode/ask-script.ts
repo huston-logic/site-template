@@ -2,13 +2,14 @@
 // script at ASK_MARKER (contract.ts) only while the ask box is on; with it off the marker is removed and nothing ships.
 // It runs inside build 1's function, so it sees `ui`, `st`, `api`, `el`, `button`, `say`, `ingest`, `sh`, `showView` and the rest, and
 // plugs in by wrapping ingest, update, buildUi and noEdit (function declarations, which can be reassigned) and by filling ASKHOOK,
-// which the sheet reads: whether asking is on, the credits left, the free ask's view and the suggestion call.
+// which the sheet reads: whether asking is on, the credits left, the ask screen and the suggestion call.
+// Build 11: the one text box is the ask line at the top of the sheet (script.ts); this screen shows what comes back from asking.
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace, every node built with createElement and textContent.
 
 export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
 
   var ASK = BOOT.ask || null;
-  var ask = { credits: null, last: null, answering: false, spent: false, cur: null, dropping: false };
+  var ask = { credits: null, last: null, answering: false, spent: false, cur: null, dropping: false, go: null };
   var askBaseBuildUi = buildUi;
   buildUi = function () {
     askBaseBuildUi();
@@ -37,7 +38,9 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       on: function () { return !noAskHere; },
       credits: function () { return ask.credits; },
       view: askView,
-      suggest: askSuggest
+      suggest: askSuggest,
+      live: function () { return !!ask.cur && !!ask.go && sh.view === "ask"; },
+      go: function () { if (ask.go) ask.go(); }
     };
   }
 
@@ -61,37 +64,24 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     });
   }
 
-  /* The free ask, as a view in the sheet: aimed at a section (block is its page-file index) or at the whole page (null). */
+  /* The ask screen, as a view in the sheet: what comes back from the ask line's words (status, say-back, question, needs-us). The words and
+     their Send are the line at the top of the sheet; the section (block is its page-file index) or whole page they are about is its chip. */
   function askView(aim) {
     ask.answering = false;
     ask.spent = false;
     var token = {};
     ask.cur = token;
-    var max = ASK && ASK.maxAskChars ? ASK.maxAskChars : 500;
-    var box = el("textarea", "");
-    box.id = "hl-ask-text";
-    box.setAttribute("maxlength", String(max));
-    box.setAttribute("rows", "4");
+    lineMax(ASK && ASK.maxAskChars ? ASK.maxAskChars : 500);
+    var box = line.box;
     /* The result area describes the box, so a question back or a problem is read with the field it is about. */
-    box.setAttribute("aria-describedby", "hl-ask-status hl-ask-hint");
-    var boxLabel = el("label", "fld", "What would you like to change?");
-    boxLabel.setAttribute("for", box.id);
-    var HINT = "You can type or use your phone's microphone key.";
-    var hint = el("p", "help", HINT);
-    hint.id = "hl-ask-hint";
-    var count = el("p", "help");
-    var live = el("div", "sr");
-    live.setAttribute("aria-live", "polite");
+    box.setAttribute("aria-describedby", "hl-line-chip hl-line-status hl-ask-status");
     var status = el("div", "askstatus");
     status.id = "hl-ask-status";
     status.setAttribute("role", "status");
-    var level = 0;
     var busy = false;
-    var sendBtn = button("Send", "primary", function () { send(); });
     /* Also here (build 6, D5): the typed words can go to Huston Logic instead, through the sheet's own request route. */
     var sendReq = button("Send this to Huston Logic", "", function () { sendToUs(); });
     var acts = el("div", "acts");
-    acts.appendChild(sendBtn);
     acts.appendChild(sendReq);
     /* The say-back, the big view and the partial message (build 9): one block under the status line, in place of the acts. */
     var sayBox = el("div", "sayback");
@@ -100,10 +90,10 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     var noteGo = null;
     var sendUs = null;
     var noteStepUi = noteStep(function (note) { return noteGo(note); }, function () {
-      [boxLabel, box, hint, count, acts, sayBox, sendUs].forEach(function (n) { if (n) n.hidden = true; });
+      [acts, sayBox, sendUs].forEach(function (n) { if (n) n.hidden = true; });
     });
     function noteBack() {
-      [boxLabel, box, hint, count, acts].forEach(function (n) { n.hidden = false; });
+      acts.hidden = false;
       sayBox.hidden = true;
       sayUp = false;
       lock(false);
@@ -112,10 +102,9 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     var buildShort = false;
     var sayReach = "page";
     var alive = function () { return ask.cur === token && sh.open; };
-    /* A busy or spent Send keeps focus and says why (aria-disabled), instead of dropping focus as a disabled button does. */
+    /* A busy Send keeps focus and says why (aria-disabled), instead of dropping focus as a disabled button does. */
     function sendOff(off) {
-      if (off) { sendBtn.setAttribute("aria-disabled", "true"); sendBtn.setAttribute("aria-describedby", "hl-ask-status"); }
-      else { sendBtn.removeAttribute("aria-disabled"); sendBtn.removeAttribute("aria-describedby"); }
+      lineBusy(off);
     }
     function show(lines, problems) {
       clear(status);
@@ -126,22 +115,10 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         status.appendChild(ul);
       }
     }
-    /* While a say-back is shown the words are read-only, and the hint (which describes the box) says what to do. */
+    /* While a say-back is shown the words are read-only, and the line says what to do. */
     function lock(on) {
-      box.readOnly = on;
-      hint.textContent = on ? "Build, change or cancel this ask first." : HINT;
+      lineLock(on);
     }
-    function updateCount() {
-      var n = box.value.length;
-      count.textContent = n >= max * 0.8 ? n + " of " + max : "";
-      var now = n >= max ? 2 : n >= max * 0.8 ? 1 : 0;
-      if (now > level) {
-        live.textContent = "";
-        live.textContent = now === 2 ? "That's the most you can ask at once." : n + " of " + max + " characters.";
-      }
-      level = now;
-    }
-    box.addEventListener("input", function () { box.removeAttribute("aria-invalid"); updateCount(); });
 
     function forget() {
       sayUp = false;
@@ -162,7 +139,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       sayUp = false;
       sayBox.hidden = true;
       acts.hidden = false;
-      box.focus();
+      box.focus({ preventScroll: true });
     }
     /* A medium ask: said back with its price; nothing more is spent until Build. */
     function showSay(res) {
@@ -275,7 +252,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       var sendBig = button("Send this to Huston Logic", "primary", function () {
         noteGo = function (note) {
           return api("POST", "/owner/edit/ask/send", note ? { note: note } : {}).then(function (r) {
-            if (r.ok) { noteBack(); box.value = ""; updateCount(); box.focus(); }
+            if (r.ok) { noteBack(); lineClear(); box.focus({ preventScroll: true }); }
             show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
             return !!r.ok;
           }).catch(function (err) {
@@ -351,7 +328,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     }
     function bigDone(lines, first) {
       clear(sayBox);
-      var fin = button("Done", "primary", function () { bigStop(); showActs(); box.value = ""; updateCount(); });
+      var fin = button("Done", "primary", function () { bigStop(); showActs(); lineClear(); });
       sayBox.appendChild(fin);
       sayBox.hidden = false;
       acts.hidden = true;
@@ -424,26 +401,25 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       /* The question back has run out (it is kept 15 minutes): the next Send starts a new ask. */
       if (res.outcome === "refused" && ask.answering && !(res.problems && res.problems.length)) {
         ask.answering = false;
-        boxLabel.textContent = "What would you like to change?";
+        lineLabel(null);
       }
       if (!open) return;
       if (res.outcome === "say-back") { show([]); showSay(res); return; }
       if (res.outcome === "big") { show([]); showBig(res); return; }
       ask.spent = res.outcome === "no-credits";
-      sendOff(ask.spent);
+      lineSpent(ask.spent);
       var focusOn = box;
       if (res.outcome === "question") {
         ask.answering = true;
-        boxLabel.textContent = "Your answer";
-        box.value = "";
-        updateCount();
+        lineLabel("Your answer");
+        lineClear();
         show([res.question || res.message]);
       } else if (res.outcome === "needs-us") {
         show(["That needs something Edit mode can't do yet.", res.reason || res.message]);
         sendUs = button("Send to Huston Logic", "sendus", function () {
           noteGo = function (note) {
             return api("POST", "/owner/edit/ask/send", note ? { note: note } : {}).then(function (r) {
-              if (r.ok) { removeSendUs(); noteBack(); box.focus(); }
+              if (r.ok) { removeSendUs(); noteBack(); box.focus({ preventScroll: true }); }
               show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
               return !!r.ok;
             }).catch(function (err) {
@@ -462,19 +438,19 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       } else {
         show([res.message || "That did not work. Try again."]);
       }
-      focusOn.focus();
+      focusOn.focus({ preventScroll: true });
     }
     function sendToUs() {
       var text = box.value.trim();
       if (busy) return;
-      if (text.length < 1) { show(["Type what you need first."]); box.setAttribute("aria-invalid", "true"); box.focus(); return; }
+      if (text.length < 1) { show(["Type what you need first."]); box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
       noteGo = function (note) {
         busy = true;
         show(["Sending"]);
         return sendRequest(text.slice(0, 1000), sh.ctx ? whatOf(sh.ctx) : "", note).then(function (res) {
           busy = false;
           var ok = !!(res && res.ok);
-          if (ok) { noteBack(); box.value = ""; updateCount(); box.focus(); }
+          if (ok) { noteBack(); lineClear(); box.focus({ preventScroll: true }); }
           show([(res && (res.message || words(res.problems))) || "That could not be sent. Try again."]);
           return ok;
         }).catch(function (err) {
@@ -485,38 +461,53 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       };
       noteStepUi.open();
     }
+    /* The words are the line's. The chip says which section they are about (null once cleared) and which field was tapped. */
     function send() {
       var text = box.value.trim();
-      if (busy || ask.spent) return;
-      if (text.length < 2) { show(["Type what you would like to change first."]); box.setAttribute("aria-invalid", "true"); box.focus(); return; }
+      if (busy) return;
+      if (ask.spent) {
+        var c = ask.credits;
+        show([c ? "Asks are back " + c.renews + "." : "Asking isn't available right now."]);
+        return;
+      }
+      if (text.length < 2) { show(["Type what you would like to change first."]); box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
       removeSendUs();
       busy = true;
       sendOff(true);
       show(["Working on it"]);
-      var body = { page: pagePath, block: aim.block, ask: text, answering: ask.answering };
-      api("POST", "/owner/edit/ask", body).then(function (res) {
+      var chip = lineChipNow();
+      var body = { page: pagePath, block: chip.block, ask: text, answering: ask.answering };
+      if (chip.tapped) body.tapped = chip.tapped;
+      return api("POST", "/owner/edit/ask", body).then(function (res) {
         busy = false;
         sendOff(false);
         onAnswer(res);
       }).catch(function (err) {
         busy = false;
         sendOff(false);
-        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); box.focus(); }
+        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); box.focus({ preventScroll: true }); }
       });
     }
+    ask.go = send;
     var title = aim.block === null && aim.text.indexOf("whole page") >= 0 ? "Change this page" : aim.text === "About: this section" ? "Change this section" : "Something else";
     return {
       id: "ask",
       title: title,
       sub: aim.text,
-      nodes: [boxLabel, box, hint, count, live, status, sayBox, noteStepUi.node, acts].concat(EXTRA.nodes()),
+      nodes: [status, sayBox, noteStepUi.node, acts].concat(EXTRA.nodes()),
       focus: box,
+      go: send,
       onLeave: function () {
         bigStop();
         if (sayUp) forget();
-        if (ask.cur === token) ask.cur = null;
+        if (ask.cur === token) { ask.cur = null; ask.go = null; }
         ask.answering = false;
         ask.spent = false;
+        lineSpent(false);
+        lineLabel(null);
+        lineLock(false);
+        lineBusy(false);
+        box.setAttribute("aria-describedby", "hl-line-chip hl-line-status");
       }
     };
   }

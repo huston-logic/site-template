@@ -202,9 +202,13 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await page.route("**/_try-it/editor.js", (route: Route) => route.fulfill({ status: 200, contentType: "application/javascript", body: script }));
   await page.route("https://challenges.cloudflare.com/**", (route: Route) => route.fulfill({ status: 200, contentType: "text/javascript", body: TURNSTILE_STUB }));
   const sent: Record<string, unknown>[] = [];
+  // The answer waits for the test, so the ask screen (and the check slotted into it) can be looked at while the ask is out.
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/api/try-it/ask", async (route: Route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON() as Record<string, unknown>);
+      await gate;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -222,10 +226,10 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await expect(bar.getByRole("button", { name: "Ask", exact: true })).toHaveCount(0);
   const headline = heroHeadline(page);
   await expect.poll(async () => {
-    // Once the demo's status has come back, the ask row opens the ask box; until then it opens the Send screen.
+    // Once the demo's status has come back, the ask row puts the cursor in the ask line; until then it opens the Send screen.
     const dlg = await openSheet(page, headline, touch, HEADLINE_LABEL);
     await activate(page, tile(dlg, "Ask for something else"), touch);
-    const there = await sheet(page, "Something else").count();
+    const there = await sheet(page, HEADLINE_LABEL).count();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(headline).not.toHaveAttribute("data-hl-target", /.*/);
@@ -235,12 +239,15 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
 
   const top = await openSheet(page, headline, touch, HEADLINE_LABEL);
   await activate(page, tile(top, "Ask for something else"), touch);
-  const dialog = sheet(page, "Something else");
+  const dialog = sheet(page);
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Ask for a change")).toBeFocused();
+  await axeClean(page);
+  await dialog.getByLabel("Ask for a change").fill("Make the headline different");
+  await activate(page, dialog.getByRole("button", { name: "Send", exact: true }), touch);
   await expect(dialog.locator("slot[name=hl-try-ts]")).toHaveCount(1);
   await axeClean(page);
-  await dialog.getByLabel("What would you like to change?").fill("Make the headline different");
-  await activate(page, dialog.getByRole("button", { name: "Send", exact: true }), touch);
+  release();
   await expect(dialog).toBeHidden();
 
   expect(sent).toHaveLength(1);
