@@ -25,9 +25,9 @@ async function bigAsk(page: Page, touch: boolean): Promise<Locator> {
   const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   const text = await openScreen(page, dlg, "Text", touch);
   await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-  const view = sheet(page, "Something else");
+  const view = sheet(page);
   await expect(view).toBeVisible();
-  await view.getByLabel("What would you like to change?").fill("add a calculator that works out my prices");
+  await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
   await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
   await expect(view.getByText("This needs Huston Logic to build.")).toBeVisible();
   return view;
@@ -126,7 +126,7 @@ test.describe("big builds, signed in, at 390 wide", () => {
     await activate(page, view.getByRole("button", { name: "Build a preview", exact: true }), touch);
     await activate(page, view.getByRole("button", { name: "Drop", exact: true }), touch);
     await activate(page, view.getByRole("button", { name: "Done", exact: true }), touch);
-    await view.getByLabel("What would you like to change?").fill("add a calculator that works out my prices");
+    await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
     await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
     await expect(view.getByText(/^You have used all 1 big builds this month\. They renew on [A-Z][a-z]+ 1\.$/)).toBeVisible(SLOW);
     const build = view.getByRole("button", { name: "Build a preview", exact: true });

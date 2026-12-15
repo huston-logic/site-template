@@ -153,8 +153,8 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
     const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
     const text = await openScreen(page, dlg, "Text", touch);
     await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-    const view = sheet(page, "Something else");
-    await view.getByLabel("What would you like to change?").fill(words);
+    const view = sheet(page);
+    await view.getByLabel("Ask for a change").fill(words);
     await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
     await expect(view.getByText("Here is what I think you want:")).toBeVisible();
     return view;
@@ -204,8 +204,8 @@ test.describe("the note before a request goes, signed in, at 390 wide", () => {
     const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
     const text = await openScreen(page, dlg, "Text", touch);
     await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-    const view = sheet(page, "Something else");
-    await view.getByLabel("What would you like to change?").fill("add a calculator that works out my prices");
+    const view = sheet(page);
+    await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
     await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
     await expect(view.getByText("This needs Huston Logic to build.")).toBeVisible();
     return view;
@@ -252,7 +252,14 @@ test.describe("the note on the sheet's own Send screen, signed in, at 390 wide",
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
     const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
-    const view = await openScreen(page, dlg, "Ask for something else", touch, "Send this to Huston Logic");
+    // The ask box is off: the words typed in the line are offered to Huston Logic, with the words filled in.
+    await dlg.getByLabel("Ask for a change").fill("Please add a gallery.");
+    await activate(page, dlg.getByRole("button", { name: "Send", exact: true }), touch);
+    await expect(dlg.getByText("That needs the ask box, which isn't on for this site.")).toBeVisible();
+    await activate(page, dlg.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);
+    const view = sheet(page, "Send this to Huston Logic");
+    await expect(view).toBeVisible();
+    await expect(view.getByLabel("What would you like Huston Logic to do?")).toHaveValue("Please add a gallery.");
     await view.getByLabel("What would you like Huston Logic to do?").fill("Please add a gallery.");
     await activate(page, view.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);
     return view;

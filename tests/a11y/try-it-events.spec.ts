@@ -18,20 +18,20 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     const dlg = await openSheet(page, headline(page), touch);
     await activate(page, dlg.getByRole("button", { name: /^(Text|Button)$/ }), touch);
     await activate(page, dlg.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-    const ask = sheet(page, /Change this page|Something else/);
+    const ask = sheet(page);
     await expect(ask).toBeVisible();
     return ask;
   }
   const touchOf = (testInfo: { project: { name: string } }): boolean => testInfo.project.name !== "desktop";
 
-  test("the fourth sample is labeled Sample, said back in two parts, and Build lands a new Events page with three sample events as one Undo step", async ({ page }, testInfo) => {
+  test("the fourth sample is in the sample group, said back in two parts, and Build lands a new Events page with three sample events as one Undo step", async ({ page }, testInfo) => {
     const touch = touchOf(testInfo);
     const seen = watch(page);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const ask = await openAsk(page, touch);
-    const sample = ask.getByRole("button", { name: new RegExp("^" + EVENTS + " Sample$") });
+    const sample = ask.getByRole("button", { name: new RegExp("^" + EVENTS + "$") });
     await expect(sample).toBeVisible();
     expect((await sample.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await activate(page, sample, touch);

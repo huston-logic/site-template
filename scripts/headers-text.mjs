@@ -22,6 +22,8 @@ function trackingComments(tracking) {
 
 /** The whole _headers file for a config. `c.tracking` may be missing or all null: the text is then the one without tracking. */
 export function headersText(c) {
+  // The microphone exists only in the real Edit mode editor (the ask line), so only a site with it on lets its own pages use it.
+  const microphone = c.editor && c.editor.editMode && c.editor.editMode.enabled === true ? "microphone=(self)" : "microphone=()";
   const insights = c.analytics.cloudflareWebAnalytics;
   const added = trackingCspOrigins(c.tracking);
   const script = unique([
@@ -68,7 +70,7 @@ ${trackingComments(c.tracking)}# The form posts to the same-origin Worker (/api/
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: accelerometer=(), ${autoplay}, camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), interest-cohort=()
+  Permissions-Policy: accelerometer=(), ${autoplay}, camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), ${microphone}, payment=(), usb=(), interest-cohort=()
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Resource-Policy: same-origin
   Strict-Transport-Security: max-age=31536000; includeSubDomains

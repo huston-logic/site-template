@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_BLOCK_TITLE, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, sheet, tile } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, sheet, tile } from "./edit-sheet-support";
 
 // The ask box in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md, A12), as the sheet shows it since
 // build 5: tap (or Enter on) the words, then the sheet's "Something else" row. The built site, every /owner/** request answered by
@@ -21,14 +21,14 @@ async function openAsk(page: Page, touch: boolean): Promise<Locator> {
   const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   const text = await openScreen(page, dlg, "Text", touch);
   await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-  const view = sheet(page, "Something else");
+  const view = sheet(page);
   await expect(view).toBeVisible();
   return view;
 }
 
 /** Opens the view if it is not open, types the words and presses Send. */
-async function ask(page: Page, words: string, touch: boolean, label = "What would you like to change?"): Promise<Locator> {
-  const view = sheet(page, "Something else");
+async function ask(page: Page, words: string, touch: boolean, label = "Ask for a change"): Promise<Locator> {
+  const view = sheet(page);
   if (!(await view.isVisible())) await openAsk(page, touch);
   await view.getByLabel(label).fill(words);
   await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
@@ -55,11 +55,11 @@ test("the ask view in the sheet is accessible, and the keyboard alone can open, 
   await page.keyboard.press("Enter");
   await sheet(page, "Text").getByRole("button", { name: "Rewrite it for me", exact: true }).focus();
   await page.keyboard.press("Enter");
-  const view = sheet(page, "Something else");
+  const view = sheet(page);
   await expect(view).toBeVisible();
-  await expect(view.getByText(`About: This ${HEADLINE_LABEL.toLowerCase()}, in ${HEADLINE_BLOCK_TITLE}`)).toBeVisible();
-  await expect(view.getByLabel("What would you like to change?")).toBeFocused();
-  await expect(view.getByText("You can type or use your phone's microphone key.")).toBeVisible();
+  await expect(view.getByText(`About: this ${HEADLINE_LABEL.toLowerCase()}`)).toBeVisible();
+  await expect(view.getByLabel("Ask for a change")).toBeFocused();
+  await expect(view.getByRole("button", { name: "Speak your ask", exact: true })).toBeVisible();
   await expect(view.getByRole("status")).toBeAttached();
   await axeClean(page);
 
@@ -76,8 +76,10 @@ test("the ask view in the sheet is accessible, and the keyboard alone can open, 
   await page.keyboard.press("Enter");
   await sheet(page, "Text").getByRole("button", { name: "Rewrite it for me", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await expect(view.getByLabel("What would you like to change?")).toHaveValue("");
-  await expect(view.getByLabel("What would you like to change?")).toBeFocused();
+  await expect(view.getByLabel("Ask for a change")).toHaveValue("");
+  await expect(view.getByLabel("Ask for a change")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(view.getByRole("button", { name: "Speak your ask", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(view.getByRole("button", { name: "Send", exact: true })).toBeFocused();
   await view.getByRole("button", { name: "Close", exact: true }).focus();
@@ -156,19 +158,16 @@ test("something Edit mode cannot do can be sent to Huston Logic", async ({ page,
   const touch = isTouch(testInfo);
   await start(page, context, browserName);
   const view = await ask(page, "add a section about our team", touch);
-  const status = view.getByRole("status");
+  const status = view.locator("#hl-ask-status");
   await expect(status).toContainText("That needs something Edit mode can't do yet.");
   await expect(status).toContainText("Adding a section is not something Edit mode can do yet.");
   const sendUs = view.getByRole("button", { name: "Send to Huston Logic" });
   await expect(sendUs).toBeVisible();
-  // Focus lands on the button that acts on the reason, which describes it, and the button sits before Send and Close.
+  // Focus lands on the button that acts on the reason, which describes it, and the button sits right under the reason.
   await expect(sendUs).toBeFocused();
   await expect(sendUs).toHaveAccessibleDescription(/not something Edit mode can do yet/);
-  const order = await sendUs.evaluate((node) => {
-    const send = [...(node.getRootNode() as ShadowRoot).querySelectorAll("button")].find((b) => b.textContent === "Send");
-    return send ? node.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING : 0;
-  });
-  expect(order).toBeTruthy();
+  const under = await sendUs.evaluate((node) => node.previousElementSibling?.id === "hl-ask-status");
+  expect(under).toBe(true);
   await axeClean(page);
 
   await activate(page, sendUs, touch);
@@ -182,8 +181,8 @@ test("something Edit mode cannot do can be sent to Huston Logic", async ({ page,
 test("an answer that cannot be used keeps the words so they can be changed", async ({ page, context, browserName }, testInfo) => {
   const bar = await start(page, context, browserName);
   const view = await ask(page, "break this please", isTouch(testInfo));
-  await expect(view.getByRole("status")).not.toBeEmpty();
-  await expect(view.getByLabel("What would you like to change?")).toHaveValue("break this please");
+  await expect(view.locator("#hl-ask-status")).not.toBeEmpty();
+  await expect(view.getByLabel("Ask for a change")).toHaveValue("break this please");
   await expect(view.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
   await expect(bar.getByText("No unpublished changes")).toBeVisible();
   await axeClean(page);
@@ -198,9 +197,12 @@ test("out of credits: the sheet says when asks are back and offers no ask or sug
 
   const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   await expect(dlg.getByText(/^Suggestions are back /)).toBeVisible();
-  // No suggestions and no ask: Text types at once, and the ask row leads to the Send screen.
+  // No suggestions and no ask: Text types at once, and the ask line says when asks are back (free commands still work there).
   await expect(dlg.getByRole("group", { name: "Suggestions" })).toHaveCount(0);
-  await openScreen(page, dlg, "Ask for something else", touch, "Send this to Huston Logic");
+  await dlg.getByLabel("Ask for a change").fill("make the headline shorter again");
+  await activate(page, dlg.getByRole("button", { name: "Send", exact: true }), touch);
+  await expect(dlg.locator("#hl-line-status")).toHaveText(/^Asks are back /);
+  await expect(sheet(page, HEADLINE_LABEL)).toBeVisible();
   await expect(bar.getByText("1 unpublished change")).toBeVisible();
   await axeClean(page);
 });
@@ -213,11 +215,11 @@ test("credits used up while the view is open: the Worker's answer is shown and S
   const used = await page.evaluate(async () => (await (await fetch("/owner/edit/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ page: "/", block: null, ask: "make the headline shorter", answering: false }) })).json()) as { ok: boolean });
   expect(used.ok).toBe(true);
 
-  await view.getByLabel("What would you like to change?").fill("make the headline shorter again");
+  await view.getByLabel("Ask for a change").fill("make the headline shorter again");
   await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
-  await expect(view.getByRole("status")).not.toBeEmpty();
+  await expect(view.locator("#hl-ask-status")).not.toBeEmpty();
   await expect(view.getByRole("button", { name: "Send", exact: true })).toHaveAttribute("aria-disabled", "true");
   await expect(view.getByRole("button", { name: "Send", exact: true })).toHaveAccessibleDescription(/used up/);
-  await expect(view.getByLabel("What would you like to change?")).toHaveValue("make the headline shorter again");
+  await expect(view.getByLabel("Ask for a change")).toHaveValue("make the headline shorter again");
   await axeClean(page);
 });

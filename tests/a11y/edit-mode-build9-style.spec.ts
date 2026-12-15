@@ -131,7 +131,7 @@ for (const mode of MODES) {
           await press(style.getByRole("button", { name: new RegExp(`^${row}:`) }), touch);
           const fonts = sheet(page, screen);
           await expect(fonts).toBeVisible();
-          await press(fonts.locator('button[aria-pressed="false"]').first(), touch);
+          await press(fonts.locator('button[aria-pressed="false"]:not(.mic)').first(), touch);
           await expect(peeking(page)).toBeVisible();
           await expect(peeking(page).locator(".peektext").filter({ hasText: /font: / })).toBeVisible();
           const shown = page.locator("[data-hl-shown]");

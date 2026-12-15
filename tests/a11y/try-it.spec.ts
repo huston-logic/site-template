@@ -202,9 +202,13 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await page.route("**/_try-it/editor.js", (route: Route) => route.fulfill({ status: 200, contentType: "application/javascript", body: script }));
   await page.route("https://challenges.cloudflare.com/**", (route: Route) => route.fulfill({ status: 200, contentType: "text/javascript", body: TURNSTILE_STUB }));
   const sent: Record<string, unknown>[] = [];
+  // The answer waits for the test, so the ask screen (and the check slotted into it) can be looked at while the ask is out.
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/api/try-it/ask", async (route: Route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON() as Record<string, unknown>);
+      await gate;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -218,14 +222,14 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await page.goto("/?try-it");
   const bar = page.getByRole("region", { name: "Edit mode demo" });
   await expect(bar).toBeVisible();
-  // The bar has no Ask button and no credits line any more: asking is the sheet's "Something else" row.
+  // The bar has no Ask button and no credits line any more: asking is the ask line at the top of the sheet.
   await expect(bar.getByRole("button", { name: "Ask", exact: true })).toHaveCount(0);
   const headline = heroHeadline(page);
   await expect.poll(async () => {
-    // Once the demo's status has come back, the ask row opens the ask box; until then it opens the Send screen.
+    // Once the demo's status has come back, the Text tile opens the Text screen (with Rewrite it for me); until then it types at once.
     const dlg = await openSheet(page, headline, touch, HEADLINE_LABEL);
-    await activate(page, tile(dlg, "Ask for something else"), touch);
-    const there = await sheet(page, "Something else").count();
+    await activate(page, tile(dlg, "Text"), touch);
+    const there = await sheet(page, "Text").count();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(headline).not.toHaveAttribute("data-hl-target", /.*/);
@@ -233,14 +237,15 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   }).toBe(1);
   await axeClean(page);
 
-  const top = await openSheet(page, headline, touch, HEADLINE_LABEL);
-  await activate(page, tile(top, "Ask for something else"), touch);
-  const dialog = sheet(page, "Something else");
+  await openSheet(page, headline, touch, HEADLINE_LABEL);
+  const dialog = sheet(page);
   await expect(dialog).toBeVisible();
+  await axeClean(page);
+  await dialog.getByLabel("Ask for a change").fill("Make the headline different");
+  await activate(page, dialog.getByRole("button", { name: "Send", exact: true }), touch);
   await expect(dialog.locator("slot[name=hl-try-ts]")).toHaveCount(1);
   await axeClean(page);
-  await dialog.getByLabel("What would you like to change?").fill("Make the headline different");
-  await activate(page, dialog.getByRole("button", { name: "Send", exact: true }), touch);
+  release();
   await expect(dialog).toBeHidden();
 
   expect(sent).toHaveLength(1);

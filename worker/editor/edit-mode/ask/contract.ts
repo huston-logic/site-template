@@ -128,6 +128,8 @@ export interface AskRequest {
   ask: string;
   /** True when this answers the question the last ask got back. */
   answering?: boolean;
+  /** Build 11: the full pointer of the field the owner tapped (`/blocks/<n>/content<field>`); the Worker uses it only when it is a field offered for this ask. */
+  tapped?: string;
 }
 
 export type AskOutcome = "done" | "question" | "needs-us" | "say-back" | "big" | "partial" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";

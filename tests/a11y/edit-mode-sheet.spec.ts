@@ -59,7 +59,7 @@ test.describe("the tap sheet on the home page", () => {
     await expect(tile(dlg, "Text")).toBeFocused();
     for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
-    await expect(dlg.getByRole("button", { name: "Ask for something else" })).toBeVisible();
+    await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Close" })).toBeVisible();
     // The tapped thing sits above the sheet, not under it (beside the side panel on a wide screen), and the sheet is about half the screen at most.
     const box = await node.boundingBox();
@@ -130,7 +130,7 @@ test.describe("the tap sheet on the home page", () => {
     await expect(tile(dlg, "Image")).toHaveCount(0);
     await expect(tile(dlg, "Section")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Send this to Huston Logic" })).toBeVisible();
-    await expect(dlg.getByRole("button", { name: "Ask for something else" })).toBeVisible();
+    await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toBeVisible();
     await press(tile(dlg, "Switch page"), mobile);
     await expect(sheet(page, "Switch page")).toBeVisible();
     await axeClean(page);
@@ -331,12 +331,13 @@ test.describe("the tap sheet on the home page", () => {
     const dlg = sheet(page, HEADLINE_LABEL);
     const text = await openScreen(page, dlg, "Text", mobile);
     await press(text.getByRole("button", { name: "Rewrite it for me" }), mobile);
-    const ask = page.getByRole("dialog", { name: "Something else" });
-    await expect(ask.getByText(`About: This ${HEADLINE_LABEL.toLowerCase()}, in ${HEADLINE_BLOCK_TITLE}`)).toBeVisible();
+    const ask = sheet(page);
+    await expect(ask.getByText(`About: this ${HEADLINE_LABEL.toLowerCase()}`)).toBeVisible();
     await expect(ask.getByRole("textbox")).toBeFocused();
     await axeClean(page);
     await ask.getByRole("textbox").fill("which days");
     await ask.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(sheet(page, "Something else").getByText(`About: This ${HEADLINE_LABEL.toLowerCase()}, in ${HEADLINE_BLOCK_TITLE}`)).toBeVisible();
     await expect(ask.getByText("Which days are you closed?")).toBeVisible();
     await ask.getByRole("textbox").fill("Dec 24 and 25");
     await ask.getByRole("button", { name: "Send", exact: true }).click();
@@ -484,7 +485,10 @@ test.describe("the sheet with the ask box off", () => {
     await expect(sheet(page, "Switch page").getByRole("button", { name: "Ask for a change to this page" })).toHaveCount(0);
     await axeClean(page);
     await press(sheet(page, "Switch page").getByRole("button", { name: "Back", exact: true }), mobile);
-    await openScreen(page, dlg, "Ask for something else", mobile, "Send this to Huston Logic");
+    await dlg.getByLabel("Ask for a change").fill("Please change this.");
+    await press(dlg.getByRole("button", { name: "Send", exact: true }), mobile);
+    await press(dlg.getByRole("button", { name: "Send this to Huston Logic", exact: true }), mobile);
+    await expect(sheet(page, "Send this to Huston Logic")).toBeVisible();
     await axeClean(page);
     await press(sheet(page, "Send this to Huston Logic").getByRole("button", { name: "Back", exact: true }), mobile);
     // Text, with the ask box off, goes straight to typing.

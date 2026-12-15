@@ -96,7 +96,7 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
     const text = await openScreen(page, dlg, "Text", true);
     await snap("02-text-screen");
     await text.getByRole("button", { name: "Rewrite it for me" }).tap();
-    await expect(sheet(page, "Something else")).toBeVisible();
+    await expect(sheet(page)).toBeVisible();
     await snap("03-ask");
   }
   await leave();
