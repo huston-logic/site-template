@@ -6,7 +6,7 @@
 // own init script or composited by ffmpeg; the editor and the site contain none of it.
 // It uses @playwright/test's chromium (SHOWCASE_CHROME, default /usr/bin/google-chrome) and the system ffmpeg; nothing is installed.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -60,8 +60,8 @@ function checkWords(value, where, max) {
   if (typeof value !== "string") throw new Error(`${where} must be words in quotes.`);
   const text = value.trim();
   if (text === "") throw new Error(`${where} is empty: every card needs words.`);
-  if (/[\r\n]/.test(text)) throw new Error(`${where} has a line break: a card is one line of words.`);
-  if (text.length > max) throw new Error(`${where} is ${text.length} characters; a card holds at most ${max} so it can be read on a phone at arm's length.`);
+  if (/[\p{Cc}\u2028\u2029]/u.test(text)) throw new Error(`${where} has a line break, a tab or another control character: a card is one line of words.`);
+  if ([...text].length > max) throw new Error(`${where} is ${text.length} characters; a card holds at most ${max} so it can be read on a phone at arm's length.`);
   return text;
 }
 
@@ -112,6 +112,10 @@ export function validateScript(data) {
     }
     return beat;
   });
+  const at = (action) => beats.findIndex((b) => b.action === action);
+  // A beat that acts on what an earlier beat made needs that beat first.
+  if (at("plan") >= 0 && !(at("ask") >= 0 && at("ask") < at("plan"))) throw new Error("The \"plan\" beat needs the \"ask\" beat before it: it builds what the ask asked for.");
+  if (at("undo") >= 0 && !((at("headline") >= 0 && at("headline") < at("undo")) || (at("plan") >= 0 && at("plan") < at("undo")))) throw new Error("The \"undo\" beat needs a \"headline\" or \"plan\" beat before it: there is nothing to undo yet.");
   if (beats[0].action !== "title") throw new Error("The first beat must be the \"title\" beat: it makes the poster.");
   if (beats[beats.length - 1].action !== "end") throw new Error("The last beat must be the \"end\" beat.");
   return { beats };
@@ -215,7 +219,9 @@ export function checkOut(value) {
   if (parts.includes("..")) throw new Error("--out must stay inside the project: no \"..\" in it.");
   const clean = normalize(value).split(sep).filter((part) => part !== "." && part !== "");
   if (clean.length === 0) throw new Error("--out needs a folder name, not the project folder itself.");
-  if (clean[0] === "out") throw new Error("--out cannot be out or inside out/: that is the built site, and it would be overwritten.");
+  const top = clean[0].toLowerCase();
+  if (["public", "src", "worker", "scripts", "tests", "docs", ".git", "node_modules"].includes(top)) throw new Error(`--out cannot be inside ${clean[0]}/: the videos would land in the site's own files. Use a folder like out-showcase.`);
+  if (top === "out") throw new Error("--out cannot be out or inside out/: that is the built site, and it would be overwritten.");
   return value;
 }
 
@@ -964,8 +970,9 @@ export async function main(argv) {
     for (const [name, spec] of Object.entries(VIDEOS)) {
       if (args.only && args.only !== name) continue;
       const outDir = join(args.out, name);
-      rmSync(outDir, { recursive: true, force: true });
       mkdirSync(outDir, { recursive: true });
+      // Only the files this recorder writes are replaced; anything else in the folder is left alone.
+      for (const file of readdirSync(outDir)) if (/^(video\.(mp4|webm)|poster\.jpg|beat-\d+\.png)$/.test(file)) rmSync(join(outDir, file), { force: true });
       const beats = beatsFor(script, name);
       const { shots, frames } = await record({ name, spec, beats, args, baseUrl, tmp, browser });
       if (frames.length === 0) throw new Error(`The ${name} recording has no frames.`);

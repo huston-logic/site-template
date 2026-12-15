@@ -295,3 +295,22 @@ describe("quote", () => {
     assert.match(concatList([{ file: "it's", t: 1 }], 2), /^file 'it'\\''s'\n/);
   });
 });
+
+describe("review round", () => {
+  test("--out refuses the site's own folders, whatever the letter case", () => {
+    for (const bad of ["OUT", "Out/x", "public", "public/showcase", "src/app", "Worker"]) assert.throws(() => checkOut(bad), /--out cannot be/);
+    assert.equal(checkOut("out-showcase"), "out-showcase");
+  });
+  test("a tab or any other control character in the words is refused", () => {
+    const tab = good();
+    tab.beats[1].typed = "Fresh\tbread";
+    assert.throws(() => validateScript(tab), /control character/);
+    const sep = good();
+    sep.beats[1].cards[1] = "Tap. Done.";
+    assert.throws(() => validateScript(sep), /control character/);
+  });
+  test("a beat that needs an earlier beat says so", () => {
+    assert.throws(() => validateScript({ beats: [{ action: "title", cards: ["A"] }, { action: "undo", cards: ["B", "C"] }, { action: "end", cards: ["D"] }] }), /needs a "headline" or "plan" beat before it/);
+    assert.throws(() => validateScript({ beats: [{ action: "title", cards: ["A"] }, { action: "plan", cards: ["B"] }, { action: "end", cards: ["D"] }] }), /needs the "ask" beat before it/);
+  });
+});
