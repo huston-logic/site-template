@@ -373,7 +373,7 @@ export function cardOverlay(banner, out) {
   const margin = Math.round(out.height * 0.035);
   const base = banner.pos === "top" ? margin : out.height - banner.height - margin;
   const dir = banner.pos === "top" ? -1 : 1;
-  const x = Math.round((out.width - banner.width) / 2);
+  const x = Math.round((out.width * (banner.area ?? 1) - banner.width) / 2);
   return `overlay=x=${x}:y='${base}+${dir}*pow(1-min(t/0.2,1),2)*${banner.height + margin}':shortest=1:format=auto`;
 }
 
@@ -410,9 +410,35 @@ const RECORDER_MARKS = `(() => {
   setInterval(() => live.forEach((el) => { try { el.hidePopover(); el.showPopover(); } catch (e) {} }), 120);
   const base = "position:fixed;inset:auto;margin:0;padding:0;overflow:visible;pointer-events:none;background:transparent;box-sizing:border-box;border:0;";
   const ORANGE = "#ff4d2e";
+  // Text on the top-most layer (an open sheet, else the page and the editor's own roots), outside the target: where an arrow would cover words.
+  const textRects = (target) => {
+    const out = [];
+    const walk = (root) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.nodeValue.trim() || (n.parentElement && n.parentElement.closest("[popover]"))) continue;
+        if (target.contains(n)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const q of range.getClientRects()) if (q.width > 1 && q.height > 1) out.push(q);
+      }
+      root.querySelectorAll("*").forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); });
+    };
+    const find = (root) => {
+      const d = root.querySelector && root.querySelector("dialog[open]");
+      if (d) return d;
+      for (const e of root.querySelectorAll ? root.querySelectorAll("*") : []) if (e.shadowRoot) { const f = find(e.shadowRoot); if (f) return f; }
+      return null;
+    };
+    const dialog = find(document);
+    if (dialog) { const walker0 = [dialog]; walker0.forEach((root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.nodeValue.trim() || target.contains(n)) continue; const range = document.createRange(); range.selectNodeContents(n); for (const q of range.getClientRects()) if (q.width > 1 && q.height > 1) out.push(q); } }); }
+    else walk(document.body);
+    return out;
+  };
   let shown = [];
   window.__rec = {
-    // The arrow comes from below (pointing up) or, when there is no room below, from above, and bobs toward the target.
+    // The arrow goes on the side of the target that covers the fewest words (below, above, to the right, to the left) and bobs toward it.
+    log: [],
     point(target, opts) {
       this.clear();
       const o = opts || {};
@@ -422,17 +448,38 @@ const RECORDER_MARKS = `(() => {
       ring.style.cssText = base + "border:5px solid " + ORANGE + ";border-radius:14px;box-shadow:0 0 0 4px #fff;left:" + (r.left - 7) + "px;top:" + (r.top - 7) + "px;width:" + (r.width + 14) + "px;height:" + (r.height + 14) + "px";
       layer(ring);
       shown.push(ring);
+      this.log.push({ x: r.left, y: r.top, w: r.width, h: r.height });
       if (o.arrow === false) return;
       const size = Math.round(Math.min(vw, vh) * (vw > vh ? 0.14 : 0.24));
-      const below = o.from ? o.from === "below" : r.bottom + size - 5 <= vh;
-      const cx = Math.min(Math.max(r.left + r.width / 2, size / 2 + 4), vw - size / 2 - 4);
-      const top = below ? r.bottom - 5 : r.top - size + 5;
+      const words = textRects(target);
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const all = [
+        { side: "below", rot: 0, x: cx - size / 2, y: r.bottom - 5 },
+        { side: "above", rot: 180, x: cx - size / 2, y: r.top - size + 5 },
+        { side: "right", rot: 270, x: r.right - 5, y: cy - size / 2 },
+        { side: "left", rot: 90, x: r.left - size + 5, y: cy - size / 2 },
+      ];
+      const cands = o.from ? all.filter((c) => c.side === o.from) : all;
+      const score = (c) => {
+        const x = Math.min(Math.max(c.x, 4), vw - size - 4), y = c.y;
+        let outside = Math.max(0, -y) + Math.max(0, y + size - vh);
+        let hit = 0;
+        words.forEach((t) => {
+          const w = Math.min(x + size, t.right) - Math.max(x, t.left), h = Math.min(y + size, t.bottom) - Math.max(y, t.top);
+          if (w > 0 && h > 0) hit += w * h;
+        });
+        return outside * 100000 + hit;
+      };
+      let best = cands[0], bestScore = Infinity;
+      cands.forEach((c) => { const sc = score(c); if (sc < bestScore) { best = c; bestScore = sc; } });
+      const x = Math.min(Math.max(best.x, 4), vw - size - 4);
       const arrow = document.createElement("div");
-      arrow.style.cssText = base + "width:" + size + "px;height:" + size + "px;left:" + (cx - size / 2) + "px;top:" + top + "px;transform-origin:50% 50%;" + (below ? "" : "rotate:180deg;");
+      arrow.style.cssText = base + "width:" + size + "px;height:" + size + "px;left:" + x + "px;top:" + best.y + "px;rotate:" + best.rot + "deg;";
       arrow.innerHTML = '<svg viewBox="0 0 100 100" width="' + size + '" height="' + size + '" style="display:block;overflow:visible"><path d="M50 4 L94 54 H67 V96 H33 V54 H6 Z" fill="' + ORANGE + '" stroke="#fff" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/></svg>';
       layer(arrow);
       shown.push(arrow);
-      arrow.animate([{ transform: "translateY(0)" }, { transform: "translateY(" + (below ? 14 : -14) + "px)" }], { duration: 420, direction: "alternate", iterations: Infinity, easing: "ease-in-out" }).currentTime = 0;
+      this.log.push({ x, y: best.y, w: size, h: size });
+      arrow.animate([{ transform: "translateY(0)" }, { transform: "translateY(14px)" }], { duration: 420, direction: "alternate", iterations: Infinity, easing: "ease-in-out" });
     },
     clear() {
       shown.forEach((el) => { live.delete(el); el.remove(); });
@@ -467,10 +514,10 @@ function fullCardHtml({ text, out, style }) {
   return `<body style="margin:0;width:${out.width}px;height:${out.height}px;background:transparent;display:flex;align-items:center;justify-content:center;text-align:center;font:800 ${px}px/1.12 ${FONT};letter-spacing:-0.02em"><div style="padding:0 7%;text-wrap:balance">${rows}</div></body>`;
 }
 
-function bannerHtml({ text, out }) {
+function bannerHtml({ text, out, area = 1 }) {
   const px = textPx(out, false);
   const s = CARD_STYLES.banner;
-  const width = Math.round(out.width * 0.92);
+  const width = Math.round(out.width * area - out.width * 0.08 * (area < 1 ? 0.5 : 1) - (area < 1 ? 0 : 0));
   return `<body style="margin:0;background:transparent"><div id="bar" style="width:${width}px;box-sizing:border-box;padding:${Math.round(px * 0.5)}px ${Math.round(px * 0.6)}px;background:${s.bg};color:${s.text};border:${Math.max(4, Math.round(px * 0.12))}px solid ${s.edge};border-radius:${Math.round(px * 0.6)}px;font:800 ${px}px/1.12 ${FONT};letter-spacing:-0.01em;text-align:center;text-wrap:balance;box-shadow:${Math.round(px * 0.18)}px ${Math.round(px * 0.18)}px 0 ${s.edge}">${escapeHtml(text)}</div></body>`;
 }
 
@@ -481,11 +528,11 @@ async function renderCards({ browser, cards, out, dir }) {
   try {
     let n = 0;
     for (const card of cards) {
-      const key = `${card.kind}:${card.text}`;
+      const key = `${card.kind}:${card.text}:${card.area ?? 1}`;
       if (made.has(key)) continue;
       const file = join(dir, `card-${n++}.png`);
       if (card.kind === "banner") {
-        await page.setContent(bannerHtml({ text: card.text, out }));
+        await page.setContent(bannerHtml({ text: card.text, out, area: card.area ?? 1 }));
         const bar = page.locator("#bar");
         const box = await bar.boundingBox();
         await bar.screenshot({ path: file, omitBackground: true });
@@ -507,10 +554,12 @@ async function renderCards({ browser, cards, out, dir }) {
 // ---------------------------------------------------------------------------------------------------------------------------------
 
 /** Writes `text` into a box (also a disabled one) one letter at a time, as the page's own input events would see typing. */
-async function typeInto(locator, text, delay) {
-  await locator.evaluate((el) => { el.value = ""; });
+async function typeInto(locator, text, delay, onHalf) {
+  // In the recorder's own page only: a real site's line is enabled, so the demo's greyed box is switched on here to read like typing.
+  await locator.evaluate((el) => { el.removeAttribute("disabled"); el.disabled = false; el.value = ""; });
   for (let i = 1; i <= text.length; i += 1) {
     await locator.evaluate((el, value) => { el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); const d = el.closest("dialog"); if (d) [d, ...d.querySelectorAll("*")].forEach((e) => { if (e.scrollTop > 0) e.scrollTop = 0; }); }, text.slice(0, i));
+    if (onHalf && i === Math.ceil(text.length * 0.6)) onHalf();
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
 }
@@ -560,8 +609,23 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
       if (!box) return null;
       return { x: (box.x + box.width / 2) / view.width, y: (box.y + box.height / 2) / view.height };
     };
+    /** The band (top or bottom) with the least on it: the arrow and what it points at, the sheet's header, the demo bar. */
+    const chooseBand = async (avoid) => {
+      const rects = await page.evaluate(() => window.__rec.log.map((r) => ({ ...r, weight: 3 })));
+      const add = async (locator, weight, only) => {
+        const box = await locator.boundingBox().catch(() => null);
+        if (box) rects.push({ x: box.x, y: box.y, w: box.width, h: only ? Math.min(box.height, only) : box.height, weight });
+      };
+      if (avoid) await add(avoid, 3);
+      if (await page.locator("dialog.sheet[open]").count()) await add(sheet(), 3, 80);
+      await add(bar(), 1);
+      const band = 0.21 * view.height;
+      const bands = { top: [0, band], bottom: [view.height - band, view.height] };
+      const cost = (name) => rects.reduce((sum, r) => sum + r.weight * Math.max(0, Math.min(bands[name][1], r.y + r.h) - Math.max(bands[name][0], r.y)) * Math.max(0, Math.min(r.w, view.width)), 0);
+      return cost("top") <= cost("bottom") ? "top" : "bottom";
+    };
     /** Records `fn`; `zoomOn` is a locator to punch in on (never on a sheet, a wide thing or so far that the target is cut at the sides); `card` is the words over it. `fn` gets a `mark()` that says where the beat's still is taken. */
-    const shoot = async ({ zoomOn, card, still = false, bannerAt, scale = spec.zoom }, fn) => {
+    const shoot = async ({ zoomOn, card, still = false, bannerAt, avoid, scale = spec.zoom }, fn) => {
       let point = null;
       let wide = false;
       if (zoomOn) {
@@ -574,13 +638,28 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
           scale = Math.max(1, Math.min(scale, (0.94 * view.width) / box.width, (0.8 * view.height) / box.height));
         }
       }
+      await page.evaluate(() => { window.__rec.log = []; });
+      const panel = async () => {
+        if (!(await page.locator("dialog.sheet[open]").count())) return 1;
+        const box = await sheet().boundingBox().catch(() => null);
+        return box && box.x > 0.4 * view.width ? box.x / view.width : 1;
+      };
+      const areaAtStart = card ? await panel() : 1;
       const from = now();
       let markAt = null;
       await fn(() => { markAt = now() - from; });
       const to = now();
-      const pos = bannerAt ?? (point && point.y < 0.5 ? "bottom" : "top");
-      shots.push({ beat: beatIndex, kind: "footage", from, to, rawMs: (to - from) * 1000, zoom: point && scale > 1.02 && !wide ? { ...point, scale } : null, card: card ?? null, pos, holdMs: card ? holdMs(card) : 0, still, markAt });
+      const pos = bannerAt ?? (card ? await chooseBand(avoid ?? zoomOn) : "top");
+      // A sheet that is a side panel (a computer) is never covered: the card takes the page's side of the picture.
+      const area = card ? Math.min(areaAtStart, await panel()) : 1;
+      shots.push({ beat: beatIndex, kind: "footage", from, to, rawMs: (to - from) * 1000, zoom: point && scale > 1.02 && !wide ? { ...point, scale } : null, card: card ?? null, area, pos, holdMs: card ? holdMs(card) : 0, still, markAt });
     };
+    /** A result: the page as it is, held for the card's reading time in real time, the still taken once the card is up. */
+    const showResult = (opts) => shoot({ ...opts, still: true }, async (mark) => {
+      await pause(700);
+      mark();
+      await pause(Math.max(300, holdMs(opts.card) - 700));
+    });
     const fullShot = (kind, text) => {
       shots.push({ beat: beatIndex, kind, text, rawMs: 0, holdMs: holdMs(text), still: true });
     };
@@ -658,13 +737,13 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
         await shoot({ zoomOn: box }, async () => {
           await page.keyboard.press("Control+A");
           await page.keyboard.type(beat.typed, { delay: TYPE_DELAY_MS });
-          await pause(400);
+          await pause(700);
         });
         await page.keyboard.press("Enter");
         await page.locator("dialog.sheet").waitFor({ state: "hidden" }).catch(() => {});
         await settle(900);
         await toTop();
-        await shoot({ zoomOn: headline, card: second, still: true }, () => pause(400));
+        await showResult({ avoid: headline, card: second });
       } else if (beat.action === "look") {
         await openSheet();
         await tapQuiet(tile(sheet(), "Style"));
@@ -673,7 +752,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
         await settle(900);
         const tries = looks.getByRole("button", { name: /^Try the look / });
         const look = tries.nth(Math.min(2, (await tries.count()) - 1));
-        await shoot({ zoomOn: look, card: first, still: true }, async (mark) => {
+        await shoot({ zoomOn: look, card: first }, async (mark) => {
           await holdPoint(look, Math.max(holdMs(first) - 450 - TAP_AFTER_MS, POINT_MS), mark);
           await tapNow(look);
         });
@@ -681,7 +760,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
         await closeSheet();
         await toTop();
         await settle(500);
-        await shoot({ card: second, bannerAt: "bottom" }, () => pause(300));
+        await showResult({ avoid: headline, card: second });
       } else if (beat.action === "ask") {
         await closeSheet();
         await openSheet();
@@ -697,11 +776,9 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
           });
         } else if (await hasAskLine()) {
           const line = askLine.first();
-          await shoot({ zoomOn: line, card: first }, async () => {
-            await line.evaluate((el) => window.__rec.point(el));
-            await pause(POINT_MS);
-            await line.evaluate(() => window.__rec.clear());
-            await typeInto(line, beat.typed, TYPE_DELAY_MS);
+          await shoot({ zoomOn: line, card: first, still: true }, async (mark) => {
+            await holdPoint(line, POINT_MS, () => {});
+            await typeInto(line, beat.typed, TYPE_DELAY_MS, mark);
             await sheetToTop();
             await pause(300);
           });
@@ -720,10 +797,11 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
             await pause(300);
           });
         }
-        await shoot({ zoomOn: (await hasAskLine()) ? askLine.first() : sheet().locator("textarea").first(), card: second, still: true }, async () => {
+        await shoot({ zoomOn: (await hasAskLine()) ? askLine.first() : sheet().locator("textarea").first(), card: second }, async () => {
           await sheetToTop();
           await pause(250);
           await sheetToTop();
+          await pause(Math.max(0, holdMs(second) - 500));
         });
       } else if (beat.action === "plan") {
         const events = args.live ? sheet().getByRole("button", { name: /^(Send|Ask)/ }).first() : sheet().locator('[data-act="sample-events"]');
@@ -732,25 +810,34 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
         await build.waitFor({ timeout: args.live ? 120_000 : 15_000 });
         await settle(900);
         await shoot({ zoomOn: build, card: first, still: true }, async (mark) => {
-          await pause(Math.max(holdMs(first) - 1300 - TAP_AFTER_MS, 600));
-          await holdPoint(build, 1000, mark);
+          await sheetToTop();
+          await pause(Math.max(holdMs(first) - 1300 - TAP_AFTER_MS, 1500));
+          mark();
+          await build.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+          await pause(300);
+          await holdPoint(build, 1000, () => {});
           await tapNow(build);
         });
         await page.locator("dialog.sheet").waitFor({ state: "hidden", timeout: args.live ? 120_000 : 15_000 });
         await note.waitFor({ timeout: 8000 }).catch(() => {});
-        await page.getByRole("heading", { name: "Open evening" }).first().scrollIntoViewIfNeeded().catch(() => {});
-        await settle(900);
-        await shoot({}, () => pause(1500));
+        await settle(800);
+        // The new page, scrolled to the sample events themselves (not the section's intro words).
+        await page.evaluate(() => {
+          const h = [...document.querySelectorAll("h1,h2,h3,h4,p,span,div")].find((e) => e.children.length === 0 && /^Open evening$/.test(e.textContent.trim()));
+          if (h) window.scrollTo(0, Math.max(0, h.getBoundingClientRect().top + scrollY - innerHeight * 0.14));
+        });
+        await settle(700);
+        await shoot({}, () => pause(1300));
       } else if (beat.action === "undo") {
         const undo = note.getByRole("button", { name: "Undo", exact: true });
         await undo.waitFor({ timeout: 8000 });
-        await shoot({ card: first, still: true, bannerAt: "top" }, async (mark) => {
+        await shoot({ card: first, avoid: undo }, async (mark) => {
           await holdPoint(undo, Math.max(holdMs(first) - TAP_AFTER_MS, POINT_MS), mark);
           await tapNow(undo);
         });
         await settle(1100);
         await toTop();
-        await shoot({ card: second, bannerAt: "bottom" }, () => pause(300));
+        await showResult({ card: second, avoid: headline });
       } else if (beat.action === "send") {
         await closeSheet();
         await openSheet();
@@ -766,7 +853,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
         }
         if (await send.count()) {
           await shoot({ zoomOn: send, card: first, still: true }, async (mark) => {
-            await holdPoint(send, holdMs(first), mark, "above");
+            await holdPoint(send, holdMs(first), mark);
           });
         } else {
           console.log(`${name}: the Send this to Huston Logic button was not found, so the send beat shows its card over the sheet.`);
@@ -802,14 +889,14 @@ function renderShots({ name, spec, plan, frames, cards, tmp }) {
       const list = join(dir, `s${String(i).padStart(3, "0")}.txt`);
       writeFileSync(list, concatList(slice, shot.to - slice[0].t));
       const inputs = ["-f", "concat", "-safe", "0", "-i", list];
-      const card = shot.card ? cards.get(`banner:${shot.card}`) : null;
-      const banner = card ? { ...card, pos: shot.pos } : null;
+      const card = shot.card ? cards.get(`banner:${shot.card}:${shot.area ?? 1}`) : null;
+      const banner = card ? { ...card, pos: shot.pos, area: shot.area ?? 1 } : null;
       if (card) inputs.push("-loop", "1", "-framerate", String(FPS), "-i", card.file);
       const { graph, last } = shotFilter({ out, zoom: shot.zoom, banner, padSeconds: shot.seconds - (shot.to - slice[0].t) + 1 });
       ffmpeg([...inputs, "-filter_complex", graph, "-map", last, ...encode]);
     } else {
       const style = CARD_STYLES[shot.kind];
-      const card = cards.get(`${shot.kind}:${shot.text}`);
+      const card = cards.get(`${shot.kind}:${shot.text}:1`);
       const pop = `overlay=x=0:y='${Math.round(out.height * 0.05)}*pow(1-min(t/0.25,1),2)':shortest=1:format=auto`;
       ffmpeg(["-f", "lavfi", "-i", `color=c=${style.bg}:s=${out.width}x${out.height}:r=${FPS}`, "-loop", "1", "-framerate", String(FPS), "-i", card.file, "-filter_complex", `[0:v][1:v]${pop},format=yuv420p[o]`, "-map", "[o]", ...encode]);
     }
@@ -886,7 +973,7 @@ export async function main(argv) {
       const wanted = shots.flatMap((shot) => (shot.kind === "footage" ? [{ from: shot.from, to: shot.to }] : []));
       if (wanted.length && Math.abs(first * 1000 - Date.now()) > 3_600_000) throw new Error("The screencast clock is not the system clock; the cuts cannot be placed.");
       const plan = schedule(shots);
-      const cardList = shots.flatMap((shot) => (shot.kind === "footage" ? (shot.card ? [{ kind: "banner", text: shot.card }] : []) : [{ kind: shot.kind, text: shot.text }]));
+      const cardList = shots.flatMap((shot) => (shot.kind === "footage" ? (shot.card ? [{ kind: "banner", text: shot.card, area: shot.area }] : []) : [{ kind: shot.kind, text: shot.text }]));
       const cards = await renderCards({ browser, cards: cardList, out: spec.out, dir: join(tmp, name) });
       const joined = renderShots({ name, spec, plan, frames, cards, tmp });
       const sizes = encodeFinal({ joined, outDir });
