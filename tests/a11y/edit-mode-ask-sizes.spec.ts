@@ -20,7 +20,7 @@ async function openAskView(page: Page, touch: boolean): Promise<Locator> {
   const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   const text = await openScreen(page, dlg, "Text", touch);
   await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-  const view = sheet(page, "Something else");
+  const view = sheet(page);
   await expect(view).toBeVisible();
   return view;
 }
@@ -28,7 +28,7 @@ async function openAskView(page: Page, touch: boolean): Promise<Locator> {
 /** Opens the free ask view from the headline, types the words and presses Send. */
 async function send(page: Page, words: string, touch: boolean): Promise<Locator> {
   const view = await openAskView(page, touch);
-  await view.getByLabel("What would you like to change?").fill(words);
+  await view.getByLabel("Ask for a change").fill(words);
   await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
   return view;
 }
@@ -53,8 +53,8 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     await expect(headline(page)).toHaveText(original);
     await expect(view.getByText("Here is what I think you want:")).toBeFocused();
     // The typed words are read-only while the say-back is up, and the hint that describes the box says what to do.
-    await expect(view.getByLabel("What would you like to change?")).toHaveAttribute("readonly", "");
-    await expect(view.getByLabel("What would you like to change?")).toHaveAccessibleDescription(/Build, change or cancel this ask first\./);
+    await expect(view.getByLabel("Ask for a change")).toHaveAttribute("readonly", "");
+    await expect(view.getByLabel("Ask for a change")).toHaveAccessibleDescription(/Build, change or cancel this ask first\./);
     // Targets are 44 px tall and the sheet is at most about half the phone screen.
     for (const name of ["Build", "Change my ask", "Cancel"]) expect((await view.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await view.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.6);
@@ -87,9 +87,9 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     }
     await activate(page, view.getByRole("button", { name: "Change my ask", exact: true }), touch);
     await expect(view.getByText("Here is what I think you want:")).toBeHidden();
-    await expect(view.getByLabel("What would you like to change?")).toBeFocused();
-    await expect(view.getByLabel("What would you like to change?")).not.toHaveAttribute("readonly", "");
-    await expect(view.getByLabel("What would you like to change?")).toHaveValue("make over the home page");
+    await expect(view.getByLabel("Ask for a change")).toBeFocused();
+    await expect(view.getByLabel("Ask for a change")).not.toHaveAttribute("readonly", "");
+    await expect(view.getByLabel("Ask for a change")).toHaveValue("make over the home page");
     await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
     await expect(view.getByText("Here is what I think you want:")).toBeVisible();
     await activate(page, view.getByRole("button", { name: "Cancel", exact: true }), touch);
@@ -151,6 +151,6 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     expect(overflow).toBeLessThanOrEqual(0);
     await axeClean(page);
     await page.keyboard.press("Escape");
-    await expect(sheet(page, "Something else")).toBeHidden();
+    await expect(sheet(page)).toBeHidden();
   });
 });

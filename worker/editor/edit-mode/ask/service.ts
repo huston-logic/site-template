@@ -103,17 +103,19 @@ interface Body {
   block: number | string | null;
   ask: string;
   answering: boolean;
+  /** A string the owner's tap named; whether it is an offered field is decided where the prompt is built. */
+  tapped?: string;
 }
 
 function parseBody(raw: unknown): Body | string {
   if (!isObject(raw)) return "That wasn't understood.";
-  const { page, block, ask, answering } = raw;
+  const { page, block, ask, answering, tapped } = raw;
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return "Say which page the ask is about.";
   const section = (typeof block === "number" && Number.isInteger(block) && block >= 0) || (typeof block === "string" && /^@[a-z0-9]{6}$/.test(block));
   if (block !== null && block !== undefined && !section) return "Say which section the ask is about.";
   if (typeof ask !== "string") return "Type what you want changed.";
   if (answering !== undefined && typeof answering !== "boolean") return "That wasn't understood.";
-  return { page, block: block ?? null, ask: ask.trim(), answering: answering === true };
+  return { page, block: block ?? null, ask: ask.trim(), answering: answering === true, ...(typeof tapped === "string" ? { tapped } : {}) };
 }
 
 /** The AI's `change_text` input: a list of { field, text } naming only offered ids, each at most once. Null when it is anything else. */
@@ -234,6 +236,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       blocks: pageBlocks,
       draftEdits: data.draft.edits,
       block: body.block,
+      ...(body.tapped !== undefined ? { tapped: body.tapped } : {}),
       voice: await voiceGuide(),
       context: await editor.aiContext(owner),
       ...(structure ? { structure: { sections: structure.sections.map(({ number, type, title }) => ({ number, type, title })), choices: structure.choices } } : {}),

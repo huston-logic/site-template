@@ -18,7 +18,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     const dlg = await openSheet(page, headline(page), touch);
     await activate(page, dlg.getByRole("button", { name: /^(Text|Button)$/ }), touch);
     await activate(page, dlg.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-    const ask = sheet(page, /Change this page|Something else/);
+    const ask = sheet(page);
     await expect(ask).toBeVisible();
     return ask;
   }

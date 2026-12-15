@@ -331,12 +331,13 @@ test.describe("the tap sheet on the home page", () => {
     const dlg = sheet(page, HEADLINE_LABEL);
     const text = await openScreen(page, dlg, "Text", mobile);
     await press(text.getByRole("button", { name: "Rewrite it for me" }), mobile);
-    const ask = page.getByRole("dialog", { name: "Something else" });
-    await expect(ask.getByText(`About: This ${HEADLINE_LABEL.toLowerCase()}, in ${HEADLINE_BLOCK_TITLE}`)).toBeVisible();
+    const ask = sheet(page);
+    await expect(ask.getByText(`About: this ${HEADLINE_LABEL.toLowerCase()}`)).toBeVisible();
     await expect(ask.getByRole("textbox")).toBeFocused();
     await axeClean(page);
     await ask.getByRole("textbox").fill("which days");
     await ask.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(sheet(page, "Something else").getByText(`About: This ${HEADLINE_LABEL.toLowerCase()}, in ${HEADLINE_BLOCK_TITLE}`)).toBeVisible();
     await expect(ask.getByText("Which days are you closed?")).toBeVisible();
     await ask.getByRole("textbox").fill("Dec 24 and 25");
     await ask.getByRole("button", { name: "Send", exact: true }).click();

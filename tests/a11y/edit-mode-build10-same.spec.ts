@@ -153,8 +153,8 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
     const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
     const text = await openScreen(page, dlg, "Text", touch);
     await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-    const view = sheet(page, "Something else");
-    await view.getByLabel("What would you like to change?").fill(words);
+    const view = sheet(page);
+    await view.getByLabel("Ask for a change").fill(words);
     await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
     await expect(view.getByText("Here is what I think you want:")).toBeVisible();
     return view;
@@ -204,8 +204,8 @@ test.describe("the note before a request goes, signed in, at 390 wide", () => {
     const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
     const text = await openScreen(page, dlg, "Text", touch);
     await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-    const view = sheet(page, "Something else");
-    await view.getByLabel("What would you like to change?").fill("add a calculator that works out my prices");
+    const view = sheet(page);
+    await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
     await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
     await expect(view.getByText("This needs Huston Logic to build.")).toBeVisible();
     return view;

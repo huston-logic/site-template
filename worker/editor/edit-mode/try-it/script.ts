@@ -2020,7 +2020,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var SAMPLE_CONNECT = /\s+(?:a|an|the|and|or|of|to|for|with|in|on|at|by|your|our|my|that|is|are)$/i;
     var SAMPLE_SHORT = "Short and clear";
     var SAMPLE_CREDITS = 5;
-    var SAMPLE_LINE = "On your own site you type anything here.";
+    var SAMPLE_LINE = "On your own site you type or speak anything here.";
     var SAMPLE_WORDS = {
       heading: ["Welcome. Glad you're here.", "Glad you're here"],
       text: ["I'm glad you're here. Tell me what you need and I'll help you find the next step.", "I'm glad you're here. Tell me what you need.", "Tell me what you need."],
@@ -2170,7 +2170,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         nodes.push(reachLine, reachSwitch, reachNote);
         nodes.push(el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your credits. Build it?"));
         acts.appendChild(button("Build", "primary", function () { samplePlay(sample, true); }));
-        acts.appendChild(button("Change my ask", "", function () { sampleAsk(aim); }));
+        acts.appendChild(button("Change my ask", "", function () { backToMain(); }));
         acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
       } else {
         nodes.push(el("p", "snote", "This needs Huston Logic to build."));
@@ -2188,48 +2188,67 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           return Promise.resolve(true);
         }, function () { acts.hidden = true; });
         acts.appendChild(button("Send this to Huston Logic", "primary", function () { step.open(); }));
-        acts.appendChild(button("Change my ask", "", function () { sampleAsk(aim); }));
+        acts.appendChild(button("Change my ask", "", function () { backToMain(); }));
         nodes.push(step.node);
         nodes.push(status);
       }
       nodes.push(acts);
       showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: null });
     }
-    function sampleAsk(aim) {
+    /* The sample asks sit right under the greyed-out line on the first sheet, as compact buttons (build 11, A8). */
+    function samplesNode() {
       var small = sampleSmall();
       var medium = sampleMedium();
       var us = sampleUs();
       var events = sampleEvents();
-      var box = el("textarea", "");
-      box.id = "hl-sample-text";
-      box.setAttribute("rows", "2");
-      box.disabled = true;
-      box.setAttribute("aria-describedby", "hl-sample-line");
-      var label = el("label", "fld", "What would you like to change?");
-      label.setAttribute("for", box.id);
-      var line = el("p", "help", SAMPLE_LINE);
-      line.id = "hl-sample-line";
-      var lead = el("p", "snote", "Try a sample:");
-      var host = el("div", "");
+      var wrap = el("div", "samples");
+      wrap.setAttribute("role", "group");
+      wrap.setAttribute("aria-labelledby", "hl-samples-label");
+      var lead = el("p", "cl", "Try a sample:");
+      lead.id = "hl-samples-label";
+      wrap.appendChild(lead);
       var add = function (sample, key, run) {
-        var b = addAct(host, sample.ask, run, "", key);
+        var b = button(sample.ask, "act samplebtn", null);
+        b.setAttribute("data-act", key);
+        b.setAttribute("data-sample", "1");
+        b.addEventListener("click", function () { sh.lastAct = key; run(); });
         b.appendChild(el("span", "tag", "Sample"));
+        wrap.appendChild(b);
         return b;
       };
       if (small) add(small, "sample-small", function () { samplePlay(small, true); });
-      if (medium) add(medium, "sample-medium", function () { sampleSayBack(medium, aim, "build"); });
-      add(us, "sample-us", function () { sampleSayBack(us, aim, "send"); });
-      add(events, "sample-events", function () { sampleSayBack(events, aim, "build"); });
-      var note = el("p", "help", "These are prepared answers, not a live AI. Nothing is sent or saved.");
-      showView({ id: "ask", title: aim.block === null && aim.text.indexOf("whole page") >= 0 ? "Change this page" : "Something else", sub: aim.text, nodes: [label, box, line, lead, host, note], focus: host.querySelector("button") });
+      if (medium) add(medium, "sample-medium", function () { sampleSayBack(medium, null, "build"); });
+      add(us, "sample-us", function () { sampleSayBack(us, null, "send"); });
+      add(events, "sample-events", function () { sampleSayBack(events, null, "build"); });
+      wrap.appendChild(el("p", "help", "These are prepared answers, not a live AI. Nothing is sent or saved."));
+      return wrap;
     }
+    SAMPLES = samplesNode;
+    /* The line is greyed out (a disabled box, a microphone that says it is off) with what it will do on the owner's own site. */
+    var sampleBaseBuildUi = buildUi;
+    buildUi = function () {
+      sampleBaseBuildUi();
+      line.box.disabled = true;
+      line.off = true;
+      linePaintSend();
+      line.mic.setAttribute("aria-disabled", "true");
+      var note = el("p", "linenote", SAMPLE_LINE);
+      note.id = "hl-line-demo";
+      line.status.parentNode.insertBefore(note, line.status);
+      line.box.setAttribute("aria-describedby", "hl-line-chip hl-line-demo");
+    };
     trySample = function () {
       var small = sampleSmall();
       if (small) samplePlay(small, false);
     };
     askRowsOk = function () { return !!st && !!st.page && !noAskHere && !T.noEdit; };
     suggestOk = function () { return false; };
-    askAbout = function (aim) { sampleAsk(aim); };
+    /* "Rewrite it for me" and the ask rows lead to the samples: back to the tiles, with the cursor on the first sample. */
+    askAbout = function () {
+      if (!sh.open) return;
+      sh.keepFocus = sampleSmall() ? "sample-small" : sampleMedium() ? "sample-medium" : "sample-us";
+      renderMain();
+    };
   }
 
   EXTRA.ownerHome = false;
