@@ -1015,3 +1015,25 @@ Process run from Grant's brief of 13 December, stage 1 of 4 (then hustonlogic.co
 26. Connect a site to a Pipeline app copy (only mocked tests so far): set `INTAKE_SECRET` in the app copy and the site, set `contact.destination`
    to `"pipeline"`, `contact.pipelineUrl` and `contact.rateLimitIds`, `npm run sync:config`, merge, then send one test note and delete the test
    lead. Optional: teach the intake a form-name field (today the form's name is the first line of the message).
+
+## Moved from STATUS.md on 2026-12-15: last run of 2026-12-14
+
+## Last run: guide, monthly note, try-it links, motion options (2026-12-14)
+
+Process run, stage 4 of Grant's brief of 14 December (stages 1 to 3 were on hustonlogic.com). Opus planned and reviewed; four
+Sonnet implementers in parallel worktrees; paused once for usage and resumed (22:29 UTC). One PR per feature area.
+- **#100** the handoff guide (merged): speaks as the site (`speakerFor` reads `voice.json`), examples only for what the site has
+  (no booking for an engineering firm), a free plan reads as included, "editing not on" said once at the top.
+- **#101** the monthly note: one booking or order is one count by construction (one opaque KV key per item, the month from the
+  checkout's creation time; races, re-deliveries and retries count once); `Owner note:` lines read safely; the PR template and
+  PROCESS.md rule 20.
+- **#99** `?try-it=<step>` links ported (output unchanged); **#102** motion options, off by default (off = 22 screens identical).
+- **This PR:** specs that rebuild the showcase wait for hydration (a race seen on hustonlogic.com: 4 in 10 failed; now 0).
+- **Caught in review:** marks could double count (now per-item keys); "Free for 3 months, then $20" read as free; hidden arrivals.
+
+| Measure | Value |
+|---|---|
+| Wall-clock time | about 1 hour of work across 08:00 to 08:31 and 22:29 to 23:30 UTC (paused between) |
+| Commits | about 20 across five branches |
+| Time in checks | about 25 minutes (full checks, two pixel-identical proofs, a11y specs) |
+| Time waiting on CI | auto-merge queued; see each PR |
