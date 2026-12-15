@@ -9,7 +9,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (build 11, PR 1: ask from anywhere) open, auto-merge queued; stage 2 (the showcase videos) next.
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (build 11, PR 1: ask from anywhere) merged with every required check green; stage 2, the showcase videos, open (see Last run).
 - **Edit mode (#61 to #104), off by default:** every sheet starts with the ask line (type or speak; free commands cost no credit, #104); one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
@@ -120,10 +120,14 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    Apple); only the words reach the site. On your iPhone: tap a headline, speak an ask with the microphone, say "undo", and check the line
    steps aside for the typing card (tests cannot show iOS dictation or the keyboard).
 
+60. The showcase videos (stage 2): watch `out-showcase/` after `npm run build && npm run showcase:record` on your Mac (the template's own
+   template shows its `[[placeholders]]`). A fresh viewer could not tell "Grant" in "Stuck? Send it to Grant." is the "Send this to
+   Huston Logic" button: decide whether the words or the picture should connect them.
+
 ## For the master
 
 - Owners have one home at /owner with four tiles: Edit this site, Your guide, Your notes and Connections (read-only).
-- Every client gets a guide to their own site at handoff, as a page and a PDF, built from its settings; the plans (Standard $17, Plus $39 a month) are words in one file per site.
+- Every client gets a guide to their own site at handoff, as a page and a PDF, built from its settings, in the site's own voice and with examples only of what the site has; the plans (Standard $17, Plus $39 a month) are words in one file per site, and a free plan reads as included.
 - Each owner gets one short monthly note (site health, people who reached out, what changed); Plus adds search and ad results read from Google Analytics and Search Console. Sending is not built yet.
 - Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
 - Owners can add, take out, reorder and hide any repeated items (steps, cards, questions) and hide any section; hidden things are kept and never shown to visitors.
@@ -132,13 +136,14 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 - Owners type or speak what they want in one line at the top of every editing sheet; undo, hide, move and similar commands cost no credit, and every ask shows each thing it changed, with Undo.
 - Every "Send this to Huston Logic" offers one optional box for anything else the owner wants Grant to know.
 - The monthly note counts each booking and order exactly once, and lists changes in plain words from each PR's "Owner note:" line.
-- The handoff guide speaks as the site speaks and shows only examples of what the site has; a free plan reads as included.
 - A site can turn on gentle motion (hero entrance, arrive on scroll, press states); it is off unless Huston Logic turns it on.
+- The showcase videos are now short edited videos (big words, arrows, zooms, cuts) made from one script file per site, vertical for phones and wide for computers.
 
 
 ## Last run: ask from anywhere, edited videos, hustonlogic.com showcase (2026-12-15, in progress)
 
 Process run of Grant's brief of 15 December, three stages; Opus planned and reviewed, Sonnet implemented (two in parallel).
-- **Stage 1, #104** (build 11, PR 1): the ask line at the top of every sheet, the tapped field as ask context, free commands,
-  the microphone (on the device where the browser can), the greyed demo line with sample chips. Whole a11y suite locally: 840
-  tests, 756 passed, 84 skipped, 0 failed. Review round fixed 14 findings (microphone races, silent no-ops, one live speaker).
+- **Stage 1, #104** (merged): the ask line atop every sheet, the tapped field as context, free commands, the microphone, the
+  greyed demo line. Whole a11y suite locally 756 passed, 0 failed; 14 review findings fixed. CI a11y 9.8 minutes.
+- **Stage 2** (this PR): `showcase:record` rebuilt around `src/content/showcase-script.json`: cards, arrows, a punch-in and cuts drawn
+  by the recorder only; phone 9:16, computer 16:9, about 37 s, each file under 1.3 MB, `script.txt` for screen readers.
