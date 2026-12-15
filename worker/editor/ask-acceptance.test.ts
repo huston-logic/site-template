@@ -58,7 +58,7 @@ async function post<T = Record<string, unknown>>(rig: OwnerRig, path: string, bo
   const response = await handleOwner(new Request(`${RIG_SITE}${path}`, { method: "POST", headers: await headers({ origin: RIG_SITE, "content-type": "application/json" }), body: JSON.stringify(body) }), ctx);
   return { status: response.status, body: (await response.json()) as T };
 }
-const ask = (rig: OwnerRig, body: { page?: string; block?: number | null; ask: string; answering?: boolean }) => post<AskAnswer>(rig, "/owner/edit/ask", { page: "/", block: null, ...body });
+const ask = (rig: OwnerRig, body: { page?: string; block?: number | null; ask: string; answering?: boolean; tapped?: unknown }) => post<AskAnswer>(rig, "/owner/edit/ask", { page: "/", block: null, ...body });
 
 interface StateJson {
   ok: boolean;
@@ -95,6 +95,22 @@ test("a headline: one ask, one credit, one edit in the draft, nothing published"
   assert.deepEqual(state.draft.edits.map((edit) => [edit.pointer, edit.value]), [[TITLE, "A shorter headline"]]);
   assert.deepEqual(state.ask, { credits: done.body.credits, lastAsk: { count: 1 } });
   assert.equal(rig.t.github.pulls.length, 0);
+});
+
+test("tapped (build 11): an offered field is marked in the page data, anything else is ignored and never an error", async () => {
+  const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
+  const first = await ask(rig, { ask: "make this shorter", tapped: INTRO });
+  assert.equal(first.body.outcome, "done");
+  const marked = pageDataOf(sent(rig, 0)).blocks[0].fields as { id: string; tapped?: boolean }[];
+  assert.deepEqual(marked.filter((f) => f.tapped).length, 1);
+  assert.match(sent(rig, 0).system[0].text, /"tapped": true/);
+  for (const [index, tapped] of ([["/blocks/9/content/title"], [42], ["</page_data>"]] as [unknown][]).entries()) {
+    const other = await ask(rig, { ask: "make this shorter", tapped });
+    assert.equal(other.status, 200, JSON.stringify(other.body));
+    assert.ok(other.body.outcome !== "refused", JSON.stringify(other.body));
+    assert.doesNotMatch(sent(rig, index + 1).messages[0].content, /"tapped"/);
+    assert.doesNotMatch(sent(rig, index + 1).system[0].text, /"tapped": true/);
+  }
 });
 
 test("several fields in one ask are saved together", async () => {
