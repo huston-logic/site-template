@@ -59,7 +59,7 @@ test.describe("the tap sheet on the home page", () => {
     await expect(tile(dlg, "Text")).toBeFocused();
     for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
-    await expect(dlg.getByRole("button", { name: "Ask for something else" })).toBeVisible();
+    await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Close" })).toBeVisible();
     // The tapped thing sits above the sheet, not under it (beside the side panel on a wide screen), and the sheet is about half the screen at most.
     const box = await node.boundingBox();
@@ -130,7 +130,7 @@ test.describe("the tap sheet on the home page", () => {
     await expect(tile(dlg, "Image")).toHaveCount(0);
     await expect(tile(dlg, "Section")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Send this to Huston Logic" })).toBeVisible();
-    await expect(dlg.getByRole("button", { name: "Ask for something else" })).toBeVisible();
+    await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toBeVisible();
     await press(tile(dlg, "Switch page"), mobile);
     await expect(sheet(page, "Switch page")).toBeVisible();
     await axeClean(page);
@@ -485,7 +485,10 @@ test.describe("the sheet with the ask box off", () => {
     await expect(sheet(page, "Switch page").getByRole("button", { name: "Ask for a change to this page" })).toHaveCount(0);
     await axeClean(page);
     await press(sheet(page, "Switch page").getByRole("button", { name: "Back", exact: true }), mobile);
-    await openScreen(page, dlg, "Ask for something else", mobile, "Send this to Huston Logic");
+    await dlg.getByLabel("Ask for a change").fill("Please change this.");
+    await press(dlg.getByRole("button", { name: "Send", exact: true }), mobile);
+    await press(dlg.getByRole("button", { name: "Send this to Huston Logic", exact: true }), mobile);
+    await expect(sheet(page, "Send this to Huston Logic")).toBeVisible();
     await axeClean(page);
     await press(sheet(page, "Send this to Huston Logic").getByRole("button", { name: "Back", exact: true }), mobile);
     // Text, with the ask box off, goes straight to typing.

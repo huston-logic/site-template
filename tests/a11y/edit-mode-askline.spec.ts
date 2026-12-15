@@ -166,9 +166,11 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await line(page).box.fill("undo");
   await activate(page, line(page).send, touch);
   await expect(headline(page)).toHaveText(original);
-  await expect(line(page).status).toHaveText("Done. That one didn't use a credit.");
-  await expect(line(page).box).toHaveValue("");
+  // The page may have changed under the chip, so the sheet closes and the bar says what was undone, then that it was free.
+  await expect(sheet(page)).toBeHidden();
+  await expect(bar.getByText(/^Undid: .*\. Done\. That one didn't use a credit\.$/)).toBeVisible();
   // With nothing left to undo it says why, still free.
+  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   await line(page).box.fill("undo");
   await activate(page, line(page).send, touch);
   await expect(line(page).status).toHaveText("There is nothing to undo.");
@@ -181,14 +183,20 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await line(page).box.fill("Please hide this.");
   await activate(page, line(page).send, touch);
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText("Done. That one didn't use a credit.")).toBeVisible();
+  await expect(bar.getByText(/^Hid the section: .+\. Done\. That one didn't use a credit\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toBeVisible();
 
   // Show it again, from a sheet opened on something else: the last thing hidden comes back.
   await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  // The chip is the headline, which is not hidden: it says so. With the chip cleared, the last thing hidden comes back.
+  await line(page).box.fill("show it again");
+  await activate(page, line(page).send, touch);
+  await expect(line(page).status).toHaveText("This isn't hidden.");
+  await activate(page, line(page).clear, touch);
   await line(page).box.fill("show it again");
   await activate(page, line(page).send, touch);
   await expect(sheet(page)).toBeHidden();
+  await expect(bar.getByText(/^Showed the section: .+ again\. Done\. That one didn't use a credit\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toHaveCount(0);
 
   expect(await credits(page)).toEqual(before);
@@ -291,4 +299,54 @@ test("Move this down from the line says why when the section cannot move (the te
   await expect(line(page).box).toHaveValue("move this down");
   expect(await order(page)).toEqual(before);
   expect(rig.requests).toHaveLength(0);
+});
+
+test("the box is described by its chip and its Enter hint, and a free take-out names what it took out", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { bar, rig } = await start(page, context, browserName, touch);
+  const second = page.locator(SECOND_TEXT.selector).first();
+  await openSheet(page, second, touch);
+  await expect(line(page).box).toHaveAccessibleDescription(/About: .*Enter sends\. Shift\+Enter starts a new line\./);
+  await line(page).box.fill("take this out");
+  await activate(page, line(page).send, touch);
+  await expect(sheet(page)).toBeHidden();
+  await expect(bar.getByText(/^Took out the section: .+\. Done\. That one didn't use a credit\.$/)).toBeVisible();
+  expect(rig.requests).toHaveLength(0);
+});
+
+test("while a question back waits the chip cannot be cleared, and says why", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await start(page, context, browserName, touch);
+  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await line(page).box.fill("which days");
+  await activate(page, line(page).send, touch);
+  await expect(sheet(page).getByText("Which days are you closed?")).toBeVisible();
+  await expect(line(page).clear).toHaveAttribute("aria-disabled", "true");
+  // A button that is switched off in words (aria-disabled) is still pressed: Playwright's own tap would wait for it to be enabled.
+  if (touch) await line(page).clear.tap({ force: true });
+  else await activate(page, line(page).clear, touch);
+  await expect(line(page).status).toHaveText("Answer the question first, then change what the ask is about.");
+  await expect(sheet(page).getByText("About: this headline", { exact: true })).toBeVisible();
+});
+
+test("a microphone that is still starting when the sheet closes never listens afterwards", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await start(page, context, browserName, touch);
+  await page.evaluate(() => {
+    (window as unknown as { started: number }).started = 0;
+    class Slow {
+      static available(): Promise<string> { return new Promise((resolve) => window.setTimeout(() => resolve("available"), 400)); }
+      onresult: unknown = null;
+      start(): void { (window as unknown as { started: number }).started += 1; }
+      stop(): void {}
+      abort(): void {}
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: Slow, configurable: true });
+  });
+  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await activate(page, line(page).mic, touch);
+  await page.keyboard.press("Escape");
+  await expect(sheet(page)).toBeHidden();
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => (window as unknown as { started: number }).started)).toBe(0);
 });

@@ -113,6 +113,13 @@ test("tapped (build 11): an offered field is marked in the page data, anything e
   }
 });
 
+test("tapped on a photo marks its description field, with the pointer the page's own mark gives it", async () => {
+  const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
+  await ask(rig, { page: "/about", block: 1, ask: "describe this better", tapped: "/blocks/1/content/image" });
+  const fields = pageDataOf(sent(rig, 0)).blocks[0].fields as { kind: string; tapped?: boolean }[];
+  assert.deepEqual(fields.filter((f) => f.tapped).map((f) => f.kind), ["photo description"]);
+});
+
 test("several fields in one ask are saved together", async () => {
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
   const done = await ask(rig, { ask: "say we're closed Dec 24 and 25" });

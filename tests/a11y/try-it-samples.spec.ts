@@ -16,7 +16,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     return ask;
   }
 
-  test("the box is greyed, three samples are labeled Sample, and the small one changes the headline in the tab", async ({ page }, testInfo) => {
+  test("the box is greyed, three samples sit in a group labelled Try a sample, and the small one changes the headline in the tab", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     await page.goto("/?try-it");
@@ -29,8 +29,9 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     await expect(ask.getByRole("textbox")).toBeDisabled();
     await expect(ask.getByText("On your own site you type or speak anything here.")).toBeVisible();
     await expect(ask.getByText("prepared answers, not a live AI")).toBeVisible();
+    await expect(ask.getByRole("group", { name: "Try a sample:" })).toBeVisible();
     for (const name of ["Make this headline shorter", "Make the whole page friendlier", "Add online booking with payments"]) {
-      await expect(ask.getByRole("button", { name: new RegExp("^" + name + " Sample$") })).toBeVisible();
+      await expect(ask.getByRole("button", { name: new RegExp("^" + name + "$") })).toBeVisible();
       const box = await ask.getByRole("button", { name: new RegExp("^" + name) }).boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }

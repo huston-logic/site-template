@@ -2202,24 +2202,26 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var us = sampleUs();
       var events = sampleEvents();
       var wrap = el("div", "samples");
-      wrap.setAttribute("role", "group");
-      wrap.setAttribute("aria-labelledby", "hl-samples-label");
       var lead = el("p", "cl", "Try a sample:");
       lead.id = "hl-samples-label";
       wrap.appendChild(lead);
+      /* One row that scrolls sideways, so the tiles below stay on the screen. Every chip is a button, so the keyboard reaches the row. */
+      var row = el("div", "samplerow");
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-labelledby", "hl-samples-label");
       var add = function (sample, key, run) {
-        var b = button(sample.ask, "act samplebtn", null);
+        var b = button(sample.ask, "samplechip", null);
         b.setAttribute("data-act", key);
         b.setAttribute("data-sample", "1");
         b.addEventListener("click", function () { sh.lastAct = key; run(); });
-        b.appendChild(el("span", "tag", "Sample"));
-        wrap.appendChild(b);
+        row.appendChild(b);
         return b;
       };
       if (small) add(small, "sample-small", function () { samplePlay(small, true); });
       if (medium) add(medium, "sample-medium", function () { sampleSayBack(medium, null, "build"); });
       add(us, "sample-us", function () { sampleSayBack(us, null, "send"); });
       add(events, "sample-events", function () { sampleSayBack(events, null, "build"); });
+      wrap.appendChild(row);
       wrap.appendChild(el("p", "help", "These are prepared answers, not a live AI. Nothing is sent or saved."));
       return wrap;
     }
@@ -2230,12 +2232,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       sampleBaseBuildUi();
       line.box.disabled = true;
       line.off = true;
+      line.offWords = SAMPLE_LINE;
       linePaintSend();
+      /* Send and the microphone stay on the keyboard's path, switched off in words: they say what the demo's note says. */
       line.mic.setAttribute("aria-disabled", "true");
+      line.mic.setAttribute("aria-describedby", "hl-line-demo");
       var note = el("p", "linenote", SAMPLE_LINE);
       note.id = "hl-line-demo";
       line.status.parentNode.insertBefore(note, line.status);
-      line.box.setAttribute("aria-describedby", "hl-line-chip hl-line-demo");
+      line.box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-demo");
     };
     trySample = function () {
       var small = sampleSmall();

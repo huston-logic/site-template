@@ -3,14 +3,14 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-14 (#96 merged 02:05 UTC).
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-15 (no open PRs before this run).
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #100 (handoff guide) merged; #99 (try-it deep links), #101 (monthly note counts and Owner note line), #102 (motion options) and the a11y hydration PR open, auto-merge queued.
-- **Edit mode (#61 to #91; build 10 nearly done), off by default:** one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (build 11, PR 1: ask from anywhere) open, auto-merge queued; stage 2 (the showcase videos) next.
+- **Edit mode (#61 to #104), off by default:** every sheet starts with the ask line (type or speak; free commands cost no credit, #104); one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
@@ -114,6 +114,12 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    e. Copy to approve: the tile lines, the Connections lines, the guide's words (`src/handoff/guide.ts`), the note's words and rules
       (`scripts/owner-note/render.mjs`, `rules.mjs`). Decide whether to adopt `docs/proposals/handoff-skill.md`.
 
+59. Build 11, PR 1 (#104, ask from anywhere). Copy to approve: the words listed in #104. Decide: the microphone header
+   (`microphone=(self)` only while Edit mode is on; off everywhere today). Privacy page wording (copy, yours and the client's) for a site with
+   Edit mode on: spoken words are recognised by the browser, on the device where it can, else by its maker's speech service (Google, Microsoft or
+   Apple); only the words reach the site. On your iPhone: tap a headline, speak an ask with the microphone, say "undo", and check the line
+   steps aside for the typing card (tests cannot show iOS dictation or the keyboard).
+
 ## For the master
 
 - Owners have one home at /owner with four tiles: Edit this site, Your guide, Your notes and Connections (read-only).
@@ -123,28 +129,16 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 - Owners can add, take out, reorder and hide any repeated items (steps, cards, questions) and hide any section; hidden things are kept and never shown to visitors.
 - Words that appear in several places can be changed in one place or everywhere, as one step; a medium ask says whether it reaches one page or the whole site.
 - Events is a new building block (off by default); an events page can be asked for, and connecting a calendar goes to Huston Logic as a one-time setup.
-- Every ask now shows each thing it changed, one at a time, with Undo; on a computer the editor is a side panel.
+- Owners type or speak what they want in one line at the top of every editing sheet; undo, hide, move and similar commands cost no credit, and every ask shows each thing it changed, with Undo.
 - Every "Send this to Huston Logic" offers one optional box for anything else the owner wants Grant to know.
 - The monthly note counts each booking and order exactly once, and lists changes in plain words from each PR's "Owner note:" line.
 - The handoff guide speaks as the site speaks and shows only examples of what the site has; a free plan reads as included.
 - A site can turn on gentle motion (hero entrance, arrive on scroll, press states); it is off unless Huston Logic turns it on.
 
-## Last run: guide, monthly note, try-it links, motion options (2026-12-14)
 
-Process run, stage 4 of Grant's brief of 14 December (stages 1 to 3 were on hustonlogic.com). Opus planned and reviewed; four
-Sonnet implementers in parallel worktrees; paused once for usage and resumed (22:29 UTC). One PR per feature area.
-- **#100** the handoff guide (merged): speaks as the site (`speakerFor` reads `voice.json`), examples only for what the site has
-  (no booking for an engineering firm), a free plan reads as included, "editing not on" said once at the top.
-- **#101** the monthly note: one booking or order is one count by construction (one opaque KV key per item, the month from the
-  checkout's creation time; races, re-deliveries and retries count once); `Owner note:` lines read safely; the PR template and
-  PROCESS.md rule 20.
-- **#99** `?try-it=<step>` links ported (output unchanged); **#102** motion options, off by default (off = 22 screens identical).
-- **This PR:** specs that rebuild the showcase wait for hydration (a race seen on hustonlogic.com: 4 in 10 failed; now 0).
-- **Caught in review:** marks could double count (now per-item keys); "Free for 3 months, then $20" read as free; hidden arrivals.
+## Last run: ask from anywhere, edited videos, hustonlogic.com showcase (2026-12-15, in progress)
 
-| Measure | Value |
-|---|---|
-| Wall-clock time | about 1 hour of work across 08:00 to 08:31 and 22:29 to 23:30 UTC (paused between) |
-| Commits | about 20 across five branches |
-| Time in checks | about 25 minutes (full checks, two pixel-identical proofs, a11y specs) |
-| Time waiting on CI | auto-merge queued; see each PR |
+Process run of Grant's brief of 15 December, three stages; Opus planned and reviewed, Sonnet implemented (two in parallel).
+- **Stage 1, #104** (build 11, PR 1): the ask line at the top of every sheet, the tapped field as ask context, free commands,
+  the microphone (on the device where the browser can), the greyed demo line with sample chips. Whole a11y suite locally: 840
+  tests, 756 passed, 84 skipped, 0 failed. Review round fixed 14 findings (microphone races, silent no-ops, one live speaker).
