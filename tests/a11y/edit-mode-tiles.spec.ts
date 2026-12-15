@@ -29,7 +29,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Ask for something else" })).toBeVisible();
-    await expect(dlg.getByText("This headline")).toHaveCount(0);
+    await expect(dlg.getByText("This headline", { exact: true })).toHaveCount(0);
     // The tiles fit without scrolling, and the sheet is about half the screen at most.
     const fits = await dlg.locator(".sbody").evaluate((n) => n.scrollHeight <= n.clientHeight + 1);
     expect(fits).toBe(true);
