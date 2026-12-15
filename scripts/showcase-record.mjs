@@ -424,9 +424,9 @@ const RECORDER_MARKS = `(() => {
       shown.push(ring);
       if (o.arrow === false) return;
       const size = Math.round(Math.min(vw, vh) * (vw > vh ? 0.14 : 0.24));
-      const below = o.from ? o.from === "below" : r.bottom + size + 12 <= vh;
+      const below = o.from ? o.from === "below" : r.bottom + size - 5 <= vh;
       const cx = Math.min(Math.max(r.left + r.width / 2, size / 2 + 4), vw - size / 2 - 4);
-      const top = below ? r.bottom + 8 : r.top - size - 8;
+      const top = below ? r.bottom - 5 : r.top - size + 5;
       const arrow = document.createElement("div");
       arrow.style.cssText = base + "width:" + size + "px;height:" + size + "px;left:" + (cx - size / 2) + "px;top:" + top + "px;transform-origin:50% 50%;" + (below ? "" : "rotate:180deg;");
       arrow.innerHTML = '<svg viewBox="0 0 100 100" width="' + size + '" height="' + size + '" style="display:block;overflow:visible"><path d="M50 4 L94 54 H67 V96 H33 V54 H6 Z" fill="' + ORANGE + '" stroke="#fff" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/></svg>';
@@ -510,7 +510,7 @@ async function renderCards({ browser, cards, out, dir }) {
 async function typeInto(locator, text, delay) {
   await locator.evaluate((el) => { el.value = ""; });
   for (let i = 1; i <= text.length; i += 1) {
-    await locator.evaluate((el, value) => { el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); }, text.slice(0, i));
+    await locator.evaluate((el, value) => { el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); const d = el.closest("dialog"); if (d) [d, ...d.querySelectorAll("*")].forEach((e) => { if (e.scrollTop > 0) e.scrollTop = 0; }); }, text.slice(0, i));
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
 }
@@ -560,16 +560,16 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
       if (!box) return null;
       return { x: (box.x + box.width / 2) / view.width, y: (box.y + box.height / 2) / view.height };
     };
-    /** Records `fn`; `zoomOn` is a locator to punch in on (never so far that it is cut at the sides); `card` is the words over it. `fn` gets a `mark()` that says where the beat's still is taken. */
+    /** Records `fn`; `zoomOn` is a locator to punch in on (never on a sheet, a wide thing or so far that the target is cut at the sides); `card` is the words over it. `fn` gets a `mark()` that says where the beat's still is taken. */
     const shoot = async ({ zoomOn, card, still = false, bannerAt, scale = spec.zoom }, fn) => {
       let point = null;
       let wide = false;
       if (zoomOn) {
-        await zoomOn.evaluate((el) => (el.closest("dialog") ? el.scrollIntoView({ block: "center", inline: "nearest" }) : el.scrollIntoView({ block: "nearest", inline: "nearest" }))).catch(() => {});
+        await zoomOn.evaluate((el) => (el.closest("dialog") && (el.getBoundingClientRect().height > 150 || el.getBoundingClientRect().bottom > innerHeight - 70) ? el.scrollIntoView({ block: "center", inline: "nearest" }) : el.scrollIntoView({ block: "nearest", inline: "nearest" }))).catch(() => {});
         await pause(250);
         const box = await zoomOn.boundingBox();
         if (box) {
-          wide = box.width > 0.55 * view.width;
+          wide = box.width > 0.55 * view.width || (await zoomOn.evaluate((el) => !!el.closest("dialog")));
           point = { x: (box.x + box.width / 2) / view.width, y: (box.y + box.height / 2) / view.height };
           scale = Math.max(1, Math.min(scale, (0.94 * view.width) / box.width, (0.8 * view.height) / box.height));
         }
@@ -614,6 +614,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
       await pause(TAP_AFTER_MS);
     };
     const settle = (ms = 700) => pause(ms);
+    const sheetToTop = () => sheet().evaluate((d) => [d, ...d.querySelectorAll("*")].forEach((e) => { if (e.scrollTop > 0) e.scrollTop = 0; })).catch(() => {});
     const toTop = async () => {
       await page.evaluate(() => window.scrollTo(0, 0));
       await pause(250);
@@ -701,6 +702,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
             await pause(POINT_MS);
             await line.evaluate(() => window.__rec.clear());
             await typeInto(line, beat.typed, TYPE_DELAY_MS);
+            await sheetToTop();
             await pause(300);
           });
         } else {
@@ -718,7 +720,11 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
             await pause(300);
           });
         }
-        await shoot({ zoomOn: (await hasAskLine()) ? askLine.first() : sheet().locator("textarea").first(), card: second, still: true }, () => pause(200));
+        await shoot({ zoomOn: (await hasAskLine()) ? askLine.first() : sheet().locator("textarea").first(), card: second, still: true }, async () => {
+          await sheetToTop();
+          await pause(250);
+          await sheetToTop();
+        });
       } else if (beat.action === "plan") {
         const events = args.live ? sheet().getByRole("button", { name: /^(Send|Ask)/ }).first() : sheet().locator('[data-act="sample-events"]');
         await shoot({ zoomOn: events }, () => tapOn(events, { ms: POINT_MS }));
@@ -738,7 +744,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
       } else if (beat.action === "undo") {
         const undo = note.getByRole("button", { name: "Undo", exact: true });
         await undo.waitFor({ timeout: 8000 });
-        await shoot({ zoomOn: undo, card: first, still: true }, async (mark) => {
+        await shoot({ card: first, still: true, bannerAt: "top" }, async (mark) => {
           await holdPoint(undo, Math.max(holdMs(first) - TAP_AFTER_MS, POINT_MS), mark);
           await tapNow(undo);
         });
