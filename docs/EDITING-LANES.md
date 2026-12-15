@@ -41,7 +41,7 @@ Edit mode is on only once Huston Logic has turned it on for your site.
 
 ### By asking (the ask box in Edit mode)
 
-1. Tap the thing you mean first. The line at the top of the sheet ("Ask for a change…") says what it is about, for example "About: this headline"; its clear button asks about the whole page instead. **Ask for something else**, **Rewrite it for me** and **Ask for a change to this section** put the cursor in that line.
+1. Tap the thing you mean first. The line at the top of the sheet ("Ask for a change…") says what it is about, for example "About: this headline"; its clear button asks about the whole page instead. **Rewrite it for me** puts the cursor in that line.
 2. Type what you want, or press the microphone button and say it. Plain commands such as "undo", "hide this" or "move this up" are done at once and use no ask.
 3. The box sorts what you asked into one of three sizes:
    - **Small:** the changes show on the page at once, not yet live. This uses 1 ask.

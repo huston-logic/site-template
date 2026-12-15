@@ -197,9 +197,12 @@ test("out of credits: the sheet says when asks are back and offers no ask or sug
 
   const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   await expect(dlg.getByText(/^Suggestions are back /)).toBeVisible();
-  // No suggestions and no ask: Text types at once, and the ask row leads to the Send screen.
+  // No suggestions and no ask: Text types at once, and the ask line says when asks are back (free commands still work there).
   await expect(dlg.getByRole("group", { name: "Suggestions" })).toHaveCount(0);
-  await openScreen(page, dlg, "Ask for something else", touch, "Send this to Huston Logic");
+  await dlg.getByLabel("Ask for a change").fill("make the headline shorter again");
+  await activate(page, dlg.getByRole("button", { name: "Send", exact: true }), touch);
+  await expect(dlg.locator("#hl-line-status")).toHaveText(/^Asks are back /);
+  await expect(sheet(page, HEADLINE_LABEL)).toBeVisible();
   await expect(bar.getByText("1 unpublished change")).toBeVisible();
   await axeClean(page);
 });

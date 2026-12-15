@@ -934,7 +934,7 @@ const RAW_SCRIPT = String.raw`"use strict";
       "dialog.sheet{position:fixed;inset:auto 0 0 0;margin:auto auto 0;width:min(36rem,100vw);max-width:100vw;max-height:52vh;max-height:min(52dvh,640px);padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:20px 20px 0 0;background:" + C.white + ";color:" + C.ink + ";font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 30px rgba(31,27,45,.28);overflow:hidden;transform:translateY(100%);transition:transform 320ms cubic-bezier(.22,1.25,.36,1)}",
       "dialog.sheet[open]{display:flex;flex-direction:column}",
       ".peekbar{display:none}",
-      "dialog.sheet.peek .stitle,dialog.sheet.peek .sbody,dialog.sheet.peek .askline{display:none}",
+      "dialog.sheet.peek .stitle,dialog.sheet.peek .sbody,dialog.sheet.peek .askline,dialog.sheet.peek .chiphead{display:none}",
       "dialog.sheet.peek .peekbar{display:flex;align-items:center;gap:12px;padding:6px 16px 12px}",
       ".peektext{flex:1;min-width:0;margin:0;font-weight:600;overflow-wrap:anywhere}",
       "dialog.sheet.in{transform:none}",
@@ -947,16 +947,16 @@ const RAW_SCRIPT = String.raw`"use strict";
       ".stitle{flex:none;padding:0 16px}",
       ".ssub{margin:0 0 4px;color:" + C.muted + "}",
       /* The ask line (build 11): one box above every screen of the sheet. */
-      ".askline{flex:none;padding:2px 16px 8px;border-bottom:1px solid " + C.line + "}",
-      ".chiprow{display:flex;align-items:center;gap:2px;min-height:28px;color:" + C.muted + "}",
-      ".chiptext{flex:0 1 auto;min-width:0;overflow-wrap:anywhere;font-size:.9375rem;font-weight:600}",
+      ".askline{flex:none;padding:0 16px 6px;border-bottom:1px solid " + C.line + "}",
+      ".chiphead{flex:0 1 auto;min-width:0;max-width:52%;display:flex;align-items:center;color:" + C.ink + "}",
+      ".chiptext{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:999px;background:" + C.soft + ";font-size:.8125rem;font-weight:600}",
       "button.chipx{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:transparent;background:transparent;color:" + C.acc2 + "}",
       ".linerow{display:flex;align-items:flex-end;gap:8px}",
       ".askline textarea{flex:1 1 auto;width:auto;min-width:0;min-height:44px;height:44px;max-height:132px;padding:10px 8px;line-height:22px;resize:none;overflow-y:auto}",
       "button.mic{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:" + A + ";color:" + C.acc2 + "}",
       "button.mic[aria-pressed=true]{background:" + C.ink + ";color:" + C.white + ";border-color:" + C.ink + "}",
       ".askline button.primary{flex:none}",
-      ".linestatus{margin:6px 0 0;color:" + C.ink + "}",
+      ".linestatus{margin:4px 0 0;color:" + C.ink + "}",
       ".linestatus:empty,.linenote:empty{display:none}",
       ".linenote{margin:6px 0 0;color:" + C.ink + "}",
       ".linecount{margin:2px 0 0;color:" + C.muted + ";font-size:.9375rem}",
@@ -1821,6 +1821,8 @@ const RAW_SCRIPT = String.raw`"use strict";
     sh.title = el("h2", "");
     sh.title.id = "hl-sheet-title";
     head.appendChild(sh.title);
+    sh.line = buildAskLine();
+    head.appendChild(line.chipWrap);
     var close = button("Close", "sclose", function () { closeSheet({}); });
     close.setAttribute("aria-label", "Close");
     head.appendChild(close);
@@ -1835,7 +1837,6 @@ const RAW_SCRIPT = String.raw`"use strict";
     sh.body = el("div", "sbody");
     sh.live = el("div", "sr");
     sh.live.setAttribute("aria-live", "polite");
-    sh.line = buildAskLine();
     [head, peekbar, titles, sh.line, sh.body, sh.live].forEach(function (n) { d.appendChild(n); });
     sh.dlg = d;
     sh.head = head;
@@ -2116,6 +2117,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     sh.err = null;
     lineHide(false);
     lineLive(spec.id !== "ask");
+    lineSay("");
     sh.n = 0;
     clear(sh.body);
     sh.body.classList.toggle("slide", !again);
@@ -2425,15 +2427,6 @@ const RAW_SCRIPT = String.raw`"use strict";
   function unchangeable(ctx) {
     return ctx.kind === "fixed" || ctx.kind === "page";
   }
-  function askRow(parent, ctx, label) {
-    var on = askRowsOk();
-    var text = on && label ? label : "Ask for something else";
-    var b = button(text, "act askrow", null);
-    b.setAttribute("data-act", "ask");
-    b.addEventListener("click", function () { sh.lastAct = "ask"; if (on) askAbout(aimFor(ctx)); else sendView(ctx); });
-    parent.appendChild(b);
-    return b;
-  }
   function creditNote(parent) {
     var c = askCredits();
     if (askOn() && !noAskHere && c && !askLeft() && st && st.page) parent.appendChild(el("p", "quiet", "Suggestions are back " + c.renews + "."));
@@ -2504,8 +2497,7 @@ const RAW_SCRIPT = String.raw`"use strict";
       var send = button("Send this to Huston Logic", "act askrow", function () { sh.lastAct = "send"; sendView(ctx); });
       send.setAttribute("data-act", "send");
       body.appendChild(send);
-      if (askRowsOk()) askRow(body, ctx);
-    } else askRow(body, ctx);
+    }
     creditNote(body);
     sh.err = el("p", "err");
     sh.err.setAttribute("role", "alert");
@@ -2559,7 +2551,7 @@ const RAW_SCRIPT = String.raw`"use strict";
 
   function buildAskLine() {
     var wrap = el("div", "askline");
-    var chipRow = el("div", "chiprow");
+    var chipRow = el("div", "chiphead");
     line.chipText = el("span", "chiptext", LINE_WHOLE);
     line.chipText.id = "hl-line-chip";
     line.chipClear = button("", "chipx", function () { lineClearChip(); });
@@ -2590,7 +2582,8 @@ const RAW_SCRIPT = String.raw`"use strict";
     line.count = el("p", "linecount");
     line.us = button("Send this to Huston Logic", "", function () { sendView(sh.ctx || lineCtx(), null, line.box.value.trim()); });
     line.us.hidden = true;
-    [chipRow, row, line.count, line.status, line.us].forEach(function (n) { wrap.appendChild(n); });
+    line.chipWrap = chipRow;
+    [row, line.count, line.status, line.us].forEach(function (n) { wrap.appendChild(n); });
     line.box.addEventListener("input", function () {
       line.box.removeAttribute("aria-invalid");
       lineGrow();
@@ -2607,6 +2600,7 @@ const RAW_SCRIPT = String.raw`"use strict";
   }
   function lineHide(on) {
     if (sh.line) sh.line.hidden = !!on;
+    if (line.chipWrap) line.chipWrap.hidden = !!on;
   }
   /* One status line speaks at a time: the line's own, except on the ask screen, whose status shows what came back. */
   function lineLive(on) {
@@ -2695,6 +2689,7 @@ const RAW_SCRIPT = String.raw`"use strict";
   }
   function lineChipPaint() {
     line.chipText.textContent = line.chip.text;
+    line.chipText.setAttribute("title", line.chip.text);
     line.chipClear.hidden = !line.chip.on;
   }
   function lineClearChip() {
@@ -2934,7 +2929,6 @@ const RAW_SCRIPT = String.raw`"use strict";
   /* ---------- the screens: one for each tile ---------- */
 
   function screenNodes(host, ctx, askLabel) {
-    askRow(host, ctx, askLabel);
     creditNote(host);
     var err = el("p", "err");
     err.setAttribute("role", "alert");
@@ -4012,7 +4006,6 @@ const RAW_SCRIPT = String.raw`"use strict";
     }
     var nodes = err.parentNode ? [host] : [host, err];
     var tail = el("div", "");
-    askRow(tail, ctx);
     nodes.splice(1, 0, tail);
     /* A shade that is in no list (the nearest readable one) has no swatch to return to: focus goes to its role's color picker instead. */
     var back = focusKey ? host.querySelector('[data-act="' + focusKey + '"]') : null;
@@ -4202,7 +4195,6 @@ const RAW_SCRIPT = String.raw`"use strict";
     }
     host.appendChild(saveErr);
     var tail = el("div", "");
-    askRow(tail, ctx);
     showView({ id: "logo", title: "Logo", nodes: [host, tail], focus: pick });
     sh.err = saveErr;
   }
@@ -4351,7 +4343,6 @@ const RAW_SCRIPT = String.raw`"use strict";
         fillFiles(listHost, null, null);
       }).catch(function () { /* the list stays as it was */ });
     }
-    askRow(host, ctx);
     creditNote(host);
     showView({ id: pickSlot ? "pick" : "files", title: title, sub: pickSlot ? pickSlot.field.label : "", nodes: [host, err], focus: pickSlot ? first : addBtn });
     sh.err = err;
