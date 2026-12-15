@@ -135,7 +135,7 @@ describe("the script file", () => {
     const lines = text.trim().split("\n");
     assert.equal(lines.length, 8);
     assert.equal(lines[0], "1. Phone video: Your website. Edited from your phone. Computer video: Your website. Edited from your computer.");
-    assert.equal(lines[1], "2. Want to change the words? Tap. Type. Done. (types: Fresh bread, baked at dawn)");
+    assert.equal(lines[1], `2. Want to change the words? Tap. Type. Done. (types: ${shipped().beats[1].typed})`);
     assert.equal(lines[7], "8. Try it yourself →");
   });
   test("script.json carries the words per video", () => {

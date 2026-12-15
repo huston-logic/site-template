@@ -9,7 +9,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (build 11, PR 1: ask from anywhere) merged with every required check green; stage 2, the showcase videos, open (see Last run).
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 is ghuston/huston-tech-website#102 (open, stacked).
 - **Edit mode (#61 to #104), off by default:** every sheet starts with the ask line (type or speak; free commands cost no credit, #104); one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
@@ -94,7 +94,6 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 51. The `a11y` suite and its time (13 December). Build 10 took it to 673 tests and 9.6 of 10 minutes; the runner is CPU-bound, so more workers barely help. Done on your word ("do whatever you need"): 3 CI workers, a 13-minute Playwright cap (install, build and Chromium take about a minute, so the job's 15-minute limit still stops a hang), and the test server compresses each file once. The lasting fix is yours (owner-only path): three shards behind the same required `a11y` check, as on jewelry-creation-studios. On a branch: `cp docs/proposals/a11y-shards/ci.yml.proposed .github/workflows/ci.yml`, then `node .claude/hooks/selftest.mjs`, then PR; the ruleset needs no change (the aggregate job is still named `a11y`; its one job-level `if: !cancelled()` exists so a failed shard reports red, not skipped). After it merges, the cap can go back to 10 minutes.
 52. Decide (design, so yours): whether corner shape becomes a setting a look can change. Today the radii are fixed tokens in `src/app/hl.css`; they could move into `brand.json` with every page pixel-identical, but that reverses "Spacing, shape and motion are not settings" and needs designed alternatives (spec 2026-12-13 build 8, L0 and L7). Button style and spacing stay code either way.
 53. Build 8 copy and ports. Copy to approve: the Business screen's words and the Voice form's labels and hints (`worker/editor/edit-mode/script.ts`, `src/settings/voice.ts`), and `src/content/voice.json`'s seed. Every site needs `src/content/voice.json` now (the content check fails without it): a client port copies it with the code. The build now also refuses a social link that is not https on its network's own site (the draft route already did): check each client's `business.json` before porting. Port builds 6 to 8 to hustonlogic.com with item 45.
-
 54. Build 9 copy and decisions. Copy to approve: the Undo and Redo labels, "Your changes", "Your style now" lines, the Files lines, the say-back ("Here is what I think you want:", "This uses 5 of your credits. Build it?"), the partial and Huston Logic lines, and the three demo samples' words (`worker/editor/edit-mode/script.ts`, `ask-script.ts`, `try-it/script.ts`). Decided by you on 13 December and built in build 10 (#87): a plan the AI answered but could not use keeps its credits. Follow-up, not urgent: `editReview` writes the draft twice in one request (from before build 9; Workers KV allows one write per key per second).
 55. Two decisions from build 9 (details in `docs/EDITING.md`, "Two decisions for Grant (build 9)"). Sign-in: recommended passkeys beside the emailed code and one-month sessions (Zero Trust settings only, no code; steps there; test one passkey on two sites). AI key: recommended Huston Logic's key, one Anthropic workspace per site with a monthly spending limit of about $10, credits bundled in the monthly fee; an owner's own key only as a custom job.
 56. Big asks (Stage 6; design `docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md`): when you want them, follow its B8 (the key answer, the org secret, the Claude GitHub App per repo, two repo variables, the proposed workflow, then `big-ask-scope` as a required check after 5 clean runs and a proof PR). Off by default (`bigAsks.perMonth` 0); a build costs about $2 to $5.
@@ -114,15 +113,10 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    e. Copy to approve: the tile lines, the Connections lines, the guide's words (`src/handoff/guide.ts`), the note's words and rules
       (`scripts/owner-note/render.mjs`, `rules.mjs`). Decide whether to adopt `docs/proposals/handoff-skill.md`.
 
-59. Build 11, PR 1 (#104, ask from anywhere). Copy to approve: the words listed in #104. Decide: the microphone header
-   (`microphone=(self)` only while Edit mode is on; off everywhere today). Privacy page wording (copy, yours and the client's) for a site with
-   Edit mode on: spoken words are recognised by the browser, on the device where it can, else by its maker's speech service (Google, Microsoft or
-   Apple); only the words reach the site. On your iPhone: tap a headline, speak an ask with the microphone, say "undo", and check the line
-   steps aside for the typing card (tests cannot show iOS dictation or the keyboard).
-
-60. The showcase videos (stage 2): watch `out-showcase/` after `npm run build && npm run showcase:record` on your Mac (the template's own
-   template shows its `[[placeholders]]`). A fresh viewer could not tell "Grant" in "Stuck? Send it to Grant." is the "Send this to
-   Huston Logic" button: decide whether the words or the picture should connect them.
+59. Build 11 (#104, #105). Copy to approve: the words listed in #104 and the beats in `src/content/showcase-script.json`. Decide: the
+   microphone header (`microphone=(self)` only while Edit mode is on), and whether "Stuck? Send it to Grant." should name Huston Logic (a fresh
+   viewer could not link it to the button). Privacy wording for a site with Edit mode on: the browser recognises speech, on the device where it
+   can, else through its maker (Google, Microsoft, Apple). On your iPhone: speak an ask, say "undo", watch the line step aside for typing.
 
 ## For the master
 
@@ -139,11 +133,18 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 - A site can turn on gentle motion (hero entrance, arrive on scroll, press states); it is off unless Huston Logic turns it on.
 - The showcase videos are now short edited videos (big words, arrows, zooms, cuts) made from one script file per site, vertical for phones and wide for computers.
 
-
-## Last run: ask from anywhere, edited videos, hustonlogic.com showcase (2026-12-15, in progress)
+## Last run: ask from anywhere, edited videos, hustonlogic.com showcase (2026-12-15)
 
 Process run of Grant's brief of 15 December, three stages; Opus planned and reviewed, Sonnet implemented (two in parallel).
-- **Stage 1, #104** (merged): the ask line atop every sheet, the tapped field as context, free commands, the microphone, the
-  greyed demo line. Whole a11y suite locally 756 passed, 0 failed; 14 review findings fixed. CI a11y 9.8 minutes.
-- **Stage 2** (this PR): `showcase:record` rebuilt around `src/content/showcase-script.json`: cards, arrows, a punch-in and cuts drawn
-  by the recorder only; phone 9:16, computer 16:9, about 37 s, each file under 1.3 MB, `script.txt` for screen readers.
+- **#104** (merged): the ask line atop every sheet, the tapped field as context, free commands, the microphone, the greyed demo
+  line. A11y suite locally 756 passed, 0 failed; 14 review findings fixed.
+- **#105** (merged): `showcase:record` from `src/content/showcase-script.json`: cards, arrows, a punch-in and cuts drawn by the
+  recorder only; 9:16 and 16:9, about 37 s. CI caught the header chip's clear button below the tap size at 375 wide; fixed.
+- **Stage 3:** ghuston/huston-tech-website#102 (open, stacked on its #101; details in its STATUS).
+
+| Measure | Value |
+|---|---|
+| Wall-clock time | 03:04 to about 06:50 UTC |
+| Commits | 16 across #104 and #105, plus this one |
+| Time in checks | about 1.5 hours across both repos (full checks, the a11y suite four times, recordings, Lighthouse) |
+| Time waiting on CI | about 25 minutes, in parallel with other work |
