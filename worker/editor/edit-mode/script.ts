@@ -948,7 +948,7 @@ const RAW_SCRIPT = String.raw`"use strict";
       ".ssub{margin:0 0 4px;color:" + C.muted + "}",
       /* The ask line (build 11): one box above every screen of the sheet. */
       ".askline{flex:none;padding:0 16px 6px;border-bottom:1px solid " + C.line + "}",
-      ".chiphead{flex:1 1 0;min-width:0;display:flex;align-items:center;color:" + C.ink + "}",
+      ".chiphead{flex:1 1 0;min-width:48px;display:flex;align-items:center;color:" + C.ink + "}",
       ".chiptext{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:999px;background:" + C.soft + ";font-size:.8125rem;font-weight:600}",
       "button.chipx{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:transparent;background:transparent;color:" + C.acc2 + "}",
       ".linerow{display:flex;align-items:flex-end;gap:8px}",
