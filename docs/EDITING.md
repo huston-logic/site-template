@@ -663,24 +663,46 @@ Access ends a sign-in after a while. If the owner is editing when that happens, 
 
 ### The showcase recorder
 
-`npm run showcase:record` films the try-it editor on an already built site (`npm run build` first) and writes two films to `out-showcase/` (git-ignored; never commit films). It serves `out/` with `scripts/preview.mjs` and tells the same story twice, in four chapters:
+`npm run showcase:record` makes two short VIDEOS of the try-it editor from an already built site (`npm run build` first) and writes them to `out-showcase/` (git-ignored; never commit them). They are cut like something edited, not like a screen recording: one idea on screen at a time, very large words on solid cards, an arrow on the thing about to be tapped, a punch-in on the part that matters, and a hard cut between moments (waiting for a load and a sheet settling are cut out). Each is about 35 seconds; the script mentions a video past 40 seconds and fails nothing on length. There is no sound.
 
-1. **Change a headline by tapping.** Tap the headline, pick Text, type a new one.
-2. **Ask for something bigger.** The demo's medium sample, "Make the whole page friendlier": it says back what it will do and what it costs, then Build, then the "What changed" note.
-3. **Try a look and undo it.** Style, a look, then the Undo button in the bar, which names its step.
-4. **Ask for an events page.** The fourth sample, "Make me an events page tied to my calendar", through Build to the three choices.
+- The **phone video** is vertical 9:16: the page at 360 by 640 with touch, recorded at three device pixels per pixel and delivered at 720 by 1280.
+- The **computer video** is wide 16:9: the page at 1280 by 720 with a mouse, delivered at 1280 by 720.
+- Neither has a phone body or a browser frame; the page fills the picture, and the page that shows a video frames it with rounded corners itself.
 
-The **phone film** is the page at 390 by 844 with touch, inside a phone frame (442 by 896). The **computer film** is the page at 1280 by 800 with a mouse (the side panel), inside a browser frame with a window bar, three dots and an address pill (1320 by 884). The pace is the same in both: the thing about to be tapped gets an outline for 1.5 seconds, then the tap lands (a click on the computer) with a ring where it lands, then the result stays for 2 seconds; typing runs at about nine letters a second. Each film is about 65 seconds ("longer is fine"; the script warns past 75 and pads a short one to 40). The frame, the ring and the outline are drawn by the recorder only: its own init script (top-layer popovers, so they sit above the editor's sheet) and a frame picture laid under every frame by `ffmpeg`. The editor and the site contain none of it.
+**The script file** is `src/content/showcase-script.json`, an ordered list of beats. Each beat has an `action` from the fixed list the recorder implements, and the words shown over it. A site changes the words in its own copy of the file; it cannot add an action. (The file is not a client-change file: `npm run check:scope` counts it as tier 3 like `handoff.json`, and it is read only by this script. `npm run check:content` and `check:fast` accept it.)
 
-Output, per film, in `out-showcase/phone/` and `out-showcase/computer/`: `film.mp4` (H.264 main profile, yuv420p, `+faststart`, no sound; plays in iPhone Safari), `film.webm` (VP9), `poster.jpg`, `step-1.png` to `step-15.png` (one framed still per caption) and the captions as `captions.vtt` (WebVTT, timed to that film) and `captions.json` (text with start and end seconds). Beside them, `out-showcase/captions.txt` lists each film's lines as plain text. Each film's mp4, webm and poster together stay under 4 MB (`BUDGET_BYTES`); the script tries stronger compression until they do and says so if they cannot. Captions are never drawn into the video. If `ffmpeg` is missing, or a film cannot be encoded, the stills and captions are still written and one line says so. It uses the installed Google Chrome (`SHOWCASE_CHROME` names another browser; default `/usr/bin/google-chrome`) and the system `ffmpeg`, and adds no dependency.
+```json
+{ "action": "headline", "cards": ["Want to change the words?", "Tap. Type. Done."], "typed": "Fresh bread, baked at dawn" }
+```
 
-The captions are the exported constant `STEPS` (grouped in `CHAPTERS`) in `scripts/showcase-record.mjs`, one short present-tense line each. To show a film on a page:
+| action | cards | what the recorder does |
+| --- | --- | --- |
+| `title` | 1 | A full-screen card (first sentence white, last in yellow). It becomes `poster.jpg`. Must be first. |
+| `headline` | 2 | Card 1 over an arrow on the headline, the tap, Text, Change the words, `typed` typed in, then card 2 over the new headline. |
+| `look` | 2 | Card 1 over an arrow on a look in Style, the tap, then card 2 over the page in its new look. |
+| `ask` | 2 | Card 1 over the ask line at the top of the sheet with `typed` written into it letter by letter, then card 2. |
+| `plan` | 1 | The events sample, its say-back (the plan) under the card, the Build press and the new Events page appearing. |
+| `undo` | 2 | Card 1 over an arrow on Undo in the "What changed" note, the press, then card 2. |
+| `send` | 1 | The card over an arrow on "Send this to Huston Logic" in the sheet. It does not press it. |
+| `end` | 1 | A full-screen card. Must be last. |
 
-- A `<video controls preload="none" poster="/showcase/phone/poster.jpg">` with the webm and the mp4 as sources (mp4 last for Safari), so nothing loads until Play is pressed. One film per width: the phone film on small screens, the computer film from 1024 px up.
-- A `<track kind="captions" src="captions.vtt" default>` inside it, and the same lines as large visible text directly under the frame, kept in step with the film's `timeupdate` (read the cue from `video.textTracks`, set `mode = "hidden"`, and write the active cue into an element with `aria-live="off"`). Give the video an accessible name and link `captions.txt` (or print its lines) as the text version for screen readers.
-- With `prefers-reduced-motion: reduce`, show no video: the stills `step-1.png` to `step-15.png` one after another, each with its caption under it.
+`cards` is the words in the order they appear; a card is one line of at most 48 characters, so it reads on a phone at arm's length. `typed` (only `headline` and `ask`) is at most 48 characters. A beat may carry a `"phone"` or `"computer"` object with its own `cards` or `typed` for that video only (the shipped title says "your phone" or "your computer"). The file is judged strictly (`validateScript`): an unknown action, an unknown key, missing or too-long words, the wrong number of cards, an action used twice, or a first beat that is not `title` or a last that is not `end` stops the run with a plain error naming the beat.
 
-`--live --url <address>` types the asks for real instead of playing the samples, for a later run against a live model: for example `npm run showcase:record -- --live --url "https://example.com/?try-it"` on a site whose demo ask is on. It is never the default, because it spends credits. `scripts/showcase-record.test.mjs` tests the pure parts (arguments, the story, the frame sizes, the WebVTT writer, the budget).
+**Where things go.** The arrow goes on the side of its target that covers the fewest words, and each card takes the emptiest band (top or bottom; on a computer, the page's side of a side-panel sheet), never over the sheet's header, the thing pointed at or the arrow. Each result beat (the new headline, the new look, the undone page) is held in real time and is that beat's still.
+
+**What is drawn, and where.** The cards, the arrow, the outline and the tap ring are drawn by the recorder only: the arrow, outline and ring in its own init script (top-layer popovers that sit above the editor's sheet), the cards as pictures that `ffmpeg` lays over the footage. The punch-in is `ffmpeg` too (a scale that eases in over a quarter second, then a crop), and never goes so far that the target is cut at the sides. The editor and the site contain none of it. Card text is at least 7.5% of the video's short side (a full card 10%), every text and background pair is at least 7 to 1 (`CARD_STYLES`, checked by a test), and a card is held about a third of a second a word plus a second, at least 1.6 seconds, so it can be read twice (`holdMs`).
+
+**The ask beat** needs the ask line (a textarea labelled "Ask for a change"; in the demo it is disabled, with the sample asks right under it). The recorder switches the demo's greyed box on in its own page only (on a real site it is enabled) and writes the typed words into it letter by letter, so they read like typing. Where the page has no ask line yet, it falls back to Text, Rewrite it for me and the greyed box. The `plan` beat taps the events sample (`data-act="sample-events"`).
+
+**Output**, per video, in `out-showcase/phone/` and `out-showcase/computer/`: `video.mp4` (H.264 main profile, yuv420p, `+faststart`; plays in iPhone Safari), `video.webm` (VP9), `poster.jpg` (the title card) and `beat-1.png` to `beat-8.png` (one still per beat, at the moment that tells it, with its card on). Each of the mp4 and the webm stays under 5 MB (`BUDGET_BYTES`): the script steps up the compression until it does and says so if it cannot. Because the words are in the picture, `out-showcase/script.txt` writes them as plain text for screen readers (one numbered line per beat; a beat that differs per video says which) and `script.json` as data. It uses the installed Google Chrome (`SHOWCASE_CHROME` names another browser; default `/usr/bin/google-chrome`) and the system `ffmpeg`, and adds no dependency. Options: `--out <folder>`, `--script <file>`, `--only phone|computer` and `--live --url <address>`.
+
+To show a video on a page:
+
+- A `<video controls preload="none" poster="/showcase/phone/poster.jpg">` with the webm and the mp4 as sources (mp4 last for Safari), so nothing loads until Play is pressed. One video per width: the phone video on small screens, the computer video from 1024 px up. Round its corners on the page; the video has no frame of its own.
+- Give the video an accessible name and link `script.txt` (or print its lines) as the text version; the words are in the picture, so no running caption is needed under it.
+- With `prefers-reduced-motion: reduce`, show no video: the stills `beat-1.png` to `beat-8.png` one after another, each with its words (from `script.json`) as text beside it.
+
+`--live --url <address>` types the ask for real into the enabled ask line instead of playing the sample, for a later run against a live model: for example `npm run showcase:record -- --live --url "https://example.com/?try-it"` on a site whose demo ask is on. It is never the default, because it spends credits, and it is best effort. `scripts/showcase-record.test.mjs` tests the pure parts (the script file and its errors, the card colors, sizes and holds, the shot schedule, the cut list, the filters, the budget, the arguments).
 
 ### The handoff guide
 

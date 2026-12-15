@@ -1,0 +1,39 @@
+{
+  "beats": [
+    {
+      "action": "title",
+      "cards": ["Your website. Edited from your phone."],
+      "computer": { "cards": ["Your website. Edited from your computer."] }
+    },
+    {
+      "action": "headline",
+      "cards": ["Want to change the words?", "Tap. Type. Done."],
+      "typed": "Fresh bread, baked at dawn"
+    },
+    {
+      "action": "look",
+      "cards": ["Want a new look?", "One tap."]
+    },
+    {
+      "action": "ask",
+      "cards": ["Want something bigger?", "Just ask!"],
+      "typed": "Add an events page"
+    },
+    {
+      "action": "plan",
+      "cards": ["It tells you the plan. You say go."]
+    },
+    {
+      "action": "undo",
+      "cards": ["Changed your mind?", "Undo."]
+    },
+    {
+      "action": "send",
+      "cards": ["Stuck? Send it to Grant."]
+    },
+    {
+      "action": "end",
+      "cards": ["Try it yourself →"]
+    }
+  ]
+}
