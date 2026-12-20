@@ -219,7 +219,7 @@ function signInLinkProblems(c) {
   return [];
 }
 
-/** Edit mode (`editor.editMode`) is a front door on the owner's editor, so it needs the editor on. Nothing is checked while it is off. */
+/** Edit mode (`editor.editMode`) is a front door on the owner's editor: on by default, it does nothing while the editor is off, but its ask box and catalog editing may not be turned on there. */
 function editModeProblems(c) {
   const mode = c.editor?.editMode;
   if (mode === undefined) return [];

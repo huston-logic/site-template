@@ -70,6 +70,7 @@ export function validateAnswers(obj) {
     const bad = schedulerProblem(a.schedulerUrl);
     if (bad) problems.push(bad);
   }
+  if (a.editor === true && a.ai === true && a.editMode === false) problems.push("ai needs editMode: the ask box lives in Edit mode, so set editMode to true or ai to false.");
   if (a.appSlug !== null && !(isString(a.appSlug) && /^[A-Za-z0-9-]+$/.test(a.appSlug))) problems.push("appSlug must be the GitHub App's slug (letters, digits, hyphens).");
   if (problems.length > 0) return { answers: null, problems };
   return { answers: Object.fromEntries(ALLOWED.map((k) => [k, a[k]])), problems: [] };
@@ -109,7 +110,7 @@ export async function askAnswers(io, saved = {}) {
     out.appSlug = orNull(await text("The GitHub App's slug (optional; it may not exist yet)", d.appSlug ?? ""));
     out.uploads = await bool("Photo and PDF uploads?", d.uploads);
     out.editMode = await bool("Edit mode?", d.editMode);
-    out.ai = await bool("The ask box (needs an Anthropic key)?", d.ai);
+    out.ai = out.editMode ? await bool("The ask box (needs an Anthropic key)?", d.ai) : false;
     out.signInLink = await bool("A 'Site owner? Sign in' footer link?", d.signInLink);
   }
   return out;

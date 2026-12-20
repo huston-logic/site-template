@@ -509,3 +509,13 @@ test("an Edit mode answer of false is written to the config; the default writes 
   await on.run("apply");
   assert.match(readFileSync(join(on.siteDir, "site.config.ts"), "utf8"), /editMode: \{\n\s+enabled: true as boolean/);
 });
+
+test("an Edit mode no is written even while the editor stays off, so the template's default never wins later", async () => {
+  const { buildValues } = await import("./provision/steps.mjs");
+  const a = validateAnswers({ repo: "demo-site", domain: "demo.example", businessName: "Demo Co", ownerEmails: ["owner@demo.example"], editor: true, editMode: false }).answers;
+  const { values, editorEnabled } = buildValues({ a, kv: {}, org: "huston-logic" });
+  assert.equal(editorEnabled, false);
+  assert.equal(values.editor.editModeEnabled, false);
+  assert.equal(values.editor.enabled, undefined);
+  assert.equal(values.editor.aiEnabled, undefined);
+});
