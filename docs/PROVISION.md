@@ -123,7 +123,7 @@ optional); and whether the site has the editor. If it does: the GitHub App's slu
 ask box and the sign-in link.
 
 The answers are saved to `out-provision/<repo-name>/answers.json`. That folder is git-ignored, so it is not committed.
-The file holds no secrets. The command refuses an answers file that holds anything that looks like a secret.
+This is the one thing a dry run writes, and its first line says so. The file holds no secrets. The command refuses an answers file that holds anything that looks like a secret.
 
 Then the command prints three lists:
 
@@ -156,7 +156,11 @@ The command does these things in order. Each one checks first and does only what
    active.
 6. **The site's pull request.** It writes the values into `site.config.ts`, runs `npm run sync:config`, runs the checks,
    commits, pushes and opens the pull request. The pull request says "Needs your eyes: none" and "Owner note: none".
-7. **Secrets.** Once the Worker exists (Workers Builds made it), it sets each secret the site needs. The Turnstile
+   It stages only `site.config.ts` and the files `sync:config` writes. If the site folder holds any other changed or new
+   file, it stops and names the file (names only) and commits nothing.
+7. **Secrets.** Once the Worker exists (Workers Builds made it), it sets each secret the site needs. If the site folder has
+   no `node_modules`, it first runs `npx --yes npm@10.9.9 ci` there, and it runs the site's own Wrangler, never one it
+   downloads on the way. If that Wrangler is missing, it stops and tells you to run that install. The Turnstile
    secret and the GitHub App key come from files and steps already done. Every other secret is a hidden prompt. Paste
    the value and press Return. Nothing shows while you paste. An empty answer skips that secret for now.
 8. **The summary.** It prints what is done, what was already there, and the numbered "Left for you" list. Each item says
@@ -170,7 +174,8 @@ Where the secret values come from:
 - **Service account key** (`GOOGLE_SERVICE_ACCOUNT_KEY`, `GOOGLE_SHEET_ID`): the key is a `.json` file from Google Cloud;
   give its path. The Sheet ID is between `/d/` and `/edit` in the Sheet's address.
 - **GitHub App key** (`GITHUB_APP_PRIVATE_KEY`): the `.pem` file GitHub made for the App; give its path, then delete the
-  file. See `docs/EDITING.md`, steps a and b.
+  file. See `docs/EDITING.md`, steps a and b. Give only a path. If you paste the key itself, the command refuses it with
+  "That did not look like a file path; nothing was kept", and it never prints what you typed.
 - **Anthropic key** (`ANTHROPIC_API_KEY`): from Huston Logic's workspace, needed only when the ask box is on.
 - **Resend key** (`RESEND_API_KEY`) and the other names: `docs/SECRETS.md`.
 

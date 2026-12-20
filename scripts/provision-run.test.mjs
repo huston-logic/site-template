@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { validateAnswers } from "./provision/answers.mjs";
 import { FAKE_SECRET, makeFakeIo } from "./provision/fake-io.mjs";
-import { R2_OFF, runProvision } from "./provision/steps.mjs";
+import { R2_OFF, repoOfRemote, runProvision, WRITTEN_FILES } from "./provision/steps.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (p) => readFileSync(join(root, p), "utf8");
@@ -275,4 +275,212 @@ test("the service account key is read whole from its file, never from the one-li
   assert.equal(puts.length, 2, "production and previews");
   assert.ok(puts.every((c) => c.stdin === keyJson));
   assert.equal(io.asked.some((q) => q.startsWith("Value for GOOGLE_SERVICE_ACCOUNT_KEY")), false);
+});
+
+const gitCalls = (io, name) => io.calls.filter((c) => c.kind === "git" && c.args[0] === name);
+const pwned = "sa-key.json";
+
+test("S1: only the fixed files are staged; any other changed or untracked file stops the run with names only", async () => {
+  const ok = setup();
+  await ok.run("apply");
+  const staged = gitCalls(ok.io, "add").flatMap((c) => c.args.slice(2));
+  assert.deepEqual(staged.sort(), ["site.config.ts", "wrangler.jsonc"]);
+  assert.ok(staged.every((f) => WRITTEN_FILES.includes(f)));
+
+  const bad = setup({ fake: { porcelain: ` M site.config.ts\n?? ${pwned}\n M package.json\n` } });
+  await assert.rejects(bad.run("apply"), (error) => error.message.includes(pwned) && error.message.includes("package.json") && /Nothing was committed/.test(error.message));
+  assert.deepEqual(gitCalls(bad.io, "add"), []);
+  assert.deepEqual(gitCalls(bad.io, "commit"), []);
+  assert.deepEqual(gitCalls(bad.io, "push"), []);
+  assert.ok(gitCalls(bad.io, "checkout").length > 0, "the written files are put back");
+});
+
+test("S1: stray files in an existing clone stop the run before anything is fetched or switched", async () => {
+  const { io, run, siteDir } = setup({ fake: { preDirty: `?? ${pwned}\n` } });
+  mkdirSync(siteDir, { recursive: true });
+  await assert.rejects(run("apply"), (error) => error.message.includes(pwned));
+  assert.deepEqual(gitCalls(io, "fetch").concat(gitCalls(io, "switch"), gitCalls(io, "commit")), []);
+});
+
+test("S1: a dirty tree of this command's own files is put back before switching branches", async () => {
+  const { io, run, siteDir } = setup({ fake: { preDirty: " M site.config.ts\n" } });
+  mkdirSync(siteDir, { recursive: true });
+  await run("apply");
+  const order = io.calls.filter((c) => c.kind === "git").map((c) => c.args[0]);
+  assert.ok(order.indexOf("checkout") !== -1 && order.indexOf("checkout") < order.indexOf("switch"));
+});
+
+test("S2: a chore/provision branch on GitHub that changes other files is never switched to", async () => {
+  const bad = setup({ fake: { remoteBranches: ["chore/provision"], remoteDiff: "package.json\nsite.config.ts\n" } });
+  await assert.rejects(bad.run("apply"), /chore\/provision on GitHub changes files this command does not write; look at it, then delete that branch or merge it/);
+  assert.equal(bad.io.calls.some((c) => c.kind === "git" && c.args[0] === "switch" && c.args.includes("origin/chore/provision")), false);
+  assert.deepEqual(bad.io.calls.filter((c) => c.kind === "run" && c.cmd === "npm"), []);
+  const good = setup({ fake: { remoteBranches: ["chore/provision"], remoteDiff: "site.config.ts\nwrangler.jsonc\n" } });
+  await good.run("apply");
+  assert.ok(good.io.calls.some((c) => c.kind === "git" && c.args[0] === "switch" && c.args.includes("origin/chore/provision")));
+});
+
+test("S4/C8: a clone without node_modules is installed with npm 10 before the first Wrangler call; no Wrangler means a stop with the fix", async () => {
+  const { io, run } = setup({ fake: { cf: { workerSecrets: [] } } });
+  await run("apply");
+  const firstWrangler = io.calls.findIndex((c) => c.kind === "wrangler");
+  const lastCi = io.calls.map((c, i) => (c.kind === "run" && c.cmd === "npx" && c.args.join(" ") === "--yes npm@10.9.9 ci" ? i : -1)).filter((i) => i >= 0).pop();
+  assert.ok(firstWrangler > 0 && lastCi < firstWrangler);
+  const missing = setup({ fake: { cf: { workerSecrets: [] }, wranglerMissing: true } });
+  await assert.rejects(missing.run("apply"), /Wrangler is not installed in .*demo-site: run `npx --yes npm@10\.9\.9 ci` there, then run this again\./);
+});
+
+test("S5: a pasted key at the key-file prompt is refused, never repeated and never kept", async () => {
+  const pasted = `-----BEGIN RSA PRIVATE KEY-----\\n${FAKE_SECRET}\\n-----END RSA PRIVATE KEY-----`;
+  for (const answer of [pasted, `{"private_key": "${FAKE_SECRET}"}`, `line one\n${FAKE_SECRET}`, `x`.repeat(1025), "!!! not a path"]) {
+    const { io, run } = setup({ fake: { cf: { workerSecrets: ["RESEND_API_KEY"] }, answers: { ".pem": answer }, secrets: { SHEET_WEBHOOK_URL: "v", SHEET_WEBHOOK_SECRET: "v", ANTHROPIC_API_KEY: "v" } } });
+    const report = await run("apply");
+    assert.ok(report.leftForYou.some((l) => l.text === "GITHUB_APP_PRIVATE_KEY: That did not look like a file path; nothing was kept. Give the path to the key file."), JSON.stringify(answer).slice(0, 30));
+    assert.equal(io.wranglerCalls.some((c) => c.args.at(-1) === "GITHUB_APP_PRIVATE_KEY"), false);
+    const seen = JSON.stringify({ logs: io.logs, writes: io.writes, asked: io.asked, report, calls: io.calls.filter((c) => c.kind !== "wrangler") });
+    assert.equal(seen.includes(FAKE_SECRET), false);
+  }
+  const named = setup({ fake: { cf: { workerSecrets: ["RESEND_API_KEY"] }, answers: { ".pem": "~/nope.pem" } } });
+  const report = await named.run("apply");
+  assert.ok(report.leftForYou.some((l) => l.text === "GITHUB_APP_PRIVATE_KEY: the file you named was not found or is empty."));
+  assert.equal(JSON.stringify(report).includes("nope.pem"), false);
+});
+
+test("S10: an account id that is not 32 hex characters stops apply and is noted in a dry run", async () => {
+  const apply = setup({ fake: { env: { CLOUDFLARE_ACCOUNT_ID: "acct1" } } });
+  await assert.rejects(apply.run("apply"), /Preflight: CLOUDFLARE_ACCOUNT_ID is not a 32-character account id/);
+  const dry = setup({ fake: { env: { CLOUDFLARE_ACCOUNT_ID: "acct1" } } });
+  const r = await dry.run("dry");
+  assert.ok(r.leftForYou.some((l) => /32-character account id/.test(l.text)));
+  assert.equal(dry.io.calls.some((c) => c.kind === "cf"), false);
+});
+
+test("S7: the dry run's version checks go through the read-only io", async () => {
+  const { io, run } = setup();
+  await run("dry");
+  assert.ok(io.calls.some((c) => c.kind === "run" && c.args.join(" ") === "--version"));
+  assert.ok(io.calls.filter((c) => c.kind === "run").every((c) => c.args.join(" ") === "--version"));
+});
+
+test("C1: a failed check:fast puts the files back, and the next run still commits and opens the PR", async () => {
+  const { io, run, siteDir } = setup({ fake: { checkFastCode: 1 } });
+  await assert.rejects(run("apply"), /npm run check:fast failed/);
+  assert.equal(readFileSync(join(siteDir, "site.config.ts"), "utf8"), read("site.config.ts"), "site.config.ts is back to main's");
+  assert.equal(gitCalls(io, "commit").length, 0);
+  io.state.checkFastCode = 0;
+  await run("apply");
+  assert.equal(gitCalls(io, "commit").length, 1);
+  assert.ok(has(io, "gh", "POST", "demo-site/pulls"));
+});
+
+test("C1: a failed sync:config or install also puts the files back", async () => {
+  const { io, run, siteDir } = setup();
+  const realRun = io.run;
+  io.run = async (cmd, args, opts) => (cmd === "npm" && args.join(" ") === "run sync:config" ? { code: 1, stdout: "", stderr: "sync broke" } : realRun(cmd, args, opts));
+  await assert.rejects(run("apply"), /sync:config failed/);
+  assert.equal(readFileSync(join(siteDir, "site.config.ts"), "utf8"), read("site.config.ts"));
+});
+
+test("C1: main's config is read with git show, not from the working tree", async () => {
+  const { io, run } = setup();
+  await run("apply");
+  assert.ok(io.calls.some((c) => c.kind === "git" && c.args.join(" ") === "show origin/main:site.config.ts"));
+});
+
+test("C2: without known rate-limit ids the site PR is left for you and nothing is written", async () => {
+  const { io, run, report } = await (async () => {
+    const s = setup({ fake: { ghFail: { "contents/docs/HOSTING.md": 403 } } });
+    return { ...s, report: await s.run("apply") };
+  })();
+  assert.ok(report.leftForYou.some((l) => /rate-limit ids are not known yet/.test(l.text)));
+  assert.deepEqual(gitCalls(io, "clone"), []);
+  assert.deepEqual(io.writes, []);
+});
+
+test("C2: a register row with no editor id gives no editor rate-limit id, and the editor stays off", async () => {
+  const lines = read("docs/HOSTING.md").split("\n");
+  const at = lines.findIndex((l) => l.startsWith("|") && l.includes("(next new site)"));
+  lines.splice(at, 0, "| Demo Co (`demo-site`) | 2900 | 2901 |  | n |");
+  const { io, run, siteDir } = setup();
+  io.state.hosting.main = lines.join("\n");
+  await run("apply");
+  const cfg = readFileSync(join(siteDir, "site.config.ts"), "utf8");
+  assert.match(cfg, /rateLimitIds: \{ production: "2900", preview: "2901" \}/);
+  assert.match(cfg, /rateLimitId: "1003"/, "the editor id stays the template default (not 0, not another site's)");
+  assert.match(cfg, /\n    enabled: false,\n    \/\*\* Who may sign in/);
+});
+
+test("C3: a register branch from an interrupted run is built on, not created again, and gets its PR", async () => {
+  const branch = "provision/hosting-demo-site";
+  const { io, run } = setup({ fake: { refs: [`refs/heads/${branch}`] } });
+  io.state.hosting[branch] = read("docs/HOSTING.md");
+  await run("apply");
+  assert.equal(has(io, "gh", "POST", "site-template/git/refs"), false);
+  const put = get(io, "gh", "PUT", "site-template/contents/docs/HOSTING.md");
+  assert.equal(put.body.sha, "sha-hosting-branch");
+  assert.equal(put.body.branch, branch);
+  assert.ok(io.calls.findIndex((c) => c === put) < io.calls.findIndex((c) => c.kind === "gh" && c.method === "POST" && c.path === "repos/huston-logic/site-template/pulls"));
+  assert.equal(io.state.pulls["huston-logic/site-template"].length, 1);
+});
+
+test("C3: a register branch that already holds the row but has no PR gets one", async () => {
+  const branch = "provision/hosting-demo-site";
+  const first = setup();
+  await first.run("apply");
+  const withRow = first.io.state.hosting[branch];
+  const { io, run } = setup({ fake: { refs: [`refs/heads/${branch}`] } });
+  io.state.hosting[branch] = withRow;
+  await run("apply");
+  assert.equal(has(io, "gh", "PUT", "site-template/contents/docs/HOSTING.md"), false);
+  assert.equal(io.state.pulls["huston-logic/site-template"].length, 1);
+});
+
+test("C4: the preview copy of a secret is put before the production copy", async () => {
+  const { io, run } = setup({ fake: { cf: { workerSecrets: [] } } });
+  await run("apply");
+  const order = io.wranglerCalls.map((c) => c.args.join(" "));
+  const preview = order.indexOf("preview base-config secret put TURNSTILE_SECRET_KEY");
+  const prod = order.indexOf("secret put TURNSTILE_SECRET_KEY");
+  assert.ok(preview !== -1 && prod !== -1 && preview < prod, order.join("\n"));
+});
+
+test("C5: GitHub App installations are read page by page until a short page", async () => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ app_slug: `other-${i}`, id: i + 1 }));
+  const { io, run, siteDir } = setup({ fake: { installations: [...many, { app_slug: "acme-app", id: 9191 }] } });
+  const r = await run("apply");
+  assert.ok(has(io, "gh", "GET", "installations?per_page=100&page=2"));
+  assert.equal(r.leftForYou.some((l) => /Could not read the GitHub App/.test(l.text)), false);
+  assert.match(readFileSync(join(siteDir, "site.config.ts"), "utf8"), /installationId: "9191"/);
+});
+
+test("C6: the bucket is read by name, not listed, and the rule is judged by its id", async () => {
+  const { io, run } = setup({ fake: { cf: { buckets: ["demo-site-uploads"], lifecycle: { "demo-site-uploads": [{ id: "other", enabled: true, deleteObjectsTransition: { condition: { type: "Age", maxAge: 2678400 } } }] } } } });
+  await run("apply");
+  assert.equal(io.calls.some((c) => c.kind === "cf" && c.method === "GET" && /\/r2\/buckets$/.test(c.path)), false);
+  assert.ok(has(io, "cf", "GET", "/r2/buckets/demo-site-uploads"));
+  assert.equal(io.calls.some((c) => c.kind === "cf" && c.method === "POST" && c.path.endsWith("/r2/buckets")), false);
+  assert.deepEqual(get(io, "cf", "PUT", "/lifecycle").body.rules.map((r) => r.id), ["other", "expire-inbox"]);
+  const again = setup({ fake: { cf: { buckets: ["demo-site-uploads"], lifecycle: { "demo-site-uploads": [{ id: "expire-inbox", deleteObjectsTransition: { condition: { maxAge: 2678400 } } }] } } } });
+  await again.run("apply");
+  assert.equal(has(again.io, "cf", "PUT", "/lifecycle"), false);
+});
+
+test("C7: the token is also verified as an account token", async () => {
+  const ok = setup({ fake: { cf: { tokenOk: false, accountTokenOk: true } } });
+  await ok.run("apply");
+  assert.ok(has(ok.io, "cf", "GET", "/tokens/verify"));
+  const bad = setup({ fake: { cf: { tokenOk: false, accountTokenOk: false } } });
+  await assert.rejects(bad.run("apply"), /Cloudflare: the token did not verify/);
+});
+
+test("C10: the origin of an existing clone is compared as org/repo, exactly", async () => {
+  assert.equal(repoOfRemote("https://github.com/huston-logic/demo-site.git"), "huston-logic/demo-site");
+  assert.equal(repoOfRemote("git@github.com:huston-logic/demo-site.git"), "huston-logic/demo-site");
+  assert.equal(repoOfRemote("https://github.com/huston-logic/demo-site"), "huston-logic/demo-site");
+  assert.equal(repoOfRemote("https://example.com/huston-logic/demo-site.git"), null);
+  for (const originFor of ["huston-logic/demo-site-old", "other/demo-site", "huston-logic/old-demo-site"]) {
+    const { run, siteDir } = setup({ fake: { originFor } });
+    mkdirSync(siteDir, { recursive: true });
+    await assert.rejects(run("apply"), /is not a clone of huston-logic\/demo-site/, originFor);
+  }
 });

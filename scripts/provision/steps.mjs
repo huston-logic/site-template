@@ -19,11 +19,24 @@ const RULESET_DROP = ["id", "node_id", "_links", "created_at", "updated_at", "so
 const LABEL = { name: "owner-request", color: "d93f0b", description: "A request the AI could not fill" };
 const BRANCH = "chore/provision";
 const MIN_NODE = [22, 19];
+const ACCOUNT_ID = /^[0-9a-f]{32}$/;
+/** The only files this command ever stages: site.config.ts and what `npm run sync:config` writes from it. */
+export const WRITTEN_FILES = ["site.config.ts", "wrangler.jsonc", "public/_headers", "src/app/palette.css", "src/lib/fonts.ts", "src/forms/registry.generated.ts", "src/blocks/contact-path.generated.ts"];
+const NPM_CI = ["--yes", "npm@10.9.9", "ci"];
 
 const decode = (content) => Buffer.from(String(content ?? "").replace(/\n/g, ""), "base64").toString("utf8");
 const encode = (text) => Buffer.from(text, "utf8").toString("base64");
 const ghMessage = (r) => (r.json && typeof r.json.message === "string" ? `: ${r.json.message.slice(0, 100)}` : "");
 const tail = (text, n = 15) => String(text ?? "").trim().split("\n").slice(-n).join("\n");
+
+/** A typed key-file path as a plain path, or null when it does not look like one (a pasted key, JSON, a line break, a long text). */
+function asPath(text, home) {
+  if (text.length > 1024 || /-----BEGIN|[{}\r\n\0]/.test(text)) return null;
+  let path = text.replace(/^(["'])(.*)\1$/, "$2").replace(/\\ /g, " ");
+  if (!/^[\w .\/~@+(),-]+$/.test(path)) return null;
+  path = path.replace(/^~(?=\/|$)/, home ?? "~");
+  return path;
+}
 
 /** wrangler.jsonc is JSON with whole-line // comments. */
 export function parseWranglerRequired(text) {
@@ -76,7 +89,7 @@ async function preflight(ctx) {
     ["gh", ["--version"], "Install the GitHub CLI (https://cli.github.com) and run `gh auth login`"],
   ];
   for (const [cmd, args, fix] of tools) {
-    const r = await ctx.raw.run(cmd, args, {});
+    const r = await ctx.io.run(cmd, args, {});
     if (r.code !== 0) {
       if (ctx.apply) throw new Error(`${cmd} is not working here. ${fix}.`);
       ctx.left(`${fix} (${cmd} was not found).`, "docs/PROVISION.md");
@@ -98,8 +111,16 @@ async function preflight(ctx) {
     const why = "Not signed in to Cloudflare: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (docs/PROVISION.md has the smallest permissions). The Cloudflare steps were not read.";
     if (ctx.apply) throw new Error(why);
     ctx.left(why, "docs/PROVISION.md");
+  } else if (!ACCOUNT_ID.test(account)) {
+    const why = "CLOUDFLARE_ACCOUNT_ID is not a 32-character account id (letters a to f and digits). Copy it from the dashboard (Workers & Pages overview, right side). The Cloudflare steps were not read.";
+    if (ctx.apply) throw new Error(why);
+    ctx.left(why, "docs/PROVISION.md");
   } else {
-    const v = await cfCall(ctx.io, "GET", "/user/tokens/verify");
+    let v = await cfCall(ctx.io, "GET", "/user/tokens/verify");
+    if (!v.ok) {
+      const viaAccount = await cfCall(ctx.io, "GET", `${acct(ctx.io)}/tokens/verify`);
+      if (viaAccount.ok) v = viaAccount;
+    }
     if (v.ok) ctx.cf = true;
     else if (ctx.apply) throw new Error(`Cloudflare: the token did not verify (${describeCf(v)}).`);
     else ctx.left(`Not signed in to Cloudflare: the token did not verify (${describeCf(v)}). The Cloudflare steps were not read.`, "docs/PROVISION.md");
@@ -214,17 +235,48 @@ async function registerStep(ctx) {
   const branch = `provision/hosting-${a.workerName}`;
   const open = await io.gh("GET", `repos/${TEMPLATE}/pulls?head=huston-logic:${branch}&state=open`);
   const openPr = open.status === 200 && Array.isArray(open.json) && open.json.length > 0 ? open.json[0] : null;
-  const file = await io.gh("GET", `repos/${TEMPLATE}/contents/docs/HOSTING.md?ref=${openPr ? branch : "main"}`);
+  // A branch from an earlier, interrupted run: build on it instead of creating it again.
+  const branchRef = await io.gh("GET", `repos/${TEMPLATE}/git/ref/heads/${branch}`);
+  const branchExists = branchRef.status === 200;
+  const file = await io.gh("GET", `repos/${TEMPLATE}/contents/docs/HOSTING.md?ref=${branchExists ? branch : "main"}`);
   if (file.status !== 200 || !file.json?.content) {
     return ctx.left(`Could not read docs/HOSTING.md on the template (HTTP ${file.status}): pick this site's three rate-limit ids by hand.`, "docs/HOSTING.md");
   }
   const md = decode(file.json.content);
   const res = reserveIds(md, { site: a.businessName, workerName: a.workerName, today: ctx.today });
-  ctx.ids = res.ids;
-  const label = `${res.ids.production}, ${res.ids.preview}, ${res.ids.editor}`;
-  if (res.reused) return ctx.already(`Rate-limit ids ${label} are in the register${openPr ? ` (PR #${openPr.number} is open)` : ""}`);
+  const known = res.ids.production !== null && res.ids.preview !== null;
+  ctx.ids = known ? res.ids : null;
+  const label = `${res.ids.production}, ${res.ids.preview}, ${res.ids.editor ?? "(no editor id)"}`;
+  const makePr = async () => {
+    const pr = await io.gh("POST", `repos/${TEMPLATE}/pulls`, {
+      title: `docs: reserve rate-limit ids for ${a.workerName}`,
+      head: branch,
+      base: "main",
+      body: `Needs your eyes: none\n\nOwner note: none\n\nReserves rate-limit ids ${label} for \`${a.workerName}\` in docs/HOSTING.md. Opened by \`npm run provision\`.`,
+    });
+    if (pr.status !== 201 && pr.status !== 200) throw new Error(`could not open the register PR (HTTP ${pr.status}${ghMessage(pr)}).`);
+    return pr.json?.number;
+  };
+  if (res.reused) {
+    if (!known) ctx.left(`The register row for ${a.workerName} has no production and preview ids: fix docs/HOSTING.md by hand.`, "docs/HOSTING.md");
+    if (branchExists && !openPr) {
+      // The row is only on the branch: it needs a pull request unless main already holds it.
+      const onMain = await io.gh("GET", `repos/${TEMPLATE}/contents/docs/HOSTING.md?ref=main`);
+      let mainHas = false;
+      try {
+        mainHas = onMain.status === 200 && onMain.json?.content ? reserveIds(decode(onMain.json.content), { site: a.businessName, workerName: a.workerName, today: ctx.today }).reused : false;
+      } catch {
+        mainHas = false;
+      }
+      if (!mainHas) {
+        if (!ctx.apply) return ctx.would(`Open a PR on ${TEMPLATE} for the branch ${branch}, which holds the rate-limit ids ${label}`);
+        return ctx.done(`Rate-limit ids ${label} were on ${branch}; opened PR #${await makePr()} on ${TEMPLATE}`);
+      }
+    }
+    return ctx.already(`Rate-limit ids ${label} are in the register${openPr ? ` (PR #${openPr.number} is open)` : ""}`);
+  }
   if (!ctx.apply) return ctx.would(`Reserve rate-limit ids ${label} in docs/HOSTING.md and open a PR on ${TEMPLATE}`);
-  if (!openPr) {
+  if (!branchExists) {
     const main = await io.gh("GET", `repos/${TEMPLATE}/git/ref/heads/main`);
     const sha = main.json?.object?.sha;
     if (main.status !== 200 || !sha) throw new Error(`could not read the template's main branch (HTTP ${main.status}).`);
@@ -238,17 +290,7 @@ async function registerStep(ctx) {
     branch,
   });
   if (put.status !== 200 && put.status !== 201) throw new Error(`could not update docs/HOSTING.md (HTTP ${put.status}${ghMessage(put)}).`);
-  let number = openPr?.number;
-  if (!openPr) {
-    const pr = await io.gh("POST", `repos/${TEMPLATE}/pulls`, {
-      title: `docs: reserve rate-limit ids for ${a.workerName}`,
-      head: branch,
-      base: "main",
-      body: `Needs your eyes: none\n\nOwner note: none\n\nReserves rate-limit ids ${label} for \`${a.workerName}\` in docs/HOSTING.md. Opened by \`npm run provision\`.`,
-    });
-    if (pr.status !== 201 && pr.status !== 200) throw new Error(`could not open the register PR (HTTP ${pr.status}${ghMessage(pr)}).`);
-    number = pr.json?.number;
-  }
+  const number = openPr ? openPr.number : await makePr();
   ctx.done(`Reserved rate-limit ids ${label} (PR #${number} on ${TEMPLATE})`);
 }
 
@@ -288,12 +330,15 @@ async function cloudflareReads(ctx) {
   } else ctx.left("Turn on the One-time PIN login method in Zero Trust (Settings, Authentication). The Access app waits for it.", "docs/EDITING.md (d)");
 
   if (a.uploads) {
-    const r2 = await cfCall(io, "GET", `${base}/r2/buckets`);
+    const r2 = await cfCall(io, "GET", `${base}/r2/buckets/${a.workerName}-uploads`);
     if (r2.ok) {
       ctx.r2On = true;
-      ctx.buckets = Array.isArray(r2.result?.buckets) ? r2.result.buckets.map((b) => b.name) : [];
+      ctx.bucketExists = true;
     } else if (r2.code === 10042) ctx.left(R2_OFF, "docs/EDITING.md (h)");
-    else ctx.left(`Could not read R2 (${describeCf(r2)}).`, "docs/EDITING.md (h)");
+    else if (r2.status === 404) {
+      ctx.r2On = true;
+      ctx.bucketExists = false;
+    } else ctx.left(`Could not read R2 (${describeCf(r2)}).`, "docs/EDITING.md (h)");
   }
 }
 
@@ -343,7 +388,7 @@ async function bucketStep(ctx) {
   if (!ctx.cf || !a.editor || !a.uploads || !ctx.r2On) return;
   const name = `${a.workerName}-uploads`;
   const base = `${acct(io)}/r2/buckets`;
-  if (ctx.buckets.includes(name)) {
+  if (ctx.bucketExists) {
     ctx.bucketReady = true;
     ctx.already(`R2 bucket ${name}`);
   } else if (!ctx.apply) ctx.would(`Create the R2 bucket ${name}`);
@@ -357,7 +402,11 @@ async function bucketStep(ctx) {
   let rules = [];
   if (life.ok) rules = Array.isArray(life.result?.rules) ? life.result.rules : [];
   else if (life.status !== 404 && ctx.bucketReady) return ctx.left(`Could not read the bucket's 31-day rule (${describeCf(life)}).`, "docs/EDITING.md (i)");
-  if (rules.some((r) => r.id === "expire-inbox")) return ctx.already("The 31-day expiry rule on the bucket");
+  const existingRule = rules.find((r) => r.id === "expire-inbox");
+  if (existingRule) {
+    if (existingRule.deleteObjectsTransition?.condition?.maxAge !== 2678400) ctx.left("The bucket's expire-inbox rule is not 31 days (2678400 seconds). Fix it in the dashboard (R2, the bucket, Settings).", "docs/EDITING.md (i)");
+    return ctx.already("The 31-day expiry rule on the bucket");
+  }
   if (!ctx.apply || !ctx.bucketReady) return ctx.would("Add the 31-day expiry rule (expire-inbox) to the bucket");
   const rule = { id: "expire-inbox", enabled: true, conditions: { prefix: "" }, deleteObjectsTransition: { condition: { type: "Age", maxAge: 2678400 } } };
   const put = await cfCall(io, "PUT", `${base}/${name}/lifecycle`, { rules: [...rules, rule] });
@@ -407,8 +456,15 @@ async function appStep(ctx) {
   }
   if (!ctx.gh) return;
   const app = await io.gh("GET", `apps/${a.appSlug}`);
-  const inst = await io.gh("GET", `orgs/${ctx.org}/installations`);
-  const found = inst.status === 200 ? inst.json?.installations?.find((i) => i.app_slug === a.appSlug) : null;
+  let inst = { status: 0, json: null };
+  let found = null;
+  for (let page = 1; page <= 50; page++) {
+    inst = await io.gh("GET", `orgs/${ctx.org}/installations?per_page=100&page=${page}`);
+    if (inst.status !== 200) break;
+    const list = Array.isArray(inst.json?.installations) ? inst.json.installations : [];
+    found = list.find((i) => i.app_slug === a.appSlug) ?? null;
+    if (found || list.length < 100) break;
+  }
   if (app.status === 200 && app.json?.id && found?.id) {
     ctx.app = { appId: String(app.json.id), installationId: String(found.id), botLogin: `${a.appSlug}[bot]` };
     ctx.already(`GitHub App ${a.appSlug} (id and installation read)`);
@@ -432,7 +488,7 @@ export function buildValues(ctx) {
     if (ctx.team) ed.teamDomain = ctx.team;
     if (ctx.aud) ed.aud = ctx.aud;
     if (ctx.subdomain) ed.workersSubdomain = ctx.subdomain;
-    if (ctx.ids) ed.rateLimitId = String(ctx.ids.editor);
+    if (ctx.ids && ctx.ids.editor !== null && ctx.ids.editor !== undefined) ed.rateLimitId = String(ctx.ids.editor);
     if (ctx.kv.oauth || ctx.kv.editor) ed.kv = { ...(ctx.kv.oauth ? { oauth: ctx.kv.oauth } : {}), ...(ctx.kv.editor ? { editor: ctx.kv.editor } : {}) };
     if (ctx.app) ed.github = { ...ed.github, ...ctx.app };
     if (a.uploads) ed.uploads = { bucket: `${a.workerName}-uploads` };
@@ -451,6 +507,29 @@ export function buildValues(ctx) {
   return { values: v, editorEnabled };
 }
 
+/** What `git status` shows, split into this command's own files and everything else (names only; ignored files never show). */
+async function treeState(io, cwd) {
+  const status = await io.git(["status", "--porcelain", "-uall"], { cwd });
+  if (status.code !== 0) throw new Error(`git status failed in ${cwd} (exit ${status.code}).`);
+  const own = [];
+  const stray = [];
+  for (const line of String(status.stdout).split("\n")) {
+    if (line.trim() === "") continue;
+    const name = line.slice(3).trim().replace(/^"(.*)"$/, "$1");
+    if (WRITTEN_FILES.includes(name) && !line.startsWith("??") && !line.includes(" -> ")) own.push(name);
+    else stray.push(name);
+  }
+  return { own, stray };
+}
+
+const strayMessage = (dir, stray) => `${dir} has files this command does not write: ${stray.join(", ")}. Nothing was committed. Keep or delete them yourself, then run this again.`;
+
+/** Parses an origin URL (https, git@ or ssh form, with or without .git) into "org/repo", or null. */
+export function repoOfRemote(url) {
+  const m = /^(?:https:\/\/(?:[^@/\s]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(String(url).trim());
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
+}
+
 async function sitePrStep(ctx) {
   const { a, io, siteDir, full } = ctx;
   if (!ctx.repo) return ctx.would(`Write the site's values into site.config.ts and open a pull request on ${full} (after the repo exists)`);
@@ -458,7 +537,13 @@ async function sitePrStep(ctx) {
   if (!ctx.apply) {
     return ctx.would(`Write the site's values into site.config.ts, run sync:config and check:fast, and open a pull request on ${full} (editor ${a.editor ? (editorEnabled ? "on" : "stays off until every editor value is known") : "off"})`);
   }
+  if (!ctx.ids) {
+    return ctx.left("The site's pull request was not made: the rate-limit ids are not known yet (see above). Run this again once they are.", "docs/HOSTING.md");
+  }
   const cwd = siteDir;
+  const restore = async () => {
+    await io.git(["checkout", "--", ...WRITTEN_FILES], { cwd });
+  };
   if (!io.exists(siteDir)) {
     let r = { code: 1 };
     for (let i = 0; i < 5; i++) {
@@ -469,7 +554,10 @@ async function sitePrStep(ctx) {
     if (r.code !== 0) throw new Error(`git clone of ${full} failed (exit ${r.code}). GitHub may still be making the repo: run this again in a minute.`);
   } else {
     const rem = await io.git(["remote", "get-url", "origin"], { cwd });
-    if (!String(rem.stdout).includes(`${full}`)) throw new Error(`${siteDir} exists but is not a clone of ${full}. Stopping.`);
+    if (repoOfRemote(rem.stdout) !== full.toLowerCase()) throw new Error(`${siteDir} exists but is not a clone of ${full}. Stopping.`);
+    const before = await treeState(io, cwd);
+    if (before.stray.length > 0) throw new Error(strayMessage(siteDir, before.stray));
+    if (before.own.length > 0) await restore();
     for (const args of [["fetch", "origin"], ["switch", "main"], ["pull", "--ff-only"]]) {
       const r = await io.git(args, { cwd });
       if (r.code !== 0) throw new Error(`git ${args[0]} failed in ${siteDir} (exit ${r.code}). Fix that folder or remove it, then run this again.`);
@@ -477,14 +565,22 @@ async function sitePrStep(ctx) {
   }
   const configPath = join(siteDir, "site.config.ts");
   const read = () => io.readFile(configPath);
-  const onMain = read();
-  if (onMain === null) throw new Error(`${configPath} was not found.`);
+  if (read() === null) throw new Error(`${configPath} was not found.`);
+  const shown = await io.git(["show", "origin/main:site.config.ts"], { cwd });
+  const onMain = shown.code === 0 ? String(shown.stdout) : "";
+  if (onMain.trim() === "") throw new Error(`could not read site.config.ts from origin/main in ${siteDir}.`);
   if (setConfigValues(onMain, values) === onMain) return ctx.already("site.config.ts on main already holds every value");
 
   const remote = await io.git(["ls-remote", "--heads", "origin", BRANCH], { cwd });
   const remoteHas = String(remote.stdout).trim() !== "";
   if (remoteHas) {
-    await io.git(["fetch", "origin", BRANCH], { cwd });
+    const fetched = await io.git(["fetch", "origin", BRANCH], { cwd });
+    if (fetched.code !== 0) throw new Error(`git fetch of ${BRANCH} failed (exit ${fetched.code}).`);
+    // Code on that branch would run under `npm ci` and `npm run` below, so look at what it changes before switching to it.
+    const diff = await io.git(["diff", "--name-only", `origin/main...origin/${BRANCH}`], { cwd });
+    if (diff.code !== 0) throw new Error(`could not compare ${BRANCH} on GitHub with main (exit ${diff.code}). Stopping.`);
+    const odd = String(diff.stdout).split("\n").map((l) => l.trim()).filter((l) => l !== "" && !WRITTEN_FILES.includes(l));
+    if (odd.length > 0) throw new Error(`${BRANCH} on GitHub changes files this command does not write; look at it, then delete that branch or merge it. Stopping.`);
     await io.git(["switch", "-C", BRANCH, `origin/${BRANCH}`], { cwd });
   } else await io.git(["switch", "-C", BRANCH], { cwd });
   const current = read();
@@ -509,26 +605,36 @@ async function sitePrStep(ctx) {
     if (remoteHas) return ctx.done(`Opened pull request #${await makePr()} for the existing ${BRANCH} branch`);
     return ctx.already("site.config.ts already holds every value");
   }
-  io.writeFile(configPath, next);
-  if (!io.exists(join(siteDir, "node_modules"))) {
-    const ci = await io.run("npx", ["--yes", "npm@10.9.9", "ci"], { cwd });
-    if (ci.code !== 0) throw new Error(`npm ci failed in ${siteDir}:\n${tail(ci.stderr)}`);
+  try {
+    io.writeFile(configPath, next);
+    if (!io.exists(join(siteDir, "node_modules"))) await installDeps(io, cwd, siteDir);
+    const sync = await io.run("npm", ["run", "sync:config"], { cwd });
+    if (sync.code !== 0) throw new Error(`npm run sync:config failed in ${siteDir}:\n${tail(sync.stderr || sync.stdout)}`);
+    const check = await io.run("npm", ["run", "check:fast"], { cwd });
+    if (check.code !== 0) throw new Error(`npm run check:fast failed in ${siteDir}; nothing was committed:\n${tail(check.stderr || check.stdout)}`);
+  } catch (error) {
+    await restore();
+    throw error;
   }
-  const sync = await io.run("npm", ["run", "sync:config"], { cwd });
-  if (sync.code !== 0) throw new Error(`npm run sync:config failed in ${siteDir}:\n${tail(sync.stderr || sync.stdout)}`);
-  const check = await io.run("npm", ["run", "check:fast"], { cwd });
-  if (check.code !== 0) throw new Error(`npm run check:fast failed in ${siteDir}; nothing was committed:\n${tail(check.stderr || check.stdout)}`);
-  const status = await io.git(["status", "--porcelain"], { cwd });
-  const files = String(status.stdout).split("\n").map((l) => l.slice(3).trim()).filter(Boolean);
-  if (files.length === 0) return ctx.already("site.config.ts already holds every value");
-  await io.git(["add", "--", ...files], { cwd });
-  const commit = await io.git(["commit", "-m", `chore(provision): set up ${a.repo}`, "--", ...files], { cwd });
+  const after = await treeState(io, cwd);
+  if (after.stray.length > 0) {
+    await restore();
+    throw new Error(strayMessage(siteDir, after.stray));
+  }
+  if (after.own.length === 0) return ctx.already("site.config.ts already holds every value");
+  await io.git(["add", "--", ...after.own], { cwd });
+  const commit = await io.git(["commit", "-m", `chore(provision): set up ${a.repo}`, "--", ...after.own], { cwd });
   if (commit.code !== 0) throw new Error(`git commit failed in ${siteDir} (exit ${commit.code}).`);
   const push = await io.git(["push", "-u", "origin", BRANCH], { cwd });
   if (push.code !== 0) throw new Error(`git push failed (exit ${push.code}).`);
   const existing = await openPr();
   if (existing) return ctx.done(`Pushed a new commit to pull request #${existing.number}`);
   ctx.done(`Opened pull request #${await makePr()} on ${full}`);
+}
+
+async function installDeps(io, cwd, siteDir) {
+  const ci = await io.run("npx", NPM_CI, { cwd });
+  if (ci.code !== 0) throw new Error(`npm ci failed in ${siteDir}:\n${tail(ci.stderr)}`);
 }
 
 /* ------------------------------- secrets ------------------------------- */
@@ -561,7 +667,9 @@ async function secretsStep(ctx) {
     for (const n of missing) ctx.would(`Set ${n} for production${PRODUCTION_ONLY.includes(n) ? "" : " and previews"} (asked at a hidden prompt, or taken from the widget or a key file)`);
     return;
   }
+  if (!io.exists(join(siteDir, "node_modules"))) await installDeps(io, siteDir, siteDir);
   const guarded = guardWrangler(io, wranglerPath);
+  const notInstalled = () => new Error(`Wrangler is not installed in ${siteDir}: run \`npx --yes npm@10.9.9 ci\` there, then run this again.`);
   for (const name of missing) {
     let value = "";
     if (name === "TURNSTILE_SECRET_KEY" && ctx.turnstile) {
@@ -574,11 +682,15 @@ async function secretsStep(ctx) {
     if (!value && FILE_SECRETS[name]) {
       // Key files span many lines, which a one-line prompt would cut at the first line break: read the whole file instead.
       const { file, doc } = FILE_SECRETS[name];
-      const path = (await io.ask(`Path to ${file} (Enter to skip)`, "")).trim().replace(/^~(?=\/|$)/, io.env.HOME ?? "~");
-      if (path) {
-        value = io.readSecretFile(path) ?? "";
-        if (!value) ctx.left(`${name}: the file "${path}" was not found or is empty.`, doc);
-        else io.log("Delete that key file once the key is set: keep no copy outside Cloudflare.");
+      const typed = (await io.ask(`Path to ${file} (Enter to skip)`, "")).trim();
+      if (typed) {
+        const path = asPath(typed, io.env.HOME);
+        if (path === null) ctx.left(`${name}: That did not look like a file path; nothing was kept. Give the path to the key file.`, doc);
+        else {
+          value = io.readSecretFile(path) ?? "";
+          if (!value) ctx.left(`${name}: the file you named was not found or is empty.`, doc);
+          else io.log("Delete that key file once the key is set: keep no copy outside Cloudflare.");
+        }
       }
     } else if (!value) {
       value = await io.askSecret(`Value for ${name}`);
@@ -587,17 +699,18 @@ async function secretsStep(ctx) {
       if (!ctx.report.leftForYou.some((l) => l.text.startsWith(`${name}`))) ctx.left(`${name} was skipped: set it with \`npx wrangler secret put ${name}\` in the site folder, or run this again.`, "docs/SECRETS.md");
       continue;
     }
-    const prod = await guarded.wrangler(["secret", "put", name], { cwd: siteDir, stdin: value });
-    if (prod.code !== 0) throw new Error(`wrangler secret put ${name} failed (exit ${prod.code}).`);
-    if (PRODUCTION_ONLY.includes(name)) {
-      io.log(`${name} set for production`);
-      ctx.done(`${name} set for production`);
-    } else {
+    // Previews first, then production: an interrupted run then still sees the secret as missing in production and sets both again.
+    if (!PRODUCTION_ONLY.includes(name)) {
       const prev = await guarded.wrangler(["preview", "base-config", "secret", "put", name], { cwd: siteDir, stdin: value });
+      if (prev.missing) throw notInstalled();
       if (prev.code !== 0) throw new Error(`wrangler preview base-config secret put ${name} failed (exit ${prev.code}).`);
-      io.log(`${name} set for production and previews`);
-      ctx.done(`${name} set for production and previews`);
     }
+    const prod = await guarded.wrangler(["secret", "put", name], { cwd: siteDir, stdin: value });
+    if (prod.missing) throw notInstalled();
+    if (prod.code !== 0) throw new Error(`wrangler secret put ${name} failed (exit ${prod.code}).`);
+    const where = PRODUCTION_ONLY.includes(name) ? "production" : "production and previews";
+    io.log(`${name} set for ${where}`);
+    ctx.done(`${name} set for ${where}`);
     value = "";
   }
 }

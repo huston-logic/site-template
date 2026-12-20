@@ -1,7 +1,6 @@
 // `npm run provision -- --check <site folder>`: reads an existing site and says what is set, missing or unknown (could not read).
 // It is given `readOnly(io)`, so a bug cannot change anything. Spec section 4.
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { acct, cfCall, cfList, describeCf } from "./cf-api.mjs";
 import { parseRegister } from "./register.mjs";
 import { parseWranglerRequired, TEMPLATE } from "./steps.mjs";
@@ -9,6 +8,8 @@ import { parseWranglerRequired, TEMPLATE } from "./steps.mjs";
 const decode = (content) => Buffer.from(String(content ?? "").replace(/\n/g, ""), "base64").toString("utf8");
 const FOUR_CHECKS = ["check", "a11y", "lighthouse", "dependency-review"];
 const THIRTY_ONE_DAYS = 2678400;
+const NAME = /^[a-z0-9-]+$/;
+const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 
 export async function runCheck({ siteDir, io }) {
   const items = [];
@@ -17,17 +18,31 @@ export async function runCheck({ siteDir, io }) {
 
   let config;
   try {
-    config = (await import(pathToFileURL(join(siteDir, "site.config.ts")).href)).siteConfig;
+    config = await io.loadConfig(siteDir);
   } catch (error) {
     add("Site", "site.config.ts", "unknown", `Could not read ${join(siteDir, "site.config.ts")} (${error instanceof Error ? error.message : "unreadable"}).`);
     return { items };
   }
-  const worker = config.domain.workerName;
-  const host = new URL(config.domain.url).host;
-  const editor = config.editor;
+  const worker = config?.domain?.workerName;
+  let host = null;
+  try {
+    host = new URL(config?.domain?.url).host;
+  } catch {
+    host = null;
+  }
+  if (typeof worker !== "string" || !NAME.test(worker)) {
+    add("Site", "domain.workerName", "unknown", "site.config.ts has no usable Worker name (lowercase letters, digits and hyphens). Cloudflare was not read.");
+    return { items };
+  }
+  if (!host) {
+    add("Site", "domain.url", "unknown", "site.config.ts has no usable site address. Cloudflare was not read.");
+    return { items };
+  }
+  const editor = config.editor ?? {};
+  const sectionGap = (area, name, section) => unknown(area, name, `site.config.ts has no ${section}`);
 
   /* GitHub */
-  let slug = editor.github.owner && editor.github.repo ? `${editor.github.owner}/${editor.github.repo}` : null;
+  let slug = editor.github?.owner && editor.github?.repo ? `${editor.github.owner}/${editor.github.repo}` : null;
   const remote = await io.git(["remote", "get-url", "origin"], { cwd: siteDir });
   const m = /github\.com[/:]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(String(remote.stdout).trim());
   if (m) slug = m[1];
@@ -69,9 +84,10 @@ export async function runCheck({ siteDir, io }) {
   }
 
   /* The register */
-  const ids = config.contact.rateLimitIds;
+  const ids = config.contact?.rateLimitIds;
   const reg = await io.gh("GET", `repos/${TEMPLATE}/contents/docs/HOSTING.md?ref=main`);
-  if (reg.status !== 200 || !reg.json?.content) unknown("Register", "docs/HOSTING.md row", `HTTP ${reg.status}`);
+  if (!ids) sectionGap("Register", "docs/HOSTING.md row", "contact.rateLimitIds");
+  else if (reg.status !== 200 || !reg.json?.content) unknown("Register", "docs/HOSTING.md row", `HTTP ${reg.status}`);
   else {
     const { rows } = parseRegister(decode(reg.json.content));
     const row = rows.find((r) => r.production === ids.production && r.preview === ids.preview);
@@ -83,6 +99,10 @@ export async function runCheck({ siteDir, io }) {
   const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account } = io.env;
   if (!token || !account) {
     add("Cloudflare", "Sign-in", "unknown", "Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to read Cloudflare (docs/PROVISION.md).");
+    return { items };
+  }
+  if (!ACCOUNT_ID.test(account)) {
+    add("Cloudflare", "Sign-in", "unknown", "CLOUDFLARE_ACCOUNT_ID is not a 32-character account id (letters a to f and digits). Copy it from the dashboard.");
     return { items };
   }
   const base = acct(io);
@@ -107,13 +127,14 @@ export async function runCheck({ siteDir, io }) {
   const widgets = await cfList(io, `${base}/challenges/widgets`);
   if (!widgets.ok) unknown("Cloudflare", "Turnstile widget", describeCf(widgets));
   else {
-    const w = config.contact.turnstileSiteKey ? widgets.items.find((x) => x.sitekey === config.contact.turnstileSiteKey) : null;
+    const siteKey = config.contact?.turnstileSiteKey;
+    const w = siteKey ? widgets.items.find((x) => x.sitekey === siteKey) : null;
     const domains = Array.isArray(w?.domains) ? w.domains : [];
     const sub = editor.workersSubdomain;
     const wanted = [host, ...(sub ? [`${sub}.workers.dev`] : [])];
     const lacking = wanted.filter((d) => !domains.includes(d));
-    if (!config.contact.turnstileSiteKey) add("Cloudflare", "Turnstile widget", "missing", "contact.turnstileSiteKey is not set in site.config.ts.");
-    else if (!w) add("Cloudflare", "Turnstile widget", "missing", `No widget has the site key ${config.contact.turnstileSiteKey}.`);
+    if (!siteKey) add("Cloudflare", "Turnstile widget", "missing", "contact.turnstileSiteKey is not set in site.config.ts.");
+    else if (!w) add("Cloudflare", "Turnstile widget", "missing", `No widget has the site key ${siteKey}.`);
     else add("Cloudflare", "Turnstile widget (site key, domain and workers.dev host)", lacking.length === 0 ? "set" : "missing", `Add ${lacking.join(" and ")} to the widget's domains.`);
   }
   const zone = await cfCall(io, "GET", `/zones?name=${encodeURIComponent(host)}&account.id=${account}`);
@@ -125,8 +146,9 @@ export async function runCheck({ siteDir, io }) {
 
   if (editor.enabled) {
     const kv = await cfList(io, `${base}/storage/kv/namespaces`);
-    for (const [label, id] of [["OAUTH_KV", editor.kv.oauth], ["EDITOR_KV", editor.kv.editor]]) {
-      if (!kv.ok) unknown("Editor", `KV namespace ${label}`, describeCf(kv));
+    for (const [label, id] of [["OAUTH_KV", editor.kv?.oauth], ["EDITOR_KV", editor.kv?.editor]]) {
+      if (!editor.kv) sectionGap("Editor", `KV namespace ${label}`, "editor.kv");
+      else if (!kv.ok) unknown("Editor", `KV namespace ${label}`, describeCf(kv));
       else add("Editor", `KV namespace ${label}`, id && kv.items.some((n) => n.id === id) ? "set" : "missing", "Run `npm run provision -- --site <repo> --apply`, or make the namespace and put its id in site.config.ts.");
     }
     const sub = await cfCall(io, "GET", `${base}/workers/subdomain`);
@@ -138,33 +160,37 @@ export async function runCheck({ siteDir, io }) {
       const app = apps.items.find((x) => x.domain === `${host}/owner`);
       if (!app) add("Editor", `Access application for ${host}/owner`, "missing", "Run `npm run provision -- --site <repo> --apply` once the zone is active.");
       else {
-        add("Editor", "Access application AUD matches site.config.ts", app.aud === editor.access.aud ? "set" : "missing", "Copy the application's AUD tag into editor.access.aud in site.config.ts.");
+        if (!editor.access) sectionGap("Editor", "Access application AUD matches site.config.ts", "editor.access");
+        else add("Editor", "Access application AUD matches site.config.ts", app.aud === editor.access.aud ? "set" : "missing", "Copy the application's AUD tag into editor.access.aud in site.config.ts.");
         const pol = await cfCall(io, "GET", `${base}/access/apps/${app.id}/policies`);
         if (!pol.ok || !Array.isArray(pol.result)) unknown("Editor", "Access allow list", describeCf(pol));
         else {
           const emails = new Set(pol.result.flatMap((p) => (Array.isArray(p.include) ? p.include : []).map((i) => String(i.email?.email ?? "").toLowerCase()).filter(Boolean)));
-          const want = new Set(editor.ownerEmails.map((e) => e.toLowerCase()));
+          const want = new Set((Array.isArray(editor.ownerEmails) ? editor.ownerEmails : []).map((e) => String(e).toLowerCase()));
           const lacking = [...want].filter((e) => !emails.has(e));
           const extra = [...emails].filter((e) => !want.has(e));
           add("Editor", "Access allow list equals ownerEmails", lacking.length === 0 && extra.length === 0 ? "set" : "missing", `${lacking.length ? `Add ${lacking.join(", ")} to the Access policy. ` : ""}${extra.length ? `Remove ${extra.join(", ")} from the Access policy (or add to ownerEmails).` : ""}`.trim());
         }
       }
     }
-    if (editor.uploads.enabled) {
-      const r2 = await cfCall(io, "GET", `${base}/r2/buckets`);
-      if (!r2.ok) {
-        if (r2.code === 10042) add("Editor", "R2 turned on", "missing", "R2 is not turned on for this Cloudflare account. Turn it on once in the dashboard (R2, it asks for a payment card).");
-        else unknown("Editor", "R2", describeCf(r2));
-      } else {
-        add("Editor", "R2 turned on", "set");
-        const has = (r2.result?.buckets ?? []).some((b) => b.name === editor.uploads.bucket);
-        add("Editor", `R2 bucket ${editor.uploads.bucket}`, has ? "set" : "missing", "Run `npm run provision -- --site <repo> --apply`.");
-        if (has) {
-          const life = await cfCall(io, "GET", `${base}/r2/buckets/${editor.uploads.bucket}/lifecycle`);
-          if (!life.ok && life.status !== 404) unknown("Editor", "Bucket 31-day rule", describeCf(life));
-          else {
-            const rules = life.ok && Array.isArray(life.result?.rules) ? life.result.rules : [];
-            add("Editor", "Bucket 31-day rule", rules.some((r) => r.deleteObjectsTransition?.condition?.maxAge === THIRTY_ONE_DAYS) ? "set" : "missing", "Run `npm run provision -- --site <repo> --apply`.");
+    if (editor.uploads?.enabled) {
+      const bucket = editor.uploads.bucket;
+      if (typeof bucket !== "string" || !NAME.test(bucket)) unknown("Editor", "R2 bucket", "editor.uploads.bucket is not a usable bucket name");
+      else {
+        const found = await cfCall(io, "GET", `${base}/r2/buckets/${bucket}`);
+        if (found.code === 10042) add("Editor", "R2 turned on", "missing", "R2 is not turned on for this Cloudflare account. Turn it on once in the dashboard (R2, it asks for a payment card).");
+        else if (!found.ok && found.status !== 404) unknown("Editor", "R2", describeCf(found));
+        else {
+          add("Editor", "R2 turned on", "set");
+          add("Editor", `R2 bucket ${bucket}`, found.ok ? "set" : "missing", "Run `npm run provision -- --site <repo> --apply`.");
+          if (found.ok) {
+            const life = await cfCall(io, "GET", `${base}/r2/buckets/${bucket}/lifecycle`);
+            if (!life.ok && life.status !== 404) unknown("Editor", "Bucket 31-day rule", describeCf(life));
+            else {
+              const rules = life.ok && Array.isArray(life.result?.rules) ? life.result.rules : [];
+              const rule = rules.find((r) => r.id === "expire-inbox");
+              add("Editor", "Bucket 31-day rule", rule?.deleteObjectsTransition?.condition?.maxAge === THIRTY_ONE_DAYS ? "set" : "missing", "Run `npm run provision -- --site <repo> --apply`.");
+            }
           }
         }
       }

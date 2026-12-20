@@ -99,3 +99,70 @@ test("with no Cloudflare sign-in the Cloudflare items are one unknown line", asy
   assert.equal(items.filter((i) => i.area === "Cloudflare").length, 1);
   assert.equal(byName(items, "Sign-in").status, "unknown");
 });
+
+test("C9: a config with no editor.uploads and no editor.kv gives unknown items, never a TypeError", async () => {
+  const { io, siteDir } = await completeSite();
+  io.state.configTransform = (c) => {
+    delete c.editor.uploads;
+    delete c.editor.kv;
+    delete c.editor.access;
+    delete c.contact.rateLimitIds;
+  };
+  const { items } = await runCheck({ siteDir, io: readOnly(io), templateRoot: root });
+  assert.equal(byName(items, "KV namespace OAUTH_KV").status, "unknown");
+  assert.equal(byName(items, "KV namespace EDITOR_KV").status, "unknown");
+  assert.equal(byName(items, "docs/HOSTING.md row").status, "unknown");
+  assert.equal(items.some((i) => i.name.includes("R2 bucket")), false);
+  assert.ok(items.some((i) => i.status === "set"));
+});
+
+test("C9: a config with no editor or domain section is unknown, not a crash", async () => {
+  const { io, siteDir } = await completeSite();
+  io.state.configTransform = (c) => {
+    delete c.editor;
+  };
+  await runCheck({ siteDir, io: readOnly(io), templateRoot: root });
+  io.state.configTransform = (c) => {
+    delete c.domain;
+  };
+  const { items } = await runCheck({ siteDir, io: readOnly(io), templateRoot: root });
+  assert.equal(items[0].status, "unknown");
+});
+
+test("S11: a config that will not load, or a Worker or bucket name that is not a plain name, is unknown and reads no Cloudflare", async () => {
+  const { io, siteDir } = await completeSite();
+  for (const transform of [(c) => { c.domain.workerName = "../../evil"; }, (c) => { c.domain.workerName = "a/b?x=1"; }]) {
+    io.state.configTransform = transform;
+    io.calls.length = 0;
+    const { items } = await runCheck({ siteDir, io: readOnly(io), templateRoot: root });
+    assert.equal(items.at(-1).status, "unknown");
+    assert.equal(io.calls.some((c) => c.kind === "cf"), false);
+  }
+  io.state.configTransform = (c) => { c.editor.uploads.bucket = "../x"; };
+  const { items } = await runCheck({ siteDir, io: readOnly(io), templateRoot: root });
+  assert.equal(byName(items, "R2 bucket").status, "unknown");
+  io.state.configTransform = null;
+  io.loadConfig = async () => { throw new Error("nope"); };
+  assert.equal((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items[0].status, "unknown");
+});
+
+test("S10: an account id that is not 32 hex characters reads no Cloudflare", async () => {
+  const { io, siteDir } = await completeSite();
+  io.env.CLOUDFLARE_ACCOUNT_ID = "acct1";
+  const { items } = await runCheck({ siteDir, io: readOnly(io), templateRoot: root });
+  assert.equal(byName(items, "Sign-in").status, "unknown");
+});
+
+test("C6: the bucket rule is judged by its id and its 31 days", async () => {
+  const { io, siteDir } = await completeSite();
+  const rule = (extra) => [{ id: "expire-inbox", deleteObjectsTransition: { condition: { type: "Age", maxAge: 2678400 } }, ...extra }];
+  io.state.cf.lifecycle["demo-site-uploads"] = [{ id: "something-else", deleteObjectsTransition: { condition: { maxAge: 2678400 } } }];
+  assert.equal(byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, "Bucket 31-day rule").status, "missing");
+  io.state.cf.lifecycle["demo-site-uploads"] = [{ id: "expire-inbox", deleteObjectsTransition: { condition: { maxAge: 100 } } }];
+  assert.equal(byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, "Bucket 31-day rule").status, "missing");
+  io.state.cf.lifecycle["demo-site-uploads"] = rule({});
+  assert.equal(byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, "Bucket 31-day rule").status, "set");
+  io.calls.length = 0;
+  await runCheck({ siteDir, io: readOnly(io), templateRoot: root });
+  assert.equal(io.calls.some((c) => c.kind === "cf" && /\/r2\/buckets$/.test(c.path)), false, "no bucket listing");
+});
