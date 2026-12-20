@@ -376,6 +376,27 @@ describe("refunds", () => {
     assert.equal(await stats(w), 1);
   });
 
+  test("a call limit hit while asking or suggesting logs a fixed reason and names the limit, never the error's text", async () => {
+    for (const body of [GOOD, { page: "/", suggest: { pointer: "/blocks/0/content/headline", style: "shorter" }, edits: [], token: TOKEN }]) {
+      aiReply = () => {
+        throw new Error("Too many subrequests by single Worker invocation. sk-secret");
+      };
+      const lines: string[] = [];
+      const original = console.log;
+      console.log = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+      try {
+        await ask(body);
+      } finally {
+        console.log = original;
+      }
+      const out = lines.join("\n");
+      assert.match(out, /"event":"try_it_no_answer","status":0,"reason":"limit"/);
+      assert.match(out, /"event":"platform_call_limit","where":"assistant"/);
+      assert.doesNotMatch(out, /sk-secret|subrequests/);
+      clock += 60_000;
+    }
+  });
+
   test("an answer that cannot be used was paid for: no refund", async () => {
     aiReply = () => anthropicReply([{ type: "text", text: "Sure" }], "end_turn");
     const w = worker();

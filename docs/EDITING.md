@@ -187,6 +187,19 @@ For tapping, nothing else is needed. There is no new secret and no new binding, 
 - Build 8 changes only the editor's own files, which only the signed-in owner (or the demo tab) loads. Visitors never load them. Sizes: the editor's script grew from about 189 KB to 196 KB (49 KB to 51 KB compressed), or 199 KB to 206 KB with the ask box; the demo's script from about 265 KB to 277 KB (70 KB to 73 KB compressed). With Edit mode off, a production build is unchanged: every page and every script and style file is byte for byte the same as on `main`.
 - Build 8, PR 2 (the Business screen, with facts and voice) changes only the editor's own files, which only the signed-in owner (or the demo tab) loads, and the edit marks on the opening hours, which load only with Edit mode on. Visitors never load the editor. Sizes: the editor's script grew from about 196 KB to 213 KB (51 KB to 56 KB compressed), or from 206 KB to 224 KB with the ask box; the demo's script from about 277 KB to 310 KB (73 KB to 81 KB compressed). With Edit mode off, a production build is unchanged: every page and every script and style file is byte for byte the same as on `main`.
 
+### Why a call failed (the log reasons)
+
+The owner always sees the same plain sentence ("GitHub could not be reached" or "The assistant could not be reached"). The Worker log says why, in one fixed word, and never the error's text, a key, a link or anything a visitor wrote. A GitHub failure logs `github_error` with `operation`, `status` and `reason`; an assistant failure logs `ask_no_answer`, `suggest_no_answer`, `plan_no_answer` or `try_it_no_answer` with `status` and `reason`.
+
+- `timeout`: no answer in time.
+- `limit`: the platform's call limit for one request was used up (a Worker on the Free plan may make 50 outgoing calls per request). The log also says `platform_call_limit` with `where` set to `github` or `assistant`.
+- `request`: the request could not be built or sent as written, such as a key that cannot be sent as a header.
+- `network`: the call could not be made at all.
+- `key` (GitHub): the App's private key could not be read.
+- `auth`, `rate_limit`, `not_found`, `conflict`, `server`, `http` (GitHub, from the reply's status): 401; 403 or 429 with GitHub's rate-limit headers; 404; 409 or 422; 500 and up; anything else.
+- `graphql` (GitHub): a GraphQL read answered with an error of a kind not named above (a `RATE_LIMITED` error is `rate_limit`, `NOT_FOUND` alone is `not_found`).
+- The assistant's own error type, for example `authentication_error` or `invalid_request_error`, when the reply gives a short one; otherwise `http`.
+
 ### Known limits
 
 - Access's sign-in ends after its set time. Then the editing tools stop loading, and the page stays as visitors see it. Open `https://[[Site domain]]/owner/edit` again to start a new session.

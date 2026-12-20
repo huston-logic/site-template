@@ -670,3 +670,35 @@ test("the triage prompt explains the sizes in plain rules and sends the files as
   assert.equal(files.length, 1);
   assert.equal(files[0].name, "Shop front");
 });
+
+async function logged(run: () => Promise<unknown>): Promise<string> {
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+  try {
+    await run();
+  } finally {
+    console.log = original;
+  }
+  return lines.join("\n");
+}
+
+test("a suggestion and a plan that hit the platform's call limit log a fixed reason and name the limit, never the error's text", async () => {
+  const r = await rig();
+  const limit = () => {
+    throw new Error("Too many subrequests by single Worker invocation. sk-secret");
+  };
+  r.queue.push(limit);
+  const suggested = await logged(() => post(r, "/owner/edit/ask/suggest", { page: "/guide", pointer: "/blocks/1/content/heading", style: "shorter" }));
+  assert.match(suggested, /"event":"suggest_no_answer","status":0,"reason":"limit"/);
+  assert.match(suggested, /"event":"platform_call_limit","where":"assistant"/);
+  assert.doesNotMatch(suggested, /sk-secret|subrequests/);
+
+  r.queue.push(() => medium());
+  await ask(r, "make the whole guide friendlier");
+  r.queue.push(limit);
+  const planned = await logged(() => build(r));
+  assert.match(planned, /"event":"plan_no_answer","status":0,"reason":"limit"/);
+  assert.match(planned, /"event":"platform_call_limit","where":"assistant"/);
+  assert.doesNotMatch(planned, /sk-secret|subrequests/);
+});

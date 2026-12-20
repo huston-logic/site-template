@@ -384,7 +384,8 @@ async function suggestion(raw: Record<string, unknown>, env: ContactEnv, url: UR
   try {
     const result = await callAsk({ apiKey: env.TRY_IT_ANTHROPIC_API_KEY ?? "", model: tryIt.ai.model, system: prompt.system, user: prompt.user, fieldIds: [], tools: suggestTools(), ...(options.fetch ? { fetch: options.fetch } : {}) });
     if (result.kind === "no-answer") {
-      log("try_it_no_answer", { status: result.status });
+      log("try_it_no_answer", { status: result.status, reason: result.reason });
+      if (result.reason === "limit") log("platform_call_limit", { where: "assistant" });
       if (result.status === 0) {
         answered = true;
         return reply(502, "unavailable", WORDS.noReply, { status: taken.status });
@@ -485,7 +486,8 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
     if (result.kind === "no-answer") {
-      log("try_it_no_answer", { status: result.status });
+      log("try_it_no_answer", { status: result.status, reason: result.reason });
+      if (result.reason === "limit") log("platform_call_limit", { where: "assistant" });
       // Status 0 is a timeout or a dropped connection: the request may still have been billed, so the ask stays counted and the daily cap holds.
       if (result.status === 0) {
         answered = true;

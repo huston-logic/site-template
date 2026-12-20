@@ -474,6 +474,7 @@ test("a GraphQL answer with errors becomes a GitHubError that holds no error tex
         assert.ok(e instanceof GitHubError);
         assert.ok(!e.message.includes("secret-body"));
         assert.ok(["read blobs", "read branch"].includes(e.operation));
+        assert.equal(e.reason, "rate_limit");
         return true;
       });
     }
@@ -481,6 +482,16 @@ test("a GraphQL answer with errors becomes a GitHubError that holds no error tex
     console.log = original;
   }
   assert.ok(lines.every((line) => !line.includes("secret-body") && !line.includes("ghs_secrettoken")));
+  assert.ok(lines.some((line) => line.includes('"reason":"rate_limit"')));
+});
+
+test("GraphQL errors of another type are reason graphql; NOT_FOUND alone is not_found", async () => {
+  for (const [errors, status, reason] of [[[{ type: "SOMETHING", message: "secret-body" }], 502, "graphql"], [[{ type: "NOT_FOUND", message: "secret-body" }], 404, "not_found"]] as const) {
+    const fetcher: typeof fetch = async (input) =>
+      String(input).endsWith("/access_tokens") ? Response.json({ token: "ghs_secrettoken", expires_at: "2026-11-25T13:00:00Z" }, { status: 201 }) : Response.json({ data: null, errors });
+    const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+    await assert.rejects(gh.blobs([sha(1)]), (e: unknown) => e instanceof GitHubError && e.status === status && e.reason === reason && !e.message.includes("secret"));
+  }
 });
 
 test("headOfMain: no such branch is a 404, and a missing repository too", async () => {
@@ -502,4 +513,55 @@ test("treeOf reads the tree a commit holds", async () => {
   const { fetcher } = mock({ ...TOKEN_ROUTE, "GET /repos/acme/site/git/commits/c9": { json: { tree: { sha: "t9" } } } });
   const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
   assert.equal(await gh.treeOf("c9"), "t9");
+});
+
+async function failureOf(fetcher: typeof fetch, key = PKCS8_PEM): Promise<{ error: GitHubError; lines: string }> {
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+  try {
+    const github = createGitHub({ ...BASE, privateKeyPem: key, fetch: fetcher });
+    await github.headOfMain();
+    throw new Error("expected a failure");
+  } catch (caught) {
+    assert.ok(caught instanceof GitHubError, String(caught));
+    return { error: caught, lines: lines.join("\n") };
+  } finally {
+    console.log = original;
+  }
+}
+
+const tokenThen = (reply: () => Response | Promise<Response>): typeof fetch => (async (input: string | URL | Request) =>
+  String(input).includes("access_tokens") ? new Response(JSON.stringify({ token: "ghs_secrettoken", expires_at: "2026-11-25T13:00:00Z" }), { status: 201 }) : reply()) as typeof fetch;
+
+test("a GitHub failure logs one fixed reason word and never the error's text, the body or the token", async () => {
+  const cases: [string, typeof fetch, string][] = [
+    ["401", tokenThen(() => new Response("{}", { status: 401 })), "auth"],
+    ["404", tokenThen(() => new Response("{}", { status: 404 })), "not_found"],
+    ["409", tokenThen(() => new Response("{}", { status: 409 })), "conflict"],
+    ["422", tokenThen(() => new Response("{}", { status: 422 })), "conflict"],
+    ["500", tokenThen(() => new Response("secret-body", { status: 500 })), "server"],
+    ["403 plain", tokenThen(() => new Response("{}", { status: 403 })), "http"],
+    ["403 limit", tokenThen(() => new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } })), "rate_limit"],
+    ["429 retry-after", tokenThen(() => new Response("{}", { status: 429, headers: { "retry-after": "30" } })), "rate_limit"],
+    ["timeout", tokenThen(() => { throw Object.assign(new Error("secret-body"), { name: "TimeoutError" }); }), "timeout"],
+    ["network", tokenThen(() => { throw new Error("secret-body ghs_secrettoken"); }), "network"],
+    ["request", tokenThen(() => { throw new TypeError("secret-body"); }), "request"],
+    ["limit", tokenThen(() => { throw new Error("Too many subrequests by single Worker invocation."); }), "limit"],
+  ];
+  for (const [name, fetcher, reason] of cases) {
+    const { error, lines } = await failureOf(fetcher);
+    assert.equal(error.reason, reason, name);
+    assert.match(lines, new RegExp(`"reason":\\s*"${reason}"`), name);
+    assert.doesNotMatch(lines, /secret|ghs_|api\.github/, name);
+    assert.equal(/platform_call_limit/.test(lines), reason === "limit", name);
+  }
+});
+
+test("a key that cannot be read is reason key; the last attempt's reason is kept after a retry", async () => {
+  const bad = await failureOf(tokenThen(() => new Response("{}")), "not a key");
+  assert.equal(bad.error.reason, "key");
+  let calls = 0;
+  const retried = await failureOf(tokenThen(() => (++calls === 1 ? new Response("{}", { status: 503 }) : (() => { throw new TypeError("x"); })())));
+  assert.equal(retried.error.reason, "request");
 });
