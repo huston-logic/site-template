@@ -1052,6 +1052,14 @@ const RAW_SCRIPT = String.raw`"use strict";
       ".fname{font-weight:600}",
       ".frow .ftext>button{min-height:44px;margin:2px 6px 2px 0}",
       ".frow .ftext>button.act{width:100%}",
+      ".warnbox p{margin:0 0 4px}",
+      ".chrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}",
+      ".chrow .cn{flex:1 1 100%;font-weight:600}",
+      ".chrow select{flex:1 1 8rem;min-width:0}",
+      ".chrow input{flex:1 1 6rem;min-width:0;width:auto}",
+      "select{min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
+      "select:focus-visible{outline:3px solid " + A + ";outline-offset:3px}",
+      "[aria-invalid=true]{border-color:" + C.warn + ";border-width:2px}",
       ".fdesc,.fused{font-size:.9375rem;color:" + C.ink + "}",
       /* On a computer (wide, a mouse): the sheet is a side panel on the right, and the page keeps its width minus the panel (PANEL_QUERY). */
       "@media " + PANEL_QUERY + "{dialog.sheet{inset:0 0 0 auto;margin:0 0 0 auto;width:24rem;max-width:24rem;height:100vh;height:100dvh;max-height:none;padding:0;border-radius:0;box-shadow:-6px 0 30px rgba(31,27,45,.28);transform:translateX(100%)}dialog.sheet.in{transform:none}dialog.sheet.peek{height:auto}.grab{display:none}.shead{cursor:default;touch-action:auto}dialog.sheet::backdrop{background:transparent}}",
@@ -3351,7 +3359,7 @@ const RAW_SCRIPT = String.raw`"use strict";
   /* The Piece screen: asks for the piece (and the catalog's words) and draws it. */
   function pieceView(slug, note, focusAct) {
     PIECE_KEYS[pieceKey(slug)] = true;
-    Promise.all([CAT.data ? Promise.resolve(CAT.data) : loadCatalog(), refresh()]).then(function () {
+    Promise.all([loadCatalog(), refresh()]).then(function () {
       if (sh.open) showPiece(slug, note, focusAct);
     }).catch(catFail);
   }
@@ -3382,6 +3390,8 @@ const RAW_SCRIPT = String.raw`"use strict";
     var gw = catPart(nodes, "words", "Words");
     if (nameF) addAct(gw, "Name: " + cutWords(nameF.value, 40), function () { pieceWordsView(slug, "/name"); }, "", "name");
     if (descF) addAct(gw, "Description: " + cutWords(descF.value, 40), function () { pieceWordsView(slug, "/description"); }, "", "description");
+
+    piecePrices(nodes, slug, p);
 
     var gp = catPart(nodes, "photos", "Photos");
     var list = el("ul", "frows");
@@ -3584,6 +3594,7 @@ const RAW_SCRIPT = String.raw`"use strict";
       var nodes = [];
       var host = el("div", "");
       var err = catErr();
+      if (data.pricing) addAct(host, "Prices", function () { pricesView(); }, "", "prices");
       addAct(host, "New " + word, function () { newPieceView(); }, "", "new-piece");
       nodes.push(host);
       var gn = catPart(nodes, "off", "Not on your site");
@@ -3746,6 +3757,419 @@ const RAW_SCRIPT = String.raw`"use strict";
     };
     if (CAT.data) make();
     else loadCatalog().then(make).catch(catFail);
+  }
+
+  /* ---------- Prices: a piece's base price and amounts, the Prices screen, and the check that runs before every save (spec P1, P3, R1 to R4) ---------- */
+
+  var PRICING_PAGE = "settings:pricing";
+  var CHECK_URL = "/owner/edit/catalog/check";
+  var SAVE_URL = "/owner/edit/catalog/save";
+  var PRICE_ROUNDING = [1, 5, 10, 25, 50, 100, 500, 1000];
+  var PRICE_N = 0;
+  function stable(v) {
+    if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
+    if (v && typeof v === "object") return "{" + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ":" + stable(v[k]); }).join(",") + "}";
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  /* A number as typed: whole, or with up to two decimals where the site takes cents; null when it is not one. */
+  function readNumber(text, step) {
+    var t = String(text).trim();
+    return (step < 1 ? /^[0-9]{1,7}(\.[0-9]{1,2})?$/ : /^[0-9]{1,7}$/).test(t) ? Number(t) : null;
+  }
+  function priceLabel(host, text) {
+    var id = "hl-pr-" + (++PRICE_N);
+    var lab = el("label", "fld", text);
+    lab.setAttribute("for", id);
+    host.appendChild(lab);
+    return id;
+  }
+  function priceField(host, text, value, extra) {
+    var id = priceLabel(host, text);
+    var input = el("input", "");
+    input.id = id;
+    input.setAttribute("type", "text");
+    input.setAttribute("inputmode", "decimal");
+    input.value = value === null || value === undefined ? "" : String(value);
+    if (extra) input.setAttribute("data-act", extra);
+    host.appendChild(input);
+    return input;
+  }
+  function warnNode(role) {
+    var box = el("div", "warnbox");
+    box.setAttribute("role", role);
+    var ic = icon("warn");
+    box.appendChild(ic);
+    var text = el("div", "");
+    box.appendChild(text);
+    box.hidden = true;
+    return { box: box, text: text };
+  }
+
+  /* One group of controls and the check behind them. collect() answers { edits, local }: the edits the controls now hold (only what differs from the table) and what is wrong with a typed value before the Worker is asked. */
+  function priceForm(slug, collect, done) {
+    var f = { seq: 0, timer: null, ok: false, edits: [], inputs: [] };
+    var problems = warnNode("alert");
+    problems.box.id = "hl-pr-box" + (++PRICE_N);
+    var live = el("div", "");
+    live.setAttribute("role", "status");
+    var shownNode = el("p", "snote");
+    shownNode.hidden = true;
+    var impact = el("div", "");
+    live.appendChild(shownNode);
+    live.appendChild(impact);
+    var lots = warnNode("status");
+    lots.text.appendChild(el("p", "", "That's a lot of prices. Look at the preview before you publish."));
+    var err = catErr();
+    var save = button("Save prices", "primary", function () { f.save(); });
+    save.setAttribute("aria-disabled", "true");
+    save.setAttribute("data-act", "save-prices");
+    var acts = el("div", "acts");
+    acts.appendChild(save);
+    var help = el("p", "help", "Prices are checked as you change them. Nothing is saved until you press Save.");
+    f.nodes = [help, problems.box, live, lots.box, err, acts];
+    f.err = err;
+    f.add = function (input, changed) {
+      f.inputs.push({ input: input, changed: changed, keep: input.getAttribute("aria-describedby") || "" });
+      /* A change event on leaving a field (pressing Save does) is not a new value: only a different value asks for a new check. */
+      var read = function () { return input.type === "checkbox" ? String(input.checked) : input.value; };
+      var last = read();
+      var again = function () {
+        var now = read();
+        if (now === last) return;
+        last = now;
+        f.touch();
+      };
+      input.addEventListener("input", again);
+      input.addEventListener("change", again);
+    };
+    f.touch = function () {
+      f.ok = false;
+      save.setAttribute("aria-disabled", "true");
+      err.textContent = "";
+      if (f.timer) clearTimeout(f.timer);
+      f.timer = setTimeout(f.run, 350);
+    };
+    var tie = function (on) {
+      f.inputs.forEach(function (x) {
+        if (on && x.changed()) {
+          x.input.setAttribute("aria-invalid", "true");
+          x.input.setAttribute("aria-describedby", (x.keep ? x.keep + " " : "") + problems.box.id);
+        } else {
+          x.input.removeAttribute("aria-invalid");
+          if (x.keep) x.input.setAttribute("aria-describedby", x.keep);
+          else x.input.removeAttribute("aria-describedby");
+        }
+      });
+    };
+    f.show = function (res) {
+      clear(problems.text);
+      clear(impact);
+      shownNode.hidden = true;
+      lots.box.hidden = true;
+      problems.box.hidden = true;
+      save.textContent = "Save prices";
+      save.setAttribute("aria-disabled", "true");
+      f.ok = false;
+      if (!res) { tie(false); return; }
+      var list = res.problems && res.problems.length ? res.problems : res.ok === false ? [res.message || "That could not be checked."] : [];
+      if (list.length) {
+        list.forEach(function (t) { problems.text.appendChild(el("p", "", t)); });
+        problems.box.hidden = false;
+        tie(true);
+        return;
+      }
+      tie(false);
+      if (res.shown) {
+        shownNode.textContent = "Visitors see: " + res.shown;
+        shownNode.hidden = false;
+      }
+      var imp = res.impact || { total: 0, lines: [], more: 0 };
+      var word = res.itemWord ? (imp.total === 1 ? res.itemWord.singular : res.itemWord.plural) : "pieces";
+      if (imp.total > 0) {
+        impact.appendChild(el("p", "snote", "This changes the price of " + imp.total + " " + word + "."));
+        var ul = el("ul", "nowlist");
+        imp.lines.forEach(function (l) { ul.appendChild(el("li", "", l.name + " (" + l.choice + "): " + l.was + " now " + l.now)); });
+        impact.appendChild(ul);
+        if (imp.more > 0) impact.appendChild(el("p", "help", "and " + imp.more + " more."));
+      }
+      if (res.warn) {
+        lots.box.hidden = false;
+        save.textContent = "Change " + imp.total + " prices";
+      }
+      save.removeAttribute("aria-disabled");
+      f.ok = true;
+    };
+    f.run = function () {
+      f.timer = null;
+      var c = collect();
+      f.edits = c.edits;
+      if (c.local.length) { f.show({ ok: true, problems: c.local }); return; }
+      if (c.edits.length === 0) { f.show(null); return; }
+      var mine = ++f.seq;
+      api("POST", CHECK_URL, { edits: c.edits, slug: slug || undefined }).then(function (res) {
+        if (mine === f.seq && sh.open) f.show(res);
+      }).catch(catFail);
+    };
+    f.save = function () {
+      if (!f.ok || save.getAttribute("aria-disabled") === "true") return;
+      save.setAttribute("aria-disabled", "true");
+      var mine = ++f.seq;
+      api("POST", SAVE_URL, { edits: f.edits, slug: slug || undefined }).then(function (res) {
+        if (!res.ok) { f.show(res); return; }
+        return Promise.all([refresh(), loadCatalog()]).then(function () {
+          if (mine !== f.seq) return;
+          announce(CHANGED);
+          if (sh.open) done(res);
+        });
+      }).catch(function (e) { save.removeAttribute("aria-disabled"); catFail(e); });
+    };
+    return f;
+  }
+
+  /* The Prices part of a piece's screen: its base price, and the amounts it has of its own. */
+  function piecePrices(nodes, slug, p) {
+    var pricing = CAT.data && CAT.data.pricing;
+    var g = catPart(nodes, "prices", "Prices");
+    if (!pricing) { g.appendChild(el("p", "snote", "Prices can't be changed here.")); return; }
+    var step = CAT.data.step || 1;
+    var ask = p.price === "ask";
+    var low = priceField(g, "Lowest price", ask ? "" : p.price && p.price.low, "price-low");
+    var high = priceField(g, "Highest price", ask ? "" : p.price && p.price.high);
+    var askLab = el("label", "opt");
+    var askBox = el("input", "");
+    askBox.setAttribute("type", "checkbox");
+    askBox.checked = ask;
+    askLab.appendChild(askBox);
+    askLab.appendChild(document.createTextNode("Price on request"));
+    g.appendChild(askLab);
+    var sync = function () { low.disabled = askBox.checked; high.disabled = askBox.checked; };
+    askBox.addEventListener("change", sync);
+    sync();
+    var rows = [];
+    var form;
+    (p.options || []).forEach(function (gid) {
+      var group = null;
+      pricing.groups.forEach(function (x) { if (x.id === gid) group = x; });
+      if (!group) return;
+      var exact = pricing.exact && pricing.exact[slug] && pricing.exact[slug][gid] ? pricing.exact[slug][gid] : null;
+      var amounts = pricing.amounts && pricing.amounts[slug] && pricing.amounts[slug][gid] ? pricing.amounts[slug][gid] : null;
+      var kind = exact ? "exact" : amounts ? "amounts" : null;
+      if (!kind) { g.appendChild(el("p", "help", group.name + ": uses the amounts on the Prices screen.")); return; }
+      var table = exact || amounts;
+      var fs = el("fieldset", "");
+      fs.appendChild(el("legend", "fld", group.name));
+      var choices = [];
+      group.choices.forEach(function (c) {
+        var text = (kind === "exact" ? "Price with " : "Adds with ") + c.label;
+        var input = priceField(fs, text, Object.prototype.hasOwnProperty.call(table, c.id) ? table[c.id] : "");
+        choices.push({ id: c.id, input: input, label: text, was: Object.prototype.hasOwnProperty.call(table, c.id) ? String(table[c.id]) : "" });
+      });
+      if (kind === "amounts") fs.appendChild(el("p", "help", "Leave an amount empty to not offer that choice."));
+      g.appendChild(fs);
+      rows.push({ kind: kind, gid: gid, choices: choices });
+    });
+    var collect = function () {
+      var local = [];
+      var out = [];
+      var value = "ask";
+      if (!askBox.checked) {
+        var l = readNumber(low.value, 1);
+        var h = readNumber(high.value, 1);
+        if (l === null) local.push("Give the lowest price as a whole number.");
+        else if (h === null) local.push("Give the highest price as a whole number.");
+        else if (h < l) local.push("The highest price can't be below the lowest.");
+        else value = { low: l, high: h };
+      }
+      if (!local.length && stable(value) !== stable(p.price)) out.push({ page: pieceKey(slug), pointer: "/price", value: value });
+      ["amounts", "exact"].forEach(function (kind) {
+        var mine = rows.filter(function (r) { return r.kind === kind; });
+        if (!mine.length) return;
+        var current = pricing[kind] && pricing[kind][slug] ? pricing[kind][slug] : {};
+        var next = clone(current);
+        mine.forEach(function (r) {
+          var obj = {};
+          r.choices.forEach(function (c) {
+            var t = c.input.value.trim();
+            if (t === "") return;
+            var n = readNumber(t, step);
+            if (n === null) local.push(c.label + " needs " + (step < 1 ? "a number, such as 12 or 12.50." : "a whole number."));
+            else obj[c.id] = n;
+          });
+          if (Object.keys(obj).length) next[r.gid] = obj;
+          else delete next[r.gid];
+        });
+        if (stable(next) !== stable(current)) out.push({ page: PRICING_PAGE, pointer: "/" + kind + "/" + slug, value: Object.keys(next).length ? next : null });
+      });
+      return { edits: out, local: local };
+    };
+    form = priceForm(slug, collect, function () { pieceView(slug, CHANGED, "price-low"); });
+    var changedOf = function (input, was) { return function () { return input.value.trim() !== was; }; };
+    form.add(low, changedOf(low, ask ? "" : String(p.price && p.price.low)));
+    form.add(high, changedOf(high, ask ? "" : String(p.price && p.price.high)));
+    form.add(askBox, function () { return askBox.checked !== ask; });
+    rows.forEach(function (r) { r.choices.forEach(function (c) { form.add(c.input, changedOf(c.input, c.was)); }); });
+    form.nodes.forEach(function (n) { g.appendChild(n); });
+  }
+
+  /* The Prices screen: the options, the estimate, and a way to each piece's own prices. */
+  function pricesView(note) {
+    sheetSay("");
+    loadCatalog().then(function (data) {
+      if (!sh.open) return;
+      var pricing = data && data.pricing;
+      if (!pricing) { showView({ id: "prices", title: "Prices", nodes: [el("p", "snote", "Prices can't be changed here.")] }); return; }
+      var step = data.step || 1;
+      var nodes = [];
+      if (note) {
+        var noted = el("p", "snote", note);
+        noted.setAttribute("role", "status");
+        nodes.push(noted);
+      }
+      var inputs = [];
+      var groupsOut = [];
+      var go = catPart(nodes, "options", "Options");
+      pricing.groups.forEach(function (group) {
+        var fs = el("fieldset", "");
+        fs.appendChild(el("legend", "fld", group.name));
+        var rows = [];
+        group.choices.forEach(function (c) {
+          var row = el("div", "chrow");
+          row.setAttribute("role", "group");
+          row.setAttribute("aria-label", c.label);
+          row.appendChild(el("span", "cn", c.label));
+          var kind = "add" in c ? "add" : "multiply";
+          var sel = el("select", "");
+          sel.setAttribute("aria-label", c.label + ": how it changes the price");
+          [["add", "Adds"], ["multiply", "Multiplies by"]].forEach(function (pair) {
+            var o = el("option", "", pair[1]);
+            o.value = pair[0];
+            if (pair[0] === kind) o.selected = true;
+            sel.appendChild(o);
+          });
+          var num = el("input", "");
+          num.setAttribute("type", "text");
+          num.setAttribute("inputmode", "decimal");
+          num.setAttribute("aria-label", c.label + ": amount");
+          num.value = String(kind === "add" ? c.add : c.multiply);
+          row.appendChild(sel);
+          row.appendChild(num);
+          fs.appendChild(row);
+          var was = { kind: kind, text: num.value };
+          rows.push({ c: c, sel: sel, num: num, was: was });
+          inputs.push({ input: sel, changed: function () { return sel.value !== was.kind; } });
+          inputs.push({ input: num, changed: function () { return num.value.trim() !== was.text; } });
+        });
+        groupsOut.push({ group: group, rows: rows });
+        go.appendChild(fs);
+      });
+      var ge = catPart(nodes, "estimate", "Estimate");
+      var roundId = priceLabel(ge, "Round estimates to a multiple of");
+      var round = el("select", "");
+      round.id = roundId;
+      PRICE_ROUNDING.forEach(function (n) { var o = el("option", "", String(n)); o.value = String(n); if (n === pricing.rounding) o.selected = true; round.appendChild(o); });
+      ge.appendChild(round);
+      var spread = priceField(ge, "Spread, in percent (0 to 50)", pricing.spread);
+      var fee = pricing.perPerson;
+      var feeIn = null;
+      if (fee) {
+        feeIn = {
+          amount: priceField(ge, fee.label + ": amount per person", fee.amount),
+          min: priceField(ge, fee.label + ": fewest", fee.min),
+          max: priceField(ge, fee.label + ": most", fee.max)
+        };
+      }
+      var noteId = priceLabel(ge, "Note under every estimate");
+      var note = el("textarea", "");
+      note.id = noteId;
+      note.setAttribute("rows", "3");
+      note.setAttribute("maxlength", "160");
+      note.value = pricing.note;
+      ge.appendChild(note);
+
+      var collect = function () {
+        var local = [];
+        var out = [];
+        var next = clone(pricing.groups);
+        groupsOut.forEach(function (go2, gi) {
+          go2.rows.forEach(function (r, ci) {
+            var txt = r.num.value.trim();
+            var entry = { id: r.c.id, label: r.c.label };
+            if (r.sel.value === "multiply") {
+              var m = Number(txt);
+              if (txt === "" || isNaN(m) || m <= 0) { local.push(r.c.label + " needs a multiplier above 0, such as 1.5."); return; }
+              entry.multiply = m;
+            } else {
+              var n = readNumber(txt, step);
+              if (n === null) { local.push(r.c.label + " needs " + (step < 1 ? "a number, such as 12 or 12.50." : "a whole number.")); return; }
+              entry.add = n;
+            }
+            next[gi].choices[ci] = entry;
+          });
+        });
+        if (!local.length && stable(next) !== stable(pricing.groups)) out.push({ page: PRICING_PAGE, pointer: "/groups", value: next });
+        var rv = Number(round.value);
+        if (rv !== pricing.rounding) out.push({ page: PRICING_PAGE, pointer: "/rounding", value: rv });
+        var sv = Number(spread.value.trim());
+        if (spread.value.trim() === "" || isNaN(sv) || sv < 0 || sv > 50) local.push("Spread needs a number from 0 to 50.");
+        else if (sv !== pricing.spread) out.push({ page: PRICING_PAGE, pointer: "/spread", value: sv });
+        if (feeIn) {
+          var a = readNumber(feeIn.amount.value, step);
+          var mn = readNumber(feeIn.min.value, 1);
+          var mx = readNumber(feeIn.max.value, 1);
+          if (a === null) local.push(fee.label + " needs an amount as a number.");
+          else if (mn === null || mx === null) local.push(fee.label + " needs a fewest and a most, as whole numbers.");
+          else if (mx < mn) local.push(fee.label + ": the most can't be below the fewest.");
+          else if (a !== fee.amount || mn !== fee.min || mx !== fee.max) out.push({ page: PRICING_PAGE, pointer: "/perPerson", value: Object.assign({}, fee, { amount: a, min: mn, max: mx }) });
+        }
+        var nv = note.value.trim();
+        if (nv.length < 1 || nv.length > 160) local.push("The note needs 1 to 160 characters. It has " + nv.length + ".");
+        else if (nv !== pricing.note) out.push({ page: PRICING_PAGE, pointer: "/note", value: nv });
+        return { edits: out, local: local };
+      };
+      var form = priceForm(null, collect, function () { pricesView(CHANGED); });
+      inputs.forEach(function (x) { form.add(x.input, x.changed); });
+      form.add(round, function () { return Number(round.value) !== pricing.rounding; });
+      form.add(spread, function () { return spread.value.trim() !== String(pricing.spread); });
+      if (feeIn) {
+        form.add(feeIn.amount, function () { return feeIn.amount.value.trim() !== String(fee.amount); });
+        form.add(feeIn.min, function () { return feeIn.min.value.trim() !== String(fee.min); });
+        form.add(feeIn.max, function () { return feeIn.max.value.trim() !== String(fee.max); });
+      }
+      form.add(note, function () { return note.value.trim() !== pricing.note; });
+      var word = data.itemWord.singular;
+      var gs = catPart(nodes, "each", "Each " + word + "'s prices");
+      var findId = priceLabel(gs, "Find a " + word);
+      var find = el("input", "");
+      find.id = findId;
+      find.setAttribute("type", "text");
+      find.setAttribute("autocomplete", "off");
+      gs.appendChild(find);
+      var found = el("p", "help");
+      found.setAttribute("role", "status");
+      var results = el("ul", "frows");
+      gs.appendChild(found);
+      gs.appendChild(results);
+      find.addEventListener("input", function () {
+        clear(results);
+        var q = find.value.trim().toLowerCase();
+        if (!q) { found.textContent = ""; return; }
+        var hits = data.pieces.filter(function (x) { return x.name.toLowerCase().indexOf(q) >= 0; });
+        found.textContent = hits.length === 0 ? "Nothing found." : hits.length > 8 ? "Showing 8 of " + hits.length + ". Type more to narrow it down." : hits.length + " found.";
+        hits.slice(0, 8).forEach(function (x) {
+          var li = el("li", "frow");
+          var text = el("div", "ftext");
+          var open = button(x.name, "act", function () { pieceView(x.slug, "", "price-low"); });
+          open.setAttribute("data-act", "price-" + x.slug);
+          text.appendChild(open);
+          li.appendChild(text);
+          results.appendChild(li);
+        });
+      });
+      nodes.splice.apply(nodes, [note ? 3 : 2, 0].concat(form.nodes));
+      showView({ id: "prices", title: "Prices", nodes: nodes });
+      sh.err = form.err;
+    }).catch(catFail);
   }
 
   /* ---------- the Page screen: your pages, and this page's name and search words ---------- */

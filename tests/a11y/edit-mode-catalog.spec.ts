@@ -8,6 +8,8 @@ import { activate, assets, axeClean, chooseFile, isTouch, JPEG, ownerSession, pa
 const json = (value: unknown): string => JSON.stringify(value, null, 2) + "\n";
 const ITEMS = exampleCatalog.items;
 const FIRST = ITEMS[0]!;
+/** A piece that has amounts of its own for its glaze colour (the example has none), so its Prices part has rows to change. */
+const AMOUNTS = ITEMS.find((item) => item.slug === "small-jug-cobalt-glaze")!;
 const FIRST_NAME = String(FIRST.data["name"]);
 const MANY = ITEMS.find((item) => (item.data["photos"] as unknown[]).length === 4)!;
 const MANY_PHOTOS = MANY.data["photos"] as { src: string; alt: string }[];
@@ -17,7 +19,7 @@ function files(): Record<string, string> {
   const out: Record<string, string> = {
     ...pageFiles(),
     "src/content/catalog.json": json(exampleCatalog.settings),
-    "src/content/pricing.json": json(exampleCatalog.pricing),
+    "src/content/pricing.json": json({ ...exampleCatalog.pricing, amounts: { [AMOUNTS.slug]: { "glaze-colour": { ash: 0, celadon: 20, cobalt: 35, rust: 25 } } } }),
     "src/content/pages/catalog.json": json({ path: "/catalog", title: "Catalog", description: "Pieces made to order.", status: "live", blocks: [{ type: "hero", content: { title: "The catalog" } }, { type: "catalog", content: { heading: "Pieces" } }] }),
   };
   for (const path of exampleCardPaths) out[`public${path}`] = "card-bytes";
@@ -223,4 +225,73 @@ test("New, Piece: a short form with a photo starts a draft, and Show on the site
   await press(piece.getByRole("button", { name: "Show on the site", exact: true }), touch);
   await expect(piece.getByText("Draft: not on your site yet")).toHaveCount(0);
   await expect(piece.getByRole("button", { name: "Hide from the site" })).toBeVisible();
+});
+
+test("a piece's amount shows the new visitor price and saves as one step with Undo; a refused change says why and keeps Save off", async ({ page, context, browserName }, testInfo) => {
+  const { bar, touch } = await start(page, context, browserName, testInfo);
+  const view = await openPiece(page, card(page, AMOUNTS.slug), touch, String(AMOUNTS.data["name"]));
+  const prices = view.getByRole("group", { name: "Prices" });
+  const save = prices.getByRole("button", { name: "Save prices" });
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  const first = prices.getByLabel("Adds with Ash");
+  await expect(first).toHaveValue("0");
+  const before = (await view.getByText(/^Visitors see:/).first().textContent()) ?? "";
+  await first.fill("10");
+  await expect(save).not.toHaveAttribute("aria-disabled", "true");
+  await expect(prices.getByText(/^Visitors see:/)).toBeVisible();
+  await expect(prices.getByText("This changes the price of 1 piece.")).toBeVisible();
+  await axeClean(page);
+  await expectTargets(view);
+  if (touch) expect((await sheet(page).boundingBox())!.height).toBeLessThanOrEqual(844 * 0.55);
+  await press(save, touch);
+  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(view.getByLabel("Adds with Ash")).toHaveValue("10");
+  await expect.poll(async () => (await view.getByText(/^Visitors see:/).first().textContent()) ?? "").not.toBe(before);
+  await page.keyboard.press("Escape");
+  await bar.getByRole("button", { name: /^Undo/ }).click();
+  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+
+  const again = await openPiece(page, card(page, AMOUNTS.slug), touch, String(AMOUNTS.data["name"]));
+  const ash = again.getByRole("group", { name: "Prices" }).getByLabel("Adds with Ash");
+  await ash.fill("");
+  const refusal = again.getByRole("group", { name: "Prices" }).getByRole("alert").filter({ hasText: /Ash/ });
+  await expect(refusal).toBeVisible();
+  await expect(ash).toHaveAttribute("aria-invalid", "true");
+  expect(await ash.getAttribute("aria-describedby")).toContain((await refusal.getAttribute("id")) ?? "none");
+  await expect(again.getByRole("button", { name: "Save prices" })).toHaveAttribute("aria-disabled", "true");
+  await axeClean(page);
+});
+
+test("the Prices screen: a change that moves ten or more prices warns and says how many, and still saves", async ({ page, context, browserName }, testInfo) => {
+  const { bar, touch } = await start(page, context, browserName, testInfo);
+  const dlg = await openAt(page, card(page, FIRST.slug), touch);
+  await activate(page, tile(dlg, "Catalog"), touch);
+  const list = sheet(page, "Your pieces");
+  await activate(page, list.getByRole("button", { name: "Prices", exact: true }), touch);
+  const view = sheet(page, "Prices");
+  await expect(view).toBeVisible();
+  for (const part of ["Options", "Estimate", "Each piece's prices"]) await expect(view.getByRole("group", { name: part, exact: true })).toBeVisible();
+  const celadon = view.getByRole("group", { name: "Celadon", exact: true });
+  await expect(celadon.getByLabel("Celadon: amount")).toHaveValue("20");
+  await axeClean(page);
+  await expectTargets(view);
+  await celadon.getByLabel("Celadon: amount").fill("25");
+  await expect(view.getByText("That's a lot of prices. Look at the preview before you publish.")).toBeVisible();
+  await expect(view.getByText(/^This changes the price of \d+ pieces\.$/)).toBeVisible();
+  const save = view.getByRole("button", { name: /^Change \d+ prices$/ });
+  await expect(save).not.toHaveAttribute("aria-disabled", "true");
+  await axeClean(page);
+  await celadon.getByLabel("Celadon: amount").fill("2x");
+  await expect(view.getByRole("alert").filter({ hasText: /Celadon needs/ })).toBeVisible();
+  await expect(view.getByRole("button", { name: "Save prices" })).toHaveAttribute("aria-disabled", "true");
+  await celadon.getByLabel("Celadon: amount").fill("25");
+  await press(view.getByRole("button", { name: /^Change \d+ prices$/ }), touch);
+  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(sheet(page, "Prices").getByText("Changed, not published.")).toBeVisible();
+  await expect(sheet(page, "Prices").getByRole("group", { name: "Celadon", exact: true }).getByLabel("Celadon: amount")).toHaveValue("25");
+
+  // A piece is found by its name and opens at its prices.
+  await sheet(page, "Prices").getByLabel("Find a piece").fill("small jug");
+  await activate(page, sheet(page, "Prices").getByRole("button", { name: /^Small jug/ }).first(), touch);
+  await expect(sheet(page, /^Small jug/).getByLabel("Lowest price")).toBeFocused();
 });

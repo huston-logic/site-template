@@ -104,4 +104,26 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     const again = sheet(page, "Your pieces");
     await expect(again.getByRole("button", { name: "Tried bowl" })).toHaveAccessibleDescription("Hidden");
   });
+
+  test("a base price changes, the visitor price follows, and a reload keeps it", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await page.goto("/blocks?try-it");
+    const bar = page.getByRole("region", { name: "Edit mode demo" });
+    const dlg = await openAt(page, card(page, FIRST.slug), touch);
+    await activate(page, tile(dlg, "Piece"), touch);
+    const view = sheet(page, named(FIRST_NAME));
+    const prices = view.getByRole("group", { name: "Prices" });
+    await prices.getByLabel("Lowest price").fill("70");
+    await prices.getByLabel("Highest price").fill("90");
+    await expect(prices.getByText("Visitors see: $70 to $90")).toBeVisible();
+    await expect(prices.getByText("This changes the price of 1 piece.")).toBeVisible();
+    await axeClean(page);
+    await press(prices.getByRole("button", { name: "Save prices" }), touch);
+    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await page.reload();
+    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    const back = await openAt(page, card(page, FIRST.slug), touch);
+    await activate(page, tile(back, "Piece"), touch);
+    await expect(sheet(page, named(FIRST_NAME)).getByText("Visitors see: $70 to $90").first()).toBeVisible();
+  });
 });

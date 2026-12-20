@@ -19,7 +19,7 @@ import { plainProblems, type PlainNames } from "../../../src/catalog/plain-probl
 import type { PriceItem } from "../../../src/catalog/schema.ts";
 import { priceImpact, type Impact, type ImpactItem } from "../price-impact.ts";
 import { SLUG_RE } from "../../../src/collections/schema.ts";
-import type { CatalogSettings } from "../../../src/catalog/schema.ts";
+import type { CatalogSettings, PricingTable } from "../../../src/catalog/schema.ts";
 import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type Swatch } from "../../../src/edit-mode/site-view.ts";
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
@@ -159,7 +159,7 @@ export interface EditorDoc {
   /** A video's or an episode's address (build 9, T2): the screen that changes it checks the address on the embed allowlist. */
   link?: { pointer: string; label: string; kind: "video" | "audio"; value: string; max: number };
   /** A catalog piece with the draft applied (catalog editing): the fields that are not words, for the Piece screen. */
-  piece?: { status: "live" | "draft" | "archived"; available: boolean; photos: unknown[]; filters: Record<string, unknown>; price: unknown; shown: string };
+  piece?: { status: "live" | "draft" | "archived"; available: boolean; photos: unknown[]; filters: Record<string, unknown>; price: unknown; shown: string; options: string[] };
 }
 
 /** A section that shows a collection (build 9, T1): what the New screen offers there. */
@@ -353,6 +353,10 @@ export interface CatalogListData {
   itemWord: { singular: string; plural: string };
   filters: CatalogSettings["filters"];
   pieces: CatalogPiece[];
+  /** The pricing table with the draft applied, or null when the file is missing or fails its own check. */
+  pricing: PricingTable | null;
+  /** 1 for whole units, 0.01 where the site's own price check accepts cents. */
+  step: 1 | 0.01;
 }
 
 export interface CatalogNewInput {
@@ -1407,7 +1411,8 @@ function pieceOf(snapshot: Snapshot, draft: Draft, key: string, doc: Record<stri
     photos: Array.isArray(record.photos) ? record.photos : [],
     filters: isObject(record.filters) ? record.filters : {},
     price: record.price ?? null,
-    shown: visitorPrice(record, pricingOf(snapshot.settings.get("pricing")), slug),
+    shown: visitorPrice(record, pricingOf(withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft))), slug),
+    options: Array.isArray(record.options) ? record.options.filter((entry): entry is string => typeof entry === "string") : [],
   };
 }
 
@@ -2602,7 +2607,7 @@ function build(deps: DraftDeps): Built {
         const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
         if (settings === null) return problemsOf([NO_CATALOG]);
         const draft = await load(owner);
-        return { text: "The catalog's pieces.", data: { itemWord: settings.itemWord, filters: settings.filters, pieces: catalogPieces(snapshot, draft) } };
+        return { text: "The catalog's pieces.", data: { itemWord: settings.itemWord, filters: settings.filters, pieces: catalogPieces(snapshot, draft), pricing: pricingOf(withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft))), step: amountStep(withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft))) } };
       }, { problems: [GITHUB_DOWN] });
     },
 
