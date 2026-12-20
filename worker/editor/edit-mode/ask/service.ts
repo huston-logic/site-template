@@ -269,7 +269,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       const result: ProviderResult = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system: prompt.system, user: prompt.user, fieldIds: prompt.fields.map((field) => field.id), size: true, ...(catalog ? { priceChange: true } : {}), ...(structure ? { sections: { types: [...new Set(structure.choices.map((choice) => choice.type))], variants: [...new Set(structure.choices.map((choice) => choice.variant))] } } : {}), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await meter.refund(taken.charged);
-        log("ask_no_answer", { status: result.status });
+        log("ask_no_answer", { status: result.status, reason: result.reason });
+        if (result.reason === "limit") log("platform_call_limit", { where: "assistant" });
         return reply(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
       }
       answered = true;
@@ -337,7 +338,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       const result = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system: prompt.system, user: prompt.user, fieldIds: [], tools: suggestTools(), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await meter.refund(taken.charged);
-        log("suggest_no_answer", { status: result.status });
+        log("suggest_no_answer", { status: result.status, reason: result.reason });
+        if (result.reason === "limit") log("platform_call_limit", { where: "assistant" });
         return answer(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
       }
       answered = true;
@@ -676,7 +678,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       if (result.kind === "no-answer") {
         await giveBack();
         await failed(false);
-        log("plan_no_answer", { status: result.status });
+        log("plan_no_answer", { status: result.status, reason: result.reason });
+        if (result.reason === "limit") log("platform_call_limit", { where: "assistant" });
         return reply(502, { ok: false, outcome: "unavailable", message: `${UNAVAILABLE_BUILD}${retry}` });
       }
       await meter.addUsage(settings.planModel, result.usage);
