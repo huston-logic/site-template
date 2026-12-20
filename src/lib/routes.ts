@@ -1,7 +1,7 @@
 // The single list of site routes. The sitemap, the accessibility check (tests/a11y) and Lighthouse CI (lighthouserc.cjs)
 // all read it, so a page added as a file in src/content/pages is listed for search engines and scanned by CI.
 // Plain Node (type stripping) and Playwright load this file: relative imports with .ts, no aliases, no enums.
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { THANKS_PATH } from "../blocks/schema.ts";
 import { exampleCatalog } from "../catalog/example.ts";
@@ -96,5 +96,22 @@ const giftCardThanks = ["/gift-cards/thanks"].filter(() => existsSync(join(proce
 /** The booking thank-you page is built only while booking is on (finish-build removes it otherwise), so it is listed only when the build in `out/` has it. */
 const bookingThanks = ["/booking/thanks"].filter(() => existsSync(join(process.cwd(), "out", "booking", "thanks.html")));
 
+/**
+ * The owner's pages that an editor-on build writes into `out/_owner/`: the handoff guide (finish-build) and the monthly notes
+ * (the list and one page per saved month, writeOwnerNotes). They are served only to the signed-in owner (the public side of
+ * /_owner/ is a 404, worker/index.ts), so each is listed only if the build in `outDir` has it: the accessibility scan covers it
+ * and the built-pages test finds it. Newest month first.
+ */
+export function ownerRoutes(outDir: string): string[] {
+  const has = (...parts: string[]) => existsSync(join(outDir, "_owner", ...parts));
+  const months = has("notes")
+    ? readdirSync(join(outDir, "_owner", "notes"))
+        .flatMap((name) => (/^\d{4}-\d{2}\.html$/.test(name) ? [name.slice(0, -5)] : []))
+        .sort()
+        .reverse()
+    : [];
+  return [...(has("guide", "index.html") ? ["/_owner/guide"] : []), ...(has("notes", "index.html") ? ["/_owner/notes"] : []), ...months.map((month) => `/_owner/notes/${month}`)];
+}
+
 /** Real pages that stay out of the sitemap (noindex): the thanks page, the showcase, one example item page, draft posts and draft catalog items. The other example item pages are `showcaseItemRoutes`. */
-export const noindexRoutes = [THANKS_PATH, ...giftCardThanks, ...bookingThanks, showcaseRoute, darkShowcaseRoute, exampleItemRoute, ...blog.draftPosts, ...catalogItemRoutes.drafts];
+export const noindexRoutes = [THANKS_PATH, ...giftCardThanks, ...bookingThanks, ...ownerRoutes(join(process.cwd(), "out")), showcaseRoute, darkShowcaseRoute, exampleItemRoute, ...blog.draftPosts, ...catalogItemRoutes.drafts];
