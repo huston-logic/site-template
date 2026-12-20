@@ -9,7 +9,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 to #112 merged with every required check green; one-command setup: #114 and #115 merged with every required check green. Owner home look: #118 merged with every required check green; Edit mode on by default: #119 open, auto-merge queued.
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 to #112 merged with every required check green; one-command setup: #114 and #115 merged with every required check green. Owner home look: #118 and Edit mode on by default: #119 merged with every required check green. Editor call budget: #123 and #124 merged with every required check green; #122 auto-merge queued.
 - **Edit mode (#61 to #104; on by default with the editor since #119):** every sheet starts with the ask line (type or speak; free commands cost no credit, #104); one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Catalog editing in Edit mode (#110 to #112), off by default** (`editor.editMode.catalog.enabled`): tap a piece to change its words, photos,
@@ -17,6 +17,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
   or more prices; bulk price asks the Worker counts and applies. Mocks and the fake AI only; try-it on the `/blocks` example.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
+- **Editor call budget (#122 to #124):** no editor request passes 25 outgoing calls on a 40-page, 60-item, 10-form test site (an ask: 620 to 16); file texts are read in batches and cached by sha in `EDITOR_KV`; failures log one fixed reason word.
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults (item 31).
 
 ## Needs Grant
@@ -126,25 +127,24 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 61. From #118 and #119: port both to ghuston/huston-tech-website and Dylan's site in a session with those repos attached (not attached here; a site that
    set `editMode.enabled: false` keeps it). Decide (design): the filled accent tile and the desktop columns (spec, "AI-default flags"). Dependabot: 4 open
    alerts on dev-only `minimatch` and `glob` (1 high); an upgrade, so yours to approve. Then the 5-step phone check on the first editor site.
+62. From the editor call budget run (#122 to #124): port #123 and #124 (and #122's HOSTING.md section) to ghuston/huston-tech-website in a session with it attached (not attached here; its own #123 already has the ask's reason words), then one ask on the live site and its log; confirm hustonlogic.com's account is on Workers Paid with `npm run provision -- --check ../huston-tech-website` (the plan line needs Account > Billing > Read; if a paid account reads as Free, send the line to Claude: the subscription's name was guessed without a live account). Then Dylan's and Jewelry Creation Studios' sites.
 
 ## For the master
 
 Earlier lines: `docs/history/STATUS-history.md`.
+- Every client site runs on the Workers Paid plan: on the Free plan one Edit mode ask could pass the 50-call limit per request and fail at random.
+- Editing a site now makes far fewer calls (one ask: 620 to 16 on a large test site), and every failure says why in the log.
 - A new client with the editor on can edit by tapping at once: Edit mode is now on by default; the ask box and uploads still wait for their set-up.
 - The owner home has a finished look in each client's own colors, with Edit this site first.
 
-## Last run: owner home look and Edit mode on by default (2026-12-20)
+## Last run: editor call budget (2026-12-20)
 
-Process run of Grant's brief of 20 December. Opus planned, wrote the design direction, critiqued screenshots and reviewed; Sonnet implemented;
-Haiku wrote the Edit mode docs. Design: `docs/superpowers/specs/2026-12-20-owner-home-look-design.md`.
-- **#118** (merged, every required check green): the owner home, sub-pages, guide (screen only) and notes restyled from `editor.pageColors`;
-  critique at 390 and 1440 found 5 things, the reviews 4 (contrast fallback, 4-digit colors, the notes' hex guard, dead CSS); all fixed.
-- **#119** (auto-merge queued): Edit mode on by default; editor-off builds pixel-identical (22 of 22), `_headers` and `wrangler.jsonc` unchanged; provision
-  plan and "left for you" list match; reviews found 2 provision gaps and a stale docstring, fixed.
+- Process run of Grant's brief of 20 December (hustonlogic.com's asks passed the Free plan's 50 calls). Opus planned and reviewed; Sonnet implemented in three parallel worktrees; review-code and review-security ran once on each branch and every finding was fixed.
+- **#124** (merged, every required check green): call-counting harness and budget test (≤ 25 outgoing calls per request; 72 routes, table in the PR), GraphQL batch reads, the `blob:<sha>` cache. **#123** (merged, every required check green): one fixed reason word in every GitHub and assistant failure log, `platform_call_limit`. **#122** (green, auto-merge queued after #124): `provision --check` reports the Workers plan; HOSTING.md and PROVISION.md say client sites run on Workers Paid and why.
 
 | Measure | Value |
 |---|---|
-| Wall-clock time | about 07:30 to 09:05 UTC, with a 30-minute pause for usage |
-| Commits | 6: 3 in #118, 2 in #119, 1 here |
-| Time in checks | about 25 minutes (`check:fast` 5 times, 3 full checks, owner a11y specs 3 times, the pixel-identical gate) |
-| Time waiting on CI | about 25 minutes for #118, in parallel with #119's reviews |
+| Wall-clock time | about 21:15 to 23:05 UTC, with a 35-minute pause for usage |
+| Commits | 11: 5 in #124 (one merges `main`), 3 in #123, 2 in #122, 1 here |
+| Time in checks | about 30 minutes (`check:fast` per commit, 7 full checks across the three branches) |
+| Time waiting on CI | about 25 minutes, mostly in parallel with reviews |

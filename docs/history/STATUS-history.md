@@ -5,6 +5,22 @@ Rules for keeping it: CLAUDE.md, "Status and source of truth". Task list for the
 Last verified with `gh` on 2026-11-22.
 
 
+## Last run: owner home look and Edit mode on by default (2026-12-20)
+
+Process run of Grant's brief of 20 December. Opus planned, wrote the design direction, critiqued screenshots and reviewed; Sonnet implemented;
+Haiku wrote the Edit mode docs. Design: `docs/superpowers/specs/2026-12-20-owner-home-look-design.md`.
+- **#118** (merged, every required check green): the owner home, sub-pages, guide (screen only) and notes restyled from `editor.pageColors`;
+  critique at 390 and 1440 found 5 things, the reviews 4 (contrast fallback, 4-digit colors, the notes' hex guard, dead CSS); all fixed.
+- **#119** (auto-merge queued): Edit mode on by default; editor-off builds pixel-identical (22 of 22), `_headers` and `wrangler.jsonc` unchanged; provision
+  plan and "left for you" list match; reviews found 2 provision gaps and a stale docstring, fixed.
+
+| Measure | Value |
+|---|---|
+| Wall-clock time | about 07:30 to 09:05 UTC, with a 30-minute pause for usage |
+| Commits | 6: 3 in #118, 2 in #119, 1 here |
+| Time in checks | about 25 minutes (`check:fast` 5 times, 3 full checks, owner a11y specs 3 times, the pixel-identical gate) |
+| Time waiting on CI | about 25 minutes for #118, in parallel with #119's reviews |
+
 ## Last run: catalog editing in Edit mode (2026-12-20)
 
 Process run of Grant's brief of 20 December. Opus planned, reviewed and wrote the design; Sonnet implemented (up to three in parallel
