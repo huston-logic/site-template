@@ -197,6 +197,7 @@ The owner always sees the same plain sentence ("GitHub could not be reached" or 
 - `network`: the call could not be made at all.
 - `key` (GitHub): the App's private key could not be read.
 - `auth`, `rate_limit`, `not_found`, `conflict`, `server`, `http` (GitHub, from the reply's status): 401; 403 or 429 with GitHub's rate-limit headers; 404; 409 or 422; 500 and up; anything else.
+- `truncated` (GitHub): the repository is too large for GitHub to list all its files at once, so the editor stops rather than read a short list.
 - `graphql` (GitHub): a GraphQL read answered with an error of a kind not named above (a `RATE_LIMITED` error is `rate_limit`, `NOT_FOUND` alone is `not_found`).
 - The assistant's own error type, for example `authentication_error` or `invalid_request_error`, when the reply gives a short one; otherwise `http`.
 

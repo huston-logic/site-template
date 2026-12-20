@@ -565,3 +565,9 @@ test("a key that cannot be read is reason key; the last attempt's reason is kept
   const retried = await failureOf(tokenThen(() => (++calls === 1 ? new Response("{}", { status: 503 }) : (() => { throw new TypeError("x"); })())));
   assert.equal(retried.error.reason, "request");
 });
+
+test("a tree listing GitHub cut short is an error, never a short list of files", async () => {
+  const { fetcher } = mock({ ...TOKEN_ROUTE, "GET /repos/acme/site/git/trees/t1?recursive=1": { json: { tree: [{ path: "a.json", sha: sha(1), type: "blob" }], truncated: true } } });
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  await assert.rejects(gh.tree("t1"), (e: unknown) => e instanceof GitHubError && e.operation === "read tree" && e.reason === "truncated");
+});

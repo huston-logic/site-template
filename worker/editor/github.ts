@@ -381,6 +381,11 @@ export function createGitHub(opts: GitHubOptions): GitHub {
 
     async tree(treeSha) {
       const data = await get("read tree", `/git/trees/${encodeURIComponent(treeSha)}?recursive=1`);
+      // On a very large repository GitHub lists only part of the tree: a file missing from a short list would read as deleted.
+      if (data.truncated === true) {
+        logFailure("read tree", 413, "truncated");
+        throw new GitHubError(413, "read tree", "truncated");
+      }
       const entries = Array.isArray(data.tree) ? data.tree : [];
       return entries.flatMap((item): TreeEntry[] => {
         const entry = asJson(item);

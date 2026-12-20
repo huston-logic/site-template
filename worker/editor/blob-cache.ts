@@ -14,6 +14,9 @@ const KV_BATCH = 100;
 const TTL_SECONDS = 30 * 24 * 60 * 60;
 /** A page or item file is a few KB; anything bigger is read from GitHub each time rather than stored. */
 const MAX_CACHED_BYTES = 1024 * 1024;
+/** One request writes at most this many texts, so a cold read of a big site stays far under the platform's 1,000 calls to its own
+ * services per request; later requests write the rest. */
+const MAX_WRITES_PER_REQUEST = 200;
 
 const encoder = new TextEncoder();
 
@@ -36,6 +39,7 @@ export interface BlobCache {
 export function createBlobCache(deps: { github: Pick<GitHub, "blobs">; kv?: KVNamespace }): BlobCache {
   const { github, kv } = deps;
   const held = new Map<string, string | null>();
+  let written = 0;
 
   /** What KV holds for these shas, each checked against its sha. Never throws. */
   async function fromKv(shas: string[]): Promise<Map<string, string>> {
@@ -64,7 +68,15 @@ export function createBlobCache(deps: { github: Pick<GitHub, "blobs">; kv?: KVNa
 
   async function remember(texts: Map<string, string | null>): Promise<void> {
     if (!kv) return;
-    const writes = [...texts].filter((entry): entry is [string, string] => typeof entry[1] === "string" && encoder.encode(entry[1]).length <= MAX_CACHED_BYTES);
+    const sized = [...texts].filter((entry): entry is [string, string] => typeof entry[1] === "string" && encoder.encode(entry[1]).length <= MAX_CACHED_BYTES);
+    // Only a text that hashes to its sha is stored, so the cache never holds what the sha does not name.
+    const checked = await Promise.all(sized.map(async ([sha, text]) => ((await gitBlobSha(text)) === sha ? ([sha, text] as [string, string]) : null)));
+    const unnamed = checked.filter((entry) => entry === null).length;
+    if (unnamed > 0) log("editor_blob_cache_mismatch", { count: unnamed, from: "github" });
+    const writes = checked
+      .filter((entry): entry is [string, string] => entry !== null)
+      .slice(0, Math.max(0, MAX_WRITES_PER_REQUEST - written));
+    written += writes.length;
     const results = await Promise.allSettled(writes.map(([sha, text]) => kv.put(KEY_PREFIX + sha, text, { expirationTtl: TTL_SECONDS })));
     const failed = results.filter((result) => result.status === "rejected").length;
     if (failed > 0) log("editor_blob_cache_write_failed", { count: failed });

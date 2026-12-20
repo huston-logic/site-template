@@ -141,3 +141,31 @@ test("it reads FakeGitHub's own files", async () => {
   const got = await createBlobCache({ github }).texts(entries.map((entry) => entry.sha));
   assert.deepEqual([...got.values()].sort(), ['{"a":1}\n', "[]\n"].sort());
 });
+
+test("one request writes at most 200 texts to KV; the next request writes the rest", async () => {
+  const texts = Array.from({ length: 300 }, (_, i) => `file ${i}\n`);
+  const { github } = source(texts);
+  const kv = new FakeKv();
+  const first = counted(kv);
+  const got = await createBlobCache({ github, kv: first.kv }).texts(texts.map(sha));
+  assert.equal(got.size, 300, "every text is still returned");
+  assert.equal(first.ops.filter((op) => op === "put").length, 200);
+  const second = counted(kv);
+  await createBlobCache({ github, kv: second.kv }).texts(texts.map(sha));
+  assert.equal(second.ops.filter((op) => op === "put").length, 100);
+  const third = counted(kv);
+  await createBlobCache({ github, kv: third.kv }).texts(texts.map(sha));
+  assert.equal(third.ops.filter((op) => op === "put").length, 0);
+});
+
+test("a text from GitHub that does not hash to its sha is used for the request but never cached", async () => {
+  const good = "good\n";
+  const { github } = source([good], { [sha("other\n")]: "not what that sha names\n" });
+  const kv = new FakeKv();
+  const { kv: wrapped, ops } = counted(kv);
+  const { value, lines } = await captureLog(() => createBlobCache({ github, kv: wrapped }).texts([sha(good), sha("other\n")]));
+  assert.equal(value.get(sha("other\n")), "not what that sha names\n");
+  assert.equal(ops.filter((op) => op === "put").length, 1, "only the text that matches its sha is written");
+  assert.ok(lines.some((line) => line.includes("editor_blob_cache_mismatch")));
+  assert.ok(lines.every((line) => !line.includes("not what that sha names")));
+});
