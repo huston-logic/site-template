@@ -36,7 +36,9 @@ provider, Stripe, Google, Resend) and 1,000 calls to Cloudflare's own services (
 the site from GitHub, so on a real site one ask can pass 50. On 2026-12-20 on hustonlogic.com, GitHub reads and the
 assistant failed at random with "could not be reached" for exactly this reason. The Paid plan allows 10,000 outside calls
 per request by default, and a longer CPU time. The editor now also keeps each request under 25 outside calls on a large
-site (a 40-page test site), with room to spare, but the plan is still required.
+site (a 40-page test site), with room to spare, but the plan is still required. The Free plan also allows only 1,000 KV
+writes a day for the whole account, and the editor keeps a copy of each site file in KV: the first read of a large site
+writes about one key per file (about 120 on that test site), and every form, booking and ask counts in KV too.
 
 Source: Cloudflare's [Workers limits page](https://developers.cloudflare.com/workers/platform/limits/).
 
