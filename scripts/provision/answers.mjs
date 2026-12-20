@@ -7,7 +7,7 @@ const ALLOWED = ["repo", "private", "domain", "workerName", "businessName", "own
 const SECRET_LOOKING = /secret|token|password|passwd|pem|key/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const DEFAULTS = { private: false, destination: "sheet", sheetWriter: "apps-script", pipelineUrl: null, siteEmail: null, schedulerUrl: null, editor: false, appSlug: null, uploads: false, editMode: false, ai: false, signInLink: false, ownerEmails: [] };
+const DEFAULTS = { private: false, destination: "sheet", sheetWriter: "apps-script", pipelineUrl: null, siteEmail: null, schedulerUrl: null, editor: false, appSlug: null, uploads: false, editMode: true, ai: false, signInLink: false, ownerEmails: [] };
 
 const KEY_PREFIX = /^(sk-|sk_live_|sk_test_|rk_live_|rk_test_|re_|ghp_|github_pat_|whsec_|xox)/;
 const BAD_SCHEDULER_HOSTS = ["script.google.com", "script.googleusercontent.com"];

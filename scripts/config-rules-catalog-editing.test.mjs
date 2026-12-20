@@ -42,3 +42,9 @@ describe("configProblems: editor.editMode.catalog", () => {
     assert.match(configProblems(site({ enabled: true, catalog: { enabled: false, extra: 1 } }))[0], /editor\.editMode\.catalog\.extra is not a catalog editing setting/);
   });
 });
+
+test("catalog editing on while the editor is off is a problem (Edit mode alone is the template default and is fine)", () => {
+  const off = (editMode) => ({ ...site(editMode), editor: { ...site(editMode).editor, enabled: false } });
+  assert.deepEqual(configProblems(off({ enabled: true, catalog: { enabled: false } })), []);
+  assert.match(configProblems(off({ enabled: true, catalog: { enabled: true } }))[0], /catalog\.enabled is true, but editor\.enabled is not/);
+});

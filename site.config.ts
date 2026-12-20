@@ -156,11 +156,13 @@ export const siteConfig = {
     rateLimitId: "1003",
     /**
      * Edit mode (docs/superpowers/specs/2026-12-10-edit-mode-build-1-design.md): the signed-in owner taps text or a photo on
-     * their own site and publishes with one button, through the same checks as a chat change. Off by default; it needs
-     * `enabled` above, and photos need `uploads` below. With it off, a production build carries nothing for it.
+     * their own site and publishes with one button, through the same checks as a chat change. On by default, but it takes
+     * effect only while `enabled` above is true (a site with the editor off builds exactly as before). Set it to false to keep a
+     * site with the editor on but without Edit mode. Photos by tapping need `uploads` below. With it off, a production build
+     * carries nothing for it.
      */
     editMode: {
-      enabled: false as boolean,
+      enabled: true as boolean,
       /**
        * Catalog editing (docs/superpowers/specs/2026-12-20-catalog-editing-design.md): the owner taps a piece, changes its words,
        * photos and filters, hides it or marks it unavailable, and adds a new piece as a draft. Off by default; it needs Edit mode

@@ -19,8 +19,11 @@ describe("headersText", () => {
   test("the microphone is allowed to the site's own pages only with Edit mode on (build 11), and blocked everywhere else", () => {
     const policy = (text) => text.split("\n").find((line) => line.includes("Permissions-Policy:"));
     assert.match(policy(headersText(siteConfig)), /microphone=\(\),/);
-    const edit = (editMode) => ({ ...siteConfig, editor: { ...siteConfig.editor, editMode } });
+    const edit = (editMode, editorOn = true) => ({ ...siteConfig, editor: { ...siteConfig.editor, enabled: editorOn, editMode } });
     assert.match(policy(headersText(edit({ ...siteConfig.editor.editMode, enabled: false }))), /microphone=\(\),/);
+    // Edit mode on is the template default, so it takes the editor on too: with the editor off the microphone stays blocked.
+    assert.equal(siteConfig.editor.editMode.enabled, true);
+    assert.match(policy(headersText(edit({ ...siteConfig.editor.editMode, enabled: true }, false))), /microphone=\(\),/);
     const on = policy(headersText(edit({ ...siteConfig.editor.editMode, enabled: true })));
     assert.match(on, /microphone=\(self\),/);
     assert.doesNotMatch(on, /microphone=\(\)/);

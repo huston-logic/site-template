@@ -22,8 +22,8 @@ function trackingComments(tracking) {
 
 /** The whole _headers file for a config. `c.tracking` may be missing or all null: the text is then the one without tracking. */
 export function headersText(c) {
-  // The microphone exists only in the real Edit mode editor (the ask line), so only a site with it on lets its own pages use it.
-  const microphone = c.editor && c.editor.editMode && c.editor.editMode.enabled === true ? "microphone=(self)" : "microphone=()";
+  // The microphone exists only in the real Edit mode editor (the ask line), so only a site with the editor and Edit mode both on lets its own pages use it.
+  const microphone = c.editor && c.editor.enabled === true && c.editor.editMode && c.editor.editMode.enabled === true ? "microphone=(self)" : "microphone=()";
   const insights = c.analytics.cloudflareWebAnalytics;
   const added = trackingCspOrigins(c.tracking);
   const script = unique([
