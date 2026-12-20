@@ -105,3 +105,11 @@ test("keys inside comments and strings are ignored", async () => {
   assert.match(out, /name: "new"/);
   assert.match(out, /\/\* name: "no" \*\//);
 });
+
+test("a fully provisioned site.config.ts passes the repo's own config check", async () => {
+  const { configProblems } = await import("./config-rules.mjs");
+  const { editor, ...rest } = ALL;
+  // The ask box needs Edit mode; both on, as the command writes them once every editor value is known.
+  const c = await load(setConfigValues(real, { ...rest, destination: "sheet", sheetWriter: "apps-script", pipelineUrl: undefined, editor }));
+  assert.deepEqual(configProblems(c), []);
+});

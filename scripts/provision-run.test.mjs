@@ -259,3 +259,20 @@ test("a repo that cannot be read: the dry run says so, apply stops", async () =>
   const apply = setup({ fake: { ghFail: { "repos/huston-logic/demo-site": 403 } } });
   await assert.rejects(apply.run("apply"), /GitHub repo: could not read huston-logic\/demo-site \(HTTP 403/);
 });
+
+test("the service account key is read whole from its file, never from the one-line prompt", async () => {
+  const keyJson = `{\n  "type": "service_account",\n  "private_key": "${FAKE_SECRET}"\n}\n`;
+  const { io, run } = setup({
+    fake: {
+      cf: { workerSecrets: [] },
+      requiredSecrets: ["GOOGLE_SERVICE_ACCOUNT_KEY"],
+      answers: { ".json key file": "~/sa.json" },
+      secretFiles: { "/home/fake/sa.json": keyJson },
+    },
+  });
+  await run("apply");
+  const puts = io.wranglerCalls.filter((c) => c.args.at(-1) === "GOOGLE_SERVICE_ACCOUNT_KEY");
+  assert.equal(puts.length, 2, "production and previews");
+  assert.ok(puts.every((c) => c.stdin === keyJson));
+  assert.equal(io.asked.some((q) => q.startsWith("Value for GOOGLE_SERVICE_ACCOUNT_KEY")), false);
+});

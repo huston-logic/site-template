@@ -9,6 +9,11 @@ import { reserveIds } from "./register.mjs";
 
 export const TEMPLATE = "huston-logic/site-template";
 export const PRODUCTION_ONLY = ["GITHUB_APP_PRIVATE_KEY", "ANTHROPIC_API_KEY", "TRY_IT_ANTHROPIC_API_KEY"];
+/** Secrets that are whole key files: asked for as a path, read whole, piped to Wrangler. */
+export const FILE_SECRETS = {
+  GITHUB_APP_PRIVATE_KEY: { file: "the GitHub App's .pem key file", doc: "docs/EDITING.md (b)" },
+  GOOGLE_SERVICE_ACCOUNT_KEY: { file: "the service account's .json key file", doc: "docs/SECRETS.md" },
+};
 export const R2_OFF = "R2 is not turned on for this Cloudflare account. Turn it on once in the dashboard (R2, it asks for a payment card), then run this again.";
 const RULESET_DROP = ["id", "node_id", "_links", "created_at", "updated_at", "source", "source_type", "current_user_can_bypass"];
 const LABEL = { name: "owner-request", color: "d93f0b", description: "A request the AI could not fill" };
@@ -287,8 +292,8 @@ async function cloudflareReads(ctx) {
     if (r2.ok) {
       ctx.r2On = true;
       ctx.buckets = Array.isArray(r2.result?.buckets) ? r2.result.buckets.map((b) => b.name) : [];
-    } else if (r2.code === 10042) ctx.left(R2_OFF, "docs/EDITING.md (c)");
-    else ctx.left(`Could not read R2 (${describeCf(r2)}).`, "docs/EDITING.md (c)");
+    } else if (r2.code === 10042) ctx.left(R2_OFF, "docs/EDITING.md (h)");
+    else ctx.left(`Could not read R2 (${describeCf(r2)}).`, "docs/EDITING.md (h)");
   }
 }
 
@@ -316,7 +321,7 @@ async function kvStep(ctx) {
   if (!ctx.cf || !a.editor) return;
   const base = acct(io);
   const list = await cfList(io, `${base}/storage/kv/namespaces`);
-  if (!list.ok) return ctx.left(`Could not read KV namespaces (${describeCf(list)}).`, "docs/EDITING.md (h)");
+  if (!list.ok) return ctx.left(`Could not read KV namespaces (${describeCf(list)}).`, "docs/EDITING.md (c)");
   for (const [key, suffix] of [["oauth", "oauth"], ["editor", "editor"]]) {
     const title = `${a.workerName}-${suffix}`;
     const found = list.items.find((n) => n.title === title);
@@ -351,7 +356,7 @@ async function bucketStep(ctx) {
   const life = await cfCall(io, "GET", `${base}/${name}/lifecycle`);
   let rules = [];
   if (life.ok) rules = Array.isArray(life.result?.rules) ? life.result.rules : [];
-  else if (life.status !== 404 && ctx.bucketReady) return ctx.left(`Could not read the bucket's 31-day rule (${describeCf(life)}).`, "docs/EDITING.md (c)");
+  else if (life.status !== 404 && ctx.bucketReady) return ctx.left(`Could not read the bucket's 31-day rule (${describeCf(life)}).`, "docs/EDITING.md (i)");
   if (rules.some((r) => r.id === "expire-inbox")) return ctx.already("The 31-day expiry rule on the bucket");
   if (!ctx.apply || !ctx.bucketReady) return ctx.would("Add the 31-day expiry rule (expire-inbox) to the bucket");
   const rule = { id: "expire-inbox", enabled: true, conditions: { prefix: "" }, deleteObjectsTransition: { condition: { type: "Age", maxAge: 2678400 } } };
@@ -566,12 +571,14 @@ async function secretsStep(ctx) {
         value = w.ok && typeof w.result?.secret === "string" ? w.result.secret : "";
       }
     }
-    if (!value && name === "GITHUB_APP_PRIVATE_KEY") {
-      const path = (await io.ask("Path to the GitHub App's .pem key file (Enter to skip)", "")).trim().replace(/^~(?=\/|$)/, io.env.HOME ?? "~");
+    if (!value && FILE_SECRETS[name]) {
+      // Key files span many lines, which a one-line prompt would cut at the first line break: read the whole file instead.
+      const { file, doc } = FILE_SECRETS[name];
+      const path = (await io.ask(`Path to ${file} (Enter to skip)`, "")).trim().replace(/^~(?=\/|$)/, io.env.HOME ?? "~");
       if (path) {
         value = io.readSecretFile(path) ?? "";
-        if (!value) ctx.left(`${name}: the file "${path}" was not found or is empty.`, "docs/EDITING.md (b)");
-        else io.log("Delete that .pem file once the key is set: it is the only copy outside Cloudflare.");
+        if (!value) ctx.left(`${name}: the file "${path}" was not found or is empty.`, doc);
+        else io.log("Delete that key file once the key is set: keep no copy outside Cloudflare.");
       }
     } else if (!value) {
       value = await io.askSecret(`Value for ${name}`);
@@ -600,8 +607,8 @@ async function secretsStep(ctx) {
 const extraLeftForYou = (ctx) => {
   const { a } = ctx;
   ctx.left("Fill in the client's AGENTS.md and CLAUDE.md wording and the site's content in a site-build run.", "docs/PROCESS.md");
-  if (a.editor && a.uploads) ctx.left("Check that Cloudflare Images is available on the account (dashboard, Images): the uploads need it.", "docs/EDITING.md (c)");
-  if (a.editor && a.ai) ctx.left("Make the Anthropic workspace, its monthly spend limit and key; the key is asked for at the next run once the Worker exists.", "docs/EDITING.md (g)");
+  if (a.editor && a.uploads) ctx.left("Check that Cloudflare Images is available on the account (dashboard, Images): the uploads need it.", "docs/EDITING.md (j)");
+  if (a.editor && a.ai) ctx.left("Make the Anthropic workspace, its monthly spend limit and key; the key is asked for at the next run once the Worker exists.", "docs/EDITING.md, The ask box");
   ctx.left("Put the custom domain on the Worker and move the live DNS when the preview works; this command never touches DNS.", "docs/HOSTING.md");
 };
 
