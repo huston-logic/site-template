@@ -102,11 +102,11 @@ const time = (iso: string): string => `<time datetime="${e(iso)}">${e(formatTime
 function channel(hex: string): [number, number, number] | null {
   if (!HEX.test(hex)) return null;
   let h = hex.slice(1);
-  if (h.length === 3) h = h.replace(/./g, "$&$&");
-  if (h.length < 6) return null;
+  if (h.length === 3 || h.length === 4) h = h.replace(/./g, "$&$&");
+  if (h.length !== 6 && h.length !== 8) return null;
   const n = (i: number): number => {
     const v = parseInt(h.slice(i, i + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   };
   return [n(0), n(2), n(4)];
 }
@@ -116,13 +116,16 @@ function luminance(hex: string): number | null {
   return rgb ? 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] : null;
 }
 
-/** Text on the accent: white when the pair reaches 4.5 to 1, else ink, so a light brand color never fails AA. */
+const ratio = (x: number, y: number): number => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+
+/** Text on the accent: white when the pair reaches 4.5 to 1, else whichever of white and ink reads better on it. */
 function onAccent(background: string, white: string, ink: string): string {
   const a = luminance(background);
   const w = luminance(white);
-  if (a === null || w === null) return white;
-  const ratio = (Math.max(a, w) + 0.05) / (Math.min(a, w) + 0.05);
-  return ratio >= 4.5 ? white : ink;
+  const k = luminance(ink);
+  if (a === null || w === null || k === null) return white;
+  const onWhite = ratio(a, w);
+  return onWhite >= 4.5 || onWhite >= ratio(a, k) ? white : ink;
 }
 
 function styles(theme: ThemeColors): string {
@@ -167,7 +170,6 @@ p{margin:0 0 .75rem}
 .sheet>:last-child{margin-bottom:0}
 .sec{margin-top:2.5rem}
 .sec>:last-child{margin-bottom:0}
-.split{margin-top:0}
 @media (min-width:64rem){
 .split{display:grid;grid-template-columns:minmax(0,1fr) 20rem;gap:0 3rem;align-items:start;margin-top:3rem}
 .split>div>.sec:first-child{margin-top:0}

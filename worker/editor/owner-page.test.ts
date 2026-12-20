@@ -193,6 +193,11 @@ test("text on the accent is white when it reaches 4.5 to 1 and ink when the bran
   assert.match(light, /\.btn\.primary\{[^}]*color:#1c1917\}/);
   assert.match(light, /\.tile\[data-tone=lead\]\{[^}]*color:#1c1917\}/);
   assert.doesNotMatch(light, /#ffffff;color:#ffffff|background:#ffffff;color:#1c1917;display/);
+  // A mid-tone where neither reaches 4.5 to 1 takes the better of the two (white, 4.3 to 1, over ink, 4.1 to 1).
+  const mid = renderOwnerHome({ ...base, theme: { ...base.theme, green: "#7a7a7a", greenDeep: "#6a6a6a" }, proposals: [], changes: [], editMode: true });
+  assert.match(mid, /\.btn\.primary\{[^}]*color:#ffffff\}/);
+  const short = renderOwnerHome({ ...base, theme: { ...base.theme, green: "#9adf" }, proposals: [], changes: [], editMode: true });
+  assert.match(short, /\.btn\.primary\{[^}]*color:#1c1917\}/);
 });
 
 test("home: the ask box sits in the side column, after the main sections, and states carry a dot class", () => {

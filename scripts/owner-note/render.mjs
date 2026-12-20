@@ -100,7 +100,9 @@ export function noteProblems(note) {
 }
 
 const DEFAULT_THEME = { ink: "#1c1917", ink2: "#44403c", silver: "#f5f5f4", line: "#a8a29e", link: "#1e4fa3", white: "#ffffff" };
-const themeOf = (theme = {}) => ({ ...DEFAULT_THEME, ...theme });
+const HEX = /^#[0-9a-fA-F]{3,8}$/;
+/** The theme's colors go into a style block, so each must be a hex color; anything else falls back to the default. */
+const themeOf = (theme = {}) => Object.fromEntries(Object.entries({ ...DEFAULT_THEME, ...theme }).map(([k, v]) => [k, typeof v === "string" && HEX.test(v) ? v : (DEFAULT_THEME[k] ?? "#000000")]));
 
 function bodyHtml(note) {
   return note.sections
