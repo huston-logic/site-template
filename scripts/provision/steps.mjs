@@ -17,7 +17,7 @@ const MIN_NODE = [22, 19];
 
 const decode = (content) => Buffer.from(String(content ?? "").replace(/\n/g, ""), "base64").toString("utf8");
 const encode = (text) => Buffer.from(text, "utf8").toString("base64");
-const ghMessage = (r) => (r.json && typeof r.json.message === "string" ? `: ${r.json.message}` : "");
+const ghMessage = (r) => (r.json && typeof r.json.message === "string" ? `: ${r.json.message.slice(0, 100)}` : "");
 const tail = (text, n = 15) => String(text ?? "").trim().split("\n").slice(-n).join("\n");
 
 /** wrangler.jsonc is JSON with whole-line // comments. */
@@ -86,18 +86,18 @@ async function preflight(ctx) {
   const u = await ctx.io.gh("GET", "user");
   if (u.status === 200 && u.json?.login) ctx.gh = true;
   else if (ctx.apply) throw new Error("GitHub: not signed in. Run `gh auth login`, then run this again.");
-  else ctx.left("Not signed in to GitHub (gh): the GitHub steps below were not read. Run `gh auth login`.", "docs/PROVISION.md");
+  else ctx.left("Not signed in to GitHub (gh): the GitHub steps were not read. Run `gh auth login`.", "docs/PROVISION.md");
 
   const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account } = ctx.io.env;
   if (!token || !account) {
-    const why = "Not signed in to Cloudflare: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (docs/PROVISION.md has the smallest permissions). The Cloudflare steps below were not read.";
+    const why = "Not signed in to Cloudflare: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (docs/PROVISION.md has the smallest permissions). The Cloudflare steps were not read.";
     if (ctx.apply) throw new Error(why);
     ctx.left(why, "docs/PROVISION.md");
   } else {
     const v = await cfCall(ctx.io, "GET", "/user/tokens/verify");
     if (v.ok) ctx.cf = true;
     else if (ctx.apply) throw new Error(`Cloudflare: the token did not verify (${describeCf(v)}).`);
-    else ctx.left(`Not signed in to Cloudflare: the token did not verify (${describeCf(v)}). The Cloudflare steps below were not read.`, "docs/PROVISION.md");
+    else ctx.left(`Not signed in to Cloudflare: the token did not verify (${describeCf(v)}). The Cloudflare steps were not read.`, "docs/PROVISION.md");
   }
 }
 
@@ -114,7 +114,12 @@ async function repoStep(ctx) {
     ctx.repo = r.json;
     return ctx.already(`Repo ${full} (made from the template)`);
   }
-  if (r.status !== 404) throw new Error(`could not read ${full} (HTTP ${r.status}${ghMessage(r)}).`);
+  if (r.status !== 404) {
+    const why = `could not read ${full} (HTTP ${r.status}${ghMessage(r)})`;
+    if (ctx.apply) throw new Error(`${why}.`);
+    ctx.left(`Not read: ${why}. Check your gh sign-in and access to ${ctx.org}.`, "docs/PROVISION.md");
+    return ctx.would(`Create ${full} from ${TEMPLATE} (not read: ${full} could not be read)`);
+  }
   if (!ctx.apply) return ctx.would(`Create ${full} from ${TEMPLATE} (${a.private ? "private" : "public"})`);
   const g = await io.gh("POST", `repos/${TEMPLATE}/generate`, { owner: ctx.org, name: a.repo, private: a.private, include_all_branches: false });
   if (g.status !== 200 && g.status !== 201) throw new Error(`could not create ${full} from the template (HTTP ${g.status}${ghMessage(g)}).`);

@@ -44,6 +44,7 @@ npm run check:design  # block styles use the design tokens only; motion rules
 npm run blocks:catalog  # regenerates docs/BLOCKS.md, docs/blocks.json and the section list in docs/EDITING-LANES.md
 npm run check         # check:fast, then build (the full check)
 npm run check:search -- example.com  # launch checklist D1 to D4 on a live site (robots.txt, sitemap, canonical tags, Organization data)
+npm run provision -- --site <repo>   # sets up a new client site's GitHub and Cloudflare accounts: a dry run; add --apply to do it, or --check <folder> to read an existing site (docs/PROVISION.md)
 npm run handoff:guide             # the owner's handoff guide: out-handoff/guide.html and guide.pdf (-- --shots photographs the try-it editor first; docs/EDITING.md, "The handoff guide")
 ```
 

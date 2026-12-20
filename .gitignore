@@ -73,3 +73,5 @@ secrets/
 /out-handoff/
 # The monthly note's working files (npm run owner-note)
 /out-notes/
+# One-command site setup (npm run provision): the answers it saves, without secrets
+/out-provision/

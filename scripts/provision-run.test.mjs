@@ -250,3 +250,12 @@ test("answers are checked: repo name, domain, destination", () => {
   assert.deepEqual(validateAnswers({ ...BASE, destination: "pipeline", pipelineUrl: "https://pipeline.demo.example" }).problems, []);
   assert.ok(validateAnswers({ ...BASE, surprise: 1 }).problems.some((p) => /Unknown answer/.test(p)));
 });
+
+test("a repo that cannot be read: the dry run says so, apply stops", async () => {
+  const dry = setup({ fake: { ghFail: { "repos/huston-logic/demo-site": 403 } } });
+  const r = await dry.run("dry");
+  assert.ok(r.leftForYou.some((l) => /Not read: could not read huston-logic\/demo-site \(HTTP 403/.test(l.text)));
+  assert.deepEqual(creates(dry.io), []);
+  const apply = setup({ fake: { ghFail: { "repos/huston-logic/demo-site": 403 } } });
+  await assert.rejects(apply.run("apply"), /GitHub repo: could not read huston-logic\/demo-site \(HTTP 403/);
+});

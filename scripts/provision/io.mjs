@@ -3,7 +3,8 @@
 // secret values travel on a child's stdin only.
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 
 const CF_BASE = "https://api.cloudflare.com/client/v4";
@@ -119,6 +120,7 @@ export function realIo({ env = process.env, cwd = process.cwd() } = {}) {
       return existsSync(path) ? readFileSync(path, "utf8") : null;
     },
     writeFile(path, text) {
+      mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, text);
     },
     exists: (path) => existsSync(path),

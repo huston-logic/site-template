@@ -72,6 +72,7 @@ export function makeFakeIo({ root, hostingMd, siteConfigText, ruleset, overrides
     const query = new URLSearchParams(qs);
     if (!s.ghSignedIn) return { status: 401, json: { message: "Bad credentials" } };
     if (p === "user") return ok({ login: "grant" });
+    for (const [needle, status] of Object.entries(s.ghFail ?? {})) if (method === "GET" && p.includes(needle)) return ok({ message: "Forbidden" }, status);
     let m;
     if (p === `repos/${TEMPLATE}/generate` && method === "POST") {
       const full = `${body.owner}/${body.name}`;
