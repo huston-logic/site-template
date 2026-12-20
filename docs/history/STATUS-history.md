@@ -5,6 +5,37 @@ Rules for keeping it: CLAUDE.md, "Status and source of truth". Task list for the
 Last verified with `gh` on 2026-11-22.
 
 
+## Last run: ask from anywhere, edited videos, hustonlogic.com showcase (2026-12-15)
+
+Process run of Grant's brief of 15 December, three stages; Opus planned and reviewed, Sonnet implemented (two in parallel).
+- **#104** (merged): the ask line atop every sheet, the tapped field as context, free commands, the microphone, the greyed demo
+  line. A11y suite locally 756 passed, 0 failed; 14 review findings fixed.
+- **#105** (merged): `showcase:record` from `src/content/showcase-script.json`: cards, arrows, a punch-in and cuts drawn by the
+  recorder only; 9:16 and 16:9, about 37 s. CI caught the header chip's clear button below the tap size at 375 wide; fixed.
+- **Stage 3:** ghuston/huston-tech-website#102 (open, stacked on its #101; details in its STATUS).
+
+| Measure | Value |
+|---|---|
+| Wall-clock time | 03:04 to about 06:50 UTC |
+| Commits | 16 across #104 and #105, plus this one |
+| Time in checks | about 1.5 hours across both repos (full checks, the a11y suite four times, recordings, Lighthouse) |
+| Time waiting on CI | about 25 minutes, in parallel with other work |
+
+## For the master (to 2026-12-15)
+
+- Owners have one home at /owner with four tiles: Edit this site, Your guide, Your notes and Connections (read-only).
+- Every client gets a guide to their own site at handoff, as a page and a PDF, built from its settings, in the site's own voice and with examples only of what the site has; the plans (Standard $17, Plus $39 a month) are words in one file per site, and a free plan reads as included.
+- Each owner gets one short monthly note (site health, people who reached out, what changed); Plus adds search and ad results read from Google Analytics and Search Console. Sending is not built yet.
+- Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
+- Owners can add, take out, reorder and hide any repeated items (steps, cards, questions) and hide any section; hidden things are kept and never shown to visitors.
+- Words that appear in several places can be changed in one place or everywhere, as one step; a medium ask says whether it reaches one page or the whole site.
+- Events is a new building block (off by default); an events page can be asked for, and connecting a calendar goes to Huston Logic as a one-time setup.
+- Owners type or speak what they want in one line at the top of every editing sheet; undo, hide, move and similar commands cost no credit, and every ask shows each thing it changed, with Undo.
+- Every "Send this to Huston Logic" offers one optional box for anything else the owner wants Grant to know.
+- The monthly note counts each booking and order exactly once, and lists changes in plain words from each PR's "Owner note:" line.
+- A site can turn on gentle motion (hero entrance, arrive on scroll, press states); it is off unless Huston Logic turns it on.
+- The showcase videos are now short edited videos (big words, arrows, zooms, cuts) made from one script file per site, vertical for phones and wide for computers.
+
 ## Last run: owner home, handoff guide and monthly note (2026-12-14)
 
 Process run from Grant's brief of 13 December, stage 1 of 3 (then Structural Integrity Engineering, then hustonlogic.com). Opus

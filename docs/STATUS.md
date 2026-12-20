@@ -3,15 +3,18 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-15 (no open PRs before this run).
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-20.
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 is ghuston/huston-tech-website#102 (open, stacked).
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 merged, #111 and #112 queued for auto-merge.
 - **Edit mode (#61 to #104), off by default:** every sheet starts with the ask line (type or speak; free commands cost no credit, #104); one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
+- **Catalog editing in Edit mode (#110 to #112), off by default** (`editor.editMode.catalog.enabled`): tap a piece to change its words, photos,
+  filters, option groups and prices, hide it or mark it unavailable, add one as a draft; a Prices screen that checks every change first and warns at 10
+  or more prices; bulk price asks the Worker counts and applies. Mocks and the fake AI only; try-it on the `/blocks` example.
 - **Also in `main`:** Dylan's four improvements (#51 to #55), search basics (#50, #53); the editor, uploads, collections, brand, forms,
   tracking, catalog (#37, #41, #42), fonts (#38); off by default, mocks only: payments (#39, #45), booking (#40), certificates (#44).
 - **Still open per `docs/TEMPLATE.md`:** README polish; which Huston content rules in AGENTS.md stay as defaults (item 31).
@@ -20,11 +23,8 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto-merge for every PR), #71 (AGENTS.md, README), #68 (AGENTS.md) and #67 (AGENTS.md), then on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
 
-0. Port the four improvements (`docs/superpowers/specs/2026-12-07-template-four-design.md`) to Dylan's site
-   (huston-logic/structural-integrity-engineering), one PR, proven with `report:changes -- --all`. Dylan's: `contact.pagePath: "/contact-us"`; `fixedBrand:
-   true` with his own `palette.css`, `fonts.ts` and `public/brand/` logo; his `services--*.json` port unchanged; his `Logo.tsx`, OG and theme color stay (B7).
-   Also port rule 19 (#50) and the search checks (#53). The content check may name repeated titles or "Learn more" buttons there: fix the copy with the
-   client, never the check. Set `listings` (`staffedLocation` only for a staffed storefront) in `business.json`, then run `npm run check:search -- <domain>`.
+0. Dylan's site (huston-logic/structural-integrity-engineering; its own STATUS wins, checked 2026-12-20): the four improvements, rule 19 and the
+   search checks are ported (it caught up to #83). What is left is its own Needs Grant A; template work from #84 on is not ported there yet.
 
 1. PayPal for Jewelry Creation Studios (`docs/PAYMENTS.md`, "PayPal"). The site went live with it on 2026-12-04 (huston-logic/jewelry-creation-studios#14).
    a. Done: #45 merged and ported. Copy still to approve: the "time no longer held" words in `src/content/booking.ts`, `stuck-payment-email.ts`, `src/payments/words.ts`.
@@ -78,9 +78,9 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    limit and a key; `npx wrangler secret put ANTHROPIC_API_KEY`; `editor.editMode.ai.enabled: true`, `sync:config`, PR; one ask on a phone.
 37. Run `npm run test:asks` once with the key set on your Mac (cents). Mocks could not prove the real API takes the request, how often each
    model's answers are valid, or the real cost; then pick the default model.
-38. Try-it on hustonlogic.com (`docs/EDITING.md`, "Try-it mode"): already in its code and turned on, with a "Try editing this site" link on Home
-   (ghuston/huston-tech-website#86 and #87, merged). It goes live once that site's failed production deploy is fixed (its STATUS, Needs Grant 0);
-   then walk it on a phone. Previews of a prospect's repo: `tryIt.previews: true`.
+38. Try-it on hustonlogic.com (`docs/EDITING.md`, "Try-it mode"; that site's own STATUS wins, checked 2026-12-20): on in its code. The failed
+   production deploy is off its list; its stack merged as one PR (ghuston/huston-tech-website#106) on 2026-12-20. Next: its Needs Grant 11, the
+   phone and computer checks on the live site once that deploy is live. Previews of a prospect's repo: `tryIt.previews: true`.
 39. Its demo ask, optional: a demo-only Anthropic workspace with a spend limit and key; `npx wrangler secret put TRY_IT_ANTHROPIC_API_KEY`;
    `contact.turnstileSiteKey` set; `tryIt.ai.enabled: true`; sync:config; PR; one ask on a phone. Privacy page wording (copy decision).
    Mocks could not prove the real Durable Object counts, Turnstile in the ask box on Safari, or the real API.
@@ -91,7 +91,7 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    (hustonlogic.com already has `editInPlace`). On each live site, read the Cloudflare build command and run exactly that before a deploy is called safe. Port build 6 to hustonlogic.com too (it has Edit mode and try-it): the editor scripts, `worker/editor/edit-mode/`, `src/edit-mode/`, `scripts/finish-build.mjs`, `scripts/fixed-images.mjs` and their tests, then item 43.
 48. Build 7 queue, mostly done (build 9, PR 3): a section's design (Section, Design) and a video's or episode's address are now screens. Still open: lists inside the sections of a new page before it is published (the operations exist; the draft keeps a new section's words apart from its list, so this needs the draft model to carry list items for new sections, a separate change). Opening hours and social links have the Business screen (build 8).
 49. Set `approved` in `src/content/brand.json` on each client site from its style guide (Huston Logic's choice; the template's are examples). Copy to approve: the logo tips and refusals in `src/edit-mode/logo-rules.ts`, the outside-color warning.
-51. The `a11y` suite and its time (13 December). Build 10 took it to 673 tests and 9.6 of 10 minutes; the runner is CPU-bound, so more workers barely help. Done on your word ("do whatever you need"): 3 CI workers, a 13-minute Playwright cap (install, build and Chromium take about a minute, so the job's 15-minute limit still stops a hang), and the test server compresses each file once. The lasting fix is yours (owner-only path): three shards behind the same required `a11y` check, as on jewelry-creation-studios. On a branch: `cp docs/proposals/a11y-shards/ci.yml.proposed .github/workflows/ci.yml`, then `node .claude/hooks/selftest.mjs`, then PR; the ruleset needs no change (the aggregate job is still named `a11y`; its one job-level `if: !cancelled()` exists so a failed shard reports red, not skipped). After it merges, the cap can go back to 10 minutes.
+51. Done (#109): the `a11y` suite runs in three shards; `docs/proposals/a11y-shards/` can go, and the 13-minute cap can go back to 10.
 52. Decide (design, so yours): whether corner shape becomes a setting a look can change. Today the radii are fixed tokens in `src/app/hl.css`; they could move into `brand.json` with every page pixel-identical, but that reverses "Spacing, shape and motion are not settings" and needs designed alternatives (spec 2026-12-13 build 8, L0 and L7). Button style and spacing stay code either way.
 53. Build 8 copy and ports. Copy to approve: the Business screen's words and the Voice form's labels and hints (`worker/editor/edit-mode/script.ts`, `src/settings/voice.ts`), and `src/content/voice.json`'s seed. Every site needs `src/content/voice.json` now (the content check fails without it): a client port copies it with the code. The build now also refuses a social link that is not https on its network's own site (the draft route already did): check each client's `business.json` before porting. Port builds 6 to 8 to hustonlogic.com with item 45.
 54. Build 9 copy and decisions. Copy to approve: the Undo and Redo labels, "Your changes", "Your style now" lines, the Files lines, the say-back ("Here is what I think you want:", "This uses 5 of your credits. Build it?"), the partial and Huston Logic lines, and the three demo samples' words (`worker/editor/edit-mode/script.ts`, `ask-script.ts`, `try-it/script.ts`). Decided by you on 13 December and built in build 10 (#87): a plan the AI answered but could not use keeps its credits. Follow-up, not urgent: `editReview` writes the draft twice in one request (from before build 9; Workers KV allows one write per key per second).
@@ -118,33 +118,33 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    viewer could not link it to the button). Privacy wording for a site with Edit mode on: the browser recognises speech, on the device where it
    can, else through its maker (Google, Microsoft, Apple). On your iPhone: speak an ask, say "undo", watch the line step aside for typing.
 
+60. Catalog editing (#110 to #112; spec `docs/superpowers/specs/2026-12-20-catalog-editing-design.md`). Copy to approve: the words listed in each PR
+   and `src/catalog/plain-problems.ts`. Decide: the warning starts at 10 pieces; 10 pieces' own files per publish stays (base price bulk asks over
+   10 go to Huston Logic). For Jewelry Creation Studios: port with `docs/EDITING.md`, "Port notes for a client site" (its `shown-price.ts` returns
+   the fee plus materials plus tax; its cart skips unavailable pieces), turn the flag on, then the 5-step phone check there on a real phone (mocks could not prove a real AI's `price_change`, or iOS Safari).
+
 ## For the master
 
-- Owners have one home at /owner with four tiles: Edit this site, Your guide, Your notes and Connections (read-only).
-- Every client gets a guide to their own site at handoff, as a page and a PDF, built from its settings, in the site's own voice and with examples only of what the site has; the plans (Standard $17, Plus $39 a month) are words in one file per site, and a free plan reads as included.
-- Each owner gets one short monthly note (site health, people who reached out, what changed); Plus adds search and ad results read from Google Analytics and Search Console. Sending is not built yet.
-- Edit mode's rule, decided 12 December: it empowers and warns, it does not restrict; a limit stays only where it costs AI money, protects visitors or protects security.
-- Owners can add, take out, reorder and hide any repeated items (steps, cards, questions) and hide any section; hidden things are kept and never shown to visitors.
-- Words that appear in several places can be changed in one place or everywhere, as one step; a medium ask says whether it reaches one page or the whole site.
-- Events is a new building block (off by default); an events page can be asked for, and connecting a calendar goes to Huston Logic as a one-time setup.
-- Owners type or speak what they want in one line at the top of every editing sheet; undo, hide, move and similar commands cost no credit, and every ask shows each thing it changed, with Undo.
-- Every "Send this to Huston Logic" offers one optional box for anything else the owner wants Grant to know.
-- The monthly note counts each booking and order exactly once, and lists changes in plain words from each PR's "Owner note:" line.
-- A site can turn on gentle motion (hero entrance, arrive on scroll, press states); it is off unless Huston Logic turns it on.
-- The showcase videos are now short edited videos (big words, arrows, zooms, cuts) made from one script file per site, vertical for phones and wide for computers.
+Earlier lines were copied to the master and moved to `docs/history/STATUS-history.md`.
 
-## Last run: ask from anywhere, edited videos, hustonlogic.com showcase (2026-12-15)
+- A site with a catalog can let its owner add pieces and change prices by tapping in Edit mode, with no help from Huston Logic; it is off until Huston Logic turns it on.
+- The owner can change a piece's name, description, photos, filters, option groups and prices, hide it, mark it unavailable, or add a new one as a draft; nothing is ever deleted.
+- Every price change shows what visitors will pay before anything is published, refuses an impossible price in plain words, and warns before a change that moves 10 or more prices.
+- Bulk price changes can be asked for in words ("raise every 14K gold price by 5%"); the editor says how many prices move before building it.
+- A piece marked unavailable stays in the gallery with a tag and cannot be quoted.
 
-Process run of Grant's brief of 15 December, three stages; Opus planned and reviewed, Sonnet implemented (two in parallel).
-- **#104** (merged): the ask line atop every sheet, the tapped field as context, free commands, the microphone, the greyed demo
-  line. A11y suite locally 756 passed, 0 failed; 14 review findings fixed.
-- **#105** (merged): `showcase:record` from `src/content/showcase-script.json`: cards, arrows, a punch-in and cuts drawn by the
-  recorder only; 9:16 and 16:9, about 37 s. CI caught the header chip's clear button below the tap size at 375 wide; fixed.
-- **Stage 3:** ghuston/huston-tech-website#102 (open, stacked on its #101; details in its STATUS).
+## Last run: catalog editing in Edit mode (2026-12-20)
+
+Process run of Grant's brief of 20 December. Opus planned, reviewed and wrote the design; Sonnet implemented (up to three in parallel
+worktrees); Haiku wrote the docs. Spec and plan: `docs/superpowers/specs/2026-12-20-catalog-editing-design.md`, `plans/2026-12-20-catalog-editing.md`.
+- **#110** (merged, every required check green): pieces by tapping, new draft pieces, hide, unavailable, the visitor price in one module, try-it.
+- **#111** (auto-merge queued): the Prices screen, a piece's prices and option groups, a check before saving. CI caught a test tapping too early: fixed.
+- **#112** (auto-merge queued): bulk price asks, the try-it sample, `docs/EDITING.md` (Edit mode catalog, port notes, the phone check), this file.
+- Three reviews per PR and a screenshot critique; about 40 findings fixed. No dependency, threshold or money-path change. Needs Grant 0, 38, 51 corrected.
 
 | Measure | Value |
 |---|---|
-| Wall-clock time | 03:04 to about 06:50 UTC |
-| Commits | 16 across #104 and #105, plus this one |
-| Time in checks | about 1.5 hours across both repos (full checks, the a11y suite four times, recordings, Lighthouse) |
-| Time waiting on CI | about 25 minutes, in parallel with other work |
+| Wall-clock time | about 00:30 to 03:45 UTC |
+| Commits | 22 across #110 to #112 |
+| Time in checks | about 1 hour (`check:fast` per commit, 4 full checks, the catalog and ask browser specs) |
+| Time waiting on CI | about 40 minutes, in parallel with the next PR's work |
