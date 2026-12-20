@@ -131,8 +131,21 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       h.setAttribute("tabindex", "-1");
       sayBox.appendChild(h);
       var ul = el("ul", "");
-      (lines || []).forEach(function (line) { ul.appendChild(el("li", "", line)); });
+      var warning = null;
+      /* A bulk price ask's last line (the Worker's, for 10 or more prices) stands out as a warning; the rest are plain lines. */
+      (lines || []).forEach(function (line) {
+        if (String(line).indexOf("That's a lot of prices.") === 0) warning = line;
+        else ul.appendChild(el("li", "", line));
+      });
       sayBox.appendChild(ul);
+      if (warning) {
+        var warn = el("div", "warnbox");
+        warn.appendChild(icon("warn"));
+        warn.appendChild(el("p", "", warning));
+        sayBox.appendChild(warn);
+        /* A live region inserted already holding text is skipped, so the warning is spoken once through the editor's own announcer. */
+        setTimeout(function () { announce(warning); }, 0);
+      }
       return h;
     }
     function showActs() {

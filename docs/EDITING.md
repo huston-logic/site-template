@@ -237,6 +237,8 @@ Then repeat steps 1 to 34 with the address bar at the top. To move it there, go 
 
 On Android, repeat steps 1 to 34 in Chrome, with the phone's Back button for step 9 and TalkBack for step 21.
 
+The catalog in Edit mode has its own 5-step phone check. See "Phone check, 5 steps, in try-it mode" under "Changing the catalog in Edit mode".
+
 
 ### Tapping what you meant (build 10)
 
@@ -891,6 +893,82 @@ A piece can have added amounts for the choices of any of its option groups. The 
 
 - A proposal touches at most 10 pieces. The site publishes at most 10 changes a day and takes at most 50 uploads a day. So by chat that is at most 100 pieces and 50 photos a day.
 - The first load of a catalog is not done by chat. A first load of 300 pieces with three photos each would take 18 days by chat. Huston Logic loads the first set with the import script, below. Chat is for the changes that follow.
+
+### Changing the catalog in Edit mode
+
+You can change the catalog by tapping, with no chat. Tap a piece in the gallery, or open the piece's own page, and the sheet opens with a **Piece** tile first. The **Catalog** tile opens the rest: **Prices**, **New** and **Not on your site**. It shows whenever the site has a live catalog page.
+
+**The Piece screen** has these parts. Each save is one step in the draft, and Undo takes it back.
+
+- **Name and description.** The name is 1 to 80 characters. The description is 1 to 600.
+- **Photos.** Add a photo, make a photo the cover, move it earlier or later, or remove it. A piece has 1 to 6 photos. The first is the cover. Adding a photo uses the upload and alt text steps in "Uploads".
+- **Filters.** A tick box for each value your catalog already offers. A new filter or a new value is Huston Logic work.
+- **Base price.** A low and a high figure, or "Price on request".
+- **Its option groups.** Tick the groups the piece uses (Metal, Stone type). A new piece starts with the groups most pieces use.
+- **Its own amounts.** One row for each choice of each group the piece uses, such as "Adds with 14k gold". A choice with an exact price shows "Price with 18k gold" instead.
+- **Visitors see.** Under the price fields. It shows the visitor's price for the piece, for example "Visitors see: $1,200 to $1,800". It is worked out from the draft, so you see it before anything is published.
+
+The state buttons on the Piece screen never delete anything.
+
+- **Hide from the site** takes the piece off the gallery and the sitemap once you publish. To bring it back, open **Catalog**, then **Not on your site**, and press **Show on the site again**.
+- **Mark unavailable** keeps the piece in the gallery, with the tag "Not available right now". Its page says it is not available right now, and it shows a link to ask about something like it, in place of the quote builder. Quotes for it are refused. **Mark available** undoes this.
+- **Show on the site** appears on a draft. It marks the piece to go live; it is on the site once you publish.
+
+**New piece.** Press **New** on the Catalog screen, or the **New** tile, and choose the piece. The form asks for a name, one photo with its alt text, a description and a price (a range, or "Price on request"). Filters are optional. The new piece starts as a draft. It is not on the live site, but you can change it at once. Press **Show on the site** when it is ready.
+
+**The Prices screen** is under **Catalog**, then **Prices**. It has three parts.
+
+- **Options.** Each group, such as metal, and each choice. A choice either adds an amount to the price or multiplies it.
+- **Estimate.** The rounding, the spread, the per-person fee and the note under the prices.
+- **Each piece's prices.** Search by name. This opens that piece's base price and amounts, with the same controls as the Piece screen.
+
+Every change is checked before it can be saved.
+
+- A refused change says why, in plain words. For example: "Oval halo's card shows 14k gold first, so it needs an amount for it. Add one." Save stays off until the change passes.
+- The check also says what the change does. "This changes the price of N pieces" is followed by up to 12 lines, each with the old and new estimate.
+- A change that moves 10 or more prices shows a warning, and Save reads "Change N prices". The warning is not a block. The size of a change never refuses it.
+
+**Bulk changes by asking.** Type the change in the ask box, in plain words. Examples:
+
+- "Raise every 14k gold price by 5%"
+- "Lower every base price by 10%"
+- "Raise the base price of every band by 3%"
+
+The say-back lists what changes, then "This changes the price of N pieces." With 10 or more, a warning says so. Press **Build** to put the change in the draft as one step, which Undo can take back. **Cancel** drops it. Nothing is live until you publish.
+
+Amounts keep cents only where the site's own price check accepts cents. Otherwise they are whole units.
+
+A base price change that would touch more than 10 pieces is not built. The say-back gives the count and offers **Send this to Huston Logic**. A change to a choice's amounts has no such limit, because the amounts are in one file.
+
+**Limits that stay.**
+
+- One publish holds at most 10 pieces' own files. A pricing-table change is one file, however many prices it moves.
+- The site publishes at most 10 times a day and takes at most 50 uploads a day.
+- These stay with Huston Logic: new filters or filter values, new option groups or choices, renaming ids and the currency.
+
+**Turn it on for one site (Huston Logic).** Edit mode must be on, and uploads too if the owner adds photos. The catalog flag is off by default.
+
+1. Set `editor.editMode.catalog.enabled` to `true` in `site.config.ts`.
+2. Run `npm run sync:config`, then `npm run check:config`.
+3. Open a pull request, and merge it once its checks pass.
+
+**Try it without signing in.** On a preview or a local build, open `/blocks?try-it` and tap a card in the catalog example. Nothing is saved.
+
+**Port notes for a client site (Huston Logic).**
+
+1. Copy the catalog editing code with the rest of Edit mode.
+2. Keep the client's own `src/catalog/validate.ts`. The editor checks every change with the site's own validator. Keys that only that site has, such as `taxRate`, `carats`, `budgets` and `cartMax`, stay valid and are never dropped.
+3. Replace the body of `src/catalog/shown-price.ts`, so it returns exactly what that site's cards show. On the jewelry site, that is the workshop fee, plus materials, plus sales tax on materials, through its `src/catalog/final-price.ts`.
+4. If the site has a cart (`src/cart/`) or booking cart lines, make them skip pieces with `available: false`.
+5. Run the site's tests and the phone check below before you turn the flag on.
+
+**Phone check, 5 steps, in try-it mode.** Do this on a phone, on the preview's `/blocks?try-it`. Nothing is saved.
+
+1. Tap a card in the catalog example. The **Piece** tile is first, and the sheet covers about half the screen.
+2. Change the piece's name and add a photo. Undo brings the old name back.
+3. Open the Prices part of the piece and change an amount. "Visitors see" changes, and nothing is published.
+4. From the Catalog tile, open **Prices** and change what one choice adds, so that many pieces move. The warning shows, and Save reads "Change N prices".
+5. Tap the sample ask "Raise every small size price by 5%" (the example catalog is pottery, with a glaze and a size). The say-back shows how many prices change. Press **Build**, and the visitor price changes. Then press **Mark unavailable** and **Hide**, find the piece under **Catalog**, then **Not on your site**, and show it again.
 
 ### Setting up a catalog on one site (Huston Logic)
 

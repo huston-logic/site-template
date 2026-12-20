@@ -165,6 +165,8 @@ function scripted(body: unknown): Response {
   // Build 10 (E2): "whole site" says the plan reaches every page; the rest reach this page only.
   if (ask.includes("tour")) return toolReply("size_up", { size: "medium", understood: ["You want fresh words at the top and the bottom of the home page."], needs: "", pages: ["/"], photos: [], huston_part: "", reach: "page" });
   if (ask.includes("events page")) return toolReply("size_up", { size: "medium", understood: ["You want a new Events page."], needs: "", pages: [], photos: [], huston_part: "Connecting your calendar", reach: "page" });
+  // Catalog editing: "raise every small size price" is a bulk price ask (the Worker checks price_change and says back the count); "raise every ring" names an id the catalog does not have.
+  if (ask.includes("raise every small")) return toolReply("size_up", { size: "medium", understood: ["You want the Small size to cost more."], needs: "", pages: [], photos: [], huston_part: "", reach: "page", price_change: { target: "choice", group: "size", choice: "small", percent: 5 } });
   if (ask.includes("make over")) return toolReply("size_up", { size: "medium", understood: ["You want fresh words on the home page."], needs: "", pages: ["/"], photos: [], reach: ask.includes("whole site") ? "site" : "page" });
   if (ask.includes("calculator")) return toolReply("size_up", { size: "big", understood: ["You want a price calculator."], needs: "A new calculator section.", pages: [], photos: [] });
   if (ask.includes("payments")) return toolReply("size_up", { size: "huston", understood: ["You want to take card payments."], needs: "A payment account.", pages: [], photos: [] });
