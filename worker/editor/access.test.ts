@@ -239,3 +239,19 @@ test("isOwner compares without case or surrounding spaces", () => {
   assert.equal(isOwner(list, "three@example.com"), false);
   assert.equal(isOwner({ ownerEmails: [] }, "owner@example.com"), false);
 });
+
+test("ownerFromRequest: the team name alone (as site.config.ts holds it) signs an owner in", async () => {
+  const key = await makeKey("kid-1");
+  const server = jwksFetch(() => [key]);
+  const token = await sign(key, claims({ exp: Date.now() / 1000 + 600, nbf: Date.now() / 1000 - 10 }));
+  const result = await ownerFromRequest(withToken(token), config({ teamDomain: "example-team" }), server.fn);
+  assert.deepEqual(result, { email: "owner@example.com" });
+});
+
+test("ownerFromRequest: a team value that is neither a team name nor its Access address is not set up", async () => {
+  for (const teamDomain of ["example-team.example.com", "evil.com/x", "a b", "-bad-"]) {
+    const response = await ownerFromRequest(withToken("x"), config({ teamDomain }));
+    assert.ok(response instanceof Response);
+    assert.equal(response.status, 500);
+  }
+});

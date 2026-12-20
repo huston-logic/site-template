@@ -34,8 +34,10 @@ export function resetAccessKeyCache(): void {
   keyCache.clear();
 }
 
+// site.config.ts holds the team name alone ("acme"); the full Access address ("acme.cloudflareaccess.com") is taken too.
 function issuerFor(teamDomain: string): string | null {
-  const host = teamDomain.trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/$/, "");
+  const given = teamDomain.trim().toLowerCase().replace(/^https:\/\//, "").replace(/\/$/, "");
+  const host = given.includes(".") ? given : `${given}.cloudflareaccess.com`;
   return TEAM_HOST.test(host) ? `https://${host}` : null;
 }
 
