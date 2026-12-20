@@ -13,8 +13,10 @@ import type { AssetsLike } from "./types.ts";
 import { makeUploadsEditor, type UploadsEditor } from "./uploads-test-support.ts";
 
 export const RIG_SITE = "https://example.test";
-const TEAM = "example-team.cloudflareaccess.com";
-const AUD = "aud-tag-0123456789abcdef";
+export const RIG_TEAM = "example-team.cloudflareaccess.com";
+export const RIG_AUD = "aud-tag-0123456789abcdef";
+const TEAM = RIG_TEAM;
+const AUD = RIG_AUD;
 const THEME: ThemeColors = { white: "#ffffff", ink: "#1c1917", ink2: "#44403c", silver: "#f5f5f4", silver2: "#e7e5e4", green: "#1e4fa3", greenDeep: "#173b7a", rust: "#9a3412", line: "#d6d3d1", tint: "#e8eefa" };
 const RS256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) } as const;
 const b64json = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -26,6 +28,11 @@ function accessKeys(): Promise<{ pair: CryptoKeyPair; jwk: JsonWebKey }> {
     return { pair, jwk: { ...((await crypto.subtle.exportKey("jwk", pair.publicKey)) as JsonWebKey), kid: "k1", use: "sig", alg: "RS256" } };
   })();
   return keys;
+}
+
+/** The public key the faked Access certs address serves, so a test can answer that call itself. */
+export async function rigAccessJwk(): Promise<JsonWebKey> {
+  return (await accessKeys()).jwk;
 }
 
 export async function accessToken(email = "owner@example.test"): Promise<string> {
@@ -157,7 +164,7 @@ function planReply(body: unknown): Response {
 }
 
 /** The fake AI: replies by keywords in the owner's ask, so a browser or a test can walk every outcome without a key. */
-function scripted(body: unknown): Response {
+export function scripted(body: unknown): Response {
   if (suggestTools(body)) return suggestionReply(body);
   if (planTools(body)) return planReply(body);
   const ask = askTextOf(body).toLowerCase();

@@ -51,6 +51,8 @@ function mock(routes: Record<string, Reply | Reply[]>) {
 }
 
 const TOKEN_ROUTE = { "POST /app/installations/77/access_tokens": { status: 201, json: { token: "ghs_secrettoken", expires_at: "2026-11-25T13:00:00Z" } } };
+/** What GitHub's GraphQL answers to the head-of-branch query. */
+const HEAD = (commit: string, tree: string) => ({ data: { repository: { ref: { target: { oid: commit, tree: { oid: tree } } } } } });
 const BASE = { appId: "123", installationId: "77", owner: "acme", repo: "site", userAgent: "site-editor", now: () => NOW };
 
 test("signAppJwt signs RS256 with iat now-60 and exp +540, for PKCS#8 and PKCS#1 keys", async () => {
@@ -68,7 +70,7 @@ test("signAppJwt signs RS256 with iat now-60 and exp +540, for PKCS#8 and PKCS#1
 test("token request names the one repo and permissions; the token is reused", async () => {
   const { calls, fetcher } = mock({
     ...TOKEN_ROUTE,
-    "GET /repos/acme/site/git/ref/heads/main": { json: { object: { sha: "c1" } } },
+    "POST /graphql": { json: HEAD("c1", "t1") },
     "GET /repos/acme/site/git/commits/c1": { json: { tree: { sha: "t1" }, parents: [{ sha: "c0" }] } },
   });
   const gh = createGitHub({ ...BASE, privateKeyPem: PKCS1_PEM, fetch: fetcher });
@@ -81,7 +83,7 @@ test("token request names the one repo and permissions; the token is reused", as
     permissions: { contents: "write", pull_requests: "write", issues: "write", checks: "read", metadata: "read" },
   });
   assert.match(tokenCalls[0].headers.authorization, /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/);
-  const api = calls.find((c) => c.url.includes("/git/ref/"));
+  const api = calls.find((c) => c.url.endsWith("/graphql"));
   assert.equal(api?.headers.authorization, "Bearer ghs_secrettoken");
   assert.equal(api?.headers.accept, "application/vnd.github+json");
   assert.equal(api?.headers["x-github-api-version"], "2022-11-28");
@@ -280,12 +282,15 @@ test("compare, checkRuns, pullFiles, listPulls and openIssue use the right reque
 test("tree lists blobs and folders; headOfMain reads the configured branch", async () => {
   const { calls, fetcher } = mock({
     ...TOKEN_ROUTE,
-    "GET /repos/acme/site/git/ref/heads/trunk": { json: { object: { sha: "c1" } } },
-    "GET /repos/acme/site/git/commits/c1": { json: { tree: { sha: "t1" } } },
+    "POST /graphql": { json: HEAD("c1", "t1") },
     "GET /repos/acme/site/git/trees/t1?recursive=1": { json: { tree: [{ path: "src", sha: "s", type: "tree" }, { path: "src/a.json", sha: "b", type: "blob" }, { path: "sub", sha: "x", type: "commit" }] } },
   });
   const gh = createGitHub({ ...BASE, branch: "trunk", privateKeyPem: PKCS8_PEM, fetch: fetcher });
   assert.equal((await gh.headOfMain()).tree, "t1");
+  assert.deepEqual(calls.find((c) => c.url.endsWith("/graphql"))?.body, {
+    query: (calls.find((c) => c.url.endsWith("/graphql"))?.body as { query: string }).query,
+    variables: { owner: "acme", name: "site", ref: "refs/heads/trunk" },
+  });
   assert.deepEqual(await gh.tree("t1"), [
     { path: "src", sha: "s", type: "tree" },
     { path: "src/a.json", sha: "b", type: "blob" },
@@ -385,6 +390,131 @@ test("a failed blob upload fails the commit without a tree", async () => {
   assert.ok(!calls.some((c) => c.url.endsWith("/git/trees")));
 });
 
+/** A fetch that answers GraphQL blob reads from a table of texts, and records every call. */
+function blobFetch(texts: Record<string, string | { binary: true } | { truncated: true }>, rest: Record<string, string> = {}) {
+  const calls: { url: string; method: string; body: { query: string; variables: Record<string, string> } | null }[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as { query: string; variables: Record<string, string> }) : null;
+    calls.push({ url, method, body });
+    if (url.endsWith("/access_tokens")) return Response.json({ token: "ghs_secrettoken", expires_at: "2026-11-25T13:00:00Z" }, { status: 201 });
+    if (url.endsWith("/graphql") && body) {
+      const repository: Record<string, unknown> = {};
+      for (const key of Object.keys(body.variables).filter((name) => /^o\d+$/.test(name))) {
+        const found = texts[body.variables[key]];
+        repository[`b${key.slice(1)}`] =
+          found === undefined ? null : typeof found === "string" ? { text: found, isBinary: false, isTruncated: false } : "binary" in found ? { text: null, isBinary: true, isTruncated: false } : { text: "cut", isBinary: false, isTruncated: true };
+      }
+      return Response.json({ data: { repository } });
+    }
+    const blob = /\/git\/blobs\/([0-9a-f]{40})$/.exec(url)?.[1];
+    if (blob) return blob in rest ? Response.json({ encoding: "base64", content: Buffer.from(rest[blob], "utf8").toString("base64") }) : Response.json({ message: "Not Found" }, { status: 404 });
+    return new Response("{}", { status: 599 });
+  };
+  return { calls, fetcher };
+}
+
+const sha = (n: number): string => n.toString(16).padStart(40, "0");
+
+test("blobs reads many files in one GraphQL call, passing each oid as a typed variable", async () => {
+  const { calls, fetcher } = blobFetch({ [sha(1)]: "one\n", [sha(2)]: "Café — two\n" });
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  const got = await gh.blobs([sha(1), sha(2), sha(1)]);
+  assert.deepEqual([...got], [[sha(1), "one\n"], [sha(2), "Café — two\n"]]);
+  const graph = calls.filter((c) => c.url.endsWith("/graphql"));
+  assert.equal(graph.length, 1, "one call for both files");
+  const sent = graph[0].body;
+  assert.deepEqual(sent?.variables, { owner: "acme", name: "site", o0: sha(1), o1: sha(2) });
+  assert.match(sent?.query ?? "", /\$o0: GitObjectID!/);
+  assert.ok(!(sent?.query ?? "").includes(sha(1)), "an oid is never written into the query text");
+});
+
+test("blobs sends at most 100 files in one call", async () => {
+  const texts = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [sha(i + 1), `file ${i + 1}`]));
+  const { calls, fetcher } = blobFetch(texts);
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  const got = await gh.blobs(Object.keys(texts));
+  assert.equal(got.size, 250);
+  assert.equal(got.get(sha(250)), "file 250");
+  const sizes = calls.filter((c) => c.url.endsWith("/graphql")).map((c) => Object.keys(c.body?.variables ?? {}).filter((name) => /^o\d+$/.test(name)).length);
+  assert.deepEqual(sizes, [100, 100, 50]);
+});
+
+test("blobs: a binary file is null, a truncated or missing one is read by REST", async () => {
+  const { calls, fetcher } = blobFetch({ [sha(1)]: { binary: true }, [sha(2)]: { truncated: true } }, { [sha(2)]: "the whole text", [sha(3)]: "found only by REST" });
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  const got = await gh.blobs([sha(1), sha(2), sha(3), sha(4)]);
+  assert.deepEqual([...got], [[sha(1), null], [sha(2), "the whole text"], [sha(3), "found only by REST"], [sha(4), null]]);
+  const rest = calls.filter((c) => c.url.includes("/git/blobs/")).map((c) => c.url.slice(-40));
+  assert.deepEqual(rest.sort(), [sha(2), sha(3), sha(4)].sort(), "not the binary one");
+});
+
+test("blobs refuses anything that is not a 40-character sha before it calls GitHub", async () => {
+  const { calls, fetcher } = blobFetch({});
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  for (const bad of ["abc", "x".repeat(40), `${sha(1)}"), evil: object(oid: "`, sha(255).toUpperCase()]) {
+    await assert.rejects(gh.blobs([sha(1), bad]), (e: unknown) => e instanceof GitHubError && e.operation === "read blobs");
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("a GraphQL answer with errors becomes a GitHubError that holds no error text", async () => {
+  const fetcher: typeof fetch = async (input) =>
+    String(input).endsWith("/access_tokens")
+      ? Response.json({ token: "ghs_secrettoken", expires_at: "2026-11-25T13:00:00Z" }, { status: 201 })
+      : Response.json({ data: null, errors: [{ type: "RATE_LIMITED", message: "secret-body from graphql" }] });
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (line: string) => void lines.push(String(line));
+  try {
+    for (const run of [() => gh.blobs([sha(1)]), () => gh.headOfMain()]) {
+      await assert.rejects(run(), (e: unknown) => {
+        assert.ok(e instanceof GitHubError);
+        assert.ok(!e.message.includes("secret-body"));
+        assert.ok(["read blobs", "read branch"].includes(e.operation));
+        assert.equal(e.reason, "rate_limit");
+        return true;
+      });
+    }
+  } finally {
+    console.log = original;
+  }
+  assert.ok(lines.every((line) => !line.includes("secret-body") && !line.includes("ghs_secrettoken")));
+  assert.ok(lines.some((line) => line.includes('"reason":"rate_limit"')));
+});
+
+test("GraphQL errors of another type are reason graphql; NOT_FOUND alone is not_found", async () => {
+  for (const [errors, status, reason] of [[[{ type: "SOMETHING", message: "secret-body" }], 502, "graphql"], [[{ type: "NOT_FOUND", message: "secret-body" }], 404, "not_found"]] as const) {
+    const fetcher: typeof fetch = async (input) =>
+      String(input).endsWith("/access_tokens") ? Response.json({ token: "ghs_secrettoken", expires_at: "2026-11-25T13:00:00Z" }, { status: 201 }) : Response.json({ data: null, errors });
+    const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+    await assert.rejects(gh.blobs([sha(1)]), (e: unknown) => e instanceof GitHubError && e.status === status && e.reason === reason && !e.message.includes("secret"));
+  }
+});
+
+test("headOfMain: no such branch is a 404, and a missing repository too", async () => {
+  for (const data of [{ repository: { ref: null } }, { repository: null }]) {
+    const { fetcher } = mock({ ...TOKEN_ROUTE, "POST /graphql": { json: { data } } });
+    const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+    await assert.rejects(gh.headOfMain(), (e: unknown) => e instanceof GitHubError && e.status === 404 && e.message === "GitHub read branch failed (404)");
+  }
+});
+
+test("the read-only GraphQL queries are tried twice on a server error; the writes are not", async () => {
+  const { calls, fetcher } = mock({ ...TOKEN_ROUTE, "POST /graphql": [{ status: 502 }, { json: HEAD("c1", "t1") }] });
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  assert.deepEqual(await gh.headOfMain(), { commit: "c1", tree: "t1" });
+  assert.equal(calls.filter((c) => c.url.endsWith("/graphql")).length, 2);
+});
+
+test("treeOf reads the tree a commit holds", async () => {
+  const { fetcher } = mock({ ...TOKEN_ROUTE, "GET /repos/acme/site/git/commits/c9": { json: { tree: { sha: "t9" } } } });
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  assert.equal(await gh.treeOf("c9"), "t9");
+});
+
 async function failureOf(fetcher: typeof fetch, key = PKCS8_PEM): Promise<{ error: GitHubError; lines: string }> {
   const lines: string[] = [];
   const original = console.log;
@@ -434,4 +564,10 @@ test("a key that cannot be read is reason key; the last attempt's reason is kept
   let calls = 0;
   const retried = await failureOf(tokenThen(() => (++calls === 1 ? new Response("{}", { status: 503 }) : (() => { throw new TypeError("x"); })())));
   assert.equal(retried.error.reason, "request");
+});
+
+test("a tree listing GitHub cut short is an error, never a short list of files", async () => {
+  const { fetcher } = mock({ ...TOKEN_ROUTE, "GET /repos/acme/site/git/trees/t1?recursive=1": { json: { tree: [{ path: "a.json", sha: sha(1), type: "blob" }], truncated: true } } });
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  await assert.rejects(gh.tree("t1"), (e: unknown) => e instanceof GitHubError && e.operation === "read tree" && e.reason === "truncated");
 });

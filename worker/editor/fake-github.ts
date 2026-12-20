@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { CheckRun, CommitFile, GitHub, Pull, TreeEntry } from "./github.ts";
 import { GitHubError } from "./github.ts";
 
@@ -40,6 +41,12 @@ function hash(text: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, "0");
 }
 
+/** The sha git gives a blob: sha1 of "blob <bytes>\0" and the bytes. A text file's sha here is the real one. */
+export function gitBlobSha(text: string): string {
+  const bytes = Buffer.from(text, "utf8");
+  return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+}
+
 export class FakeGitHub implements GitHub {
   /** When true, enableAutoMerge answers "clean", as GitHub does for an already-mergeable pull request. */
   autoMergeClean = false;
@@ -51,6 +58,8 @@ export class FakeGitHub implements GitHub {
   readonly issues: FakeIssue[] = [];
   private readonly commits = new Map<string, Commit>();
   private readonly branches = new Map<string, string>();
+  /** Every text file's content by its git blob sha, across all commits. */
+  private readonly textBySha = new Map<string, string>();
   private readonly records: PullRecord[] = [];
   private readonly checks = new Map<string, CheckRun[]>();
   private commitCount = 0;
@@ -110,12 +119,18 @@ export class FakeGitHub implements GitHub {
     return { commit, tree: `tree:${commit}` };
   }
 
+  async treeOf(commit: string): Promise<string> {
+    const sha = this.resolve(commit);
+    this.commitFiles(sha);
+    return `tree:${sha}`;
+  }
+
   async tree(treeSha: string): Promise<TreeEntry[]> {
     const files = this.commitFiles(treeSha.replace(/^tree:/, ""));
     const folders = new Map<string, string[]>();
     const entries: TreeEntry[] = [];
     for (const [path, content] of Object.entries(files)) {
-      entries.push({ path, sha: hash(content), type: "blob" });
+      entries.push({ path, sha: gitBlobSha(content), type: "blob" });
       const parts = path.split("/");
       for (let i = 1; i < parts.length; i++) {
         const folder = parts.slice(0, i).join("/");
@@ -128,6 +143,11 @@ export class FakeGitHub implements GitHub {
 
   async fileAt(commit: string, path: string) {
     return this.commitFiles(this.resolve(commit))[path] ?? null;
+  }
+
+  /** Blob texts by sha, as GitHub's GraphQL reads them: null for a binary file or an unknown sha. */
+  async blobs(shas: readonly string[]): Promise<Map<string, string | null>> {
+    return new Map(shas.map((sha) => [sha, this.textBySha.get(sha) ?? null]));
   }
 
   /** The bytes of a binary file committed through createCommit, or null when the path holds text or nothing. */
@@ -247,6 +267,7 @@ export class FakeGitHub implements GitHub {
   private addCommit(files: Record<string, string>, parent: string | null, message: string): string {
     const sha = `c${++this.commitCount}-${hash(message + JSON.stringify(files)).slice(0, 8)}`;
     this.commits.set(sha, { files, parent, message });
+    for (const content of Object.values(files)) if (!content.startsWith(BYTES_PREFIX)) this.textBySha.set(gitBlobSha(content), content);
     return sha;
   }
 

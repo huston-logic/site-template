@@ -174,7 +174,7 @@ test("revert and discard work on document edits", async () => {
   assert.deepEqual((await state(t, "/")).draft.edits.map((e) => e.page), [POST]);
   await t.editor.editDiscard(owner);
   assert.equal((await state(t, "/")).draft.count, 0);
-  assert.equal(t.kv.store.size, 0);
+  assert.equal(t.kv.keysExceptBlobs().length, 0);
 });
 
 test("a target that is neither a page nor a document is refused", async () => {

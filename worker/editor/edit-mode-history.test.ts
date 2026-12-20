@@ -66,7 +66,7 @@ test("every draft-changing call pushes one step with a plain label and clears re
 test("a call that changes nothing, or is refused, pushes no step", async () => {
   const t = make();
   ok(await save(t, TITLE, "Help"));
-  assert.equal(t.kv.store.size, 0, "the same words as the page: no edit, no draft");
+  assert.equal(t.kv.keysExceptBlobs().length, 0, "the same words as the page: no edit, no draft");
   const refused = await save(t, TITLE, "x".repeat(400));
   assert.equal(refused.isError, true);
   assert.deepEqual(words((await state(t)).history), { undo: null, redo: null });
@@ -188,7 +188,7 @@ test("publishing and Discard (all) clear the history", async () => {
   assert.ok((await state(t)).history.redo);
   ok(await t.editor.editDiscard(owner));
   assert.deepEqual(words((await state(t)).history), { undo: null, redo: null });
-  assert.equal(t.kv.store.size, 0);
+  assert.equal(t.kv.keysExceptBlobs().length, 0);
 
   ok(await save(t, TITLE, "Three"));
   const review = await t.editor.editReview(owner);

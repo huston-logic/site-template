@@ -372,9 +372,10 @@ test("when our own side fails (GitHub cannot be read for the outline) the extra 
   const r = await rig();
   r.queue.push(() => medium());
   await ask(r, "make the whole guide friendlier");
-  const tree = r.t.github.tree.bind(r.t.github);
-  r.t.github.tree = async () => {
-    throw new GitHubError(503, "read tree");
+  // A tree is read once per editor (its sha never changes), so GitHub going down shows at the head of main, which is read every time.
+  const head = r.t.github.headOfMain.bind(r.t.github);
+  r.t.github.headOfMain = async () => {
+    throw new GitHubError(503, "read branch");
   };
   const down = await build(r);
   assert.equal(down.status, 502);
@@ -383,7 +384,7 @@ test("when our own side fails (GitHub cannot be read for the outline) the extra 
   assert.equal(r.requests.length, 1, "the plan call was never made");
 
   // GitHub is back: the same say-back builds.
-  r.t.github.tree = tree;
+  r.t.github.headOfMain = head;
   r.queue.push((body) => toolReply(PLAN_TOOL, { steps: [step("change_text", "/guide", { field: idOf(body, "/guide", "The guide"), text: "Your friendly guide" })], left_out: [] }));
   const built = await build(r);
   assert.equal(built.body.outcome, "done", JSON.stringify(built.body));

@@ -16,7 +16,7 @@ test("a brand change is refused up front when previews are not set up, and a bus
   const refused = await ai("propose_change", { summary: "Green", operations: [{ op: "set_font", role: "display", font: "manrope" }] });
   assert.equal(refused.isError, true);
   assert.match(refused.text, /Brand changes need a preview first, and previews are not set up on this site yet\. Huston Logic can make this change for you\./);
-  assert.equal(t.kv.store.size, 0, "nothing was drafted");
+  assert.equal(t.kv.keysExceptBlobs().length, 0, "nothing was drafted");
   const business = await ai("propose_change", { summary: "Phone", operations: [setOn("business", "/phone", "555 0199")] });
   assert.equal(business.isError, false, business.text);
 });
