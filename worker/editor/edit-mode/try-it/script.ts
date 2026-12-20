@@ -19,11 +19,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_ACTION = "try-it-ask";
   var TRY_TS_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
   var BREAK = /[\r\n\u2028\u2029]/;
-  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1, site: null, brand: null, files: [], items: {}, dx: {}, look: null, hist: { undo: [], redo: [] }, stamps: {}, names: {} };
+  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1, site: null, brand: null, files: [], items: {}, dx: {}, look: null, hist: { undo: [], redo: [] }, stamps: {}, names: {}, cat: {}, catLoading: null };
   /* The first words of an address that belong to the site (RESERVED_FIRST_SEGMENTS in src/blocks/schema.ts; a test keeps the two equal). */
   var RESERVED = ["blocks", "api", "_next", "mcp", "owner", "oauth", "booking", "gift-cards", "files", "images", "brand"];
   var TOP_WHY = "This is the top of the page. It holds the page's main heading, so it has to stay.";
   lay.inPlace = true;
+  /* Catalog editing shows only on a page that has catalog cards (the example catalog). */
+  BOOT.catalog = !!document.querySelector('[data-hl-doc^="item:catalog/"]');
   var TRY_DRAFT = "hl-try-draft";
   var SEND_NOTE = "On your own site, this sends your request to Huston Logic.";
   var BRAND_PAGE = "settings:brand";
@@ -45,7 +47,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return path + "?" + TRY_PARAM;
   };
   function trySaveDraft() {
-    var data = { edits: T.edits, photos: T.photos, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files, items: T.items, dx: T.dx, look: T.look, hist: T.hist, stamps: T.stamps };
+    var data = { edits: T.edits, photos: T.photos, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files, items: T.items, dx: T.dx, cat: T.cat, look: T.look, hist: T.hist, stamps: T.stamps };
     try {
       sessionStorage.setItem(TRY_DRAFT, JSON.stringify(data));
     } catch (e) {
@@ -55,7 +57,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var v = T.edits[k].value;
         if (!(v && typeof v === "object" && String(v.src).indexOf("upload:") === 0)) kept[k] = T.edits[k];
       });
-      try { sessionStorage.setItem(TRY_DRAFT, JSON.stringify({ edits: kept, photos: {}, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files.filter(function (f) { return f.kind === "pdf"; }), items: T.items, dx: T.dx, look: T.look, hist: { undo: [], redo: [] }, stamps: T.stamps })); } catch (e2) { /* in memory only */ }
+      try { sessionStorage.setItem(TRY_DRAFT, JSON.stringify({ edits: kept, photos: {}, nextPhoto: T.nextPhoto, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, files: T.files.filter(function (f) { return f.kind === "pdf"; }), items: T.items, dx: T.dx, cat: T.cat, look: T.look, hist: { undo: [], redo: [] }, stamps: T.stamps })); } catch (e2) { /* in memory only */ }
     }
   }
   function tryClearDraft() {
@@ -126,6 +128,22 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           if ((typeof x === "string" && x.length <= 700) || typeof x === "number") kept[f] = x;
         });
         T.dx[k] = { added: kept };
+      });
+    }
+    /* Catalog pieces changed in this tab, read back by the save's rules: whole values of the known keys only. */
+    if (d.cat && typeof d.cat === "object" && !Array.isArray(d.cat)) {
+      Object.keys(d.cat).forEach(function (slug) {
+        var c = d.cat[slug];
+        if (!/^[a-z0-9-]{1,60}$/.test(slug) || !c || typeof c !== "object") return;
+        var kept = {};
+        if (typeof c.name === "string" && c.name.length <= 80) kept.name = c.name;
+        if (typeof c.description === "string" && c.description.length <= 600) kept.description = c.description;
+        if (Array.isArray(c.photos) && c.photos.length <= 6 && c.photos.every(function (p) { return p && typeof p.src === "string" && typeof p.alt === "string" && (/^upload:t\d+$/.test(p.src) || /^\/[A-Za-z0-9._\/-]+$/.test(p.src)); })) kept.photos = c.photos.map(function (p) { return p.focus ? { src: p.src, alt: p.alt, focus: p.focus } : { src: p.src, alt: p.alt }; });
+        if (c.filters && typeof c.filters === "object" && !Array.isArray(c.filters)) kept.filters = c.filters;
+        if (c.available === false || c.available === null) kept.available = c.available;
+        if (c.status === "live" || c.status === "archived" || c.status === "draft") kept.status = c.status;
+        if (c.added && typeof c.added === "object" && typeof c.added.name === "string" && Array.isArray(c.added.photos)) kept.added = c.added;
+        T.cat[slug] = kept;
       });
     }
     if (d.lay && typeof d.lay === "object") T.lay = d.lay;
@@ -214,6 +232,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (!removedBlock) n += T.items[k].removed.length + T.items[k].added.length + tryMoveCount(T.items[k]);
     });
     n += Object.keys(T.dx).length;
+    n += Object.keys(T.cat).length;
     Object.keys(T.lay).forEach(function (path) {
       tryEntries(path).forEach(function (e) {
         if (T.pages[path]) return;
@@ -1423,6 +1442,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (d.added) add(Object.assign(base, { text: "Added " + word + ": " + name, back: { route: "layout", body: { page: "/", action: "remove-doc", item: k } } }));
       else add(Object.assign(base, { text: "Took out " + word + ": " + name, back: { route: "layout", body: { page: "/", action: "restore-doc", item: k } } }));
     });
+    Object.keys(T.cat).forEach(function (slug) { add({ id: "c:" + slug, text: tryCatRowText(slug), where: "Catalog", href: null, target: null, back: null }); });
     return rows.reverse().sort(function (a, b) { return b.at - a.at; });
   }
   /* What a live item is called: the words of its mark on the page, else its slug. */
@@ -1438,7 +1458,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return { undo: u, redo: r };
   }
   function trySnap() {
-    return JSON.stringify({ edits: T.edits, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, items: T.items, dx: T.dx, look: T.look, lastAsk: T.lastAsk, stamps: T.stamps });
+    return JSON.stringify({ edits: T.edits, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, items: T.items, dx: T.dx, cat: T.cat, look: T.look, lastAsk: T.lastAsk, stamps: T.stamps });
   }
   /* What Undo puts back: everything but the stamps (only for ordering the list). */
   function tryContent(snap) {
@@ -1455,6 +1475,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     T.order = [];
     T.items = {};
     T.dx = {};
+    T.cat = {};
     T.stamps = {};
     T.look = null;
     tryAdopt(d);
@@ -1474,6 +1495,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (name === "draft" && Array.isArray(b.targets)) {
       var cutEvery = function (t) { var one = String(t).replace(/\s+/g, " ").trim(); return one.length > 24 ? one.slice(0, 23).trimEnd() + "\u2026" : one; };
       return "everywhere: " + cutEvery(b.was) + " \u2192 " + cutEvery(b.value);
+    }
+    if (name === "catalog/new") return "added " + (res && res.word ? res.word : "piece") + " " + (res && res.slug ? res.slug : "");
+    if (name === "catalog/status") return (b.status === "archived" ? "hid " : "showed ") + (res && res.word ? res.word : "piece") + " " + String(b.slug || "");
+    if ((name === "draft" || name === "revert") && /^item:catalog\//.test(page)) {
+      var ptrWords = { "/name": "name", "/description": "description", "/photos": "photos", "/filters": "filters", "/available": b.value === false ? "marked not available" : "marked available" };
+      return "changed " + (ptrWords[String(b.pointer)] || "piece") + " of " + page.replace(/^item:catalog\//, "");
     }
     if (name === "draft" || name === "revert") {
       if (page === BRAND_PAGE && b.pointer === "/look") return name === "revert" ? "took back look " + (was.look ? was.look.name : "") : "look " + (T.look ? T.look.name : "");
@@ -1515,7 +1542,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (name === "ask") return "your ask: " + tryQuote(b.ask || "").slice(0, 40);
     return "dropped your last ask";
   }
-  var TRY_TRACKED = { draft: 1, layout: 1, page: 1, "page/drop": 1, revert: 1, ask: 1, "ask/drop": 1 };
+  var TRY_TRACKED = { draft: 1, layout: 1, page: 1, "page/drop": 1, revert: 1, ask: 1, "ask/drop": 1, "catalog/new": 1, "catalog/status": 1 };
   /* One step for a change that really changed the draft; an ask, whatever it changes, is one. */
   function tryPush(before, beforeRows, name, body, res) {
     if (tryContent(before) === tryContent(trySnap())) return;
@@ -1543,9 +1570,211 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return { ok: true, count: tryCount(), label: step.label, history: tryLabels() };
   }
 
+  /* ---------- the example catalog (/_try-it/catalog.json): pieces are edited in this tab only, with the same plain rules as the owner's editor ---------- */
+
+  var CAT_PRICE_MAX = 9999999;
+  var CAT_PHOTOS_MAX = 6;
+  function tryCatalog() {
+    if (T.catLoading) return T.catLoading;
+    T.catLoading = fetch("/_try-it/catalog.json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
+      return response.ok ? response.json() : null;
+    }).then(function (file) {
+      return file && file.settings && file.pricing && file.pieces && typeof file.pieces === "object" ? file : null;
+    }).catch(function () { return null; });
+    return T.catLoading;
+  }
+  function tryCatSlugs(file) {
+    var out = Object.keys(file.pieces);
+    Object.keys(T.cat).forEach(function (slug) { if (T.cat[slug].added && out.indexOf(slug) < 0) out.push(slug); });
+    return out;
+  }
+  /* A piece as the draft leaves it: its file, with this tab's changes on top. */
+  function tryPiece(file, slug) {
+    var change = T.cat[slug] || {};
+    var base = change.added || file.pieces[slug];
+    if (!base) return null;
+    var out = Object.assign({}, base);
+    ["name", "description", "photos", "filters"].forEach(function (k) { if (change[k] !== undefined) out[k] = change[k]; });
+    if (change.available === false) out.available = false;
+    else if (change.available === null) delete out.available;
+    if (change.status) out.status = change.status;
+    return out;
+  }
+  function tryCatShown(file, piece, slug) {
+    if (!window.HLCatalog) return "";
+    try {
+      var options = Array.isArray(piece.options) ? piece.options : [];
+      return window.HLCatalog.shownPrice({ price: piece.price, options: options, perPerson: piece.perPerson === true }, file.pricing, slug);
+    } catch (e) { return ""; }
+  }
+  function tryCatList(file) {
+    var live = [];
+    var rest = [];
+    tryCatSlugs(file).forEach(function (slug, at) {
+      var piece = tryPiece(file, slug);
+      if (!piece) return;
+      var first = Array.isArray(piece.photos) && piece.photos[0] ? piece.photos[0] : null;
+      var row = { slug: slug, name: piece.name, status: piece.status === "archived" ? "archived" : piece.status === "draft" ? "draft" : "live", available: piece.available !== false, cover: first ? { src: first.src, alt: first.alt } : null, price: tryCatShown(file, piece, slug) };
+      if (row.status === "live") live.push({ row: row, order: typeof piece.order === "number" ? piece.order : 0 });
+      else rest.push({ row: row, at: at });
+    });
+    live.sort(function (a, b) { return a.order - b.order; });
+    rest.sort(function (a, b) { return b.at - a.at; });
+    return { ok: true, itemWord: file.settings.itemWord, filters: file.settings.filters, pieces: live.map(function (x) { return x.row; }).concat(rest.map(function (x) { return x.row; })) };
+  }
+  /* The document the sheet's Piece screen reads (the same shape the Worker gives a catalog piece). */
+  function tryCatDoc(file, slug) {
+    var piece = tryPiece(file, slug);
+    if (!piece) return null;
+    return {
+      key: "item:catalog/" + slug,
+      fields: [
+        { pointer: "/name", kind: "text", label: "Name", max: 80, min: 1, required: true, value: piece.name },
+        { pointer: "/description", kind: "text", label: "Description", max: 600, min: 1, required: true, value: piece.description }
+      ],
+      piece: { status: piece.status === "archived" ? "archived" : piece.status === "draft" ? "draft" : "live", available: piece.available !== false, photos: Array.isArray(piece.photos) ? piece.photos : [], filters: piece.filters && typeof piece.filters === "object" ? piece.filters : {}, price: piece.price === undefined ? null : piece.price, shown: tryCatShown(file, piece, slug) }
+    };
+  }
+  /* Keeps one change to a piece, or drops it when it puts the original back. */
+  function tryCatKeep(file, slug, key, value) {
+    var change = T.cat[slug] || {};
+    change[key] = value;
+    T.cat[slug] = change;
+    var base = change.added || file.pieces[slug] || {};
+    var same;
+    if (key === "available") same = value === false ? base.available === false : base.available !== false;
+    else if (key === "status") same = value === (base.status || "live");
+    else same = JSON.stringify(base[key] === undefined ? (key === "filters" ? {} : null) : base[key]) === JSON.stringify(value);
+    if (same) delete change[key];
+    if (!change.added && Object.keys(change).length === 0) delete T.cat[slug];
+  }
+  function tryCatPhotoKnown(file, slug, src) {
+    if (src.indexOf("upload:") === 0) return Object.prototype.hasOwnProperty.call(T.photos, src.slice(7));
+    var found = false;
+    var piece = tryPiece(file, slug);
+    (piece && Array.isArray(piece.photos) ? piece.photos : []).forEach(function (p) { if (p.src === src) found = true; });
+    Object.keys(file.pieces).forEach(function (k) { (file.pieces[k].photos || []).forEach(function (p) { if (p.src === src) found = true; }); });
+    return found;
+  }
+  function tryCatPhotos(file, slug, value) {
+    if (!Array.isArray(value) || value.length < 1 || value.length > CAT_PHOTOS_MAX) return { problems: ["A piece needs 1 to " + CAT_PHOTOS_MAX + " photos."] };
+    var out = [];
+    var seen = {};
+    for (var i = 0; i < value.length; i++) {
+      var ph = value[i];
+      if (!ph || typeof ph !== "object" || typeof ph.src !== "string" || !tryCatPhotoKnown(file, slug, ph.src)) return { problems: ["A photo has to be one already on your site or one you uploaded."] };
+      if (seen[ph.src]) return { problems: ["The same photo is in the list twice."] };
+      seen[ph.src] = true;
+      var alt = typeof ph.alt === "string" ? ph.alt.trim() : "";
+      if (alt === "" || BREAK.test(alt)) return { problems: ["Each photo needs a few words saying what it shows."] };
+      if (alt.length > BOOT.altMax) return { problems: ["A photo's description can be at most " + BOOT.altMax + " characters."] };
+      var kept = { src: ph.src, alt: alt };
+      if (typeof ph.focus === "string" && FOCUS.some(function (pair) { return pair[0] === ph.focus; })) kept.focus = ph.focus;
+      out.push(kept);
+    }
+    return { value: out };
+  }
+  function tryCatFilters(file, value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { problems: ["Filters take a list of values for each filter."] };
+    var out = {};
+    var ids = Object.keys(value);
+    for (var i = 0; i < ids.length; i++) {
+      var filter = null;
+      file.settings.filters.forEach(function (f) { if (f.id === ids[i]) filter = f; });
+      if (!filter) return { problems: ['This site has no filter called "' + ids[i] + '".'] };
+      var chosen = value[ids[i]];
+      if (!Array.isArray(chosen) || chosen.some(function (c) { return typeof c !== "string"; })) return { problems: [filter.name + " takes a list of its values."] };
+      var uniq = chosen.filter(function (c, at) { return chosen.indexOf(c) === at; });
+      for (var j = 0; j < uniq.length; j++) {
+        if (!filter.values.some(function (v) { return v.id === uniq[j]; })) return { problems: ['"' + uniq[j] + "\" isn't one of the " + filter.name + " values."] };
+      }
+      if (uniq.length > 6) return { problems: ["A piece can have at most 6 " + filter.name + " values."] };
+      if (uniq.length > 0) out[ids[i]] = uniq;
+    }
+    return { value: out };
+  }
+  function tryCatText(pointer, value) {
+    var label = pointer === "/name" ? "Name" : "Description";
+    var max = pointer === "/name" ? 80 : 600;
+    if (typeof value !== "string" || BREAK.test(value)) return { problems: [label + " has to be on one line."] };
+    var v = value.trim();
+    if (v.length < 1 || v.length > max) return { problems: [label + " needs 1 to " + max + " characters. It has " + v.length + "."] };
+    return { value: v };
+  }
+  function tryCatSave(file, body) {
+    var slug = String(body.page).replace(/^item:catalog\//, "");
+    if (!file || !tryPiece(file, slug)) return tryRefuse("There is no piece at that address.");
+    var pointer = body.pointer;
+    var checked;
+    if (pointer === "/name" || pointer === "/description") checked = tryCatText(pointer, body.value);
+    else if (pointer === "/photos") checked = tryCatPhotos(file, slug, body.value);
+    else if (pointer === "/filters") checked = tryCatFilters(file, body.value);
+    else if (pointer === "/available") checked = body.value === false || body.value === null ? { value: body.value } : { problems: ["A piece is either available or marked not available right now."] };
+    else return tryRefuse("That can't be changed on this page.");
+    if (checked.problems) return tryRefuse(checked.problems);
+    tryCatKeep(file, slug, pointer.slice(1), checked.value);
+    return { ok: true, count: tryCount() };
+  }
+  function tryCatSlug(name, taken) {
+    var base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "") || "piece";
+    var slug = base;
+    for (var n = 2; taken.indexOf(slug) >= 0; n++) slug = base + "-" + n;
+    return slug;
+  }
+  function tryCatNew(file, body) {
+    if (!file) return tryRefuse("There is nothing at this address.");
+    var b = body || {};
+    var problems = [];
+    var name = typeof b.name === "string" ? b.name.replace(/[\r\n\u2028\u2029]+/g, " ").trim() : "";
+    if (name.length < 1 || name.length > 80) problems.push("Give the piece a name of 1 to 80 characters.");
+    var description = typeof b.description === "string" ? b.description.trim() : "";
+    if (description.length < 1 || description.length > 600) problems.push("Describe the piece in 1 to 600 characters.");
+    var photos = tryCatPhotos(file, "", [b.photo]);
+    if (photos.problems) problems.push(photos.problems[0]);
+    var price = null;
+    if (b.price === "ask") price = "ask";
+    else if (b.price && typeof b.price === "object" && Number.isInteger(b.price.low) && Number.isInteger(b.price.high) && b.price.low >= 0 && b.price.high <= CAT_PRICE_MAX && b.price.low <= b.price.high) price = { low: b.price.low, high: b.price.high };
+    else problems.push('A price takes a low and a high amount in whole numbers (the low not above the high), or "Price on request".');
+    var filters = b.filters === undefined ? { value: {} } : tryCatFilters(file, b.filters);
+    if (filters.problems) problems.push(filters.problems[0]);
+    if (problems.length > 0) return tryRefuse(problems);
+    var slugs = tryCatSlugs(file);
+    var top = 0;
+    slugs.forEach(function (s) { var p = tryPiece(file, s); if (p && typeof p.order === "number" && p.order > top) top = p.order; });
+    var slug = tryCatSlug(name, slugs);
+    var item = { status: "draft", name: name, photos: photos.value, description: description, price: price, order: Math.min(top + 1, 9999) };
+    if (Object.keys(filters.value).length > 0) item.filters = filters.value;
+    T.cat[slug] = { added: item };
+    return { ok: true, count: tryCount(), slug: slug, word: file.settings.itemWord.singular, name: name };
+  }
+  function tryCatStatus(file, body) {
+    var b = body || {};
+    var slug = String(b.slug || "");
+    if (!file || !tryPiece(file, slug)) return tryRefuse("There is no piece at that address.");
+    if (b.status !== "live" && b.status !== "archived") return tryRefuse("A piece is either on the site or hidden.");
+    tryCatKeep(file, slug, "status", b.status);
+    return { ok: true, count: tryCount(), slug: slug, status: b.status, word: file.settings.itemWord.singular, name: tryPiece(file, slug).name };
+  }
+  /* A piece's change in the list of changes. */
+  function tryCatRowText(slug) {
+    var c = T.cat[slug];
+    if (c.added) return "Added " + (c.added.name || slug) + " as a draft";
+    var parts = [];
+    if (c.name !== undefined) parts.push("name");
+    if (c.description !== undefined) parts.push("description");
+    if (c.photos !== undefined) parts.push("photos");
+    if (c.filters !== undefined) parts.push("filters");
+    if (c.available !== undefined) parts.push(c.available === false ? "marked not available" : "marked available");
+    if (c.status !== undefined) parts.push(c.status === "archived" ? "hidden" : "shown");
+    return slug + ": " + parts.join(", ");
+  }
+
   function tryApi(method, url, body) {
     var name = String(url).split("?")[0].split("/edit/")[1] || "";
     if (method === "GET" && name === "sections") return trySections();
+    if (method === "GET" && name === "catalog") return tryCatalog().then(function (file) { return file ? tryCatList(file) : { ok: false, message: "There is nothing at this address." }; });
+    if (method === "POST" && name === "catalog/new") return tryCatalog().then(function (file) { return tryCatNew(file, body); });
+    if (method === "POST" && name === "catalog/status") return tryCatalog().then(function (file) { return tryCatStatus(file, body); });
     if (method === "POST" && name === "layout") return tryLayout(body);
     if (method === "POST" && name === "page") return tryNewPage(body);
     if (method === "POST" && name === "page/drop") return Promise.resolve(tryDropPage(body));
@@ -1561,9 +1790,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       }
       var asked = (/[?&]docs=([^&]*)/.exec(String(url)) || ["", ""])[1];
       var keys = asked === "" ? [] : decodeURIComponent(asked).split(",").slice(0, 20);
-      return Promise.all([tryPage(), tryDocs(), trySections(), trySite(), tryBrandFile()]).then(function (got) {
+      return Promise.all([tryPage(), tryDocs(), trySections(), trySite(), tryBrandFile(), keys.some(function (k) { return /^item:catalog\//.test(k); }) ? tryCatalog() : Promise.resolve(null)]).then(function (got) {
         var docs = [];
-        keys.forEach(function (key) { var d = tryDocFor(got[1], key); if (d && docs.indexOf(d) < 0) docs.push(d); });
+        keys.forEach(function (key) {
+          var d = /^item:catalog\//.test(key) && got[5] ? tryCatDoc(got[5], key.replace(/^item:catalog\//, "")) : tryDocFor(got[1], key);
+          if (d && docs.indexOf(d) < 0) docs.push(d);
+        });
         return tryState(got[0], docs, { pages: tryPagesState(got[3]), meta: tryMetaState(got[3]), brand: tryBrandState(got[4]), business: tryBusiness(got[1]) });
       });
     }
@@ -1576,12 +1808,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (body && body.page === pagePath && /^\/blocks\/\d+\/variant$/.test(String(body.pointer))) return tryPage().then(function (page) { return trySaveVariant(page, body); });
       if (body && body.page === pagePath && /\/href$/.test(String(body.pointer))) return trySite().then(function (site) { return trySaveHref(site, body); });
       if (body && body.page === pagePath && /\/style$/.test(String(body.pointer))) return Promise.resolve(trySaveStyle(body));
+      if (body && typeof body.page === "string" && /^item:catalog\//.test(body.page)) return tryCatalog().then(function (file) { return tryCatSave(file, body); });
       if (body && typeof body.page === "string" && body.page !== pagePath && /^(item|settings):/.test(body.page)) return tryDocs().then(function (docs) { return trySaveDoc(docs, body); });
       return tryPage().then(function (page) { return trySave(page, body); });
     }
     if (method === "POST" && name === "request") return Promise.resolve(tryRequest(body));
     if (method === "POST" && name === "history") return Promise.resolve(tryHistory(body && body.action));
-    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.dx = {}; T.look = null; T.lastAsk = null; T.question = null; T.hist = { undo: [], redo: [] }; T.stamps = {}; tryClearDraft(); return Promise.resolve({ ok: true }); }
+    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.dx = {}; T.cat = {}; T.look = null; T.lastAsk = null; T.question = null; T.hist = { undo: [], redo: [] }; T.stamps = {}; tryClearDraft(); return Promise.resolve({ ok: true }); }
     if (method === "POST" && name === "revert" && body && body.page === BRAND_PAGE && body.pointer === "/look") return Promise.resolve(tryLookBack());
     if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") { delete T.edits[tryEditKey(body.pointer, body.page)]; return Promise.resolve({ ok: true, count: tryCount() }); }
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());

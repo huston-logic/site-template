@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
+import { exampleCatalog } from "../src/catalog/example.ts";
 import { editMarkersFor } from "../src/edit-mode/build.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
 import { tryItDocs } from "../src/edit-mode/try-it-docs.ts";
@@ -18,7 +19,7 @@ import { TRY_IT_DIR } from "../worker/editor/edit-mode/try-it/contract.ts";
 import { bookingForBuild } from "../src/booking/config.ts";
 import { paymentsForBuild } from "../src/payments/config.ts";
 import { FIXTURE_ENV, FIXTURE_TRACKING } from "../src/tracking/config.ts";
-import { brandJudgeScript, factsScript, itemsScript } from "./brand-judge.mjs";
+import { brandJudgeScript, catalogScript, factsScript, itemsScript } from "./brand-judge.mjs";
 import { headersText } from "./headers-text.mjs";
 import { writeOwnerGuide } from "./handoff/write-guide.mjs";
 import { writeOwnerNotes } from "./owner-note/site-notes.mjs";
@@ -73,7 +74,7 @@ export function copyEditFonts(outDir, sourceDir = EDIT_FONTS_DIR) {
 export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES_DIR, registry = blockRegistry, contentDir = CONTENT_DIR) {
   const target = join(outDir, TRY_IT_DIR);
   mkdirSync(join(target, "pages"), { recursive: true });
-  writeFileSync(join(target, "editor.js"), tryItEditorJs({ ...tryItOptionsFor(siteConfig, production), prelude: `${brandJudgeScript()}${factsScript()}${itemsScript()}` }));
+  writeFileSync(join(target, "editor.js"), tryItEditorJs({ ...tryItOptionsFor(siteConfig, production), prelude: `${brandJudgeScript()}${factsScript()}${itemsScript()}${catalogScript()}` }));
   const files = readdirSync(pagesDir).filter((entry) => entry.endsWith(".json")).map((name) => [name, JSON.parse(readFileSync(join(pagesDir, name), "utf8"))]);
   // The page that holds the catalog block is the one that must keep it (src/edit-mode/sections.ts, mustKeep).
   const catalog = files.find(([, file]) => file?.status === "live" && Array.isArray(file.blocks) && file.blocks.some((block) => block?.type === "catalog"));
@@ -98,9 +99,20 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   const voice = existsSync(voiceFile) ? JSON.parse(readFileSync(voiceFile, "utf8")) : {};
   writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business, { blockTypes }, voice))}\n`);
   writeFileSync(join(target, "site.json"), `${JSON.stringify(tryItSite(files.map(([, file]) => file)))}\n`);
+  writeFileSync(join(target, "catalog.json"), `${JSON.stringify(tryItCatalog())}\n`);
   const brandFile = join(contentDir, "brand.json");
   const brand = existsSync(brandFile) ? tryItBrand(JSON.parse(readFileSync(brandFile, "utf8")), siteConfig.fixedBrand === true) : null;
   if (brand !== null) writeFileSync(join(target, "brand.json"), `${JSON.stringify(brand)}\n`);
+}
+
+/**
+ * The example catalog of /blocks/catalog as try-it mode edits it (docs/superpowers/specs/2026-12-20-catalog-editing-design.md, K4): its settings,
+ * its pricing table and every piece in the shape of a piece file, by slug. Built in code, so no site file is read.
+ */
+export function tryItCatalog(example = exampleCatalog) {
+  const pieces = {};
+  for (const item of example.items) pieces[item.slug] = { status: item.status, ...item.data };
+  return { settings: example.settings, pricing: example.pricing, pieces };
 }
 
 /** The page that holds every section piece (src/app/(site)/blocks/sections/page.tsx) and the files Next writes for it. */

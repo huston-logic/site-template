@@ -50,3 +50,11 @@ export function itemsScript() {
   const parts = ITEM_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
   return `(function () {\n${parts.join("\n")}\nwindow.HLItems = { forms: ITEM_ADD, words: ITEM_WORD, links: ITEM_LINK, linkProblem: linkProblem, newItemFor: newItemFor };\n})();\n`;
 }
+
+const CATALOG_SOURCES = ["../src/content/catalog.ts", "../src/catalog/price.ts", "../src/catalog/shown-price.ts"];
+
+/** The script text: defines `window.HLCatalog` (the catalog's one price function and the words a visitor sees as a piece's price), from the files the Worker and the site's cards run. */
+export function catalogScript() {
+  const parts = CATALOG_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
+  return `(function () {\n${parts.join("\n")}\nwindow.HLCatalog = { priceRange: priceRange, defaultRange: defaultRange, formatRange: formatRange, shownPrice: shownPrice, shownPriceOf: shownPriceOf };\n})();\n`;
+}

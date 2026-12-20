@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { siteConfig } from "../site.config.ts";
+import { exampleCatalog } from "../src/catalog/example.ts";
 import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, copyEditFonts, finishBuild, writeTryItFiles } from "./finish-build.mjs";
 import { headersText } from "./headers-text.mjs";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
@@ -554,4 +555,27 @@ test("a build with the editor on writes the owner's handoff guide, its print scr
   assert.match(html, /<script src="\/owner\/guide\/print.js" defer>/);
   assert.match(readFileSync(join(outDir, "_owner", "guide", "print.js"), "utf8"), /window\.print/);
   assert.ok(readdirSync(join(outDir, "_owner")).every((name) => name === "guide"));
+});
+
+test("a build with try-it mode writes the example catalog's settings, pricing and pieces by slug, and the editor carries HLCatalog before its boot line", () => {
+  const outDir = fakeOut();
+  const pagesDir = mkdtempSync(join(tmpdir(), "try-it-pages-"));
+  writeFileSync(join(pagesDir, "home.json"), JSON.stringify({ path: "/", status: "live", blocks: [{ type: "hero", content: { title: "A headline", intro: "An intro" } }] }));
+  writeTryItFiles(outDir, siteConfig, false, pagesDir);
+  const file = JSON.parse(readFileSync(join(tryItFiles(outDir), "catalog.json"), "utf8"));
+  assert.deepEqual(Object.keys(file), ["settings", "pricing", "pieces"]);
+  assert.deepEqual(file.settings, exampleCatalog.settings);
+  assert.deepEqual(file.pricing, exampleCatalog.pricing);
+  assert.equal(Object.keys(file.pieces).length, exampleCatalog.items.length);
+  const first = exampleCatalog.items[0];
+  assert.deepEqual(file.pieces[first.slug], { status: "live", ...first.data });
+  assert.equal(file.pieces["round-jug-celadon-glaze"].available, false);
+  const script = readFileSync(join(tryItFiles(outDir), "editor.js"), "utf8");
+  assert.ok(script.indexOf("window.HLCatalog") > 0 && script.indexOf("window.HLCatalog") < script.indexOf("var HL_EDIT_BOOT = "));
+});
+
+test("a build without try-it mode writes no catalog file", () => {
+  const outDir = fakeOut();
+  finishBuild({ outDir, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: false }) });
+  assert.equal(existsSync(join(tryItFiles(outDir), "catalog.json")), false);
 });

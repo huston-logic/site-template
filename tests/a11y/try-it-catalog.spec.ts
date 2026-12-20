@@ -1,0 +1,105 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { exampleCatalog } from "../../src/catalog/example";
+import { activate, axeClean, chooseFile, isTouch, PNG, press, sheet, tile, webkitHeaders } from "./edit-sheet-support";
+
+// Catalog editing in try-it mode (docs/superpowers/specs/2026-12-20-catalog-editing-design.md, K4): the showcase's example catalog on
+// /blocks?try-it, with no sign-in. The changes stay in this tab (sessionStorage), and nothing is asked of /owner.
+const FIRST = exampleCatalog.items[0]!;
+const FIRST_NAME = String(FIRST.data["name"]);
+const UNAVAILABLE = exampleCatalog.items.find((item) => item.data["available"] === false)!;
+async function openAt(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
+  await thing.scrollIntoViewIfNeeded();
+  await press(thing, touch);
+  const dlg = sheet(page);
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
+  return dlg;
+}
+const card = (page: Page, slug: string): Locator => page.locator(`[data-hl-doc="item:catalog/${slug}"]`).first();
+
+test.describe("catalog editing in try-it mode, at 390 wide", () => {
+  test.beforeEach(async ({ page, browserName }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await webkitHeaders(page, browserName);
+  });
+
+  test("a card's name changes and it is marked unavailable; a reload keeps both; nothing is asked of the owner's address", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    const owner: string[] = [];
+    page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/owner")) owner.push(request.url()); });
+    await page.goto("/blocks?try-it");
+    const bar = page.getByRole("region", { name: "Edit mode demo" });
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    const dlg = await openAt(page, card(page, FIRST.slug), touch);
+    await expect(dlg.locator(".tiles button").first()).toHaveAccessibleName("Piece");
+    await expect(tile(dlg, "Catalog")).toBeVisible();
+    await activate(page, tile(dlg, "Piece"), touch);
+    const view = sheet(page, FIRST_NAME);
+    await expect(view).toBeVisible();
+    await expect(view.getByText("Visitors see: ")).toBeVisible();
+    await axeClean(page);
+    await activate(page, view.getByRole("button", { name: /^Name:/ }), touch);
+    const words = sheet(page, "Name");
+    await words.getByLabel("Name").fill("Tall jug, tried here");
+    await press(words.getByRole("button", { name: "Save" }), touch);
+    const again = sheet(page, "Tall jug, tried here");
+    await expect(again).toBeVisible();
+    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await press(again.getByRole("button", { name: "Mark unavailable" }), touch);
+    await expect(again.getByText("Not available right now", { exact: true })).toBeVisible();
+    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByRole("button", { name: /^Undo/ })).toBeVisible();
+
+    await page.reload();
+    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    const back = await openAt(page, card(page, FIRST.slug), touch);
+    await activate(page, tile(back, "Piece"), touch);
+    const kept = sheet(page, "Tall jug, tried here");
+    await expect(kept.getByText("Not available right now", { exact: true })).toBeVisible();
+    // The example's own unavailable piece can be made available again.
+    await page.keyboard.press("Escape");
+    const other = await openAt(page, card(page, UNAVAILABLE.slug), touch);
+    await activate(page, tile(other, "Piece"), touch);
+    const free = sheet(page, String(UNAVAILABLE.data["name"]));
+    await press(free.getByRole("button", { name: "Mark available" }), touch);
+    await expect(free.getByRole("button", { name: "Mark unavailable" })).toBeVisible();
+    expect(owner).toEqual([]);
+  });
+
+  test("a new piece starts as a draft in the tab, is shown and hidden, and is found under Catalog", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await page.goto("/blocks?try-it");
+    const bar = page.getByRole("region", { name: "Edit mode demo" });
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    const dlg = await openAt(page, card(page, FIRST.slug), touch);
+    await activate(page, tile(dlg, "Catalog"), touch);
+    const list = sheet(page, "Your pieces");
+    await expect(list.getByText("Nothing here.")).toBeVisible();
+    await axeClean(page);
+    await activate(page, list.getByRole("button", { name: "New piece" }), touch);
+    const form = sheet(page, "New piece");
+    await form.getByLabel("Name", { exact: true }).fill("Tried bowl");
+    await form.getByLabel("Description").fill("A bowl added in the demo.");
+    const chooser = page.waitForEvent("filechooser");
+    await activate(page, form.getByRole("button", { name: "Choose a photo" }), touch);
+    await chooseFile(page, await chooser, { name: "bowl.png", mimeType: "image/png", buffer: PNG });
+    await expect(form.getByText("Photo added.")).toBeVisible();
+    await form.getByLabel("Describe the photo").fill("A bowl on a table");
+    await form.getByLabel("Lowest price").fill("40");
+    await form.getByLabel("Highest price").fill("55");
+    await axeClean(page);
+    await press(form.getByRole("button", { name: "Add as a draft" }), touch);
+    const piece = sheet(page, "Tried bowl");
+    await expect(piece.getByText("Draft: not on your site yet")).toBeVisible();
+    await expect(piece.getByText("Visitors see: $40 to $55")).toBeVisible();
+    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await press(piece.getByRole("button", { name: "Show on the site", exact: true }), touch);
+    await expect(piece.getByRole("button", { name: "Hide from the site" })).toBeVisible();
+    await press(piece.getByRole("button", { name: "Hide from the site" }), touch);
+    await expect(piece.getByText("Hidden from your site")).toBeVisible();
+    await press(piece.getByRole("button", { name: "Back" }), touch);
+    await activate(page, tile(sheet(page), "Catalog"), touch);
+    const again = sheet(page, "Your pieces");
+    await expect(again.getByRole("button", { name: "Tried bowl" })).toHaveAccessibleDescription("Hidden");
+  });
+});

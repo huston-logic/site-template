@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
-import { brandJudgeScript, factsScript, itemsScript } from "./brand-judge.mjs";
+import { brandJudgeScript, catalogScript, factsScript, itemsScript } from "./brand-judge.mjs";
 import { judgeSwatch } from "../src/edit-mode/judge.ts";
+import { exampleCatalog } from "../src/catalog/example.ts";
+import { shownPrice } from "../src/catalog/shown-price.ts";
 import { aiFacts, aiVoice } from "../src/edit-mode/ai-context.ts";
 import { checkAddress, checkHours, checkSocial, formatHours } from "../src/settings/business-facts.ts";
 
@@ -107,4 +109,19 @@ test("the items script defines only window.HLItems and judges addresses and form
   const values = { title: "Tour", url: "https://vimeo.com/76979871" };
   assert.equal(JSON.stringify(window.HLItems.newItemFor("videos", values, "2026-01-02", 3, new Set())), JSON.stringify(newItemFor("videos", values, "2026-01-02", 3, new Set())));
   assert.equal(JSON.stringify(window.HLItems.newItemFor("testimonials", {}, "2026-01-02", 3, new Set())), JSON.stringify(newItemFor("testimonials", {}, "2026-01-02", 3, new Set())));
+});
+
+test("the catalog script defines only window.HLCatalog and shows every example piece the price its card shows", () => {
+  const script = catalogScript();
+  assert.doesNotMatch(script, /^\s*(import|export)\b/m);
+  const window = {};
+  const context = vm.createContext({ window });
+  vm.runInContext(script, context);
+  assert.deepEqual(Object.keys(window), ["HLCatalog"]);
+  assert.deepEqual(Object.keys(context), ["window"]);
+  assert.ok(exampleCatalog.items.length >= 60);
+  for (const { slug, data } of exampleCatalog.items) {
+    const item = { price: data.price, options: data.options, perPerson: data.perPerson === true };
+    assert.equal(window.HLCatalog.shownPrice(item, exampleCatalog.pricing, slug), shownPrice(item, exampleCatalog.pricing, slug), slug);
+  }
 });
