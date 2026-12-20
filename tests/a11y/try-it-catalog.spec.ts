@@ -114,6 +114,8 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await page.goto("/blocks?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
+    // The demo is ready (its tap listener is attached) once the bar says so; a tap before that follows the card's own link.
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const dlg = await openAt(page, card(page, FIRST.slug), touch);
     await activate(page, tile(dlg, "Piece"), touch);
     const view = sheet(page, PIECE);
