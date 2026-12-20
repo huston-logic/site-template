@@ -19,7 +19,8 @@ import { downloadEmail, formNotificationEmail, formPipelineLead, formSheetRow } 
 
 export const TOKEN_KEY = "turnstileToken";
 
-export type Validation<T> = { ok: true; value: T } | { ok: false; malformed: boolean; fields: string[]; changed?: boolean };
+/** `unavailable` is the plain sentence a quote for a piece the owner marked unavailable is refused with (a 409). */
+export type Validation<T> = { ok: true; value: T } | { ok: false; malformed: boolean; fields: string[]; changed?: boolean; unavailable?: string };
 
 /**
  * A spec whose last piece needs data that costs a read (the quote form's catalog file). `head` carries only what the

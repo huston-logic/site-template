@@ -35,7 +35,7 @@ const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
-const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same"]);
+const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "catalog/new", "catalog/status"]);
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
 const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
 
@@ -48,7 +48,7 @@ export function sameSitePath(value: string | null): string | null {
 /** The boot line: JSON on one line, with "<" and the two line separators escaped. No secrets. */
 function bootLine(ctx: EditRouteContext): string {
   const ask: { ask: AskBoot } | Record<string, never> = askService(ctx) ? { ask: { maxAskChars: ASK_LIMITS.maxAskChars, ...(askService(ctx)?.big ? { big: true } : {}) } } : {};
-  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX, ...(ctx.config.fixedMenu ? { fixedMenu: true } : {}), ...ask };
+  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX, ...(ctx.config.fixedMenu ? { fixedMenu: true } : {}), ...(ctx.config.catalog ? { catalog: true } : {}), ...ask };
   const json = JSON.stringify(boot).replace(/</g, "\\u003c").replace(new RegExp("[" + String.fromCharCode(0x2028, 0x2029) + "]", "g"), (c) => "\\u" + c.charCodeAt(0).toString(16));
   return `var HL_EDIT_BOOT = ${json};\n`;
 }
@@ -126,7 +126,7 @@ async function askExtra(ctx: EditRouteContext, result: ToolResult<{ draft: { las
 }
 
 /** The routes that change the draft answer with what Undo and Redo would do now, so the bar never shows an old label. */
-const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history"]);
+const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history", "catalog/new", "catalog/status"]);
 
 async function post(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
   const response = await postRoute(name, body, ctx, owner);
@@ -166,6 +166,10 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
     }
     case "page/drop":
       return answer(await editor.pageDrop(owner, body.path));
+    case "catalog/new":
+      return answer(await editor.catalogNew(owner, { name: body.name, description: body.description, photo: body.photo, price: body.price, filters: body.filters }));
+    case "catalog/status":
+      return answer(await editor.catalogStatus(owner, { slug: body.slug, status: body.status }));
     case "review": {
       const reviewed = await editor.editReview(owner);
       const data = reviewed.isError || reviewed.data === null || !("proposal" in reviewed.data) ? null : reviewed.data;
@@ -235,6 +239,14 @@ export async function handleEditMode(
     const docs = (params.get("docs") ?? "").split(",").filter((key) => key !== "");
     const state = await ctx.editor.editState(owner, params.get("path") ?? "/", docs.slice(0, MAX_DOC_KEYS));
     return answer(state, await askExtra(ctx, state));
+  }
+  if (sub === "catalog" || sub.startsWith("catalog/")) {
+    // Catalog editing's routes do not exist while it is off.
+    if (!ctx.config.catalog) return no(404, NOT_FOUND);
+    if (sub === "catalog") {
+      if (method !== "GET") return no(405, "That is not something this page does.");
+      return answer(await ctx.editor.catalogState(owner));
+    }
   }
   if (sub.startsWith("ask/big/")) {
     const big = askService(ctx)?.big;

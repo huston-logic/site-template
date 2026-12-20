@@ -35,11 +35,16 @@ test("a draft or archived item, an unknown key and a document that is not an obj
   assert.deepEqual(docEditableFields("item:posts/hello", { ...post, status: "archived" }), []);
   assert.deepEqual(docEditableFields("item:posts/hello", { title: "No status" }), []);
   assert.deepEqual(docEditableFields("item:posts/hello", { status: "live" }), []);
-  assert.deepEqual(docEditableFields("item:catalog/hello", { status: "live", name: "A piece" }), []);
   assert.deepEqual(docEditableFields("settings:brand", { colors: {} }), []);
   assert.deepEqual(docEditableFields("nonsense", post), []);
   assert.deepEqual(docEditableFields("item:posts/hello", null), []);
   assert.deepEqual(docEditableFields("item:posts/hello", [post]), []);
+});
+
+test("a catalog piece offers its name and description in any state (catalog editing), other kinds only when live", () => {
+  const holds = { name: "A piece", description: "Made to order.", order: 1 };
+  for (const status of ["live", "draft", "archived"]) assert.deepEqual(docEditableFields("item:catalog/hello", { status, ...holds }).map((f) => f.pointer), ["/name", "/description"]);
+  assert.deepEqual(docEditableFields("item:catalog/hello", { status: "live", name: "A piece" }).map((f) => f.pointer), ["/name"]);
 });
 
 test("a team member offers its name, role, bio and photo (a 4:5 image), and no photo when it has none", () => {

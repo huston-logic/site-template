@@ -55,3 +55,8 @@ test("testimonials, videos and episodes are offered only where their own block i
   const docs = tryItDocs(items, null, { blockTypes: new Set(["testimonials", "video-list", "episode-list"]) });
   assert.deepEqual(docs.map((d) => [d.key, d.fields.map((f) => f.pointer)]), [["item:testimonials/jo", ["/quote", "/name"]], ["item:videos/v", ["/title", "/caption"]], ["item:episodes/e", ["/title"]]]);
 });
+
+test("catalog pieces are never served as documents: the example catalog has its own file", () => {
+  const docs = tryItDocs([{ kind: "catalog", slug: "ring", data: { status: "live", name: "A ring", description: "Made to order.", order: 1 } }], null, both);
+  assert.deepEqual(docs, []);
+});

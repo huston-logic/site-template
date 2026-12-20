@@ -257,6 +257,7 @@ The pieces in the catalog, in the order you choose. Each is a page under the cat
 | `price` | Price. A low and a high in whole currency units, or "ask" to show "Price on request". | yes | a low and a high in whole currency units (0 to 10,000,000, low not above high), or "ask" for price on request |
 | `options` | Options. Up to 4 option groups from the pricing table that change this piece's estimate. | no | up to 4 option group ids from src/content/pricing.json |
 | `perPerson` | Per-person fee. The pricing table's per-person fee applies to this piece. | no | yes or no |
+| `available` | Available. Write false for a piece that stays on the site but cannot be ordered right now. Leave it out when it is available. | no | yes or no |
 | `order` | Order. Lower numbers come first. | yes | a whole number from 0 to 9999 |
 
 **Example:**

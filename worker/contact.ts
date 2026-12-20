@@ -49,7 +49,7 @@ const CONTACT_KEYS = new Set<string>([...contactKeys, honeypot.name, TOKEN_KEY])
 const REPLY_HEADERS = { "Auto-Submitted": "auto-replied", "X-Auto-Response-Suppress": "All" };
 
 /** What the form reads. `error` picks the message; `fields` lists the Rev 7.1 field errors. */
-type ApiBody = { ok: true; autoReply?: boolean; delivered?: boolean } | { ok: false; error: "invalid" | "rejected" | "rate_limited" | "failed" | "changed"; fields?: string[] };
+type ApiBody = { ok: true; autoReply?: boolean; delivered?: boolean } | { ok: false; error: "invalid" | "rejected" | "rate_limited" | "failed" | "changed" | "unavailable"; fields?: string[]; message?: string };
 
 const CSP = { "content-security-policy": "default-src 'none'; frame-ancestors 'none'" };
 
@@ -182,6 +182,7 @@ async function handleSubmission<T>(config: WorkerConfig, given: SubmissionSpec<T
   const result = spec.validate(fields);
   if (!result.ok) {
     if (result.changed) return json(409, { ok: false, error: "changed" });
+    if (result.unavailable !== undefined) return json(409, { ok: false, error: "unavailable", message: result.unavailable });
     if (result.malformed || result.fields.length === 0) return json(400, { ok: false, error: "rejected" });
     return json(400, { ok: false, error: "invalid", fields: result.fields });
   }

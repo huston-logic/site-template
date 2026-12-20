@@ -7,13 +7,16 @@ import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
 import { businessState, type BusinessState } from "../../../src/edit-mode/business-state.ts";
 import { BUSINESS_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
-import { MAX_DOC_KEYS, docEditableFields, parseDocKey } from "../../../src/edit-mode/doc-fields.ts";
+import { MAX_DOC_KEYS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
 import { editableFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
 import { ITEM_ADD, ITEM_LINK, ITEM_WORD, TESTIMONIAL_WHY, linkProblem, newItemFor } from "../../../src/edit-mode/item-forms.ts";
-import { countItemChanges, isAdded, itemOperations, parseItemKey, parseItems, type Items } from "./items.ts";
+import { countItemChanges, isAdded, isStatusChange, itemOperations, parseItemKey, parseItems, type Items } from "./items.ts";
+import { catalogSettingsOf, checkAvailable, checkFilters, checkPhotos, newPieceFor, pricingOf, visitorPrice } from "./catalog-pieces.ts";
+import { SLUG_RE } from "../../../src/collections/schema.ts";
+import type { CatalogSettings } from "../../../src/catalog/schema.ts";
 import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type Swatch } from "../../../src/edit-mode/site-view.ts";
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
@@ -152,6 +155,8 @@ export interface EditorDoc {
   fields: EditorField[];
   /** A video's or an episode's address (build 9, T2): the screen that changes it checks the address on the embed allowlist. */
   link?: { pointer: string; label: string; kind: "video" | "audio"; value: string; max: number };
+  /** A catalog piece with the draft applied (catalog editing): the fields that are not words, for the Piece screen. */
+  piece?: { status: "live" | "draft" | "archived"; available: boolean; photos: unknown[]; filters: Record<string, unknown>; price: unknown; shown: string };
 }
 
 /** A section that shows a collection (build 9, T1): what the New screen offers there. */
@@ -330,6 +335,42 @@ export interface ItemSaveData {
   word: string;
 }
 
+/** One piece in the catalog list, with the draft applied. `cover.src` may be `upload:<id>` for a photo not yet published. */
+export interface CatalogPiece {
+  slug: string;
+  name: string;
+  status: "live" | "draft" | "archived";
+  available: boolean;
+  cover: { src: string; alt: string } | null;
+  /** The words a visitor sees as the price, under the draft; empty when the piece or the pricing table is not readable. */
+  price: string;
+}
+
+export interface CatalogListData {
+  itemWord: { singular: string; plural: string };
+  filters: CatalogSettings["filters"];
+  pieces: CatalogPiece[];
+}
+
+export interface CatalogNewInput {
+  name: unknown;
+  description: unknown;
+  photo: unknown;
+  price: unknown;
+  filters?: unknown;
+}
+
+export interface CatalogNewData {
+  count: number;
+  slug: string;
+}
+
+export interface CatalogStatusData {
+  count: number;
+  slug: string;
+  status: "live" | "archived" | "draft";
+}
+
 export interface PageInput {
   name: unknown;
   title: unknown;
@@ -419,6 +460,8 @@ export interface DraftDeps {
   photoBytes?: number;
   /** Today (YYYY-MM-DD) in the site's business time zone; a new item's date. Defaults to today in UTC. */
   today?: () => string;
+  /** Catalog editing is on (`editor.editMode.catalog`): catalog pieces are draft targets and the catalog routes answer. */
+  catalog?: boolean;
 }
 
 export interface DraftMethods {
@@ -445,6 +488,12 @@ export interface DraftMethods {
   itemSave(owner: Owner, input: ItemInput): Promise<ToolResult<ItemSaveData | { problems: string[] } | null>>;
   /** Drops a draft new page with its sections and edits. */
   pageDrop(owner: Owner, path: unknown): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
+  /** The catalog's pieces as the draft leaves them, with the filters and the item word (catalog editing; refused while it is off). */
+  catalogState(owner: Owner): Promise<ToolResult<CatalogListData | { problems: string[] } | null>>;
+  /** Starts a new piece as an unpublished draft from the short form (one step of history). */
+  catalogNew(owner: Owner, input: CatalogNewInput): Promise<ToolResult<CatalogNewData | { problems: string[] } | null>>;
+  /** Hides a piece (`archived`) or shows it (`live`); nothing is deleted (one step of history). */
+  catalogStatus(owner: Owner, input: { slug: unknown; status: unknown }): Promise<ToolResult<CatalogStatusData | { problems: string[] } | null>>;
   /** Every live and new page with its fields, sections and lists, and the owner's files, from one read of the site (the plan call's outline). */
   planOutline(owner: Owner): Promise<ToolResult<PlanOutline | null>>;
   /**
@@ -642,6 +691,7 @@ const LINE_BREAK = /[\r\n]/;
 
 /** Where a missing value reads as nothing: no hours, no links, no service area, an empty voice field. */
 function missingValue(target: string, pointer: string): unknown {
+  if (isCatalogKey(target)) return pointer === "/filters" ? {} : pointer === "/available" ? null : undefined;
   if (target === VOICE_KEY) return "";
   if (target !== BUSINESS_KEY) return undefined;
   return pointer === "/hours" ? null : pointer === "/social" ? [] : pointer === "/serviceArea" || pointer === "/hoursNote" ? "" : undefined;
@@ -895,6 +945,34 @@ function isLinkEdit(page: string, pointer: string): boolean {
   return pointer === "/url" && doc?.type === "item" && ITEM_LINK[doc.kind] !== undefined;
 }
 
+/** The key of a catalog piece (catalog editing's draft target). */
+function isCatalogKey(target: string): boolean {
+  const doc = parseDocKey(target);
+  return doc?.type === "item" && doc.kind === "catalog";
+}
+
+const PIECE_NOT_YET = "There is no piece at that address.";
+
+/** A catalog piece's photos, filter values or availability, changed whole (catalog editing, P1 and P2). */
+function locatePiece(snapshot: Snapshot, page: string, pointer: string, value: unknown): Located {
+  const whole = pieceWholeField(pointer);
+  const doc = rootOf(snapshot, page);
+  if (!whole || !isObject(doc)) return { ok: false, problem: whole ? PIECE_NOT_YET : CANNOT };
+  const shaped: EditableText = { pointer, kind: "text", label: whole.label, max: 1, min: 0, required: false };
+  const current = valueAt(doc, pointer) ?? missingValue(page, pointer);
+  if (pointer === "/photos") {
+    const known = new Set<string>([...snapshot.images, ...(Array.isArray(current) ? current.flatMap((photo) => (isObject(photo) && typeof photo.src === "string" ? [photo.src] : [])) : [])]);
+    const checked = checkPhotos(value, known, current);
+    return checked.ok ? { ok: true, field: shaped, current, value: checked.value } : { ok: false, problem: checked.problem };
+  }
+  if (pointer === "/filters") {
+    const checked = checkFilters(value, catalogSettingsOf(snapshot.settings.get("catalog")));
+    return checked.ok ? { ok: true, field: shaped, current, value: checked.value } : { ok: false, problem: checked.problem };
+  }
+  const checked = checkAvailable(value);
+  return checked.ok ? { ok: true, field: shaped, current, value: checked.value } : { ok: false, problem: checked.problem };
+}
+
 /** The live page that holds the catalog block, or null. */
 function catalogPathIn(snapshot: Snapshot): string | null {
   for (const [path, page] of snapshot.pages) {
@@ -961,6 +1039,10 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
   if (!isPageTarget(page)) {
     const doc = rootOf(snapshot, page);
     const named = parseDocKey(page);
+    if (named?.type === "item" && named.kind === "catalog") {
+      if (pieceWholeField(pointer)) return locatePiece(snapshot, page, pointer, value);
+      if (!isObject(doc)) return { ok: false, problem: PIECE_NOT_YET };
+    }
     if (isLinkEdit(page, pointer) && named?.type === "item") {
       if (!isObject(doc) || doc.status !== "live") return { ok: false, problem: CANNOT };
       const problem = linkProblem(named.kind, value);
@@ -971,6 +1053,8 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
     const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
     if (!found) return { ok: false, problem: CANNOT };
     const current = valueAt(doc, pointer);
+    // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
+    if (named?.type === "item" && named.kind === "catalog" && found.kind === "text") return checkedText(found, value, current);
     const shaped = checkShape(found, value, current);
     return shaped.ok ? { ok: true, field: found, current, value: shaped.value } : { ok: false, problem: shaped.problem };
   }
@@ -1200,6 +1284,73 @@ function backPlace(entries: readonly LayoutEntry[], entry: LayoutEntry): number 
   return place;
 }
 
+/** The owner's word for one item of a kind: the fixed words, or for a catalog piece the catalog's own item word. */
+function itemWordFor(kind: string, snapshot: Snapshot | null): string {
+  if (kind !== "catalog") return ITEM_WORD[kind] ?? "item";
+  return catalogSettingsOf(snapshot?.settings.get("catalog"))?.itemWord.singular ?? "piece";
+}
+
+const CATALOG_OFF = "Catalog editing isn't turned on for this site.";
+const NO_CATALOG = "This site has no catalog yet.";
+
+/** The items one publish would change: those added, hidden or taken out, and those whose fields changed. */
+function itemsTouched(draft: Draft): Set<string> {
+  const touched = new Set<string>(Object.keys(draft.items));
+  for (const edit of draft.edits) {
+    const doc = parseDocKey(edit.page);
+    if (doc?.type === "item") touched.add(`${doc.kind}/${doc.slug}`);
+  }
+  return touched;
+}
+
+/** A catalog piece's status once the draft's item entries are applied. */
+function pieceStatus(draft: Draft, key: string, json: unknown): "live" | "draft" | "archived" {
+  const entry = draft.items[key];
+  if (entry && isAdded(entry)) return entry.added.status === "live" ? "live" : "draft";
+  if (entry && isStatusChange(entry)) return entry.status;
+  const status = isObject(json) ? json.status : undefined;
+  return status === "live" || status === "archived" ? status : "draft";
+}
+
+/** A piece as the Piece screen needs it: its status, availability, photos, filters and base price with the draft applied, and the words a visitor sees as its price. */
+function pieceOf(snapshot: Snapshot, draft: Draft, key: string, doc: Record<string, unknown>): NonNullable<EditorDoc["piece"]> {
+  const slug = key.slice("item:catalog/".length);
+  const applied = withDraftEdits(doc, key, heldAndDraft(draft));
+  const record = isObject(applied) ? applied : {};
+  return {
+    status: pieceStatus(draft, `catalog/${slug}`, doc),
+    available: record.available !== false,
+    photos: Array.isArray(record.photos) ? record.photos : [],
+    filters: isObject(record.filters) ? record.filters : {},
+    price: record.price ?? null,
+    shown: visitorPrice(record, pricingOf(snapshot.settings.get("pricing")), slug),
+  };
+}
+
+/** Every catalog piece with the draft applied: live ones first (by order, then name), then drafts and hidden ones, the newest first. */
+function catalogPieces(snapshot: Snapshot, draft: Draft): CatalogPiece[] {
+  const pricing = pricingOf(snapshot.settings.get("pricing"));
+  const edits = heldAndDraft(draft);
+  const rows: { piece: CatalogPiece; order: number; added: number }[] = [];
+  const push = (slug: string, json: Record<string, unknown>, added: number): void => {
+    const first = Array.isArray(json.photos) ? json.photos[0] : undefined;
+    const cover = isObject(first) && typeof first.src === "string" ? { src: first.src, alt: typeof first.alt === "string" ? first.alt : "" } : null;
+    rows.push({ piece: { slug, name: typeof json.name === "string" ? json.name : slug, status: pieceStatus(draft, `catalog/${slug}`, json), available: json.available !== false, cover, price: visitorPrice(json, pricing, slug) }, order: typeof json.order === "number" ? json.order : 0, added });
+  };
+  for (const [key, json] of snapshot.items) {
+    if (!key.startsWith("catalog/") || !isObject(json)) continue;
+    const applied = withDraftEdits(json, `item:${key}`, edits);
+    if (isObject(applied)) push(key.slice("catalog/".length), { ...applied, status: json.status }, -1);
+  }
+  Object.entries(draft.items).forEach(([key, entry], at) => {
+    if (key.startsWith("catalog/") && isAdded(entry)) push(key.slice("catalog/".length), entry.added, at);
+  });
+  const byName = (a: { piece: CatalogPiece }, b: { piece: CatalogPiece }): number => a.piece.name.localeCompare(b.piece.name);
+  const live = rows.filter((row) => row.piece.status === "live").sort((a, b) => a.order - b.order || byName(a, b));
+  const rest = rows.filter((row) => row.piece.status !== "live").sort((a, b) => b.added - a.added || b.order - a.order || byName(a, b));
+  return [...live, ...rest].map((row) => row.piece);
+}
+
 /** Each row of the change list by id, with a signature that changes when the row's change does (no site needed). */
 function rowSigs(draft: Draft): Map<string, string> {
   const out = new Map<string, string>();
@@ -1222,7 +1373,7 @@ function rowSigs(draft: Draft): Map<string, string> {
       else if (moved.has(entry.from)) out.set(key, `moved${kept.indexOf(entry)}`);
     }
   }
-  for (const [key, entry] of Object.entries(draft.items)) out.set(`i:${key}`, isAdded(entry) ? "added" : "out");
+  for (const [key, entry] of Object.entries(draft.items)) out.set(`i:${key}`, isAdded(entry) ? `added:${entry.status ?? "live"}:${String(entry.added.status ?? "")}` : isStatusChange(entry) ? `status:${entry.status}` : "out");
   for (const [page, byKey] of Object.entries(draft.lists)) {
     if (has(draft.pages, page)) continue;
     for (const [key, list] of Object.entries(byKey)) {
@@ -1278,6 +1429,8 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 
 function build(deps: DraftDeps): Built {
   const { kv, registry } = deps;
+  /** A target Edit mode changes: a catalog piece only while catalog editing is on. */
+  const targetOk = (value: unknown): value is string => isTarget(value) && (deps.catalog === true || !isCatalogKey(value));
   const keyFor = async (owner: Owner): Promise<string> => `editdraft:${await ownerKey(owner.email)}`;
   const historyKeyFor = async (owner: Owner): Promise<string> => `edithist:${await ownerKey(owner.email)}`;
 
@@ -1323,7 +1476,8 @@ function build(deps: DraftDeps): Built {
       const publishing = held.some((h) => h.page === edit.page && h.pointer === edit.pointer && deepEqual(h.value, edit.before));
       // A document must still be one Edit mode changes (a live item, a field it offers): an item archived since is not published.
       const wholeFact = edit.page === BUSINESS_KEY && factField(edit.pointer) !== undefined;
-      if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !wholeFact && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer) && !(isLinkEdit(edit.page, edit.pointer) && itemIsLive(rootOf(snapshot, edit.page)))) {
+      const wholePiece = isCatalogKey(edit.page) && pieceWholeField(edit.pointer) !== undefined && isObject(rootOf(snapshot, edit.page));
+      if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !wholeFact && !wholePiece && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer) && !(isLinkEdit(edit.page, edit.pointer) && itemIsLive(rootOf(snapshot, edit.page)))) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Use Discard and make your other changes again.`);
         continue;
       }
@@ -1351,8 +1505,13 @@ function build(deps: DraftDeps): Built {
       // The action that fixes an item's own problem is never held up by it.
       if (key === except) continue;
       const live = snapshot.items.get(key);
-      if (isAdded(entry) && live !== undefined) problems.push(`"${key}" now exists on the site. Use Discard and add yours again.`);
-      if (!isAdded(entry) && !(isObject(live) && live.status === "live")) problems.push(`"${key}" has changed since you took it out. Use Discard and start again.`);
+      if (isAdded(entry)) {
+        if (live !== undefined) problems.push(`"${key}" now exists on the site. Use Discard and add yours again.`);
+      } else if (isStatusChange(entry)) {
+        if (!isObject(live) || live.status === entry.status) problems.push(`"${key}" has changed since you ${entry.status === "live" ? "showed" : "hid"} it. Use Discard and start again.`);
+      } else if (!(isObject(live) && live.status === "live")) {
+        problems.push(`"${key}" has changed since you took it out. Use Discard and start again.`);
+      }
     }
     return problems;
   }
@@ -1621,7 +1780,32 @@ function build(deps: DraftDeps): Built {
   }
 
   /** One field set on a page or a document: checked, built with the whole draft, then stored. */
+  /** A change to a piece the owner added in this draft (no file yet): judged like any piece, then merged into the piece the draft will add. */
+  async function saveAddedPiece(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown, key: string, entry: { added: Record<string, unknown>; status?: "draft" }): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
+    const derived: Snapshot = { ...snapshot, items: new Map([...snapshot.items, [key, entry.added]]) };
+    const located = locate(registry, derived, page, pointer, value);
+    if (!located.ok) return problemsOf([located.problem]);
+    const stale = staleProblems(snapshot, draft);
+    if (stale.length > 0) return problemsOf(stale);
+    const next: Record<string, unknown> = { ...entry.added };
+    const name = pointer.slice(1);
+    const emptied = located.value === null || (pointer === "/filters" && isObject(located.value) && Object.keys(located.value).length === 0);
+    if (emptied) delete next[name];
+    else next[name] = located.value;
+    if (deepEqual(next, entry.added)) return { text: countText(draft), data: { count: countOf(draft) } };
+    const items: Items = { ...draft.items, [key]: { ...entry, added: next } };
+    const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items });
+    if (problems) return problemsOf(problems);
+    await dropReview(draft);
+    draft.items = items;
+    await write(owner, draft);
+    return { text: countText(draft), data: { count: countOf(draft) } };
+  }
+
   async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
+    const addedKey = isCatalogKey(page) ? page.slice("item:".length) : null;
+    const addedEntry = addedKey === null ? undefined : draft.items[addedKey];
+    if (addedKey !== null && addedEntry && isAdded(addedEntry)) return saveAddedPiece(owner, snapshot, draft, page, pointer, value, addedKey, addedEntry);
     if (deps.fixedMenu && pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
     const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists, draft.edits);
     if (!located.ok) return problemsOf([located.problem]);
@@ -1702,11 +1886,12 @@ function build(deps: DraftDeps): Built {
     for (const [key, entry] of Object.entries(draft.items)) {
       const named = parseItemKey(key);
       if (!named) continue;
-      const word = ITEM_WORD[named.kind] ?? "item";
+      const word = itemWordFor(named.kind, snapshot);
       const json = isAdded(entry) ? entry.added : snapshot?.items.get(key);
       const name = isObject(json) ? [json.name, json.title].find((v): v is string => typeof v === "string" && v !== "") : undefined;
       const base = { id: `i:${key}`, where: upperFirst(named.kind), href: null, target: null };
-      if (isAdded(entry)) add({ ...base, text: `Added ${word}: ${name ?? named.slug}`, back: { route: "layout", body: { page: "/", action: "remove-doc", item: key } } });
+      if (isAdded(entry)) add({ ...base, text: `Added ${word}: ${name ?? named.slug}${entry.status === "draft" ? " (not shown yet)" : ""}`, back: { route: "layout", body: { page: "/", action: "remove-doc", item: key } } });
+      else if (isStatusChange(entry)) add({ ...base, text: entry.status === "live" ? `Showed ${word} again: ${name ?? named.slug}` : `Hid ${word}: ${name ?? named.slug}`, back: { route: "layout", body: { page: "/", action: "restore-doc", item: key } } });
       else add({ ...base, text: `Took out ${word}: ${name ?? named.slug}`, back: { route: "layout", body: { page: "/", action: "restore-doc", item: key } } });
     }
     return rows.reverse().sort((a, b) => b.at - a.at);
@@ -1764,6 +1949,8 @@ function build(deps: DraftDeps): Built {
       return value === true ? `hid ${label} on ${whereWords(page, names)}` : `showed ${label} again on ${whereWords(page, names)}`;
     }
     if (page === BRAND_TARGET && pointer === "/look") return after.look ? `look ${after.look.name}` : "your look";
+    const addedPiece = isCatalogKey(page) ? after.items[page.slice("item:".length)] : undefined;
+    if (addedPiece && isAdded(addedPiece)) return `${pieceWholeField(pointer)?.label.toLowerCase() ?? pointer.slice(1)} of ${String(addedPiece.added.name ?? "the new piece")}`;
     const edit = edited(after, page, pointer) ?? edited(before, page, pointer);
     const label = lowerFirst(edit?.label ?? "text");
     if (page === BUSINESS_KEY) return "your business facts";
@@ -1859,13 +2046,16 @@ function build(deps: DraftDeps): Built {
         const docs: EditorDoc[] = [];
         if (snapshot !== null) {
           for (const key of [...new Set(docKeys)].slice(0, MAX_DOC_KEYS)) {
-            const doc = rootOf(snapshot, key);
+            if (!targetOk(key)) continue;
+            const addedPiece = isCatalogKey(key) ? draft.items[key.slice("item:".length)] : undefined;
+            const doc = addedPiece && isAdded(addedPiece) ? addedPiece.added : rootOf(snapshot, key);
             const fields = docEditableFields(key, doc);
             const named = parseDocKey(key);
             const rule = named?.type === "item" ? ITEM_LINK[named.kind] : undefined;
             const url = isObject(doc) && doc.status === "live" ? valueAt(doc, "/url") : undefined;
             const link = rule && typeof url === "string" ? { pointer: "/url", label: rule.label, kind: rule.kind, max: rule.max, value: heldAndDraft(draft).find((edit) => edit.page === key && edit.pointer === "/url")?.value ?? url } : undefined;
-            if (fields.length > 0 || link) docs.push({ key, fields: fields.map((field) => ({ ...field, value: valueAt(doc, field.pointer) ?? missingValue(key, field.pointer) })), ...(link ? { link: { ...link, value: String(link.value) } } : {}) });
+            const piece = isCatalogKey(key) && isObject(doc) ? pieceOf(snapshot, draft, key, doc) : undefined;
+            if (fields.length > 0 || link || piece) docs.push({ key, fields: fields.map((field) => ({ ...field, value: valueAt(doc, field.pointer) ?? missingValue(key, field.pointer) })), ...(link ? { link: { ...link, value: String(link.value) } } : {}), ...(piece ? { piece } : {}) });
           }
         }
         let publishedDone: EditStateData["publishedDone"] = null;
@@ -1910,7 +2100,7 @@ function build(deps: DraftDeps): Built {
 
     async editSave(owner, input) {
       const { page, pointer, value } = input;
-      if (!isTarget(page) || typeof pointer !== "string") return problemsOf(["Say which page and which text to change."]);
+      if (!targetOk(page) || typeof pointer !== "string") return problemsOf(["Say which page and which text to change."]);
       return guarded<EditSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
@@ -2168,9 +2358,11 @@ function build(deps: DraftDeps): Built {
           items[key] = { added: made.item };
         } else {
           const named = parseItemKey(input.item);
-          if (!named || ITEM_WORD[named.kind] === undefined) return problemsOf(["Say which item."]);
+          // A catalog piece is hidden, not taken out, and only while catalog editing is on.
+          const hides = named?.kind === "catalog" && deps.catalog === true;
+          if (!named || (ITEM_WORD[named.kind] === undefined && !hides)) return problemsOf(["Say which item."]);
           key = `${named.kind}/${named.slug}`;
-          word = ITEM_WORD[named.kind] ?? "item";
+          word = itemWordFor(named.kind, snapshot);
           const here = items[key];
           if (action === "remove-doc") {
             const live = snapshot.items.get(key);
@@ -2178,7 +2370,7 @@ function build(deps: DraftDeps): Built {
             else if (here) return problemsOf([`That ${word} is already taken out.`]);
             else if (!isObject(live) || live.status !== "live") return problemsOf([`That ${word} isn't on the site.`]);
             else if (!touched.has(key) && touched.size >= MAX_ITEMS) return problemsOf(capped(word, `take out`));
-            else items[key] = { out: true };
+            else items[key] = hides ? { status: "archived" } : { out: true };
           } else {
             if (!here || isAdded(here)) return problemsOf([`That ${word} isn't taken out.`]);
             delete items[key];
@@ -2192,6 +2384,93 @@ function build(deps: DraftDeps): Built {
         if (action === "remove-doc" && !(key in items)) draft.edits = draft.edits.filter((edit) => edit.page !== `item:${key}`);
         await write(owner, draft);
         return { text: countText(draft), data: { count: countOf(draft), item: key, word } };
+      }, { problems: [GITHUB_DOWN] });
+    },
+
+    async catalogState(owner) {
+      if (deps.catalog !== true) return problemsOf([CATALOG_OFF]);
+      return guarded<CatalogListData | { problems: string[] }>(async () => {
+        const snapshot = await deps.readSite();
+        const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
+        if (settings === null) return problemsOf([NO_CATALOG]);
+        const draft = await load(owner);
+        return { text: "The catalog's pieces.", data: { itemWord: settings.itemWord, filters: settings.filters, pieces: catalogPieces(snapshot, draft) } };
+      }, { problems: [GITHUB_DOWN] });
+    },
+
+    async catalogNew(owner, input) {
+      if (deps.catalog !== true) return problemsOf([CATALOG_OFF]);
+      return guarded<CatalogNewData | { problems: string[] }>(async () => {
+        const snapshot = await deps.readSite();
+        const draft = await load(owner);
+        if (draft.published) return problemsOf([PUBLISHING]);
+        const stale = staleProblems(snapshot, draft);
+        if (stale.length > 0) return problemsOf(stale);
+        const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
+        if (settings === null) return problemsOf([NO_CATALOG]);
+        if (itemsTouched(draft).size >= MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items. Publish these first, then add the next ${settings.itemWord.singular}.`]);
+        const taken = new Set<string>();
+        let top = 0;
+        for (const [name, json] of snapshot.items) {
+          if (!name.startsWith("catalog/")) continue;
+          taken.add(name.slice("catalog/".length));
+          if (isObject(json) && typeof json.order === "number" && json.order > top) top = json.order;
+        }
+        for (const [name, entry] of Object.entries(draft.items)) {
+          if (!name.startsWith("catalog/")) continue;
+          taken.add(name.slice("catalog/".length));
+          if (isAdded(entry) && typeof entry.added.order === "number" && entry.added.order > top) top = entry.added.order;
+        }
+        const made = newPieceFor(input, { settings, images: snapshot.images, taken, top });
+        if (!made.ok) return problemsOf(made.problems);
+        const items: Items = { ...draft.items, [`catalog/${made.slug}`]: { added: made.item, status: "draft" } };
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items });
+        if (problems) return problemsOf(problems);
+        await dropReview(draft);
+        draft.items = items;
+        await write(owner, draft);
+        return { text: countText(draft), data: { count: countOf(draft), slug: made.slug, word: settings.itemWord.singular, name: String(made.item.name) } };
+      }, { problems: [GITHUB_DOWN] });
+    },
+
+    async catalogStatus(owner, input) {
+      if (deps.catalog !== true) return problemsOf([CATALOG_OFF]);
+      const { slug, status } = input;
+      if (typeof slug !== "string" || !SLUG_RE.test(slug) || (status !== "live" && status !== "archived")) return problemsOf(["Say which piece, and whether to show it or hide it."]);
+      const key = `catalog/${slug}`;
+      return guarded<CatalogStatusData | { problems: string[] }>(async () => {
+        const snapshot = await deps.readSite();
+        const draft = await load(owner);
+        if (draft.published) return problemsOf([PUBLISHING]);
+        const stale = staleProblems(snapshot, draft, key);
+        if (stale.length > 0) return problemsOf(stale);
+        const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
+        if (settings === null) return problemsOf([NO_CATALOG]);
+        const word = settings.itemWord.singular;
+        const items: Items = { ...draft.items };
+        const here = items[key];
+        const live = snapshot.items.get(key);
+        let name = slug;
+        if (here && isAdded(here)) {
+          // A piece that is not published yet is "shown" (live) or not (a draft); nothing of it is on the site either way.
+          name = typeof here.added.name === "string" ? here.added.name : slug;
+          const shown = here.added.status === "live";
+          if (shown === (status === "live")) return problemsOf([`That ${word} is already ${shown ? "shown" : "hidden"}.`]);
+          items[key] = status === "live" ? { added: { ...here.added, status: "live" } } : { added: { ...here.added, status: "draft" }, status: "draft" };
+        } else {
+          if (!isObject(live)) return problemsOf([`There is no ${word} called "${slug}".`]);
+          name = typeof live.name === "string" ? live.name : slug;
+          if (pieceStatus(draft, key, live) === status) return problemsOf([`That ${word} is already ${status === "live" ? "shown" : "hidden"}.`]);
+          if (live.status === status) delete items[key];
+          else if (!itemsTouched(draft).has(key) && itemsTouched(draft).size >= MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items. Publish these first, then ${status === "live" ? "show" : "hide"} the next ${word}.`]);
+          else items[key] = { status };
+        }
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items });
+        if (problems) return problemsOf(problems);
+        await dropReview(draft);
+        draft.items = items;
+        await write(owner, draft);
+        return { text: countText(draft), data: { count: countOf(draft), slug, status, word, name } };
       }, { problems: [GITHUB_DOWN] });
     },
 
@@ -2402,14 +2681,14 @@ function build(deps: DraftDeps): Built {
     editSame: (owner, input) =>
       guarded<{ places: SamePlace[]; total: number } | { problems: string[] }>(async () => {
         const wanted = sameWords(input.value);
-        if (wanted === null || !isTarget(input.page) || typeof input.pointer !== "string") return problemsOf(["Say which words and which place."]);
+        if (wanted === null || !targetOk(input.page) || typeof input.pointer !== "string") return problemsOf(["Say which words and which place."]);
         const places = placesHolding(await deps.readSite(), await load(owner), wanted).filter((place) => !(place.page === input.page && place.pointer === input.pointer));
         return { text: places.length === 0 ? "Nowhere else." : `${plural(places.length, "other place", "other places")}.`, data: { places: places.slice(0, SAME_MAX), total: places.length } };
       }, { problems: [GITHUB_DOWN] }),
     async editSaveGroup(owner, input) {
       const wanted = sameWords(input.was);
       const targets = Array.isArray(input.targets) ? input.targets : [];
-      const picked = targets.filter((entry): entry is { page: string; pointer: string } => isObject(entry) && isTarget(entry.page) && typeof entry.pointer === "string");
+      const picked = targets.filter((entry): entry is { page: string; pointer: string } => isObject(entry) && targetOk(entry.page) && typeof entry.pointer === "string");
       const keys = new Set(picked.map((entry) => `${entry.page}\n${entry.pointer}`));
       if (wanted === null || typeof input.value !== "string" || picked.length < 2 || picked.length !== targets.length || keys.size !== picked.length || picked.length > SAME_MAX) return problemsOf(["Say which words, and the places to change."]);
       return guarded<EditSaveData | { problems: string[] }>(async () => {
@@ -2463,6 +2742,16 @@ function build(deps: DraftDeps): Built {
         const name = [json?.name, json?.title].find((v): v is string => typeof v === "string") ?? key.split("/").pop() ?? "";
         if (input.action === "add-doc") return `added ${word} ${name}`.trim();
         return input.action === "remove-doc" ? `took out ${word} ${key.split("/").pop() ?? ""}`.trim() : `put back ${word} ${key.split("/").pop() ?? ""}`.trim();
+      }),
+    catalogNew: (owner, input) =>
+      tracked(owner, "/", (m) => m.catalogNew(owner, input), (_before, _after, result) => {
+        const data: Record<string, unknown> = isObject(result.data) ? result.data : {};
+        return `added ${String(data.word ?? "piece")} ${String(data.name ?? "")}`.trim();
+      }),
+    catalogStatus: (owner, input) =>
+      tracked(owner, "/", (m) => m.catalogStatus(owner, input), (_before, _after, result) => {
+        const data: Record<string, unknown> = isObject(result.data) ? result.data : {};
+        return `${data.status === "live" ? "showed" : "hid"} ${String(data.word ?? "piece")} ${String(data.name ?? "")}`.trim();
       }),
     pageDrop: (owner, path) => tracked(owner, pageOf(path), (m) => m.pageDrop(owner, path), (before) => `dropped new page ${own(before.pages, pageOf(path))?.name ?? ""}`.trim()),
   };

@@ -23,7 +23,16 @@ const ITEM_FIELDS: Partial<Record<CollectionKind, readonly string[]>> = {
   episodes: ["title", "summary"],
   team: ["name", "role", "bio", "photo"],
   events: ["name", "place", "description"],
+  catalog: ["name", "description"],
 };
+
+/** A catalog piece's fields that are not words: each is changed whole, through the draft's own checks (catalog editing, spec P1 and P2). */
+export const PIECE_WHOLE_FIELDS = [
+  { pointer: "/photos", label: "Photos" },
+  { pointer: "/filters", label: "Filters" },
+  { pointer: "/available", label: "Availability" },
+] as const;
+export const pieceWholeField = (pointer: string) => PIECE_WHOLE_FIELDS.find((field) => field.pointer === pointer);
 
 /** The business details a page shows as text. The limits match src/settings/business.ts (phone: 7 to 20 characters, the build judges the rest). */
 const BUSINESS_FIELDS: Fields = {
@@ -58,11 +67,11 @@ function fieldsFor(target: DocTarget): Fields | null {
   return Object.fromEntries(Object.entries(definition.fields).filter(([name]) => names.includes(name)));
 }
 
-/** Every field Edit mode may change in the document `doc` (as its file holds it), where the document holds a value. Only a live item; an unknown key gives none. */
+/** Every field Edit mode may change in the document `doc` (as its file holds it), where the document holds a value. Only a live item (a catalog piece may be in any state, so a hidden or draft piece can still be changed); an unknown key gives none. */
 export function docEditableFields(key: string, doc: unknown): EditableField[] {
   const target = parseDocKey(key);
   if (!target || !isRecord(doc)) return [];
-  if (target.type === "item" && doc.status !== "live") return [];
+  if (target.type === "item" && doc.status !== "live" && target.kind !== "catalog") return [];
   const fields = fieldsFor(target);
   if (!fields) return [];
   // Every voice field is offered, even one the file leaves out: it is empty until the owner writes it.

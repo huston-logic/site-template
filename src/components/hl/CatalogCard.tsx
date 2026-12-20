@@ -3,6 +3,8 @@ import { cardPathFor } from "@/catalog/schema";
 import type { CatalogSettings, PricingTable } from "@/catalog/schema";
 import { Text } from "@/components/ui/Text";
 import { catalogWords } from "@/content/catalog";
+import { docMark } from "@/edit-mode/markers";
+import { itemKey } from "@/edit-mode/doc-keys";
 import { cardPrice, quietFacts, type ItemView } from "./catalog-data";
 import { HlLink } from "./HlLink";
 
@@ -19,6 +21,10 @@ export function EstimateTag() {
 }
 export function CatalogDraftTag() {
   return <span className="rounded-pill border border-rust px-2.5 py-1 text-tag font-medium text-rust">{catalogWords.draftTag}</span>;
+}
+
+export function CatalogUnavailableTag() {
+  return <span className="rounded-pill border border-rust px-2.5 py-1 text-tag font-medium text-rust">{catalogWords.unavailableTag}</span>;
 }
 
 type CardProps = {
@@ -47,7 +53,7 @@ export function CatalogCard({ view, href, settings, pricing, variant, index, eag
   const showcase = variant === "showcase";
   const facts = showcase ? quietFacts(view, settings, 2) : "";
   return (
-    <li data-card="" data-order={index} {...filterData} className="hl-card relative">
+    <li data-card="" data-order={index} {...filterData} {...docMark(itemKey("catalog", view.slug))} className="hl-card relative">
       <div className={`hl-card-frame rounded-card${second ? " relative" : ""}`}>
         {cover ? (
           <Image
@@ -90,6 +96,7 @@ export function CatalogCard({ view, href, settings, pricing, variant, index, eag
         <span>{price.text}</span>
         {price.isEstimate ? <EstimateTag /> : null}
         {view.draft ? <CatalogDraftTag /> : null}
+        {view.available ? null : <CatalogUnavailableTag />}
       </p>
     </li>
   );

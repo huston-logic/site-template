@@ -69,6 +69,15 @@ describe("catalog data", () => {
     assert.equal(parseCatalogData({ ...data, items: { x: { name: "x", price: "ask", options: [], perPerson: false, status: "live", range: [1, 2] } } }), null);
     assert.equal(parseCatalogData({ ...data, items: { x: { name: "x", price: "ask", options: [], perPerson: "no", status: "live" } } }), null);
   });
+  test("one piece is marked unavailable, and only that one carries the key", () => {
+    const marked = Object.entries(data.items).filter(([, item]) => "available" in item);
+    assert.deepEqual(marked.map(([slug, item]) => [slug, item.available]), [["round-jug-celadon-glaze", false]]);
+  });
+  test("the parser takes available: false and nothing else for that key", () => {
+    const x = { name: "x", price: "ask", options: [], perPerson: false, status: "live" };
+    assert.notEqual(parseCatalogData({ ...data, items: { x: { ...x, available: false } } }), null);
+    assert.equal(parseCatalogData({ ...data, items: { x: { ...x, available: true } } }), null);
+  });
   test("leaves out items of other kinds and archived ones", () => {
     const first = items[0] as (typeof items)[number];
     const built = buildCatalogData({ items: [{ ...first, status: "archived" }, { ...first, slug: "p", kind: "posts" }], settings, pricing, pagePath: null });

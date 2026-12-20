@@ -84,6 +84,8 @@ export type CatalogItem = {
   price: { low: number; high: number } | "ask";
   options?: string[];
   perPerson?: boolean;
+  /** Only `false` is ever written: the piece stays on the site with a tag and cannot be quoted. Absent means available. */
+  available?: false;
   order: number;
 };
 
@@ -101,7 +103,7 @@ export type CatalogData = {
   itemWord: { singular: string; plural: string };
   pricing: PricingTable;
   /** Visible items only (live, and drafts outside production). */
-  items: Record<string, { name: string; price: { low: number; high: number } | "ask"; options: string[]; perPerson: boolean; status: "live" | "draft" }>;
+  items: Record<string, { name: string; price: { low: number; high: number } | "ask"; options: string[]; perPerson: boolean; status: "live" | "draft"; available?: false }>;
 };
 
 /** The card file beside a photo: `/images/a/b.jpg` has `/images/a/b-card.webp`. */

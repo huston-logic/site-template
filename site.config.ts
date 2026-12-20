@@ -162,6 +162,12 @@ export const siteConfig = {
     editMode: {
       enabled: false as boolean,
       /**
+       * Catalog editing (docs/superpowers/specs/2026-12-20-catalog-editing-design.md): the owner taps a piece, changes its words,
+       * photos and filters, hides it or marks it unavailable, and adds a new piece as a draft. Off by default; it needs Edit mode
+       * above and a site with a catalog. With it off, no catalog target or route exists and every page is unchanged.
+       */
+      catalog: { enabled: false as boolean },
+      /**
        * The ask box (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md): the owner types what they want and an AI
        * called by the Worker turns it into edits of the same fields. Off by default; it needs Edit mode and the Worker secret
        * ANTHROPIC_API_KEY. `model` is "claude-haiku-5-5" or "claude-sonnet-5-5"; credits are asks (1 to 1,000), daily at most monthly.
