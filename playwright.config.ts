@@ -31,6 +31,10 @@ export default defineConfig({
     baseURL,
     // Animations end in the static design under reduced motion, so scans never catch a half-faded colour.
     reducedMotion: "reduce",
+    // A failing test keeps its trace (every step, with page snapshots) in the HTML report, which the a11y job uploads only when
+    // a shard fails (Grant, 2026-12-20: to find why tests fail at random on CI and never locally). On CI only, or locally with
+    // PW_TRACE=1; off otherwise, so a normal local run records nothing.
+    trace: process.env.CI || process.env.PW_TRACE === "1" ? "retain-on-failure" : "off",
   },
   projects: [
     { name: "desktop", use: { browserName: "chromium", viewport: { width: 1280, height: 720 } } },
