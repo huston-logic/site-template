@@ -118,6 +118,10 @@ export function makeFakeIo({ root, hostingMd, siteConfigText, ruleset, overrides
       list.push({ ...body, id: list.length + 1 });
       return ok({}, 201);
     }
+    if ((m = /^repos\/([^/]+\/[^/]+)\/rulesets\/(\d+)$/.exec(p))) {
+      const found = (s.rulesets[m[1]] ?? []).find((r) => String(r.id) === m[2]);
+      return found ? ok(found) : ok({ message: "Not Found" }, 404);
+    }
     if ((m = /^repos\/([^/]+\/[^/]+)\/labels$/.exec(p))) {
       const list = (s.labels[m[1]] ??= []);
       if (method === "GET") return ok(list);
@@ -226,6 +230,7 @@ export function makeFakeIo({ root, hostingMd, siteConfigText, ruleset, overrides
     async wrangler(args, opts = {}) {
       calls.push({ kind: "wrangler", args });
       wranglerCalls.push({ args, stdin: opts.stdin, cwd: opts.cwd });
+      if (args[0] === "secret" && args[1] === "put" && Array.isArray(s.cf.workerSecrets)) s.cf.workerSecrets.push(args[2]);
       return { code: 0 };
     },
     async run(cmd, args, opts = {}) {
