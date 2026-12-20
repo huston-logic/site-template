@@ -166,3 +166,64 @@ test("C6: the bucket rule is judged by its id and its 31 days", async () => {
   await runCheck({ siteDir, io: readOnly(io), templateRoot: root });
   assert.equal(io.calls.some((c) => c.kind === "cf" && /\/r2\/buckets$/.test(c.path)), false, "no bucket listing");
 });
+
+const PLAN_NAME = "Workers plan";
+const sub = (extra) => ({ id: "s1", rate_plan: { id: "x", public_name: "Other" }, ...extra });
+
+test("the Workers plan: a Workers Paid subscription is set", async () => {
+  const { io, siteDir } = await completeSite();
+  io.state.cf.subscriptions = [sub({ rate_plan: { id: "workers_paid", public_name: "Workers Paid" } })];
+  const item = byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, PLAN_NAME);
+  assert.equal(item.status, "set");
+  assert.equal(item.name, "Workers plan: Workers Paid");
+});
+
+test("the Workers plan: matches on product name or plan id, case-insensitively", async () => {
+  const { io, siteDir } = await completeSite();
+  io.state.cf.subscriptions = [sub({ product: { name: "WORKERS PAID" } })];
+  assert.equal(byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, PLAN_NAME).status, "set");
+  io.state.cf.subscriptions = [sub({ rate_plan: { id: "Workers_Paid_Bundled" } })];
+  assert.equal(byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, PLAN_NAME).status, "set");
+});
+
+test("the Workers plan: an empty list or other subscriptions only is Free, a warning that points to HOSTING.md", async () => {
+  const { io, siteDir } = await completeSite();
+  for (const list of [[], [sub({ product: { name: "Pro Zone" } })]]) {
+    io.state.cf.subscriptions = list;
+    const item = byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, PLAN_NAME);
+    assert.equal(item.status, "missing");
+    assert.equal(item.name, "Workers plan: Workers Free: no Workers Paid subscription on this account");
+    assert.match(item.next, /Workers Paid/);
+    assert.match(item.next, /docs\/HOSTING\.md/);
+  }
+});
+
+test("the Workers plan: a refused token is unknown and names the permission, without the error text", async () => {
+  const { io, siteDir } = await completeSite();
+  for (const reply of [{ status: 403, json: { success: false, errors: [{ code: 9109, message: "SECRET-DETAIL account abc" }] } }, { status: 200, json: { success: false, errors: [{ code: 10000, message: "Authentication error" }] } }]) {
+    io.state.cf.failPaths["/subscriptions"] = { reply };
+    const item = byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, PLAN_NAME);
+    assert.equal(item.status, "unknown");
+    assert.equal(item.name, "Workers plan: unknown: this token cannot read the account's subscriptions");
+    assert.match(item.next, /Account > Billing > Read/);
+    assert.doesNotMatch(JSON.stringify(item), /SECRET-DETAIL/);
+  }
+});
+
+test("the Workers plan: an odd shape or another failure is unknown with no error text", async () => {
+  const { io, siteDir } = await completeSite();
+  io.state.cf.failPaths["/subscriptions"] = { reply: { status: 200, json: { success: true, result: { not: "a list" } } } };
+  let item = byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, PLAN_NAME);
+  assert.equal(item.status, "unknown");
+  assert.equal(item.name, "Workers plan: unknown");
+  io.state.cf.failPaths["/subscriptions"] = { reply: { status: 500, json: { success: false, errors: [{ code: 1, message: "SECRET-DETAIL" }] } } };
+  item = byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, PLAN_NAME);
+  assert.equal(item.name, "Workers plan: unknown");
+  assert.doesNotMatch(JSON.stringify(item), /SECRET-DETAIL|HTTP|500/);
+});
+
+test("the Workers plan: a list holding junk entries does not throw", async () => {
+  const { io, siteDir } = await completeSite();
+  io.state.cf.subscriptions = [null, 5, "x", {}, sub({ rate_plan: null })];
+  assert.equal(byName((await runCheck({ siteDir, io: readOnly(io), templateRoot: root })).items, PLAN_NAME).status, "missing");
+});

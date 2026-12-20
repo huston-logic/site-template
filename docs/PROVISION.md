@@ -12,7 +12,7 @@ The full design, with the table of every step and who does it, is `docs/superpow
 - It is a **dry run** by default: it reads and prints a plan, and changes nothing. Add `--apply` to do the work.
 - Each step checks what exists and creates only what is missing, so it is **safe to run again**.
 - It **stops before money and DNS**: no zone, no DNS record, no Workers Builds connection, no paid plan, no merge.
-- `--check` looks at an existing site and changes nothing. It prints what is set, what is missing and the next step.
+- `--check` looks at an existing site and changes nothing. It prints what is set, what is missing and the next step. It also reports the account's Workers plan (section 10): client sites need Workers Paid (`docs/HOSTING.md`).
 
 ## 2. Before the first run (once per Mac)
 
@@ -55,6 +55,9 @@ The **scope** of a token is the list of things it may do. Keep the list short.
 8. Set **TTL** (how long the token lasts) to an end date about 90 days from today.
 9. Click **Continue**, then **Create Token**. Copy the token now. Cloudflare shows it only once.
 10. Copy the **Account ID** too. It is on the Workers & Pages overview page, on the right side.
+
+To let `--check` read the account's Workers plan, the token also needs Account > Billing > Read. It is optional: without it
+the plan line says `unknown` and every other line still works.
 
 For `--check` alone, make a second token with the Read version of the same permissions. It is enough for a quick look,
 and it is safer.
@@ -213,6 +216,18 @@ npm run provision -- --check ../huston-tech-website
 The path is the other site's checkout, next to this one. The command changes nothing. It prints one line per item:
 `set`, `missing` or `unknown`. An `unknown` means the command could not read that item. For each `missing` item it
 prints the next step.
+
+**The Workers plan line.** Every client site runs on the Workers Paid plan, because the Free plan allows only 50 outside
+calls per request and Edit mode can pass that (`docs/HOSTING.md`, "Workers plan"). The line is one of three:
+
+- `set  Workers plan: Workers Paid`: the account has a Workers Paid subscription.
+- `MISSING  Workers plan: Workers Free: no Workers Paid subscription on this account`: a warning, not a failure. Nothing
+  is changed. The next step says client sites need Workers Paid.
+- `unknown  Workers plan: unknown: this token cannot read the account's subscriptions`: the token may not read the plan.
+  The permission that would let it is Account > Billing > Read. Any other failure prints `unknown` alone.
+
+The plan itself is chosen in the Cloudflare dashboard by Grant, because it costs money. The script never changes it. It
+prints only the plan name, never the token or Cloudflare's raw answer.
 
 Preview secrets are listed as "check by hand". To see their names, run `npx wrangler preview base-config secret list` in that
 site's folder. It shows names only, never values.

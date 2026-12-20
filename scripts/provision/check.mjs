@@ -11,6 +11,26 @@ const THIRTY_ONE_DAYS = 2678400;
 const NAME = /^[a-z0-9-]+$/;
 const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 
+/** Reads the account's subscriptions and says the Workers plan. Never returns error text, the token or the raw answer. */
+async function workersPlan(io, base) {
+  const r = await cfCall(io, "GET", `${base}/subscriptions`);
+  const refused = r.status === 401 || r.status === 403 || /auth|permission/i.test(r.message);
+  if (!r.ok) {
+    return refused
+      ? { name: "Workers plan: unknown: this token cannot read the account's subscriptions", status: "unknown", next: "Reading the plan needs the permission Account > Billing > Read on the token. The rest of this check does not need it." }
+      : { name: "Workers plan: unknown", status: "unknown", next: "Could not read the plan. Look at Billing in the Cloudflare dashboard." };
+  }
+  if (!Array.isArray(r.result)) return { name: "Workers plan: unknown", status: "unknown", next: "Could not read the plan. Look at Billing in the Cloudflare dashboard." };
+  const paid = r.result.some((sub) => {
+    if (!sub || typeof sub !== "object") return false;
+    const text = [sub.rate_plan?.id, sub.rate_plan?.public_name, sub.product?.name].filter((v) => typeof v === "string").join(" ").toLowerCase();
+    return text.includes("workers") && text.includes("paid");
+  });
+  return paid
+    ? { name: "Workers plan: Workers Paid", status: "set" }
+    : { name: "Workers plan: Workers Free: no Workers Paid subscription on this account", status: "missing", next: "Client sites need the Workers Paid plan: the Free plan allows only 50 outside calls per request, and Edit mode can pass that (docs/HOSTING.md). Choosing the plan is yours in the Cloudflare dashboard (Billing); this script never changes it." };
+}
+
 export async function runCheck({ siteDir, io }) {
   const items = [];
   const add = (area, name, status, next) => items.push({ area, name, status, ...(next ? { next } : {}) });
@@ -106,6 +126,8 @@ export async function runCheck({ siteDir, io }) {
     return { items };
   }
   const base = acct(io);
+  const plan = await workersPlan(io, base);
+  add("Cloudflare", plan.name, plan.status, plan.next);
   const have = await cfCall(io, "GET", `${base}/workers/scripts/${worker}/secrets`);
   let names = [];
   try {
