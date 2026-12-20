@@ -179,8 +179,9 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     const open = async (): Promise<Locator> => {
       const first = await openAt(page, card(page, piece.slug), touch);
       await activate(page, tile(first, "Piece"), touch);
-      const view = sheet(page, named(name));
+      const view = sheet(page, PIECE);
       await expect(view).toBeVisible();
+      await expect(nameLine(view)).toHaveText(name);
       return view;
     };
     const changed = await open();
