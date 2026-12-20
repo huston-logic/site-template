@@ -15,6 +15,7 @@ import { uploadUsage } from "./upload-usage.ts";
 import { ITEM_ADD, ITEM_LINK, ITEM_WORD, TESTIMONIAL_WHY, linkProblem, newItemFor } from "../../../src/edit-mode/item-forms.ts";
 import { countItemChanges, isAdded, isStatusChange, itemOperations, parseItemKey, parseItems, type Items } from "./items.ts";
 import { amountStep, catalogSettingsOf, checkAvailable, checkFilters, checkOptions, checkPhotos, checkPrice, checkPricingPart, groupIdsOf, newPieceFor, pricingOf, visitorPrice } from "./catalog-pieces.ts";
+import { BASE_PIECES_MAX, planPriceChange, type AskCatalog, type PriceChange, type PricePiece } from "./price-change.ts";
 import { plainProblems, type PlainNames } from "../../../src/catalog/plain-problems.ts";
 import type { PriceItem } from "../../../src/catalog/schema.ts";
 import { priceImpact, type Impact, type ImpactItem } from "../price-impact.ts";
@@ -386,6 +387,8 @@ export interface CatalogStatusData {
 export interface CatalogEditsInput {
   edits: unknown;
   slug?: unknown;
+  /** The history step's words; set only by the Worker's own price asks (the routes never pass it). */
+  label?: string;
 }
 
 /** What a price change would do: the problems in plain words (none when it can be saved), the pieces it moves, and the visitor price of the piece in view. */
@@ -406,6 +409,17 @@ export interface CatalogSaveData extends CatalogCheckData {
   count: number;
   label: string;
 }
+
+/** What a bulk price ask (the ask box's `price_change`) says back or does (spec B2, B3). */
+export type PriceChangeData =
+  | { state: "invalid"; problem: string }
+  | { state: "refused"; problems: string[] }
+  /** A base price change over more pieces than one publish holds (Q1): said back and offered to Huston Logic, never built here. */
+  | { state: "over"; line: string; touched: number; itemWord: { singular: string; plural: string } }
+  | { state: "ok"; line: string; label: string; touched: number; pieces: { slug: string; name: string }[]; impact: Impact; warn: boolean; itemWord: { singular: string; plural: string }; catalogPath: string | null; count?: number };
+
+/** The ids the AI may use in `price_change`; null while catalog editing is off or the site has no usable catalog. */
+export type AskCatalogData = AskCatalog | null;
 
 /** The most edits one check or save may hold, and how many moved prices make the sheet warn. */
 export const MAX_PRICE_EDITS = 20;
@@ -536,6 +550,10 @@ export interface DraftMethods {
   catalogStatus(owner: Owner, input: { slug: unknown; status: unknown }): Promise<ToolResult<CatalogStatusData | { problems: string[] } | null>>;
   /** What a price change would do, without saving it: the draft with the edits on a copy, the site's own checks, the pieces it moves (catalog editing, R2). A refused change is `problems`, not an error. */
   catalogCheck(owner: Owner, input: CatalogEditsInput): Promise<ToolResult<CatalogCheckData | { problems: string[] }>>;
+  /** The ids a bulk price ask may name (null when catalog editing is off), for the AI's context. */
+  catalogAskContext(owner: Owner): Promise<ToolResult<AskCatalogData>>;
+  /** A bulk price change (spec B1 to B3): checked (`commit` false, nothing saved) or saved as one step of history. An unknown id or a change that moves nothing is `invalid`; the site's own checks refusing it is `refused`. */
+  catalogPriceChange(owner: Owner, change: PriceChange, commit: boolean): Promise<ToolResult<PriceChangeData>>;
   /** The same check, then every edit as one step of history. A refused change is an error carrying `problems`, `refused` and the impact. */
   catalogSave(owner: Owner, input: CatalogEditsInput): Promise<ToolResult<CatalogSaveData | CatalogCheckData | { problems: string[] }>>;
   /** Every live and new page with its fields, sections and lists, and the owner's files, from one read of the site (the plan call's outline). */
@@ -2209,6 +2227,23 @@ function build(deps: DraftDeps): Built {
     return out;
   }
 
+  /** The pieces a base price change may touch: every live or draft piece with the draft applied (hidden ones are left out). */
+  function pricePiecesOf(snapshot: Snapshot, draft: Draft): PricePiece[] {
+    const out: PricePiece[] = [];
+    const edits = heldAndDraft(draft);
+    const put = (slug: string, json: Record<string, unknown>): void => {
+      if (pieceStatus(draft, `catalog/${slug}`, json) === "archived") return;
+      out.push({ slug, name: typeof json.name === "string" ? json.name : slug, price: json.price, filters: json.filters });
+    };
+    for (const [key, json] of snapshot.items) {
+      if (!key.startsWith("catalog/") || !isObject(json)) continue;
+      const applied = withDraftEdits(json, `item:${key}`, edits);
+      if (isObject(applied)) put(key.slice("catalog/".length), { ...applied, status: json.status });
+    }
+    for (const [key, entry] of Object.entries(draft.items)) if (key.startsWith("catalog/") && isAdded(entry)) put(key.slice("catalog/".length), entry.added);
+    return out;
+  }
+
   /** The words of a check or a save: the edits applied to a copy of the draft, the site's own checks run on it, and what it would move. With `commit`, one step of history. */
   async function catalogPlan(owner: Owner, input: CatalogEditsInput, commit: boolean): Promise<ToolResult<CatalogCheckData | CatalogSaveData | { problems: string[] }>> {
     if (deps.catalog !== true) return problemsOf([CATALOG_OFF]);
@@ -2298,7 +2333,7 @@ function build(deps: DraftDeps): Built {
       if (isObject(record)) shown = visitorPrice(record, afterTable, inView);
     }
     const piece = [...new Set(wanted.filter((edit) => isCatalogKey(edit.page)).map((edit) => edit.page.slice("item:catalog/".length)))];
-    const label = piece.length === 1 ? `${now.get(piece[0] ?? "")?.name ?? piece[0]}'s price` : "prices";
+    const label = input.label ?? (piece.length === 1 ? `${now.get(piece[0] ?? "")?.name ?? piece[0]}'s price` : "prices");
     const data = { problems: [] as string[], impact, warn: impact.total >= CATALOG_WARN_PIECES, ...(shown !== undefined ? { shown } : {}), step, itemWord: settings.itemWord };
     if (!commit) return { text: "Checked.", data };
     await dropReview(draft);
@@ -2762,6 +2797,56 @@ function build(deps: DraftDeps): Built {
       }, { problems: [GITHUB_DOWN] });
     },
 
+    async catalogAskContext(owner) {
+      if (deps.catalog !== true) return { text: "Catalog editing is off.", data: null };
+      return guarded<AskCatalogData>(async () => {
+        const snapshot = await deps.readSite();
+        const draft = await load(owner);
+        const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
+        if (settings === null) return { text: NO_CATALOG, data: null };
+        const table = pricingOf(pricingRawOf(snapshot, draft));
+        return {
+          text: "The catalog's ids.",
+          data: {
+            itemWord: settings.itemWord,
+            groups: (table?.groups ?? []).map((group) => ({ id: group.id, name: group.name, choices: group.choices.map((choice) => ({ id: choice.id, label: choice.label })) })),
+            filters: settings.filters.map((filter) => ({ id: filter.id, name: filter.name, values: filter.values.map((value) => ({ id: value.id, label: value.label })) })),
+          },
+        };
+      }, null);
+    },
+
+    async catalogPriceChange(owner, change, commit) {
+      const down = (): ToolResult<PriceChangeData> => fail(GITHUB_DOWN, { state: "refused", problems: [GITHUB_DOWN] });
+      if (deps.catalog !== true) return fail(CATALOG_OFF, { state: "invalid", problem: CATALOG_OFF });
+      try {
+        const snapshot = await deps.readSite();
+        const draft = await load(owner);
+        const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
+        const planned = planPriceChange(change, { pricing: pricingRawOf(snapshot, draft), settings, pieces: pricePiecesOf(snapshot, draft) });
+        if (!planned.ok || settings === null) return { text: planned.ok ? NO_CATALOG : planned.problem, data: { state: "invalid", problem: planned.ok ? NO_CATALOG : planned.problem } };
+        const { plan } = planned;
+        if (plan.touched.length > BASE_PIECES_MAX) {
+          const over: PriceChangeData = { state: "over", line: plan.line, touched: plan.touched.length, itemWord: settings.itemWord };
+          return commit ? fail("Too many pieces for one publish.", over) : { text: "Too many pieces for one publish.", data: over };
+        }
+        const result = await catalogPlan(owner, { edits: plan.edits, label: plan.label }, commit);
+        const data = result.data as Partial<CatalogSaveData>;
+        const problems = Array.isArray(data.problems) ? data.problems : [];
+        if (problems.length > 0 || result.isError) {
+          const words = problems.length > 0 ? problems : [result.text];
+          const refused: PriceChangeData = { state: "refused", problems: words };
+          return commit ? fail(words.join("\n"), refused) : { text: words.join("\n"), data: refused };
+        }
+        const catalogPath = catalogPathIn(snapshot);
+        const ok: PriceChangeData = { state: "ok", line: plan.line, label: plan.label, touched: plan.touched.length, pieces: plan.touched, impact: data.impact ?? noImpact, warn: data.warn === true, itemWord: settings.itemWord, catalogPath, ...(typeof data.count === "number" ? { count: data.count } : {}) };
+        return { text: result.text, data: ok };
+      } catch (caught) {
+        if (caught instanceof GitHubError) return down();
+        throw caught;
+      }
+    },
+
     async catalogCheck(owner, input) {
       return guarded<CatalogCheckData | { problems: string[] }>(() => catalogPlan(owner, input, false), { problems: [GITHUB_DOWN] });
     },
@@ -3049,6 +3134,10 @@ function build(deps: DraftDeps): Built {
         const data: Record<string, unknown> = isObject(result.data) ? result.data : {};
         return `${data.status === "live" ? "showed" : "hid"} ${String(data.word ?? "piece")} ${String(data.name ?? "")}`.trim();
       }),
+    catalogPriceChange: (owner, change, commit) =>
+      commit
+        ? tracked(owner, "/", (m) => m.catalogPriceChange(owner, change, true), (_before, _after, result) => (isObject(result.data) && "label" in result.data ? String(result.data.label) : "prices"))
+        : inner.catalogPriceChange(owner, change, false),
     catalogSave: (owner, input) =>
       tracked(owner, "/", (m) => m.catalogSave(owner, input), (_before, _after, result) => (isObject(result.data) && "label" in result.data ? String(result.data.label) : "prices")),
     pageDrop: (owner, path) => tracked(owner, pageOf(path), (m) => m.pageDrop(owner, path), (before) => `dropped new page ${own(before.pages, pageOf(path))?.name ?? ""}`.trim()),

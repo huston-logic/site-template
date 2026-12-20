@@ -23,6 +23,8 @@ export interface ProviderInput {
   tools?: unknown[];
   /** The size_up tool is offered with the others (build 9, A1). */
   size?: boolean;
+  /** size_up also takes `price_change` (catalog editing is on, spec B1). */
+  priceChange?: boolean;
   /** Pictures sent after the text (the plan call): base64 WebP. */
   images?: string[];
   /** The most the answer may write; the plan call needs more than an ask. */
@@ -41,7 +43,7 @@ export type ProviderResult =
   | { kind: "unusable"; usage: TokenCounts };
 
 /** Strict tool schemas use a subset of JSON Schema: no lengths or counts. The Worker enforces those. */
-export function askTools(fieldIds: string[], sections?: SectionTools, size = false): unknown[] {
+export function askTools(fieldIds: string[], sections?: SectionTools, size = false, priceChange = false): unknown[] {
   const tools: unknown[] = [
     {
       name: ASK_TOOLS.change,
@@ -80,7 +82,7 @@ export function askTools(fieldIds: string[], sections?: SectionTools, size = fal
       input_schema: { type: "object", properties: { reason: { type: "string", description: "One short sentence in plain words saying what is needed." } }, required: ["reason"], additionalProperties: false },
     },
   ];
-  if (!sections) return size ? [...tools, sizeTool()] : tools;
+  if (!sections) return size ? [...tools, sizeTool(priceChange)] : tools;
   const number = (description: string) => ({ type: "integer", description });
   return [
     ...tools,
@@ -116,11 +118,27 @@ export function askTools(fieldIds: string[], sections?: SectionTools, size = fal
       strict: true,
       input_schema: { type: "object", properties: { section: number("The number of the section to remove, as listed.") }, required: ["section"], additionalProperties: false },
     },
-    ...(size ? [sizeTool()] : []),
+    ...(size ? [sizeTool(priceChange)] : []),
   ];
 }
 
-function sizeTool(): unknown {
+/** The one optional key of size_up, only while catalog editing is on: null unless the owner asked to raise or lower prices by a percent. */
+const PRICE_CHANGE_SCHEMA = {
+  type: ["object", "null"],
+  description: "Only for medium, and only when the owner asked to raise or lower prices by a percent: the change to make. Null otherwise.",
+  properties: {
+    target: { type: "string", enum: ["choice", "base"], description: "choice: one option choice's price. base: every piece's base price." },
+    group: { type: ["string", "null"], description: "choice only: the option group id from <catalog_prices>." },
+    choice: { type: ["string", "null"], description: "choice only: the choice id from <catalog_prices>." },
+    percent: { type: "number", description: "From -50 to 100; up is positive, down negative. Only a number the owner gave." },
+    filter: { type: ["string", "null"], description: "base only: a filter id from <catalog_prices>, to change only pieces with one of its values; null for every piece." },
+    value: { type: ["string", "null"], description: "base only: that filter's value id; null when filter is null." },
+  },
+  required: ["target", "group", "choice", "percent", "filter", "value"],
+  additionalProperties: false,
+};
+
+function sizeTool(priceChange = false): unknown {
   return {
     name: SIZE_TOOL,
     description: "Say that the ask is not a small one: a medium ask the owner can have built after they say yes, or one that needs something Huston Logic has to build. Use it only when the other tools cannot do the whole ask.",
@@ -136,21 +154,22 @@ function sizeTool(): unknown {
         huston_part: { type: "string", description: "For medium: a short phrase, with no full stop, for the part of the ask the allowed steps cannot do and only Huston Logic can, like \"Connecting your calendar\" or \"Taking payments\". It is shown as \"<phrase> needs a one-time setup with Huston Logic.\" Empty when there is none." },
 
         reach: { type: "string", enum: [...REACHES], description: "For medium: page when the ask is about the page the owner is on only, site when it touches other pages or the whole site. page otherwise." },
+        ...(priceChange ? { price_change: PRICE_CHANGE_SCHEMA } : {}),
       },
-      required: ["size", "understood", "needs", "pages", "photos", "huston_part", "reach"],
+      required: ["size", "understood", "needs", "pages", "photos", "huston_part", "reach", ...(priceChange ? ["price_change"] : [])],
       additionalProperties: false,
     },
   };
 }
 
 /** The request body: no sampling parameters and no thinking setting (the API version refuses the first, and the model's default is fine). */
-export function askBody(input: Pick<ProviderInput, "model" | "system" | "user" | "fieldIds" | "sections" | "tools" | "size" | "images" | "maxTokens" | "forceTool">): Record<string, unknown> {
+export function askBody(input: Pick<ProviderInput, "model" | "system" | "user" | "fieldIds" | "sections" | "tools" | "size" | "priceChange" | "images" | "maxTokens" | "forceTool">): Record<string, unknown> {
   const content = input.images && input.images.length > 0 ? [{ type: "text", text: input.user }, ...input.images.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/webp", data } }))] : input.user;
   return {
     model: input.model,
     max_tokens: input.maxTokens ?? ASK_LIMITS.maxOutputTokens,
     system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
-    tools: input.tools ?? askTools(input.fieldIds, input.sections, input.size === true),
+    tools: input.tools ?? askTools(input.fieldIds, input.sections, input.size === true, input.priceChange === true),
     tool_choice: input.forceTool ? { type: "tool", name: input.forceTool, disable_parallel_tool_use: true } : { type: "auto", disable_parallel_tool_use: true },
     output_config: { effort: "low" },
     messages: [{ role: "user", content }],
