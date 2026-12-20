@@ -7,7 +7,7 @@ import { CONTACT_PATH } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type BrowserContext, type FileChooser, type Locator, type Page, type Request as PwRequest, type TestInfo } from "@playwright/test";
+import { expect, test, type BrowserContext, type FileChooser, type Locator, type Page, type Request as PwRequest, type TestInfo } from "@playwright/test";
 
 /**
  * True once React has hydrated every block on the page. A spec that rebuilds the showcase in the browser (replaceChildren) must
@@ -130,7 +130,7 @@ export const makeRig = async (pages: Record<string, string>, options: RigOptions
 /** A signed-in owner with a rig, on a page that is routed to it. */
 export async function ownerSession(page: Page, context: BrowserContext, browserName: string, pages: Record<string, string> = pageFiles(), options: RigOptions = {}): Promise<OwnerRig> {
   const rig = await makeRig(pages, options);
-  await context.addCookies([{ name: "hl_edit", value: "1", url: BASE }]);
+  await context.addCookies([{ name: "hl_edit", value: "1", url: test.info().project.use.baseURL ?? BASE }]);
   await webkitHeaders(page, browserName);
   await routeOwner(page, rig);
   return rig;

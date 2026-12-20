@@ -6,7 +6,8 @@ import { parseHex } from "../../src/brand/color.ts";
 import { type Palette } from "../../src/brand/contrast-pairs.ts";
 import { deriveFromBrand, nearestPassing, roleFailures, type Role } from "../../src/brand/derive.ts";
 import { CURATED_FONTS, FONT_ROLES } from "../../src/brand/fonts.ts";
-import { ADD_MAX, ADD_MIN, MULTIPLY_DECIMALS, MULTIPLY_MAX, MULTIPLY_MIN, PRICE_MAX } from "../../src/catalog/schema.ts";
+import type { PricingTable } from "../../src/catalog/schema.ts";
+import { scaleChoice } from "../../src/catalog/scale.ts";
 import { COLLECTION_KINDS, ITEM_STATUSES, RESERVED_POST_SLUGS, SLUG_RE, type CollectionKind, type ItemStatus } from "../../src/collections/schema.ts";
 import { SETTINGS_NAMES, type SettingsName } from "../../src/collections/site-validate.ts";
 import { CONTACT_FORM_ID, FORM_ID_RE, FORM_STATUSES, type FormStatus } from "../../src/forms/schema.ts";
@@ -421,6 +422,8 @@ function applyDocumentPointerOp(op: string, raw: Json, scope: Scope, target: "it
   if (scope.fixedBrand && name === "brand") return refuse(BRAND_FIXED_MESSAGE);
   const doc = scope.settings.get(name) as Json;
   const guard: Guard = (tokens, pointer) => {
+    // A piece's own entry under "amounts" or "exact" may be the first one the table holds.
+    if (name === "pricing" && tokens.length === 2 && (tokens[0] === "amounts" || tokens[0] === "exact") && !isObject(doc[tokens[0]])) doc[tokens[0]] = {};
     if (name === "brand" && tokens[0] !== "logo") {
       refuse(`${pointer} is not allowed in the brand settings; only /logo is set this way. Colors go through set_brand_color and fonts through set_font.`);
     }
@@ -559,43 +562,11 @@ function checkPercent(percent: unknown): number {
   return percent;
 }
 
-/** Raises or lowers one pricing choice, and every exact price and added amount for it, by a percent. */
+/** Raises or lowers one pricing choice, and every exact price and added amount for it, by a percent (the shared rules are in src/catalog/scale.ts). */
 function applyScalePrice(raw: Json, settings: Map<string, Json>): void {
   const pricing = settings.get("pricing");
   if (!pricing || !Array.isArray(pricing.groups)) return refuse("the pricing table could not be read, so prices cannot be changed.");
-  const percent = checkPercent(raw.percent);
-  const groups = pricing.groups.filter(isObject);
-  const known = (list: unknown[]): string => list.filter(isObject).map((entry) => String(entry.id)).join(", ") || "none";
-  const group = typeof raw.group === "string" ? groups.find((candidate) => candidate.id === raw.group) : undefined;
-  if (!group) return refuse(`there is no option group ${JSON.stringify(raw.group)} in the pricing table; the groups are: ${known(groups)}.`);
-  const choices = Array.isArray(group.choices) ? group.choices.filter(isObject) : [];
-  const choice = typeof raw.choice === "string" ? choices.find((candidate) => candidate.id === raw.choice) : undefined;
-  if (!choice) return refuse(`there is no choice ${JSON.stringify(raw.choice)} in the group ${String(group.id)}; its choices are: ${known(choices)}.`);
-  const factor = 1 + percent / 100;
-  const id = String(choice.id);
-  let changed = false;
-  if (typeof choice.add === "number") {
-    const next = Math.round(choice.add * factor);
-    if (next < ADD_MIN || next > ADD_MAX) return refuse(`${percent} percent would make the add for ${id} ${next}, and an add must be a whole number from ${ADD_MIN} to ${ADD_MAX}.`);
-    changed = next !== choice.add;
-    choice.add = next;
-  } else if (typeof choice.multiply === "number") {
-    const next = Math.round(choice.multiply * factor * 10 ** MULTIPLY_DECIMALS) / 10 ** MULTIPLY_DECIMALS;
-    if (next < MULTIPLY_MIN || next > MULTIPLY_MAX) return refuse(`${percent} percent would make the multiplier for ${id} ${next}, and a multiplier must be from ${MULTIPLY_MIN} to ${MULTIPLY_MAX}.`);
-    changed = next !== choice.multiply;
-    choice.multiply = next;
-  } else return refuse(`the choice ${id} has no price effect to scale.`);
-  for (const [key, what] of [["exact", "exact price"], ["amounts", "added amount"]] as const) {
-    const table = pricing[key];
-    if (!isObject(table)) continue;
-    for (const [slug, groupsOf] of Object.entries(table)) {
-      const prices = isObject(groupsOf) ? groupsOf[String(group.id)] : undefined;
-      if (!isObject(prices) || typeof prices[id] !== "number") continue;
-      const next = Math.round(prices[id] * factor);
-      if (next < 0 || next > PRICE_MAX) return refuse(`${percent} percent would make the ${what} for ${slug} with ${id} ${next}, and ${key === "exact" ? "an exact price" : "an added amount"} must be from 0 to ${PRICE_MAX}.`);
-      changed = changed || next !== prices[id];
-      prices[id] = next;
-    }
-  }
-  if (!changed) return refuse(`${percent} percent changes nothing for ${id}: its price effect, exact prices and added amounts come out the same.`);
+  const scaled = scaleChoice(pricing as unknown as PricingTable, raw.group as string, raw.choice as string, checkPercent(raw.percent), 1);
+  if (!scaled.ok) return refuse(scaled.problem);
+  settings.set("pricing", scaled.table as unknown as Json);
 }

@@ -41,8 +41,16 @@ export function rangeText(item: PriceItem, pricing: PricingTable, selection: Sel
 }
 
 /** The default selection first, then each choice of each group alone with the others at their defaults. */
-function selections(item: PriceItem, pricing: PricingTable): { selection: Selection; label: string }[] {
-  const groups = (item.options ?? []).flatMap((id) => pricing.groups.filter((group) => group.id === id));
+function selections(item: PriceItem, before: PricingTable, after: PricingTable): { selection: Selection; label: string }[] {
+  // The choices of both tables, so a change that only removes or alters a choice is still seen (the table that lacks it says "not offered").
+  const groups = (item.options ?? []).flatMap((id) => {
+    const now = after.groups.find((group) => group.id === id);
+    const earlier = before.groups.find((group) => group.id === id);
+    const found = now ?? earlier;
+    if (!found) return [];
+    const choices = [...found.choices, ...(earlier && now ? earlier.choices.filter((choice) => !now.choices.some((entry) => entry.id === choice.id)) : [])];
+    return [{ ...found, choices }];
+  });
   const defaults = groups.map((group) => group.choices[0]?.label).filter((label): label is string => label !== undefined);
   const out: { selection: Selection; label: string }[] = [{ selection: {}, label: defaults.length > 0 ? defaults.join(", ") : "no options" }];
   for (const group of groups) {
@@ -51,16 +59,19 @@ function selections(item: PriceItem, pricing: PricingTable): { selection: Select
   return out;
 }
 
-/** Which pieces change price between two tables, and the first selection of each that shows it. */
-export function priceImpact(before: PricingTable, after: PricingTable, items: readonly ImpactItem[]): Impact {
+/**
+ * Which pieces change price between two tables, and the first selection of each that shows it. `was` holds the pieces whose own fields (base price, options)
+ * were different before, by slug; a piece it does not list is the same before and after.
+ */
+export function priceImpact(before: PricingTable, after: PricingTable, items: readonly ImpactItem[], was: ReadonlyMap<string, PriceItem> = new Map()): Impact {
   const sorted = [...items].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug));
   const lines: ImpactLine[] = [];
   for (const { slug, name, item } of sorted) {
-    for (const { selection, label } of selections(item, after)) {
-      const was = rangeText(item, before, selection, slug);
+    for (const { selection, label } of selections(item, before, after)) {
+      const earlier = rangeText(was.get(slug) ?? item, before, selection, slug);
       const now = rangeText(item, after, selection, slug);
-      if (was !== now) {
-        lines.push({ name, choice: label, was, now });
+      if (earlier !== now) {
+        lines.push({ name, choice: label, was: earlier, now });
         break;
       }
     }

@@ -7,10 +7,10 @@ import { COLLECTION_KINDS, SLUG_RE, type CollectionKind } from "../collections/s
 import { collections } from "../collections/definitions.ts";
 import { BUSINESS_LABELS } from "../settings/business.ts";
 import { VOICE_FIELDS, VOICE_KEYS } from "../settings/voice.ts";
-import { BUSINESS_KEY, VOICE_KEY, itemKey } from "./doc-keys.ts";
+import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY, itemKey } from "./doc-keys.ts";
 import { editableFields, type EditableField } from "./fields.ts";
 
-export type DocTarget = { type: "item"; kind: CollectionKind; slug: string } | { type: "settings"; name: "business" | "voice" };
+export type DocTarget = { type: "item"; kind: CollectionKind; slug: string } | { type: "settings"; name: "business" | "voice" | "pricing" };
 
 /** The most document keys one state call may ask about. */
 export const MAX_DOC_KEYS = 20;
@@ -31,6 +31,8 @@ export const PIECE_WHOLE_FIELDS = [
   { pointer: "/photos", label: "Photos" },
   { pointer: "/filters", label: "Filters" },
   { pointer: "/available", label: "Availability" },
+  { pointer: "/price", label: "Price" },
+  { pointer: "/options", label: "Options" },
 ] as const;
 export const pieceWholeField = (pointer: string) => PIECE_WHOLE_FIELDS.find((field) => field.pointer === pointer);
 
@@ -45,13 +47,28 @@ const BUSINESS_FIELDS: Fields = {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-export { BUSINESS_KEY, VOICE_KEY, itemKey };
+/** The parts of the pricing table the Prices screen changes, each whole (catalog editing, D4); the site's own keys (a tax rate) are never written. */
+export const PRICING_POINTERS = ["/groups", "/exact", "/amounts", "/perPerson", "/rounding", "/spread", "/note"] as const;
+/** A piece's own entry in the table: `/amounts/<slug>` or `/exact/<slug>` (its group to choice to amount object, or null for none). */
+export const PRICING_PIECE_RE = /^\/(amounts|exact)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+export const PRICING_LABELS: Record<(typeof PRICING_POINTERS)[number], string> = {
+  "/groups": "Options",
+  "/exact": "Exact prices",
+  "/amounts": "Amounts",
+  "/perPerson": "Per-person fee",
+  "/rounding": "Rounding",
+  "/spread": "Spread",
+  "/note": "Estimate note",
+};
+
+export { BUSINESS_KEY, PRICING_KEY, VOICE_KEY, itemKey };
 
 /** The document a key names, or null when it is not a key (wrong shape, unknown kind, bad slug). */
 export function parseDocKey(key: unknown): DocTarget | null {
   if (typeof key !== "string") return null;
   if (key === BUSINESS_KEY) return { type: "settings", name: "business" };
   if (key === VOICE_KEY) return { type: "settings", name: "voice" };
+  if (key === PRICING_KEY) return { type: "settings", name: "pricing" };
   const match = /^item:([a-z]+)\/([^/]+)$/.exec(key);
   if (!match) return null;
   const kind = COLLECTION_KINDS.find((entry) => entry === match[1]);
@@ -60,7 +77,7 @@ export function parseDocKey(key: unknown): DocTarget | null {
 
 /** The field rules the key's document is judged by, or null for a document Edit mode does not change. */
 function fieldsFor(target: DocTarget): Fields | null {
-  if (target.type === "settings") return target.name === "voice" ? VOICE_FIELDS : BUSINESS_FIELDS;
+  if (target.type === "settings") return target.name === "voice" ? VOICE_FIELDS : target.name === "pricing" ? null : BUSINESS_FIELDS;
   const names = ITEM_FIELDS[target.kind];
   const definition = collections.find((entry) => entry.kind === target.kind);
   if (!names || !definition) return null;

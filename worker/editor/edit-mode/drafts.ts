@@ -6,17 +6,20 @@ import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
 import { businessState, type BusinessState } from "../../../src/edit-mode/business-state.ts";
-import { BUSINESS_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
-import { MAX_DOC_KEYS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
+import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
+import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
 import { editableFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
 import { ITEM_ADD, ITEM_LINK, ITEM_WORD, TESTIMONIAL_WHY, linkProblem, newItemFor } from "../../../src/edit-mode/item-forms.ts";
 import { countItemChanges, isAdded, isStatusChange, itemOperations, parseItemKey, parseItems, type Items } from "./items.ts";
-import { catalogSettingsOf, checkAvailable, checkFilters, checkPhotos, newPieceFor, pricingOf, visitorPrice } from "./catalog-pieces.ts";
+import { amountStep, catalogSettingsOf, checkAvailable, checkFilters, checkOptions, checkPhotos, checkPrice, checkPricingPart, groupIdsOf, newPieceFor, pricingOf, visitorPrice } from "./catalog-pieces.ts";
+import { plainProblems, type PlainNames } from "../../../src/catalog/plain-problems.ts";
+import type { PriceItem } from "../../../src/catalog/schema.ts";
+import { priceImpact, type Impact, type ImpactItem } from "../price-impact.ts";
 import { SLUG_RE } from "../../../src/collections/schema.ts";
-import type { CatalogSettings } from "../../../src/catalog/schema.ts";
+import { MAX_ITEM_OPTIONS, type CatalogSettings, type PricingTable } from "../../../src/catalog/schema.ts";
 import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type Swatch } from "../../../src/edit-mode/site-view.ts";
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
@@ -156,7 +159,7 @@ export interface EditorDoc {
   /** A video's or an episode's address (build 9, T2): the screen that changes it checks the address on the embed allowlist. */
   link?: { pointer: string; label: string; kind: "video" | "audio"; value: string; max: number };
   /** A catalog piece with the draft applied (catalog editing): the fields that are not words, for the Piece screen. */
-  piece?: { status: "live" | "draft" | "archived"; available: boolean; photos: unknown[]; filters: Record<string, unknown>; price: unknown; shown: string };
+  piece?: { status: "live" | "draft" | "archived"; available: boolean; photos: unknown[]; filters: Record<string, unknown>; price: unknown; shown: string; options: string[]; priced: string[] };
 }
 
 /** A section that shows a collection (build 9, T1): what the New screen offers there. */
@@ -344,12 +347,19 @@ export interface CatalogPiece {
   cover: { src: string; alt: string } | null;
   /** The words a visitor sees as the price, under the draft; empty when the piece or the pricing table is not readable. */
   price: string;
+  /** The option groups the piece uses, and the ones it has its own amounts or exact prices for. */
+  options: string[];
+  priced: string[];
 }
 
 export interface CatalogListData {
   itemWord: { singular: string; plural: string };
   filters: CatalogSettings["filters"];
   pieces: CatalogPiece[];
+  /** The pricing table with the draft applied, or null when the file is missing or fails its own check. */
+  pricing: PricingTable | null;
+  /** 1 for whole units, 0.01 where the site's own price check accepts cents. */
+  step: 1 | 0.01;
 }
 
 export interface CatalogNewInput {
@@ -358,6 +368,7 @@ export interface CatalogNewInput {
   photo: unknown;
   price: unknown;
   filters?: unknown;
+  options?: unknown;
 }
 
 export interface CatalogNewData {
@@ -370,6 +381,35 @@ export interface CatalogStatusData {
   slug: string;
   status: "live" | "archived" | "draft";
 }
+
+/** What the Prices screen sends: up to MAX_PRICE_EDITS whole-part edits, and the piece in view (so the answer can say what a visitor sees). */
+export interface CatalogEditsInput {
+  edits: unknown;
+  slug?: unknown;
+}
+
+/** What a price change would do: the problems in plain words (none when it can be saved), the pieces it moves, and the visitor price of the piece in view. */
+export interface CatalogCheckData {
+  problems: string[];
+  /** Set on a refused save, so the route can tell a refused change (422) from a request it could not read (400). */
+  refused?: true;
+  impact: Impact;
+  /** The change moves the price of CATALOG_WARN_PIECES or more pieces: the sheet warns, never refuses. */
+  warn: boolean;
+  shown?: string;
+  /** 1 for whole units, 0.01 where the site's own price check accepts cents (the cents probe). */
+  step: 1 | 0.01;
+  itemWord: { singular: string; plural: string };
+}
+
+export interface CatalogSaveData extends CatalogCheckData {
+  count: number;
+  label: string;
+}
+
+/** The most edits one check or save may hold, and how many moved prices make the sheet warn. */
+export const MAX_PRICE_EDITS = 20;
+export const CATALOG_WARN_PIECES = 10;
 
 export interface PageInput {
   name: unknown;
@@ -494,6 +534,10 @@ export interface DraftMethods {
   catalogNew(owner: Owner, input: CatalogNewInput): Promise<ToolResult<CatalogNewData | { problems: string[] } | null>>;
   /** Hides a piece (`archived`) or shows it (`live`); nothing is deleted (one step of history). */
   catalogStatus(owner: Owner, input: { slug: unknown; status: unknown }): Promise<ToolResult<CatalogStatusData | { problems: string[] } | null>>;
+  /** What a price change would do, without saving it: the draft with the edits on a copy, the site's own checks, the pieces it moves (catalog editing, R2). A refused change is `problems`, not an error. */
+  catalogCheck(owner: Owner, input: CatalogEditsInput): Promise<ToolResult<CatalogCheckData | { problems: string[] }>>;
+  /** The same check, then every edit as one step of history. A refused change is an error carrying `problems`, `refused` and the impact. */
+  catalogSave(owner: Owner, input: CatalogEditsInput): Promise<ToolResult<CatalogSaveData | CatalogCheckData | { problems: string[] }>>;
   /** Every live and new page with its fields, sections and lists, and the owner's files, from one read of the site (the plan call's outline). */
   planOutline(owner: Owner): Promise<ToolResult<PlanOutline | null>>;
   /**
@@ -674,7 +718,7 @@ function whereIs(target: string): string {
   if (target === BRAND_TARGET) return "your brand";
   const doc = parseDocKey(target);
   if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
-  return doc?.name === "voice" ? "your voice" : "your business details";
+  return doc?.name === "voice" ? "your voice" : doc?.name === "pricing" ? "your prices" : "your business details";
 }
 
 /** The business facts that are not plain text fields: the owner changes each whole (build 8, V2). */
@@ -691,7 +735,8 @@ const LINE_BREAK = /[\r\n]/;
 
 /** Where a missing value reads as nothing: no hours, no links, no service area, an empty voice field. */
 function missingValue(target: string, pointer: string): unknown {
-  if (isCatalogKey(target)) return pointer === "/filters" ? {} : pointer === "/available" ? null : undefined;
+  if (isCatalogKey(target)) return pointer === "/filters" ? {} : pointer === "/available" ? null : pointer === "/options" ? [] : undefined;
+  if (target === PRICING_KEY) return pointer === "/amounts" ? {} : PRICING_PIECE_RE.test(pointer) ? null : undefined;
   if (target === VOICE_KEY) return "";
   if (target !== BUSINESS_KEY) return undefined;
   return pointer === "/hours" ? null : pointer === "/social" ? [] : pointer === "/serviceArea" || pointer === "/hoursNote" ? "" : undefined;
@@ -704,9 +749,14 @@ function withDraftEdits(root: unknown, target: string, edits: Edit[]): unknown {
     if (edit.page !== target) continue;
     const tokens = edit.pointer.slice(1).split("/").map((token) => token.replace(/~1/g, "/").replace(/~0/g, "~"));
     let node: unknown = out;
-    for (const token of tokens.slice(0, -1)) node = Array.isArray(node) ? node[Number(token)] : isObject(node) ? node[token] : undefined;
+    tokens.slice(0, -1).forEach((token, depth) => {
+      // A table with no "amounts" or "exact" yet gets one when a piece's own entry is set (as the operation does).
+      if (target === PRICING_KEY && depth === 0 && isObject(node) && (token === "amounts" || token === "exact") && !isObject(node[token])) node[token] = {};
+      node = Array.isArray(node) ? node[Number(token)] : isObject(node) ? node[token] : undefined;
+    });
     const last = tokens[tokens.length - 1];
-    if (Array.isArray(node)) node[Number(last)] = edit.value;
+    if (target === PRICING_KEY && edit.value === null && PRICING_PIECE_RE.test(edit.pointer) && isObject(node)) delete node[last];
+    else if (Array.isArray(node)) node[Number(last)] = edit.value;
     else if (isObject(node)) node[last] = edit.value;
   }
   return out;
@@ -954,7 +1004,7 @@ function isCatalogKey(target: string): boolean {
 const PIECE_NOT_YET = "There is no piece at that address.";
 
 /** A catalog piece's photos, filter values or availability, changed whole (catalog editing, P1 and P2). */
-function locatePiece(snapshot: Snapshot, page: string, pointer: string, value: unknown): Located {
+function locatePiece(snapshot: Snapshot, page: string, pointer: string, value: unknown, edits: readonly Edit[] = []): Located {
   const whole = pieceWholeField(pointer);
   const doc = rootOf(snapshot, page);
   if (!whole || !isObject(doc)) return { ok: false, problem: whole ? PIECE_NOT_YET : CANNOT };
@@ -969,8 +1019,42 @@ function locatePiece(snapshot: Snapshot, page: string, pointer: string, value: u
     const checked = checkFilters(value, catalogSettingsOf(snapshot.settings.get("catalog")));
     return checked.ok ? { ok: true, field: shaped, current, value: checked.value } : { ok: false, problem: checked.problem };
   }
+  if (pointer === "/options") {
+    const checked = checkOptions(value, groupIdsOf(withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, [...edits])));
+    return checked.ok ? { ok: true, field: shaped, current, value: checked.value } : { ok: false, problem: checked.problem };
+  }
+  if (pointer === "/price") {
+    const checked = checkPrice(value);
+    return checked.ok ? { ok: true, field: shaped, current, value: checked.value } : { ok: false, problem: checked.problem };
+  }
   const checked = checkAvailable(value);
   return checked.ok ? { ok: true, field: shaped, current, value: checked.value } : { ok: false, problem: checked.problem };
+}
+
+/** The site with the pieces the draft adds counted as files, so a price can be set for a piece that is not published yet. */
+function withAddedPieces(snapshot: Snapshot, items: Items): Snapshot {
+  const added = Object.entries(items).flatMap(([key, entry]) => (key.startsWith("catalog/") && isAdded(entry) ? [[key, entry.added] as const] : []));
+  return added.length === 0 ? snapshot : { ...snapshot, items: new Map([...snapshot.items, ...added]) };
+}
+
+/** One whole part of the pricing table (catalog editing, D4): only the parts the Prices screen changes, never a key the site adds itself (a tax rate). */
+function locatePricing(snapshot: Snapshot, pointer: string, value: unknown): Located {
+  const part = PRICING_POINTERS.find((entry) => entry === pointer);
+  const own = PRICING_PIECE_RE.exec(pointer);
+  const doc = rootOf(snapshot, PRICING_KEY);
+  if ((part === undefined && !own) || !isObject(doc)) return { ok: false, problem: part === undefined && !own ? CANNOT : "This site has no prices to change." };
+  let label: string;
+  if (own) {
+    if (!snapshot.items.has(`catalog/${own[2]}`)) return { ok: false, problem: PIECE_NOT_YET };
+    if (value !== null && !(isObject(value) && Object.values(value).every(isObject))) return { ok: false, problem: "A piece's prices are listed by option group and choice." };
+    label = own[1] === "exact" ? "Exact prices" : "Amounts";
+  } else {
+    const checked = checkPricingPart(pointer, value);
+    if (!checked.ok) return { ok: false, problem: checked.problem };
+    label = PRICING_LABELS[part as (typeof PRICING_POINTERS)[number]];
+  }
+  const shaped: EditableText = { pointer, kind: "text", label, max: 1, min: 0, required: false };
+  return { ok: true, field: shaped, current: valueAt(doc, pointer) ?? missingValue(PRICING_KEY, pointer), value };
 }
 
 /** The live page that holds the catalog block, or null. */
@@ -1036,11 +1120,12 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
   if (page === BRAND_TARGET) return locateBrand(snapshot, pointer, value);
   if (page === VOICE_KEY) return locateVoice(snapshot, pointer, value);
   if (page === BUSINESS_KEY && factField(pointer)) return locateFact(snapshot, pointer, value);
+  if (page === PRICING_KEY) return locatePricing(snapshot, pointer, value);
   if (!isPageTarget(page)) {
     const doc = rootOf(snapshot, page);
     const named = parseDocKey(page);
     if (named?.type === "item" && named.kind === "catalog") {
-      if (pieceWholeField(pointer)) return locatePiece(snapshot, page, pointer, value);
+      if (pieceWholeField(pointer)) return locatePiece(snapshot, page, pointer, value, edits);
       if (!isObject(doc)) return { ok: false, problem: PIECE_NOT_YET };
     }
     if (isLinkEdit(page, pointer) && named?.type === "item") {
@@ -1074,10 +1159,52 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
 }
 
 /** The edits with one more field set. A value equal to where the field started drops the edit. */
+/** What a part of the pricing table (a whole key, or a piece's own entry under it) holds once the change in flight lands: `current`, the live value, with the held edits on it. */
+function heldPricingValue(held: readonly Edit[], pointer: string, current: unknown): unknown {
+  const covering = held.filter((edit) => edit.page === PRICING_KEY && (edit.pointer === pointer || edit.pointer.startsWith(`${pointer}/`) || pointer.startsWith(`${edit.pointer}/`)));
+  if (covering.length === 0) return current;
+  const own = PRICING_PIECE_RE.exec(pointer);
+  const seed: Record<string, unknown> = own ? { [own[1]]: current === null || current === undefined ? {} : { [own[2]]: current } } : { [pointer.slice(1)]: current };
+  const applied = valueAt(withDraftEdits(seed, PRICING_KEY, [...covering]), pointer);
+  return applied === undefined ? (own ? null : current) : applied;
+}
+
 function withEdit(edits: Edit[], held: Edit[], page: string, pointer: string, located: Extract<Located, { ok: true }>): Edit[] {
+  let base = located.current;
+  if (page === PRICING_KEY) {
+    base = heldPricingValue(held, pointer, located.current);
+    // A whole "amounts" or "exact" edit takes in the pieces' own edits already made, merged here so none is lost; a piece's edit made after a whole one goes into it.
+    const whole = /^\/(amounts|exact)$/.exec(pointer);
+    if (whole) {
+      const absorbed = edits.filter((edit) => edit.page === page && edit.pointer.startsWith(`${pointer}/`));
+      if (absorbed.length > 0 && isObject(located.value)) {
+        const merged: Record<string, unknown> = { ...located.value };
+        for (const piece of absorbed) {
+          const slug = piece.pointer.slice(pointer.length + 1);
+          // The incoming value wins where it already changed this piece; where it still holds what the piece started from, the piece's own change stands.
+          if (!deepEqual(merged[slug] ?? null, piece.before)) continue;
+          if (piece.value === null) delete merged[slug];
+          else merged[slug] = piece.value;
+        }
+        located = { ...located, value: merged };
+      }
+      edits = edits.filter((edit) => !absorbed.includes(edit));
+    }
+    const own = PRICING_PIECE_RE.exec(pointer);
+    const parent = own ? edits.find((edit) => edit.page === page && edit.pointer === `/${own[1]}`) : undefined;
+    if (own && parent && isObject(parent.value)) {
+      const value: Record<string, unknown> = { ...parent.value };
+      if (located.value === null) delete value[own[2]];
+      else value[own[2]] = located.value;
+      const rest = edits.filter((edit) => edit !== parent);
+      if (deepEqual(value, parent.before)) return rest;
+      rest.splice(edits.indexOf(parent), 0, { ...parent, value });
+      return rest;
+    }
+  }
   const existing = edits.find((edit) => edit.page === page && edit.pointer === pointer);
-  const publishing = held.find((h) => h.page === page && h.pointer === pointer);
-  const before = existing ? existing.before : publishing ? publishing.value : located.current;
+  const publishing = page !== PRICING_KEY ? held.find((h) => h.page === page && h.pointer === pointer) : undefined;
+  const before = existing ? existing.before : publishing ? publishing.value : base;
   const next = edits.filter((edit) => edit !== existing);
   if (!deepEqual(located.value, before)) {
     const edit: Edit = { page, pointer, value: located.value, before, label: located.field.label };
@@ -1131,7 +1258,7 @@ function setOperation(edit: Edit): unknown {
     if (field?.kind === "logo") return { op: "set", settings: "brand", pointer: "/logo", value: edit.value };
     return { op: "set_brand_color", role: field?.kind === "color" ? field.role : "brand", value: edit.value };
   }
-  const value = edit.value === "" ? null : edit.value;
+  const value = edit.value === "" || (edit.pointer === "/options" && Array.isArray(edit.value) && edit.value.length === 0) ? null : edit.value;
   if (isPageTarget(edit.page)) return { op: "set", page: edit.page, pointer: edit.pointer, value };
   const doc = parseDocKey(edit.page);
   if (doc?.type === "settings") return { op: "set", settings: doc.name, pointer: edit.pointer, value };
@@ -1261,7 +1388,7 @@ function whereWords(target: string, names: ReadonlyMap<string, string>): string 
   if (target === BRAND_TARGET) return "Your brand";
   const doc = parseDocKey(target);
   if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
-  return doc?.name === "voice" ? "Your voice" : "Your business facts";
+  return doc?.name === "voice" ? "Your voice" : doc?.name === "pricing" ? "Your prices" : "Your business facts";
 }
 
 /** The words of one edit's value, for the change list: what it was changed to. */
@@ -1323,19 +1450,48 @@ function pieceOf(snapshot: Snapshot, draft: Draft, key: string, doc: Record<stri
     photos: Array.isArray(record.photos) ? record.photos : [],
     filters: isObject(record.filters) ? record.filters : {},
     price: record.price ?? null,
-    shown: visitorPrice(record, pricingOf(snapshot.settings.get("pricing")), slug),
+    shown: visitorPrice(record, pricingOf(withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft))), slug),
+    options: optionsOf(record),
+    priced: pricedGroups(withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft)), slug),
   };
+}
+
+const optionsOf = (record: Record<string, unknown>): string[] => (Array.isArray(record.options) ? record.options.filter((entry): entry is string => typeof entry === "string") : []);
+
+/** The option groups a piece has its own amounts or exact prices for: the sheet shows an empty row for a group with neither. */
+function pricedGroups(table: unknown, slug: string): string[] {
+  if (!isObject(table)) return [];
+  const found = new Set<string>();
+  for (const key of ["amounts", "exact"] as const) {
+    const mine = isObject(table[key]) ? table[key][slug] : undefined;
+    if (isObject(mine)) for (const [group, choices] of Object.entries(mine)) if (isObject(choices) && Object.keys(choices).length > 0) found.add(group);
+  }
+  return groupIdsOf(table).filter((id) => found.has(id));
+}
+
+/** The option groups at least half of the live pieces use, in the table's order; none when no piece is live. */
+function usualOptions(snapshot: Snapshot, draft: Draft, groups: readonly string[]): string[] {
+  const live: Record<string, unknown>[] = [];
+  for (const [key, json] of snapshot.items) {
+    if (!key.startsWith("catalog/") || !isObject(json) || pieceStatus(draft, key, json) !== "live") continue;
+    const applied = withDraftEdits(json, `item:${key}`, heldAndDraft(draft));
+    if (isObject(applied)) live.push(applied);
+  }
+  for (const [key, entry] of Object.entries(draft.items)) if (key.startsWith("catalog/") && isAdded(entry) && entry.added.status === "live") live.push(entry.added);
+  if (live.length === 0) return [];
+  return groups.filter((id) => live.filter((record) => optionsOf(record).includes(id)).length * 2 >= live.length).slice(0, MAX_ITEM_OPTIONS);
 }
 
 /** Every catalog piece with the draft applied: live ones first (by order, then name), then drafts and hidden ones, the newest first. */
 function catalogPieces(snapshot: Snapshot, draft: Draft): CatalogPiece[] {
-  const pricing = pricingOf(snapshot.settings.get("pricing"));
+  const rawPricing = withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft));
+  const pricing = pricingOf(rawPricing);
   const edits = heldAndDraft(draft);
   const rows: { piece: CatalogPiece; order: number; added: number }[] = [];
   const push = (slug: string, json: Record<string, unknown>, added: number): void => {
     const first = Array.isArray(json.photos) ? json.photos[0] : undefined;
     const cover = isObject(first) && typeof first.src === "string" ? { src: first.src, alt: typeof first.alt === "string" ? first.alt : "" } : null;
-    rows.push({ piece: { slug, name: typeof json.name === "string" ? json.name : slug, status: pieceStatus(draft, `catalog/${slug}`, json), available: json.available !== false, cover, price: visitorPrice(json, pricing, slug) }, order: typeof json.order === "number" ? json.order : 0, added });
+    rows.push({ piece: { slug, name: typeof json.name === "string" ? json.name : slug, status: pieceStatus(draft, `catalog/${slug}`, json), available: json.available !== false, cover, price: visitorPrice(json, pricing, slug), options: optionsOf(json), priced: pricedGroups(rawPricing, slug) }, order: typeof json.order === "number" ? json.order : 0, added });
   };
   for (const [key, json] of snapshot.items) {
     if (!key.startsWith("catalog/") || !isObject(json)) continue;
@@ -1430,7 +1586,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 function build(deps: DraftDeps): Built {
   const { kv, registry } = deps;
   /** A target Edit mode changes: a catalog piece only while catalog editing is on. */
-  const targetOk = (value: unknown): value is string => isTarget(value) && (deps.catalog === true || !isCatalogKey(value));
+  const targetOk = (value: unknown): value is string => isTarget(value) && (deps.catalog === true || !(isCatalogKey(value) || value === PRICING_KEY));
   const keyFor = async (owner: Owner): Promise<string> => `editdraft:${await ownerKey(owner.email)}`;
   const historyKeyFor = async (owner: Owner): Promise<string> => `edithist:${await ownerKey(owner.email)}`;
 
@@ -1473,11 +1629,12 @@ function build(deps: DraftDeps): Built {
       // Words in a new section start from its example, and words in a removed section are not published: neither compares with the page.
       if (newBlockPointer(edit.pointer) !== null || isAddedItemPointer(edit.pointer) || !isLive(edit, draft)) continue;
       // An edit made while a change is publishing starts from that change's text, which the page file only has once it is live.
-      const publishing = held.some((h) => h.page === edit.page && h.pointer === edit.pointer && deepEqual(h.value, edit.before));
+      const publishing = held.some((h) => h.page === edit.page && h.pointer === edit.pointer && deepEqual(h.value, edit.before)) || (edit.page === PRICING_KEY && held.length > 0 && deepEqual(heldPricingValue(held, edit.pointer, liveValue(snapshot, edit.page, edit.pointer)), edit.before));
       // A document must still be one Edit mode changes (a live item, a field it offers): an item archived since is not published.
       const wholeFact = edit.page === BUSINESS_KEY && factField(edit.pointer) !== undefined;
       const wholePiece = isCatalogKey(edit.page) && pieceWholeField(edit.pointer) !== undefined && isObject(rootOf(snapshot, edit.page));
-      if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !wholeFact && !wholePiece && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer) && !(isLinkEdit(edit.page, edit.pointer) && itemIsLive(rootOf(snapshot, edit.page)))) {
+      const wholePrices = edit.page === PRICING_KEY && ((PRICING_POINTERS as readonly string[]).includes(edit.pointer) || PRICING_PIECE_RE.test(edit.pointer)) && isObject(rootOf(snapshot, PRICING_KEY));
+      if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !wholeFact && !wholePiece && !wholePrices && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer) && !(isLinkEdit(edit.page, edit.pointer) && itemIsLive(rootOf(snapshot, edit.page)))) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Use Discard and make your other changes again.`);
         continue;
       }
@@ -1783,13 +1940,13 @@ function build(deps: DraftDeps): Built {
   async function saveAddedPiece(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown, key: string, entry: { added: Record<string, unknown>; status?: "draft" }): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
     if (draft.published) return problemsOf([PUBLISHING]);
     const derived: Snapshot = { ...snapshot, items: new Map([...snapshot.items, [key, entry.added]]) };
-    const located = locate(registry, derived, page, pointer, value);
+    const located = locate(registry, derived, page, pointer, value, {}, {}, draft.edits);
     if (!located.ok) return problemsOf([located.problem]);
     const stale = staleProblems(snapshot, draft);
     if (stale.length > 0) return problemsOf(stale);
     const next: Record<string, unknown> = { ...entry.added };
     const name = pointer.slice(1);
-    const emptied = located.value === null || (pointer === "/filters" && isObject(located.value) && Object.keys(located.value).length === 0);
+    const emptied = located.value === null || (pointer === "/filters" && isObject(located.value) && Object.keys(located.value).length === 0) || (pointer === "/options" && Array.isArray(located.value) && located.value.length === 0);
     if (emptied) delete next[name];
     else next[name] = located.value;
     if (deepEqual(next, entry.added)) return { text: countText(draft), data: { count: countOf(draft) } };
@@ -1808,7 +1965,7 @@ function build(deps: DraftDeps): Built {
     const addedEntry = addedKey === null ? undefined : draft.items[addedKey];
     if (addedKey !== null && addedEntry && isAdded(addedEntry)) return saveAddedPiece(owner, snapshot, draft, page, pointer, value, addedKey, addedEntry);
     if (deps.fixedMenu && pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
-    const located = locate(registry, snapshot, page, pointer, value, draft.layouts, draft.lists, draft.edits);
+    const located = locate(registry, page === PRICING_KEY ? withAddedPieces(snapshot, draft.items) : snapshot, page, pointer, value, draft.layouts, draft.lists, draft.edits);
     if (!located.ok) return problemsOf([located.problem]);
     if (page === BRAND_TARGET) {
       const refused = await brandProblem(snapshot, draft, pointer, value);
@@ -1955,6 +2112,7 @@ function build(deps: DraftDeps): Built {
     const edit = edited(after, page, pointer) ?? edited(before, page, pointer);
     const label = lowerFirst(edit?.label ?? "text");
     if (page === BUSINESS_KEY) return "your business facts";
+    if (page === PRICING_KEY) return "your prices";
     if (page === VOICE_KEY) return "your voice";
     if (page === BRAND_TARGET) return `your ${label}`;
     return `${label} on ${whereWords(page, names)}`;
@@ -2026,6 +2184,132 @@ function build(deps: DraftDeps): Built {
       return { text: `${action === "undo" ? "Undid" : "Redid"}: ${step.label}.`, data: { count: countOf(draft), label: step.label, history: nextLabels(draft.top) } };
     }, { problems: [GITHUB_DOWN] });
   }
+
+  const CURRENCY_SIGNS: Record<string, string> = { USD: "$", CAD: "$", AUD: "$", NZD: "$", GBP: "\u00a3", EUR: "\u20ac" };
+  const NO_PRICE_EDITS = "Say which prices to change.";
+  const noImpact: Impact = { total: 0, lines: [], more: 0 };
+
+  /** Every piece the visitor can or will see (live, and drafts), as the price function reads it, with the draft's edits applied. */
+  function priceItemsOf(snapshot: Snapshot, draft: Draft): Map<string, ImpactItem> {
+    const out = new Map<string, ImpactItem>();
+    const edits = heldAndDraft(draft);
+    const put = (slug: string, json: Record<string, unknown>): void => {
+      if (pieceStatus(draft, `catalog/${slug}`, json) === "archived") return;
+      const price = checkPrice(json.price);
+      if (!price.ok) return;
+      const options = Array.isArray(json.options) ? json.options.filter((entry): entry is string => typeof entry === "string") : [];
+      out.set(slug, { slug, name: typeof json.name === "string" ? json.name : slug, order: typeof json.order === "number" ? json.order : 0, item: { price: price.value, options, perPerson: json.perPerson === true } });
+    };
+    for (const [key, json] of snapshot.items) {
+      if (!key.startsWith("catalog/") || !isObject(json)) continue;
+      const applied = withDraftEdits(json, `item:${key}`, edits);
+      if (isObject(applied)) put(key.slice("catalog/".length), { ...applied, status: json.status });
+    }
+    for (const [key, entry] of Object.entries(draft.items)) if (key.startsWith("catalog/") && isAdded(entry)) put(key.slice("catalog/".length), entry.added);
+    return out;
+  }
+
+  /** The words of a check or a save: the edits applied to a copy of the draft, the site's own checks run on it, and what it would move. With `commit`, one step of history. */
+  async function catalogPlan(owner: Owner, input: CatalogEditsInput, commit: boolean): Promise<ToolResult<CatalogCheckData | CatalogSaveData | { problems: string[] }>> {
+    if (deps.catalog !== true) return problemsOf([CATALOG_OFF]);
+    const list = input.edits;
+    if (!Array.isArray(list) || list.length < 1) return problemsOf([NO_PRICE_EDITS]);
+    if (list.length > MAX_PRICE_EDITS) return problemsOf([`One change can hold at most ${MAX_PRICE_EDITS} edits. Make this one first, then the next.`]);
+    const wanted: { page: string; pointer: string; value: unknown }[] = [];
+    for (const entry of list) {
+      if (!isObject(entry) || typeof entry.page !== "string" || typeof entry.pointer !== "string" || !("value" in entry) || !(entry.page === PRICING_KEY || (isCatalogKey(entry.page) && targetOk(entry.page)))) return problemsOf([NO_PRICE_EDITS]);
+      wanted.push({ page: entry.page, pointer: entry.pointer, value: entry.value });
+    }
+    const slugGiven = input.slug === undefined || input.slug === null ? null : input.slug;
+    if (slugGiven !== null && (typeof slugGiven !== "string" || !SLUG_RE.test(slugGiven))) return problemsOf([NO_PRICE_EDITS]);
+
+    const snapshot = await deps.readSite();
+    const draft = await load(owner);
+    const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
+    if (settings === null) return problemsOf([NO_CATALOG]);
+    const step = amountStep(pricingRawOf(snapshot, draft));
+    const base = { impact: noImpact, warn: false, step, itemWord: settings.itemWord };
+    const refuse = (problems: string[]): ToolResult<CatalogCheckData> => (commit ? fail(problems.join("\n"), { problems, ...base, refused: true }) : { text: problems.join("\n"), data: { problems, ...base } });
+    const stale = staleProblems(snapshot, draft);
+    if (stale.length > 0) return refuse(stale);
+
+    const held = draft.published?.edits ?? [];
+    let edits = draft.edits;
+    const items: Items = { ...draft.items };
+    const refused: string[] = [];
+    for (const edit of wanted) {
+      if (edit.page !== PRICING_KEY && edit.pointer !== "/price" && edit.pointer !== "/options") {
+        refused.push("Only prices can be changed here.");
+        continue;
+      }
+      const key = edit.page.slice("item:".length);
+      const entry = items[key];
+      if (edit.page !== PRICING_KEY && entry && isAdded(entry)) {
+        // A piece the owner added in this draft has no file yet: its change goes into the piece the draft will add.
+        const derived: Snapshot = { ...snapshot, items: new Map([...snapshot.items, [key, entry.added]]) };
+        const located = locate(registry, derived, edit.page, edit.pointer, edit.value, {}, {}, edits);
+        if (!located.ok) refused.push(located.problem);
+        else {
+          const rest = { ...entry.added };
+          if (edit.pointer === "/options" && Array.isArray(located.value) && located.value.length === 0) delete rest.options;
+          else rest[edit.pointer.slice(1)] = located.value;
+          items[key] = { ...entry, added: rest };
+        }
+        continue;
+      }
+      const located = locate(registry, edit.page === PRICING_KEY ? withAddedPieces(snapshot, items) : snapshot, edit.page, edit.pointer, edit.value, draft.layouts, draft.lists, edits);
+      if (!located.ok) refused.push(located.problem);
+      else edits = withEdit(edits, held, edit.page, edit.pointer, located);
+    }
+    if (refused.length > 0) return refuse([...new Set(refused)]);
+
+    const after: Draft = { ...draft, edits, items };
+    const built = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items, look: draft.look });
+    const rawPricing = snapshot.settings.get("pricing");
+    const tableFor = (d: Draft) => pricingOf(withDraftEdits(rawPricing, PRICING_KEY, heldAndDraft(d)));
+    const beforeTable = tableFor(draft);
+    const afterTable = tableFor(after);
+    const was = priceItemsOf(snapshot, draft);
+    const now = priceItemsOf(snapshot, after);
+    const named = afterTable ?? beforeTable;
+    const pieces: Record<string, string> = {};
+    const groups: Record<string, string> = {};
+    const choices: Record<string, string> = {};
+    for (const [slug, found] of now) pieces[slug] = found.name;
+    for (const group of named?.groups ?? []) {
+      groups[group.id] = group.name;
+      for (const choice of group.choices) choices[choice.id] = choice.label;
+    }
+    const names: PlainNames = { pieces, groups, choices, symbol: named ? (CURRENCY_SIGNS[named.currency] ?? "$") : "$" };
+    if (built) return refuse(plainProblems(built, names));
+
+    const changed = new Map<string, PriceItem>();
+    for (const [slug, earlier] of was) if (now.has(slug) && !deepEqual(earlier.item, now.get(slug)?.item)) changed.set(slug, earlier.item);
+    const impact = beforeTable && afterTable ? priceImpact(beforeTable, afterTable, [...now.values()], changed) : noImpact;
+    const inView = slugGiven ?? (() => {
+      const pieces = [...new Set(wanted.filter((edit) => isCatalogKey(edit.page)).map((edit) => edit.page.slice("item:catalog/".length)))];
+      return pieces.length === 1 ? pieces[0] : null;
+    })();
+    let shown: string | undefined;
+    if (inView !== null && afterTable) {
+      const added = after.items[`catalog/${inView}`];
+      const file = snapshot.items.get(`catalog/${inView}`);
+      const record = added && isAdded(added) ? added.added : isObject(file) ? withDraftEdits(file, `item:catalog/${inView}`, heldAndDraft(after)) : null;
+      if (isObject(record)) shown = visitorPrice(record, afterTable, inView);
+    }
+    const piece = [...new Set(wanted.filter((edit) => isCatalogKey(edit.page)).map((edit) => edit.page.slice("item:catalog/".length)))];
+    const label = piece.length === 1 ? `${now.get(piece[0] ?? "")?.name ?? piece[0]}'s price` : "prices";
+    const data = { problems: [] as string[], impact, warn: impact.total >= CATALOG_WARN_PIECES, ...(shown !== undefined ? { shown } : {}), step, itemWord: settings.itemWord };
+    if (!commit) return { text: "Checked.", data };
+    await dropReview(draft);
+    for (const edit of wanted) forgetAsk(draft, edit.page, edit.pointer);
+    draft.edits = edits;
+    draft.items = items;
+    await write(owner, draft);
+    return { text: countText(draft), data: { ...data, count: countOf(draft), label } };
+  }
+
+  const pricingRawOf = (snapshot: Snapshot, draft: Draft): unknown => withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft));
 
   const inner: InnerMethods = {
     async editState(owner, path, docKeys = []) {
@@ -2395,7 +2679,7 @@ function build(deps: DraftDeps): Built {
         const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
         if (settings === null) return problemsOf([NO_CATALOG]);
         const draft = await load(owner);
-        return { text: "The catalog's pieces.", data: { itemWord: settings.itemWord, filters: settings.filters, pieces: catalogPieces(snapshot, draft) } };
+        return { text: "The catalog's pieces.", data: { itemWord: settings.itemWord, filters: settings.filters, pieces: catalogPieces(snapshot, draft), pricing: pricingOf(withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft))), step: amountStep(withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft))) } };
       }, { problems: [GITHUB_DOWN] });
     },
 
@@ -2422,7 +2706,8 @@ function build(deps: DraftDeps): Built {
           taken.add(name.slice("catalog/".length));
           if (isAdded(entry) && typeof entry.added.order === "number" && entry.added.order > top) top = entry.added.order;
         }
-        const made = newPieceFor(input, { settings, images: snapshot.images, taken, top });
+        const groups = groupIdsOf(withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft)));
+        const made = newPieceFor(input, { settings, images: snapshot.images, taken, top, groups, defaultOptions: usualOptions(snapshot, draft, groups) });
         if (!made.ok) return problemsOf(made.problems);
         const items: Items = { ...draft.items, [`catalog/${made.slug}`]: { added: made.item, status: "draft" } };
         const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items });
@@ -2475,6 +2760,14 @@ function build(deps: DraftDeps): Built {
         await write(owner, draft);
         return { text: countText(draft), data: { count: countOf(draft), slug, status, word, name } };
       }, { problems: [GITHUB_DOWN] });
+    },
+
+    async catalogCheck(owner, input) {
+      return guarded<CatalogCheckData | { problems: string[] }>(() => catalogPlan(owner, input, false), { problems: [GITHUB_DOWN] });
+    },
+
+    async catalogSave(owner, input) {
+      return guarded<CatalogSaveData | CatalogCheckData | { problems: string[] }>(() => catalogPlan(owner, input, true), { problems: [GITHUB_DOWN] });
     },
 
     async pageDrop(owner, path) {
@@ -2756,6 +3049,8 @@ function build(deps: DraftDeps): Built {
         const data: Record<string, unknown> = isObject(result.data) ? result.data : {};
         return `${data.status === "live" ? "showed" : "hid"} ${String(data.word ?? "piece")} ${String(data.name ?? "")}`.trim();
       }),
+    catalogSave: (owner, input) =>
+      tracked(owner, "/", (m) => m.catalogSave(owner, input), (_before, _after, result) => (isObject(result.data) && "label" in result.data ? String(result.data.label) : "prices")),
     pageDrop: (owner, path) => tracked(owner, pageOf(path), (m) => m.pageDrop(owner, path), (before) => `dropped new page ${own(before.pages, pageOf(path))?.name ?? ""}`.trim()),
   };
   return { methods, inner, load, write, loadHistory, saveHistory };

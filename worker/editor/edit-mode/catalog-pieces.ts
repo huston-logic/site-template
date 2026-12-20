@@ -2,7 +2,7 @@
 // fields that are not words (photos, filter values, availability, price) and the file a new piece starts as. Pure: no I/O. The
 // build's own validator judges everything again; these checks say what is wrong in the owner's words before it does.
 import { IMAGE_FOCUS } from "../../../src/blocks/schema.ts";
-import { MAX_ITEM_FILTER_VALUES, MAX_PHOTOS, NAME_MAX, DESCRIPTION_MAX, ORDER_MAX, PRICE_MAX, type CatalogSettings, type PricingTable } from "../../../src/catalog/schema.ts";
+import { MAX_ITEM_FILTER_VALUES, MAX_ITEM_OPTIONS, MAX_PHOTOS, NAME_MAX, DESCRIPTION_MAX, ORDER_MAX, PRICE_MAX, type CatalogSettings, type PricingTable } from "../../../src/catalog/schema.ts";
 import { shownPrice } from "../../../src/catalog/shown-price.ts";
 import { validateCatalogSettings, validatePricing } from "../../../src/catalog/validate.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
@@ -82,12 +82,31 @@ export function checkPrice(value: unknown): Checked<{ low: number; high: number 
   return whole(low) && whole(high) && low <= high ? { ok: true, value: { low, high } } : { ok: false, problem: PRICE_WORDS };
 }
 
+/** The option groups of a pricing table, in its order (whatever the table holds, so a draft's own change to the groups counts). */
+export function groupIdsOf(pricing: unknown): string[] {
+  const groups = isObject(pricing) && Array.isArray(pricing.groups) ? pricing.groups : [];
+  return groups.flatMap((group) => (isObject(group) && typeof group.id === "string" ? [group.id] : []));
+}
+
+/** A piece's option groups: 0 to 4 ids of groups in the pricing table, no repeats, kept in the table's order. The site's own check is the last word on what the amounts need. */
+export function checkOptions(value: unknown, groupIds: readonly string[]): Checked<string[]> {
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) return { ok: false, problem: "Options take a list of option groups from your prices." };
+  const ids = value as string[];
+  if (ids.length > MAX_ITEM_OPTIONS) return { ok: false, problem: `A piece can have at most ${MAX_ITEM_OPTIONS} option groups.` };
+  if (new Set(ids).size !== ids.length) return { ok: false, problem: "The same option group is in the list twice." };
+  const unknown = ids.find((id) => !groupIds.includes(id));
+  if (unknown !== undefined) return { ok: false, problem: `${unknown.replace(/-/g, " ")} isn't an option group in your prices.` };
+  return { ok: true, value: groupIds.filter((id) => ids.includes(id)) };
+}
+
 export interface NewPieceInput {
   name: unknown;
   description: unknown;
   photo: unknown;
   price: unknown;
   filters?: unknown;
+  /** Option group ids; left out, the new piece starts with the groups most live pieces use. */
+  options?: unknown;
 }
 
 export interface NewPieceContext {
@@ -98,6 +117,9 @@ export interface NewPieceContext {
   taken: ReadonlySet<string>;
   /** The highest `order` among those pieces. */
   top: number;
+  /** The pricing table's option groups, in order, and the ones a new piece starts with. */
+  groups?: readonly string[];
+  defaultOptions?: readonly string[];
 }
 
 /** The piece a filled form makes, as `add_item` takes it (a draft). The collection's own limits are the form's. */
@@ -113,7 +135,9 @@ export function newPieceFor(input: NewPieceInput, ctx: NewPieceContext): { ok: t
   if (!price.ok) problems.push(price.problem);
   const filters = input.filters === undefined ? ({ ok: true, value: {} } as const) : checkFilters(input.filters, ctx.settings);
   if (!filters.ok) problems.push(filters.problem);
-  if (problems.length > 0 || !photos.ok || !price.ok || !filters.ok) return { ok: false, problems };
+  const options = input.options === undefined ? ({ ok: true, value: [...(ctx.defaultOptions ?? [])] } as const) : checkOptions(input.options, ctx.groups ?? []);
+  if (!options.ok) problems.push(options.problem);
+  if (problems.length > 0 || !photos.ok || !price.ok || !filters.ok || !options.ok) return { ok: false, problems };
   const slug = slugFrom(name, "catalog", ctx.taken);
   const item = {
     status: "draft",
@@ -122,6 +146,7 @@ export function newPieceFor(input: NewPieceInput, ctx: NewPieceContext): { ok: t
     description,
     ...(Object.keys(filters.value).length > 0 ? { filters: filters.value } : {}),
     price: price.value,
+    ...(options.value.length > 0 ? { options: options.value } : {}),
     order: Math.min(ctx.top + 1, ORDER_MAX),
   };
   return { ok: true, slug, item };
@@ -134,4 +159,35 @@ export function visitorPrice(item: unknown, pricing: PricingTable | null, slug: 
   if (!price.ok) return "";
   const options = Array.isArray(item.options) ? item.options.filter((entry): entry is string => typeof entry === "string") : [];
   return shownPrice({ price: price.value, options, perPerson: item.perPerson === true }, pricing, slug);
+}
+
+/**
+ * Whether the site's own price check accepts an amount with cents (the cents probe, spec Q5): a copy of the table with one amount of 0.5 must pass
+ * as well as the table itself. Whole units (1) for the template, whole cents (0.01) for a site whose check allows them.
+ */
+export function amountStep(pricing: unknown, validate: (data: unknown) => string[] = validatePricing): 1 | 0.01 {
+  if (!isObject(pricing)) return 1;
+  const probe = { ...pricing, amounts: { ...(isObject(pricing.amounts) ? pricing.amounts : {}), probe: { probe: { probe: 0.5 } } } };
+  return validate(probe).length <= validate(pricing).length ? 0.01 : 1;
+}
+
+/** The parts of the pricing table the Prices screen changes, each whole: a light shape check in the owner's words (the site's own check is the real gate). */
+export function checkPricingPart(pointer: string, value: unknown): Checked<unknown> {
+  const mapOfMaps = (): boolean => isObject(value) && Object.values(value).every(isObject);
+  switch (pointer) {
+    case "/groups":
+      return Array.isArray(value) && value.every(isObject) ? { ok: true, value } : { ok: false, problem: "The options must be a list of option groups." };
+    case "/exact":
+    case "/amounts":
+      return mapOfMaps() ? { ok: true, value } : { ok: false, problem: `The ${pointer === "/exact" ? "exact prices" : "amounts"} must be listed piece by piece.` };
+    case "/perPerson":
+      return value === null || isObject(value) ? { ok: true, value } : { ok: false, problem: "The per-person fee takes a label, an amount and the fewest and most people, or nothing." };
+    case "/rounding":
+    case "/spread":
+      return typeof value === "number" ? { ok: true, value } : { ok: false, problem: `The ${pointer === "/rounding" ? "rounding" : "spread"} must be a number.` };
+    case "/note":
+      return typeof value === "string" ? { ok: true, value: value.trim() } : { ok: false, problem: "The estimate note must be words." };
+    default:
+      return { ok: false, problem: "That part of the prices can't be changed here. Ask your AI app instead." };
+  }
 }

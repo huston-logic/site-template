@@ -368,6 +368,7 @@ test("a new piece starts as an unpublished draft: slug from the name, the next o
     description: "A garnet on a gold chain.",
     filters: { type: ["pendant"] },
     price: { low: 300, high: 400 },
+    options: ["metal"],
     order: 6,
   });
   assert.equal(fileOf(main, "garnet-pendant-2").order, 7);
