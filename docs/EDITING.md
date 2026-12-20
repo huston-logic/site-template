@@ -199,7 +199,7 @@ The owner always sees the same plain sentence ("GitHub could not be reached" or 
 - `auth`, `rate_limit`, `not_found`, `conflict`, `server`, `http` (GitHub, from the reply's status): 401; 403 or 429 with GitHub's rate-limit headers; 404; 409 or 422; 500 and up; anything else.
 - The assistant's own error type, for example `authentication_error` or `invalid_request_error`, when the reply gives a short one; otherwise `http`.
 
-## Known limits
+### Known limits
 
 - Access's sign-in ends after its set time. Then the editing tools stop loading, and the page stays as visitors see it. Open `https://[[Site domain]]/owner/edit` again to start a new session.
 - Each owner has their own unpublished changes. If two owners both edit, the first to publish wins. The other owner's review then fails, because the page has moved on.
