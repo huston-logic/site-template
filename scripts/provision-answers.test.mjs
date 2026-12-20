@@ -52,3 +52,14 @@ test("a value that starts like a well-known key is refused as a secret", () => {
   assert.equal(validateAnswers({ ...BASE, ownerEmails: ["sk-abc@demo.example"] }).answers, null);
   assert.deepEqual(problemsOf({ businessName: "Reed Co" }), []);
 });
+
+test("Edit mode defaults to on, and an answers file can turn it off", () => {
+  assert.equal(validateAnswers({ ...BASE }).answers.editMode, true);
+  assert.equal(validateAnswers({ ...BASE, editMode: false }).answers.editMode, false);
+});
+
+test("the ask box needs Edit mode when the site has the editor", () => {
+  assert.ok(problemsOf({ editor: true, editMode: false, ai: true }).some((p) => p.startsWith("ai needs editMode")));
+  assert.deepEqual(problemsOf({ editor: true, editMode: true, ai: true }), []);
+  assert.deepEqual(problemsOf({ editor: false, editMode: false, ai: true }), []);
+});

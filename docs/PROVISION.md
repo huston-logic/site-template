@@ -119,8 +119,8 @@ Use the name you want for the new GitHub repository, for example `acme-plumbing-
 The command asks you questions. Each has a default. The answers are: the repository name; public or private; the domain;
 the Worker name (default: the repository name); the business name; the owner's email addresses; where contact form
 answers go (a Google Sheet, or the Pipeline app with its address); the site's email and scheduler address (both
-optional); and whether the site has the editor. If it does: the GitHub App's slug (optional), uploads, Edit mode, the
-ask box and the sign-in link.
+optional); and whether the site has the editor. If it does: the GitHub App's slug (optional), uploads, Edit mode (the default is yes), the
+ask box and the sign-in link. The ask box and uploads default to no.
 
 The answers are saved to `out-provision/<repo-name>/answers.json`. That folder is git-ignored, so it is not committed.
 This is the one thing a dry run writes, and its first line says so. The file holds no secrets. The command refuses an answers file that holds anything that looks like a secret.
@@ -130,6 +130,8 @@ Then the command prints three lists:
 1. **Already there.** What exists now.
 2. **Would do.** What `--apply` would create.
 3. **Left for you.** Numbered steps only you can do, such as adding the zone or creating the GitHub App.
+
+The plan's site pull request line says whether Edit mode will be on (for example "editor on, Edit mode on"). If the editor and Edit mode are on and uploads are off, "Left for you" has this step: "Edit mode is on, but photos by tapping need uploads, which are off: set them up when the client wants to change photos." Answer `editMode: false` in the answers file to keep Edit mode off.
 
 Nothing has changed yet. Read the lists before you go on.
 

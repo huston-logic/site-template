@@ -105,3 +105,10 @@ describe("configProblems: editor.editMode.ai.bigAsks", () => {
     assert.match(problems[0], /perMonth is 2, but the ask box \(editor\.editMode\.ai\.enabled\) is off/);
   });
 });
+
+test("the ask box on while the editor is off is a problem; Edit mode on with the editor off is not", () => {
+  const c = site({ enabled: true, ai: { enabled: false, model: "claude-haiku-5-5", monthlyCredits: 100, dailyCredits: 30, bigAsks: { perMonth: 0, selfServe: false } } }, { enabled: false });
+  assert.deepEqual(configProblems(c), []);
+  const on = site({ enabled: true, ai: { enabled: true, model: "claude-haiku-5-5", monthlyCredits: 100, dailyCredits: 30, bigAsks: { perMonth: 0, selfServe: false } } }, { enabled: false });
+  assert.match(configProblems(on)[0], /ai\.enabled is true, but editor\.enabled is not/);
+});

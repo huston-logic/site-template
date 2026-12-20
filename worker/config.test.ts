@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { siteConfig } from "../site.config.ts";
-import { buildWorkerConfig, workerConfig } from "./config.ts";
+import { buildEditorConfig, buildWorkerConfig, workerConfig } from "./config.ts";
 
 describe("buildWorkerConfig: payments and the gift card tabs", () => {
   test("the template has payments off and the default tab names", () => {
@@ -65,5 +65,23 @@ describe("buildWorkerConfig: try-it mode", () => {
     assert.equal(withTryIt({ enabled: false, ai: { enabled: true } })?.ai.enabled, false);
     assert.equal(withTryIt({ enabled: true })?.ai.enabled, false);
     assert.equal(withTryIt(undefined)?.production, false);
+  });
+});
+
+describe("Edit mode default", () => {
+  const withEditor = (enabled: boolean, editMode?: { enabled: boolean }) => buildEditorConfig({ ...siteConfig, editor: { ...siteConfig.editor, enabled, ...(editMode ? { editMode: { ...siteConfig.editor.editMode, ...editMode } } : {}) } });
+
+  test("the template says Edit mode is on, and a site with the editor on gets it, with the ask box and catalog editing still off", () => {
+    assert.equal(siteConfig.editor.editMode.enabled, true);
+    const editor = withEditor(true);
+    assert.equal(editor.editMode, true);
+    assert.equal(editor.ask.enabled, false);
+    assert.equal(editor.catalog, false);
+    assert.equal(editor.uploads.enabled, false);
+  });
+
+  test("a site with the editor off has no Edit mode, and editMode false turns it off on a site with the editor on", () => {
+    assert.equal(withEditor(false).editMode, false);
+    assert.equal(withEditor(true, { enabled: false }).editMode, false);
   });
 });

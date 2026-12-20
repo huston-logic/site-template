@@ -69,11 +69,11 @@ test("every key lands in the file and the file still imports", async () => {
   assert.equal(c.editor.uploads.bucket, "acme-site-uploads");
 });
 
-test("editor.uploads.enabled changes without touching editor.enabled or editMode.enabled", async () => {
+test("editor.uploads.enabled changes without touching editor.enabled or editMode.enabled (Edit mode is on by default)", async () => {
   const c = await load(setConfigValues(real, { editor: { uploads: { enabled: true } } }));
   assert.equal(c.editor.uploads.enabled, true);
   assert.equal(c.editor.enabled, false);
-  assert.equal(c.editor.editMode.enabled, false);
+  assert.equal(c.editor.editMode.enabled, true);
   assert.equal(c.editor.editMode.ai.enabled, false);
 });
 

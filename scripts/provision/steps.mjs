@@ -495,10 +495,11 @@ export function buildValues(ctx) {
     editorEnabled = Boolean(
       a.ownerEmails.length > 0 && ed.teamDomain && ed.aud && ed.kv?.oauth && ed.kv?.editor && ed.workersSubdomain && ed.rateLimitId && ctx.app && (!a.uploads || ctx.bucketReady),
     );
+    // Written even while the editor stays off: the template's default is Edit mode on, so a no must be in the file for later.
+    ed.editModeEnabled = a.editMode;
     if (editorEnabled) {
       ed.enabled = true;
       ed.signInLink = a.signInLink;
-      ed.editModeEnabled = a.editMode;
       ed.aiEnabled = a.ai && a.editMode;
       if (a.uploads) ed.uploads.enabled = true;
     }
@@ -532,10 +533,10 @@ export function repoOfRemote(url) {
 
 async function sitePrStep(ctx) {
   const { a, io, siteDir, full } = ctx;
-  if (!ctx.repo) return ctx.would(`Write the site's values into site.config.ts and open a pull request on ${full} (after the repo exists)`);
+  if (!ctx.repo) return ctx.would(`Write the site's values into site.config.ts and open a pull request on ${full} (after the repo exists${a.editor ? `; Edit mode ${a.editMode ? "on" : "off"} once the editor is on` : ""})`);
   const { values, editorEnabled } = buildValues(ctx);
   if (!ctx.apply) {
-    return ctx.would(`Write the site's values into site.config.ts, run sync:config and check:fast, and open a pull request on ${full} (editor ${a.editor ? (editorEnabled ? "on" : "stays off until every editor value is known") : "off"})`);
+    return ctx.would(`Write the site's values into site.config.ts, run sync:config and check:fast, and open a pull request on ${full} (editor ${a.editor ? (editorEnabled ? `on, Edit mode ${a.editMode ? "on" : "off"}` : "stays off until every editor value is known") : "off"})`);
   }
   if (!ctx.ids) {
     return ctx.left("The site's pull request was not made: the rate-limit ids are not known yet (see above). Run this again once they are.", "docs/HOSTING.md");
@@ -721,7 +722,8 @@ const extraLeftForYou = (ctx) => {
   const { a } = ctx;
   ctx.left("Fill in the client's AGENTS.md and CLAUDE.md wording and the site's content in a site-build run.", "docs/PROCESS.md");
   if (a.editor && a.uploads) ctx.left("Check that Cloudflare Images is available on the account (dashboard, Images): the uploads need it.", "docs/EDITING.md (j)");
-  if (a.editor && a.ai) ctx.left("Make the Anthropic workspace, its monthly spend limit and key; the key is asked for at the next run once the Worker exists.", "docs/EDITING.md, The ask box");
+  if (a.editor && a.editMode && !a.uploads) ctx.left("Edit mode is on, but photos by tapping need uploads, which are off: set them up when the client wants to change photos.", "docs/EDITING.md, Set up uploads on one site");
+  if (a.editor && a.editMode && a.ai) ctx.left("Make the Anthropic workspace, its monthly spend limit and key; the key is asked for at the next run once the Worker exists.", "docs/EDITING.md, The ask box");
   ctx.left("Put the custom domain on the Worker and move the live DNS when the preview works; this command never touches DNS.", "docs/HOSTING.md");
 };
 

@@ -35,7 +35,7 @@ The first time a change is seen live, the Worker stores the time. Later answers 
 
 ## Edit mode
 
-Edit mode lets the owner change the site by tapping it. The owner taps a piece of text or a photo, changes it, and sees the change on the page before it goes live. Tapping does not use AI. An optional ask box does: the owner types what they want, and an AI makes the edits (see "The ask box" below). Edits from either way run the same checks, show the same change list, publish the same way and have the same undo as a chat change. Edit mode is off until Huston Logic turns it on for the site (see "Set it up on one site" below). A visitor with no account can also try Edit mode in a demo, where nothing is saved (see "Try-it mode" below).
+Edit mode lets the owner change the site by tapping it. The owner taps a piece of text or a photo, changes it, and sees the change on the page before it goes live. Tapping does not use AI. An optional ask box does: the owner types what they want, and an AI makes the edits (see "The ask box" below). Edits from either way run the same checks, show the same change list, publish the same way and have the same undo as a chat change. Edit mode is on by default once the editor is on, so a new client can edit at once. It is off while the editor is off. To keep the editor on without Edit mode, set `editor.editMode.enabled` to `false` (see "Set it up on one site" below). The ask box and uploads stay off by default. A visitor with no account can also try Edit mode in a demo, where nothing is saved (see "Try-it mode" below).
 
 ### The rule: empower and warn
 
@@ -166,9 +166,11 @@ Build 9, PR 3. All of it goes through the editor's existing operations (`add_ite
 
 Edit mode needs the editor. Do steps a to g in "Set up the editor on one site" first. To use photos, also do steps h to l in "Set up uploads on one site". Then:
 
-1. Open `site.config.ts` and set `editor.editMode.enabled` to `true`.
-2. Run `npm run check:config`. It refuses Edit mode while the editor is off.
+1. Check `site.config.ts`. `editor.editMode.enabled` is `true` by default, so with the editor on, Edit mode is on. Only set it to `false` to keep the editor on without Edit mode.
+2. Run `npm run check:config`. It checks the Edit mode settings. The ask box and catalog editing are refused while the editor is off.
 3. Open a pull request, and merge it once its checks pass.
+
+With uploads off, Edit mode still changes words, buttons and the rest. The photo actions stay hidden until uploads are set up (see "Set up uploads on one site").
 
 For tapping, nothing else is needed. There is no new secret and no new binding, and `wrangler.jsonc` does not change. There is no new Access application either: the Edit mode routes are under `/owner`, which Access already covers. The optional ask box is the one exception: it adds one secret, `ANTHROPIC_API_KEY`, and its setup is in "The ask box" below.
 
@@ -437,7 +439,7 @@ Edit mode, build 11. The ask line is one row at the top of the sheet, above ever
 
 The microphone button asks the browser to listen and puts what it hears in the box as text; the owner still presses **Send**. Nothing is sent on speech alone, and the editor never records, keeps or uploads audio. Where the audio goes is the browser's business: on the owner's device where the browser can (Chrome and Edge, with the on-device model, asked for only when the browser says the owner's language is available there), otherwise the browser maker's speech service (Google for Chrome, Microsoft for Edge, Apple for Safari and every iPhone browser). Firefox's release builds have no speech recognition, and neither do some others; the button then focuses the box and says "Use the microphone key on your keyboard to speak." The same words appear on an error (`not-allowed`, `service-not-allowed`, `network`, `audio-capture`). Only the typed or recognised words reach the Worker, when the owner presses **Send**. Nothing is saved. Checked 15 December 2026.
 
-Every site sends `Permissions-Policy: microphone=()`, which blocks speech recognition in Chrome. `public/_headers` (from `scripts/headers-text.mjs`, by `npm run sync:config`) sends `microphone=(self)` only when `editor.editMode.enabled` is `true`, because the microphone exists only in the real editor. With Edit mode off, the default, the header is unchanged and every page is identical to before.
+Every site sends `Permissions-Policy: microphone=()`, which blocks speech recognition in Chrome. `public/_headers` (from `scripts/headers-text.mjs`, by `npm run sync:config`) sends `microphone=(self)` only when `editor.enabled` and `editor.editMode.enabled` are both `true`, because the microphone exists only in the real editor. With the editor off, the header is unchanged and every page is identical to before.
 
 #### Three sizes
 
@@ -1396,7 +1398,7 @@ The editor publishes nothing, and says so, until the repository has these two th
 
 Open `editor` in `site.config.ts` and fill in:
 
-- `enabled`: `true`, last, once everything else is set.
+- `enabled`: `true`, last, once everything else is set. With it on, Edit mode is on too (`editor.editMode.enabled` is `true` by default). Set `editor.editMode.enabled` to `false` only to keep the editor without Edit mode.
 - `ownerEmails`: the owners' emails, the same list as the Access policy.
 - `access.teamDomain` and `access.aud`: the team name and the AUD tag from step d.
 - `github.owner`, `github.repo`, `github.appId`, `github.installationId` and `github.botLogin`: from step a. `owner` is `huston-logic`. `repo` is the site's repository name.

@@ -484,3 +484,38 @@ test("C10: the origin of an existing clone is compared as org/repo, exactly", as
     await assert.rejects(run("apply"), /is not a clone of huston-logic\/demo-site/, originFor);
   }
 });
+
+const sitePlan = (r) => r.wouldDo.find((t) => t.startsWith("Write the site's values"));
+
+test("the plan says whether Edit mode will be on, and the left list says photos need uploads when they are off", async () => {
+  const on = setup({ answers: { uploads: false, ai: false } });
+  const r = await on.run("dry");
+  const line = sitePlan(r);
+  assert.match(line, /Edit mode on/);
+  assert.ok(r.leftForYou.some((l) => /photos by tapping need uploads/.test(l.text) && /Set up uploads on one site/.test(l.source ?? l.where ?? JSON.stringify(l))));
+  const withUploads = await setup().run("dry");
+  assert.ok(!withUploads.leftForYou.some((l) => /photos by tapping need uploads/.test(l.text)));
+  const off = await setup({ answers: { editMode: false, ai: false, uploads: false } }).run("dry");
+  assert.ok(!off.leftForYou.some((l) => /photos by tapping need uploads/.test(l.text)));
+  const offLine = sitePlan(off);
+  assert.match(offLine, /Edit mode off/);
+});
+
+test("an Edit mode answer of false is written to the config; the default writes true", async () => {
+  const off = setup({ answers: { editMode: false, ai: false } });
+  await off.run("apply");
+  assert.match(readFileSync(join(off.siteDir, "site.config.ts"), "utf8"), /editMode: \{\n\s+enabled: false as boolean/);
+  const on = setup({ answers: { ai: false } });
+  await on.run("apply");
+  assert.match(readFileSync(join(on.siteDir, "site.config.ts"), "utf8"), /editMode: \{\n\s+enabled: true as boolean/);
+});
+
+test("an Edit mode no is written even while the editor stays off, so the template's default never wins later", async () => {
+  const { buildValues } = await import("./provision/steps.mjs");
+  const a = validateAnswers({ repo: "demo-site", domain: "demo.example", businessName: "Demo Co", ownerEmails: ["owner@demo.example"], editor: true, editMode: false }).answers;
+  const { values, editorEnabled } = buildValues({ a, kv: {}, org: "huston-logic" });
+  assert.equal(editorEnabled, false);
+  assert.equal(values.editor.editModeEnabled, false);
+  assert.equal(values.editor.enabled, undefined);
+  assert.equal(values.editor.aiEnabled, undefined);
+});
