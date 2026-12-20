@@ -137,6 +137,11 @@ test("a photo is read in the browser, shown on the page, and put back by Reset",
     await page.keyboard.press("Enter");
   }
   await expect(headline).toHaveText("Typed in the demo");
+  // The words show as soon as they are typed, but the edit ends only when its save does (the demo first looks for the same
+  // words on the other pages, which it fetches). Until then the editor ignores a key on another field, and at the end it puts
+  // focus back on the words: an Enter on the photo sent earlier opens nothing (CI, 2026-12-20). The bar counts the change
+  // when the edit ends.
+  await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
 
   // The photo is tapped like the words: the sheet, then Swap photo; the old "Change photo" button and dialog are gone.
   await expect(page.locator("button[aria-label^='Change photo']")).toHaveCount(0);

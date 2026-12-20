@@ -24,9 +24,15 @@ async function expectClean(page: Page, label: string, include?: string) {
   expect(results.violations, `Accessibility violations on ${label}: ${results.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`).join("; ")}`).toEqual([]);
 }
 
+/** One frame at 60 per second: how often a phone reports a moving finger. */
+const FRAME_MS = 16;
+
 /**
  * A finger swiping left over 80 percent of the box. Real touch events, because CDP's Input.synthesizeScrollGesture sends a
  * touch that never moves on CI's Linux Chromium (seen 2026-11-30: touchstart, then touchend, and no scroll).
+ * The moves come one frame apart, as a finger's do. Sent with no time between them, the swipe is a flick no finger can make
+ * (268 px in a few milliseconds); on a slow CI runner Chromium flung it past the next snap point, so one swipe moved two
+ * photos (2026-12-20: 5 of 240 such swipes on a 4x slowed page, 0 of 300 paced swipes).
  */
 async function swipeLeft(cdp: CDPSession, box: { x: number; y: number; width: number; height: number }) {
   const steps = 10;
@@ -34,6 +40,7 @@ async function swipeLeft(cdp: CDPSession, box: { x: number; y: number; width: nu
   const from = box.x + box.width * 0.9;
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from, y }] });
   for (let step = 1; step <= steps; step++) {
+    await new Promise((resolve) => setTimeout(resolve, FRAME_MS));
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from - (box.width * 0.8 * step) / steps, y }] });
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
