@@ -5,6 +5,30 @@ Rules for keeping it: CLAUDE.md, "Status and source of truth". Task list for the
 Last verified with `gh` on 2026-11-22.
 
 
+## Last run: catalog editing in Edit mode (2026-12-20)
+
+Process run of Grant's brief of 20 December. Opus planned, reviewed and wrote the design; Sonnet implemented (up to three in parallel
+worktrees); Haiku wrote the docs. Spec and plan: `docs/superpowers/specs/2026-12-20-catalog-editing-design.md`, `plans/2026-12-20-catalog-editing.md`.
+- **#110** (merged, every required check green): pieces by tapping, new draft pieces, hide, unavailable, the visitor price in one module, try-it.
+- **#111** (merged, green): the Prices screen, a piece's prices and option groups, a check before saving. CI caught a test tapping too early: fixed.
+- **#112** (merged, green): bulk price asks, the try-it sample, `docs/EDITING.md` (Edit mode catalog, port notes, the phone check), this file.
+- Three reviews per PR and a screenshot critique; about 40 findings fixed. No dependency, threshold or money-path change. Needs Grant 0, 38, 51 corrected.
+
+| Measure | Value |
+|---|---|
+| Wall-clock time | about 00:30 to 03:40 UTC (all three merged) |
+| Commits | 22 across #110 to #112, plus this one |
+| Time in checks | about 1 hour (`check:fast` per commit, 4 full checks, the catalog and ask browser specs) |
+| Time waiting on CI | about 40 minutes, in parallel with the next PR's work |
+
+## For the master (to 2026-12-20)
+
+- A site with a catalog can let its owner add pieces and change prices by tapping in Edit mode, with no help from Huston Logic; it is off until Huston Logic turns it on.
+- The owner can change a piece's name, description, photos, filters, option groups and prices, hide it, mark it unavailable, or add a new one as a draft; nothing is ever deleted.
+- Every price change shows what visitors will pay before anything is published, refuses an impossible price in plain words, and warns before a change that moves 10 or more prices.
+- Bulk price changes can be asked for in words ("raise every 14K gold price by 5%"); the editor says how many prices move before building it.
+- A piece marked unavailable stays in the gallery with a tag and cannot be quoted.
+
 ## Last run: ask from anywhere, edited videos, hustonlogic.com showcase (2026-12-15)
 
 Process run of Grant's brief of 15 December, three stages; Opus planned and reviewed, Sonnet implemented (two in parallel).

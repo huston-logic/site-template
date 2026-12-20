@@ -9,7 +9,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 to #112 merged with every required check green.
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 to #112 merged with every required check green; one-command setup: #114 merged (green), #115 open.
 - **Edit mode (#61 to #104), off by default:** every sheet starts with the ask line (type or speak; free commands cost no credit, #104); one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Catalog editing in Edit mode (#110 to #112), off by default** (`editor.editMode.catalog.enabled`): tap a piece to change its words, photos,
@@ -69,8 +69,10 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 29. Copy decision (yours): older client sites may still say "Websites are hosted on Cloudflare, in an account in your name". That is false under
    managed hosting.
 31. Decide the AGENTS.md question from `docs/TEMPLATE.md` section E: which Huston content rules stay as template defaults. Same kind (was item 46): Decide: README and AGENTS.md say the launch gate fails on false `decisionsConfirmed` flags; the template has none (from hustonlogic.com). Drop or port.
-33. For each new client repo made from this template: turn on "Allow auto-merge", apply the ruleset, set the Worker secrets yourself
-   (`docs/pipeline/client-onboarding-checklist.md`, `docs/SECRETS.md`, `docs/ruleset-protect-main.json`, `docs/LAUNCH-CHECKLIST.md`). Also (was item 27): Rehearse `docs/OFFBOARDING.md` once on a test site, then change its status line from "Not yet rehearsed".
+33. New client sites: `npm run provision` (`docs/PROVISION.md`) now makes the repo, ruleset, auto-merge, label, Cloudflare pieces,
+   Access app, register row and PR, and pipes each secret to Wrangler; it lists what is left for you. First: make its two tokens
+   (section 3 and 4 there), then the dry run and `--check ../huston-tech-website` (commands in "Last run"); the Cloudflare endpoints and
+   token permission names were written without a live account: send any `unknown` line to Claude. Still yours: rehearse `docs/OFFBOARDING.md`.
 35. Turn Edit mode on for hustonlogic.com later (accounts, so yours). Its code is already there, off (ghuston/huston-tech-website#86). After the
    editor (item 20) and uploads (item 22) work there, set `editor.editMode.enabled: true`, `npm run check:config`, PR, merge; then walk it on a
    phone (`docs/EDITING.md`, "Edit mode").
@@ -125,26 +127,23 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
 
 ## For the master
 
-Earlier lines were copied to the master and moved to `docs/history/STATUS-history.md`.
+Earlier lines: `docs/history/STATUS-history.md`.
+- Setting up a new client site's accounts is now one command on Grant's Mac plus a few answers; it does what a script can and lists what is left.
+- What stays by hand for each new site: the domain's zone and DNS, connecting Workers Builds, creating the site's GitHub App, and the outside accounts (Resend, Google, Anthropic, uptime).
+- The command never spends money, touches DNS or merges; it never shows, saves or commits a secret.
+- Each site keeps its own GitHub App and its own upload bucket: sharing them would let one leak reach every client (recommendation kept, nothing changed).
 
-- A site with a catalog can let its owner add pieces and change prices by tapping in Edit mode, with no help from Huston Logic; it is off until Huston Logic turns it on.
-- The owner can change a piece's name, description, photos, filters, option groups and prices, hide it, mark it unavailable, or add a new one as a draft; nothing is ever deleted.
-- Every price change shows what visitors will pay before anything is published, refuses an impossible price in plain words, and warns before a change that moves 10 or more prices.
-- Bulk price changes can be asked for in words ("raise every 14K gold price by 5%"); the editor says how many prices move before building it.
-- A piece marked unavailable stays in the gallery with a tag and cannot be quoted.
+## Last run: one-command site setup (2026-12-20)
 
-## Last run: catalog editing in Edit mode (2026-12-20)
-
-Process run of Grant's brief of 20 December. Opus planned, reviewed and wrote the design; Sonnet implemented (up to three in parallel
-worktrees); Haiku wrote the docs. Spec and plan: `docs/superpowers/specs/2026-12-20-catalog-editing-design.md`, `plans/2026-12-20-catalog-editing.md`.
-- **#110** (merged, every required check green): pieces by tapping, new draft pieces, hide, unavailable, the visitor price in one module, try-it.
-- **#111** (merged, green): the Prices screen, a piece's prices and option groups, a check before saving. CI caught a test tapping too early: fixed.
-- **#112** (merged, green): bulk price asks, the try-it sample, `docs/EDITING.md` (Edit mode catalog, port notes, the phone check), this file.
-- Three reviews per PR and a screenshot critique; about 40 findings fixed. No dependency, threshold or money-path change. Needs Grant 0, 38, 51 corrected.
+Process run of Grant's brief of 20 December. Opus planned, wrote the design and reviewed; Sonnet implemented and fixed; Haiku
+wrote `docs/PROVISION.md`. Spec and plan: `docs/superpowers/specs/2026-12-20-provision-design.md`, `docs/superpowers/plans/2026-12-20-provision.md`.
+- **#114** (merged, green): editor-on builds list the owner's guide and notes pages (hustonlogic.com's 19 December a11y cause), with a test.
+- **#115**: `npm run provision` (dry run, `--apply`, `--check`), mocks only, never a real account; code and security reviews, 27 findings fixed.
+- First run (`docs/PROVISION.md` 5, 6, 10): set the two tokens and the account id, then `npm run provision -- --check ../huston-tech-website`.
 
 | Measure | Value |
 |---|---|
-| Wall-clock time | about 00:30 to 03:40 UTC (all three merged) |
-| Commits | 22 across #110 to #112, plus this one |
-| Time in checks | about 1 hour (`check:fast` per commit, 4 full checks, the catalog and ask browser specs) |
-| Time waiting on CI | about 40 minutes, in parallel with the next PR's work |
+| Wall-clock time | about 04:30 to 06:00 UTC to open #115 |
+| Commits | 12: 1 in #114, 11 in #115 |
+| Time in checks | about 15 minutes (`check:fast` per commit, 2 full checks, the provision tests) |
+| Time waiting on CI | about 25 minutes for #114, in parallel with #115's work |

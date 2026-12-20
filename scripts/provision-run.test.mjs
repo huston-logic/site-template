@@ -388,7 +388,7 @@ test("C1: main's config is read with git show, not from the working tree", async
 });
 
 test("C2: without known rate-limit ids the site PR is left for you and nothing is written", async () => {
-  const { io, run, report } = await (async () => {
+  const { io, report } = await (async () => {
     const s = setup({ fake: { ghFail: { "contents/docs/HOSTING.md": 403 } } });
     return { ...s, report: await s.run("apply") };
   })();
