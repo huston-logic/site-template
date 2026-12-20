@@ -1,4 +1,5 @@
 // The answers a run needs (spec section 3). Saved without secrets to out-provision/<repo>/answers.json (git-ignored).
+import { isHttpsOrigin } from "../../worker/pipeline-url.ts"; // the Worker's own rule for the Pipeline address (import-free, so Node strips its types)
 
 export const ANSWERS_PATH = (repo) => `out-provision/${repo}/answers.json`;
 
@@ -8,8 +9,29 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const DEFAULTS = { private: false, destination: "sheet", sheetWriter: "apps-script", pipelineUrl: null, siteEmail: null, schedulerUrl: null, editor: false, appSlug: null, uploads: false, editMode: false, ai: false, signInLink: false, ownerEmails: [] };
 
+const KEY_PREFIX = /^(sk-|sk_live_|sk_test_|rk_live_|rk_test_|re_|ghp_|github_pat_|whsec_|xox)/;
+const BAD_SCHEDULER_HOSTS = ["script.google.com", "script.googleusercontent.com"];
+const SECRET_QUERY_KEY = /token|key|secret|sig|auth/i;
+
 function looksSecret(value) {
-  return typeof value === "string" && (/\.pem\s*$/i.test(value) || /-----BEGIN /.test(value));
+  if (Array.isArray(value)) return value.some(looksSecret);
+  return typeof value === "string" && (/\.pem\s*$/i.test(value) || /-----BEGIN /.test(value) || KEY_PREFIX.test(value.trim()));
+}
+
+/** A booking link: https, no credentials, not an Apps Script address, no token-like query. Returns a problem or null. */
+function schedulerProblem(value) {
+  if (!isString(value) || /\s/.test(value)) return "schedulerUrl must be an https address.";
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return "schedulerUrl must be an https address.";
+  }
+  if (url.protocol !== "https:") return "schedulerUrl must be an https address.";
+  if (url.username !== "" || url.password !== "") return "schedulerUrl may not hold a user name or password.";
+  if (BAD_SCHEDULER_HOSTS.includes(url.hostname)) return "schedulerUrl may not be a Google Apps Script address (those web apps are private endpoints).";
+  for (const key of url.searchParams.keys()) if (SECRET_QUERY_KEY.test(key)) return "schedulerUrl has a query that looks like it holds a token or key; a booking link never needs one.";
+  return null;
 }
 
 function scanSecrets(obj, problems, path = "") {
@@ -35,15 +57,19 @@ export function validateAnswers(obj) {
   if (!isString(a.workerName) || !/^[a-z0-9-]+$/.test(a.workerName)) problems.push("workerName must be lowercase letters, digits and hyphens.");
   if (!isString(a.domain) || !/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(a.domain)) problems.push("domain must be a bare host such as example.com (no https://, no path).");
   if (!isString(a.businessName)) problems.push("businessName is required.");
+  else if (/[|`\r\n\u2028\u2029]/.test(a.businessName) || a.businessName.length > 120) problems.push("businessName may not hold | or backticks or line breaks, and is at most 120 characters.");
   if (typeof a.private !== "boolean") problems.push("private must be true or false.");
   for (const flag of ["editor", "uploads", "editMode", "ai", "signInLink"]) if (typeof a[flag] !== "boolean") problems.push(`${flag} must be true or false.`);
   if (!Array.isArray(a.ownerEmails) || a.ownerEmails.some((e) => typeof e !== "string" || !EMAIL.test(e))) problems.push("ownerEmails must be a list of email addresses.");
   else a.ownerEmails = a.ownerEmails.map((e) => e.trim().toLowerCase());
   if (!["sheet", "pipeline"].includes(a.destination)) problems.push('destination must be "sheet" or "pipeline".');
   if (!["apps-script", "service-account"].includes(a.sheetWriter)) problems.push('sheetWriter must be "apps-script" or "service-account".');
-  if (a.destination === "pipeline" && !(isString(a.pipelineUrl) && /^https:\/\/[^/\s]+$/.test(a.pipelineUrl))) problems.push("pipelineUrl must be an https origin with no path, such as https://pipeline.example.com.");
+  if (a.destination === "pipeline" && !(isHttpsOrigin(a.pipelineUrl))) problems.push("pipelineUrl must be an https origin with no path, such as https://pipeline.example.com.");
   if (a.siteEmail !== null && !(isString(a.siteEmail) && EMAIL.test(a.siteEmail))) problems.push("siteEmail must be an email address.");
-  if (a.schedulerUrl !== null && !(isString(a.schedulerUrl) && /^https:\/\/\S+$/.test(a.schedulerUrl))) problems.push("schedulerUrl must be an https address.");
+  if (a.schedulerUrl !== null) {
+    const bad = schedulerProblem(a.schedulerUrl);
+    if (bad) problems.push(bad);
+  }
   if (a.appSlug !== null && !(isString(a.appSlug) && /^[A-Za-z0-9-]+$/.test(a.appSlug))) problems.push("appSlug must be the GitHub App's slug (letters, digits, hyphens).");
   if (problems.length > 0) return { answers: null, problems };
   return { answers: Object.fromEntries(ALLOWED.map((k) => [k, a[k]])), problems: [] };

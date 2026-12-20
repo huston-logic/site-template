@@ -41,13 +41,14 @@ export function parseArgs(argv) {
   return args;
 }
 
-export function formatReport(report, { mode, repo }) {
+export function formatReport(report, { mode, repo, answersSaved = null }) {
   const lines = [];
   const section = (title, list) => {
     if (list.length === 0) return;
     lines.push("", title, ...list.map((t) => `  - ${t}`));
   };
-  lines.push(mode === "apply" ? `Provision ${repo}: done.` : `Provision ${repo}: DRY RUN. Nothing was changed. Add --apply to do it.`);
+  const saved = answersSaved ? ` Your answers were saved in ${answersSaved} (no secrets).` : "";
+  lines.push(mode === "apply" ? `Provision ${repo}: done.` : `Provision ${repo}: DRY RUN. Nothing was changed on GitHub, Cloudflare or the site folder.${saved} Add --apply to do it.`);
   section("Done", report.done);
   section("Already there", report.already);
   section("Would do", report.wouldDo);
@@ -58,8 +59,9 @@ export function formatReport(report, { mode, repo }) {
   return lines.join("\n");
 }
 
-async function resolveAnswers({ args, io, root }) {
+export async function resolveAnswers({ args, io, root }) {
   let raw;
+  let saved = null;
   if (args.answers) {
     const text = io.readFile(resolve(args.answers));
     if (text === null) throw new Error(`The answers file ${args.answers} was not found.`);
@@ -69,16 +71,21 @@ async function resolveAnswers({ args, io, root }) {
       throw new Error(`The answers file ${args.answers} is not valid JSON.`);
     }
   } else {
-    const saved = io.readFile(join(root, ANSWERS_PATH(args.site)));
-    if (saved !== null) {
+    const file = io.readFile(join(root, ANSWERS_PATH(args.site)));
+    if (file !== null) {
       io.log(`Using the saved answers in ${ANSWERS_PATH(args.site)}.`);
-      raw = JSON.parse(saved);
+      try {
+        raw = JSON.parse(file);
+      } catch {
+        throw new Error(`The saved answers in ${ANSWERS_PATH(args.site)} are not valid JSON. Fix that file or delete it, then run this again.`);
+      }
     } else if (process.stdin.isTTY) {
       raw = await askAnswers(io, { repo: args.site });
       const { problems } = validateAnswers(raw);
       if (problems.length === 0) {
         io.writeFile(join(root, ANSWERS_PATH(args.site)), `${JSON.stringify(raw, null, 2)}\n`);
         io.log(`Saved your answers (no secrets) in ${ANSWERS_PATH(args.site)}.`);
+        saved = ANSWERS_PATH(args.site);
       }
     } else throw new Error(`No saved answers for ${args.site} and no terminal to ask in. Pass --answers <file>.`);
   }
@@ -86,7 +93,7 @@ async function resolveAnswers({ args, io, root }) {
   const { answers, problems } = validateAnswers(raw);
   if (problems.length === 0 && answers.repo !== args.site) problems.push(`The answers are for repo "${answers.repo}", not "${args.site}".`);
   if (problems.length > 0) throw new Error(`The answers need fixing:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
-  return answers;
+  return { answers, saved };
 }
 
 async function main() {
@@ -103,11 +110,11 @@ async function main() {
     console.log(`Check of ${siteDir} (reads only)\n${formatCheck(items)}`);
     return;
   }
-  const answers = await resolveAnswers({ args, io, root });
+  const { answers, saved } = await resolveAnswers({ args, io, root });
   const siteDir = args.dir ? resolve(args.dir) : resolve(dirname(root), answers.repo);
   const mode = args.apply ? "apply" : "dry";
   const report = await runProvision({ answers, io, mode, templateRoot: root, siteDir, org: args.org });
-  console.log(formatReport(report, { mode, repo: `${args.org}/${answers.repo}` }));
+  console.log(formatReport(report, { mode, repo: `${args.org}/${answers.repo}`, answersSaved: saved }));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

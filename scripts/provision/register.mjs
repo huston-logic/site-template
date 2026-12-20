@@ -28,13 +28,14 @@ export function parseRegister(md) {
   return { rows, next };
 }
 
-/** Reuses the row that names this Worker in backticks, or gives the next ids to a new row above "(next new site)". */
+/** Reuses the row that ends with this Worker's name in backticks and parentheses, exactly as a new row is written, or gives the next ids to a new row above "(next new site)". */
 export function reserveIds(md, { site, workerName, today = new Date().toISOString().slice(0, 10) }) {
   const { rows, next } = parseRegister(md);
   const mark = `\`${workerName}\``;
-  const existing = rows.find((r) => r.site.includes(mark));
+  const existing = rows.find((r) => r.site.endsWith(`(${mark})`));
   if (existing) {
-    return { md, ids: { production: Number(existing.production), preview: Number(existing.preview), editor: Number(existing.editor) }, reused: true };
+    const num = (cell) => (cell === null || cell === undefined ? null : Number(cell));
+    return { md, ids: { production: num(existing.production), preview: num(existing.preview), editor: num(existing.editor) }, reused: true };
   }
   if (!next || [next.production, next.preview, next.editor].some((n) => !Number.isInteger(n))) throw new Error("docs/HOSTING.md: the (next new site) row was not found");
   const ids = { ...next };

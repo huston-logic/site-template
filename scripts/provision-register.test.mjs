@@ -40,3 +40,19 @@ test("an id already in another row throws", () => {
 test("a register with no next row throws", () => {
   assert.throws(() => reserveIds("| Site | Production |\n|---|---|\n", { site: "x", workerName: "x", today: "2026-12-20" }), /next new site/);
 });
+
+const NEXT_LINE = md.split("\n").find((l) => l.startsWith("|") && l.includes("(next new site)"));
+const withRow = (site, editor = "2902") => md.replace(NEXT_LINE, `| ${site} | 2900 | 2901 | ${editor} | n |\n${NEXT_LINE}`);
+
+test("a row is reused only by the exact backticked Worker name in parentheses, as it is written", () => {
+  assert.equal(reserveIds(withRow("Foo (`acme-site`)"), { site: "Acme", workerName: "acme-site", today: "2026-12-20" }).reused, true);
+  for (const site of ["Not `acme-site` at all", "Foo (`acme-site-old`)", "Foo (`acme-site` and more)", "Foo `acme-site`"]) {
+    assert.equal(reserveIds(withRow(site), { site: "Acme", workerName: "acme-site", today: "2026-12-20" }).reused, false, site);
+  }
+});
+
+test("an existing row with an empty editor cell gives an editor id of null", () => {
+  const r = reserveIds(withRow("Foo (`acme-site`)", ""), { site: "Acme", workerName: "acme-site", today: "2026-12-20" });
+  assert.equal(r.reused, true);
+  assert.deepEqual(r.ids, { production: 2900, preview: 2901, editor: null });
+});

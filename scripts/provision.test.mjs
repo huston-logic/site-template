@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatReport, parseArgs } from "./provision.mjs";
+import { formatReport, parseArgs, resolveAnswers } from "./provision.mjs";
 
 test("--site alone is a dry run", () => {
   const a = parseArgs(["--site", "acme-site"]);
@@ -48,4 +48,21 @@ test("the report numbers what is left for you", () => {
   assert.match(text, /1\. Add the zone \(docs\/HOSTING\.md\)/);
   assert.match(text, /2\. Turn on R2/);
   assert.match(text, /Would do\n {2}- Create y/);
+});
+
+test("saved answers that are not valid JSON give a fixed message that does not quote the file", async () => {
+  const canary = "SECRET-CANARY-123";
+  const io = { readFile: () => `{ not json ${canary}`, log() {} };
+  await assert.rejects(
+    resolveAnswers({ args: { site: "acme-site", answers: null }, io, root: "/r" }),
+    (error) => /saved answers in out-provision\/acme-site\/answers\.json are not valid JSON/.test(error.message) && !error.message.includes(canary),
+  );
+});
+
+test("the dry-run banner says where the answers were saved, when they were", () => {
+  const empty = { done: [], already: [], wouldDo: [], leftForYou: [] };
+  const saved = formatReport(empty, { mode: "dry", repo: "huston-logic/x", answersSaved: "out-provision/x/answers.json" });
+  assert.match(saved, /DRY RUN\. Nothing was changed on GitHub, Cloudflare or the site folder\. Your answers were saved in out-provision\/x\/answers\.json/);
+  const notSaved = formatReport(empty, { mode: "dry", repo: "huston-logic/x" });
+  assert.equal(notSaved.includes("saved"), false);
 });

@@ -1,22 +1,52 @@
 // The one file of `npm run provision` that touches the outside world (docs/superpowers/specs/2026-12-20-provision-design.md, section 7).
-// Everything else takes an `io` object, so tests pass a fake. A secret never goes in an argv or a child's environment: bodies and
-// secret values travel on a child's stdin only.
+// Everything else takes an `io` object, so tests pass a fake. A secret value never goes in an argv: bodies and secret values travel on
+// a child's stdin only. The two sign-in tokens are kept apart (`childEnv`): npm, npx and node children get neither
+// CLOUDFLARE_API_TOKEN nor GH_TOKEN/GITHUB_TOKEN; `gh` and `git` get no CLOUDFLARE_API_TOKEN (they keep GH_TOKEN, and `git push` uses
+// gh's credential helper); Wrangler gets no GH_TOKEN/GITHUB_TOKEN. Reading a site's site.config.ts runs in a child with only PATH and HOME.
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
 const CF_BASE = "https://api.cloudflare.com/client/v4";
+const CF_TIMEOUT_MS = 20000;
 
-function exec(command, args, { cwd, stdin } = {}) {
+const CF_TOKEN = ["CLOUDFLARE_API_TOKEN"];
+const GH_TOKENS = ["GH_TOKEN", "GITHUB_TOKEN"];
+
+/** The environment one kind of child gets: "node" (npm, npx, node), "gh" (gh and git) or "wrangler". Pure. */
+export function childEnv(kind, env) {
+  const drop = kind === "gh" ? CF_TOKEN : kind === "wrangler" ? GH_TOKENS : [...CF_TOKEN, ...GH_TOKENS];
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !drop.includes(name)));
+}
+
+function exec(command, args, { cwd, stdin, env } = {}) {
   return new Promise((resolve) => {
-    const child = execFile(command, args, { cwd, encoding: "utf8", maxBuffer: 200 * 1024 * 1024 }, (error, stdout, stderr) => {
+    const child = execFile(command, args, { cwd, env, encoding: "utf8", maxBuffer: 200 * 1024 * 1024 }, (error, stdout, stderr) => {
       const code = error ? (typeof error.code === "number" ? error.code : 1) : 0;
       resolve({ code, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") });
     });
     if (stdin !== undefined) child.stdin?.end(stdin);
     else child.stdin?.end();
+  });
+}
+
+const CONFIG_READER = 'const { pathToFileURL } = await import("node:url"); const m = await import(pathToFileURL(process.argv[1]).href); console.log(JSON.stringify(m.siteConfig));';
+
+/** Reads a site's `siteConfig` in a child `node` that sees only PATH and HOME, so a checked-out folder's code never runs here. */
+export function loadSiteConfig(siteDir) {
+  return new Promise((resolve, reject) => {
+    const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" };
+    const args = ["--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--input-type=module", "-e", CONFIG_READER, join(siteDir, "site.config.ts")];
+    execFile(process.execPath, args, { cwd: siteDir, env, encoding: "utf8", timeout: 30000, maxBuffer: 50 * 1024 * 1024 }, (error, stdout) => {
+      if (error) return reject(new Error("site.config.ts could not be loaded"));
+      try {
+        resolve(JSON.parse(stdout));
+      } catch {
+        reject(new Error("site.config.ts did not give a readable config"));
+      }
+    });
   });
 }
 
@@ -29,13 +59,37 @@ export function hiddenPrompt(question, { input = process.stdin, output = process
     input.resume();
     input.setEncoding?.("utf8");
     let value = "";
+    let esc = 0; // 0 none, 1 after ESC, 2 inside a CSI sequence (ESC [ ... final byte), 3 after ESC O
     const restore = () => {
       input.removeListener("data", onData);
+      input.removeListener("end", onEnd);
+      input.removeListener("close", onEnd);
       if (typeof input.setRawMode === "function") input.setRawMode(wasRaw);
       input.pause?.();
     };
+    const onEnd = () => {
+      restore();
+      output.write("\n");
+      resolve("");
+    };
     const onData = (chunk) => {
       for (const ch of String(chunk)) {
+        if (esc === 1) {
+          esc = ch === "[" ? 2 : ch === "O" ? 3 : 0;
+          continue;
+        }
+        if (esc === 2) {
+          if (ch >= "@" && ch <= "~") esc = 0;
+          continue;
+        }
+        if (esc === 3) {
+          esc = 0;
+          continue;
+        }
+        if (ch === "\u001b") {
+          esc = 1;
+          continue;
+        }
         if (ch === "\u0003") {
           restore();
           output.write("\n");
@@ -53,6 +107,8 @@ export function hiddenPrompt(question, { input = process.stdin, output = process
       }
     };
     input.on("data", onData);
+    input.on("end", onEnd);
+    input.on("close", onEnd);
   });
 }
 
@@ -77,7 +133,7 @@ export function realIo({ env = process.env, cwd = process.cwd() } = {}) {
     async gh(method, path, body) {
       const args = ["api", "-i", "-X", method, path];
       if (body !== undefined && body !== null) args.push("--input", "-");
-      const r = await exec("gh", args, { cwd, stdin: body !== undefined && body !== null ? JSON.stringify(body) : undefined });
+      const r = await exec("gh", args, { cwd, env: childEnv("gh", env), stdin: body !== undefined && body !== null ? JSON.stringify(body) : undefined });
       const parsed = parseHttp(r.stdout);
       if (parsed.status === 0) return { status: 0, json: null };
       return parsed;
@@ -88,6 +144,7 @@ export function realIo({ env = process.env, cwd = process.cwd() } = {}) {
           method,
           headers: { Authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN ?? ""}`, "Content-Type": "application/json" },
           body: body === undefined || body === null ? undefined : JSON.stringify(body),
+          signal: AbortSignal.timeout(CF_TIMEOUT_MS),
         });
         let json = null;
         try {
@@ -101,21 +158,25 @@ export function realIo({ env = process.env, cwd = process.cwd() } = {}) {
       }
     },
     wrangler(args, { cwd: wcwd = cwd, stdin } = {}) {
+      // The site's own pinned Wrangler, never `npx` (which could fetch whatever is newest). Missing: the caller stops with the fix.
+      const bin = join(wcwd, "node_modules", ".bin", "wrangler");
+      if (!existsSync(bin)) return Promise.resolve({ code: 1, missing: true });
       return new Promise((resolve) => {
-        const child = spawn("npx", ["wrangler", ...args], { cwd: wcwd, stdio: ["pipe", "ignore", "ignore"] });
+        const child = spawn(bin, args, { cwd: wcwd, env: childEnv("wrangler", env), stdio: ["pipe", "ignore", "ignore"] });
         child.on("error", () => resolve({ code: 1 }));
         child.on("close", (code) => resolve({ code: code ?? 1 }));
         child.stdin.on("error", () => {});
-        child.stdin.end(stdin === undefined ? "" : `${stdin}\n`);
+        child.stdin.end(stdin === undefined ? "" : stdin);
       });
     },
     async git(args, { cwd: gcwd = cwd } = {}) {
-      const r = await exec("git", args, { cwd: gcwd });
+      const r = await exec("git", args, { cwd: gcwd, env: childEnv("gh", env) });
       return { code: r.code, stdout: r.stdout };
     },
     run(cmd, args, { cwd: rcwd = cwd } = {}) {
-      return exec(cmd, args, { cwd: rcwd });
+      return exec(cmd, args, { cwd: rcwd, env: childEnv(cmd === "gh" || cmd === "git" ? "gh" : "node", env) });
     },
+    loadConfig: (dir) => loadSiteConfig(dir),
     readFile(path) {
       return existsSync(path) ? readFileSync(path, "utf8") : null;
     },
@@ -141,6 +202,8 @@ export function realIo({ env = process.env, cwd = process.cwd() } = {}) {
   };
 }
 
+const isGitRead = (args) => (args[0] === "remote" && args[1] === "get-url") || args[0] === "rev-parse" || args[0] === "ls-remote";
+
 /** For the dry run and `--check`: GET calls only. Anything that could change something throws. */
 export function readOnly(io) {
   const refuse = (what) => {
@@ -151,8 +214,8 @@ export function readOnly(io) {
     gh: async (method, path, body) => (method.toUpperCase() === "GET" ? io.gh(method, path, body) : refuse(`${method} ${path}`)),
     cf: async (method, path, body) => (method.toUpperCase() === "GET" ? io.cf(method, path, body) : refuse(`${method} ${path}`)),
     wrangler: async () => refuse("wrangler"),
-    git: async (args, opts) => (["rev-parse", "remote"].includes(args[0]) ? io.git(args, opts) : refuse(`git ${args[0]}`)),
-    run: async (cmd) => refuse(`run ${cmd}`),
+    git: async (args, opts) => (isGitRead(args) ? io.git(args, opts) : refuse(`git ${args[0]}`)),
+    run: async (cmd, args, opts) => (Array.isArray(args) && args.length === 1 && args[0] === "--version" ? io.run(cmd, args, opts) : refuse(`run ${cmd}`)),
     writeFile: (path) => refuse(`write ${path}`),
     askSecret: async () => refuse("askSecret"),
   };
