@@ -1,8 +1,8 @@
-import { readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { CONTACT_PATH } from "../../src/blocks/schema";
+import { builtRoutes } from "../../src/lib/built-routes";
 import { auditRoutes, indexableRoutes, noindexRoutes, showcaseItemRoutes } from "../../src/lib/routes";
 import { KNOWN_ISSUES } from "./known-issues";
 
@@ -147,24 +147,10 @@ test("known issues are still needed", async ({ page }, testInfo) => {
 test("every built page is in src/lib/routes.ts", async ({}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Checked once, at desktop width.");
   const outDir = join(process.cwd(), "out");
-  const found: string[] = [];
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === "_next") continue;
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith(".html")) found.push(full);
-    }
-  };
-  walk(outDir);
-  const builtRoutes = found
-    .map((file) => relative(outDir, file).split(sep).join("/"))
-    .filter((file) => file !== "404.html" && file !== "_not-found.html")
-    .map((file) => "/" + file.replace(/(^|\/)index\.html$/, "").replace(/\.html$/, ""))
-    .map((route) => (route === "/" ? route : route.replace(/\/$/, "")));
+  const built = builtRoutes(outDir);
   const listed = [...indexableRoutes, ...noindexRoutes, ...showcaseItemRoutes];
   expect(
-    builtRoutes.filter((route) => !listed.includes(route)).sort(),
+    built.filter((route) => !listed.includes(route)).sort(),
     "These built pages are not in src/lib/routes.ts, so they would never be scanned. Add them there.",
   ).toEqual([]);
 });
