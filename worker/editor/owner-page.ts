@@ -99,47 +99,122 @@ export function formatTime(iso: string): string {
 
 const time = (iso: string): string => `<time datetime="${e(iso)}">${e(formatTime(iso))}</time>`;
 
+function channel(hex: string): [number, number, number] | null {
+  if (!HEX.test(hex)) return null;
+  let h = hex.slice(1);
+  if (h.length === 3) h = h.replace(/./g, "$&$&");
+  if (h.length < 6) return null;
+  const n = (i: number): number => {
+    const v = parseInt(h.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return [n(0), n(2), n(4)];
+}
+
+function luminance(hex: string): number | null {
+  const rgb = channel(hex);
+  return rgb ? 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] : null;
+}
+
+/** Text on the accent: white when the pair reaches 4.5 to 1, else ink, so a light brand color never fails AA. */
+function onAccent(background: string, white: string, ink: string): string {
+  const a = luminance(background);
+  const w = luminance(white);
+  if (a === null || w === null) return white;
+  const ratio = (Math.max(a, w) + 0.05) / (Math.min(a, w) + 0.05);
+  return ratio >= 4.5 ? white : ink;
+}
+
 function styles(theme: ThemeColors): string {
   const c = (key: keyof ThemeColors, fallback: string): string => safeColor(theme[key], fallback);
   const ink = c("ink", "#1c1917");
   const line = c("line", "#d6d3d1");
   const ink2 = c("ink2", "#44403c");
   const white = c("white", "#ffffff");
+  const silver = c("silver", "#f5f5f4");
+  const silver2 = c("silver2", "#e7e5e4");
+  const tint = c("tint", "#e8eefa");
+  const green = c("green", "#1e4fa3");
+  const greenDeep = c("greenDeep", "#173b7a");
+  const rust = c("rust", "#9a3412");
+  const onGreen = onAccent(green, white, ink);
+  const onGreenDeep = onAccent(greenDeep, white, ink);
   return `
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;background:${white};color:${ink};font:1.0625rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background:${silver};color:${ink};font:1.0625rem/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:40rem;margin:0 auto;padding:0 1rem}
-header{border-bottom:1px solid ${line};padding:1rem 0}
+.wrap.wide{max-width:68rem}
+@media (min-width:40rem){.wrap{padding:0 1.5rem}}
+header{background:${white};border-bottom:1px solid ${line};padding:1rem 0}
 header p{margin:0}
+header .wrap{display:flex;flex-direction:column;gap:.125rem}
+@media (min-width:48rem){header .wrap{flex-direction:row;justify-content:space-between;align-items:baseline}}
 .muted{color:${ink2}}
-h1{font-size:1.625rem;line-height:1.25;margin:1.5rem 0 1rem}
-h2{font-size:1.25rem;line-height:1.3;margin:2rem 0 .75rem}
+h1{font-size:2rem;line-height:1.2;font-weight:700;margin:2rem 0 1.25rem}
+@media (min-width:64rem){h1{font-size:2.5rem;margin-top:2.5rem}}
+h2{font-size:1.25rem;line-height:1.3;font-weight:700;margin:0 0 .75rem}
 h4{font-size:.9375rem;line-height:1.3;margin:.75rem 0 0}
 a{color:${ink};text-decoration:underline;text-underline-offset:.15em}
-a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid ${c("rust", "#9a3412")};outline-offset:2px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid ${rust};outline-offset:2px}
 .skip{position:absolute;left:-999px;top:0;background:${white};padding:.75rem 1rem;z-index:1}
 .skip:focus{left:0}
-main{padding-bottom:3rem}
+main{padding-bottom:4rem}
 ul,ol{padding:0;margin:0}
-.card{border:1px solid ${line};border-radius:8px;padding:1rem;margin:0 0 1rem;list-style:none}
+p{margin:0 0 .75rem}
+.sheet{background:${white};border:1px solid ${line};border-radius:12px;padding:1rem;margin:2rem 0 0}
+@media (min-width:40rem){.sheet{padding:1.5rem}}
+.sheet h1{margin:0 0 1rem;font-size:1.75rem}
+.sheet>:last-child{margin-bottom:0}
+.sec{margin-top:2.5rem}
+.sec>:last-child{margin-bottom:0}
+.split{margin-top:0}
+@media (min-width:64rem){
+.split{display:grid;grid-template-columns:minmax(0,1fr) 20rem;gap:0 3rem;align-items:start;margin-top:3rem}
+.split>div>.sec:first-child{margin-top:0}
+.sec{margin-top:3rem}
+}
+.card{background:${white};border:1px solid ${line};border-radius:12px;padding:1rem;margin:0;list-style:none}
+@media (min-width:40rem){.card{padding:1.25rem}}
 .card h3{font-size:1.0625rem;margin:0 0 .5rem}
 .card p{margin:.25rem 0}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:${c("silver", "#f5f5f4")};border:1px solid ${line};border-radius:8px;padding:.75rem;margin:.75rem 0;font:.9375rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
-code{overflow-wrap:anywhere;background:${c("silver", "#f5f5f4")};border:1px solid ${line};border-radius:4px;padding:.1rem .35rem;font-size:.9375rem}
+.list{display:grid;gap:.75rem;list-style:none}
+.wait{border-left:4px solid ${green}}
+.panel{background:${white};border:1px solid ${line};border-radius:12px;padding:0 1rem}
+@media (min-width:40rem){.panel{padding:0 1.25rem}}
+.panel .list{display:block}
+.sheet .panel{border:0;border-top:1px solid ${line};border-radius:0;padding:0;margin:1rem 0}
+.row{list-style:none;padding:1rem 0;border-top:1px solid ${line}}
+.row:first-child{border-top:0}
+.row h2,.row h3{font-size:1.0625rem;margin:0 0 .5rem}
+.row p{margin:.25rem 0}
+.row .actions{margin-top:.75rem}
+@media (min-width:40rem){.row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:1rem;align-items:start}.row>*{grid-column:1/-1}.row>h2,.row>h3{grid-column:1}.row>h2+p,.row>h3+p{grid-column:2;grid-row:1;margin:0}}
+.row .tag::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:${ink2};flex:none}
+.row[data-state=live] .tag::before,.row[data-state=connected] .tag::before{background:${green}}
+.row[data-state=stuck] .tag::before{background:${rust}}
+.quiet{color:${ink2}}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:${silver};border:1px solid ${line};border-radius:8px;padding:.75rem;margin:.75rem 0;font:.9375rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+code{overflow-wrap:anywhere;background:${tint};border:1px solid ${line};border-radius:4px;padding:.1rem .35rem;font-size:.9375rem}
 .actions{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0 0}
 .actions form{margin:0}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:.75rem 1.25rem;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;border:1px solid ${ink2};background:${white};color:${ink}}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:.75rem 1.25rem;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;border:1px solid ${ink2};background:${white};color:${ink};transition:border-color .15s,background-color .15s}
+.btn:hover{border-color:${ink}}
 .nav-link{display:inline-flex;align-items:center;min-height:44px}
-.tip{margin:1rem 0 0}
-.tip summary{display:flex;align-items:center;min-height:44px;font-weight:600;cursor:pointer}
+.tip{margin:.5rem 0 0}
+.tip summary{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;font-weight:600;cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:.2em;text-decoration-color:${line}}
+.tip summary::-webkit-details-marker{display:none}
+.tip summary::before{content:"";width:0;height:0;border-style:solid;border-width:.3rem 0 .3rem .45rem;border-color:transparent transparent transparent ${ink};transition:transform .15s}
+.tip[open] summary::before{transform:rotate(90deg)}
+.tip summary:hover{text-decoration-color:${ink}}
 .tip p{margin:.25rem 0}
-.tag{display:inline-block;border:1px solid ${ink2};border-radius:999px;padding:.125rem .625rem;font-size:.875rem;font-weight:600;background:#ffffff;color:${ink}}
-.btn.primary{background:${c("green", "#1e4fa3")};border-color:${c("green", "#1e4fa3")};color:${white}}
-.btn.primary:hover{background:${c("greenDeep", "#173b7a")}}
+.tag{display:inline-flex;align-items:center;gap:.375rem;border:1px solid ${ink2};border-radius:999px;padding:.125rem .625rem;font-size:.875rem;font-weight:600;background:${white};color:${ink}}
+.up .tag,.row[data-state=live] .tag,.row[data-state=connected] .tag{background:${tint}}
+.btn.primary{background:${green};border-color:${green};color:${onGreen}}
+.btn.primary:hover{background:${greenDeep};border-color:${greenDeep};color:${onGreenDeep}}
 .host{font-size:1.25rem;font-weight:700;overflow-wrap:anywhere}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .plain{list-style:none}
-.uploads{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.75rem;margin:1.25rem 0 0;list-style:none}
+.uploads{display:grid;grid-template-columns:repeat(auto-fill,minmax(10.5rem,1fr));gap:.75rem;margin:1.25rem 0 0;list-style:none}
 .uploads[hidden]{display:none}
 .up{margin:0;padding:.5rem;display:flex;flex-direction:column;gap:.25rem}
 .up h3{font-size:.9375rem;margin:.25rem 0 0;overflow-wrap:anywhere}
@@ -156,36 +231,46 @@ summary.btn::-webkit-details-marker{display:none}
 .btn[aria-disabled=true]{opacity:.6;cursor:default}
 #upload-progress:focus{outline:none}
 .results h3,#upload-progress h3{font-size:1rem;margin:0 0 .5rem}
-.thumb{aspect-ratio:4/3;border-radius:6px;overflow:hidden;background:${c("silver", "#f5f5f4")};border:1px solid ${line}}
+.thumb{aspect-ratio:4/3;border-radius:6px;overflow:hidden;background:${silver2};border:1px solid ${line}}
 .thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .doc{display:flex;align-items:center;justify-content:center;font-weight:700;color:${ink2}}
 input[type=text],input[type=file]{font:inherit;color:${ink};min-height:44px;width:100%;padding:.5rem .625rem;border:1px solid ${ink2};border-radius:8px;background:${white}}
-input:focus-visible{outline:3px solid ${c("rust", "#9a3412")};outline-offset:2px}
-.upload-form{display:flex;flex-direction:column;gap:.5rem;margin:0 0 1rem}
+input:focus-visible{outline:3px solid ${rust};outline-offset:2px}
+.upload-form{display:flex;flex-direction:column;gap:.5rem;margin:0 0 1rem;background:${white};border:1px solid ${line};border-radius:12px;padding:1rem}
+@media (min-width:40rem){.upload-form{padding:1.25rem}}
 .upload-form label{font-weight:600}
-progress{width:100%;height:.75rem;accent-color:${c("green", "#1e4fa3")}}
+.upload-form p{margin:0}
+progress{width:100%;height:.75rem;accent-color:${green}}
 .progress-row{display:flex;flex-direction:column;gap:.25rem;margin:0 0 .75rem}
 .progress-name{font-weight:600;overflow-wrap:anywhere}
-.results{border:1px solid ${line};border-radius:8px;padding:.75rem;margin:0 0 1rem}
+.results{background:${tint};border:1px solid ${line};border-radius:12px;padding:.75rem 1rem;margin:0 0 1rem}
 .results li{margin:.25rem 0;overflow-wrap:anywhere}
 .files{display:flex;flex-wrap:wrap;gap:.75rem;list-style:none;margin:0 0 1rem}
 .files li{width:9rem}
 .files p{margin:.25rem 0 0;font-weight:600;font-size:.875rem;overflow-wrap:anywhere}
-.tiles{display:grid;grid-template-columns:1fr;gap:.75rem;margin:1rem 0 0}
-@media (min-width:40rem){.tiles{grid-template-columns:1fr 1fr}}
-.tile{position:relative;margin:0;display:flex;flex-direction:column;justify-content:center;min-height:44px}
-.tile:focus-within{outline:3px solid ${c("rust", "#9a3412")};outline-offset:2px}
-.tile h2{font-size:1.125rem;margin:0 0 .25rem}
+.tiles{display:grid;grid-template-columns:1fr;gap:.75rem;margin:0}
+@media (min-width:40rem){.tiles{grid-template-columns:1fr 1fr;gap:1rem}}
+.tile{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:5.5rem;transition:border-color .15s,background-color .15s}
+.tile:hover{border-color:${ink}}
+.tile:focus-within{outline:3px solid ${rust};outline-offset:2px}
+.tile h2{font-size:1.1875rem;margin:0 0 .25rem}
 .tile a{display:flex;align-items:center;min-height:44px;text-decoration:none}
 .tile a:focus-visible{outline:none}
 .tile a::after{content:"";position:absolute;inset:0}
 .tile p{margin:0}
-.rows h2{font-size:1.0625rem;margin:0 0 .5rem}
-.warn{border:2px solid ${c("rust", "#9a3412")};border-radius:8px;padding:.75rem;margin:1rem 0}
+.tile[data-tone=lead]{background:${green};border-color:${green};color:${onGreen}}
+.tile[data-tone=lead] a{color:${onGreen}}
+.tile[data-tone=lead]:hover{background:${greenDeep};border-color:${greenDeep};color:${onGreenDeep}}
+.tile[data-tone=lead]:hover a{color:${onGreenDeep}}
+.tile[data-tone=quiet]{background:transparent;border-style:dashed;border-color:${ink2};color:${ink2}}
+.tile[data-tone=quiet] a{color:${ink2}}
+.warn{border:2px solid ${rust};border-radius:8px;padding:.75rem;margin:1rem 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
 `;
 }
 
-function layout({ title, siteName, email, theme, body }: { title: string; siteName: string; email?: string; theme: ThemeColors; body: string }): string {
+function layout({ title, siteName, email, theme, body, wide }: { title: string; siteName: string; email?: string; theme: ThemeColors; body: string; wide?: boolean }): string {
+  const cls = wide ? "wrap wide" : "wrap";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -198,14 +283,14 @@ function layout({ title, siteName, email, theme, body }: { title: string; siteNa
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header>
-<div class="wrap">
+<div class="${cls}">
 <p><strong>${e(siteName)}</strong> <span class="muted">Owner page</span></p>
 ${email ? `<p class="muted">Signed in as ${e(email)}</p>` : ""}
 </div>
 </header>
 <main id="main">
-<div class="wrap">
-${body}
+<div class="${cls}">
+${wide ? body : `<div class="sheet">\n${body}\n</div>`}
 </div>
 </main>
 </body>
@@ -213,7 +298,7 @@ ${body}
 `;
 }
 
-const wrap = (base: PageBase, title: string, body: string): string => layout({ title, siteName: base.siteName, email: base.email, theme: base.theme, body });
+const wrap = (base: PageBase, title: string, body: string, wide = false): string => layout({ title, siteName: base.siteName, email: base.email, theme: base.theme, body, wide });
 
 function postForm(action: string, fields: Record<string, string>, label: string, primary: boolean): string {
   const hidden = Object.entries(fields)
@@ -266,7 +351,7 @@ function proposalCard(proposal: ProposalView): string {
     `<a class="btn primary" href="/owner/publish?proposal=${encodeURIComponent(proposal.id)}" aria-label="Review and publish: ${e(proposal.summary)}">Review and publish</a>`,
     previewLink(proposal),
   ].join("");
-  return `<li class="card">
+  return `<li class="card wait">
 <h3>${e(proposal.summary)}</h3>
 <p class="muted">Prepared ${time(proposal.createdAt)}</p>
 <h4>Changes in this proposal</h4>
@@ -283,7 +368,7 @@ function changeItem(change: ChangeView): string {
   const failed = change.state === "stuck" && change.failedChecks && change.failedChecks.length > 0 ? `<p>Failed: ${e(change.failedChecks.join(", "))}</p>` : "";
   const label = changeAction(change);
   const action = label ? postForm("/owner/undo", { change: String(change.change) }, label, false) : "";
-  return `<li class="card">
+  return `<li class="row" data-state="${e(change.state.replace(" ", "-"))}">
 <h3>Change ${e(String(change.change))}: ${e(change.title)}</h3>
 <p><span class="tag">${e(STATE_TAGS[change.state])}</span></p>
 <p>${e(STATE_WORDS[change.state])}</p>
@@ -330,7 +415,7 @@ ${upload.onSite ? `<p><span class="tag">On your site</span></p>` : ""}
 }
 
 function uploadsSection(section: UploadsSection): string {
-  if (section.notSetUp) return `<h2>Your uploads</h2>\n<p>Uploads aren't set up on this site yet.</p>`;
+  if (section.notSetUp) return `<div class="sec">\n<h2>Your uploads</h2>\n<p>Uploads aren't set up on this site yet.</p>\n</div>`;
   const { limits } = section;
   const nowMs = Date.parse(section.now);
   const results = section.results && section.results.length > 0
@@ -341,7 +426,8 @@ function uploadsSection(section: UploadsSection): string {
   const items = section.items;
   const empty = items === null || items.length === 0;
   const list = items === null ? `<p>The uploads could not be loaded right now. Try again in a minute.</p>` : empty ? `<p id="upload-empty">Nothing uploaded yet.</p>` : "";
-  return `<h2>Your uploads</h2>
+  return `<div class="sec">
+<h2>Your uploads</h2>
 ${results}<form class="upload-form" id="upload-form" method="post" enctype="multipart/form-data" action="/owner/uploads">
 <label for="upload-files">Choose photos or PDFs</label>
 <input type="file" id="upload-files" name="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf" aria-describedby="upload-limits">
@@ -351,7 +437,8 @@ ${results}<form class="upload-form" id="upload-form" method="post" enctype="mult
 <div id="upload-progress" tabindex="-1"></div>
 <p class="muted" id="upload-status" aria-live="polite"></p>
 ${list}
-<ul class="uploads" id="upload-grid" role="list"${empty ? " hidden" : ""}>${items ? items.map((u) => uploadCard(u, nowMs)).join("\n") : ""}</ul>`;
+<ul class="uploads" id="upload-grid" role="list"${empty ? " hidden" : ""}>${items ? items.map((u) => uploadCard(u, nowMs)).join("\n") : ""}</ul>
+</div>`;
 }
 
 /** Dollars to two decimals; a cost above zero but under a cent reads "under $0.01". */
@@ -362,10 +449,12 @@ function dollars(micros: number): string {
 
 function askSection({ usage, monthlyCredits }: NonNullable<HomeData["ask"]>): string {
   const n = (value: number): string => value.toLocaleString("en-US");
-  return `<h2>Ask box this month</h2>
+  return `<div class="sec">
+<h2>Ask box this month</h2>
 <p>${e(`${n(usage.asks)} of ${n(monthlyCredits)} asks used.`)}</p>
 <p>${e(`Asks this month: ${n(usage.ended.done)} done, ${n(usage.ended.question)} needed a question, ${n(usage.ended.partial)} could not do part, ${n(usage.ended.sent)} sent to Huston Logic.`)}</p>
 <p>${e(`Words read by the AI: ${n(usage.tokensIn)} tokens in, ${n(usage.tokensOut)} tokens out. Estimated cost: ${dollars(usage.costMicros)}.`)}</p>
+</div>
 `;
 }
 
@@ -378,9 +467,9 @@ const HOME_SCREEN_TIP = `<details class="tip">
 `;
 
 function homeTiles(editMode: boolean): string {
-  const tile = (href: string, name: string, line: string): string => `<li class="card tile"><h2><a href="${e(href)}">${e(name)}</a></h2><p>${e(line)}</p></li>`;
+  const tile = (href: string, name: string, line: string, tone?: string): string => `<li class="card tile"${tone ? ` data-tone="${tone}"` : ""}><h2><a href="${e(href)}">${e(name)}</a></h2><p>${e(line)}</p></li>`;
   return `<ul class="tiles plain" role="list">
-${editMode ? tile("/owner/edit", "Edit this site", "Change words and photos right on your pages, then publish with one button.") : tile("#waiting", "Edit this site", "Edit mode isn't on for this site yet.")}
+${editMode ? tile("/owner/edit", "Edit this site", "Change words and photos right on your pages, then publish with one button.", "lead") : tile("#waiting", "Edit this site", "Edit mode isn't on for this site yet.", "quiet")}
 ${tile("/owner/guide", "Your guide", "How your site works and how to change it.")}
 ${tile("/owner/notes", "Your notes", "A short note on your site each month.")}
 ${tile("/owner/connections", "Connections", "What is connected to your site.")}
@@ -390,33 +479,47 @@ ${tile("/owner/connections", "Connections", "What is connected to your site.")}
 export function renderOwnerHome(data: HomeData): string {
   const waiting =
     data.proposals === null
-      ? `<p>The waiting list could not be loaded right now. Try again in a minute.</p>`
+      ? `<p class="quiet">The waiting list could not be loaded right now. Try again in a minute.</p>`
       : data.proposals.length === 0
-        ? `<p>Nothing is waiting.</p>`
+        ? `<p class="quiet">Nothing is waiting.</p>`
         : `<ul class="list" role="list">${data.proposals.map(proposalCard).join("\n")}</ul>`;
   const recent =
     data.changes === null
-      ? `<p>The list of changes could not be loaded right now. Try again in a minute.</p>`
+      ? `<p class="quiet">The list of changes could not be loaded right now. Try again in a minute.</p>`
       : data.changes.length === 0
-        ? `<p>No changes yet.</p>`
-        : `<ol class="list" role="list">${data.changes.map(changeItem).join("\n")}</ol>`;
+        ? `<p class="quiet">No changes yet.</p>`
+        : `<div class="panel"><ol class="list" role="list">${data.changes.map(changeItem).join("\n")}</ol></div>`;
   const tiles = homeTiles(data.editMode === true);
   const ask = data.ask ? askSection(data.ask) : "";
   const body = `<h1>Your site</h1>
 ${tiles}
-${HOME_SCREEN_TIP}${ask}<h2 id="waiting">Waiting for your yes</h2>
+${HOME_SCREEN_TIP}<div class="split">
+<div>
+<div class="sec">
+<h2 id="waiting">Waiting for your yes</h2>
 ${waiting}
+</div>
 ${data.uploads ? uploadsSection(data.uploads) : ""}
+<div class="sec">
 <h2>Recent changes</h2>
 ${recent}
+</div>
+</div>
+<div>
+${ask}<div class="sec">
 <h2>Connect your AI app</h2>
 <p>The connector address is <code>${e(data.siteUrl)}/mcp</code></p>
 <p>For Claude: Settings, Connectors, Add custom connector, paste the address, Connect, sign in with the code sent to your email, then Allow.</p>
 <p>Other AI apps that support connectors with sign-in work the same way.</p>
+</div>
+<div class="sec">
 <h2>What you can change</h2>
-<p>Ask your AI app: \u201CWhat can I change on my site?\u201D It will tell you what you can change by chatting, and what needs ${e(AGENCY_NAME)}.</p>`;
+<p>Ask your AI app: \u201CWhat can I change on my site?\u201D It will tell you what you can change by chatting, and what needs ${e(AGENCY_NAME)}.</p>
+</div>
+</div>
+</div>`;
   const script = data.uploads && !data.uploads.notSetUp ? `\n<script src="/owner/uploads.js" defer></script>` : "";
-  return wrap(data, "Owner page", body + script);
+  return wrap(data, "Owner page", body + script, true);
 }
 
 function confirmFiles(proposal: ProposalView): string {
@@ -484,13 +587,15 @@ ${data.link ? `<p><a class="btn primary" href="${e(data.link.href)}">${e(data.li
 
 export function renderConnections(data: ConnectionsData): string {
   const rows = data.rows
-    .map((row) => `<li class="card rows"><h2>${e(row.name)}</h2><p><span class="tag">${row.connected ? "Connected" : "Not connected"}</span></p><p>${e(row.line)}</p></li>`)
+    .map((row) => `<li class="row" data-state="${row.connected ? "connected" : "not-connected"}"><h2>${e(row.name)}</h2><p><span class="tag">${row.connected ? "Connected" : "Not connected"}</span></p><p>${e(row.line)}</p></li>`)
     .join("\n");
   const body = `<h1>Connections</h1>
 <p>This page only shows what is connected. To connect something, use Send this to ${e(AGENCY_NAME)} or write to ${e(AGENCY_NAME)}.</p>
+<div class="panel">
 <ul class="plain" role="list">
 ${rows}
 </ul>
+</div>
 <p><a class="nav-link" href="/owner">Back to the owner page</a></p>`;
   return wrap(data, "Connections", body);
 }

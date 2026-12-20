@@ -113,6 +113,18 @@ function bodyHtml(note) {
     .join("\n");
 }
 
+/** The screen look of the owner's note and notes list: one white sheet on the silver page. The review copy does not use it. */
+function sheetCss(t) {
+  return `body{background:${t.silver}}
+.wrap{background:${t.white};border:1px solid ${t.line};border-radius:12px;width:calc(100% - 2rem);margin:1.5rem auto 3rem;padding:1.25rem 1rem 1.5rem}
+@media (min-width:40rem){.wrap{padding:2rem 2.5rem 2.5rem}}
+h1{font-size:2rem;font-weight:700}
+.months{list-style:none;padding:0;margin:1.25rem 0 0;border-top:1px solid ${t.line}}
+.months li{margin:0;border-bottom:1px solid ${t.line}}
+.months .link{display:flex;width:100%;min-height:48px;font-weight:600;color:${t.link};text-decoration:underline;text-decoration-color:${t.line};text-underline-offset:.25em}
+.months .link:hover{text-decoration-color:currentColor}`;
+}
+
 function pageShell(title, inner, theme, extraCss = "") {
   const t = themeOf(theme);
   return `<!doctype html>
@@ -162,7 +174,7 @@ export function renderOwnerNote(data, { theme, back } = {}) {
   const note = buildNote(data);
   const backLink = back ? `<p><a class="link" href="${escapeHtml(back)}">All your notes</a></p>` : "";
   const inner = `${backLink}<h1>${escapeHtml(note.title)}</h1>\n<p>${escapeHtml(note.intro)}</p>\n${bodyHtml(note)}\n<p>${escapeHtml(note.signoff)}</p>`;
-  return pageShell(note.title, inner, theme);
+  return pageShell(note.title, inner, theme, sheetCss(themeOf(theme)));
 }
 
 /**
@@ -243,6 +255,6 @@ ${bodyHtml(note).replace(/<h2>/g, "<h4>").replace(/<\/h2>/g, "</h4>")}
 export function renderNotesList(months, { theme, home = "/owner" } = {}) {
   const sorted = [...months].sort().reverse();
   const items = sorted.map((m) => `<li><a class="link" href="/owner/notes/${escapeHtml(m)}">${escapeHtml(monthName(m))}</a></li>`).join("");
-  const inner = `<p><a class="link" href="${escapeHtml(home)}">Owner home</a></p><h1>Your notes</h1>\n<p>A short note about your site, once a month.</p>\n<ul>${items}</ul>`;
-  return pageShell("Your notes", inner, theme);
+  const inner = `<p><a class="link" href="${escapeHtml(home)}">Owner home</a></p><h1>Your notes</h1>\n<p>A short note about your site, once a month.</p>\n<ul class="months">${items}</ul>`;
+  return pageShell("Your notes", inner, theme, sheetCss(themeOf(theme)));
 }
