@@ -1,4 +1,5 @@
 import { log, retryable, TIMEOUT_MS } from "../env.ts";
+import { thrownReason } from "./fail-reason.ts";
 import { isObject, str, type Json } from "./json.ts";
 
 /**
@@ -66,12 +67,33 @@ export interface GitHub {
 export class GitHubError extends Error {
   readonly status: number;
   readonly operation: string;
-  constructor(status: number, operation: string) {
+  /** One fixed word for the log (see `httpReason` and `thrownReason`); never the error's own text. */
+  readonly reason: string;
+  constructor(status: number, operation: string, reason = httpReason(status)) {
     super(`GitHub ${operation} failed (${status})`);
     this.name = "GitHubError";
     this.status = status;
     this.operation = operation;
+    this.reason = reason;
   }
+}
+
+/** A failed reply as one word. Rate limits are told from other 403s by the headers GitHub sets on them. */
+function httpReason(status: number, headers?: Headers): string {
+  if (status === 401) return "auth";
+  if (status === 403 || status === 429) {
+    return headers && (headers.get("x-ratelimit-remaining") === "0" || headers.has("retry-after")) ? "rate_limit" : "http";
+  }
+  if (status === 404) return "not_found";
+  if (status === 409 || status === 422) return "conflict";
+  if (status >= 500) return "server";
+  return "http";
+}
+
+/** The one log line of a GitHub failure: fixed words and a status, and the platform's call limit named plainly. */
+function logFailure(operation: string, status: number, reason: string): void {
+  log("github_error", { operation, status, reason });
+  if (reason === "limit") log("platform_call_limit", { where: "github" });
 }
 
 export interface GitHubOptions {
@@ -199,6 +221,7 @@ export function createGitHub(opts: GitHubOptions): GitHub {
 
   async function raw(operation: string, url: string, init: RequestInit): Promise<Response> {
     let last = 0;
+    let reason = "network";
     // Only reads (and the token exchange) are safe to send twice; a repeated write could open a second pull request.
     const attempts = (init.method ?? "GET") === "GET" || operation === "installation token" ? 2 : 1;
     for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -206,13 +229,15 @@ export function createGitHub(opts: GitHubOptions): GitHub {
         const response = await doFetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
         if (!retryable(response.status) || attempt === attempts) return response;
         last = response.status;
-      } catch {
+        reason = httpReason(response.status, response.headers);
+      } catch (caught) {
         last = 0;
+        reason = thrownReason(caught);
         if (attempt === attempts) break;
       }
     }
-    log("github_error", { operation, status: last });
-    throw new GitHubError(last, operation);
+    logFailure(operation, last, reason);
+    throw new GitHubError(last, operation, reason);
   }
 
   async function installationToken(): Promise<string> {
@@ -221,8 +246,8 @@ export function createGitHub(opts: GitHubOptions): GitHub {
     try {
       jwt = await signAppJwt(opts.appId, opts.privateKeyPem, now());
     } catch {
-      log("github_error", { operation: "app key", status: 0 });
-      throw new GitHubError(0, "app key");
+      logFailure("app key", 0, "key");
+      throw new GitHubError(0, "app key", "key");
     }
     const response = await raw("installation token", `${API}/app/installations/${encodeURIComponent(opts.installationId)}/access_tokens`, {
       method: "POST",
@@ -232,8 +257,9 @@ export function createGitHub(opts: GitHubOptions): GitHub {
     const data = response.ok ? asJson(await response.json().catch(() => null)) : {};
     const token = str(data.token);
     if (!token) {
-      log("github_error", { operation: "installation token", status: response.status });
-      throw new GitHubError(response.status, "installation token");
+      const reason = httpReason(response.status, response.headers);
+      logFailure("installation token", response.status, reason);
+      throw new GitHubError(response.status, "installation token", reason);
     }
     const expires = Date.parse(str(data.expires_at));
     cached = { value: token, expiresAt: Number.isNaN(expires) ? now() + 3600_000 : expires };
@@ -257,8 +283,9 @@ export function createGitHub(opts: GitHubOptions): GitHub {
         const data: unknown = response.status === 204 ? null : await response.json().catch(() => null);
         return { status: response.status, data };
       }
-      log("github_error", { operation, status: response.status });
-      throw new GitHubError(response.status, operation);
+      const reason = httpReason(response.status, response.headers);
+      logFailure(operation, response.status, reason);
+      throw new GitHubError(response.status, operation, reason);
     }
     throw new GitHubError(401, operation);
   }
@@ -343,7 +370,7 @@ export function createGitHub(opts: GitHubOptions): GitHub {
       const messages = errors.map((error) => str(asJson(error).message));
       if (messages.some((message) => /auto[- ]merge is not allowed/i.test(message))) return "not_allowed";
       if (messages.some((message) => message.includes("clean status"))) return "clean";
-      log("github_error", { operation: "enable auto-merge", status: 422 });
+      logFailure("enable auto-merge", 422, "conflict");
       throw new GitHubError(422, "enable auto-merge");
     },
 

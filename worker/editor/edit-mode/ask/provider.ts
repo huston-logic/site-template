@@ -3,6 +3,9 @@
 import { isObject } from "../../json.ts";
 import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_SECTION_TOOLS, ASK_TOOLS, REACHES, SIZE_TOOL, SIZES, type AskModel } from "./contract.ts";
 import type { TokenCounts } from "./meter.ts";
+import { thrownReason } from "../../fail-reason.ts";
+
+export { thrownReason };
 
 /** The sections the ask may add (the pieces the editor offers): the enums of the section tools. */
 export interface SectionTools {
@@ -36,9 +39,14 @@ export interface ProviderInput {
   fetch?: typeof fetch;
 }
 
-/** No answer at all (network, timeout, a non-200 reply): the credit is given back. */
+/**
+ * No answer at all (network, timeout, a non-200 reply): the credit is given back. `reason` is one fixed word for the log:
+ * "timeout", "limit" (the platform's call limit), "request" (the request could not be built or sent as written, such as a
+ * key that cannot be a header), "network", the API's own error type ("authentication_error", "invalid_request_error", ...)
+ * or "http".
+ */
 export type ProviderResult =
-  | { kind: "no-answer"; status: number }
+  | { kind: "no-answer"; status: number; reason: string }
   | { kind: "tool"; name: string; input: unknown; usage: TokenCounts }
   | { kind: "unusable"; usage: TokenCounts };
 
@@ -195,20 +203,31 @@ export function parseAnswer(body: unknown): Exclude<ProviderResult, { kind: "no-
   return { kind: "tool", name: call.name, input: call.input, usage };
 }
 
+/** The API's own error type when it is a short word, else "http". The message is never read. */
+async function refusedReason(response: Response): Promise<string> {
+  try {
+    const body: unknown = await response.json();
+    const type = isObject(body) && isObject(body.error) ? body.error.type : null;
+    return typeof type === "string" && /^[a-z_]{1,40}$/.test(type) ? type : "http";
+  } catch {
+    return "http";
+  }
+}
+
 export async function callAsk(input: ProviderInput): Promise<ProviderResult> {
   const doFetch = input.fetch ?? fetch;
   let response: Response;
   try {
     response = await doFetch(ANTHROPIC_URL, {
       method: "POST",
-      headers: { "x-api-key": input.apiKey, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" },
+      headers: { "x-api-key": input.apiKey.trim(), "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" },
       body: JSON.stringify(askBody(input)),
       signal: AbortSignal.timeout(input.timeoutMs ?? ASK_LIMITS.timeoutMs),
     });
-  } catch {
-    return { kind: "no-answer", status: 0 };
+  } catch (caught) {
+    return { kind: "no-answer", status: 0, reason: thrownReason(caught) };
   }
-  if (response.status !== 200) return { kind: "no-answer", status: response.status };
+  if (response.status !== 200) return { kind: "no-answer", status: response.status, reason: await refusedReason(response) };
   // A 200 was billed even when its body cannot be read in time: it counts as an answer that cannot be used, never a refund.
   try {
     return parseAnswer(await response.json());
