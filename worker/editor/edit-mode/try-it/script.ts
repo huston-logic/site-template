@@ -2657,10 +2657,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var nodes = [heading, ul];
       if (warning) {
         var warn = el("div", "warnbox");
-        warn.setAttribute("role", "status");
         warn.appendChild(icon("warn"));
         warn.appendChild(el("p", "", warning));
         nodes.push(warn);
+        setTimeout(function () { announce(warning); }, 0);
       }
       var acts = el("div", "acts");
       if (kind === "build") {

@@ -169,7 +169,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     const count = say.getByText(/^This changes the price of \d+ pieces\.$/);
     await expect(count).toBeVisible();
     expect(Number(/\d+/.exec((await count.textContent()) ?? "")![0])).toBeGreaterThanOrEqual(moved.length);
-    await expect(say.getByRole("status").filter({ hasText: "That's a lot of prices. Look at the preview before you publish." })).toBeVisible();
+    await expect(say.locator(".warnbox").getByText("That's a lot of prices. Look at the preview before you publish.")).toBeVisible();
     await expect(say.getByText("This uses 5 of your credits. Build it?")).toBeVisible();
     await axeClean(page);
     await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);

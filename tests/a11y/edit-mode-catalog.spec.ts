@@ -362,11 +362,11 @@ test("a bulk price ask is said back with the Worker's lines and a warning, and B
   await activate(page, dlg.getByRole("button", { name: "Send", exact: true }), touch);
   const say = sheet(page);
   await expect(say.getByText("Here is what I think you want:")).toBeVisible();
-  // The AI's line, then the Worker's own: what changes, how many prices, and a warning from ten on.
-  await expect(say.getByRole("listitem").filter({ hasText: "You want the Small size to cost more." })).toBeVisible();
+  // Only the Worker's lines: what changes, how many prices, and a warning from ten on (the AI's own line is not shown).
+  await expect(say.getByText("You want the Small size to cost more.")).toHaveCount(0);
   await expect(say.getByRole("listitem").filter({ hasText: "Small: up 5%, on its multiplier, added amounts and exact prices" })).toBeVisible();
   await expect(say.getByRole("listitem").filter({ hasText: /^This changes the price of \d+ pieces\.$/ })).toBeVisible();
-  await expect(say.getByRole("status").filter({ hasText: "That's a lot of prices. Look at the preview before you publish." })).toBeVisible();
+  await expect(say.locator(".warnbox").getByText("That's a lot of prices. Look at the preview before you publish.")).toBeVisible();
   await expect(say.getByText("This uses 5 of your credits. Build it?")).toBeVisible();
   await expect(bar.getByText("No unpublished changes")).toBeVisible();
   await axeClean(page);

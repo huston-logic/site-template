@@ -140,10 +140,11 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       sayBox.appendChild(ul);
       if (warning) {
         var warn = el("div", "warnbox");
-        warn.setAttribute("role", "status");
         warn.appendChild(icon("warn"));
         warn.appendChild(el("p", "", warning));
         sayBox.appendChild(warn);
+        /* A live region inserted already holding text is skipped, so the warning is spoken once through the editor's own announcer. */
+        setTimeout(function () { announce(warning); }, 0);
       }
       return h;
     }

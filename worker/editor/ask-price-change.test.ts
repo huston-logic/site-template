@@ -7,6 +7,7 @@ import { SIZE_TOOL } from "./edit-mode/ask/contract.ts";
 import type { EditStateData } from "./edit-mode/drafts.ts";
 import { planPriceChange, parsePriceChange } from "./edit-mode/price-change.ts";
 import { accessToken, makeOwnerRig, RIG_SITE, toolReply, type OwnerRig } from "./edit-mode-rig.ts";
+import { GitHubError } from "./github.ts";
 import { seedFiles } from "./test-support.ts";
 
 const PRICING_KEY = "settings:pricing";
@@ -100,7 +101,7 @@ test("a choice change is said back in the Worker's lines with the count, Build a
   r.queue.push(() => sizeUp(choice()));
   const said = await ask(r);
   assert.equal(said.body.outcome, "say-back");
-  assert.deepEqual(said.body.understood, ["You want 14K gold to cost more.", LINE_CHOICE, "This changes the price of 2 designs."]);
+  assert.deepEqual(said.body.understood, [LINE_CHOICE, "This changes the price of 2 designs."]);
   assert.equal(said.body.credits?.left, 99);
   assert.equal((await state(r)).draft.count, 0, "nothing changes before Build");
 
@@ -137,7 +138,7 @@ test("a base change with a filter value changes only those pieces, and says the 
   const r = await rig();
   r.queue.push(() => sizeUp(basePrice(10, "type", "band"), { understood: ["You want band prices up."] }));
   const said = await ask(r, "raise band prices by 10%");
-  assert.deepEqual(said.body.understood, ["You want band prices up.", "Every design's base price (Type: Band): up 10%", "This changes the price of 1 design."]);
+  assert.deepEqual(said.body.understood, ["Every design's base price (Type: Band): up 10%", "This changes the price of 1 design."]);
   const done = await build(r);
   assert.equal(done.body.outcome, "done", done.body.message);
   assert.equal(done.body.message, "Done: design base prices (Type: Band) up 10%, not yet published.");
@@ -154,7 +155,7 @@ test("a base change over 10 pieces is offered to Huston Logic and nothing change
   const big = await ask(r, "raise every price by 5%");
   assert.equal(big.body.outcome, "big", "oval halo, plain band, slim band and 9 rings are 12 base prices");
   assert.equal(big.body.message, "One publish can change at most 10 designs' own prices, so Huston Logic will make this change for you.");
-  assert.deepEqual(big.body.understood?.slice(1), ["Every design's base price: up 5%", "This changes the base price of 12 designs."]);
+  assert.deepEqual(big.body.understood, ["Every design's base price: up 5%", "This changes the base price of 12 designs."]);
   assert.equal((await state(r)).draft.count, 0);
   assert.equal(big.body.credits?.left, 99, "only the first ask");
   // The held write-up is what Send posts to Huston Logic.
@@ -169,25 +170,96 @@ test("a base change over 10 pieces is offered to Huston Logic and nothing change
   assert.equal((await state(ten)).draft.count, 10);
 });
 
-test("an unknown group, choice, filter or a bad percent drops the key and the ask goes on as today", async () => {
+const REJECTED = /^I couldn't make that price change: .+\. You can change prices on the Prices screen\.$/;
+
+test("a price change the Worker cannot make is told in one plain line, spends only the first credit and offers no Build", async () => {
   for (const bad of [{ ...choice(), group: "stones" }, choice(5, "silver"), basePrice(5, "colour", "red"), basePrice(5, "type", "bracelet"), basePrice(5, "type", null), choice(150), choice(-60), choice(0), choice(1.234), { ...choice(), extra: 1 }, "up 5%"]) {
     const r = await rig();
     r.queue.push(() => sizeUp(bad));
     const said = await ask(r);
-    assert.equal(said.body.outcome, "say-back", JSON.stringify(bad));
-    assert.deepEqual(said.body.understood, ["You want 14K gold to cost more."], JSON.stringify(bad));
+    assert.equal(said.body.outcome, "unusable", JSON.stringify(bad));
+    assert.match(said.body.message, REJECTED, JSON.stringify(bad));
     assert.equal(said.body.credits?.left, 99);
+    assert.equal((await build(r)).status, 400, "no say-back is held");
   }
+  const unknown = await rig();
+  unknown.queue.push(() => sizeUp({ ...choice(), group: "stones" }));
+  assert.equal((await ask(unknown)).body.message, "I couldn't make that price change: There is no choice 14k-gold in stones. You can change prices on the Prices screen.");
+});
+
+test("the percent must be a number the owner typed, for a raise or a lowering; page words cannot choose one", async () => {
+  const r = await rig();
+  r.queue.push(() => sizeUp(choice(7)));
+  const said = await ask(r, "raise 14K gold by 5%");
+  assert.equal(said.body.outcome, "unusable");
+  assert.equal(said.body.message, "I couldn't make that price change: the percent has to be a number you typed in your ask. You can change prices on the Prices screen.");
+  for (const [words, percent] of [["lower 14K gold by 10 percent", -10], ["raise 14K gold by 2.5%", 2.5], ["14K gold 5", 5]] as const) {
+    const ok = await rig();
+    ok.queue.push(() => sizeUp(choice(percent)));
+    assert.equal((await ask(ok, words)).body.outcome, "say-back", words);
+  }
+  const wrongSign = await rig();
+  wrongSign.queue.push(() => sizeUp(choice(-5)));
+  assert.equal((await ask(wrongSign, "raise 14K gold by 15%")).body.outcome, "unusable", "15 is not 5");
+});
+
+test("a mixed ask says only the price change is built, and keeps the Huston Logic part on offer", async () => {
+  const r = await rig();
+  r.queue.push(() => sizeUp(choice(), { huston_part: "Taking payments" }));
+  const said = await ask(r);
+  assert.deepEqual(said.body.understood, [LINE_CHOICE, "This changes the price of 2 designs.", "Only the price change is built here."]);
+  assert.equal(said.body.hustonPart, "Taking payments");
+  const done = await build(r);
+  assert.equal(done.body.outcome, "done");
+  assert.equal(done.body.hustonPart, "Taking payments");
+  const sent = await post<{ ok: boolean }>(r, "/owner/edit/ask/send", {});
+  assert.equal(sent.body.ok, true, "the Send offer is still held");
+  const photos = await rig();
+  photos.queue.push(() => sizeUp(choice(), { pages: ["/about-us"] }));
+  assert.ok((await ask(photos)).body.understood?.includes("Only the price change is built here."));
+  const plain = await rig();
+  plain.queue.push(() => sizeUp(choice()));
+  assert.ok(!(await ask(plain)).body.understood?.includes("Only the price change is built here."));
+});
+
+test("a failed first Build leaves the say-back with its price change, and the second Build still applies it", async () => {
+  const r = await rig();
+  r.queue.push(() => sizeUp(choice()));
+  await ask(r);
+  const tree = r.t.github.tree.bind(r.t.github);
+  r.t.github.tree = async () => {
+    throw new GitHubError(503, "read tree");
+  };
+  const down = await build(r);
+  assert.equal(down.body.outcome, "unavailable");
+  assert.equal(down.body.credits?.left, 99);
+  r.t.github.tree = tree;
+  const built = await build(r);
+  assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
+  assert.equal(built.body.credits?.left, 95);
+  assert.equal(r.requests.length, 1, "never a plan call");
+  assert.equal((await state(r)).draft.count, 3);
+});
+
+test("a base change that grew past 10 pieces before Build is told with the over-10 words, not a blank refusal", async () => {
+  const r = await rig(rings(7));
+  r.queue.push(() => sizeUp(basePrice(5)));
+  assert.equal((await ask(r, "raise every price by 5%")).body.outcome, "say-back");
+  const made = await r.t.editor.catalogNew({ email: "owner@example.test" }, { name: "Extra one", description: "A design.", photo: { src: "/images/plain-band.webp", alt: "A band on cloth" }, price: { low: 300, high: 400 } });
+  assert.equal(made.isError, undefined, made.text);
+  const done = await build(r);
+  assert.equal(done.body.outcome, "refused");
+  assert.equal(done.body.message, "One publish can change at most 10 designs' own prices, so Huston Logic will make this change for you.");
 });
 
 test("10 or more prices adds the warning line after the count", async () => {
   const r = await rig(rings(9));
   r.queue.push(() => sizeUp(choice()));
   const said = await ask(r);
-  assert.deepEqual(said.body.understood?.slice(1), [LINE_CHOICE, "This changes the price of 11 designs.", "That's a lot of prices. Look at the preview before you publish."]);
+  assert.deepEqual(said.body.understood, [LINE_CHOICE, "This changes the price of 11 designs.", "That's a lot of prices. Look at the preview before you publish."]);
   const few = await rig(rings(7));
   few.queue.push(() => sizeUp(choice()));
-  assert.deepEqual((await ask(few)).body.understood?.slice(1), [LINE_CHOICE, "This changes the price of 9 designs."]);
+  assert.deepEqual((await ask(few)).body.understood, [LINE_CHOICE, "This changes the price of 9 designs."]);
 });
 
 test("Cancel spends only the first credit and changes nothing", async () => {
@@ -228,8 +300,7 @@ test("with catalog editing off price_change is not offered, not described, and i
   const off = await rig({}, { catalog: false });
   off.queue.push(() => sizeUp(choice()));
   const said = await ask(off);
-  assert.equal(said.body.outcome, "say-back");
-  assert.deepEqual(said.body.understood, ["You want 14K gold to cost more."]);
+  assert.equal(said.body.outcome, "unusable", "as before this change: a size_up with an extra key was not usable");
   const request = off.requests[0] as { system: { text: string }[]; tools: { name: string; input_schema: { properties: Record<string, unknown>; required: string[] } }[]; messages: { content: string }[] };
   const sizeTool = request.tools.find((tool) => tool.name === SIZE_TOOL);
   assert.ok(sizeTool);

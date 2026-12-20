@@ -98,6 +98,7 @@ const SUGGEST_UNUSABLE = "That didn't work, and nothing changed. Try again.";
 const SUGGEST_NOT_TEXT = "Only words can get suggestions. Tap the words you mean.";
 const SUGGEST_EMPTY = "There are no words here yet, so there is nothing to make shorter or friendlier. Type some first.";
 
+const overMessage = (word: { plural: string }): string => `One publish can change at most ${BASE_PIECES_MAX} ${possessive(word.plural)} own prices, so Huston Logic will make this change for you.`;
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 interface Body {
@@ -481,6 +482,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     reach: Reach;
     /** Only with catalog editing on and size "medium": the price change, as a shape (its ids are checked against the draft's tables in `sizeOutcome`). */
     priceChange?: PriceChange;
+    /** The AI sent a price_change (it may not be one the Worker can read). */
+    priceAsked?: true;
   }
 
   const parsed_huston = (value: unknown): string => (typeof value === "string" ? (oneLine(value, ASK_LIMITS.maxHustonPartChars) ?? "") : "");
@@ -488,8 +491,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   /** size_up's input: its five keys (and `huston_part`, `reach`), a size from the list, one to three understood lines; the rest cleaned to what the plan may use. */
   function parseSize(input: unknown, page: string, withCatalog: boolean): SizeInput | null {
     if (!isObject(input)) return null;
-    const keys = Object.keys(input).filter((key) => key !== "reach" && key !== "huston_part" && key !== "price_change").sort().join(",");
-    if (keys !== "needs,pages,photos,size,understood" || Object.keys(input).length > 8) return null;
+    // With catalog editing off the key set is exactly what it was before price_change existed: a size_up that carries the key is unusable.
+    const keys = Object.keys(input).filter((key) => key !== "reach" && key !== "huston_part" && !(withCatalog && key === "price_change")).sort().join(",");
+    if (keys !== "needs,pages,photos,size,understood" || Object.keys(input).length > (withCatalog ? 8 : 7)) return null;
     const { size, understood, needs, pages, photos, reach } = input;
     if (input.huston_part !== undefined && typeof input.huston_part !== "string") return null;
     if (reach !== undefined && !(REACHES as readonly unknown[]).includes(reach)) return null;
@@ -498,9 +502,11 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (lines.length === 0) return null;
     const unique = (list: unknown[], ok: (value: string) => boolean, max: number): string[] => [...new Set(list.filter((item): item is string => typeof item === "string" && ok(item)))].slice(0, max);
     const listed = unique(pages, (value) => PAGE_PATH_RE.test(value), ASK_LIMITS.maxPlanPages);
-    // An unreadable price_change is dropped and the ask goes on as it would without one.
-    const priceChange = withCatalog && size === "medium" ? parsePriceChange(input.price_change) : null;
+    // A price_change that cannot be read is told to the owner in sizeOutcome, never built as a plain medium ask.
+    const priceAsked = withCatalog && size === "medium" && input.price_change !== undefined && input.price_change !== null;
+    const priceChange = priceAsked ? parsePriceChange(input.price_change) : null;
     return {
+      ...(priceAsked ? { priceAsked } : {}),
       ...(priceChange ? { priceChange } : {}),
       size: size as SizeInput["size"],
       understood: lines,
@@ -523,27 +529,34 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const asked = earlier ? `${earlier.ask}\n${body.ask}` : body.ask;
     let priced: PriceChange | undefined;
     let understood = parsed.understood;
-    if (parsed.size === "medium" && parsed.priceChange) {
-      // The Worker checks the change against the draft's own tables and writes its lines itself; the AI's lines stay above them. A change that does not hold is dropped.
-      const checked = await editor.catalogPriceChange(owner, parsed.priceChange, false);
+    if (parsed.priceAsked) {
+      // The Worker checks the change against the draft's own tables and writes its lines itself, in place of the AI's. A change that does not hold is told, never built as a medium ask.
+      const reject = (reason: string) => {
+        log("price_change_rejected");
+        return reply(200, { ok: false, outcome: "unusable", message: `I couldn't make that price change: ${reason.replace(/[.\s]+$/, "")}. You can change prices on the Prices screen.` });
+      };
+      const wanted = parsed.priceChange;
+      if (!wanted) return reject("I couldn't tell which price or percent you meant");
+      // The percent must be a number the owner typed: words on a page can't choose one.
+      const typed = (asked.match(/(?<![\d.])\d+(?:\.\d+)?/g) ?? []).map(Number);
+      if (!typed.includes(Math.abs(wanted.percent))) return reject("the percent has to be a number you typed in your ask");
+      const checked = await editor.catalogPriceChange(owner, wanted, false);
       const found = checked.data;
       if (!checked.isError && found.state === "over") {
         // One publish holds at most 10 files (K1, Q1): a base price change over more pieces is offered to Huston Logic, as any ask that needs them.
         const pageName = data.pages?.find((page) => page.path === body.page)?.name ?? body.page;
-        const asked = earlier ? `${earlier.ask}\n${body.ask}` : body.ask;
-        const seen = [...parsed.understood, found.line, `This changes the base price of ${found.touched} ${found.itemWord.plural}.`];
-        const needs = `${found.line} (${found.touched} ${found.itemWord.plural}).`.slice(0, ASK_LIMITS.maxNeedsChars);
+        const seen = [found.line, `This changes the base price of ${found.touched} ${found.itemWord.plural}.`];
+        const needs = `${found.line} (${found.touched} ${found.itemWord.plural}).${parsed.hustonPart === "" ? "" : ` Also: ${parsed.hustonPart}.`}`.slice(0, ASK_LIMITS.maxNeedsChars);
         await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: asked, understood: seen, needs, where: `${pageName} (${body.page}), the catalog's prices` }), { expirationTtl: ASK_LIMITS.holdSeconds });
-        return reply(200, { ok: true, outcome: "big", message: `One publish can change at most ${BASE_PIECES_MAX} ${possessive(found.itemWord.plural)} own prices, so Huston Logic will make this change for you.`, understood: seen, needs });
+        return reply(200, { ok: true, outcome: "big", message: overMessage(found.itemWord), understood: seen, needs });
       }
-      if (!checked.isError && found.state === "ok") {
-        const lines = sayBackLines(found.line, found.impact.total, found.itemWord, CATALOG_WARN_PIECES);
-        priced = parsed.priceChange;
-        understood = [...parsed.understood, ...lines];
-      }
+      if (checked.isError || found.state !== "ok") return reject(found.state === "invalid" ? found.problem : found.state === "refused" ? (found.problems[0] ?? checked.text) : checked.text);
+      const others = parsed.photos.length > 0 || parsed.hustonPart !== "" || parsed.pages.some((path) => path !== found.catalogPath);
+      understood = [...sayBackLines(found.line, found.impact.total, found.itemWord, CATALOG_WARN_PIECES), ...(others ? ["Only the price change is built here."] : [])];
+      priced = wanted;
     }
     if (parsed.size === "medium") {
-      await kv.put(`asksize:${key}`, JSON.stringify({ sid: crypto.randomUUID().slice(0, 8), page: body.page, ask: asked, understood: parsed.understood, photos: parsed.photos, reach: parsed.reach, ...(priced ? { priceChange: priced } : {}), ...(parsed.hustonPart === "" ? {} : { huston: parsed.hustonPart }) }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
+      await kv.put(`asksize:${key}`, JSON.stringify({ sid: crypto.randomUUID().slice(0, 8), page: body.page, ask: asked, understood: priced ? understood : parsed.understood, photos: parsed.photos, reach: parsed.reach, ...(priced ? { priceChange: priced } : {}), ...(parsed.hustonPart === "" ? {} : { huston: parsed.hustonPart }) }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
       return reply(200, { ok: true, outcome: "say-back", message: "Here is what I think you want:", understood, cost: ASK_COSTS.medium, reach: parsed.reach, ...(parsed.hustonPart === "" ? {} : { hustonPart: parsed.hustonPart }) });
     }
     const pageName = data.pages?.find((page) => page.path === body.page)?.name ?? body.page;
@@ -560,9 +573,13 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   };
 
   /** Build for a held price change: the catalog's own save, with the site's own checks, as one step of history. A change the checks refuse ends like a plan that could not be used (the extra asks are kept). */
-  async function buildPriceChange(owner: Owner, key: string, change: PriceChange, ends: { giveBack: () => Promise<void>; failed: (end: boolean) => Promise<void>; retry: string }): Promise<{ status: number; body: AskAnswer }> {
+  async function buildPriceChange(owner: Owner, key: string, change: PriceChange, ends: { giveBack: () => Promise<void>; failed: (end: boolean) => Promise<void>; retry: string; hustonPart: string; page: string; asked: string; understood: string[] }): Promise<{ status: number; body: AskAnswer }> {
     const saved = await editor.catalogPriceChange(owner, change, true);
     const found = saved.data;
+    if (found.state === "over") {
+      await ends.failed(true);
+      return reply(200, { ok: false, outcome: "refused", message: overMessage(found.itemWord) });
+    }
     const problems = found.state === "refused" ? found.problems : found.state === "invalid" ? [found.problem] : [];
     if (saved.isError || found.state !== "ok") {
       if (problems.length === 1 && problems[0] === GITHUB_DOWN) {
@@ -576,8 +593,10 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     }
     await kv.delete(`asksize:${key}`);
     const tour = found.catalogPath === null ? [] : change.target === "choice" ? [{ page: found.catalogPath, label: found.label }] : found.pieces.map((piece) => ({ page: found.catalogPath as string, label: `${piece.name}'s base price` }));
+    // A part only Huston Logic can do stays on offer, as after any Build: Send uses the same held write-up.
+    if (ends.hustonPart !== "") await kv.put(`askout:${key}`, JSON.stringify({ page: ends.page, ask: ends.asked, understood: ends.understood, needs: ends.hustonPart, where: `${ends.page}, and the catalog's prices` }), { expirationTtl: ASK_LIMITS.holdSeconds });
     await meter.recordEnd("done");
-    return reply(200, { ok: true, outcome: "done", message: `Done: ${found.label}, not yet published.`, count: found.count ?? 0, changed: [], ...(tour.length > 0 ? { tour } : {}) });
+    return reply(200, { ok: true, outcome: "done", message: `Done: ${found.label}, not yet published.`, count: found.count ?? 0, changed: [], ...(tour.length > 0 ? { tour } : {}), ...(ends.hustonPart === "" ? {} : { hustonPart: ends.hustonPart, addedEvents: false }) });
   }
 
   async function build(owner: Owner, chosen?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }> {
@@ -630,7 +649,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const retry = attempt < ASK_LIMITS.maxBuildAttempts ? " Press Build to try once more, or Cancel." : " That was the second try, so ask again from the start (that takes 1 ask).";
     try {
       // A price change was checked at the say-back and has its own edits: no plan call, the same scaling as the chat tool, one step of history.
-      if (priceChange) return await buildPriceChange(owner, key, priceChange, { giveBack, failed, retry });
+      if (priceChange) return await buildPriceChange(owner, key, priceChange, { giveBack, failed, retry, hustonPart, page, asked, understood });
       const outline = await editor.planOutline(owner);
       if (outline.isError || !outline.data) {
         await giveBack();
