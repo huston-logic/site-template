@@ -136,6 +136,12 @@ a{color:inherit}
 #print{display:none !important}
 .draft{top:auto;bottom:0;right:0;border:3px solid #000}
 }
+@media screen{
+body{background:var(--tint)}
+main{background:#fff;border:1px solid var(--line);border-radius:12px;margin:1.5rem auto 3rem;width:calc(100% - 2rem);padding:1.5rem 1.25rem 3rem}
+.back{display:inline-flex;align-items:center;min-height:44px;margin:0 0 .5rem}
+}
+@media print{.back{display:none !important}}
 @media (max-width:30rem){h1,.cover .name{font-size:1.75rem}h2{font-size:1.4rem}.card li{font-size:1.15rem}}
 `;
 }
@@ -339,7 +345,7 @@ ${css(data)}</style>
 <body>
 <main id="main">
 ${draft}
-${cover(data, options)}
+${options.printScript ? `<a class="back" href="/owner">Back to the owner page</a>\n` : ""}${cover(data, options)}
 ${glance(data)}
 ${signingIn(data)}
 ${tapping(data, options)}

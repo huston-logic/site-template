@@ -184,3 +184,27 @@ test("the editor says plainly when the sign-in has run out and offers Sign in ag
   assert.ok(EDIT_SCRIPT.includes('el("a", "", "Sign in again")'));
   assert.ok(EDIT_SCRIPT.includes('"/owner/edit?to=" + encodeURIComponent(location.pathname)'));
 });
+
+test("text on the accent is white when it reaches 4.5 to 1 and ink when the brand color is light", () => {
+  const dark = renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true });
+  assert.match(dark, /\.btn\.primary\{[^}]*color:#ffffff\}/);
+  assert.match(dark, /\.tile\[data-tone=lead\]\{[^}]*color:#ffffff\}/);
+  const light = renderOwnerHome({ ...base, theme: { ...base.theme, green: "#9ad0ff", greenDeep: "#7ab8f0" }, proposals: [], changes: [], editMode: true });
+  assert.match(light, /\.btn\.primary\{[^}]*color:#1c1917\}/);
+  assert.match(light, /\.tile\[data-tone=lead\]\{[^}]*color:#1c1917\}/);
+  assert.doesNotMatch(light, /#ffffff;color:#ffffff|background:#ffffff;color:#1c1917;display/);
+  // A mid-tone where neither reaches 4.5 to 1 takes the better of the two (white, 4.3 to 1, over ink, 4.1 to 1).
+  const mid = renderOwnerHome({ ...base, theme: { ...base.theme, green: "#7a7a7a", greenDeep: "#6a6a6a" }, proposals: [], changes: [], editMode: true });
+  assert.match(mid, /\.btn\.primary\{[^}]*color:#ffffff\}/);
+  const short = renderOwnerHome({ ...base, theme: { ...base.theme, green: "#9adf" }, proposals: [], changes: [], editMode: true });
+  assert.match(short, /\.btn\.primary\{[^}]*color:#1c1917\}/);
+});
+
+test("home: the ask box sits in the side column, after the main sections, and states carry a dot class", () => {
+  const ask = { usage: { month: "2026-01", cacheRead: 0, cacheWrite: 0, asks: 1, ended: { done: 1, question: 0, partial: 0, sent: 0 }, tokensIn: 1, tokensOut: 1, costMicros: 0 }, monthlyCredits: 10 };
+  const home = renderOwnerHome({ ...base, proposals: [proposal], changes: [{ change: 1, title: "A", state: "live", publishedAt: "2026-01-01T10:00:00.000Z" }], ask });
+  const order = ["Waiting for your yes", "Recent changes", "Ask box this month", "Connect your AI app", "What you can change"].map((h) => home.indexOf(`>${h}</h2>`));
+  assert.ok(order.every((i) => i > 0));
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.match(home, /<li class="row" data-state="live">/);
+});

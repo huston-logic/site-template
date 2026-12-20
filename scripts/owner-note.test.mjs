@@ -70,3 +70,12 @@ test("site notes: editor off writes nothing; on writes the list and each month; 
   assert.deepEqual(writeOwnerNotes(outEmpty, { editor: { enabled: true } }, join(empty, "missing")), []);
   assert.equal(existsSync(join(outEmpty, "_owner")), false);
 });
+
+test("the note pages take only hex colors from the theme: anything else falls back, so it cannot leave the style block", async () => {
+  const { renderOwnerNote, renderNotesList } = await import("./owner-note/render.mjs");
+  const theme = { white: "red}</style><script>alert(1)</script>", silver: "#f5f5f4", link: "url(x)" };
+  for (const page of [renderOwnerNote(fullData(), { theme, back: "/owner/notes" }), renderNotesList(["2026-11"], { theme })]) {
+    assert.doesNotMatch(page, /<script|url\(|alert/);
+    assert.match(page, /background:#ffffff/);
+  }
+});
