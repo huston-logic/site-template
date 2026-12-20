@@ -53,6 +53,7 @@ export function makeFakeIo({ root, hostingMd, siteConfigText, ruleset, overrides
       accessApps: [],
       widgets: [],
       failPaths: {},
+      subscriptions: [{ id: "sub-1", rate_plan: { id: "workers_paid", public_name: "Workers Paid" } }],
     },
     ...otherOverrides,
   };
@@ -173,6 +174,7 @@ export function makeFakeIo({ root, hostingMd, siteConfigText, ruleset, overrides
     if (!m) throw new Error(`fake io: no cf route ${method} ${path}`);
     const rest = m[1];
     let r;
+    if (rest === "/subscriptions") return cfOk(s.cf.subscriptions);
     if (rest === "/workers/subdomain") return s.cf.subdomain ? cfOk({ subdomain: s.cf.subdomain }) : err(404, 10007, "no subdomain");
     if ((r = /^\/workers\/scripts\/([^/]+)\/secrets$/.exec(rest))) return s.cf.workerSecrets === null ? err(404, 10007, "This Worker does not exist on your account.") : cfOk(s.cf.workerSecrets.map((name) => ({ name, type: "secret_text" })));
     if (rest === "/storage/kv/namespaces") {
