@@ -287,7 +287,8 @@ export function createGitHub(opts: GitHubOptions): GitHub {
       logFailure(operation, response.status, reason);
       throw new GitHubError(response.status, operation, reason);
     }
-    throw new GitHubError(401, operation);
+    logFailure(operation, 401, "auth");
+    throw new GitHubError(401, operation, "auth");
   }
 
   const get = async (operation: string, path: string) => asJson((await call(operation, "GET", `${repoPath}${path}`)).data);

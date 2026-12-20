@@ -73,6 +73,7 @@ test("a no-answer carries one fixed reason word, never the error's text", async 
   assert.deepEqual(await failWith(named("AbortError")), { kind: "no-answer", status: 0, reason: "timeout" });
   assert.deepEqual(await failWith(new TypeError("Invalid header value.")), { kind: "no-answer", status: 0, reason: "request" });
   assert.deepEqual(await failWith(new Error("Too many subrequests by single Worker invocation.")), { kind: "no-answer", status: 0, reason: "limit" });
+  assert.deepEqual(await failWith(new Error("Too many API requests by single Worker invocation.")), { kind: "no-answer", status: 0, reason: "limit" });
   assert.deepEqual(await failWith(new Error("sk-secret offline")), { kind: "no-answer", status: 0, reason: "network" });
 });
 

@@ -5,7 +5,8 @@
 export function thrownReason(caught: unknown): string {
   const name = caught instanceof Error ? caught.name : "";
   if (name === "TimeoutError" || name === "AbortError") return "timeout";
-  if (caught instanceof Error && /too many subrequests/i.test(caught.message)) return "limit";
+  // The platform's two per-request call caps: outside fetches and calls to Cloudflare's own services such as KV (developers.cloudflare.com/workers/platform/limits).
+  if (caught instanceof Error && /too many (subrequests|api requests)/i.test(caught.message)) return "limit";
   if (caught instanceof TypeError || caught instanceof RangeError || caught instanceof SyntaxError) return "request";
   return "network";
 }
