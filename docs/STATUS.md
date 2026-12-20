@@ -9,7 +9,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 merged, #111 and #112 queued for auto-merge.
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 to #112 merged with every required check green.
 - **Edit mode (#61 to #104), off by default:** every sheet starts with the ask line (type or speak; free commands cost no credit, #104); one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Catalog editing in Edit mode (#110 to #112), off by default** (`editor.editMode.catalog.enabled`): tap a piece to change its words, photos,
@@ -138,13 +138,13 @@ Earlier lines were copied to the master and moved to `docs/history/STATUS-histor
 Process run of Grant's brief of 20 December. Opus planned, reviewed and wrote the design; Sonnet implemented (up to three in parallel
 worktrees); Haiku wrote the docs. Spec and plan: `docs/superpowers/specs/2026-12-20-catalog-editing-design.md`, `plans/2026-12-20-catalog-editing.md`.
 - **#110** (merged, every required check green): pieces by tapping, new draft pieces, hide, unavailable, the visitor price in one module, try-it.
-- **#111** (auto-merge queued): the Prices screen, a piece's prices and option groups, a check before saving. CI caught a test tapping too early: fixed.
-- **#112** (auto-merge queued): bulk price asks, the try-it sample, `docs/EDITING.md` (Edit mode catalog, port notes, the phone check), this file.
+- **#111** (merged, green): the Prices screen, a piece's prices and option groups, a check before saving. CI caught a test tapping too early: fixed.
+- **#112** (merged, green): bulk price asks, the try-it sample, `docs/EDITING.md` (Edit mode catalog, port notes, the phone check), this file.
 - Three reviews per PR and a screenshot critique; about 40 findings fixed. No dependency, threshold or money-path change. Needs Grant 0, 38, 51 corrected.
 
 | Measure | Value |
 |---|---|
-| Wall-clock time | about 00:30 to 03:45 UTC |
-| Commits | 22 across #110 to #112 |
+| Wall-clock time | about 00:30 to 03:40 UTC (all three merged) |
+| Commits | 22 across #110 to #112, plus this one |
 | Time in checks | about 1 hour (`check:fast` per commit, 4 full checks, the catalog and ask browser specs) |
 | Time waiting on CI | about 40 minutes, in parallel with the next PR's work |
