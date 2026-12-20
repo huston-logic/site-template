@@ -50,7 +50,7 @@ async function openPiece(page: Page, thing: Locator, touch: boolean, name: strin
   const dlg = await openAt(page, thing, touch);
   await expect(dlg.locator(".tiles button").first()).toHaveAccessibleName("Piece");
   await activate(page, tile(dlg, "Piece"), touch);
-  const view = sheet(page, name);
+  const view = sheet(page, named(name));
   await expect(view).toBeVisible();
   return view;
 }
@@ -63,6 +63,8 @@ async function openAt(page: Page, thing: Locator, touch: boolean): Promise<Locat
   await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
   return dlg;
 }
+/** The sheet names a long piece by its first 22 characters, cut at a word. */
+const named = (name: string): RegExp => new RegExp(`^${name.slice(0, 10).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 const card = (page: Page, slug: string): Locator => page.locator(`[data-hl-doc="item:catalog/${slug}"]`).first();
 const photoAlts = (view: Locator): Promise<string[]> => view.locator(".frows img").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("alt") ?? ""));
 
@@ -86,7 +88,7 @@ test("a card opens the Piece tile first; its screen is axe-clean with big target
   await words.getByLabel("Name").fill("Tall jug, ash glaze (new)");
   await axeClean(page);
   await press(words.getByRole("button", { name: "Save" }), touch);
-  const again = sheet(page, "Tall jug, ash glaze (new)");
+  const again = sheet(page, named("Tall jug, ash glaze (new)"));
   await expect(again).toBeVisible();
   await expect(bar.getByText("1 unpublished change")).toBeVisible();
   await expect(again.getByRole("button", { name: /^Name: Tall jug, ash glaze \(new\)/ })).toBeFocused();
@@ -129,7 +131,7 @@ test("photos: make cover, earlier and later reorder them, Remove keeps at least 
   await add.getByLabel("Describe the photo").fill("The jug on a table, from above");
   await axeClean(page);
   await press(add.getByRole("button", { name: "Add photo" }), touch);
-  await expect.poll(() => photoAlts(sheet(page, String(MANY.data["name"])))).toEqual([a, d, b, "The jug on a table, from above"]);
+  await expect.poll(() => photoAlts(sheet(page, named(String(MANY.data["name"]))))).toEqual([a, d, b, "The jug on a table, from above"]);
 });
 
 test("filters save as one change, and a piece is marked unavailable and available again", async ({ page, context, browserName }, testInfo) => {
@@ -174,7 +176,7 @@ test("a hidden piece is found under Catalog, Not on your site, and shown again; 
   await axeClean(page);
   await expectTargets(list);
   await activate(page, row, touch);
-  const piece = sheet(page, FIRST_NAME);
+  const piece = sheet(page, named(FIRST_NAME));
   await press(piece.getByRole("button", { name: "Show on the site again" }), touch);
   await expect(piece.getByText("Hidden from your site")).toHaveCount(0);
   await expect(piece.getByRole("button", { name: "Hide from the site" })).toBeVisible();
@@ -192,6 +194,8 @@ test("New, Piece: a short form with a photo starts a draft, and Show on the site
   await expectTargets(form);
   await form.getByRole("button", { name: "Add as a draft" }).click();
   await expect(form.getByRole("alert")).toContainText("name");
+  await expect(form.getByLabel("Name", { exact: true })).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByLabel("Name", { exact: true })).toBeFocused();
   await form.getByLabel("Name", { exact: true }).fill("Garnet pendant");
   await form.getByLabel("Description").fill("A garnet on a fine chain.");
   const chooser = page.waitForEvent("filechooser");
@@ -202,7 +206,9 @@ test("New, Piece: a short form with a photo starts a draft, and Show on the site
   await form.getByLabel("Lowest price").fill("300");
   await form.getByLabel("Highest price").fill("200");
   await form.getByRole("button", { name: "Add as a draft" }).click();
-  await expect(form.getByRole("alert")).toContainText("low not above the high");
+  await expect(form.getByRole("alert")).toContainText("The highest price can't be below the lowest.");
+  await expect(form.getByLabel("Highest price")).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByLabel("Highest price")).toBeFocused();
   await form.getByLabel("Price on request").check();
   await expect(form.getByLabel("Lowest price")).toBeDisabled();
   await press(form.getByRole("button", { name: "Add as a draft" }), touch);

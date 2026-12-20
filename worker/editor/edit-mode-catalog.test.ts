@@ -523,3 +523,46 @@ test("an old stored draft with the earlier item shapes is still read, and a malf
   assert.ok(read.data, read.text);
   assert.equal(read.data.draft.count, 4, "the name, ann, shown and older; the malformed entry is not counted");
 });
+
+test("a change to a new piece is refused while a publish is in flight", async () => {
+  const t = make();
+  ok(await t.editor.catalogNew(owner, { name: "Pearl studs", description: "Two pearls.", photo: { src: "/images/plain-band.webp", alt: "Studs" }, price: "ask" }));
+  const key = [...t.kv.store.keys()].find((k) => k.startsWith("editdraft:")) as string;
+  const stored = JSON.parse(t.kv.store.get(key)?.value ?? "{}") as Record<string, unknown>;
+  stored.published = { change: 7, edits: [] };
+  t.kv.store.set(key, { value: JSON.stringify(stored), ttl: undefined });
+  const refused = await t.editor.editSave(owner, { page: "item:catalog/pearl-studs", pointer: "/name", value: "Pearl drops" });
+  assert.equal(refused.isError, true);
+  assert.match(problems(refused)[0], /Wait until your last publish is live/);
+});
+
+test("Take back of a catalog change already in the draft works after the flag is turned off", async () => {
+  const t = make();
+  ok(await t.editor.catalogStatus(owner, { slug: "plain-band", status: "archived" }));
+  ok(await t.editor.catalogNew(owner, { name: "Pearl studs", description: "Two pearls.", photo: { src: "/images/plain-band.webp", alt: "Studs" }, price: "ask" }));
+  // The same draft, read by an editor whose flag is now off.
+  const off = make(false);
+  for (const [key, held] of t.kv.store) off.kv.store.set(key, held);
+  assert.equal((await off.editor.catalogStatus(owner, { slug: "stacking-ring", status: "archived" })).isError, true, "a new change needs the flag");
+  ok(await off.editor.itemSave(owner, { action: "restore-doc", item: "catalog/plain-band" }));
+  ok(await off.editor.itemSave(owner, { action: "remove-doc", item: "catalog/pearl-studs" }));
+  assert.equal((await state(off)).draft.count, 0);
+});
+
+test("hiding a piece whose file is a draft is already hidden; no step", async () => {
+  const t = make();
+  assert.deepEqual(problems(await t.editor.catalogStatus(owner, { slug: "sample-ring", status: "archived" })), ["That piece is already hidden."]);
+  assert.equal((await state(t)).draft.count, 0);
+});
+
+test("a field edit on a new piece changes its change-row signature, and null removes available at publish", async () => {
+  const t = make();
+  ok(await t.editor.catalogNew(owner, { name: "Pearl studs", description: "Two pearls.", photo: { src: "/images/plain-band.webp", alt: "Studs" }, price: "ask" }));
+  ok(await t.editor.editSave(owner, { page: "item:catalog/pearl-studs", pointer: "/name", value: "Pearl drops" }));
+  assert.match((await state(t)).draft.changes?.[0].text ?? "", /Added piece: Pearl drops/);
+  ok(await save(t, "plain-band", "/available", false));
+  const main = await publish(t);
+  assert.equal(fileOf(main, "plain-band").available, false);
+  ok(await save(t, "plain-band", "/available", null));
+  assert.equal("available" in fileOf(await publish(t), "plain-band"), false);
+});

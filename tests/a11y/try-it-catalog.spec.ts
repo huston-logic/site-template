@@ -15,6 +15,8 @@ async function openAt(page: Page, thing: Locator, touch: boolean): Promise<Locat
   await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
   return dlg;
 }
+/** The sheet names a long piece by its first 22 characters, cut at a word. */
+const named = (name: string): RegExp => new RegExp(`^${name.slice(0, 10).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 const card = (page: Page, slug: string): Locator => page.locator(`[data-hl-doc="item:catalog/${slug}"]`).first();
 
 test.describe("catalog editing in try-it mode, at 390 wide", () => {
@@ -34,7 +36,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(dlg.locator(".tiles button").first()).toHaveAccessibleName("Piece");
     await expect(tile(dlg, "Catalog")).toBeVisible();
     await activate(page, tile(dlg, "Piece"), touch);
-    const view = sheet(page, FIRST_NAME);
+    const view = sheet(page, named(FIRST_NAME));
     await expect(view).toBeVisible();
     await expect(view.getByText("Visitors see: ")).toBeVisible();
     await axeClean(page);
@@ -42,7 +44,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     const words = sheet(page, "Name");
     await words.getByLabel("Name").fill("Tall jug, tried here");
     await press(words.getByRole("button", { name: "Save" }), touch);
-    const again = sheet(page, "Tall jug, tried here");
+    const again = sheet(page, named("Tall jug, tried here"));
     await expect(again).toBeVisible();
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await press(again.getByRole("button", { name: "Mark unavailable" }), touch);
@@ -54,13 +56,13 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     const back = await openAt(page, card(page, FIRST.slug), touch);
     await activate(page, tile(back, "Piece"), touch);
-    const kept = sheet(page, "Tall jug, tried here");
+    const kept = sheet(page, named("Tall jug, tried here"));
     await expect(kept.getByText("Not available right now", { exact: true })).toBeVisible();
     // The example's own unavailable piece can be made available again.
     await page.keyboard.press("Escape");
     const other = await openAt(page, card(page, UNAVAILABLE.slug), touch);
     await activate(page, tile(other, "Piece"), touch);
-    const free = sheet(page, String(UNAVAILABLE.data["name"]));
+    const free = sheet(page, named(String(UNAVAILABLE.data["name"])));
     await press(free.getByRole("button", { name: "Mark available" }), touch);
     await expect(free.getByRole("button", { name: "Mark unavailable" })).toBeVisible();
     expect(owner).toEqual([]);

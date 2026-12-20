@@ -1620,7 +1620,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     });
     live.sort(function (a, b) { return a.order - b.order; });
     rest.sort(function (a, b) { return b.at - a.at; });
-    return { ok: true, itemWord: file.settings.itemWord, filters: file.settings.filters, pieces: live.map(function (x) { return x.row; }).concat(rest.map(function (x) { return x.row; })) };
+    return { ok: true, words: { unavailable: window.HLCatalog ? window.HLCatalog.words.unavailableTag : "" }, itemWord: file.settings.itemWord, filters: file.settings.filters, pieces: live.map(function (x) { return x.row; }).concat(rest.map(function (x) { return x.row; })) };
   }
   /* The document the sheet's Piece screen reads (the same shape the Worker gives a catalog piece). */
   function tryCatDoc(file, slug) {

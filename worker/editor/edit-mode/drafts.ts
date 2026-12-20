@@ -1373,7 +1373,7 @@ function rowSigs(draft: Draft): Map<string, string> {
       else if (moved.has(entry.from)) out.set(key, `moved${kept.indexOf(entry)}`);
     }
   }
-  for (const [key, entry] of Object.entries(draft.items)) out.set(`i:${key}`, isAdded(entry) ? `added:${entry.status ?? "live"}:${String(entry.added.status ?? "")}` : isStatusChange(entry) ? `status:${entry.status}` : "out");
+  for (const [key, entry] of Object.entries(draft.items)) out.set(`i:${key}`, isAdded(entry) ? `added:${entry.status ?? "live"}:${JSON.stringify(entry.added)}` : isStatusChange(entry) ? `status:${entry.status}` : "out");
   for (const [page, byKey] of Object.entries(draft.lists)) {
     if (has(draft.pages, page)) continue;
     for (const [key, list] of Object.entries(byKey)) {
@@ -1779,9 +1779,9 @@ function build(deps: DraftDeps): Built {
     return { text: countText(draft), data: { count: countOf(draft) } };
   }
 
-  /** One field set on a page or a document: checked, built with the whole draft, then stored. */
   /** A change to a piece the owner added in this draft (no file yet): judged like any piece, then merged into the piece the draft will add. */
   async function saveAddedPiece(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown, key: string, entry: { added: Record<string, unknown>; status?: "draft" }): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
+    if (draft.published) return problemsOf([PUBLISHING]);
     const derived: Snapshot = { ...snapshot, items: new Map([...snapshot.items, [key, entry.added]]) };
     const located = locate(registry, derived, page, pointer, value);
     if (!located.ok) return problemsOf([located.problem]);
@@ -1802,6 +1802,7 @@ function build(deps: DraftDeps): Built {
     return { text: countText(draft), data: { count: countOf(draft) } };
   }
 
+  /** One field set on a page or a document: checked, built with the whole draft, then stored. */
   async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
     const addedKey = isCatalogKey(page) ? page.slice("item:".length) : null;
     const addedEntry = addedKey === null ? undefined : draft.items[addedKey];
@@ -2358,8 +2359,8 @@ function build(deps: DraftDeps): Built {
           items[key] = { added: made.item };
         } else {
           const named = parseItemKey(input.item);
-          // A catalog piece is hidden, not taken out, and only while catalog editing is on.
-          const hides = named?.kind === "catalog" && deps.catalog === true;
+          // A catalog piece is hidden, not taken out. A new change needs catalog editing on; taking back one already in the draft never does.
+          const hides = named?.kind === "catalog" && (deps.catalog === true || draft.items[`${named.kind}/${named.slug}`] !== undefined);
           if (!named || (ITEM_WORD[named.kind] === undefined && !hides)) return problemsOf(["Say which item."]);
           key = `${named.kind}/${named.slug}`;
           word = itemWordFor(named.kind, snapshot);
@@ -2460,7 +2461,9 @@ function build(deps: DraftDeps): Built {
         } else {
           if (!isObject(live)) return problemsOf([`There is no ${word} called "${slug}".`]);
           name = typeof live.name === "string" ? live.name : slug;
-          if (pieceStatus(draft, key, live) === status) return problemsOf([`That ${word} is already ${status === "live" ? "shown" : "hidden"}.`]);
+          const effective = pieceStatus(draft, key, live);
+          // A piece whose file is a draft was never shown, so it is already hidden.
+          if (effective === status || (effective === "draft" && status === "archived")) return problemsOf([`That ${word} is already ${status === "live" ? "shown" : "hidden"}.`]);
           if (live.status === status) delete items[key];
           else if (!itemsTouched(draft).has(key) && itemsTouched(draft).size >= MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items. Publish these first, then ${status === "live" ? "show" : "hide"} the next ${word}.`]);
           else items[key] = { status };

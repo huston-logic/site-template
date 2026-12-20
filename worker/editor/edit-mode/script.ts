@@ -2209,6 +2209,15 @@ const RAW_SCRIPT = String.raw`"use strict";
     var w = String(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
     return w.length > n ? w.slice(0, n - 1).trimEnd() + "…" : w;
   }
+  /* Words cut back to a whole word, with one ellipsis character and no stray full stop before it. */
+  function cutWords(text, n) {
+    var w = String(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+    if (w.length <= n) return w;
+    var head = w.slice(0, n - 1);
+    var at = head.lastIndexOf(" ");
+    if (at > n / 2) head = head.slice(0, at);
+    return head.replace(/[\s.,;:!?-]+$/, "") + "…";
+  }
   /* A thing under the tap, in plain words with its current words cut to 40 characters (build 10, T3). */
   function altName(a) {
     if (a.kind === "section") return "This section";
@@ -3305,10 +3314,29 @@ const RAW_SCRIPT = String.raw`"use strict";
     nodes.push(g);
     return g;
   }
+  var CAT_ERR_N = 0;
   function catErr() {
     var e = el("p", "err");
     e.setAttribute("role", "alert");
+    e.id = "hl-cat-e" + (++CAT_ERR_N);
     return e;
+  }
+  /* A refusal is tied to its field: the field is invalid and the message describes it (with the ids it already had), until the next attempt clears it. */
+  function catBad(bad, input, err, text, keep) {
+    err.textContent = text;
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", (keep ? keep + " " : "") + err.id);
+    bad.push({ input: input, keep: keep || "" });
+    input.focus({ preventScroll: true });
+  }
+  function catClear(bad, err) {
+    err.textContent = "";
+    bad.forEach(function (b) {
+      b.input.removeAttribute("aria-invalid");
+      if (b.keep) b.input.setAttribute("aria-describedby", b.keep);
+      else b.input.removeAttribute("aria-describedby");
+    });
+    bad.length = 0;
   }
   function catThumb(src) {
     var frame = el("div", "fthumb");
@@ -3345,15 +3373,15 @@ const RAW_SCRIPT = String.raw`"use strict";
     }
     if (p.status === "draft") host.appendChild(el("p", "snote", "Draft: not on your site yet"));
     if (p.status === "archived") host.appendChild(el("p", "snote", "Hidden from your site"));
-    if (p.available === false) host.appendChild(el("p", "snote", "Not available right now"));
+    if (p.available === false) host.appendChild(el("p", "snote", CAT.data && CAT.data.words && CAT.data.words.unavailable ? CAT.data.words.unavailable : "Not available right now"));
     if (p.shown) host.appendChild(el("p", "snote", "Visitors see: " + p.shown));
-    nodes.push(host);
-
     var nameF = docField(doc, "/name");
     var descF = docField(doc, "/description");
+    if (nameF && String(nameF.value).length > 22) host.insertBefore(el("p", "snote fname", String(nameF.value)), host.firstChild);
+    nodes.push(host);
     var gw = catPart(nodes, "words", "Words");
-    if (nameF) addAct(gw, "Name: " + cut(nameF.value, 40), function () { pieceWordsView(slug, "/name"); }, "", "name");
-    if (descF) addAct(gw, "Description: " + cut(descF.value, 40), function () { pieceWordsView(slug, "/description"); }, "", "description");
+    if (nameF) addAct(gw, "Name: " + cutWords(nameF.value, 40), function () { pieceWordsView(slug, "/name"); }, "", "name");
+    if (descF) addAct(gw, "Description: " + cutWords(descF.value, 40), function () { pieceWordsView(slug, "/description"); }, "", "description");
 
     var gp = catPart(nodes, "photos", "Photos");
     var list = el("ul", "frows");
@@ -3380,10 +3408,10 @@ const RAW_SCRIPT = String.raw`"use strict";
         next.splice(to, 0, moved);
         return next;
       };
-      if (i > 0) make("Make cover", "cover", function () { pieceSave(slug, "/photos", put(i, 0), "cover-0"); });
-      if (i > 0) make("Earlier", "earlier", function () { pieceSave(slug, "/photos", put(i, i - 1), "earlier-" + (i - 1)); });
-      if (i < total - 1) make("Later", "later", function () { pieceSave(slug, "/photos", put(i, i + 1), "later-" + (i + 1)); });
-      if (total > 1) make("Remove", "remove", function () { pieceSave(slug, "/photos", p.photos.filter(function (x, at) { return at !== i; }), "remove-" + Math.min(i, total - 2)); });
+      if (i > 0) make("Make cover", "cover", function () { pieceSave(slug, "/photos", put(i, 0), "cover-0", null, "Photo 1 of " + total + ", the cover"); });
+      if (i > 0) make("Earlier", "earlier", function () { pieceSave(slug, "/photos", put(i, i - 1), "earlier-" + (i - 1), null, "Photo " + i + " of " + total); });
+      if (i < total - 1) make("Later", "later", function () { pieceSave(slug, "/photos", put(i, i + 1), "later-" + (i + 1), null, "Photo " + (i + 2) + " of " + total); });
+      if (total > 1) make("Remove", "remove", function () { pieceSave(slug, "/photos", p.photos.filter(function (x, at) { return at !== i; }), "remove-" + Math.min(i, total - 2), null, "Photo removed. " + (total - 1) + " left."); });
       li.appendChild(acts);
       list.appendChild(li);
     });
@@ -3431,7 +3459,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     else if (p.status === "archived") addAct(gs, "Show on the site again", function () { pieceStatus(slug, "live", "Shown again. It is on your site when you publish."); }, "", "status");
     else addAct(gs, "Show on the site", function () { pieceStatus(slug, "live", "Shown. It is on your site when you publish."); }, "", "status");
     nodes.push(err);
-    showView({ id: "piece", title: nameF ? cut(nameF.value, 40) : cap(word), sub: cap(word), nodes: nodes });
+    showView({ id: "piece", title: nameF ? cutWords(nameF.value, 22) : cap(word), sub: cap(word), nodes: nodes });
     sh.err = err;
     if (focusAct) {
       var f = sh.body.querySelector('[data-act="' + focusAct + '"]');
@@ -3446,14 +3474,14 @@ const RAW_SCRIPT = String.raw`"use strict";
     }
   }
   /* One change to one part of the piece, through the draft like every other change; the screen is drawn again from what the Worker holds. */
-  function pieceSave(slug, pointer, value, focusAct, busyBtn) {
+  function pieceSave(slug, pointer, value, focusAct, busyBtn, said) {
     sheetSay("");
     if (busyBtn) busyBtn.setAttribute("aria-disabled", "true");
     return api("POST", DRAFT_URL, { page: pieceKey(slug), pointer: pointer, value: value }).then(function (res) {
       if (busyBtn) busyBtn.removeAttribute("aria-disabled");
       if (!res.ok) { sheetSay(words(res.problems, res.message || "That could not be saved.")); return false; }
       return refresh().then(function () {
-        announce(CHANGED);
+        announce(said || CHANGED);
         if (sh.open) showPiece(slug, "", focusAct);
         return true;
       });
@@ -3464,7 +3492,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     api("POST", CAT_URL + "/status", { slug: slug, status: status }).then(function (res) {
       if (!res.ok) { sheetSay(words(res.problems, res.message || "That could not be changed.")); return; }
       return Promise.all([refresh(), loadCatalog()]).then(function () {
-        announce(CHANGED);
+        announce(note);
         if (sh.open) showPiece(slug, note, "status");
       });
     }).catch(catFail);
@@ -3490,16 +3518,14 @@ const RAW_SCRIPT = String.raw`"use strict";
     n();
     input.setAttribute("aria-describedby", count.id);
     var err = catErr();
+    var bad = [];
     var back = pointer === "/name" ? "name" : "description";
     var save = button("Save", "primary", function () {
       if (save.getAttribute("aria-disabled") === "true") return;
       var v = input.value.trim();
-      err.textContent = "";
-      input.removeAttribute("aria-invalid");
+      catClear(bad, err);
       if (v.length < rule.min || v.length > rule.max) {
-        err.textContent = rule.label + " needs " + rule.min + " to " + rule.max + " characters. It has " + v.length + ".";
-        input.setAttribute("aria-invalid", "true");
-        input.focus({ preventScroll: true });
+        catBad(bad, input, err, rule.label + " needs " + rule.min + " to " + rule.max + " characters. It has " + v.length + ".", count.id);
         return;
       }
       if (v === String(f.value || "")) { showPiece(slug, "", back); return; }
@@ -3628,8 +3654,9 @@ const RAW_SCRIPT = String.raw`"use strict";
       phh.id = "hl-new-photo";
       gph.setAttribute("aria-labelledby", phh.id);
       gph.appendChild(phh);
-      if (BOOT.uploadsOn) addAct(gph, "Choose a photo", function () { chooseFile("image/*", function (input) { upload(input, ctl, prev, note, chosen); }); }, "", "new-photo");
-      else addAct(gph, "Choose a photo", null, NO_UPLOADS, "new-photo");
+      var choose;
+      if (BOOT.uploadsOn) choose = addAct(gph, "Choose a photo", function () { chooseFile("image/*", function (input) { upload(input, ctl, prev, note, chosen); }); }, "", "new-photo");
+      else choose = addAct(gph, "Choose a photo", null, NO_UPLOADS, "new-photo");
       gph.appendChild(prev);
       gph.appendChild(note);
       block.nodes.forEach(function (n) { gph.appendChild(n); });
@@ -3678,20 +3705,25 @@ const RAW_SCRIPT = String.raw`"use strict";
           gf.appendChild(fs);
         });
       }
+      var bad = [];
       var add = button("Add as a draft", "primary", function () {
         if (add.getAttribute("aria-disabled") === "true") return;
-        err.textContent = "";
+        catClear(bad, err);
         var nm = nameIn.value.trim();
         var ds = descIn.value.trim();
-        if (nm.length < 1 || nm.length > 80) { err.textContent = "Give the " + word + " a name of 1 to 80 characters."; nameIn.focus({ preventScroll: true }); return; }
-        if (ds.length < 1 || ds.length > 600) { err.textContent = "Describe the " + word + " in 1 to 600 characters."; descIn.focus({ preventScroll: true }); return; }
-        if (!chosen.id) { err.textContent = uploading ? "The photo is still being added." : "Choose a photo first."; return; }
+        if (nm.length < 1 || nm.length > 80) { catBad(bad, nameIn, err, "Give the " + word + " a name of 1 to 80 characters."); return; }
+        if (ds.length < 1 || ds.length > 600) { catBad(bad, descIn, err, "Describe the " + word + " in 1 to 600 characters."); return; }
+        if (!chosen.id) { catBad(bad, choose, err, uploading ? "The photo is still being added." : "Choose a photo first."); return; }
         var text = needAlt(block.alt, err);
-        if (!text) return;
+        if (!text) { block.alt.setAttribute("aria-describedby", "hl-alt-help hl-alt-count " + err.id); bad.push({ input: block.alt, keep: "hl-alt-help hl-alt-count" }); return; }
         var price = "ask";
         if (!ask.checked) {
-          if (!/^[0-9]{1,7}$/.test(low.value.trim()) || !/^[0-9]{1,7}$/.test(high.value.trim())) { err.textContent = 'Give a lowest and a highest price in whole numbers, or choose "Price on request".'; low.focus({ preventScroll: true }); return; }
-          price = { low: parseInt(low.value.trim(), 10), high: parseInt(high.value.trim(), 10) };
+          var lowText = low.value.trim();
+          var highText = high.value.trim();
+          if (!/^[0-9]{1,7}$/.test(lowText)) { catBad(bad, low, err, "Give the lowest price as a whole number."); return; }
+          if (!/^[0-9]{1,7}$/.test(highText)) { catBad(bad, high, err, "Give the highest price as a whole number."); return; }
+          if (parseInt(highText, 10) < parseInt(lowText, 10)) { catBad(bad, high, err, "The highest price can't be below the lowest."); return; }
+          price = { low: parseInt(lowText, 10), high: parseInt(highText, 10) };
         }
         var chosenFilters = {};
         boxes.forEach(function (b) { if (b.box.checked) (chosenFilters[b.filter] = chosenFilters[b.filter] || []).push(b.box.value); });
@@ -3699,7 +3731,7 @@ const RAW_SCRIPT = String.raw`"use strict";
         api("POST", CAT_URL + "/new", { name: nm, description: ds, photo: { src: "upload:" + chosen.id, alt: text }, price: price, filters: chosenFilters }).then(function (res) {
           add.removeAttribute("aria-disabled");
           if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be added."); return; }
-          announce(CHANGED);
+          announce("Added as a draft. Choose Show on the site, then publish, when it's ready.");
           loadCatalog().catch(function () {});
           pieceView(res.slug, "Added as a draft. Choose Show on the site, then publish, when it's ready.", "status");
         }).catch(function (e) { add.removeAttribute("aria-disabled"); catFail(e); });

@@ -3,6 +3,7 @@
 import type { EditorConfig } from "../../config.ts";
 import { BASE_HEADERS, jsonResponse } from "../../http.ts";
 import { readBody } from "../../read-body.ts";
+import { catalogWords } from "../../../src/content/catalog.ts";
 import { MAX_DOC_KEYS } from "../../../src/edit-mode/doc-fields.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { isObject } from "../json.ts";
@@ -245,7 +246,7 @@ export async function handleEditMode(
     if (!ctx.config.catalog) return no(404, NOT_FOUND);
     if (sub === "catalog") {
       if (method !== "GET") return no(405, "That is not something this page does.");
-      return answer(await ctx.editor.catalogState(owner));
+      return answer(await ctx.editor.catalogState(owner), { words: { unavailable: catalogWords.unavailableTag } });
     }
   }
   if (sub.startsWith("ask/big/")) {
