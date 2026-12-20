@@ -904,7 +904,8 @@ You can change the catalog by tapping, with no chat. Tap a piece in the gallery,
 - **Photos.** Add a photo, make a photo the cover, move it earlier or later, or remove it. A piece has 1 to 6 photos. The first is the cover. Adding a photo uses the upload and alt text steps in "Uploads".
 - **Filters.** A tick box for each value your catalog already offers. A new filter or a new value is Huston Logic work.
 - **Base price.** A low and a high figure, or "Price on request".
-- **Its own amounts.** One row for each choice the piece uses, such as "Adds with 14k gold". A choice with an exact price shows "Price with 18k gold" instead.
+- **Its option groups.** Tick the groups the piece uses (Metal, Stone type). A new piece starts with the groups most pieces use.
+- **Its own amounts.** One row for each choice of each group the piece uses, such as "Adds with 14k gold". A choice with an exact price shows "Price with 18k gold" instead.
 - **Visitors see.** Under the price fields. It shows the visitor's price for the piece, for example "Visitors see: $1,200 to $1,800". It is worked out from the draft, so you see it before anything is published.
 
 The state buttons on the Piece screen never delete anything.
@@ -943,7 +944,7 @@ A base price change that would touch more than 10 pieces is not built. The say-b
 
 - One publish holds at most 10 pieces' own files. A pricing-table change is one file, however many prices it moves.
 - The site publishes at most 10 times a day and takes at most 50 uploads a day.
-- These stay with Huston Logic: new filters or filter values, new option groups or choices, renaming ids, the currency, and which option groups a piece uses.
+- These stay with Huston Logic: new filters or filter values, new option groups or choices, renaming ids and the currency.
 
 **Turn it on for one site (Huston Logic).** Edit mode must be on, and uploads too if the owner adds photos. The catalog flag is off by default.
 
@@ -967,7 +968,7 @@ A base price change that would touch more than 10 pieces is not built. The say-b
 2. Change the piece's name and add a photo. Undo brings the old name back.
 3. Open the Prices part of the piece and change an amount. "Visitors see" changes, and nothing is published.
 4. From the Catalog tile, open **Prices** and change what one choice adds, so that many pieces move. The warning shows, and Save reads "Change N prices".
-5. Tap the sample ask "Raise every 14k gold price by 5%". The say-back shows how many prices change. Press **Build**, and the visitor price changes. Then press **Mark unavailable** and **Hide**, find the piece under **Catalog**, then **Not on your site**, and show it again.
+5. Tap the sample ask "Raise every small size price by 5%" (the example catalog is pottery, with a glaze and a size). The say-back shows how many prices change. Press **Build**, and the visitor price changes. Then press **Mark unavailable** and **Hide**, find the piece under **Catalog**, then **Not on your site**, and show it again.
 
 ### Setting up a catalog on one site (Huston Logic)
 

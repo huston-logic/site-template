@@ -39,9 +39,9 @@ async function expectTargets(scope: Locator): Promise<void> {
   }
 }
 
-async function start(page: Page, context: Parameters<typeof ownerSession>[1], browserName: string, testInfo: Parameters<typeof isTouch>[0], path = "/blocks"): Promise<{ bar: Locator; touch: boolean }> {
+async function start(page: Page, context: Parameters<typeof ownerSession>[1], browserName: string, testInfo: Parameters<typeof isTouch>[0], path = "/blocks", ai?: object): Promise<{ bar: Locator; touch: boolean }> {
   if (isTouch(testInfo)) await page.setViewportSize({ width: 390, height: 844 });
-  await ownerSession(page, context, browserName, files(), { assets, site: { ...SITE, catalog: true } });
+  await ownerSession(page, context, browserName, files(), { assets, site: { ...SITE, catalog: true }, ...(ai ? { ai } : {}) });
   await page.goto(path);
   const bar = page.getByRole("region", { name: "Edit mode" });
   await expect(bar.getByText("No unpublished changes")).toBeVisible();
@@ -351,4 +351,32 @@ test("the Prices screen: a change that moves ten or more prices warns and says h
   await activate(page, sheet(page, "Prices").getByRole("button", { name: /^Small jug/ }).first(), touch);
   await expect(nameLine(sheet(page, PIECE))).toHaveText(/^Small jug/);
   await expect(sheet(page, PIECE).getByLabel("Lowest price")).toBeFocused();
+});
+
+test("a bulk price ask is said back with the Worker's lines and a warning, and Build lands it as one step with Undo", async ({ page, context, browserName }, testInfo) => {
+  // Asking is offered only on a page the site holds as a file; the showcase is code, so its HTML is served at the catalog page's address.
+  await page.route("**/catalog", async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/blocks", route.request().url()).href }) }));
+  const { bar, touch } = await start(page, context, browserName, testInfo, "/catalog", {});
+  const dlg = await openAt(page, card(page, FIRST.slug), touch);
+  await dlg.getByRole("textbox", { name: "Ask for a change" }).fill("raise every small size price by 5%");
+  await activate(page, dlg.getByRole("button", { name: "Send", exact: true }), touch);
+  const say = sheet(page);
+  await expect(say.getByText("Here is what I think you want:")).toBeVisible();
+  // The AI's line, then the Worker's own: what changes, how many prices, and a warning from ten on.
+  await expect(say.getByRole("listitem").filter({ hasText: "You want the Small size to cost more." })).toBeVisible();
+  await expect(say.getByRole("listitem").filter({ hasText: "Small: up 5%, on its multiplier, added amounts and exact prices" })).toBeVisible();
+  await expect(say.getByRole("listitem").filter({ hasText: /^This changes the price of \d+ pieces\.$/ })).toBeVisible();
+  await expect(say.getByRole("status").filter({ hasText: "That's a lot of prices. Look at the preview before you publish." })).toBeVisible();
+  await expect(say.getByText("This uses 5 of your credits. Build it?")).toBeVisible();
+  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await axeClean(page);
+  await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);
+  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  // The show-what-changed tour names the change, and the history step is the one change.
+  await expect(page.getByRole("status").filter({ hasText: "Changed: Small prices up 5%" })).toBeVisible();
+  const undo = bar.getByRole("button", { name: /^Undo: Small prices up 5%/ });
+  await expect(undo).toBeVisible();
+  await axeClean(page);
+  await activate(page, undo, touch);
+  await expect(bar.getByText("No unpublished changes")).toBeVisible();
 });

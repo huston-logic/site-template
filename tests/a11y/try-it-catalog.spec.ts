@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { exampleCatalog } from "../../src/catalog/example";
+import { scaleChoice } from "../../src/catalog/scale";
+import { shownPrice } from "../../src/catalog/shown-price";
 import { activate, axeClean, chooseFile, isTouch, PNG, press, sheet, tile, webkitHeaders } from "./edit-sheet-support";
 
 // Catalog editing in try-it mode (docs/superpowers/specs/2026-12-20-catalog-editing-design.md, K4): the showcase's example catalog on
@@ -135,5 +137,60 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     const back = await openAt(page, card(page, FIRST.slug), touch);
     await activate(page, tile(back, "Piece"), touch);
     await expect(sheet(page, PIECE).getByText("Visitors see: $70 to $90").first()).toBeVisible();
+  });
+
+  test("the catalog sample ask says how many prices move, Build raises them as one step, the Piece screen shows the new price, and Undo puts it back", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    // The sample raises the Small size by 5%; the cards show the first choices, so a piece with a size option shows a new price.
+    const asked = "Raise every small size price by 5%";
+    const scaled = scaleChoice(exampleCatalog.pricing, "size", "small", 5, 1);
+    if (!scaled.ok) throw new Error(scaled.problem);
+    const priced = (item: (typeof exampleCatalog.items)[number], table = exampleCatalog.pricing): string => shownPrice({ price: item.data["price"] as never, options: item.data["options"] as string[], perPerson: item.data["perPerson"] === true }, table, item.slug);
+    const moved = exampleCatalog.items.filter((item) => priced(item) !== priced(item, scaled.table));
+    expect(moved.length).toBeGreaterThan(10);
+    const piece = moved[0]!;
+    const name = String(piece.data["name"]);
+    const before = priced(piece);
+    const after = priced(piece, scaled.table);
+    expect(after).not.toBe(before);
+    const owner: string[] = [];
+    page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/owner")) owner.push(request.url()); });
+
+    await page.goto("/blocks?try-it");
+    const bar = page.getByRole("region", { name: "Edit mode demo" });
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    const dlg = await openAt(page, card(page, piece.slug), touch);
+    await expect(dlg.getByRole("group", { name: "Try a sample:" }).getByRole("button", { name: asked, exact: true })).toBeVisible();
+    await activate(page, dlg.getByRole("button", { name: asked, exact: true }), touch);
+
+    const say = sheet(page, "Sample answer");
+    await expect(say.getByText("Here is what I think you want:")).toBeVisible();
+    await expect(say.getByRole("listitem").filter({ hasText: "Small: up 5%, on its multiplier, added amounts and exact prices" })).toBeVisible();
+    const count = say.getByText(/^This changes the price of \d+ pieces\.$/);
+    await expect(count).toBeVisible();
+    expect(Number(/\d+/.exec((await count.textContent()) ?? "")![0])).toBeGreaterThanOrEqual(moved.length);
+    await expect(say.getByRole("status").filter({ hasText: "That's a lot of prices. Look at the preview before you publish." })).toBeVisible();
+    await expect(say.getByText("This uses 5 of your credits. Build it?")).toBeVisible();
+    await axeClean(page);
+    await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+
+    const open = async (): Promise<Locator> => {
+      const first = await openAt(page, card(page, piece.slug), touch);
+      await activate(page, tile(first, "Piece"), touch);
+      const view = sheet(page, named(name));
+      await expect(view).toBeVisible();
+      return view;
+    };
+    const changed = await open();
+    await expect(changed.getByText(`Visitors see: ${after}`).first()).toBeVisible();
+    await axeClean(page);
+    await page.keyboard.press("Escape");
+    await activate(page, bar.getByRole("button", { name: /^Undo: your ask: Raise every small size price/ }), touch);
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    const back = await open();
+    await expect(back.getByText(`Visitors see: ${before}`).first()).toBeVisible();
+    expect(owner).toEqual([]);
   });
 });

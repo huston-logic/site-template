@@ -1508,6 +1508,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var cutEvery = function (t) { var one = String(t).replace(/\s+/g, " ").trim(); return one.length > 24 ? one.slice(0, 23).trimEnd() + "\u2026" : one; };
       return "everywhere: " + cutEvery(b.was) + " \u2192 " + cutEvery(b.value);
     }
+    if (name === "catalog/save" && typeof b.ask === "string" && b.ask) return "your ask: " + tryQuote(b.ask).slice(0, 40);
     if (name === "catalog/save") return "changed " + (res && res.label ? res.label : "prices");
     if (name === "catalog/new") return "added " + (res && res.word ? res.word : "piece") + " " + (res && res.slug ? res.slug : "");
     if (name === "catalog/status") return (b.status === "archived" ? "hid " : "showed ") + (res && res.word ? res.word : "piece") + " " + String(b.slug || "");
@@ -2536,6 +2537,62 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       take(button, SAMPLE_WORDS.button, "You want the button to read more like an invitation.");
       return edits.length >= 2 ? { ask: "Make the whole page friendlier", edits: edits, lines: lines } : null;
     }
+    /* The catalog sample (catalog editing spec, B4 and Q8): one choice of the example catalog, raised by a percent, with the Worker's own lines worked out in this tab. */
+    var SAMPLE_PRICE = { ask: "Raise every small size price by 5%", group: "size", choice: "small", percent: 5 };
+    var SAMPLE_PRICE_WARN_AT = 10;
+    var SAMPLE_PRICE_WARN = "That's a lot of prices. Look at the preview before you publish.";
+    function samplePrices() {
+      return BOOT.catalog && window.HLCatalog && typeof window.HLCatalog.scaleChoice === "function" ? { ask: SAMPLE_PRICE.ask, prices: true } : null;
+    }
+    /* The edits a price save takes and the say-back's lines, or null when the example's table can't take the change. */
+    function samplePricePlan(file) {
+      var table = tryPricing(file);
+      var scaled = window.HLCatalog.scaleChoice(table, SAMPLE_PRICE.group, SAMPLE_PRICE.choice, SAMPLE_PRICE.percent, 1);
+      if (!scaled.ok) return null;
+      var edits = [];
+      if (!tryEqual(table.groups, scaled.table.groups)) edits.push({ page: "settings:pricing", pointer: "/groups", value: scaled.table.groups });
+      ["exact", "amounts"].forEach(function (kind) {
+        var was = table[kind] || {};
+        var now = scaled.table[kind] || {};
+        Object.keys(now).forEach(function (slug) { if (!tryEqual(was[slug], now[slug])) edits.push({ page: "settings:pricing", pointer: "/" + kind + "/" + slug, value: now[slug] }); });
+      });
+      var checked = tryPriceCheck(file, { edits: edits }, false);
+      if (!checked || checked.ok === false || checked.problems.length) return null;
+      var group = null;
+      table.groups.forEach(function (g) { if (g.id === SAMPLE_PRICE.group) group = g; });
+      var picked = null;
+      if (group) group.choices.forEach(function (c) { if (c.id === SAMPLE_PRICE.choice) picked = c; });
+      if (!picked) return null;
+      var word = file.settings.itemWord;
+      var total = checked.impact.total;
+      var lines = [
+        picked.label + ": up " + SAMPLE_PRICE.percent + "%, on its " + ("add" in picked ? "added amounts and exact prices" : "multiplier, added amounts and exact prices"),
+        total === 0 ? "No " + word.singular + "'s price changes." : "This changes the price of " + total + " " + (total === 1 ? word.singular : word.plural) + "."
+      ];
+      if (total >= SAMPLE_PRICE_WARN_AT) lines.push(SAMPLE_PRICE_WARN);
+      return { edits: edits, lines: lines, total: total, word: total === 1 ? word.singular : word.plural };
+    }
+    function samplePriceSay(sample) {
+      tryCatalog().then(function (file) {
+        var plan = file ? samplePricePlan(file) : null;
+        if (!plan) { announce("That could not be played."); return; }
+        sample.lines = plan.lines;
+        sampleSayBack(sample, null, "build");
+      });
+    }
+    function samplePricePlay(sample, open) {
+      if (open) closeSheet({});
+      tryCatalog().then(function (file) {
+        var plan = file ? samplePricePlan(file) : null;
+        if (!plan) { announce("That could not be played."); return null; }
+        return api("POST", "/edit/catalog/save", { edits: plan.edits, ask: sample.ask }).then(function (res) {
+          if (!res || res.ok === false) { announce((res && res.message) || "That could not be played."); return null; }
+          return refresh().then(function () {
+            announce("Sample answer played: the price of " + plan.total + " " + plan.word + " changed in this tab, nothing saved. Undo takes it back.");
+          });
+        });
+      });
+    }
     function sampleEvents() {
       return {
         ask: "Make me an events page tied to my calendar",
@@ -2558,6 +2615,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     /* A line shown and also spoken: results are announced in the editor's live region. */
     function samplePlay(sample, open) {
       if (sample.events) { samplePlayEvents(sample, open); return; }
+      if (sample.prices) { samplePricePlay(sample, open); return; }
       var targets = [];
       (sample.edits || []).forEach(function (e) {
         var label = "words";
@@ -2591,8 +2649,19 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var heading = el("p", "snote", "Here is what I think you want:");
       heading.id = "hl-sample-head";
       var ul = el("ul", "");
-      sample.lines.forEach(function (line) { ul.appendChild(el("li", "", line)); });
+      var warning = null;
+      sample.lines.forEach(function (line) {
+        if (line === SAMPLE_PRICE_WARN) warning = line;
+        else ul.appendChild(el("li", "", line));
+      });
       var nodes = [heading, ul];
+      if (warning) {
+        var warn = el("div", "warnbox");
+        warn.setAttribute("role", "status");
+        warn.appendChild(icon("warn"));
+        warn.appendChild(el("p", "", warning));
+        nodes.push(warn);
+      }
       var acts = el("div", "acts");
       if (kind === "build") {
         /* The reach (build 10, E2): this page or the whole site, switched before Build. The demo plays this page's words either way; on a real site the plan's outline follows the choice. */
@@ -2645,6 +2714,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var medium = sampleMedium();
       var us = sampleUs();
       var events = sampleEvents();
+      var prices = samplePrices();
       var wrap = el("div", "samples");
       var lead = el("p", "cl", "Try a sample:");
       lead.id = "hl-samples-label";
@@ -2665,6 +2735,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (medium) add(medium, "sample-medium", function () { sampleSayBack(medium, null, "build"); });
       add(us, "sample-us", function () { sampleSayBack(us, null, "send"); });
       add(events, "sample-events", function () { sampleSayBack(events, null, "build"); });
+      if (prices) add(prices, "sample-prices", function () { samplePriceSay(prices); });
       wrap.appendChild(row);
       wrap.appendChild(el("p", "help", "These are prepared answers, not a live AI. Nothing is sent or saved."));
       return wrap;

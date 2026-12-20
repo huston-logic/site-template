@@ -5,6 +5,7 @@
 import module from "node:module";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { ADD_MAX, ADD_MIN, MULTIPLY_DECIMALS, MULTIPLY_MAX, MULTIPLY_MIN, PRICE_MAX } from "../src/catalog/schema.ts";
 
 const SOURCES = ["../src/brand/color.ts", "../src/brand/contrast-pairs.ts", "../src/brand/derive.ts", "../src/edit-mode/judge.ts"];
 
@@ -53,8 +54,15 @@ export function itemsScript() {
 
 const CATALOG_SOURCES = ["../src/content/catalog.ts", "../src/catalog/price.ts", "../src/catalog/shown-price.ts"];
 
-/** The script text: defines `window.HLCatalog` (the catalog's one price function and the words a visitor sees as a piece's price), from the files the Worker and the site's cards run. */
+/** The limits scale.ts reads from schema.ts (which imports more than the demo needs): the same numbers, as constants of the script. */
+const SCALE_LIMITS = { ADD_MAX, ADD_MIN, MULTIPLY_DECIMALS, MULTIPLY_MAX, MULTIPLY_MIN, PRICE_MAX };
+
+/** The script text: defines `window.HLCatalog` (the catalog's one price function, the words a visitor sees as a piece's price and the percent change the chat tool and the bulk ask share), from the files the Worker and the site's cards run. */
 export function catalogScript() {
   const parts = CATALOG_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
-  return `(function () {\n${parts.join("\n")}\nwindow.HLCatalog = { priceRange: priceRange, defaultRange: defaultRange, formatRange: formatRange, shownPrice: shownPrice, shownPriceOf: shownPriceOf, words: catalogWords };\n})();\n`;
+  const limits = Object.entries(SCALE_LIMITS).map(([name, value]) => `const ${name} = ${JSON.stringify(value)};`);
+  // scale.ts keeps its own helpers (price.ts has an `isRecord` of its own), so it runs in a scope of its own.
+  const scale = flatten(readFileSync(fileURLToPath(new URL("../src/catalog/scale.ts", import.meta.url)), "utf8"));
+  const scaled = `const HLScale = (function () {\n${limits.join("\n")}\n${scale}\nreturn { scaleChoice: scaleChoice, scaleBase: scaleBase };\n})();`;
+  return `(function () {\n${parts.join("\n")}\n${scaled}\nwindow.HLCatalog = { priceRange: priceRange, defaultRange: defaultRange, formatRange: formatRange, shownPrice: shownPrice, shownPriceOf: shownPriceOf, words: catalogWords, scaleChoice: HLScale.scaleChoice, scaleBase: HLScale.scaleBase };\n})();\n`;
 }

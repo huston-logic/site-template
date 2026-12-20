@@ -6,6 +6,7 @@ import { brandJudgeScript, catalogScript, factsScript, itemsScript } from "./bra
 import { judgeSwatch } from "../src/edit-mode/judge.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
 import { shownPrice } from "../src/catalog/shown-price.ts";
+import { scaleBase, scaleChoice } from "../src/catalog/scale.ts";
 import { aiFacts, aiVoice } from "../src/edit-mode/ai-context.ts";
 import { checkAddress, checkHours, checkSocial, formatHours } from "../src/settings/business-facts.ts";
 
@@ -124,4 +125,19 @@ test("the catalog script defines only window.HLCatalog and shows every example p
     const item = { price: data.price, options: data.options, perPerson: data.perPerson === true };
     assert.equal(window.HLCatalog.shownPrice(item, exampleCatalog.pricing, slug), shownPrice(item, exampleCatalog.pricing, slug), slug);
   }
+});
+
+test("the catalog script scales a choice and the base prices exactly as src/catalog/scale.ts does, limits included", () => {
+  const window = {};
+  vm.runInContext(catalogScript(), vm.createContext({ window, structuredClone }));
+  const table = { ...exampleCatalog.pricing, amounts: { "small-jug-cobalt-glaze": { "glaze-colour": { ash: 0, cobalt: 35 } } } };
+  for (const [group, choice, percent] of [["size", "small", 5], ["glaze-colour", "cobalt", 5], ["size", "large", -50], ["size", "huge", 5], ["glaze-colour", "ash", 5], ["size", "small", 100000]]) {
+    // A table crosses the vm boundary as data: compare by JSON, as the page's own fetch result would.
+    assert.equal(JSON.stringify(window.HLCatalog.scaleChoice(JSON.parse(JSON.stringify(table)), group, choice, percent, 1)), JSON.stringify(scaleChoice(table, group, choice, percent, 1)), `${group} ${choice} ${percent}`);
+  }
+  const items = exampleCatalog.items.slice(0, 5).map(({ slug, data }) => ({ slug, price: data.price }));
+  for (const percent of [5, -50, 100]) {
+    assert.equal(JSON.stringify(window.HLCatalog.scaleBase(JSON.parse(JSON.stringify(items)), percent, 1)), JSON.stringify(scaleBase(items, percent, 1)), String(percent));
+  }
+  assert.equal(window.HLCatalog.scaleChoice(table, "size", "small", 5, 1).table.groups[1].choices[0].multiply, 1.05);
 });
