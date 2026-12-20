@@ -39,9 +39,12 @@ export interface CheckRun {
 export type CommitFile = { path: string; content: string } | { path: string; bytes: Uint8Array };
 
 export interface GitHub {
+  /** The commit `main` points at and its tree, in one call. */
   headOfMain(): Promise<{ commit: string; tree: string }>;
   tree(treeSha: string): Promise<TreeEntry[]>;
   fileAt(commit: string, path: string): Promise<string | null>;
+  /** The text of each blob by its git sha, many to a call (up to 100 per GraphQL query). A binary or missing blob is null. */
+  blobs(shas: readonly string[]): Promise<Map<string, string | null>>;
   createCommit(input: { baseCommit: string; files: CommitFile[]; message: string }): Promise<string>;
   setBranch(name: string, sha: string): Promise<void>;
   deleteBranch(name: string): Promise<void>;
@@ -87,6 +90,11 @@ export interface GitHubOptions {
 }
 
 const API = "https://api.github.com";
+const SHA_RE = /^[0-9a-f]{40}$/;
+/** GraphQL allows many aliases in one query; 100 files a call keeps each answer well under its size limits. */
+const BLOB_BATCH = 100;
+/** Reads that are POSTs only because GraphQL is: safe to send twice, like a GET. */
+const REPEATABLE = new Set(["installation token", "read branch", "read blobs"]);
 const PERMISSIONS = { contents: "write", pull_requests: "write", issues: "write", checks: "read", metadata: "read" };
 const OPEN_PAGES = 3;
 const TOKEN_MARGIN_MS = 5 * 60 * 1000;
@@ -178,6 +186,17 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+const HEAD_QUERY =
+  "query HeadOfMain($owner: String!, $name: String!, $ref: String!) { repository(owner: $owner, name: $name) { ref(qualifiedName: $ref) { target { oid ... on Commit { tree { oid } } } } } }";
+
+/** One query for `count` blobs: oids are variables (never part of the text) of the type GitHub names for them. */
+function blobsQuery(count: number): string {
+  const indexes = Array.from({ length: count }, (_, i) => i);
+  const declared = indexes.map((i) => `$o${i}: GitObjectID!`).join(", ");
+  const fields = indexes.map((i) => `b${i}: object(oid: $o${i}) { ... on Blob { text isBinary isTruncated } }`).join(" ");
+  return `query ReadBlobs($owner: String!, $name: String!, ${declared}) { repository(owner: $owner, name: $name) { ${fields} } }`;
+}
+
 const AUTO_MERGE_MUTATION =
   "mutation($pullRequestId: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId, mergeMethod: SQUASH }) { pullRequest { number } } }";
 
@@ -200,7 +219,7 @@ export function createGitHub(opts: GitHubOptions): GitHub {
   async function raw(operation: string, url: string, init: RequestInit): Promise<Response> {
     let last = 0;
     // Only reads (and the token exchange) are safe to send twice; a repeated write could open a second pull request.
-    const attempts = (init.method ?? "GET") === "GET" || operation === "installation token" ? 2 : 1;
+    const attempts = (init.method ?? "GET") === "GET" || REPEATABLE.has(operation) ? 2 : 1;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
         const response = await doFetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -264,14 +283,65 @@ export function createGitHub(opts: GitHubOptions): GitHub {
   }
 
   const get = async (operation: string, path: string) => asJson((await call(operation, "GET", `${repoPath}${path}`)).data);
+
+  /** A GraphQL read. HTTP 200 can still carry errors: they become a GitHubError that names the operation only, never their text. */
+  async function graphql(operation: string, query: string, variables: Record<string, string>): Promise<Json> {
+    const { data } = await call(operation, "POST", "/graphql", { query, variables });
+    const body = asJson(data);
+    if (Array.isArray(body.errors) && body.errors.length > 0) {
+      const missing = body.errors.every((error) => asJson(error).type === "NOT_FOUND");
+      const status = missing ? 404 : 502;
+      log("github_error", { operation, status });
+      throw new GitHubError(status, operation);
+    }
+    return asJson(body.data);
+  }
+
+  async function blobByRest(sha: string): Promise<string | null> {
+    const { status, data } = await call("read blob", "GET", `${repoPath}/git/blobs/${sha}`, undefined, [404]);
+    const blob = asJson(data);
+    return status === 404 || typeof blob.content !== "string" ? null : decodeBase64Utf8(blob.content);
+  }
   const commitTree = async (commit: string) => str(asJson((await get("read commit", `/git/commits/${encodeURIComponent(commit)}`)).tree).sha);
   const refPath = (name: string) => `/git/refs/heads/${encodePath(name)}`;
 
   return {
     async headOfMain() {
-      const ref = await get("read branch", `/git/ref/heads/${encodePath(main)}`);
-      const commit = str(asJson(ref.object).sha);
-      return { commit, tree: await commitTree(commit) };
+      const data = await graphql("read branch", HEAD_QUERY, { owner: opts.owner, name: opts.repo, ref: `refs/heads/${main}` });
+      const target = asJson(asJson(asJson(data.repository).ref).target);
+      const commit = str(target.oid);
+      const tree = str(asJson(target.tree).oid);
+      if (commit === "" || tree === "") {
+        log("github_error", { operation: "read branch", status: 404 });
+        throw new GitHubError(404, "read branch");
+      }
+      return { commit, tree };
+    },
+
+    async blobs(shas) {
+      const unique = [...new Set(shas)];
+      // The oid goes in as a variable, but a value that is not a sha is a bug or an attack either way: nothing is sent.
+      if (unique.some((sha) => !SHA_RE.test(sha))) {
+        log("github_error", { operation: "read blobs", status: 400 });
+        throw new GitHubError(400, "read blobs");
+      }
+      const found = new Map<string, string | null>();
+      for (let from = 0; from < unique.length; from += BLOB_BATCH) {
+        const batch = unique.slice(from, from + BLOB_BATCH);
+        const variables: Record<string, string> = { owner: opts.owner, name: opts.repo };
+        batch.forEach((sha, i) => (variables[`o${i}`] = sha));
+        const repository = asJson((await graphql("read blobs", blobsQuery(batch.length), variables)).repository);
+        const again: string[] = [];
+        batch.forEach((sha, i) => {
+          const blob = repository[`b${i}`];
+          if (!isObject(blob)) again.push(sha);
+          else if (blob.isTruncated === true) again.push(sha);
+          else found.set(sha, blob.isBinary === true || typeof blob.text !== "string" ? null : blob.text);
+        });
+        // A file GraphQL cut short or did not return is asked for once more, whole, over REST.
+        await Promise.all(again.map(async (sha) => void found.set(sha, await blobByRest(sha))));
+      }
+      return found;
     },
 
     async tree(treeSha) {

@@ -33,7 +33,7 @@ test("buildEditor reads the site through GitHub with the configured app, repo an
   assert.equal(result.isError, true, "the mocked GitHub is down, so the editor answers with its plain failure");
   assert.equal(calls[0]?.url, "https://api.github.com/app/installations/2/access_tokens");
   assert.equal(calls[0]?.headers["User-Agent"] ?? calls[0]?.headers["user-agent"], "example-site-editor");
-  assert.ok(calls.slice(1).every((call) => call.url.startsWith("https://api.github.com/repos/example/site/")));
+  assert.ok(calls.slice(1).every((call) => call.url.startsWith("https://api.github.com/repos/example/site/") || call.url === "https://api.github.com/graphql"));
 });
 
 test("buildEditor refuses to build without its bindings", () => {

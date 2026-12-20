@@ -67,7 +67,7 @@ test("propose refuses a bad summary, a bad operation, invalid content and a new 
   assert.match(placeholder.text, /adds the placeholder "\[\[Friday hours\]\]"/);
   const nothing = await t.editor.propose({ summary: "Same", operations: friday("Friday: 9 to 5") }, OWNER);
   assert.match(nothing.text, /change nothing/);
-  assert.equal(t.kv.store.size, 0);
+  assert.equal(t.kv.keysExceptBlobs().length, 0);
   assert.equal(t.github.pulls.length, 0);
 });
 

@@ -226,14 +226,15 @@ test("a failed first Build leaves the say-back with its price change, and the se
   const r = await rig();
   r.queue.push(() => sizeUp(choice()));
   await ask(r);
-  const tree = r.t.github.tree.bind(r.t.github);
-  r.t.github.tree = async () => {
-    throw new GitHubError(503, "read tree");
+  // A tree is read once per editor (its sha never changes), so GitHub going down shows at the head of main, which is read every time.
+  const head = r.t.github.headOfMain.bind(r.t.github);
+  r.t.github.headOfMain = async () => {
+    throw new GitHubError(503, "read branch");
   };
   const down = await build(r);
   assert.equal(down.body.outcome, "unavailable");
   assert.equal(down.body.credits?.left, 99);
-  r.t.github.tree = tree;
+  r.t.github.headOfMain = head;
   const built = await build(r);
   assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
   assert.equal(built.body.credits?.left, 95);

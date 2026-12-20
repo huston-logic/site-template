@@ -80,3 +80,9 @@ test(`every route is driven and its calls are counted${process.env.CALL_TABLE ==
   assert.equal(rows.length, scenarios.length);
   if (printing) printTable(rows);
 });
+
+test(`no editor request makes more than ${BUDGET} outgoing calls`, { timeout: 120_000 }, async () => {
+  const rows = await measureAll(false);
+  const over = rows.filter((row) => row.cold > BUDGET).sort((a, b) => b.cold - a.cold);
+  assert.equal(over.length, 0, `Over the call budget:\n${over.map((row) => `${row.route}: ${row.cold} outgoing calls (budget ${BUDGET})`).join("\n")}`);
+});

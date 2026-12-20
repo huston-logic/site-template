@@ -97,6 +97,11 @@ export class FakeKv {
     return { keys: [...this.store.keys()].filter((name) => name.startsWith(prefix)).map((name) => ({ name })), list_complete: true };
   }
 
+  /** Every key but the cache of file texts (`blob:<sha>`), which any read of the site fills. */
+  keysExceptBlobs(): string[] {
+    return [...this.store.keys()].filter((key) => !key.startsWith("blob:"));
+  }
+
   ttlOf(key: string): number | undefined {
     return this.store.get(key)?.ttl;
   }
