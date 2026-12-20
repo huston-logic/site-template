@@ -119,6 +119,12 @@ export class FakeGitHub implements GitHub {
     return { commit, tree: `tree:${commit}` };
   }
 
+  async treeOf(commit: string): Promise<string> {
+    const sha = this.resolve(commit);
+    this.commitFiles(sha);
+    return `tree:${sha}`;
+  }
+
   async tree(treeSha: string): Promise<TreeEntry[]> {
     const files = this.commitFiles(treeSha.replace(/^tree:/, ""));
     const folders = new Map<string, string[]>();

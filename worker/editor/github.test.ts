@@ -497,3 +497,9 @@ test("the read-only GraphQL queries are tried twice on a server error; the write
   assert.deepEqual(await gh.headOfMain(), { commit: "c1", tree: "t1" });
   assert.equal(calls.filter((c) => c.url.endsWith("/graphql")).length, 2);
 });
+
+test("treeOf reads the tree a commit holds", async () => {
+  const { fetcher } = mock({ ...TOKEN_ROUTE, "GET /repos/acme/site/git/commits/c9": { json: { tree: { sha: "t9" } } } });
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  assert.equal(await gh.treeOf("c9"), "t9");
+});

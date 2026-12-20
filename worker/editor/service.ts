@@ -332,13 +332,18 @@ export function createEditor(deps: EditorDeps): Editor {
     const settings = new Map(snapshot.settings);
     const forms = new Map(snapshot.forms);
     const problems: string[] = [];
+    // Every file's text now, at the merge and before it, in a few calls however many files the change touched.
+    const relevant = changed.filter((path) => isPageFile(path) || itemKeyOf(path) !== null || settingNameOf(path) !== null || formKeyOf(path) !== null);
+    const texts = await site.filesAt(relevant.flatMap((path) => [{ commit: snapshot.commit, path, tree: snapshot.tree }, { commit: merge, path }, { commit: parent, path }]));
+    let at = 0;
     for (const path of changed) {
       const item = itemKeyOf(path);
       const setting = settingNameOf(path);
       const form = formKeyOf(path);
       if (!isPageFile(path) && item === null && setting === null && form === null) continue;
       const name = form !== null ? `the form ${form}` : (item ?? setting ?? pathForFile(path));
-      const [current, atMerge, before] = await Promise.all([github.fileAt(snapshot.commit, path), github.fileAt(merge, path), github.fileAt(parent, path)]);
+      const [current, atMerge, before] = [texts[at], texts[at + 1], texts[at + 2]];
+      at += 3;
       if (current === null) continue;
       if (current !== atMerge) {
         problems.push(`A later change touched ${name} after change ${pull.number}. Undo the later change first.`);

@@ -110,3 +110,22 @@ test("readSite uses a cache it is given", async () => {
   await readSite(github, { cache });
   assert.equal(calls.blobs, 1);
 });
+
+test("filesAt reads many files at several commits in a fixed number of calls; a path a commit lacks is null", async () => {
+  const base = seedSite();
+  const first = (await base.headOfMain()).commit;
+  base.commitToMain({ "src/content/pages/hours.json": '{"path":"/hours","changed":true}\n' });
+  const { github, calls } = counted(base);
+  const reader = createSiteReader(github);
+  const wanted = ["src/content/pages/hours.json", "src/content/pages/home.json", "src/content/pages/nothing.json"].flatMap((path) => [{ commit: first, path }, { commit: "main", path }]);
+  const got = await reader.filesAt(wanted);
+  assert.equal(got[0], (await base.fileAt(first, "src/content/pages/hours.json")));
+  assert.equal(got[1], '{"path":"/hours","changed":true}\n');
+  assert.equal(got[2], got[3], "an untouched file is the same at both");
+  assert.equal(got[4], null);
+  assert.equal(got[5], null);
+  assert.equal(calls.treeOf, 2, "one per commit, not per file");
+  assert.equal(calls.tree, 2);
+  assert.equal(calls.blobs, 1);
+  assert.equal(calls.fileAt ?? 0, 0);
+});

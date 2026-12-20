@@ -43,6 +43,8 @@ export interface GitHub {
   headOfMain(): Promise<{ commit: string; tree: string }>;
   tree(treeSha: string): Promise<TreeEntry[]>;
   fileAt(commit: string, path: string): Promise<string | null>;
+  /** The tree a commit holds. */
+  treeOf(commit: string): Promise<string>;
   /** The text of each blob by its git sha, many to a call (up to 100 per GraphQL query). A binary or missing blob is null. */
   blobs(shas: readonly string[]): Promise<Map<string, string | null>>;
   createCommit(input: { baseCommit: string; files: CommitFile[]; message: string }): Promise<string>;
@@ -317,6 +319,8 @@ export function createGitHub(opts: GitHubOptions): GitHub {
       }
       return { commit, tree };
     },
+
+    treeOf: commitTree,
 
     async blobs(shas) {
       const unique = [...new Set(shas)];

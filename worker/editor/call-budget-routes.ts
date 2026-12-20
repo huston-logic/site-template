@@ -47,6 +47,43 @@ const mergedChange = async (w: World): Promise<number> => {
   return number;
 };
 
+/** A change that touches 20 files (pages, items and forms), merged and not yet confirmed live. */
+const bigChangeMerged = async (w: World): Promise<number> => {
+  // About the most one proposal may hold: 5 pages, 5 items and 5 forms, with 5 settings files.
+  const operations = [
+    ...Array.from({ length: 5 }, (_, i) => ({ op: "set", page: `/page-${i + 1}`, pointer: TITLE, value: `Headline ${i + 1}` })),
+    ...Array.from({ length: 5 }, (_, i) => ({ op: "set", item: `team/item-${i + 1}`, pointer: "/name", value: `Team member ${i + 1}` })),
+    ...[["business", "/name", "Example Co Ltd"], ["notice", "/text", "Closed Monday"], ["voice", "/tone", "Warm and plain"], ["catalog", "/itemWord/singular", "piece"], ["pricing", "/note", "Prices are estimates."]].map(([settings, pointer, value]) => ({ op: "set", settings, pointer, value })),
+    ...Array.from({ length: 5 }, (_, i) => ({ op: "set", form: `form-${i + 1}`, pointer: "/name", value: `Enquiry form ${i + 1}` })),
+  ];
+  const made = await w.quietly(() => w.mcp("propose_change", { summary: "New words on twenty files", operations }));
+  if (!mcpOk(made)) throw new Error(`prep: propose failed: ${(made.body as { text: string }).text.slice(0, 300)}`);
+  const proposal = /Proposal ([a-z0-9]{8}|p\d+)/.exec((made.body as { text: string }).text)?.[1] ?? "";
+  const published = await w.quietly(() => w.mcp("publish_change", { proposal_id: proposal, owner_confirmation: "Yes, publish it." }));
+  if (!mcpOk(published)) throw new Error(`prep: publish failed: ${(published.body as { text: string }).text.slice(0, 300)}`);
+  const number = w.github.pulls[w.github.pulls.length - 1]?.number ?? 0;
+  w.github.merge(number);
+  w.assets.commit = w.github.pulls.find((pull) => pull.number === number)?.mergeCommitSha ?? null;
+  return number;
+};
+
+/** A waiting proposal that places three uploaded photos in a gallery. */
+const proposeWithPhotos = async (w: World): Promise<string> => {
+  const ids: string[] = [];
+  for (const name of ["first.jpg", "second.jpg", "third.jpg"]) {
+    const form = new FormData();
+    form.append("file", new File([JPEG], name, { type: "image/jpeg" }));
+    await w.quietly(() => w.owner("POST", "/owner/uploads", form, { accept: "application/json" }));
+  }
+  const listed = await w.quietly(() => w.mcp("list_uploads"));
+  for (const m of (listed.body as { text: string }).text.matchAll(/^([a-z0-9]{8}): /gm)) ids.push(m[1]);
+  if (ids.length !== 3) throw new Error(`prep: expected 3 uploads, found ${ids.length}`);
+  const operations = [{ op: "insert_block", page: PAGE, at: 2, block: { type: "gallery", content: { heading: "Around the shop", photos: ids.map((id, i) => ({ image: { src: `upload:${id}`, alt: `Photo ${i + 1}: customers browsing the shelves` } })) } } }];
+  const made = await w.quietly(() => w.mcp("propose_change", { summary: "A gallery on page 5", operations }));
+  if (!mcpOk(made)) throw new Error(`prep: propose failed: ${(made.body as { text: string }).text.slice(0, 300)}`);
+  return /Proposal ([a-z0-9]{8}|p\d+)/.exec((made.body as { text: string }).text)?.[1] ?? "";
+};
+
 /** An upload in the owner's inbox. */
 const uploaded = async (w: World): Promise<string> => {
   const form = new FormData();
@@ -91,6 +128,8 @@ export const scenarios: Scenario[] = [
   { name: "mcp list_recent_changes", prep: mergedChange, run: (w) => w.mcp("list_recent_changes"), ok: mcpOk },
   { name: "mcp undo_change (merged change)", prep: mergedChange, run: (w, number) => w.mcp("undo_change", { change: number }), ok: mcpOk },
   { name: "mcp undo_change (change not live yet)", prep: openChange, run: (w, number) => w.mcp("undo_change", { change: number }), ok: mcpOk },
+  { name: "mcp undo_change (merged change touching 20 files)", prep: bigChangeMerged, run: (w, number) => w.mcp("undo_change", { change: number }), ok: mcpOk },
+  { name: "mcp publish_change (3 uploaded photos)", prep: proposeWithPhotos, run: (w, proposal) => w.mcp("publish_change", { proposal_id: proposal, owner_confirmation: "Yes, publish it." }), ok: mcpOk },
   { name: "mcp request_feature", run: (w) => w.mcp("request_feature", { request: "A map of the shop.", lane_reason: "A map is not a section." }), ok: mcpOk },
   { name: "mcp list_uploads", prep: uploaded, run: (w) => w.mcp("list_uploads"), ok: mcpOk },
   { name: "mcp view_upload", prep: uploaded, run: (w, upload) => w.mcp("view_upload", { upload_id: upload }), ok: mcpOk },
@@ -166,6 +205,9 @@ export const scenarios: Scenario[] = [
     run: (w) => w.owner("POST", "/owner/edit/undo", {}),
     ok: jsonOk,
   },
+
+  { name: "POST /owner/edit/undo (merged change touching 20 files)", prep: bigChangeMerged, run: (w) => w.owner("POST", "/owner/edit/undo", {}), ok: jsonOk },
+  { name: "POST /owner/edit/publish (3 uploaded photos)", prep: proposeWithPhotos, run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }), ok: jsonOk },
 
   // ------------------------------------------------------------------------------------------------- the ask box (the scripted AI)
   { name: "POST /owner/edit/ask", run: (w) => askWords(w, "Please change the headline."), ok: jsonOk },

@@ -202,10 +202,35 @@ export async function readSite(github: GitHub, options: ReadOptions = {}): Promi
  * Reads for one editor (one request): the head of `main` is asked for each time, so a read after a commit sees the new site, but a
  * tree and a file are read once however often they are asked for, and file texts are kept in KV by their sha.
  */
-export function createSiteReader(github: GitHub, kv?: KVNamespace): { read(parts?: readonly SitePart[]): Promise<Snapshot> } {
+export interface SiteReader {
+  read(parts?: readonly SitePart[]): Promise<Snapshot>;
+  /**
+   * The text of files at several commits at once: the tree of each distinct commit, then every text in one read, however many files.
+   * A path a commit does not hold (or a binary file) is null, as `fileAt` gave. `trees` may name a tree already known for a commit.
+   */
+  filesAt(wanted: readonly { commit: string; path: string; tree?: string }[]): Promise<(string | null)[]>;
+}
+
+export function createSiteReader(github: GitHub, kv?: KVNamespace): SiteReader {
   const cache = createBlobCache({ github, ...(kv ? { kv } : {}) });
   const trees = new Map<string, Promise<TreeEntry[]>>();
-  return { read: (parts) => readSite(github, { cache, trees, ...(parts ? { parts } : {}) }) };
+  return {
+    read: (parts) => readSite(github, { cache, trees, ...(parts ? { parts } : {}) }),
+    async filesAt(wanted) {
+      const treeOfCommit = new Map<string, Promise<string>>();
+      for (const { commit, tree } of wanted) if (!treeOfCommit.has(commit)) treeOfCommit.set(commit, tree ? Promise.resolve(tree) : github.treeOf(commit));
+      const shaAt = new Map<string, Promise<Map<string, string>>>();
+      for (const [commit, tree] of treeOfCommit) {
+        shaAt.set(
+          commit,
+          tree.then((sha) => readTree(github, sha, trees)).then((entries) => new Map(entries.filter((e) => e.type === "blob").map((e) => [e.path, e.sha]))),
+        );
+      }
+      const shas = await Promise.all(wanted.map(async ({ commit, path }) => (await shaAt.get(commit))?.get(path) ?? null));
+      const texts = await cache.texts(shas.filter((sha): sha is string => sha !== null));
+      return shas.map((sha) => (sha === null ? null : (texts.get(sha) ?? null)));
+    },
+  };
 }
 
 /** Plain-words problems with the whole site as it would be after a change: pages, items and settings, judged by the build's own validator. */
