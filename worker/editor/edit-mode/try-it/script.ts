@@ -1607,7 +1607,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var base = change.added || file.pieces[slug];
     if (!base) return null;
     var out = Object.assign({}, base);
-    ["name", "description", "photos", "filters", "price"].forEach(function (k) { if (change[k] !== undefined) out[k] = change[k]; });
+    ["name", "description", "photos", "filters", "price", "options"].forEach(function (k) { if (change[k] !== undefined) out[k] = change[k]; });
     if (change.available === false) out.available = false;
     else if (change.available === null) delete out.available;
     if (change.status) out.status = change.status;
@@ -1627,13 +1627,28 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var piece = tryPiece(file, slug);
       if (!piece) return;
       var first = Array.isArray(piece.photos) && piece.photos[0] ? piece.photos[0] : null;
-      var row = { slug: slug, name: piece.name, status: piece.status === "archived" ? "archived" : piece.status === "draft" ? "draft" : "live", available: piece.available !== false, cover: first ? { src: first.src, alt: first.alt } : null, price: tryCatShown(piece, tryPricing(file), slug) };
+      var row = { slug: slug, name: piece.name, status: piece.status === "archived" ? "archived" : piece.status === "draft" ? "draft" : "live", available: piece.available !== false, cover: first ? { src: first.src, alt: first.alt } : null, price: tryCatShown(piece, tryPricing(file), slug), options: Array.isArray(piece.options) ? piece.options : [] };
       if (row.status === "live") live.push({ row: row, order: typeof piece.order === "number" ? piece.order : 0 });
       else rest.push({ row: row, at: at });
     });
     live.sort(function (a, b) { return a.order - b.order; });
     rest.sort(function (a, b) { return b.at - a.at; });
     return { ok: true, pricing: tryPricing(file), step: 1, words: { unavailable: window.HLCatalog ? window.HLCatalog.words.unavailableTag : "" }, itemWord: file.settings.itemWord, filters: file.settings.filters, pieces: live.map(function (x) { return x.row; }).concat(rest.map(function (x) { return x.row; })) };
+  }
+  /* The option groups a piece has amounts or exact prices for. */
+  function tryPriced(table, slug) {
+    var out = [];
+    table.groups.forEach(function (g) {
+      if ((table.amounts && table.amounts[slug] && table.amounts[slug][g.id]) || (table.exact && table.exact[slug] && table.exact[slug][g.id])) out.push(g.id);
+    });
+    return out;
+  }
+  /* The option groups ids a piece's change names: a list of 0 to 4 groups the table has, or null when it is not one. */
+  function tryOptionList(table, v) {
+    if (!Array.isArray(v) || v.length > 4) return null;
+    var seen = [];
+    var good = v.every(function (id) { var ok = typeof id === "string" && seen.indexOf(id) < 0 && table.groups.some(function (g) { return g.id === id; }); seen.push(id); return ok; });
+    return good ? v : null;
   }
   /* The document the sheet's Piece screen reads (the same shape the Worker gives a catalog piece). */
   function tryCatDoc(file, slug) {
@@ -1645,7 +1660,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         { pointer: "/name", kind: "text", label: "Name", max: 80, min: 1, required: true, value: piece.name },
         { pointer: "/description", kind: "text", label: "Description", max: 600, min: 1, required: true, value: piece.description }
       ],
-      piece: { status: piece.status === "archived" ? "archived" : piece.status === "draft" ? "draft" : "live", available: piece.available !== false, photos: Array.isArray(piece.photos) ? piece.photos : [], filters: piece.filters && typeof piece.filters === "object" ? piece.filters : {}, price: piece.price === undefined ? null : piece.price, options: Array.isArray(piece.options) ? piece.options : [], shown: tryCatShown(piece, tryPricing(file), slug) }
+      piece: { status: piece.status === "archived" ? "archived" : piece.status === "draft" ? "draft" : "live", available: piece.available !== false, photos: Array.isArray(piece.photos) ? piece.photos : [], filters: piece.filters && typeof piece.filters === "object" ? piece.filters : {}, price: piece.price === undefined ? null : piece.price, options: Array.isArray(piece.options) ? piece.options : [], priced: tryPriced(tryPricing(file), slug), shown: tryCatShown(piece, tryPricing(file), slug) }
     };
   }
   /* Keeps one change to a piece, or drops it when it puts the original back. */
@@ -1657,6 +1672,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var same;
     if (key === "available") same = value === false ? base.available === false : base.available !== false;
     else if (key === "status") same = value === (base.status || "live");
+    else if (key === "options") same = JSON.stringify(Array.isArray(base.options) ? base.options : []) === JSON.stringify(value);
     else same = JSON.stringify(base[key] === undefined ? (key === "filters" ? {} : null) : base[key]) === JSON.stringify(value);
     if (same) delete change[key];
     if (!change.added && Object.keys(change).length === 0) delete T.cat[slug];
@@ -1750,6 +1766,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     else problems.push('A price takes a low and a high amount in whole numbers (the low not above the high), or "Price on request".');
     var filters = b.filters === undefined ? { value: {} } : tryCatFilters(file, b.filters);
     if (filters.problems) problems.push(filters.problems[0]);
+    var options = [];
+    if (b.options !== undefined) {
+      options = tryOptionList(tryPricing(file), b.options);
+      if (!options) { problems.push("Choose up to 4 of the option groups in the price table."); options = []; }
+    }
     if (problems.length > 0) return tryRefuse(problems);
     var slugs = tryCatSlugs(file);
     var top = 0;
@@ -1757,6 +1778,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var slug = tryCatSlug(name, slugs);
     var item = { status: "draft", name: name, photos: photos.value, description: description, price: price, order: Math.min(top + 1, 9999) };
     if (Object.keys(filters.value).length > 0) item.filters = filters.value;
+    if (options.length > 0) item.options = options;
     T.cat[slug] = { added: item };
     return { ok: true, count: tryCount(), slug: slug, word: file.settings.itemWord.singular, name: name };
   }
@@ -1777,6 +1799,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (c.description !== undefined) parts.push("description");
     if (c.photos !== undefined) parts.push("photos");
     if (c.price !== undefined) parts.push("price");
+    if (c.options !== undefined) parts.push("option groups");
     if (c.filters !== undefined) parts.push("filters");
     if (c.available !== undefined) parts.push(c.available === false ? "marked not available" : "marked available");
     if (c.status !== undefined) parts.push(c.status === "archived" ? "hidden" : "shown");
@@ -1802,9 +1825,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   function tryPricing(file) { return tryTable(file, T.pr); }
   /* The piece as the draft leaves it, with a price a check is trying on top. */
-  function tryPieceWith(file, slug, over) {
+  function tryPieceWith(file, slug, over, opts) {
     var piece = tryPiece(file, slug);
     if (piece && over && Object.prototype.hasOwnProperty.call(over, slug)) piece = Object.assign({}, piece, { price: over[slug] });
+    if (piece && opts && Object.prototype.hasOwnProperty.call(opts, slug)) piece = Object.assign({}, piece, { options: opts[slug] });
     return piece;
   }
   function tryRangeText(piece, table, slug, selection) {
@@ -1813,12 +1837,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return priced.ok ? H.formatRange(priced.result, table.currency, H.words) : "not offered";
   }
   /* The pieces whose estimate changes between two tables, as the Worker's check lists them (one line each). */
-  function tryImpact(file, over, tableA, tableB) {
+  function tryImpact(file, over, tableA, tableB, opts) {
     var lines = [];
     var total = 0;
     tryCatSlugs(file).forEach(function (slug) {
       var pieceA = tryPiece(file, slug);
-      var pieceB = tryPieceWith(file, slug, over);
+      var pieceB = tryPieceWith(file, slug, over, opts);
       if (!pieceA || !pieceB) return;
       var first = Array.isArray(pieceB.options) && pieceB.options.length ? pieceB.options[0] : null;
       var group = null;
@@ -1845,8 +1869,17 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var problems = [];
     var pr = JSON.parse(JSON.stringify(T.pr));
     var over = {};
+    var opts = {};
     var table = tryTable(file, pr);
     (Array.isArray(edits) ? edits : []).forEach(function (e) {
+      var om = e && typeof e.page === "string" && e.pointer === "/options" ? /^item:catalog\/([a-z0-9-]+)$/.exec(e.page) : null;
+      if (!om) return;
+      var list = tryOptionList(table, e.value);
+      if (!list || !tryPiece(file, om[1])) problems.push("Choose up to 4 of the option groups in the price table.");
+      else opts[om[1]] = list;
+    });
+    (Array.isArray(edits) ? edits : []).forEach(function (e) {
+      if (e && e.pointer === "/options" && typeof e.page === "string" && /^item:catalog\/[a-z0-9-]+$/.test(e.page)) return;
       if (!e || typeof e.page !== "string" || typeof e.pointer !== "string") { problems.push("Only prices can be changed here."); return; }
       var m = /^item:catalog\/([a-z0-9-]+)$/.exec(e.page);
       if (m && e.pointer === "/price") {
@@ -1891,7 +1924,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           var g = null;
           table.groups.forEach(function (x) { if (x.id === gid) g = x; });
           var row = v2[gid];
-          if (!g || (piece.options || []).indexOf(gid) < 0 || !row || typeof row !== "object") { bad = true; return; }
+          if (!g || (Object.prototype.hasOwnProperty.call(opts, mm[2]) ? opts[mm[2]] : piece.options || []).indexOf(gid) < 0 || !row || typeof row !== "object") { bad = true; return; }
           Object.keys(row).forEach(function (cid) {
             if (!g.choices.some(function (c) { return c.id === cid; }) || !tryWhole(row[cid], 9999999)) bad = true;
           });
@@ -1902,7 +1935,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       pr[mm[1]][mm[2]] = v2;
       table = tryTable(file, pr);
     });
-    return { problems: problems.filter(function (p, i, a) { return a.indexOf(p) === i; }), pr: pr, over: over };
+    return { problems: problems.filter(function (p, i, a) { return a.indexOf(p) === i; }), pr: pr, over: over, opts: opts };
   }
   function tryPriceCheck(file, body, commit) {
     var b = body || {};
@@ -1914,17 +1947,17 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var after = tryTable(file, made.pr);
     var problems = made.problems.slice();
     if (!problems.length) tryCatSlugs(file).forEach(function (slug) {
-      var piece = tryPieceWith(file, slug, made.over);
+      var piece = tryPieceWith(file, slug, made.over, made.opts);
       if (!piece || problems.length > 3) return;
       var priced = window.HLCatalog.priceRange({ price: piece.price, options: Array.isArray(piece.options) ? piece.options : [], perPerson: piece.perPerson === true }, after, {}, slug);
       if (!priced.ok) problems.push(piece.name + " would have no price to show. Check its options and amounts.");
     });
     var data = { problems: problems, impact: { total: 0, lines: [], more: 0 }, warn: false, step: 1, itemWord: word };
     if (!problems.length) {
-      data.impact = tryImpact(file, made.over, before, after);
+      data.impact = tryImpact(file, made.over, before, after, made.opts);
       data.warn = data.impact.total >= 10;
       var slug = typeof b.slug === "string" ? b.slug : null;
-      var inView = slug ? tryPieceWith(file, slug, made.over) : null;
+      var inView = slug ? tryPieceWith(file, slug, made.over, made.opts) : null;
       if (inView) data.shown = tryCatShown(inView, after, slug);
     }
     if (!commit) return Object.assign({ ok: true }, data);
@@ -1939,6 +1972,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     });
     var named = [];
     Object.keys(made.over).forEach(function (s) { tryCatKeep(file, s, "price", made.over[s]); named.push(s); });
+    Object.keys(made.opts).forEach(function (s) { tryCatKeep(file, s, "options", made.opts[s]); if (named.indexOf(s) < 0) named.push(s); });
     var pieceSlugs = named.filter(function (s, i, a) { return a.indexOf(s) === i; });
     b.edits.forEach(function (e) { var mm = /^\/(amounts|exact)\/([a-z0-9-]+)$/.exec(e.pointer || ""); if (mm && pieceSlugs.indexOf(mm[2]) < 0) pieceSlugs.push(mm[2]); });
     var only = pieceSlugs.length === 1 && b.edits.every(function (e) { return /^item:catalog\//.test(e.page) || /^\/(amounts|exact)\//.test(e.pointer); });

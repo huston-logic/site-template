@@ -11,8 +11,8 @@ otherwise.
 - **Goal.** A signed-in owner taps a piece (gallery card or its own page) and changes its name, description, photos, filter
   values, base price and its own option amounts; hides it or marks it unavailable; adds a new piece as a draft; changes the
   pricing table on a Prices screen; and asks in words for a bulk change ("raise every 14K gold price by 5%").
-- **Non-goals.** New filters or filter values, new option groups or choices, renaming ids, the currency, or a piece's list
-  of option groups (`options`): these stay chat or Huston Logic work ("Send this to Huston Logic"). No change to how money
+- **Non-goals.** New filters or filter values, new option groups or choices, renaming ids, or the currency: these stay
+  chat or Huston Logic work ("Send this to Huston Logic"). No change to how money
   is taken: nothing under `worker/payments`, `worker/booking` or `worker/gift-cards` changes, and their tests pass untouched.
 - **Anti-goals (a failure even if it works).** A price the owner never set (every figure still comes from the one price
   function and the owner's numbers); a change that skips the draft, build, publish, history and undo path; deleting a piece;
@@ -143,7 +143,16 @@ otherwise.
 - **Q7. New piece.** The form asks for name, one photo with its words, description and a price (range or "Price on
   request"); filters are optional. Those are the collection's own rules, so a draft always passes the check, and "Show on
   the site" needs nothing more.
-- **Q8. The demo sample ask** is "Raise every 14k gold price by 5%" (the example's `metal` / `14k-gold`).
+- **Q8. The demo sample ask** is "Raise every small size price by 5%" (the `/blocks` example is pottery: `size` /
+  `small`, a multiplier, so the cards' prices move; it has no metal group).
+
+## Amended 2026-12-20 (PR 2 review)
+
+- **A1. A piece's option groups are the owner's.** The non-goal on `options` is dropped: a new jewelry design must get its
+  metal and stone prices without Huston Logic. The Piece screen's Prices part lists the table's option groups as tick
+  boxes (`/options`, 0 to 4, table order) and shows a row per choice for every group the piece uses, empty where it has
+  no amount yet; options and amounts save as one step through the check. A new piece starts with the groups at least
+  half the live pieces use. The site's own checks still refuse amounts for a group the piece does not use, in plain words.
 
 ## Left to the builder
 

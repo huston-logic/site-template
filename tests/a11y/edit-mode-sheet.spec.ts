@@ -11,7 +11,7 @@ import { assets, axeClean, chooseFile, headline, HEADLINE_BLOCK_TITLE, HEADLINE_
 // in WebKit at 390 wide (`npm run test:sheet`).
 const WORDS = "Fresh bread baked every morning in town";
 
-const setCookie = (context: { addCookies(cookies: { name: string; value: string; url: string }[]): Promise<void> }): Promise<void> => context.addCookies([{ name: "hl_edit", value: "1", url: "http://localhost:4822" }]);
+const setCookie = (context: { addCookies(cookies: { name: string; value: string; url: string }[]): Promise<void> }): Promise<void> => context.addCookies([{ name: "hl_edit", value: "1", url: test.info().project.use.baseURL ?? "http://localhost:4822" }]);
 
 /** Changes a thing's words through the sheet: the top card on a touch screen, in place with the keyboard on desktop. */
 async function changeWords(page: Page, thing: Locator, touch: boolean, text: string): Promise<void> {

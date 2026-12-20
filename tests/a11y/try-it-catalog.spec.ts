@@ -15,8 +15,9 @@ async function openAt(page: Page, thing: Locator, touch: boolean): Promise<Locat
   await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
   return dlg;
 }
-/** The sheet names a long piece by its first 22 characters, cut at a word. */
-const named = (name: string): RegExp => new RegExp(`^${name.slice(0, 10).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+/** The Piece screen is titled with the item word; the piece's full name is its first line. */
+const PIECE = /^Piece$/;
+const nameLine = (view: Locator): Locator => view.locator(".pname");
 const card = (page: Page, slug: string): Locator => page.locator(`[data-hl-doc="item:catalog/${slug}"]`).first();
 
 test.describe("catalog editing in try-it mode, at 390 wide", () => {
@@ -36,16 +37,18 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(dlg.locator(".tiles button").first()).toHaveAccessibleName("Piece");
     await expect(tile(dlg, "Catalog")).toBeVisible();
     await activate(page, tile(dlg, "Piece"), touch);
-    const view = sheet(page, named(FIRST_NAME));
+    const view = sheet(page, PIECE);
     await expect(view).toBeVisible();
+    await expect(nameLine(view)).toHaveText(FIRST_NAME);
     await expect(view.getByText("Visitors see: ")).toBeVisible();
     await axeClean(page);
     await activate(page, view.getByRole("button", { name: /^Name:/ }), touch);
     const words = sheet(page, "Name");
     await words.getByLabel("Name").fill("Tall jug, tried here");
     await press(words.getByRole("button", { name: "Save" }), touch);
-    const again = sheet(page, named("Tall jug, tried here"));
+    const again = sheet(page, PIECE);
     await expect(again).toBeVisible();
+    await expect(nameLine(again)).toHaveText("Tall jug, tried here");
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await press(again.getByRole("button", { name: "Mark unavailable" }), touch);
     await expect(again.getByText("Not available right now", { exact: true })).toBeVisible();
@@ -56,13 +59,14 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     const back = await openAt(page, card(page, FIRST.slug), touch);
     await activate(page, tile(back, "Piece"), touch);
-    const kept = sheet(page, named("Tall jug, tried here"));
+    const kept = sheet(page, PIECE);
+    await expect(nameLine(kept)).toHaveText("Tall jug, tried here");
     await expect(kept.getByText("Not available right now", { exact: true })).toBeVisible();
     // The example's own unavailable piece can be made available again.
     await page.keyboard.press("Escape");
     const other = await openAt(page, card(page, UNAVAILABLE.slug), touch);
     await activate(page, tile(other, "Piece"), touch);
-    const free = sheet(page, named(String(UNAVAILABLE.data["name"])));
+    const free = sheet(page, PIECE);
     await press(free.getByRole("button", { name: "Mark available" }), touch);
     await expect(free.getByRole("button", { name: "Mark unavailable" })).toBeVisible();
     expect(owner).toEqual([]);
@@ -91,7 +95,8 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await form.getByLabel("Highest price").fill("55");
     await axeClean(page);
     await press(form.getByRole("button", { name: "Add as a draft" }), touch);
-    const piece = sheet(page, "Tried bowl");
+    const piece = sheet(page, PIECE);
+    await expect(nameLine(piece)).toHaveText("Tried bowl");
     await expect(piece.getByText("Draft: not on your site yet")).toBeVisible();
     await expect(piece.getByText("Visitors see: $40 to $55")).toBeVisible();
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
@@ -111,12 +116,15 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     const dlg = await openAt(page, card(page, FIRST.slug), touch);
     await activate(page, tile(dlg, "Piece"), touch);
-    const view = sheet(page, named(FIRST_NAME));
+    const view = sheet(page, PIECE);
+    await expect(nameLine(view)).toHaveText(FIRST_NAME);
     const prices = view.getByRole("group", { name: "Prices" });
     await prices.getByLabel("Lowest price").fill("70");
     await prices.getByLabel("Highest price").fill("90");
     await expect(prices.getByText("Visitors see: $70 to $90")).toBeVisible();
-    await expect(prices.getByText("This changes the price of 1 piece.")).toBeVisible();
+    await expect(prices.getByText("This changes the price of 1 piece.", { exact: true })).toBeVisible();
+    await expect(prices.getByRole("status")).toHaveText("This changes the price of 1 piece. Ready to save.");
+    await expect(prices.locator(".nowlist li").first()).toHaveText(/\(.+\): was .+, now .+/);
     await axeClean(page);
     await press(prices.getByRole("button", { name: "Save prices" }), touch);
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
@@ -124,6 +132,6 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     const back = await openAt(page, card(page, FIRST.slug), touch);
     await activate(page, tile(back, "Piece"), touch);
-    await expect(sheet(page, named(FIRST_NAME)).getByText("Visitors see: $70 to $90").first()).toBeVisible();
+    await expect(sheet(page, PIECE).getByText("Visitors see: $70 to $90").first()).toBeVisible();
   });
 });

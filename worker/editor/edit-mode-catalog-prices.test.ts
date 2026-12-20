@@ -3,7 +3,9 @@
 // what a visitor sees) and saved as one step of history through the same build, review and publish.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { PricingTable } from "../../src/catalog/schema.ts";
 import { amountStep } from "./edit-mode/catalog-pieces.ts";
+import { priceImpact } from "./price-impact.ts";
 import type { CatalogCheckData, EditReviewData, EditStateData } from "./edit-mode/drafts.ts";
 import { operationsFor } from "./edit-mode/drafts.ts";
 import { applyOperations } from "./operations.ts";
@@ -379,4 +381,164 @@ test("a piece's edit made after a whole amounts edit goes into the whole edit", 
   assert.deepEqual([table.amounts["design-2"], "design-3" in table.amounts], [AMOUNTS(2), false]);
   s = await state(t);
   assert.equal(s.draft.count, 0);
+});
+
+// ---- review fixes ----
+
+test("a piece's own amounts count in the check even when the table has no amounts key yet", async () => {
+  const { amounts: _none, ...bare } = pricing;
+  void _none;
+  const t = make(true, {}, bare);
+  const checked = await check(t, [own("plain-band", AMOUNTS(10))], "plain-band");
+  assert.deepEqual(checked.problems, []);
+  assert.equal(checked.shown, "$410 to $610");
+  assert.equal(checked.impact.total, 1);
+  ok(await t.editor.catalogSave(owner, { edits: [own("plain-band", AMOUNTS(10))] }));
+  assert.equal((await t.editor.catalogCheck(owner, { edits: [own("plain-band", AMOUNTS(10))] })).isError, undefined);
+  const piece = (await t.editor.editState(owner, "/catalog", ["item:catalog/plain-band"])).data?.docs?.[0]?.piece;
+  assert.equal(piece?.shown, "$410 to $610");
+});
+
+async function inFlight(t: UploadsEditor): Promise<void> {
+  const review = await t.editor.editReview(owner);
+  ok(review);
+  const proposal = (review.data as EditReviewData).proposal;
+  const published = await t.editor.publish(proposal, "test", owner);
+  ok(published);
+  await t.editor.editPublished(owner, proposal, (published.data as { change: number }).change);
+}
+
+test("a change in flight is not reported stale when a piece's own amounts or the whole table are changed on top of it", async () => {
+  const t = make(true, big, bigTable);
+  ok(await t.editor.catalogSave(owner, { edits: [edit(PRICING_KEY, "/amounts", { ...bigTable.amounts, "design-1": AMOUNTS(801) })] }));
+  await inFlight(t);
+  ok(await t.editor.catalogSave(owner, { edits: [own("design-2", AMOUNTS(802))] }));
+  ok(await t.editor.catalogSave(owner, { edits: [own("design-3", AMOUNTS(803))] }));
+  let s = await state(t);
+  assert.deepEqual(s.draft.edits.map((e) => [e.pointer, (e.before as unknown)]), [["/amounts/design-2", AMOUNTS(101)], ["/amounts/design-3", AMOUNTS(102)]]);
+  const held = makeUploadsEditor({ github: seedSite(files(big, bigTable)), config: { catalog: true } });
+  ok(await held.editor.catalogSave(owner, { edits: [own("design-1", AMOUNTS(701))] }));
+  await inFlight(held);
+  ok(await held.editor.catalogSave(owner, { edits: [edit(PRICING_KEY, "/amounts", { ...bigTable.amounts, "design-1": AMOUNTS(701), "design-5": AMOUNTS(705) })] }));
+  ok(await held.editor.catalogSave(owner, { edits: [own("design-6", AMOUNTS(706))] }));
+  s = await state(held);
+  assert.deepEqual(s.draft.edits.map((e) => e.pointer), ["/amounts"]);
+  assert.deepEqual((s.draft.edits[0].before as Record<string, unknown>)["design-1"], AMOUNTS(701), "its before is the table as the change in flight leaves it");
+});
+
+test("a whole amounts value is merged with the piece edits it replaces: the incoming value wins only where it already changed that piece", async () => {
+  const t = make(true, big, bigTable);
+  ok(await t.editor.catalogSave(owner, { edits: [own("design-1", AMOUNTS(901)), own("design-2", AMOUNTS(902)), own("design-3", null)] }));
+  // The client's whole value is the live table with its own change to design-2 only.
+  ok(await t.editor.catalogSave(owner, { edits: [edit(PRICING_KEY, "/amounts", { ...bigTable.amounts, "design-2": AMOUNTS(777) })] }));
+  const s = await state(t);
+  assert.deepEqual(s.draft.edits.map((e) => e.pointer), ["/amounts"]);
+  const value = s.draft.edits[0].value as Record<string, unknown>;
+  assert.deepEqual([value["design-1"], value["design-2"], "design-3" in value], [AMOUNTS(901), AMOUNTS(777), false], "nothing is lost silently");
+});
+
+test("taking back a piece's row after it was folded into the whole edit is harmless, and before it was folded takes it back", async () => {
+  const t = make(true, big, bigTable);
+  ok(await t.editor.catalogSave(owner, { edits: [own("design-1", AMOUNTS(901))] }));
+  ok(await t.editor.catalogSave(owner, { edits: [edit(PRICING_KEY, "/amounts", { ...bigTable.amounts, "design-2": AMOUNTS(902) })] }));
+  const back = await t.editor.editRevert(owner, { page: PRICING_KEY, pointer: "/amounts/design-1" });
+  ok(back);
+  assert.equal((await state(t)).draft.edits.length, 1);
+  const other = make(true, big, bigTable);
+  ok(await other.editor.catalogSave(owner, { edits: [own("design-1", AMOUNTS(901))] }));
+  ok(await other.editor.editRevert(owner, { page: PRICING_KEY, pointer: "/amounts/design-1" }));
+  assert.equal((await state(other)).draft.count, 0);
+});
+
+test("a piece added in this draft: its amounts are accepted in the build's order, refused in words when it uses no option group, and publish", async () => {
+  const t = make();
+  const made = await t.editor.catalogNew(owner, { name: "Garnet pendant", description: "A garnet on a chain.", photo: { src: "/images/plain-band.webp", alt: "A band on cloth" }, price: { low: 300, high: 400 }, options: [] });
+  ok(made);
+  const slug = (made.data as { slug: string }).slug;
+  assert.deepEqual((await check(t, [own(slug, AMOUNTS(5))])).problems, ["Garnet pendant has amounts for Metal, but it doesn't use that option group."]);
+  ok(await t.editor.catalogSave(owner, { edits: [own(slug, {})] }));
+  const main = await publish(t);
+  assert.deepEqual((JSON.parse(main["src/content/pricing.json"]) as { amounts: Record<string, unknown> }).amounts[slug], {});
+  assert.ok(main[`src/content/collections/catalog/${slug}.json`]);
+});
+
+test("an impact counts a choice that is only removed or only changed", () => {
+  const before = { ...pricing, amounts: undefined } as unknown as PricingTable;
+  const after = { ...before, groups: [{ id: "metal", name: "Metal", choices: [{ id: "14k-gold", label: "14k gold", add: 0 }] }] } as unknown as PricingTable;
+  const item = { slug: "ring", name: "Ring", order: 1, item: { price: { low: 100, high: 200 }, options: ["metal"] } };
+  assert.equal(priceImpact(before, before, [item]).total, 0);
+  const gone = priceImpact(before, after, [item]);
+  assert.equal(gone.total, 1);
+  assert.deepEqual([gone.lines[0].choice, gone.lines[0].now], ["18k gold", "not offered"]);
+});
+
+test("only the check and save routes take a large body", async () => {
+  const rig = await makeOwnerRig(sitePages(), { site: { catalog: true } });
+  const post = async (path: string, body: unknown): Promise<Response> =>
+    handleOwner(new Request(`${RIG_SITE}${path}`, { method: "POST", headers: { "Cf-Access-Jwt-Assertion": await accessToken(), origin: RIG_SITE, "content-type": "application/json" }, body: JSON.stringify(body) }), rig.ctx);
+  assert.equal((await post("/owner/edit/catalog/new", { name: "x".repeat(20_000) })).status, 413);
+  assert.equal((await post("/owner/edit/catalog/status", { slug: "plain-band", status: "archived", pad: "x".repeat(20_000) })).status, 413);
+});
+
+// ---- a piece's option groups ----
+
+const form = { description: "A garnet on a chain.", photo: { src: "/images/plain-band.webp", alt: "A band on cloth" }, price: { low: 300, high: 400 } };
+const optionsOfPiece = async (t: UploadsEditor, slug: string): Promise<{ options: string[]; priced: string[] }> => {
+  const piece = (await t.editor.editState(owner, "/catalog", [`item:catalog/${slug}`])).data?.docs?.[0]?.piece;
+  assert.ok(piece);
+  return { options: piece.options, priced: piece.priced };
+};
+
+test("a piece's options and its amounts are one check and one step, and publish writes both", async () => {
+  const t = make();
+  assert.deepEqual(await optionsOfPiece(t, "stacking-ring"), { options: [], priced: [] });
+  const edits = [edit("item:catalog/stacking-ring", "/options", ["metal"]), own("stacking-ring", AMOUNTS(40))];
+  const checked = await check(t, edits, "stacking-ring");
+  assert.deepEqual(checked.problems, []);
+  ok(await t.editor.catalogSave(owner, { edits, slug: "stacking-ring" }));
+  assert.equal((await state(t)).draft.count, 2);
+  assert.deepEqual(await optionsOfPiece(t, "stacking-ring"), { options: ["metal"], priced: ["metal"] });
+  const listed = (await t.editor.catalogState(owner)).data as { pieces: { slug: string; options: string[]; priced: string[] }[] };
+  assert.deepEqual(listed.pieces.find((p) => p.slug === "stacking-ring"), { ...listed.pieces.find((p) => p.slug === "stacking-ring"), options: ["metal"], priced: ["metal"] });
+  assert.deepEqual(listed.pieces.find((p) => p.slug === "plain-band")?.priced, [], "a piece with the group but no amounts of its own");
+  ok(await t.editor.editHistory(owner, "undo"));
+  assert.equal((await state(t)).draft.count, 0, "one step");
+  ok(await t.editor.editHistory(owner, "redo"));
+  const main = await publish(t);
+  assert.deepEqual((JSON.parse(main["src/content/collections/catalog/stacking-ring.json"]) as { options: string[] }).options, ["metal"]);
+  assert.deepEqual((JSON.parse(main["src/content/pricing.json"]) as { amounts: Record<string, unknown> }).amounts["stacking-ring"], AMOUNTS(40));
+});
+
+test("options are checked against the draft's own price table, with no repeats, in the table's order, and taking them away works", async () => {
+  const t = make();
+  const piece = "item:catalog/plain-band";
+  assert.deepEqual((await check(t, [edit(piece, "/options", ["gems"])])).problems, ["gems isn't an option group in your prices."]);
+  assert.deepEqual((await check(t, [edit(piece, "/options", ["metal", "metal"])])).problems, ["The same option group is in the list twice."]);
+  assert.deepEqual((await check(t, [edit(piece, "/options", "metal")])).problems, ["Options take a list of option groups from your prices."]);
+  const groups = [...metalGroups(0), { id: "stone", name: "Stone", choices: [{ id: "diamond", label: "Diamond", add: 0 }, { id: "ruby", label: "Ruby", add: 90 }] }];
+  const together = await check(t, [edit(PRICING_KEY, "/groups", groups), edit(piece, "/options", ["stone", "metal"])]);
+  assert.deepEqual(together.problems, [], "a group added in the same change counts");
+  assert.deepEqual((await check(t, [edit(piece, "/options", ["stone"])])).problems, ["stone isn't an option group in your prices."]);
+  ok(await t.editor.catalogSave(owner, { edits: [edit(piece, "/options", [])] }));
+  const main = await publish(t);
+  assert.equal("options" in (JSON.parse(main["src/content/collections/catalog/plain-band.json"]) as object), false);
+  const amountsLeft = await check(make(), [edit(piece, "/options", [])]);
+  assert.deepEqual(amountsLeft.problems, []);
+});
+
+test("a new piece starts with the option groups most live pieces use, or the ones it is given", async () => {
+  const t = make();
+  // Three of the four pieces are live and two of them use metal: at least half.
+  const made = await t.editor.catalogNew(owner, { name: "Garnet pendant", ...form });
+  ok(made);
+  assert.deepEqual((await optionsOfPiece(t, "garnet-pendant")).options, ["metal"]);
+  ok(await t.editor.catalogNew(owner, { name: "Plain pendant", ...form, options: [] }));
+  assert.deepEqual((await optionsOfPiece(t, "plain-pendant")).options, []);
+  const refused = await t.editor.catalogNew(owner, { name: "Odd pendant", ...form, options: ["gems"] });
+  assert.deepEqual((refused.data as { problems: string[] }).problems, ["gems isn't an option group in your prices."]);
+  const none = make(true, { "ring-a": piece("Ring a", 30, { options: [] }), "ring-b": piece("Ring b", 31, { options: [] }), "ring-c": piece("Ring c", 32, { options: [] }) });
+  ok(await none.editor.catalogNew(owner, { name: "Garnet pendant", ...form }));
+  assert.deepEqual((await optionsOfPiece(none, "garnet-pendant")).options, [], "metal is used by 2 of 6 live pieces: under half");
+  const main = await publish(t);
+  assert.deepEqual((JSON.parse(main["src/content/collections/catalog/garnet-pendant.json"]) as { options: string[] }).options, ["metal"]);
 });

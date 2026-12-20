@@ -32,6 +32,7 @@ export const PIECE_WHOLE_FIELDS = [
   { pointer: "/filters", label: "Filters" },
   { pointer: "/available", label: "Availability" },
   { pointer: "/price", label: "Price" },
+  { pointer: "/options", label: "Options" },
 ] as const;
 export const pieceWholeField = (pointer: string) => PIECE_WHOLE_FIELDS.find((field) => field.pointer === pointer);
 

@@ -170,7 +170,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
     case "page/drop":
       return answer(await editor.pageDrop(owner, body.path));
     case "catalog/new":
-      return answer(await editor.catalogNew(owner, { name: body.name, description: body.description, photo: body.photo, price: body.price, filters: body.filters }));
+      return answer(await editor.catalogNew(owner, { name: body.name, description: body.description, photo: body.photo, price: body.price, filters: body.filters, options: body.options }));
     case "catalog/status":
       return answer(await editor.catalogStatus(owner, { slug: body.slug, status: body.status }));
     case "catalog/check": {
@@ -280,7 +280,7 @@ export async function handleEditMode(
   const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;
   if (!POSTS.has(sub) && !ask) return no(404, NOT_FOUND);
   if (method !== "POST") return no(405, "That is not something this page does.", {});
-  const body = await readJson(request, ctx.config, sub.startsWith("catalog/") ? MAX_CATALOG_BODY : MAX_BODY);
+  const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY);
   if (body instanceof Response) return body;
   return ask ? postAsk(sub, body, ask, owner, ctx.editor) : post(sub, body, ctx, owner);
 }
