@@ -9,8 +9,8 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 to #112 merged with every required check green; one-command setup: #114 and #115 merged with every required check green.
-- **Edit mode (#61 to #104), off by default:** every sheet starts with the ask line (type or speak; free commands cost no credit, #104); one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
+- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 to #112 merged with every required check green; one-command setup: #114 and #115 merged with every required check green. Owner home look: #118 merged with every required check green; Edit mode on by default: #119 open, auto-merge queued.
+- **Edit mode (#61 to #104; on by default with the editor since #119):** every sheet starts with the ask line (type or speak; free commands cost no credit, #104); one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Catalog editing in Edit mode (#110 to #112), off by default** (`editor.editMode.catalog.enabled`): tap a piece to change its words, photos,
   filters, option groups and prices, hide it or mark it unavailable, add one as a draft; a Prices screen that checks every change first and warns at 10
@@ -73,9 +73,8 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    Access app, register row and PR, and pipes each secret to Wrangler; it lists what is left for you. First: make its two tokens
    (section 3 and 4 there), then the dry run and `--check ../huston-tech-website` (commands in "Last run"); the Cloudflare endpoints and
    token permission names were written without a live account: send any `unknown` line to Claude. Still yours: rehearse `docs/OFFBOARDING.md`.
-35. Turn Edit mode on for hustonlogic.com later (accounts, so yours). Its code is already there, off (ghuston/huston-tech-website#86). After the
-   editor (item 20) and uploads (item 22) work there, set `editor.editMode.enabled: true`, `npm run check:config`, PR, merge; then walk it on a
-   phone (`docs/EDITING.md`, "Edit mode").
+35. Edit mode on hustonlogic.com (accounts, so yours). Its code is there (ghuston/huston-tech-website#86); once #119 is ported, the editor (item 20)
+   turns Edit mode on with it. Until uploads (item 22) work there, photo actions stay hidden. Walk it on a phone (`docs/EDITING.md`, "Edit mode").
 36. Ask box on hustonlogic.com later (after 35; its code is there too; `docs/EDITING.md`, "The ask box"): an Anthropic workspace with a monthly spend
    limit and a key; `npx wrangler secret put ANTHROPIC_API_KEY`; `editor.editMode.ai.enabled: true`, `sync:config`, PR; one ask on a phone.
 37. Run `npm run test:asks` once with the key set on your Mac (cents). Mocks could not prove the real API takes the request, how often each
@@ -124,26 +123,28 @@ In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto
    and `src/catalog/plain-problems.ts`. Decide: the warning starts at 10 pieces; 10 pieces' own files per publish stays (base price bulk asks over
    10 go to Huston Logic). For Jewelry Creation Studios: port with `docs/EDITING.md`, "Port notes for a client site" (its `shown-price.ts` returns
    the fee plus materials plus tax; its cart skips unavailable pieces), turn the flag on, then the 5-step phone check there on a real phone (mocks could not prove a real AI's `price_change`, or iOS Safari).
+61. From #118 and #119: port both to ghuston/huston-tech-website and Dylan's site in a session with those repos attached (not attached here; a site that
+   set `editMode.enabled: false` keeps it). Decide (design): the filled accent tile and the desktop columns (spec, "AI-default flags"). Dependabot: 4 open
+   alerts on dev-only `minimatch` and `glob` (1 high); an upgrade, so yours to approve. Then the 5-step phone check on the first editor site.
 
 ## For the master
 
 Earlier lines: `docs/history/STATUS-history.md`.
-- Setting up a new client site's accounts is now one command on Grant's Mac plus a few answers; it does what a script can and lists what is left.
-- What stays by hand for each new site: the domain's zone and DNS, connecting Workers Builds, creating the site's GitHub App, and the outside accounts (Resend, Google, Anthropic, uptime).
-- The command never spends money, touches DNS or merges; it never shows, saves or commits a secret.
-- Each site keeps its own GitHub App and its own upload bucket: sharing them would let one leak reach every client (recommendation kept, nothing changed).
+- A new client with the editor on can edit by tapping at once: Edit mode is now on by default; the ask box and uploads still wait for their set-up.
+- The owner home has a finished look in each client's own colors, with Edit this site first.
 
-## Last run: one-command site setup (2026-12-20)
+## Last run: owner home look and Edit mode on by default (2026-12-20)
 
-Process run of Grant's brief of 20 December. Opus planned, wrote the design and reviewed; Sonnet implemented and fixed; Haiku
-wrote `docs/PROVISION.md`. Spec and plan: `docs/superpowers/specs/2026-12-20-provision-design.md`, `docs/superpowers/plans/2026-12-20-provision.md`.
-- **#114** (merged, green): editor-on builds list the owner's guide and notes pages (hustonlogic.com's 19 December a11y cause), with a test.
-- **#115** (merged, green; one `lighthouse` NO_NAVSTART re-run): `npm run provision` (dry run, `--apply`, `--check`), mocks only, never a real account; code and security reviews, 27 findings fixed.
-- First run (`docs/PROVISION.md` 5, 6, 10): set the two tokens and the account id, then `npm run provision -- --check ../huston-tech-website`.
+Process run of Grant's brief of 20 December. Opus planned, wrote the design direction, critiqued screenshots and reviewed; Sonnet implemented;
+Haiku wrote the Edit mode docs. Design: `docs/superpowers/specs/2026-12-20-owner-home-look-design.md`.
+- **#118** (merged, every required check green): the owner home, sub-pages, guide (screen only) and notes restyled from `editor.pageColors`;
+  critique at 390 and 1440 found 5 things, the reviews 4 (contrast fallback, 4-digit colors, the notes' hex guard, dead CSS); all fixed.
+- **#119** (auto-merge queued): Edit mode on by default; editor-off builds pixel-identical (22 of 22), `_headers` and `wrangler.jsonc` unchanged; provision
+  plan and "left for you" list match; reviews found 2 provision gaps and a stale docstring, fixed.
 
 | Measure | Value |
 |---|---|
-| Wall-clock time | about 04:30 to 06:00 UTC to open #115 |
-| Commits | 12: 1 in #114, 11 in #115 |
-| Time in checks | about 15 minutes (`check:fast` per commit, 2 full checks, the provision tests) |
-| Time waiting on CI | about 25 minutes for #114, in parallel with #115's work |
+| Wall-clock time | about 07:30 to 09:05 UTC, with a 30-minute pause for usage |
+| Commits | 6: 3 in #118, 2 in #119, 1 here |
+| Time in checks | about 25 minutes (`check:fast` 5 times, 3 full checks, owner a11y specs 3 times, the pixel-identical gate) |
+| Time waiting on CI | about 25 minutes for #118, in parallel with #119's reviews |

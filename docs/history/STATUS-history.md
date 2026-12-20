@@ -1092,3 +1092,26 @@ Sonnet implementers in parallel worktrees; paused once for usage and resumed (22
 | Commits | about 20 across five branches |
 | Time in checks | about 25 minutes (full checks, two pixel-identical proofs, a11y specs) |
 | Time waiting on CI | auto-merge queued; see each PR |
+
+
+## For the master, run of 20 December (one-command setup)
+
+- Setting up a new client site's accounts is now one command on Grant's Mac plus a few answers; it does what a script can and lists what is left.
+- What stays by hand for each new site: the domain's zone and DNS, connecting Workers Builds, creating the site's GitHub App, and the outside accounts (Resend, Google, Anthropic, uptime).
+- The command never spends money, touches DNS or merges; it never shows, saves or commits a secret.
+- Each site keeps its own GitHub App and its own upload bucket: sharing them would let one leak reach every client (recommendation kept, nothing changed).
+
+## Run: one-command site setup (2026-12-20)
+
+Process run of Grant's brief of 20 December. Opus planned, wrote the design and reviewed; Sonnet implemented and fixed; Haiku
+wrote `docs/PROVISION.md`. Spec and plan: `docs/superpowers/specs/2026-12-20-provision-design.md`, `docs/superpowers/plans/2026-12-20-provision.md`.
+- **#114** (merged, green): editor-on builds list the owner's guide and notes pages (hustonlogic.com's 19 December a11y cause), with a test.
+- **#115** (merged, green; one `lighthouse` NO_NAVSTART re-run): `npm run provision` (dry run, `--apply`, `--check`), mocks only, never a real account; code and security reviews, 27 findings fixed.
+- First run (`docs/PROVISION.md` 5, 6, 10): set the two tokens and the account id, then `npm run provision -- --check ../huston-tech-website`.
+
+| Measure | Value |
+|---|---|
+| Wall-clock time | about 04:30 to 06:00 UTC to open #115 |
+| Commits | 12: 1 in #114, 11 in #115 |
+| Time in checks | about 15 minutes (`check:fast` per commit, 2 full checks, the provision tests) |
+| Time waiting on CI | about 25 minutes for #114, in parallel with #115's work |
