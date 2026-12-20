@@ -574,6 +574,7 @@ export function createEditor(deps: EditorDeps): Editor {
     uploadsOn: inbox !== undefined,
     fixedBrand: config.fixedBrand,
     fixedMenu: config.fixedMenu,
+    catalog: config.catalog,
     photoBytes: config.uploads.maxPhotoBytes,
     today,
     readSite: () => readSite(github),

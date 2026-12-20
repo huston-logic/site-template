@@ -1,0 +1,226 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { exampleCardPaths, exampleCatalog } from "../../src/catalog/example";
+import { activate, assets, axeClean, chooseFile, isTouch, JPEG, ownerSession, pageFiles, press, SITE, sheet, tile } from "./edit-sheet-support";
+
+// Catalog editing in Edit mode, PR 1 (docs/superpowers/specs/2026-12-20-catalog-editing-design.md: E1 to E3, P1, P2, P4, Q7) as the owner
+// sees it, on the showcase's example catalog (/blocks and /blocks/catalog/<piece>): tap a piece, the Piece tile first, its screen, a new
+// draft piece, and hiding and showing. Every /owner/** request is answered by the real Worker route code over the editor's fakes.
+const json = (value: unknown): string => JSON.stringify(value, null, 2) + "\n";
+const ITEMS = exampleCatalog.items;
+const FIRST = ITEMS[0]!;
+const FIRST_NAME = String(FIRST.data["name"]);
+const MANY = ITEMS.find((item) => (item.data["photos"] as unknown[]).length === 4)!;
+const MANY_PHOTOS = MANY.data["photos"] as { src: string; alt: string }[];
+
+/** The Worker's copy of the site: the template's pages, a live catalog page, the catalog's settings and pricing, and the example's pieces as piece files. */
+function files(): Record<string, string> {
+  const out: Record<string, string> = {
+    ...pageFiles(),
+    "src/content/catalog.json": json(exampleCatalog.settings),
+    "src/content/pricing.json": json(exampleCatalog.pricing),
+    "src/content/pages/catalog.json": json({ path: "/catalog", title: "Catalog", description: "Pieces made to order.", status: "live", blocks: [{ type: "hero", content: { title: "The catalog" } }, { type: "catalog", content: { heading: "Pieces" } }] }),
+  };
+  for (const path of exampleCardPaths) out[`public${path}`] = "card-bytes";
+  for (const item of ITEMS) {
+    out[`src/content/collections/catalog/${item.slug}.json`] = json({ status: "live", ...item.data });
+    for (const photo of item.data["photos"] as { src: string }[]) out[`public${photo.src}`] = "image-bytes";
+  }
+  return out;
+}
+
+async function expectTargets(scope: Locator): Promise<void> {
+  const boxes = await scope.locator("button:visible, input:not([type=checkbox]):visible, textarea:visible, label.opt:visible").evaluateAll((nodes) => nodes.map((n) => ({ name: (n.getAttribute("aria-label") ?? n.textContent ?? n.tagName).trim().slice(0, 40), h: n.getBoundingClientRect().height, w: n.getBoundingClientRect().width })));
+  for (const box of boxes) {
+    expect(box.h, `${box.name} is tall enough`).toBeGreaterThanOrEqual(44);
+    expect(box.w, `${box.name} is wide enough`).toBeGreaterThanOrEqual(44);
+  }
+}
+
+async function start(page: Page, context: Parameters<typeof ownerSession>[1], browserName: string, testInfo: Parameters<typeof isTouch>[0], path = "/blocks"): Promise<{ bar: Locator; touch: boolean }> {
+  if (isTouch(testInfo)) await page.setViewportSize({ width: 390, height: 844 });
+  await ownerSession(page, context, browserName, files(), { assets, site: { ...SITE, catalog: true } });
+  await page.goto(path);
+  const bar = page.getByRole("region", { name: "Edit mode" });
+  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  return { bar, touch: isTouch(testInfo) };
+}
+
+/** Taps a gallery card (or, on a piece's own page, its heading) and opens the Piece screen from the first tile. */
+async function openPiece(page: Page, thing: Locator, touch: boolean, name: string): Promise<Locator> {
+  const dlg = await openAt(page, thing, touch);
+  await expect(dlg.locator(".tiles button").first()).toHaveAccessibleName("Piece");
+  await activate(page, tile(dlg, "Piece"), touch);
+  const view = sheet(page, named(name));
+  await expect(view).toBeVisible();
+  return view;
+}
+/** A card or a heading is not a field, so the keyboard cannot open the sheet there: a tap on a touch screen, a click with the mouse. */
+async function openAt(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
+  await thing.scrollIntoViewIfNeeded();
+  await press(thing, touch);
+  const dlg = sheet(page);
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
+  return dlg;
+}
+/** The sheet names a long piece by its first 22 characters, cut at a word. */
+const named = (name: string): RegExp => new RegExp(`^${name.slice(0, 10).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+const card = (page: Page, slug: string): Locator => page.locator(`[data-hl-doc="item:catalog/${slug}"]`).first();
+const photoAlts = (view: Locator): Promise<string[]> => view.locator(".frows img").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("alt") ?? ""));
+
+test("a card opens the Piece tile first; its screen is axe-clean with big targets, and the name changes", async ({ page, context, browserName }, testInfo) => {
+  const { bar, touch } = await start(page, context, browserName, testInfo);
+  const view = await openPiece(page, card(page, FIRST.slug), touch, FIRST_NAME);
+  await expect(view.getByText("Visitors see:")).toBeVisible();
+  for (const part of ["Words", "Photos", "Filters", "This piece"]) await expect(view.getByRole("group", { name: part })).toBeVisible();
+  await expect(view.getByRole("button", { name: "Add a photo" })).toBeVisible();
+  await expect(view.getByRole("button", { name: "Mark unavailable" })).toBeVisible();
+  await expect(view.getByRole("button", { name: "Hide from the site" })).toBeVisible();
+  await axeClean(page);
+  await expectTargets(view);
+  if (touch) expect((await sheet(page).boundingBox())!.height).toBeLessThanOrEqual(844 * 0.55);
+
+  await activate(page, view.getByRole("button", { name: /^Name:/ }), touch);
+  const words = sheet(page, "Name");
+  await words.getByLabel("Name").fill("");
+  await press(words.getByRole("button", { name: "Save" }), touch);
+  await expect(words.getByRole("alert")).toContainText("1 to 80");
+  await words.getByLabel("Name").fill("Tall jug, ash glaze (new)");
+  await axeClean(page);
+  await press(words.getByRole("button", { name: "Save" }), touch);
+  const again = sheet(page, named("Tall jug, ash glaze (new)"));
+  await expect(again).toBeVisible();
+  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(again.getByRole("button", { name: /^Name: Tall jug, ash glaze \(new\)/ })).toBeFocused();
+
+  // The piece's own page opens the same tile, and Undo takes the change back.
+  await page.keyboard.press("Escape");
+  await bar.getByRole("button", { name: /^Undo/ }).click();
+  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+});
+
+test("photos: make cover, earlier and later reorder them, Remove keeps at least one, and Add a photo uploads", async ({ page, context, browserName }, testInfo) => {
+  const { bar, touch } = await start(page, context, browserName, testInfo, `/blocks/catalog/${MANY.slug}`);
+  const view = await openPiece(page, page.locator("h1").first(), touch, String(MANY.data["name"]));
+  const rows = view.locator(".frows li");
+  await expect(rows).toHaveCount(4);
+  const [a, b, c, d] = MANY_PHOTOS.map((photo) => photo.alt);
+  expect(await photoAlts(view)).toEqual([a, b, c, d]);
+  await expect(view.getByRole("group", { name: "Photo 1 of 4, the cover" }).getByRole("button")).toHaveText(["Later", "Remove"]);
+  await expect(view.getByRole("group", { name: "Photo 4 of 4" }).getByRole("button")).toHaveText(["Make cover", "Earlier", "Remove"]);
+
+  await activate(page, view.getByRole("group", { name: "Photo 3 of 4" }).getByRole("button", { name: "Make cover" }), touch);
+  await expect.poll(() => photoAlts(view)).toEqual([c, a, b, d]);
+  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await activate(page, view.getByRole("group", { name: "Photo 1 of 4, the cover" }).getByRole("button", { name: "Later" }), touch);
+  await expect.poll(() => photoAlts(view)).toEqual([a, c, b, d]);
+  await activate(page, view.getByRole("group", { name: "Photo 4 of 4" }).getByRole("button", { name: "Earlier" }), touch);
+  await expect.poll(() => photoAlts(view)).toEqual([a, c, d, b]);
+  await activate(page, view.getByRole("group", { name: "Photo 2 of 4" }).getByRole("button", { name: "Remove" }), touch);
+  await expect.poll(() => photoAlts(view)).toEqual([a, d, b]);
+  await expect(view.locator(":focus")).toHaveCount(1);
+  await axeClean(page);
+
+  const chooser = page.waitForEvent("filechooser");
+  await activate(page, view.getByRole("button", { name: "Add a photo" }), touch);
+  await chooseFile(page, await chooser, { name: "new.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
+  const add = sheet(page, "Add a photo");
+  await expect(add.getByText("Photo added.")).toBeVisible();
+  await add.getByRole("button", { name: "Add photo" }).click();
+  await expect(add.getByRole("alert")).toContainText("Describe the photo");
+  await add.getByLabel("Describe the photo").fill("The jug on a table, from above");
+  await axeClean(page);
+  await press(add.getByRole("button", { name: "Add photo" }), touch);
+  await expect.poll(() => photoAlts(sheet(page, named(String(MANY.data["name"]))))).toEqual([a, d, b, "The jug on a table, from above"]);
+});
+
+test("filters save as one change, and a piece is marked unavailable and available again", async ({ page, context, browserName }, testInfo) => {
+  const { bar, touch } = await start(page, context, browserName, testInfo);
+  const name = FIRST_NAME;
+  const view = await openPiece(page, card(page, FIRST.slug), touch, name);
+  const size = view.getByRole("group", { name: "Filters" }).getByRole("group", { name: "Size" });
+  const sizes = FIRST.data["filters"] as Record<string, string[]>;
+  const other = exampleCatalog.settings.filters.find((f) => f.id === "size")!.values.find((v) => v.id !== sizes["size"]![0])!;
+  await expect(size.getByRole("checkbox", { name: other.label })).not.toBeChecked();
+  await size.getByRole("checkbox", { name: other.label }).check();
+  await press(view.getByRole("button", { name: "Save filters" }), touch);
+  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(view.getByRole("button", { name: "Save filters" })).toBeFocused();
+  await expect(size.getByRole("checkbox", { name: other.label })).toBeChecked();
+
+  await press(view.getByRole("button", { name: "Mark unavailable" }), touch);
+  await expect(view.getByText("Not available right now", { exact: true })).toBeVisible();
+  await expect(view.getByRole("button", { name: "Mark available" })).toBeFocused();
+  await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+  await axeClean(page);
+  await press(view.getByRole("button", { name: "Mark available" }), touch);
+  await expect(view.getByText("Not available right now", { exact: true })).toHaveCount(0);
+  await expect(view.getByRole("button", { name: "Mark unavailable" })).toBeFocused();
+});
+
+test("a hidden piece is found under Catalog, Not on your site, and shown again; nothing is deleted", async ({ page, context, browserName }, testInfo) => {
+  const { bar, touch } = await start(page, context, browserName, testInfo);
+  const view = await openPiece(page, card(page, FIRST.slug), touch, FIRST_NAME);
+  await press(view.getByRole("button", { name: "Hide from the site" }), touch);
+  await expect(view.getByText("Hidden from your site")).toBeVisible();
+  await expect(view.getByRole("button", { name: "Show on the site again" })).toBeFocused();
+  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await press(view.getByRole("button", { name: "Back" }), touch);
+  const dlg = sheet(page);
+  await activate(page, tile(dlg, "Catalog"), touch);
+  const list = sheet(page, "Your pieces");
+  await expect(list).toBeVisible();
+  await expect(list.getByRole("button", { name: "New piece" })).toBeVisible();
+  const row = list.getByRole("button", { name: FIRST_NAME });
+  await expect(row).toHaveAccessibleDescription("Hidden");
+  await axeClean(page);
+  await expectTargets(list);
+  await activate(page, row, touch);
+  const piece = sheet(page, named(FIRST_NAME));
+  await press(piece.getByRole("button", { name: "Show on the site again" }), touch);
+  await expect(piece.getByText("Hidden from your site")).toHaveCount(0);
+  await expect(piece.getByRole("button", { name: "Hide from the site" })).toBeVisible();
+});
+
+test("New, Piece: a short form with a photo starts a draft, and Show on the site makes it ready", async ({ page, context, browserName }, testInfo) => {
+  const { bar, touch } = await start(page, context, browserName, testInfo);
+  const dlg = await openAt(page, card(page, FIRST.slug), touch);
+  await activate(page, tile(dlg, "New"), touch);
+  const menu = sheet(page, "New");
+  await activate(page, menu.getByRole("button", { name: "Piece", exact: true }), touch);
+  const form = sheet(page, "New piece");
+  await expect(form).toBeVisible();
+  await axeClean(page);
+  await expectTargets(form);
+  await form.getByRole("button", { name: "Add as a draft" }).click();
+  await expect(form.getByRole("alert")).toContainText("name");
+  await expect(form.getByLabel("Name", { exact: true })).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByLabel("Name", { exact: true })).toBeFocused();
+  await form.getByLabel("Name", { exact: true }).fill("Garnet pendant");
+  await form.getByLabel("Description").fill("A garnet on a fine chain.");
+  const chooser = page.waitForEvent("filechooser");
+  await activate(page, form.getByRole("button", { name: "Choose a photo" }), touch);
+  await chooseFile(page, await chooser, { name: "garnet.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
+  await expect(form.getByText("Photo added.")).toBeVisible();
+  await form.getByLabel("Describe the photo").fill("A garnet pendant on a white cloth");
+  await form.getByLabel("Lowest price").fill("300");
+  await form.getByLabel("Highest price").fill("200");
+  await form.getByRole("button", { name: "Add as a draft" }).click();
+  await expect(form.getByRole("alert")).toContainText("The highest price can't be below the lowest.");
+  await expect(form.getByLabel("Highest price")).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByLabel("Highest price")).toBeFocused();
+  await form.getByLabel("Price on request").check();
+  await expect(form.getByLabel("Lowest price")).toBeDisabled();
+  await press(form.getByRole("button", { name: "Add as a draft" }), touch);
+  const piece = sheet(page, "Garnet pendant");
+  await expect(piece).toBeVisible();
+  await expect(piece.getByText("Added as a draft. Choose Show on the site, then publish, when it's ready.")).toBeVisible();
+  await expect(piece.getByText("Draft: not on your site yet")).toBeVisible();
+  await expect(piece.getByText("Visitors see: Price on request")).toBeVisible();
+  await expect(piece.getByRole("button", { name: "Hide from the site" })).toHaveCount(0);
+  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await axeClean(page);
+  await press(piece.getByRole("button", { name: "Show on the site", exact: true }), touch);
+  await expect(piece.getByText("Draft: not on your site yet")).toHaveCount(0);
+  await expect(piece.getByRole("button", { name: "Hide from the site" })).toBeVisible();
+});

@@ -16,7 +16,7 @@ const RAW_SCRIPT = String.raw`"use strict";
   /* The editor's own look: one fixed palette, apart from the site's brand (build 5, P8). */
   var C = { ink: "#1f1b2d", muted: "#4b4560", white: "#ffffff", soft: "#f3f0ff", line: "#d9d3ea", edge: "#7c7396", acc: "#6d28d9", acc2: "#5b21b6", warn: "#b42318", good: "#067647" };
   /* The tiles' colors (build 6, D1): white bold text on each, all at least 5.5 to 1. */
-  var TILE = { text: "#6d28d9", image: "#0f766e", button: "#1d4ed8", section: "#4338ca", page: "#067647", "new": "#be123c", files: "#9a3412", style: "#86198f", business: "#155e75" };
+  var TILE = { text: "#6d28d9", image: "#0f766e", button: "#1d4ed8", section: "#4338ca", page: "#067647", "new": "#be123c", files: "#9a3412", style: "#86198f", business: "#155e75", piece: "#3f6212", catalog: "#0369a1" };
   var SVGNS = "http://www.w3.org/2000/svg";
   var ICONS = {
     text: "M5 6h14M12 6v13M9 19h6",
@@ -28,6 +28,8 @@ const RAW_SCRIPT = String.raw`"use strict";
     files: "M3 7h7l2 2h9v10H3z",
     style: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z",
     business: "M4 8h16v12H4zM9 8V5h6v3M4 13h16",
+    piece: "M12 3l7 4v10l-7 4-7-4V7zM12 3v18M5 7l7 4 7-4",
+    catalog: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
     back: "M15 5l-7 7 7 7",
     check: "M5 12l5 5 9-10",
     cross: "M6 6l12 12M18 6L6 18",
@@ -818,6 +820,8 @@ const RAW_SCRIPT = String.raw`"use strict";
   function docKeys() {
     var seen = {};
     var keys = [];
+    /* A catalog piece the owner is working on (a draft or hidden one has no card on the page) is asked for by name. */
+    Object.keys(PIECE_KEYS).forEach(function (key) { seen[key] = true; keys.push(key); });
     document.querySelectorAll("[data-hl-doc]").forEach(function (node) {
       var key = node.getAttribute("data-hl-doc");
       if (key && !seen[key] && keys.length < 20) { seen[key] = true; keys.push(key); }
@@ -1046,6 +1050,8 @@ const RAW_SCRIPT = String.raw`"use strict";
       ".ftext{min-width:0;flex:1;overflow-wrap:anywhere}",
       ".ftext p{margin:0}",
       ".fname{font-weight:600}",
+      ".frow .ftext>button{min-height:44px;margin:2px 6px 2px 0}",
+      ".frow .ftext>button.act{width:100%}",
       ".fdesc,.fused{font-size:.9375rem;color:" + C.ink + "}",
       /* On a computer (wide, a mouse): the sheet is a side panel on the right, and the page keeps its width minus the panel (PANEL_QUERY). */
       "@media " + PANEL_QUERY + "{dialog.sheet{inset:0 0 0 auto;margin:0 0 0 auto;width:24rem;max-width:24rem;height:100vh;height:100dvh;max-height:none;padding:0;border-radius:0;box-shadow:-6px 0 30px rgba(31,27,45,.28);transform:translateX(100%)}dialog.sheet.in{transform:none}dialog.sheet.peek{height:auto}.grab{display:none}.shead{cursor:default;touch-action:auto}dialog.sheet::backdrop{background:transparent}}",
@@ -2203,6 +2209,15 @@ const RAW_SCRIPT = String.raw`"use strict";
     var w = String(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
     return w.length > n ? w.slice(0, n - 1).trimEnd() + "…" : w;
   }
+  /* Words cut back to a whole word, with one ellipsis character and no stray full stop before it. */
+  function cutWords(text, n) {
+    var w = String(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+    if (w.length <= n) return w;
+    var head = w.slice(0, n - 1);
+    var at = head.lastIndexOf(" ");
+    if (at > n / 2) head = head.slice(0, at);
+    return head.replace(/[\s.,;:!?-]+$/, "") + "…";
+  }
   /* A thing under the tap, in plain words with its current words cut to 40 characters (build 10, T3). */
   function altName(a) {
     if (a.kind === "section") return "This section";
@@ -2215,7 +2230,7 @@ const RAW_SCRIPT = String.raw`"use strict";
   }
 
   /* Names a tapped element and what the sheet will say about it; null means the tap is left alone (a summary that is not a field). */
-  function ctxFor(t) {
+  function ctxFor0(t) {
     if (!t || !t.closest) return null;
     var chain = markChain(t);
     var slot = null;
@@ -2309,6 +2324,19 @@ const RAW_SCRIPT = String.raw`"use strict";
       }
     }
     return ctx;
+  }
+  /* A tap inside a catalog piece (a gallery card or the piece's own page) says which piece, so the sheet can offer the Piece tile first. */
+  function ctxFor(t) {
+    var c = ctxFor0(t);
+    if (!c || !BOOT.catalog) return c;
+    var n = t.closest('[data-hl-doc^="item:catalog/"]');
+    var m = n ? /^item:catalog\/([a-z0-9-]+)$/.exec(String(n.getAttribute("data-hl-doc"))) : null;
+    if (!m) return c;
+    c.piece = m[1];
+    if (c.kind === "page") c.note = "";
+    if (c.kind === "link" || c.kind === "page") c.heading = "This " + catWord();
+    if (c.alts) c.alts.forEach(function (a) { if (a.ctx) a.ctx.piece = m[1]; });
+    return c;
   }
   function openFor(slot) {
     var ctx = ctxFor(slot.node);
@@ -2415,6 +2443,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     return /^@[a-z0-9]{6}$/.test(k) ? k : null;
   }
   function aimFor(ctx) {
+    if (ctx.piece) return { block: null, text: "About: this " + catWord() };
     var n = blockOf(ctx.sectionKey);
     if (ctx.kind === "text" && n !== null) return { block: n, text: "About: " + ctx.heading + ", in " + ctx.sectionName };
     if (ctx.kind === "text") return { block: null, text: "About: the whole page" };
@@ -2493,13 +2522,16 @@ const RAW_SCRIPT = String.raw`"use strict";
       addAct(body, "Take back this " + ctx.outDoc.word, function () { restoreDoc(ctx.outDoc); }, lay.frozen ? FROZEN : "", "doc-back");
     }
     var grid = el("div", "tiles");
+    if (BOOT.catalog && !CAT.data && !CAT.loading) loadCatalog().catch(function () {});
+    if (BOOT.catalog && ctx.piece) addTile(grid, "Piece", "piece", "piece", function () { pieceView(ctx.piece); });
     var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
     if (entry && !entry.removed && st && st.layout) addTile(grid, "Section", "section", "section", function () { sectionView(ctx); });
     addTile(grid, "Switch page", "page", "page", function () { pageView(ctx); });
-    if (st && st.layout) addTile(grid, "New", "new", "new", function () { newView(ctx); });
+    if ((st && st.layout) || BOOT.catalog) addTile(grid, "New", "new", "new", function () { newView(ctx); });
     if (FILES_ON) addTile(grid, "Files", "files", "files", function () { filesView(ctx); });
     addTile(grid, "Style", "style", "style", function () { styleView(ctx); });
     addTile(grid, "Business", "business", "business", function () { businessView(ctx); });
+    if (BOOT.catalog) addTile(grid, "Catalog", "catalog", "catalog", function () { catalogView(ctx); });
     body.appendChild(grid);
     if (ctx.alts) body.appendChild(altRow(ctx));
     if (unchangeable(ctx)) {
@@ -3207,9 +3239,12 @@ const RAW_SCRIPT = String.raw`"use strict";
     var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
     var after = entry && !entry.removed && (pieceFor(entry.type, null) || {}).position !== "last" ? entry : lastAddable();
     var why = lay.frozen ? FROZEN : "";
-    if (after) addAct(host, "Section", function () { openPickerView(after, !entry); }, why, "section");
-    else addAct(host, "Section", null, "There is no place to add a section on this page.", "section");
-    addAct(host, "Page", function () { newPageView(); }, why, "page");
+    /* A page with no sections of its own (the catalog's example) offers only what a catalog can add. */
+    if (st && st.layout) {
+      if (after) addAct(host, "Section", function () { openPickerView(after, !entry); }, why, "section");
+      else addAct(host, "Section", null, "There is no place to add a section on this page.", "section");
+      addAct(host, "Page", function () { newPageView(); }, why, "page");
+    }
     collectionsOf(ctx.sectionKey).forEach(function (c) {
       if (c.canAdd) addAct(host, "Add " + withA(c.word), function () { addDocView(c); }, why, "doc-add");
       else {
@@ -3217,6 +3252,10 @@ const RAW_SCRIPT = String.raw`"use strict";
         if (c.kind === "testimonials") addAct(host, "Send this to Huston Logic", function () { sendView(ctx); }, "", "doc-send");
       }
     });
+    if (BOOT.catalog) {
+      var pieceAdd = addAct(host, cap(catWord()), function () { newPieceView(); }, "", "piece-add");
+      if (!CAT.data) loadCatalog().then(function () { if (pieceAdd.isConnected) pieceAdd.textContent = cap(catWord()); }).catch(function () {});
+    }
     var lists = listsOf(ctx.sectionKey);
     lists.forEach(function (l) {
       var label = lists.length === 1 ? "Item in this list" : "New " + l.itemLabel.toLowerCase() + " in " + l.label.toLowerCase();
@@ -3226,6 +3265,487 @@ const RAW_SCRIPT = String.raw`"use strict";
     var nodes = screenNodes(host, ctx);
     showView({ id: "new", title: "New", nodes: nodes });
     sh.err = nodes[1];
+  }
+
+  /* ---------- Catalog: the Piece screen, the Catalog screen and the new piece form (docs/superpowers/specs/2026-12-20-catalog-editing-design.md, E1 to E3, P1, P2, P4) ---------- */
+
+  var CAT = { data: null, loading: null };
+  var PIECE_KEYS = {};
+  var CAT_URL = "/owner/edit/catalog";
+  var DRAFT_URL = "/owner/edit/draft";
+  var PIECE_WORDS = { "/name": { label: "Name", min: 1, max: 80, long: false }, "/description": { label: "Description", min: 1, max: 600, long: true } };
+  var PIECE_MAX_PHOTOS = 6;
+  function pieceKey(slug) { return "item:catalog/" + slug; }
+  function catWord() { return CAT.data && CAT.data.itemWord ? CAT.data.itemWord.singular : "piece"; }
+  /* The catalog's item word, its filters and its pieces (the draft applied), asked of the Worker; null while catalog editing is off. */
+  function loadCatalog() {
+    var run = api("GET", CAT_URL).then(function (res) {
+      CAT.loading = null;
+      if (res && res.ok && res.itemWord) CAT.data = res;
+      return CAT.data;
+    }, function (e) { CAT.loading = null; throw e; });
+    CAT.loading = run;
+    return run;
+  }
+  function pieceDoc(slug) {
+    var found = null;
+    ((st && st.docs) || []).forEach(function (d) { if (d.key === pieceKey(slug)) found = d; });
+    return found;
+  }
+  /* A field of the piece's document with the draft's words on it (the Worker lists the field as the site holds it; the draft's edits come beside). */
+  function docField(doc, pointer) {
+    var found = null;
+    doc.fields.forEach(function (f) { if (f.pointer === pointer) found = f; });
+    if (!found) return null;
+    var edit = edits[doc.key + pointer];
+    return edit && typeof edit.value === "string" ? Object.assign({}, found, { value: edit.value }) : found;
+  }
+  function catFail(e) {
+    if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else sheetSay(NETWORK);
+  }
+  /* A group with its own heading, as the Business screen's parts. */
+  function catPart(nodes, id, title) {
+    var g = el("div", "");
+    g.setAttribute("role", "group");
+    var h = el("h3", "part", title);
+    h.id = "hl-cat-" + id;
+    g.setAttribute("aria-labelledby", h.id);
+    g.appendChild(h);
+    nodes.push(g);
+    return g;
+  }
+  var CAT_ERR_N = 0;
+  function catErr() {
+    var e = el("p", "err");
+    e.setAttribute("role", "alert");
+    e.id = "hl-cat-e" + (++CAT_ERR_N);
+    return e;
+  }
+  /* A refusal is tied to its field: the field is invalid and the message describes it (with the ids it already had), until the next attempt clears it. */
+  function catBad(bad, input, err, text, keep) {
+    err.textContent = text;
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", (keep ? keep + " " : "") + err.id);
+    bad.push({ input: input, keep: keep || "" });
+    input.focus({ preventScroll: true });
+  }
+  function catClear(bad, err) {
+    err.textContent = "";
+    bad.forEach(function (b) {
+      b.input.removeAttribute("aria-invalid");
+      if (b.keep) b.input.setAttribute("aria-describedby", b.keep);
+      else b.input.removeAttribute("aria-describedby");
+    });
+    bad.length = 0;
+  }
+  function catThumb(src) {
+    var frame = el("div", "fthumb");
+    var img = el("img", "");
+    img.setAttribute("alt", "");
+    img.setAttribute("src", previewUrl(src));
+    img.setAttribute("loading", "lazy");
+    frame.appendChild(img);
+    return frame;
+  }
+
+  /* The Piece screen: asks for the piece (and the catalog's words) and draws it. */
+  function pieceView(slug, note, focusAct) {
+    PIECE_KEYS[pieceKey(slug)] = true;
+    Promise.all([CAT.data ? Promise.resolve(CAT.data) : loadCatalog(), refresh()]).then(function () {
+      if (sh.open) showPiece(slug, note, focusAct);
+    }).catch(catFail);
+  }
+  function showPiece(slug, note, focusAct) {
+    var doc = pieceDoc(slug);
+    if (!doc || !doc.piece || !CAT.data) {
+      showView({ id: "piece", title: cap(catWord()), nodes: [el("p", "snote", "This " + catWord() + " can't be changed here.")] });
+      return;
+    }
+    var p = doc.piece;
+    var word = catWord();
+    var nodes = [];
+    var host = el("div", "");
+    var err = catErr();
+    if (note) {
+      var noteNode = el("p", "snote", note);
+      noteNode.setAttribute("role", "status");
+      host.appendChild(noteNode);
+    }
+    if (p.status === "draft") host.appendChild(el("p", "snote", "Draft: not on your site yet"));
+    if (p.status === "archived") host.appendChild(el("p", "snote", "Hidden from your site"));
+    if (p.available === false) host.appendChild(el("p", "snote", CAT.data && CAT.data.words && CAT.data.words.unavailable ? CAT.data.words.unavailable : "Not available right now"));
+    if (p.shown) host.appendChild(el("p", "snote", "Visitors see: " + p.shown));
+    var nameF = docField(doc, "/name");
+    var descF = docField(doc, "/description");
+    if (nameF && String(nameF.value).length > 22) host.insertBefore(el("p", "snote fname", String(nameF.value)), host.firstChild);
+    nodes.push(host);
+    var gw = catPart(nodes, "words", "Words");
+    if (nameF) addAct(gw, "Name: " + cutWords(nameF.value, 40), function () { pieceWordsView(slug, "/name"); }, "", "name");
+    if (descF) addAct(gw, "Description: " + cutWords(descF.value, 40), function () { pieceWordsView(slug, "/description"); }, "", "description");
+
+    var gp = catPart(nodes, "photos", "Photos");
+    var list = el("ul", "frows");
+    var total = p.photos.length;
+    p.photos.forEach(function (ph, i) {
+      var li = el("li", "frow");
+      var frame = el("div", "fthumb");
+      var img = el("img", "");
+      img.setAttribute("alt", ph.alt);
+      img.setAttribute("src", previewUrl(ph.src));
+      frame.appendChild(img);
+      li.appendChild(frame);
+      var acts = el("div", "ftext");
+      acts.setAttribute("role", "group");
+      acts.setAttribute("aria-label", "Photo " + (i + 1) + " of " + total + (i === 0 ? ", the cover" : ""));
+      var make = function (label, key, run) {
+        var b = button(label, "", function () { run(); });
+        b.setAttribute("data-act", key + "-" + i);
+        acts.appendChild(b);
+      };
+      var put = function (at, to) {
+        var next = p.photos.slice();
+        var moved = next.splice(at, 1)[0];
+        next.splice(to, 0, moved);
+        return next;
+      };
+      if (i > 0) make("Make cover", "cover", function () { pieceSave(slug, "/photos", put(i, 0), "cover-0", null, "Photo 1 of " + total + ", the cover"); });
+      if (i > 0) make("Earlier", "earlier", function () { pieceSave(slug, "/photos", put(i, i - 1), "earlier-" + (i - 1), null, "Photo " + i + " of " + total); });
+      if (i < total - 1) make("Later", "later", function () { pieceSave(slug, "/photos", put(i, i + 1), "later-" + (i + 1), null, "Photo " + (i + 2) + " of " + total); });
+      if (total > 1) make("Remove", "remove", function () { pieceSave(slug, "/photos", p.photos.filter(function (x, at) { return at !== i; }), "remove-" + Math.min(i, total - 2), null, "Photo removed. " + (total - 1) + " left."); });
+      li.appendChild(acts);
+      list.appendChild(li);
+    });
+    gp.appendChild(list);
+    var addWhy = !BOOT.uploadsOn ? NO_UPLOADS : total >= PIECE_MAX_PHOTOS ? "A " + word + " can have at most " + PIECE_MAX_PHOTOS + " photos. Remove one to add another." : "";
+    addAct(gp, "Add a photo", function () { chooseFile("image/*", function (input) { pieceAddPhotoView(slug, input); }); }, addWhy, "add-photo");
+
+    var filters = CAT.data.filters || [];
+    if (filters.length > 0) {
+      var gf = catPart(nodes, "filters", "Filters");
+      var boxes = [];
+      filters.forEach(function (f) {
+        var fs = el("fieldset", "");
+        fs.appendChild(el("legend", "fld", f.name));
+        var have = Array.isArray(p.filters[f.id]) ? p.filters[f.id] : [];
+        f.values.forEach(function (v) {
+          var lab = el("label", "opt");
+          var box = el("input", "");
+          box.setAttribute("type", "checkbox");
+          box.value = v.id;
+          box.checked = have.indexOf(v.id) >= 0;
+          lab.appendChild(box);
+          lab.appendChild(document.createTextNode(v.label));
+          fs.appendChild(lab);
+          boxes.push({ filter: f.id, box: box });
+        });
+        gf.appendChild(fs);
+      });
+      var saveF = button("Save filters", "primary", function () {
+        if (saveF.getAttribute("aria-disabled") === "true") return;
+        var value = {};
+        filters.forEach(function (f) { value[f.id] = []; });
+        boxes.forEach(function (b) { if (b.box.checked) value[b.filter].push(b.box.value); });
+        pieceSave(slug, "/filters", value, "save-filters", saveF);
+      });
+      saveF.setAttribute("data-act", "save-filters");
+      var af = el("div", "acts");
+      af.appendChild(saveF);
+      gf.appendChild(af);
+    }
+
+    var gs = catPart(nodes, "state", "This " + word);
+    addAct(gs, p.available === false ? "Mark available" : "Mark unavailable", function () { pieceSave(slug, "/available", p.available === false ? null : false, "available"); }, "", "available");
+    if (p.status === "live") addAct(gs, "Hide from the site", function () { pieceStatus(slug, "archived", "Hidden. It leaves your site when you publish. Find it under Catalog, Not on your site."); }, "", "status");
+    else if (p.status === "archived") addAct(gs, "Show on the site again", function () { pieceStatus(slug, "live", "Shown again. It is on your site when you publish."); }, "", "status");
+    else addAct(gs, "Show on the site", function () { pieceStatus(slug, "live", "Shown. It is on your site when you publish."); }, "", "status");
+    nodes.push(err);
+    showView({ id: "piece", title: nameF ? cutWords(nameF.value, 22) : cap(word), sub: cap(word), nodes: nodes });
+    sh.err = err;
+    if (focusAct) {
+      var f = sh.body.querySelector('[data-act="' + focusAct + '"]');
+      /* A photo that moved or lost a button keeps the focus in its own row. */
+      var at = /-(\d+)$/.exec(focusAct);
+      if (!f && at) {
+        var row = sh.body.querySelectorAll('[role="group"][aria-label^="Photo "]')[Number(at[1])];
+        f = row ? row.querySelector("button") : null;
+      }
+      if (!f) f = sh.body.querySelector("button:not([aria-disabled=true])");
+      if (f && f.isConnected) f.focus({ preventScroll: true });
+    }
+  }
+  /* One change to one part of the piece, through the draft like every other change; the screen is drawn again from what the Worker holds. */
+  function pieceSave(slug, pointer, value, focusAct, busyBtn, said) {
+    sheetSay("");
+    if (busyBtn) busyBtn.setAttribute("aria-disabled", "true");
+    return api("POST", DRAFT_URL, { page: pieceKey(slug), pointer: pointer, value: value }).then(function (res) {
+      if (busyBtn) busyBtn.removeAttribute("aria-disabled");
+      if (!res.ok) { sheetSay(words(res.problems, res.message || "That could not be saved.")); return false; }
+      return refresh().then(function () {
+        announce(said || CHANGED);
+        if (sh.open) showPiece(slug, "", focusAct);
+        return true;
+      });
+    }).catch(function (e) { if (busyBtn) busyBtn.removeAttribute("aria-disabled"); catFail(e); return false; });
+  }
+  function pieceStatus(slug, status, note) {
+    sheetSay("");
+    api("POST", CAT_URL + "/status", { slug: slug, status: status }).then(function (res) {
+      if (!res.ok) { sheetSay(words(res.problems, res.message || "That could not be changed.")); return; }
+      return Promise.all([refresh(), loadCatalog()]).then(function () {
+        announce(note);
+        if (sh.open) showPiece(slug, note, "status");
+      });
+    }).catch(catFail);
+  }
+  /* A piece's name or description: one field, its count, and Save. */
+  function pieceWordsView(slug, pointer) {
+    var doc = pieceDoc(slug);
+    var rule = PIECE_WORDS[pointer];
+    var f = doc ? docField(doc, pointer) : null;
+    if (!rule || !f) return;
+    var input = el(rule.long ? "textarea" : "input", "");
+    input.id = "hl-piece-words";
+    if (rule.long) input.setAttribute("rows", "5");
+    else input.setAttribute("type", "text");
+    input.setAttribute("maxlength", String(rule.max));
+    input.value = String(f.value === null || f.value === undefined ? "" : f.value);
+    var label = el("label", "fld", rule.label);
+    label.setAttribute("for", input.id);
+    var count = el("p", "help");
+    count.id = "hl-piece-count";
+    var n = function () { count.textContent = input.value.length + " of " + rule.max; };
+    input.addEventListener("input", n);
+    n();
+    input.setAttribute("aria-describedby", count.id);
+    var err = catErr();
+    var bad = [];
+    var back = pointer === "/name" ? "name" : "description";
+    var save = button("Save", "primary", function () {
+      if (save.getAttribute("aria-disabled") === "true") return;
+      var v = input.value.trim();
+      catClear(bad, err);
+      if (v.length < rule.min || v.length > rule.max) {
+        catBad(bad, input, err, rule.label + " needs " + rule.min + " to " + rule.max + " characters. It has " + v.length + ".", count.id);
+        return;
+      }
+      if (v === String(f.value || "")) { showPiece(slug, "", back); return; }
+      pieceSave(slug, pointer, v, back, save);
+    });
+    var cancel = button("Cancel", "", function () { showPiece(slug, "", back); });
+    var acts = el("div", "acts");
+    acts.appendChild(save);
+    acts.appendChild(cancel);
+    showView({ id: "piece-words", title: rule.label, sub: cap(catWord()), nodes: [label, input, count, err, acts], focus: input });
+    sh.err = err;
+  }
+  /* A photo for the piece: the file is read, then its words are asked for, then it joins the end of the list. */
+  function pieceAddPhotoView(slug, input) {
+    var chosen = { id: null };
+    var prev = el("img", "prev");
+    prev.setAttribute("alt", "");
+    var note = el("p", "help");
+    note.setAttribute("role", "status");
+    var err = catErr();
+    var block = altBlock({ field: { altMax: BOOT.altMax } }, "");
+    var uploading = false;
+    var ctl = {
+      error: function (text) { err.textContent = text || ""; },
+      busy: function (on) { uploading = on; },
+      close: function () { closeSheet({}); }
+    };
+    var save = button("Add photo", "primary", function () {
+      if (save.getAttribute("aria-disabled") === "true") return;
+      if (!chosen.id) { err.textContent = uploading ? "The photo is still being added." : "Choose a photo first."; return; }
+      var text = needAlt(block.alt, err);
+      if (!text) return;
+      var doc = pieceDoc(slug);
+      var photos = doc && doc.piece ? doc.piece.photos.slice() : [];
+      photos.push({ src: "upload:" + chosen.id, alt: text });
+      pieceSave(slug, "/photos", photos, "add-photo", save);
+    });
+    var cancel = button("Cancel", "", function () { showPiece(slug, "", "add-photo"); });
+    var acts = el("div", "acts");
+    acts.appendChild(save);
+    acts.appendChild(cancel);
+    showView({ id: "piece-photo", title: "Add a photo", sub: cap(catWord()), nodes: [prev, note].concat(block.nodes, [err, acts]), focus: block.alt });
+    sh.err = err;
+    upload(input, ctl, prev, note, chosen);
+  }
+
+  /* The Catalog screen: a way to a new piece, and the pieces that are not on the site (drafts and hidden ones). */
+  function catalogView(ctx) {
+    loadCatalog().then(function (data) {
+      if (!sh.open) return;
+      if (!data) {
+        showView({ id: "catalog", title: "Catalog", nodes: [el("p", "snote", "The catalog can't be changed here.")] });
+        return;
+      }
+      var word = data.itemWord.singular;
+      var nodes = [];
+      var host = el("div", "");
+      var err = catErr();
+      addAct(host, "New " + word, function () { newPieceView(); }, "", "new-piece");
+      nodes.push(host);
+      var gn = catPart(nodes, "off", "Not on your site");
+      var off = data.pieces.filter(function (x) { return x.status !== "live"; });
+      if (off.length === 0) gn.appendChild(el("p", "snote", "Nothing here. A new " + word + " starts here as a draft, and a hidden one waits here."));
+      var list = el("ul", "frows");
+      off.slice(0, 40).forEach(function (x, i) {
+        var li = el("li", "frow");
+        if (x.cover) li.appendChild(catThumb(x.cover.src));
+        var text = el("div", "ftext");
+        var open = button(x.name, "act", function () { sh.lastAct = "piece-" + x.slug; pieceView(x.slug); });
+        open.setAttribute("data-act", "piece-" + x.slug);
+        var state = el("p", "fdesc", x.status === "draft" ? "Draft" : "Hidden");
+        state.id = "hl-cat-st" + i;
+        open.setAttribute("aria-describedby", state.id);
+        text.appendChild(open);
+        text.appendChild(state);
+        li.appendChild(text);
+        list.appendChild(li);
+      });
+      if (off.length > 0) gn.appendChild(list);
+      if (off.length > 40) gn.appendChild(el("p", "snote", "And " + (off.length - 40) + " more."));
+      nodes.push(err);
+      showView({ id: "catalog", title: "Your " + data.itemWord.plural, nodes: nodes });
+      sh.err = err;
+    }).catch(catFail);
+  }
+
+  /* The short form for a new piece: it starts as a draft, nothing is on the site until it is shown and published. */
+  function newPieceView() {
+    var make = function () {
+      var data = CAT.data;
+      if (!sh.open) return;
+      if (!data) { showView({ id: "piece-new", title: "New", nodes: [el("p", "snote", "The catalog can't be changed here.")] }); return; }
+      var word = data.itemWord.singular;
+      var nodes = [];
+      var nameLab = el("label", "fld", "Name");
+      nameLab.setAttribute("for", "hl-new-name");
+      var nameIn = el("input", "");
+      nameIn.id = "hl-new-name";
+      nameIn.setAttribute("type", "text");
+      nameIn.setAttribute("maxlength", "80");
+      var descLab = el("label", "fld", "Description");
+      descLab.setAttribute("for", "hl-new-desc");
+      var descIn = el("textarea", "");
+      descIn.id = "hl-new-desc";
+      descIn.setAttribute("rows", "3");
+      descIn.setAttribute("maxlength", "600");
+      nodes.push(nameLab, nameIn, descLab, descIn);
+      var chosen = { id: null };
+      var prev = el("img", "prev");
+      prev.setAttribute("alt", "");
+      prev.hidden = true;
+      var note = el("p", "help");
+      note.setAttribute("role", "status");
+      var err = catErr();
+      var block = altBlock({ field: { altMax: BOOT.altMax } }, "");
+      var uploading = false;
+      var ctl = {
+        error: function (text) { err.textContent = text || ""; },
+        busy: function (on) { uploading = on; },
+        close: function () { closeSheet({}); },
+        done: function () { prev.hidden = false; }
+      };
+      var gph = el("div", "");
+      gph.setAttribute("role", "group");
+      var phh = el("h3", "part", "Photo");
+      phh.id = "hl-new-photo";
+      gph.setAttribute("aria-labelledby", phh.id);
+      gph.appendChild(phh);
+      var choose;
+      if (BOOT.uploadsOn) choose = addAct(gph, "Choose a photo", function () { chooseFile("image/*", function (input) { upload(input, ctl, prev, note, chosen); }); }, "", "new-photo");
+      else choose = addAct(gph, "Choose a photo", null, NO_UPLOADS, "new-photo");
+      gph.appendChild(prev);
+      gph.appendChild(note);
+      block.nodes.forEach(function (n) { gph.appendChild(n); });
+      nodes.push(gph);
+      var gpr = el("fieldset", "");
+      gpr.appendChild(el("legend", "fld", "Price"));
+      var lowLab = el("label", "fld", "Lowest price");
+      lowLab.setAttribute("for", "hl-new-low");
+      var low = el("input", "");
+      low.id = "hl-new-low";
+      low.setAttribute("type", "text");
+      low.setAttribute("inputmode", "numeric");
+      var highLab = el("label", "fld", "Highest price");
+      highLab.setAttribute("for", "hl-new-high");
+      var high = el("input", "");
+      high.id = "hl-new-high";
+      high.setAttribute("type", "text");
+      high.setAttribute("inputmode", "numeric");
+      var askLab = el("label", "opt");
+      var ask = el("input", "");
+      ask.setAttribute("type", "checkbox");
+      askLab.appendChild(ask);
+      askLab.appendChild(document.createTextNode("Price on request"));
+      ask.addEventListener("change", function () {
+        low.disabled = ask.checked;
+        high.disabled = ask.checked;
+      });
+      [lowLab, low, highLab, high, askLab].forEach(function (n) { gpr.appendChild(n); });
+      nodes.push(gpr);
+      var boxes = [];
+      if (data.filters.length > 0) {
+        var gf = catPart(nodes, "new-filters", "Filters, if you know them");
+        data.filters.forEach(function (f) {
+          var fs = el("fieldset", "");
+          fs.appendChild(el("legend", "fld", f.name));
+          f.values.forEach(function (v) {
+            var lab = el("label", "opt");
+            var box = el("input", "");
+            box.setAttribute("type", "checkbox");
+            box.value = v.id;
+            lab.appendChild(box);
+            lab.appendChild(document.createTextNode(v.label));
+            fs.appendChild(lab);
+            boxes.push({ filter: f.id, box: box });
+          });
+          gf.appendChild(fs);
+        });
+      }
+      var bad = [];
+      var add = button("Add as a draft", "primary", function () {
+        if (add.getAttribute("aria-disabled") === "true") return;
+        catClear(bad, err);
+        var nm = nameIn.value.trim();
+        var ds = descIn.value.trim();
+        if (nm.length < 1 || nm.length > 80) { catBad(bad, nameIn, err, "Give the " + word + " a name of 1 to 80 characters."); return; }
+        if (ds.length < 1 || ds.length > 600) { catBad(bad, descIn, err, "Describe the " + word + " in 1 to 600 characters."); return; }
+        if (!chosen.id) { catBad(bad, choose, err, uploading ? "The photo is still being added." : "Choose a photo first."); return; }
+        var text = needAlt(block.alt, err);
+        if (!text) { block.alt.setAttribute("aria-describedby", "hl-alt-help hl-alt-count " + err.id); bad.push({ input: block.alt, keep: "hl-alt-help hl-alt-count" }); return; }
+        var price = "ask";
+        if (!ask.checked) {
+          var lowText = low.value.trim();
+          var highText = high.value.trim();
+          if (!/^[0-9]{1,7}$/.test(lowText)) { catBad(bad, low, err, "Give the lowest price as a whole number."); return; }
+          if (!/^[0-9]{1,7}$/.test(highText)) { catBad(bad, high, err, "Give the highest price as a whole number."); return; }
+          if (parseInt(highText, 10) < parseInt(lowText, 10)) { catBad(bad, high, err, "The highest price can't be below the lowest."); return; }
+          price = { low: parseInt(lowText, 10), high: parseInt(highText, 10) };
+        }
+        var chosenFilters = {};
+        boxes.forEach(function (b) { if (b.box.checked) (chosenFilters[b.filter] = chosenFilters[b.filter] || []).push(b.box.value); });
+        add.setAttribute("aria-disabled", "true");
+        api("POST", CAT_URL + "/new", { name: nm, description: ds, photo: { src: "upload:" + chosen.id, alt: text }, price: price, filters: chosenFilters }).then(function (res) {
+          add.removeAttribute("aria-disabled");
+          if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be added."); return; }
+          announce("Added as a draft. Choose Show on the site, then publish, when it's ready.");
+          loadCatalog().catch(function () {});
+          pieceView(res.slug, "Added as a draft. Choose Show on the site, then publish, when it's ready.", "status");
+        }).catch(function (e) { add.removeAttribute("aria-disabled"); catFail(e); });
+      });
+      var cancel = button("Cancel", "", function () { backToMain(); });
+      var acts = el("div", "acts");
+      acts.appendChild(add);
+      acts.appendChild(cancel);
+      nodes.push(err, acts);
+      showView({ id: "piece-new", title: "New " + word, nodes: nodes, focus: nameIn });
+      sh.err = err;
+    };
+    if (CAT.data) make();
+    else loadCatalog().then(make).catch(catFail);
   }
 
   /* ---------- the Page screen: your pages, and this page's name and search words ---------- */

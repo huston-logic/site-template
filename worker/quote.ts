@@ -125,6 +125,7 @@ export function quoteSpec(config: WorkerConfig, def: FormDefinition, data: Catal
       const answers = base.validate(rest);
       if (!answers.ok) return answers;
       if (!stillPrices(data, picked.slug, picked.selection)) return { ok: false, malformed: false, fields: [], changed: true };
+      if (data.items[picked.slug]?.available === false) return { ok: false, malformed: false, fields: [], unavailable: catalogWords.unavailable(data.itemWord.singular) };
       return { ok: true, value: { answers: answers.value, ...picked } };
     },
     dryRun() {

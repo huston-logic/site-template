@@ -38,6 +38,7 @@ export const testEditorConfig = (overrides: Partial<EditorConfig> = {}): EditorC
   fixedBrand: false,
   fixedMenu: false,
   editMode: true,
+  catalog: false,
   ask: DEFAULT_ASK_SETTINGS,
   ...overrides,
 });

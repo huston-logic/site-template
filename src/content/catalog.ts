@@ -30,6 +30,10 @@ export const catalogWords = {
   backToCatalog: (plural: string) => `All ${plural}`,
   backToFiltered: "Back to your filtered view",
   draftTag: "Draft: not on your live site",
+  /** The tag on a card of a piece the owner marked unavailable. */
+  unavailableTag: "Not available right now",
+  /** Where the quote builder would be on that piece's page, and the quote Worker's refusal. */
+  unavailable: (singular: string) => `This ${singular} isn't available right now. Ask me about something like it.`,
   closeMenu: "Close",
   photos: "Photos",
   photo: (n: number, of: number, alt: string) => `Photo ${n} of ${of}: ${alt}`,

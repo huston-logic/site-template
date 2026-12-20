@@ -1,6 +1,6 @@
 // A catalog item as the pieces of the page read it, and the lines every card and item page shows. Pure (no React), so the
 // server blocks, the client builder and the tests share it. The item was checked at build time (lib/site-content.ts).
-import { defaultRange, formatRange } from "../../catalog/price.ts";
+import { shownPriceOf } from "../../catalog/shown-price.ts";
 import type { CatalogSettings, PriceItem, PricingTable } from "../../catalog/schema.ts";
 import type { LoadedItem } from "../../collections/schema.ts";
 import { catalogWords } from "../../content/catalog.ts";
@@ -16,6 +16,8 @@ export type ItemView = {
   perPerson: boolean;
   filters: Record<string, string[]>;
   draft: boolean;
+  /** False only when the owner marked the piece unavailable: it stays on the site with a tag and cannot be quoted. */
+  available: boolean;
 };
 
 export function itemView(item: LoadedItem): ItemView {
@@ -30,6 +32,7 @@ export function itemView(item: LoadedItem): ItemView {
     perPerson: data["perPerson"] === true,
     filters: (data["filters"] as Record<string, string[]> | undefined) ?? {},
     draft: item.status === "draft",
+    available: data["available"] !== false,
   };
 }
 
@@ -40,10 +43,7 @@ export const priceItemOf = (view: ItemView): PriceItem => ({ price: view.price, 
 export const rangeWords = { about: catalogWords.about, to: catalogWords.to, onRequest: catalogWords.onRequest } as const;
 
 /** The price a card shows: the first choices and the smallest party, as "About $2,100", "$1,200 to $1,800" or "Price on request". */
-export function cardPrice(view: ItemView, pricing: PricingTable): { text: string; isEstimate: boolean } {
-  const range = defaultRange(priceItemOf(view), pricing, view.slug);
-  return { text: formatRange(range, pricing.currency, rangeWords), isEstimate: range.kind === "range" };
-}
+export const cardPrice = (view: ItemView, pricing: PricingTable): { text: string; isEstimate: boolean } => shownPriceOf(priceItemOf(view), pricing, view.slug);
 
 /** An item's filter values as names and labels, in the site's filter order, for the facts on its page. */
 export function factsOf(view: ItemView, settings: CatalogSettings): { name: string; labels: string[] }[] {

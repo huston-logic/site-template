@@ -132,6 +132,8 @@ const COLLECTIONS = ["everyday", "garden", "studio"] as const;
 const MADE = ["to-order", "ready-to-ship"] as const;
 /** A few pieces whose price is left to ask about. */
 const ASK = new Set(["moon-vase-ash-glaze", "twin-vase-white-glaze"]);
+/** One piece the showcase marks "Not available right now", so the tag and the page's sentence can be seen. */
+const UNAVAILABLE = new Set(["round-jug-celadon-glaze"]);
 
 function build(): LoadedItem[] {
   const items: LoadedItem[] = [];
@@ -162,6 +164,7 @@ function build(): LoadedItem[] {
         order: n + 1,
       };
       if (set) data["perPerson"] = true;
+      if (UNAVAILABLE.has(slug)) data["available"] = false;
       items.push({ kind: "catalog", slug, status: "live", data });
       n += 1;
     });

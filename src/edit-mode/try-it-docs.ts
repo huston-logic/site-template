@@ -40,6 +40,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 export function tryItDocs(items: readonly TryItItemFile[], business: unknown, shown: TryItShown, voice?: unknown): TryItDoc[] {
   const out: TryItDoc[] = [];
   for (const item of items) {
+    // Catalog pieces are edited in try-it mode from the example catalog's own file, never from the site's pieces.
+    if (item.kind === "catalog") continue;
     const block = SHOWN_BY[item.kind];
     if (block !== undefined && !shown.blockTypes.has(block)) continue;
     const doc = docOf(itemKey(item.kind, item.slug), item.data);

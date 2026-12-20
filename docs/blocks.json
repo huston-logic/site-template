@@ -2307,6 +2307,13 @@
           "required": false
         },
         {
+          "name": "available",
+          "kind": "boolean",
+          "label": "Available",
+          "help": "Write false for a piece that stays on the site but cannot be ordered right now. Leave it out when it is available.",
+          "required": false
+        },
+        {
           "name": "order",
           "kind": "number",
           "label": "Order",

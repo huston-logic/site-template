@@ -504,3 +504,29 @@ describe("drafts on a preview", () => {
     assert.equal(calls.length, 0);
   });
 });
+
+describe("a piece the owner marked unavailable", () => {
+  const withUnavailable = buildCatalogData({
+    items: [
+      item("oval-ring", { name: "Oval ring", price: { low: 1200, high: 1800 }, options: ["metal"], perPerson: false }),
+      item("gone-ring", { name: "Gone ring", price: { low: 500, high: 700 }, options: ["metal"], perPerson: false, available: false }),
+    ],
+    settings: { itemWord: { singular: "piece", plural: "pieces" }, filters: [] },
+    pricing,
+    pagePath: "/shop",
+  });
+
+  test("a quote for it is a 409 `unavailable` with the plain sentence, and nothing is saved or sent", async () => {
+    assetResponse = () => jsonResponse(withUnavailable);
+    const response = await sheetWorker.fetch(submit(withSelection({ item: "gone-ring" })), env());
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { ok: false, error: "unavailable", message: "This piece isn't available right now. Ask me about something like it." });
+    assert.equal(calls.length, 0);
+  });
+
+  test("another piece in the same data still quotes", async () => {
+    assetResponse = () => jsonResponse(withUnavailable);
+    const response = await sheetWorker.fetch(submit(withSelection({ item: "oval-ring" })), env());
+    assert.equal(response.status, 200);
+  });
+});

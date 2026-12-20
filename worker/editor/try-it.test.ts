@@ -89,10 +89,10 @@ describe("the try-it layer", () => {
 
   it("only ever fetches the page files, the documents file and the demo ask route", () => {
     const calls = TRY_IT_SCRIPT.match(/fetch\([^,)]*/g) ?? [];
-    // Build 4 adds two reads, both GETs of static files: the section pieces, and a page file to learn whether a new page's address is taken. Build 6 adds the site's page list and the brand.
+    // Build 4 adds two reads, both GETs of static files: the section pieces, and a page file to learn whether a new page's address is taken. Build 6 adds the site's page list and the brand. Catalog editing adds the example catalog's file.
     assert.deepEqual(
       [...new Set(calls)].sort(),
-      ['fetch("/_try-it/brand.json"', 'fetch("/_try-it/docs.json"', 'fetch("/_try-it/pages/" + tryFileName(pagePath', 'fetch("/_try-it/pages/" + tryFileName(path', 'fetch("/_try-it/sections.json"', 'fetch("/_try-it/site.json"', "fetch(TRY_ASK_URL"].sort(),
+      ['fetch("/_try-it/brand.json"', 'fetch("/_try-it/catalog.json"', 'fetch("/_try-it/docs.json"', 'fetch("/_try-it/pages/" + tryFileName(pagePath', 'fetch("/_try-it/pages/" + tryFileName(path', 'fetch("/_try-it/sections.json"', 'fetch("/_try-it/site.json"', "fetch(TRY_ASK_URL"].sort(),
     );
     assert.ok(!TRY_IT_SCRIPT.includes("XMLHttpRequest"));
     assert.ok(!TRY_IT_SCRIPT.includes("sendBeacon"));

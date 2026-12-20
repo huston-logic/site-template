@@ -228,7 +228,19 @@ function editModeProblems(c) {
   if (mode.enabled && c.editor?.enabled !== true) {
     return ["site.config.ts  editor.editMode.enabled is true, but editor.enabled is not. Edit mode is part of the owner's editor, so turn the editor on first"];
   }
-  return askProblems(c, mode);
+  return [...catalogEditingProblems(mode), ...askProblems(c, mode)];
+}
+
+/** `editor.editMode.catalog`: { enabled }, which needs Edit mode on. Nothing is checked while it is missing. */
+function catalogEditingProblems(mode) {
+  const catalog = mode.catalog;
+  if (catalog === undefined) return [];
+  const where = "site.config.ts  editor.editMode.catalog";
+  if (typeof catalog !== "object" || catalog === null || Array.isArray(catalog) || typeof catalog.enabled !== "boolean") return [`${where} must be { enabled: true } or { enabled: false }`];
+  const extra = Object.keys(catalog).filter((key) => key !== "enabled");
+  if (extra.length > 0) return [`${where}.${extra[0]} is not a catalog editing setting`];
+  if (catalog.enabled && mode.enabled !== true) return [`${where}.enabled is true, but editor.editMode.enabled is not. Catalog editing lives in Edit mode, so turn Edit mode on first`];
+  return [];
 }
 
 /**
