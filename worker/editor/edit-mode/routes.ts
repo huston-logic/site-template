@@ -32,11 +32,13 @@ export interface EditRouteContext {
 export const PIECES_PATH = "/_sections/pieces.json";
 
 const MAX_BODY = 16 * 1024;
+/** A price change sends whole parts of the pricing table (a catalog of hundreds of pieces has hundreds of amounts), so its routes take more. */
+const MAX_CATALOG_BODY = 512 * 1024;
 const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
-const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "catalog/new", "catalog/status"]);
+const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
 const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
 
@@ -68,12 +70,12 @@ function answer(result: ToolResult, extra: Record<string, unknown> = {}): Respon
   return jsonResponse(200, { ok: true, ...(isObject(result.data) ? result.data : {}), ...extra });
 }
 
-async function readJson(request: Request, config: EditorConfig): Promise<Record<string, unknown> | Response> {
+async function readJson(request: Request, config: EditorConfig, max = MAX_BODY): Promise<Record<string, unknown> | Response> {
   const site = request.headers.get("Sec-Fetch-Site");
   if (request.headers.get("Origin") !== config.siteUrl || (site !== null && site !== "same-origin")) return no(403, "That didn't come from this site's own page.");
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return no(415, "That wasn't sent the way this page sends it.");
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return no(413, "That is too much to send at once.");
-  const raw = await readBody(request, MAX_BODY);
+  if (Number(request.headers.get("content-length") ?? 0) > max) return no(413, "That is too much to send at once.");
+  const raw = await readBody(request, max);
   if (raw === null) return no(413, "That is too much to send at once.");
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -127,7 +129,7 @@ async function askExtra(ctx: EditRouteContext, result: ToolResult<{ draft: { las
 }
 
 /** The routes that change the draft answer with what Undo and Redo would do now, so the bar never shows an old label. */
-const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history", "catalog/new", "catalog/status"]);
+const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history", "catalog/new", "catalog/status", "catalog/save"]);
 
 async function post(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
   const response = await postRoute(name, body, ctx, owner);
@@ -171,6 +173,16 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       return answer(await editor.catalogNew(owner, { name: body.name, description: body.description, photo: body.photo, price: body.price, filters: body.filters }));
     case "catalog/status":
       return answer(await editor.catalogStatus(owner, { slug: body.slug, status: body.status }));
+    case "catalog/check": {
+      // A refused change is an answer, not an error: its problems are in the body.
+      const checked = await editor.catalogCheck(owner, { edits: body.edits, slug: body.slug });
+      return answer(checked);
+    }
+    case "catalog/save": {
+      const saved = await editor.catalogSave(owner, { edits: body.edits, slug: body.slug });
+      if (saved.isError && isObject(saved.data) && "refused" in saved.data) return no(422, saved.text, saved.data);
+      return answer(saved);
+    }
     case "review": {
       const reviewed = await editor.editReview(owner);
       const data = reviewed.isError || reviewed.data === null || !("proposal" in reviewed.data) ? null : reviewed.data;
@@ -268,7 +280,7 @@ export async function handleEditMode(
   const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;
   if (!POSTS.has(sub) && !ask) return no(404, NOT_FOUND);
   if (method !== "POST") return no(405, "That is not something this page does.", {});
-  const body = await readJson(request, ctx.config);
+  const body = await readJson(request, ctx.config, sub.startsWith("catalog/") ? MAX_CATALOG_BODY : MAX_BODY);
   if (body instanceof Response) return body;
   return ask ? postAsk(sub, body, ask, owner, ctx.editor) : post(sub, body, ctx, owner);
 }

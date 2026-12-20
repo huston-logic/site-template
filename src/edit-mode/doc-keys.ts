@@ -3,3 +3,4 @@
 export const itemKey = (kind: string, slug: string): string => `item:${kind}/${slug}`;
 export const BUSINESS_KEY = "settings:business";
 export const VOICE_KEY = "settings:voice";
+export const PRICING_KEY = "settings:pricing";

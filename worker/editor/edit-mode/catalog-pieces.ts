@@ -135,3 +135,34 @@ export function visitorPrice(item: unknown, pricing: PricingTable | null, slug: 
   const options = Array.isArray(item.options) ? item.options.filter((entry): entry is string => typeof entry === "string") : [];
   return shownPrice({ price: price.value, options, perPerson: item.perPerson === true }, pricing, slug);
 }
+
+/**
+ * Whether the site's own price check accepts an amount with cents (the cents probe, spec Q5): a copy of the table with one amount of 0.5 must pass
+ * as well as the table itself. Whole units (1) for the template, whole cents (0.01) for a site whose check allows them.
+ */
+export function amountStep(pricing: unknown, validate: (data: unknown) => string[] = validatePricing): 1 | 0.01 {
+  if (!isObject(pricing)) return 1;
+  const probe = { ...pricing, amounts: { ...(isObject(pricing.amounts) ? pricing.amounts : {}), probe: { probe: { probe: 0.5 } } } };
+  return validate(probe).length <= validate(pricing).length ? 0.01 : 1;
+}
+
+/** The parts of the pricing table the Prices screen changes, each whole: a light shape check in the owner's words (the site's own check is the real gate). */
+export function checkPricingPart(pointer: string, value: unknown): Checked<unknown> {
+  const mapOfMaps = (): boolean => isObject(value) && Object.values(value).every(isObject);
+  switch (pointer) {
+    case "/groups":
+      return Array.isArray(value) && value.every(isObject) ? { ok: true, value } : { ok: false, problem: "The options must be a list of option groups." };
+    case "/exact":
+    case "/amounts":
+      return mapOfMaps() ? { ok: true, value } : { ok: false, problem: `The ${pointer === "/exact" ? "exact prices" : "amounts"} must be listed piece by piece.` };
+    case "/perPerson":
+      return value === null || isObject(value) ? { ok: true, value } : { ok: false, problem: "The per-person fee takes a label, an amount and the fewest and most people, or nothing." };
+    case "/rounding":
+    case "/spread":
+      return typeof value === "number" ? { ok: true, value } : { ok: false, problem: `The ${pointer === "/rounding" ? "rounding" : "spread"} must be a number.` };
+    case "/note":
+      return typeof value === "string" ? { ok: true, value: value.trim() } : { ok: false, problem: "The estimate note must be words." };
+    default:
+      return { ok: false, problem: "That part of the prices can't be changed here. Ask your AI app instead." };
+  }
+}

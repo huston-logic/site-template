@@ -51,16 +51,19 @@ function selections(item: PriceItem, pricing: PricingTable): { selection: Select
   return out;
 }
 
-/** Which pieces change price between two tables, and the first selection of each that shows it. */
-export function priceImpact(before: PricingTable, after: PricingTable, items: readonly ImpactItem[]): Impact {
+/**
+ * Which pieces change price between two tables, and the first selection of each that shows it. `was` holds the pieces whose own fields (base price, options)
+ * were different before, by slug; a piece it does not list is the same before and after.
+ */
+export function priceImpact(before: PricingTable, after: PricingTable, items: readonly ImpactItem[], was: ReadonlyMap<string, PriceItem> = new Map()): Impact {
   const sorted = [...items].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug));
   const lines: ImpactLine[] = [];
   for (const { slug, name, item } of sorted) {
     for (const { selection, label } of selections(item, after)) {
-      const was = rangeText(item, before, selection, slug);
+      const earlier = rangeText(was.get(slug) ?? item, before, selection, slug);
       const now = rangeText(item, after, selection, slug);
-      if (was !== now) {
-        lines.push({ name, choice: label, was, now });
+      if (earlier !== now) {
+        lines.push({ name, choice: label, was: earlier, now });
         break;
       }
     }
