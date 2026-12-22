@@ -34,8 +34,8 @@ export const PIECES_PATH = "/_sections/pieces.json";
 const MAX_BODY = 16 * 1024;
 /** A price change sends whole parts of the pricing table (a catalog of hundreds of pieces has hundreds of amounts), so its routes take more. */
 const MAX_CATALOG_BODY = 512 * 1024;
-/** A post's whole body, or a new post with one (build 12): the size a proposal already may have. Nothing else on their routes may be bigger than MAX_BODY. */
-const MAX_POST_BODY = 64 * 1024;
+/** A post's whole body, a new post with one, or several new list items at once (build 12): the size a proposal already may have. Nothing else on their routes may be bigger than MAX_BODY. */
+const MAX_WIDE_BODY = 64 * 1024;
 const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const TOO_BIG = "That is too much to send at once.";
@@ -73,10 +73,11 @@ function answer(result: ToolResult, extra: Record<string, unknown> = {}): Respon
   return jsonResponse(200, { ok: true, ...(isObject(result.data) ? result.data : {}), ...extra });
 }
 
-/** Whether a request to `draft` or `layout` is one of the two that carry a whole post. */
-function holdsPost(name: string, body: Record<string, unknown>): boolean {
+/** Whether a request to `draft` or `layout` is one of those that carry a whole post or several new items. */
+function mayBeWide(name: string, body: Record<string, unknown>): boolean {
   if (name === "draft") return body.pointer === "/body" && typeof body.page === "string" && body.page.startsWith("item:posts/") && body.targets === undefined;
-  return name === "layout" && body.action === "add-doc" && body.kind === "posts";
+  if (name !== "layout") return false;
+  return (body.action === "add-doc" && body.kind === "posts") || (body.action === "add-item" && Array.isArray(body.items));
 }
 
 /** `wide` lets the few requests it names be bigger than `max`, up to its own size: what a request is can only be told once it is read. */
@@ -173,7 +174,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       return answer(await editor.editDiscard(owner));
     case "layout":
       if (body.action === "add-doc" || body.action === "change-doc" || body.action === "remove-doc" || body.action === "restore-doc") return answer(await editor.itemSave(owner, { action: body.action, kind: body.kind, values: body.values, item: body.item, key: body.key, consent: body.consent }));
-      return answer(await editor.layoutSave(owner, { page: body.page, action: body.action, after: body.after, type: body.type, variant: body.variant, block: body.block, direction: body.direction, to: body.to, list: body.list, index: body.index, ...("content" in body ? { content: body.content } : {}) }));
+      return answer(await editor.layoutSave(owner, { page: body.page, action: body.action, after: body.after, type: body.type, variant: body.variant, block: body.block, direction: body.direction, to: body.to, list: body.list, index: body.index, batch: body.batch, ...("content" in body ? { content: body.content } : {}), ...("items" in body ? { items: body.items } : {}) }));
     case "page": {
       const made = await editor.pageSave(owner, { name: body.name, title: body.title, description: body.description, menu: body.menu });
       return answer(made);
@@ -291,7 +292,7 @@ export async function handleEditMode(
   const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;
   if (!POSTS.has(sub) && !ask) return no(404, NOT_FOUND);
   if (method !== "POST") return no(405, "That is not something this page does.", {});
-  const wide = sub === "draft" || sub === "layout" ? { max: MAX_POST_BODY, allows: (sent: Record<string, unknown>) => holdsPost(sub, sent) } : undefined;
+  const wide = sub === "draft" || sub === "layout" ? { max: MAX_WIDE_BODY, allows: (sent: Record<string, unknown>) => mayBeWide(sub, sent) } : undefined;
   const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY, wide);
   // Notes too long for any request get the words for notes that are too long, not the words for a request that is.
   if (body instanceof Response) return body.status === 413 && sub === "ask/tidy" ? no(400, TIDY_TOO_LONG, { outcome: "refused" }) : body;

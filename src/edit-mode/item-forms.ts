@@ -194,23 +194,37 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   return { ok: true, slug, item: { status, title: kept.title, url: kept.url, date: today } };
 }
 
+/** A body's first paragraph of plain words, the one the short form shows. */
+const plainParagraph = (body: readonly unknown[]): { type: "paragraph"; text: string } | undefined =>
+  body.find((part): part is { type: "paragraph"; text: string } => isRecord(part) && part.type === "paragraph" && typeof part.text === "string");
+
 /** The answers that fill the form again for an item it made: the other way round of `newItemFor`. Empty for a kind with no form. */
 export function formValuesOf(kind: string, item: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
   const start = typed(item.start);
-  const first: unknown = Array.isArray(item.body) ? item.body[0] : undefined;
   for (const field of ITEM_ADD[kind]?.fields ?? []) {
     if (field.name === "day") out.day = start.slice(0, 10);
     else if (field.name === "time") out.time = start.slice(11);
-    else if (field.name === "body") out.body = isRecord(first) ? typed(first.text) : "";
+    else if (field.name === "body") out.body = Array.isArray(item.body) ? typed(plainParagraph(item.body)?.text) : "";
     else out[field.name] = typed(item[field.name]);
   }
   return out;
 }
 
+/** A post added with more than one plain paragraph keeps the rest: the form's words replace only the paragraph it showed. */
+function keptBody(body: unknown, values: unknown): unknown {
+  if (!Array.isArray(body) || !isRecord(values) || Array.isArray(values.body)) return values;
+  const shown = plainParagraph(body);
+  if (body.length === 1 && shown) return values;
+  const text = typed(values.body);
+  if (shown) return text === "" ? values : { ...values, body: body.map((part) => (part !== shown ? part : text === shown.text.trim() ? shown : { ...shown, text })) };
+  return { ...values, body: text === "" ? body : [{ type: "paragraph", text }, ...body] };
+}
+
 /** An item added in this draft with the form's new answers: its date and place in the list stay, and so does what the form does not ask for (an event's place). */
 export function changedItem(kind: string, was: Record<string, unknown>, values: unknown, options: AddOptions = {}): NewItem {
-  const made = newItemFor(kind, values, typed(was.date), typeof was.order === "number" ? was.order : 0, new Set(), options);
+  const given = kind === "posts" ? keptBody(was.body, values) : values;
+  const made = newItemFor(kind, given, typed(was.date), typeof was.order === "number" ? was.order : 0, new Set(), options);
   if (!made.ok) return made;
   const asked = new Set((ITEM_ADD[kind]?.fields ?? []).map((field) => (field.name === "day" || field.name === "time" ? "start" : field.name)));
   const kept = Object.fromEntries(Object.entries(was).filter(([key]) => !asked.has(key)));

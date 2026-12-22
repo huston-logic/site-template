@@ -72,6 +72,7 @@ import {
 } from "./layout.ts";
 import {
   addedFields,
+  addedGroups,
   applyListAction,
   countListChanges,
   firstWords,
@@ -334,6 +335,12 @@ export interface LayoutSaveData {
   /** A moved or added section's place among the sections that are not removed (1-based), and how many there are. */
   position?: number;
   total?: number;
+  /** `add-item` with `items`: how many were added, how many did not fit, and the most the list holds. */
+  added?: number;
+  left?: number;
+  max?: number;
+  /** `remove-item` with `batch`: how many were taken back. */
+  removed?: number;
 }
 
 export interface LayoutInput {
@@ -350,6 +357,10 @@ export interface LayoutInput {
   index?: unknown;
   /** `add-item`: the whole new item as the owner filled it in; left out, the item starts as a copy of the last one. */
   content?: unknown;
+  /** `add-item`: several whole new items in one step, in place of `content`. */
+  items?: unknown;
+  /** `remove-item`: the batch to take back (the change list's own row sends it), in place of `index`. */
+  batch?: unknown;
 }
 
 export interface ItemInput {
@@ -1442,7 +1453,10 @@ function parseListInput(input: LayoutInput): { page: string; action: ListAction 
   const { page, block, list, index } = input;
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return LIST_WHY;
   if (typeof block !== "number" || !Number.isInteger(block) || block < 0 || typeof list !== "string" || !LIST_POINTER_RE.test(list)) return LIST_WHY;
-  if (input.action === "add-item") return { page, action: { action: "add-item", block, list, ...("content" in input && input.content !== undefined ? { content: input.content } : {}) } };
+  if (input.action === "add-item") {
+    if (input.content !== undefined && input.items !== undefined) return "Send one new item or a list of them, not both.";
+    return { page, action: { action: "add-item", block, list, ...(input.content !== undefined ? { content: input.content } : {}), ...(input.items !== undefined ? { items: input.items } : {}) } };
+  }
   if (input.action === "reset-order") return { page, action: { action: "reset-order", block, list } };
   if (input.action === "move-item") {
     const ok = (typeof index === "number" && Number.isInteger(index) && index >= 0) || (typeof index === "string" && /^@[1-9][0-9]*$/.test(index));
@@ -1450,6 +1464,8 @@ function parseListInput(input: LayoutInput): { page: string; action: ListAction 
     return { page, action: { action: "move-item", block, list, index: index as number | string, direction: input.direction } };
   }
   if (input.action === "remove-item") {
+    const { batch } = input;
+    if (batch !== undefined) return index === undefined && typeof batch === "number" && Number.isInteger(batch) && batch >= 1 ? { page, action: { action: "remove-batch", block, list, batch } } : "Say which item to take out.";
     if (typeof index === "number" && Number.isInteger(index) && index >= 0) return { page, action: { action: "remove-item", block, list, index } };
     if (typeof index === "string" && /^@[1-9][0-9]*$/.test(index)) return { page, action: { action: "remove-item", block, list, index } };
     return "Say which item to take out.";
@@ -1651,7 +1667,7 @@ function rowSigs(draft: Draft): Map<string, string> {
     if (has(draft.pages, page)) continue;
     for (const [key, list] of Object.entries(byKey)) {
       for (const index of list.removed) out.set(`l:${page}|${key}|r${index}`, "removed");
-      for (const item of list.added) out.set(`l:${page}|${key}|a${item.id}`, "added");
+      for (const group of addedGroups(list.added)) out.set(`l:${page}|${key}|${group.batch === undefined ? `a${group.items[0].id}` : `b${group.batch}`}`, "added");
       if (list.order !== undefined) out.set(`l:${page}|${key}|o`, JSON.stringify(list.order));
     }
   }
@@ -2031,7 +2047,11 @@ function build(deps: DraftDeps): Built {
       const layout = layoutView(snapshot, draft, page);
       const list = listViews((livePage(snapshot, page)?.blocks ?? []), registry, page, draft.lists, draft.layouts, draft.edits, false).find((entry) => entry.block === action.block && entry.pointer === action.list);
       if (!layout || !list) return problemsOf(["That list can't be changed here."]);
-      return { text: countText(draft), data: { count: countOf(draft), layout, list, ...(result.id === undefined ? {} : { id: result.id }) } };
+      const counts = {
+        ...(result.added === undefined ? {} : { added: result.added, left: result.left, max: spec.field.max }),
+        ...(result.removed === undefined ? {} : { removed: result.removed }),
+      };
+      return { text: countText(draft), data: { count: countOf(draft), layout, list, ...(result.id === undefined ? {} : { id: result.id }), ...counts } };
     }, { problems: [GITHUB_DOWN] });
   }
 
@@ -2204,7 +2224,9 @@ function build(deps: DraftDeps): Built {
         const wordsOf = (content: unknown): string => (spec ? firstWords(spec, content) : "");
         const base = { where: where(page), href: page, target: `section:${named.block}` };
         for (const index of list.removed) add({ ...base, id: `l:${page}|${key}|r${index}`, text: `Took out ${item} ${index + 1}${says(wordsOf(list.base[index]))}`, back: { route: "layout", body: { page, action: "restore-item", block: named.block, list: named.pointer, index } } });
-        for (const added of list.added) add({ ...base, id: `l:${page}|${key}|a${added.id}`, text: `Added ${item}${says(wordsOf(foldedItem(added, page, named.block, named.pointer, draft.edits)))}`, back: { route: "layout", body: { page, action: "remove-item", block: named.block, list: named.pointer, index: `@${added.id}` } } });
+        const section = !snapshot ? undefined : layoutView(snapshot, draft, page)?.entries.find((entry) => entry.key === String(named.block))?.title;
+        for (const group of addedGroups(list.added)) if (group.batch !== undefined) add({ ...base, id: `l:${page}|${key}|b${group.batch}`, text: `Added ${group.items.length} ${itemWords(item)} to ${section ?? "a section"}`, back: { route: "layout", body: { page, action: "remove-item", block: named.block, list: named.pointer, batch: group.batch } } });
+        for (const added of addedGroups(list.added).flatMap((group) => (group.batch === undefined ? group.items : []))) add({ ...base, id: `l:${page}|${key}|a${added.id}`, text: `Added ${item}${says(wordsOf(foldedItem(added, page, named.block, named.pointer, draft.edits)))}`, back: { route: "layout", body: { page, action: "remove-item", block: named.block, list: named.pointer, index: `@${added.id}` } } });
         if (list.order !== undefined) add({ ...base, id: `l:${page}|${key}|o`, text: `Reordered the ${itemWords(item)}`, back: { route: "layout", body: { page, action: "reset-order", block: named.block, list: named.pointer } } });
       }
     }
@@ -2292,6 +2314,8 @@ function build(deps: DraftDeps): Built {
       const list = isObject(shown.list) ? shown.list : {};
       const item = (typeof list.itemWord === "string" ? list.itemWord : "Item").toLowerCase();
       const which = typeof input.index === "number" ? `${item} ${input.index + 1}` : `the new ${item}`;
+      const several = [shown.added, shown.removed].find((n): n is number => typeof n === "number" && n > 1);
+      if (several !== undefined) return `${input.action === "add-item" ? "added" : "took out"} ${several} ${itemWords(item)} on ${where}`;
       if (input.action === "add-item") return `added ${aThing(item)} on ${where}`;
       if (input.action === "move-item") return `moved ${which} ${input.direction === "up" ? "up" : "down"} on ${where}`;
       if (input.action === "reset-order") return `put the ${itemWords(item)} back in order on ${where}`;
