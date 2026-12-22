@@ -246,7 +246,7 @@ The harness's numbers on `main` are recorded in section 11 by PR 1, before any e
   in the site's time zone; `to` is the last day (the same day as `from` for one day). Rules, in
   `src/settings/special-hours.ts` (import-free, shared by the content check, the Worker and the demo): `from` is not
   after `to`; `to` is not more than 400 days ahead; a closing time is after its opening time; no two entries share a
-  day ("You already have different hours for 24 December. Change that one."). An entry whose last day has passed is
+  day ("You already have different hours for December 24. Change that one."). An entry whose last day has passed is
   ignored everywhere and dropped at the next save.
 - The announcement is the notice the site already has (`notice.json`: `text`, `link`, `endsOn`). Owner word:
   **Announcement**. It becomes a document the editor can change (`settings:notice`, pointers `/text` and `/endsOn`),
@@ -258,8 +258,8 @@ The harness's numbers on `main` are recorded in section 11 by PR 1, before any e
 ### 6.2 What the site shows
 
 - **Hours.** Wherever the site shows opening hours (the business details section), special hours that have not ended
-  show under the weekly rows, soonest first, in the same style: "Thu 26 Nov: Closed", "Thu 24 to Sat 26 Dec: Closed",
-  "Thu 31 Dec: 9 am to 1 pm". The rows are worded by one function beside `formatHours`. A site that shows no hours shows
+  show under the weekly rows, soonest first, in the same style and the site's own way of writing dates: "Thursday, November
+  26: closed", "Thursday, December 24 to Saturday, December 26: closed", "Thursday, December 31: 9 am to 1 pm". The rows are worded by one function beside `formatHours`. A site that shows no hours shows
   no special hours; its closure is the announcement. So where no live page shows hours, the job is still offered, the
   "say so at the top" box starts on, and the sentence path makes the announcement too and says so.
 - **Search data.** On the home page, when the business has a staffed location (the existing rule for opening hours), the
@@ -274,13 +274,13 @@ The harness's numbers on `main` are recorded in section 11 by PR 1, before any e
   - **Which day?** a date, and "to" a last day (optional).
   - **Closed** (chosen to start with) or **Open different hours** with two times.
   - **Also say so at the top of the site**, off to start with. When on, a line of words is filled in from the choice
-    ("Closed Thursday 26 November.") and can be changed.
+    ("Closed Thursday, November 26.") and can be changed.
   - **Save** makes, as one step of Undo: the special-hours entry; and, when the box is on, the announcement with its
     last day set to the entry's last day. The search data follows from the entry. The screen then says "Saved, not
     published." and the Google line (6.5).
-- **By a sentence, with no AI.** The free commands (build 11) learn closures: "closed Friday", "we're closed on 24
-  December", "closed 24 to 26 December", "closed tomorrow", "open Friday 10 to 2". A match makes the same draft as the
-  screen with the box off and says what it did with **Undo**: "Done: closed Friday 25 December. That one didn't use a
+- **By a sentence, with no AI.** The free commands (build 11) learn closures: "closed Friday", "we're closed on December
+  24", "closed December 24 to 26", "closed tomorrow", "open Friday 10 to 2". A match makes the same draft as the
+  screen with the box off and says what it did with **Undo**: "Done: closed Friday, December 25. That one didn't use a
   credit." A day that could mean two dates asks. Anything it cannot read goes on as an ordinary ask. With the ask box
   on, the first call also gets a strict tool for special hours, so "we're closed the week of the 4th" works as a small
   ask.
@@ -311,8 +311,8 @@ The harness's numbers on `main` are recorded in section 11 by PR 1, before any e
   moment. The hook's address must be `https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/<id>`; anything
   else is refused. The log holds fixed event names and status numbers, never the address.
 - With `timed.rebuild` off, or the secret missing, nothing changes from today: a thing that has ended comes down at the
-  next publish. The editor says which is true on its screens: "It comes down on its own after 26 December." or "After 26
-  December it stops showing the next time you publish."
+  next publish. The editor says which is true on its screens: "It comes down on its own after December 26." or "After December
+  26 it stops showing the next time you publish."
 - **Needs Grant** (a secret and a Cloudflare setting): per site, make a deploy hook for the production branch (Workers
   and Pages, the Worker, Settings, Builds, Deploy Hooks), `npx wrangler secret put REBUILD_HOOK_URL`, set
   `timed.rebuild: true`, `npm run sync:config`, pull request. Mocks cannot prove that the hook starts a build with no
@@ -413,9 +413,9 @@ Google profile" with a link (the site's Google listing from `listings` in `busin
 - **Price list** (`price-list`): a heading, and items with a name, a short line and a price. Serves services with
   prices, a menu and a price list.
 - **Special offer** (`offer`): a small line, a headline, a line of text, an optional button, and a last day. After its
-  last day the build leaves it out, and it is one of the moments in 6.4. The last day shows on the page ("Ends 26
-  December") and can be tapped. An ended offer is treated like a hidden section: a build that carries Edit mode marks
-  leaves the stand-in bar, "Ended 26 December", with **Change the last day** and **Remove**.
+  last day the build leaves it out, and it is one of the moments in 6.4. The last day shows on the page ("Ends December
+  26") and can be tapped. An ended offer is treated like a hidden section: a build that carries Edit mode marks
+  leaves the stand-in bar, "Ended December 26", with **Change the last day** and **Remove**.
 - **Before and after** (`before-after`): pairs of two photos with a caption each side and a line under the pair. No
   slider and no script.
 - **We're hiring** (`hiring`): a headline, a line, a list of open jobs (a title and a line each) and a button. An owner
@@ -463,7 +463,7 @@ suggestion, ask or plan step is offered a review's words, and the plan's `add_do
 - The nudges, in order: a public holiday within 14 days with no special hours for it ("Thursday is Thanksgiving. Are you
   closed?" with **Yes, closed**, **No, open as usual**, **Not now**); a draft left unpublished for a day ("You have 3
   changes waiting." with **Publish them**); an announcement or event that has ended and still shows, or a date written
-  on a page that has passed ("Your Home page says 'Open house 3 March'. That date has passed." with **Show me**); hours
+  on a page that has passed ("Your Home page says 'Open house March 3'. That date has passed." with **Show me**); hours
   not confirmed in six months ("Are these hours still right?" with **Yes** and **Change them**); a site with a gallery
   and no new photo in 90 days ("Got a photo of recent work?" with **Add photos**).
 - At most two at a time. **Not now** hides one for 30 days. A one-tap answer makes a draft (closed for the holiday) or

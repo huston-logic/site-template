@@ -62,9 +62,9 @@ date field), `src/blocks/BlockRenderer.tsx`, `src/blocks/definitions.ts`, `src/b
 `src/edit-mode/markers.ts` (the stand-in mark may carry a reason).
 
 **Interfaces (produces):** `blockEnded(def: AnyBlockDefinition, content: unknown, today: string): boolean` and
-`endLine(date: string): string` ("Ends 26 December") in `src/blocks/ends.ts` (import-free). The renderer treats an ended
+`endLine(date: string, today: string): string` ("Ends December 26"; the year is added only when it is not this year) in `src/blocks/ends.ts` (import-free). The renderer treats an ended
 block as a hidden one: not built; in a build that carries Edit mode marks it leaves the existing stand-in
-(`goneMark`) with the name "Ended 26 December: Special offer". `today` is `todayIn(siteConfig.business.timeZone, new
+(`goneMark`) with the name "Ended December 26: Special offer". `today` is `todayIn(siteConfig.business.timeZone, new
 Date())` from `src/settings/notice.ts`, read once per render.
 
 **Definition:** title "Special offer"; description "An offer with a last day: a small line, a headline, a line of text
@@ -73,11 +73,11 @@ and an optional button. After its last day the section is left out of the page."
 optional), `action` (action "Button", labelMax 32, optional), `endsOn` (date "Last day", optional; help "The last day
 the offer shows. Leave empty for an offer with no end."); variants `panel` (a tinted panel across the column) and
 `plain` (no panel); placement any, `maxPerPage: 2`, rhythm section. The last day shows as a small line under the text
-("Ends 26 December"), marked `/endsOn`. Example: no `endsOn` in the example (so `/blocks` never loses it), heading "A
+("Ends December 26"), marked `/endsOn`. Example: no `endsOn` in the example (so `/blocks` never loses it), heading "A
 headline for a limited offer".
 
 - [ ] Failing tests first (`ends.test.ts`): on the last day `blockEnded` is false, the day after true; no date false; a
-  definition without `endsOn` false; `endLine("2026-12-26")` is "Ends 26 December". A renderer test or build check: a
+  definition without `endsOn` false; `endLine("2026-12-26", "2026-12-01")` is "Ends December 26". A renderer test or build check: a
   page file with an offer that ended yesterday builds without it.
 - [ ] Write `ends.ts`, the renderer rule, the definition and the component (uses `ActionLink`). Commit.
 
