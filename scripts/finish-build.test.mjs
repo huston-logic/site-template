@@ -363,6 +363,26 @@ test("a production build without tryIt.enabled writes no try-it files", () => {
   assert.equal(existsSync(tryItFiles(outDir)), false);
 });
 
+const withNudges = (nudges) => ({ ...siteConfig, editor: { ...siteConfig.editor, editMode: { ...siteConfig.editor.editMode, nudges } } });
+const everyFile = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? everyFile(join(dir, entry.name)) : [join(dir, entry.name)]));
+
+test("the demo's script carries the site's questions for the configured country, before the editor", () => {
+  const outDir = fakeOut();
+  finishBuild({ outDir, env: {}, productionBranch: "main", siteConfig: withNudges({ enabled: true, country: "US" }) });
+  const script = readFileSync(join(tryItFiles(outDir), "editor.js"), "utf8");
+  assert.ok(script.indexOf("window.HLNudges = ") > -1 && script.indexOf("window.HLNudges = ") < script.indexOf("var HL_EDIT_BOOT = "));
+  assert.match(script, /var nudgeCountry = "US";/);
+});
+
+test("the demo's script has no questions with them off, and a production build with try-it off carries none anywhere", () => {
+  const off = fakeOut();
+  finishBuild({ outDir: off, env: {}, productionBranch: "main", siteConfig: withNudges({ enabled: false, country: "US" }) });
+  assert.doesNotMatch(readFileSync(join(tryItFiles(off), "editor.js"), "utf8"), /HLNudges/);
+  const prod = fakeOut();
+  finishBuild({ outDir: prod, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: false }, withNudges({ enabled: true, country: "US" })) });
+  for (const file of everyFile(prod)) assert.doesNotMatch(readFileSync(file, "utf8"), /HLNudges|nudgesFor/, file);
+});
+
 test("a production build with tryIt.enabled writes them, and the demo ask only with tryIt.ai.enabled", () => {
   const plain = fakeOut();
   assert.equal(finishBuild({ outDir: plain, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: true }) }).tryItWritten, true);

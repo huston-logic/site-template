@@ -66,3 +66,17 @@ export function catalogScript() {
   const scaled = `const HLScale = (function () {\n${limits.join("\n")}\n${scale}\nreturn { scaleChoice: scaleChoice, scaleBase: scaleBase };\n})();`;
   return `(function () {\n${parts.join("\n")}\n${scaled}\nwindow.HLCatalog = { priceRange: priceRange, defaultRange: defaultRange, formatRange: formatRange, shownPrice: shownPrice, shownPriceOf: shownPriceOf, words: catalogWords, scaleChoice: HLScale.scaleChoice, scaleBase: HLScale.scaleBase };\n})();\n`;
 }
+
+const NUDGE_SOURCES = ["../src/settings/business-facts.ts", "../src/settings/special-hours.ts", "../src/nudges/dates-in-words.ts", "../src/nudges/holidays.ts", "../src/nudges/rules.ts"];
+
+/**
+ * The script text: defines `window.HLNudges` (the site's questions, from the files the Worker runs): `country`, `nudges(input)` (every
+ * question, rules.ts nudgesFor), `pick(all, snoozed, today)`, `holidays(from, to)` for the configured country and
+ * `datesInWords(text, today)`. `settings` is `editor.editMode.nudges`; with the questions off there is no script.
+ */
+export function nudgesScript(settings) {
+  if (settings?.enabled === false) return "";
+  const parts = NUDGE_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
+  const country = `var nudgeCountry = ${JSON.stringify(settings?.country ?? "US")};`;
+  return `(function () {\n${parts.join("\n")}\n${country}\nwindow.HLNudges = { country: nudgeCountry, nudges: nudgesFor, pick: pickNudges, holidays: function (from, to) { return holidaysBetween(nudgeCountry, from, to); }, datesInWords: datesInWords };\n})();\n`;
+}
