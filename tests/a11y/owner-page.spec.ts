@@ -1,7 +1,10 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { siteConfig } from "../../site.config";
 import { renderConfirm, renderConnections, renderConsent, renderMessage, renderOwnerHome, renderRemoveConfirm, type PageBase, type UploadsSection } from "../../worker/editor/owner-page";
+import { JPEG, makeRig, pageFiles, RIG_SITE, rigs, type OwnerRig } from "./edit-sheet-support";
 
 // Same tag set as site.a11y.spec.ts.
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -95,5 +98,56 @@ test.describe("the home tiles", () => {
       const outline = await page.evaluate(() => getComputedStyle(document.activeElement!.closest(".tile")!).outlineStyle);
       expect(outline).toBe("solid");
     });
+  }
+});
+
+/**
+ * A real HTTP server in front of the rig. A Playwright route never sees Sec-Fetch-Site (the browser adds it after interception), so
+ * only a real server shows what a browser sends. The browser's Origin and Sec-Fetch-Site go to the Worker unchanged, except that
+ * this server's own origin stands for the rig's site.
+ */
+async function serveOwner(rig: OwnerRig): Promise<{ base: string; posts: { origin?: string; site?: string }[]; close(): void }> {
+  const token = await (await rigs()).accessToken();
+  const posts: { origin?: string; site?: string }[] = [];
+  let base = "";
+  const server = createServer((req, res) => {
+    void (async () => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const headers = new Headers();
+      for (const name of ["content-type", "accept", "origin", "sec-fetch-site"]) {
+        const value = req.headers[name];
+        if (typeof value === "string") headers.set(name, name === "origin" && value === base ? RIG_SITE : value);
+      }
+      headers.set("cf-access-jwt-assertion", token);
+      const method = req.method ?? "GET";
+      if (method === "POST") posts.push({ origin: req.headers.origin, site: req.headers["sec-fetch-site"] as string | undefined });
+      const response = await rig.handle(new globalThis.Request(`${RIG_SITE}${req.url}`, { method, headers, ...(method === "POST" ? { body: new Uint8Array(Buffer.concat(chunks)) } : {}) }));
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+    })();
+  });
+  await new Promise<void>((done) => server.listen(0, "localhost", done));
+  base = `http://localhost:${(server.address() as AddressInfo).port}`;
+  return { base, posts, close: () => (server.closeAllConnections(), void server.close()) };
+}
+
+test("a plain form on the owner page is accepted with the headers a real browser sends", async ({ page }) => {
+  const rig = await makeRig(pageFiles());
+  const form = new FormData();
+  form.append("file", new File([JPEG], "Shop front.jpg", { type: "image/jpeg" }));
+  const added = await rig.handle(
+    new globalThis.Request(`${RIG_SITE}/owner/uploads`, { method: "POST", headers: { origin: RIG_SITE, accept: "application/json", "cf-access-jwt-assertion": await (await rigs()).accessToken() }, body: form }),
+  );
+  const { upload } = (await added.json()) as { upload: { id: string } };
+  const server = await serveOwner(rig);
+  try {
+    await page.goto(`${server.base}/owner/uploads/remove?upload=${upload.id}`);
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Removed");
+    // What the browser sent for a plain form post from a no-referrer page.
+    expect(server.posts).toEqual([{ origin: "null", site: "same-origin" }]);
+  } finally {
+    server.close();
   }
 });

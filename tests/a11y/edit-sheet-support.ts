@@ -101,12 +101,16 @@ export async function routeOwner(page: Page, rig: OwnerRig): Promise<void> {
     const req = route.request();
     const url = new URL(req.url());
     const headers: Record<string, string> = { ...req.headers() };
-    for (const name of ["host", "content-length", "origin", "referer", "sec-fetch-site"]) delete headers[name];
+    for (const name of ["host", "content-length", "origin", "referer"]) delete headers[name];
     headers["cf-access-jwt-assertion"] = await accessToken();
     const method = req.method();
     if (method !== "GET" && method !== "HEAD") {
-      headers.origin = RIG_SITE;
-      headers["sec-fetch-site"] = "same-origin";
+      // The test server's origin stands for the rig's site. A plain form post from a no-referrer page says `Origin: null`, and
+      // that goes through unchanged. Playwright does not show a route the browser's Sec-Fetch-Site, so it is filled in when
+      // missing (owner-page.spec.ts checks the real one with a real server).
+      const origin = req.headers()["origin"];
+      headers.origin = origin === "null" ? origin : RIG_SITE;
+      headers["sec-fetch-site"] ??= "same-origin";
     }
     let body = method === "GET" || method === "HEAD" ? undefined : (req.postDataBuffer() ?? undefined);
     const file = chosen.get(page);
