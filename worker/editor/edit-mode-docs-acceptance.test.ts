@@ -33,7 +33,7 @@ test("a post title and the business phone: state with docs, save, review lists b
   const start = await get(r, `/owner/edit/state?path=${encodeURIComponent("/blog/example")}&docs=${docs}`);
   assert.equal(start.ok, true);
   assert.equal(start.page, null);
-  assert.deepEqual(start.docs.map((d) => d.key), ["item:posts/example", "settings:business"]);
+  assert.deepEqual(start.docs.map((d) => d.key), ["item:posts/example", "settings:business", "settings:notice"]);
   const phone = start.docs[1].fields.find((f) => f.pointer === "/phone");
   assert.equal(phone?.value, "555 0142");
   assert.equal(phone?.max, 20);
@@ -80,7 +80,7 @@ test("a refused document save answers in plain words, and the docs list is cappe
   const many = Array.from({ length: 40 }, (_, i) => `item:posts/p${i}`).concat("settings:business").join(",");
   const capped = await get(r, `/owner/edit/state?path=%2F&docs=${encodeURIComponent(many)}`);
   assert.equal(capped.ok, true);
-  assert.deepEqual(capped.docs, [], "keys past the 20th are not read, and unknown keys are left out");
+  assert.deepEqual(capped.docs.map((d) => d.key), ["settings:notice"], "keys past the 20th are not read, and unknown keys are left out");
 });
 
 const withWords = (body: object): object => ({ ...body, history: { undo: (body as { history: { undo: unknown } }).history.undo, redo: (body as { history: { redo: unknown } }).history.redo } });

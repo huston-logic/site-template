@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { siteConfig } from "../../site.config";
+import { nudgesFor, pickNudges } from "../../src/nudges/rules";
+import { UPLOADS_SCRIPT } from "../../worker/editor/uploads-script";
 import { renderConfirm, renderConnections, renderConsent, renderMessage, renderOwnerHome, renderRemoveConfirm, type PageBase, type UploadsSection } from "../../worker/editor/owner-page";
 
 // Same tag set as site.a11y.spec.ts.
@@ -24,7 +26,17 @@ const uploadItems: UploadsSection["items"] = [
 ];
 const uploads: UploadsSection = { items: uploadItems, limits, now: "2026-01-01T12:00:00.000Z" };
 
+const day = { opens: "09:00", closes: "17:00" };
+/** The most a home asks at once: a holiday, and the hours with their lines under the question. */
+const nudges = pickNudges(
+  nudgesFor({ today: "2026-11-20", country: "US", business: { hours: { monday: day, tuesday: day, wednesday: day, thursday: day, friday: day, saturday: "closed", sunday: "closed" } }, notice: null, events: [], texts: [], gallery: null, facts: { firstSeen: "2026-01-01" } }),
+  {},
+  "2026-11-20",
+);
+
 const states: Record<string, string> = {
+  "home after a saved answer": renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true, uploads, saved: true, nudges: nudges.slice(1) }),
+  "home with questions": renderOwnerHome({ ...base, proposals: [proposal], changes: [], editMode: true, uploads, nudges }),
   "home with items": renderOwnerHome({
     ...base,
     proposals: [proposal, { ...proposal, id: "p2", summary: "Add a new service" }],
@@ -79,6 +91,39 @@ for (const [state, html] of Object.entries(states)) {
     });
   }
 }
+
+test("the questions: two cards above the tiles, 44px buttons that say what they answer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setContent(states["home with questions"]);
+  await expect(page.getByRole("heading", { name: "A quick question", level: 2 })).toBeVisible();
+  const cards = page.locator(".questions > li");
+  await expect(cards).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Yes, closed: Thursday is Thanksgiving. Are you closed?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Not now/ })).toHaveCount(2);
+  for (const button of await cards.getByRole("button").all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const last = (await cards.last().boundingBox())!;
+  const tile = (await page.locator(".tile").first().boundingBox())!;
+  expect(tile.y - (last.y + last.height)).toBeGreaterThanOrEqual(16);
+});
+
+test("the saved line: above the questions, and said once, so a reload does not repeat it", async ({ page }) => {
+  // The home as the Worker answers it: the line only with the flag in the address, and the page's own script.
+  await page.route("https://example.test/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/owner/uploads.js") return route.fulfill({ contentType: "application/javascript", body: UPLOADS_SCRIPT });
+    if (url.pathname !== "/owner") return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ contentType: "text/html", body: renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true, nudges, saved: url.searchParams.get("saved") === "draft" }) });
+  });
+  await page.goto("https://example.test/owner?saved=draft");
+  const line = page.getByRole("status").filter({ hasText: "Saved, not published. Choose Edit this site to publish it." });
+  await expect(line).toBeVisible();
+  const heading = (await page.getByRole("heading", { name: "A quick question" }).boundingBox())!;
+  expect((await line.boundingBox())!.y).toBeLessThan(heading.y);
+  await expect(page).toHaveURL("https://example.test/owner");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "A quick question" })).toBeVisible();
+  await expect(line).toHaveCount(0);
+});
 
 test.describe("the home tiles", () => {
   for (const [width, columns] of [[390, 1], [1280, 2]] as const) {

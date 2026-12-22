@@ -12,6 +12,7 @@ import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
 import { ASK_LIMITS, ASK_MARKER, type AskBoot } from "./ask/contract.ts";
 import type { AskService } from "./ask/service.ts";
 import { ASK_SCRIPT } from "./ask-script.ts";
+import { createNudges, type NudgeDesk } from "./nudges.ts";
 import { postRequest } from "./request.ts";
 import { EDIT_SCRIPT } from "./script.ts";
 
@@ -38,7 +39,7 @@ const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
-const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
+const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "closure", "nudge", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
 const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
 
@@ -58,6 +59,11 @@ function bootLine(ctx: EditRouteContext): string {
 
 /** The ask box's service while the box is on (Edit mode, `ai.enabled`, and the key): otherwise undefined and every ask route is a 404. */
 const askService = (ctx: EditRouteContext): AskService | undefined => (ctx.config.editMode && ctx.config.ask.enabled ? ctx.ask : undefined);
+
+/** The site's questions while they are on (`editor.editMode.nudges`): otherwise undefined, and their routes and the owner home's card do not exist. */
+export function nudgesOf(ctx: Pick<EditRouteContext, "config" | "editor" | "kv">): NudgeDesk | undefined {
+  return ctx.config.editMode && ctx.config.nudges.enabled && ctx.kv ? createNudges({ editor: ctx.editor, kv: ctx.kv, country: ctx.config.nudges.country }) : undefined;
+}
 
 const no = (status: number, message: string, extra: Record<string, unknown> = {}): Response => jsonResponse(status, { ok: false, message, ...extra });
 
@@ -129,7 +135,7 @@ async function askExtra(ctx: EditRouteContext, result: ToolResult<{ draft: { las
 }
 
 /** The routes that change the draft answer with what Undo and Redo would do now, so the bar never shows an old label. */
-const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history", "catalog/new", "catalog/status", "catalog/save"]);
+const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history", "closure", "nudge", "catalog/new", "catalog/status", "catalog/save"]);
 
 async function post(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
   const response = await postRoute(name, body, ctx, owner);
@@ -148,6 +154,15 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       // "Everywhere" (build 10, E1): the same words in several places, saved all or none as one step of history.
       if (body.targets !== undefined) return answer(await editor.editSaveGroup(owner, { targets: body.targets, value: body.value, was: body.was }));
       return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value }));
+    case "closure":
+      // A day off or different hours, and the announcement when asked, as one step (build 12, 6.3). `announce: true` uses the standard words.
+      return answer(await editor.saveClosure(owner, { entry: body.entry, announce: body.announce === true ? {} : isObject(body.announce) ? { text: body.announce.text } : null, replaces: body.replaces }));
+    case "nudge": {
+      const reply = await nudgesOf(ctx)?.answer(owner, body.id, body.answer);
+      if (reply === undefined) return no(404, NOT_FOUND);
+      if (!reply.ok) return reply.settled ? no(409, reply.message, { settled: true, nudges: reply.nudges }) : no(400, reply.message, { problems: reply.problems });
+      return jsonResponse(200, { ok: true, ...reply.closure, ...(reply.go ? { go: reply.go } : {}), nudges: reply.nudges });
+    }
     case "same":
       return answer(await editor.editSame(owner, { value: body.value, page: body.page, pointer: body.pointer }));
     case "revert":
@@ -252,6 +267,15 @@ export async function handleEditMode(
     const docs = (params.get("docs") ?? "").split(",").filter((key) => key !== "");
     const state = await ctx.editor.editState(owner, params.get("path") ?? "/", docs.slice(0, MAX_DOC_KEYS));
     return answer(state, await askExtra(ctx, state));
+  }
+  if (sub === "nudges" || sub === "nudge") {
+    const desk = nudgesOf(ctx);
+    if (!desk) return no(404, NOT_FOUND);
+    if (sub === "nudges") {
+      if (method !== "GET") return no(405, "That is not something this page does.");
+      const asked = await desk.list(owner);
+      return asked.isError || asked.data === null ? no(400, asked.text) : jsonResponse(200, { ok: true, nudges: asked.data.nudges });
+    }
   }
   if (sub === "catalog" || sub.startsWith("catalog/")) {
     // Catalog editing's routes do not exist while it is off.

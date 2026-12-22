@@ -2,12 +2,14 @@
 // to build 1's pointers and saves them through the draft path (`editApplyAsk`), so it has no route to publish, to another page, to a
 // pointer the field list did not offer or to any tool beyond the three. Credits are taken before the call and checked in code.
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
+import { formatDates, isDay } from "../../../../src/settings/special-hours.ts";
+import { todayIn } from "../../../../src/settings/notice.ts";
 import { log } from "../../../env.ts";
 import { isObject } from "../../json.ts";
 import { ownerKey } from "../../owner-id.ts";
 import type { Editor, Owner } from "../../types.ts";
 import { GITHUB_DOWN } from "../../types.ts";
-import { CATALOG_WARN_PIECES, type EditStateData, type LayoutInput, type LayoutSaveData, type SectionChoice } from "../drafts.ts";
+import { CATALOG_WARN_PIECES, type ClosureSaveData, type EditStateData, type LayoutInput, type LayoutSaveData, type SectionChoice } from "../drafts.ts";
 import { BASE_PIECES_MAX, parsePriceChange, possessive, sayBackLines, type AskCatalog, type PriceChange } from "../price-change.ts";
 import { cleanNote, noteLine, REQUEST_NOTE_MAX, sendRequest } from "../request.ts";
 import {
@@ -17,6 +19,7 @@ import {
   ASK_LIMITS,
   ASK_SECTION_TOOLS,
   ASK_TOOLS,
+  HOURS_TOOL,
   PLAN_TOOL,
   SIZE_TOOL,
   SIZES,
@@ -237,6 +240,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const catalog = !catalogIds.isError && catalogIds.data ? catalogIds.data : undefined;
     const files = data.uploads === null || data.uploads === undefined ? null : filesBlock({ pages: [], draftEdits: [], uploads: data.uploads });
     const prompt = buildPrompt({
+      hours: { today: today() },
       sizes: { files },
       ...(catalog ? { catalog } : {}),
       ask: body.ask,
@@ -266,7 +270,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // A credit is given back only while no answer has come back: once the AI has answered, the ask was paid for (design A9).
     let answered = false;
     try {
-      const result: ProviderResult = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system: prompt.system, user: prompt.user, fieldIds: prompt.fields.map((field) => field.id), size: true, ...(catalog ? { priceChange: true } : {}), ...(structure ? { sections: { types: [...new Set(structure.choices.map((choice) => choice.type))], variants: [...new Set(structure.choices.map((choice) => choice.variant))] } } : {}), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      const result: ProviderResult = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system: prompt.system, user: prompt.user, fieldIds: prompt.fields.map((field) => field.id), size: true, hours: true, ...(catalog ? { priceChange: true } : {}), ...(structure ? { sections: { types: [...new Set(structure.choices.map((choice) => choice.type))], variants: [...new Set(structure.choices.map((choice) => choice.variant))] } } : {}), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await meter.refund(taken.charged);
         log("ask_no_answer", { status: result.status, reason: result.reason });
@@ -385,14 +389,12 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
     };
 
+    if (result.name === HOURS_TOOL) return hoursOutcome(owner, key, body, earlier, result.input);
     if (result.name === SIZE_TOOL) return sizeOutcome(owner, key, body, earlier, result.input, data, structure, catalog !== undefined);
 
     if (result.name === ASK_TOOLS.question) {
       const question = oneLine(stringField(result.input, "question"), ASK_LIMITS.maxQuestionChars);
-      if (question === null) return unusable();
-      await kv.put(`askq:${key}`, JSON.stringify({ page: body.page, ask: earlier?.ask ?? body.ask, question }), { expirationTtl: ASK_LIMITS.holdSeconds });
-      await meter.recordEnd("question");
-      return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question });
+      return question === null ? unusable() : askBack(key, body, earlier, question);
     }
 
     if (result.name === ASK_TOOLS.cannot) {
@@ -425,6 +427,50 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const done = applied.data !== null && "changed" in applied.data ? applied.data : { count: 0, changed: [] };
     const { changed } = done;
     const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : `Done: ${plural(changed.length, "change", "changes")}, not yet published.`;
+    await meter.recordEnd("done");
+    return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
+  }
+
+  /** One question back, held so the owner's answer goes with the first ask. */
+  async function askBack(key: string, body: Body, earlier: { ask: string } | undefined, question: string): Promise<{ status: number; body: AskAnswer }> {
+    await kv.put(`askq:${key}`, JSON.stringify({ page: body.page, ask: earlier?.ask ?? body.ask, question }), { expirationTtl: ASK_LIMITS.holdSeconds });
+    await meter.recordEnd("question");
+    return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question });
+  }
+
+  /** Today (YYYY-MM-DD) in the site's time zone; UTC if the zone is not one Intl knows. */
+  function today(): string {
+    try {
+      return todayIn(deps.timeZone, now());
+    } catch {
+      return now().toISOString().slice(0, 10);
+    }
+  }
+
+  /** A day off or different hours the AI read from the ask (build 12): checked and saved exactly as the closure screen's, as this ask's one step. Its page is not needed: the hours belong to the whole site. */
+  async function hoursOutcome(owner: Owner, key: string, body: Body, earlier: { ask: string } | undefined, input: unknown): Promise<{ status: number; body: AskAnswer }> {
+    const known = isObject(input) && Object.keys(input).every((name) => ["from", "to", "closed", "opens", "closes", "announce"].includes(name));
+    if (!known || typeof input.closed !== "boolean") {
+      log("ask_unusable");
+      return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
+    }
+    const { from, to, closed, opens, closes, announce } = input;
+    if (!closed && (typeof opens !== "string" || typeof closes !== "string")) {
+      const days = isDay(from) && isDay(to) && from <= to ? ` on ${formatDates(from, to, today())}` : "";
+      return askBack(key, body, earlier, `What time do you open and close${days}?`);
+    }
+    const saved = await editor.saveClosure(owner, { entry: closed ? { from, to, closed: true } : { from, to, opens, closes }, ...(announce === true ? { announce: {} } : {}) }, { fromAsk: true, label: askLabel(body.ask) });
+    if (saved.isError || saved.data === null || !("closure" in saved.data)) {
+      const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
+      if (problems.length === 1 && problems[0] === GITHUB_DOWN) return reply(502, { ok: false, outcome: "unavailable", message: GITHUB_DOWN });
+      return reply(200, { ok: false, outcome: "refused", message: "That change can't be made as asked, so nothing changed.", problems });
+    }
+    await kv.delete(`askq:${key}`);
+    const done: ClosureSaveData = saved.data;
+    // Each change by the key the editor knows a document's field by ("settings:business/specialHours"); the announcement's words and last day are one.
+    const changed = done.changed.filter((item) => !(item.pointer === "/endsOn" && done.changed.some((other) => other.pointer === "/text"))).map((item) => ({ pointer: `${item.page}${item.pointer}`, label: item.label }));
+    const said = !done.announced ? "" : done.showsHours ? " The announcement at the top of your site says so too." : " Your site doesn't show opening hours, so the announcement at the top says it.";
+    const message = changed.length === 0 ? "Your site already says that, so nothing changed." : `Done: ${done.closure}, not yet published.${said}`;
     await meter.recordEnd("done");
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
   }

@@ -10,6 +10,7 @@ import type { CatalogSettings, PricingTable } from "../../src/catalog/schema.ts"
 import { validateCatalogSettings, validatePricing } from "../../src/catalog/validate.ts";
 import { catalogWords } from "../../src/content/catalog.ts";
 import { BUSINESS_LABELS } from "../../src/settings/business.ts";
+import { SPECIAL_HOURS_MAX, formatSpecialHours, specialHoursShapeProblems, type SpecialHours } from "../../src/settings/special-hours.ts";
 import { NOTICE_LABELS } from "../../src/settings/notice.ts";
 import { VOICE_KEYS, VOICE_LABELS } from "../../src/settings/voice.ts";
 import { collectionFor } from "../../src/collections/definitions.ts";
@@ -344,6 +345,7 @@ const BUSINESS_FIELDS: Field = {
         ]),
       ),
     },
+    specialHours: { kind: "list", label: B.specialHours, min: 0, max: SPECIAL_HOURS_MAX, of: text(B.specialHours) },
     hoursNote: text(B.hoursNote),
     social: { kind: "list", label: B.social, min: 0, max: 8, of: { kind: "object", label: B.socialLink, fields: { network: text(B.network), url: text(B.url) } } },
     listings: { kind: "list", label: B.listings, min: 0, max: 6, of: text(B.listing) },
@@ -531,9 +533,22 @@ function voiceSection(old: Record<string, unknown>, now: Record<string, unknown>
   return ["Voice:", ...render(entries), "  Suggestions will sound like this. The voice shows on no page."].join("\n");
 }
 
-function businessSection(old: Record<string, unknown>, now: Record<string, unknown>, ctx: Ctx): string {
+/** The business details with each day off or different hours as one line, the way the site words it. */
+function withHoursWords(value: Record<string, unknown>, today: string): Record<string, unknown> {
+  const list = value.specialHours;
+  if (!Array.isArray(list) || specialHoursShapeProblems(list).length > 0) return value;
+  return {
+    ...value,
+    specialHours: (list as SpecialHours[]).map((entry) => {
+      const { days, time } = formatSpecialHours(entry, today);
+      return `${days}: ${time}`;
+    }),
+  };
+}
+
+function businessSection(old: Record<string, unknown>, now: Record<string, unknown>, today: string, ctx: Ctx): string {
   const entries: Entry[] = [];
-  diffValue(nothing(old), nothing(now), BUSINESS_FIELDS, [], entries, ctx);
+  diffValue(nothing(withHoursWords(old, today)), nothing(withHoursWords(now, today)), BUSINESS_FIELDS, [], entries, ctx);
   return ["Business details:", ...render(entries)].join("\n");
 }
 
@@ -554,7 +569,7 @@ export function documentSections(change: DocumentChange, ctx: Ctx, registry: rea
     const old = change.before.settings.get(name);
     const now = change.after.settings.get(name);
     if (!isObject(old) || !isObject(now)) continue;
-    if (name === "business") sections.push(businessSection(old, now, ctx));
+    if (name === "business") sections.push(businessSection(old, now, change.today, ctx));
     else if (name === "brand") sections.push(brandSection(old, now, ctx));
     else if (name === "catalog") sections.push(catalogSection(old, now, ctx));
     else if (name === "pricing") sections.push(pricingSection(old, now, ctx));

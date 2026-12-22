@@ -176,6 +176,16 @@ describe("a staffed location", () => {
     assert.equal(buildOrganizationJsonLd({ ...full, address: ["12 Main Street", " ", "Springfield"] })?.address?.streetAddress, "12 Main Street, Springfield");
   });
 
+  it("special hours go in only beside the opening hours, without the ended ones", () => {
+    const specialHours = { list: [{ from: "2026-12-24", to: "2026-12-26", closed: true as const }, { from: "2026-11-26", to: "2026-11-26", closed: true as const }], today: "2026-12-01" };
+    const data = buildOrganizationJsonLd({ ...full, address: ["12 Main Street"], hours, specialHours });
+    assert.deepEqual(data?.specialOpeningHoursSpecification, [{ "@type": "OpeningHoursSpecification", validFrom: "2026-12-24", validThrough: "2026-12-26", opens: "00:00", closes: "00:00" }]);
+    for (const input of [{ ...full, hours, specialHours }, { ...full, address: ["12 Main Street"], hours: null, specialHours }, { ...full, address: ["12 Main Street"], hours, specialHours: null }, { ...full, address: ["12 Main Street"], hours, specialHours: { ...specialHours, today: "2027-01-01" } }]) {
+      const other = buildOrganizationJsonLd(input);
+      assert.equal(other && "specialOpeningHoursSpecification" in other, false);
+    }
+  });
+
   it("without the new fields the output is exactly what it was", () => {
     assert.deepEqual(Object.keys(buildOrganizationJsonLd(full) ?? {}).sort(), ["@context", "@id", "@type", "description", "email", "founder", "logo", "name", "url"]);
   });

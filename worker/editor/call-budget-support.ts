@@ -473,6 +473,7 @@ export class World {
       uploads: { ...DEFAULT_UPLOADS, enabled: true, bucket: "example-site-uploads" },
       editMode: true,
       catalog: options.catalog === true,
+      nudges: { enabled: true, country: "US" },
       ask: { ...DEFAULT_ASK_SETTINGS, enabled: true, bigAsks: { perMonth: 2, selfServe: false } },
       workersSubdomain: "acct",
       dailyChangeLimit: 50,

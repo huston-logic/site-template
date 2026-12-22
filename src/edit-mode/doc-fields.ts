@@ -7,10 +7,11 @@ import { COLLECTION_KINDS, SLUG_RE, type CollectionKind } from "../collections/s
 import { collections } from "../collections/definitions.ts";
 import { BUSINESS_LABELS } from "../settings/business.ts";
 import { VOICE_FIELDS, VOICE_KEYS } from "../settings/voice.ts";
-import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY, itemKey } from "./doc-keys.ts";
-import { editableFields, type EditableField } from "./fields.ts";
+import { NOTICE_MAX } from "../settings/notice.ts";
+import { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY, itemKey } from "./doc-keys.ts";
+import { editableFields, type EditableDocField } from "./fields.ts";
 
-export type DocTarget = { type: "item"; kind: CollectionKind; slug: string } | { type: "settings"; name: "business" | "voice" | "pricing" };
+export type DocTarget = { type: "item"; kind: CollectionKind; slug: string } | { type: "settings"; name: "business" | "voice" | "pricing" | "notice" };
 
 /** The most document keys one state call may ask about. */
 export const MAX_DOC_KEYS = 20;
@@ -61,7 +62,7 @@ export const PRICING_LABELS: Record<(typeof PRICING_POINTERS)[number], string> =
   "/note": "Estimate note",
 };
 
-export { BUSINESS_KEY, PRICING_KEY, VOICE_KEY, itemKey };
+export { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY, itemKey };
 
 /** The document a key names, or null when it is not a key (wrong shape, unknown kind, bad slug). */
 export function parseDocKey(key: unknown): DocTarget | null {
@@ -69,6 +70,7 @@ export function parseDocKey(key: unknown): DocTarget | null {
   if (key === BUSINESS_KEY) return { type: "settings", name: "business" };
   if (key === VOICE_KEY) return { type: "settings", name: "voice" };
   if (key === PRICING_KEY) return { type: "settings", name: "pricing" };
+  if (key === NOTICE_KEY) return { type: "settings", name: "notice" };
   const match = /^item:([a-z]+)\/([^/]+)$/.exec(key);
   if (!match) return null;
   const kind = COLLECTION_KINDS.find((entry) => entry === match[1]);
@@ -77,18 +79,25 @@ export function parseDocKey(key: unknown): DocTarget | null {
 
 /** The field rules the key's document is judged by, or null for a document Edit mode does not change. */
 function fieldsFor(target: DocTarget): Fields | null {
-  if (target.type === "settings") return target.name === "voice" ? VOICE_FIELDS : target.name === "pricing" ? null : BUSINESS_FIELDS;
+  if (target.type === "settings") return target.name === "voice" ? VOICE_FIELDS : target.name === "business" ? BUSINESS_FIELDS : null;
   const names = ITEM_FIELDS[target.kind];
   const definition = collections.find((entry) => entry.kind === target.kind);
   if (!names || !definition) return null;
   return Object.fromEntries(Object.entries(definition.fields).filter(([name]) => names.includes(name)));
 }
 
+/** The announcement: its words and its last day (build 12, 6.1). Both are offered while it is empty, so one can be added. Its link stays a chat task. */
+const NOTICE_FIELDS: readonly EditableDocField[] = [
+  { pointer: "/text", kind: "text", label: "Announcement", max: NOTICE_MAX, min: 0, required: false },
+  { pointer: "/endsOn", kind: "date", label: "Last day", required: false },
+];
+
 /** Every field Edit mode may change in the document `doc` (as its file holds it), where the document holds a value. Only a live item (a catalog piece may be in any state, so a hidden or draft piece can still be changed); an unknown key gives none. */
-export function docEditableFields(key: string, doc: unknown): EditableField[] {
+export function docEditableFields(key: string, doc: unknown): EditableDocField[] {
   const target = parseDocKey(key);
   if (!target || !isRecord(doc)) return [];
   if (target.type === "item" && doc.status !== "live" && target.kind !== "catalog") return [];
+  if (target.type === "settings" && target.name === "notice") return [...NOTICE_FIELDS];
   const fields = fieldsFor(target);
   if (!fields) return [];
   // Every voice field is offered, even one the file leaves out: it is empty until the owner writes it.

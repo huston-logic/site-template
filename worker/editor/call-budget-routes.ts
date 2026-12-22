@@ -1,5 +1,6 @@
 // The routes the call budget drives (call-budget.test.ts), each with the state it realistically meets: a draft in progress, a
 // proposal waiting, a change in flight, an upload in the inbox. Not production code.
+import { TEST_NOW } from "./test-support.ts";
 import { JPEG } from "./uploads-test-support.ts";
 import { World, type Settled, type WorldOptions } from "./call-budget-support.ts";
 
@@ -94,6 +95,11 @@ const uploaded = async (w: World): Promise<string> => {
   return /^([a-z0-9]{8}): /m.exec((listed.body as { text: string }).text)?.[1] ?? "";
 };
 
+/** Tomorrow by the test clock (TEST_NOW), for a closure. */
+const tomorrow = (): string => new Date(Date.parse(TEST_NOW) + 86_400_000).toISOString().slice(0, 10);
+
+const NEW_YEAR = "holiday:new-years-day:2026";
+
 /** Words the scripted AI answers with a one-line change. */
 const askWords = (w: World, words: string, page = PAGE) => w.owner("POST", "/owner/edit/ask", { page, block: null, ask: words });
 
@@ -139,8 +145,10 @@ export const scenarios: Scenario[] = [
   { name: "mcp use_gift_certificate (redemption off)", run: (w) => w.mcp("use_gift_certificate", { code: "HLGC-AAAA-AAAA-AAAA", amount: "all", balance_seen: "10.00", note: "phone booking", owner_confirmation: "Yes" }), ok: (a) => a.status === 200 },
 
   // ------------------------------------------------------------------------------------------------- the owner page
-  { name: "GET /owner", prep: async (w) => void (await openChange(w)), run: (w) => w.owner("GET", "/owner"), ok: httpOk },
+  { name: "GET /owner", prep: async (w) => void (await openChange(w)), run: (w) => w.owner("GET", "/owner"), ok: (a) => a.status === 200 && String(a.body).includes("A quick question") },
   { name: "GET /owner/publish", prep: proposeVia, run: (w, proposal) => w.owner("GET", `/owner/publish?proposal=${String(proposal)}`), ok: httpOk },
+  // The test clock is New Year's Day, so the site asks whether it is closed (build 12, PR 7).
+  { name: "POST /owner/nudge", prep: withDraft, run: (w) => w.owner("POST", "/owner/nudge", new URLSearchParams({ nudge: NEW_YEAR, answer: "closed" })), ok: (a) => a.status === 303 },
   { name: "POST /owner/publish", prep: proposeVia, run: (w, proposal) => w.owner("POST", "/owner/publish", new URLSearchParams({ proposal: String(proposal) })), ok: httpOk },
   { name: "POST /owner/discard", prep: proposeVia, run: (w, proposal) => w.owner("POST", "/owner/discard", new URLSearchParams({ proposal: String(proposal) })), ok: httpOk },
   { name: "POST /owner/undo", prep: mergedChange, run: (w, number) => w.owner("POST", "/owner/undo", new URLSearchParams({ change: String(number) })), ok: (a) => a.status === 303 },
@@ -169,6 +177,10 @@ export const scenarios: Scenario[] = [
   { name: "GET /owner/edit/state", prep: withDraft, run: (w) => w.owner("GET", `/owner/edit/state?path=${PAGE}`), ok: jsonOk },
   { name: "GET /owner/edit/state (a change in flight)", prep: async (w) => void (await openChange(w)), run: (w) => w.owner("GET", `/owner/edit/state?path=${PAGE}`), ok: jsonOk },
   { name: "POST /owner/edit/draft", prep: withDraft, run: (w) => draft(w, "/page-6", TITLE, "Another headline"), ok: jsonOk },
+  { name: "POST /owner/edit/closure", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/closure", { entry: { from: tomorrow(), to: tomorrow(), closed: true }, announce: { text: "Closed tomorrow." } }), ok: jsonOk },
+  { name: "GET /owner/edit/nudges", prep: withDraft, run: (w) => w.owner("GET", "/owner/edit/nudges"), ok: (a) => jsonOk(a) && (a.body as { nudges: unknown[] }).nudges.length > 0 },
+  { name: "POST /owner/edit/nudge", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/nudge", { id: NEW_YEAR, answer: "closed" }), ok: (a) => jsonOk(a) && "closure" in (a.body as object) },
+  { name: "POST /owner/edit/draft (the announcement)", prep: withDraft, run: (w) => draft(w, "settings:notice", "/text", "Closed on Monday."), ok: jsonOk },
   { name: "POST /owner/edit/same", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/same", { value: "A new headline", page: PAGE, pointer: TITLE }), ok: jsonOk },
   { name: "POST /owner/edit/revert", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/revert", { page: PAGE, pointer: TITLE }), ok: jsonOk },
   { name: "POST /owner/edit/history", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/history", { action: "undo" }), ok: jsonOk },
@@ -211,6 +223,7 @@ export const scenarios: Scenario[] = [
 
   // ------------------------------------------------------------------------------------------------- the ask box (the scripted AI)
   { name: "POST /owner/edit/ask", run: (w) => askWords(w, "Please change the headline."), ok: jsonOk },
+  { name: "POST /owner/edit/ask (a closure)", run: (w) => askWords(w, "we're closed the week of the 4th"), ok: jsonOk },
   { name: "POST /owner/edit/ask/build", prep: (w) => w.quietly(() => askWords(w, "Make over the home page for me.", "/")), run: (w) => w.owner("POST", "/owner/edit/ask/build", {}), ok: jsonOk },
   { name: "POST /owner/edit/ask/suggest", run: (w) => w.owner("POST", "/owner/edit/ask/suggest", { page: PAGE, pointer: "/blocks/1/content/heading", style: "shorter" }), ok: jsonOk },
   { name: "POST /owner/edit/ask/drop", prep: (w) => w.quietly(() => askWords(w, "Please change the headline.")), run: (w) => w.owner("POST", "/owner/edit/ask/drop", {}), ok: jsonOk },
