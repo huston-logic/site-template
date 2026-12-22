@@ -1,7 +1,9 @@
 // Adding and taking out collection items by tapping (Edit mode build 9, T1): the short form each kind offers, the item it makes and the
 // words that go with it. Import-free apart from the embed allowlist, so the Worker, the demo (scripts/brand-judge.mjs flattens it into
 // `window.HLItems`) and the tests share one set of rules. Single-line imports only: the flattening drops them.
+import type { BodyPart } from "../blocks/schema.ts";
 import { parseAudioUrl, parseVideoUrl } from "../blocks/embeds.ts";
+import { bodyProblems } from "./post-body.ts";
 
 export type ItemKindWord = "posts" | "team" | "videos" | "episodes" | "testimonials" | "events";
 
@@ -95,6 +97,7 @@ export type NewItem = { ok: true; slug: string; item: Record<string, unknown> } 
 /**
  * The item a filled form makes, as `add_item` takes it. `today` is YYYY-MM-DD, `nextOrder` the place after the last item of a
  * kind that is listed by order, `taken` the slugs the kind already holds. The first field is the item's name; nothing is invented.
+ * A post's `body` is its first paragraph or its whole list of parts, and it may bring an `image` (build 12); the site's checks judge both.
  */
 export function newItemFor(kind: string, values: unknown, today: string, nextOrder: number, taken: ReadonlySet<string>): NewItem {
   const form = ITEM_ADD[kind];
@@ -104,6 +107,10 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   const kept: Record<string, string> = {};
   for (const field of form.fields) {
     const raw = given[field.name];
+    if (kind === "posts" && field.name === "body" && Array.isArray(raw)) {
+      problems.push(...bodyProblems(raw));
+      continue;
+    }
     // A line break typed or pasted into a one-line answer is a space.
     const text = typeof raw === "string" ? raw.replace(/[\r\n\u2028\u2029]+/g, " ").trim() : "";
     if (text === "") problems.push(`Fill in "${field.label}".`);
@@ -121,7 +128,10 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   const nameField = form.fields[0].name;
   const slug = slugFrom(kept[nameField], kind, taken);
   const status = "live";
-  if (kind === "posts") return { ok: true, slug, item: { status, title: kept.title, description: kept.description, date: today, body: [{ type: "paragraph", text: kept.body }] } };
+  if (kind === "posts") {
+    const body = Array.isArray(given.body) ? (given.body as BodyPart[]) : [{ type: "paragraph", text: kept.body }];
+    return { ok: true, slug, item: { status, title: kept.title, description: kept.description, date: today, ...(given.image === undefined || given.image === null ? {} : { image: given.image }), body } };
+  }
   if (kind === "events") return { ok: true, slug, item: { status, name: kept.name, start: kept.start, place: kept.place, description: kept.description } };
   if (kind === "team") return { ok: true, slug, item: { status, name: kept.name, role: kept.role, order: nextOrder } };
   return { ok: true, slug, item: { status, title: kept.title, url: kept.url, date: today } };

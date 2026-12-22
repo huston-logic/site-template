@@ -4,7 +4,7 @@
 // the field rules, so scripts/finish-build.mjs and the tests share it.
 import type { TryItDoc } from "../../worker/editor/edit-mode/try-it/contract.ts";
 import { businessState } from "./business-state.ts";
-import { BUSINESS_KEY, VOICE_KEY, docEditableFields, itemKey } from "./doc-fields.ts";
+import { BUSINESS_KEY, VOICE_KEY, docFieldsAndBody, itemKey } from "./doc-fields.ts";
 import { valueAt } from "./fields.ts";
 import { ITEM_LINK } from "./item-forms.ts";
 
@@ -22,7 +22,8 @@ const FOOTER_FIELDS = ["/name", "/phone", "/email"];
 const SHOWN_BY: Record<string, string> = { team: "team", testimonials: "testimonials", videos: "video-list", episodes: "episode-list", events: "event-list" };
 
 function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = () => true): TryItDoc | null {
-  const fields = docEditableFields(key, doc)
+  const offered = docFieldsAndBody(key, doc);
+  const fields = offered.fields
     .filter((field) => keep(field.pointer))
     .filter((field) => field.kind !== "text" || (typeof valueAt(doc, field.pointer) === "string" && String(valueAt(doc, field.pointer)).trim() !== ""))
     .map((field) => ({ ...field, value: valueAt(doc, field.pointer) }));
@@ -30,8 +31,9 @@ function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = (
   const rule = ITEM_LINK[kind];
   const url = isRecord(doc) && doc["status"] === "live" ? doc["url"] : undefined;
   const link = rule && typeof url === "string" ? { pointer: "/url", label: rule.label, kind: rule.kind, value: url, max: rule.max } : undefined;
+  const body = offered.body ? { ...offered.body, value: valueAt(doc, offered.body.pointer) } : undefined;
   const order = isRecord(doc) && kind === "team" && typeof doc["order"] === "number" ? doc["order"] : undefined;
-  return fields.length === 0 && !link ? null : { key, fields, ...(link ? { link } : {}), ...(order !== undefined ? { order } : {}) };
+  return fields.length === 0 && !link ? null : { key, fields, ...(link ? { link } : {}), ...(body ? { body } : {}), ...(order !== undefined ? { order } : {}) };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -52,7 +54,7 @@ export function tryItDocs(items: readonly TryItItemFile[], business: unknown, sh
   if (details !== null) out.push(details);
   // The Business screen reads the voice and the facts from here (build 8): the voice is a document of its own, the facts ride on one entry that has no fields.
   if (voice !== undefined) {
-    const doc = docEditableFields(VOICE_KEY, voice);
+    const doc = docFieldsAndBody(VOICE_KEY, voice).fields;
     out.push({ key: VOICE_KEY, fields: doc.map((field) => ({ ...field, value: valueAt(voice, field.pointer) ?? "" })) });
     out.push({ key: FACTS_KEY, fields: [], business: businessState(business, voice) });
   }

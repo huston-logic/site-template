@@ -44,12 +44,20 @@ export function factsScript() {
   return `(function () {\n${parts.join("\n")}\nwindow.HLFacts = { formatHours: formatHours, checkHours: checkHours, checkSocial: checkSocial, checkAddress: checkAddress, aiVoice: aiVoice, aiFacts: aiFacts };\n})();\n`;
 }
 
-const ITEM_SOURCES = ["../src/blocks/embeds.ts", "../src/edit-mode/item-forms.ts"];
+const ITEM_SOURCES = ["../src/blocks/embeds.ts", "../src/edit-mode/post-body.ts", "../src/edit-mode/item-forms.ts"];
 
 /** The script text: defines `window.HLItems` (the short forms for adding a collection item, and the address rules of videos and episodes), from the files the Worker runs. */
 export function itemsScript() {
   const parts = ITEM_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
   return `(function () {\n${parts.join("\n")}\nwindow.HLItems = { forms: ITEM_ADD, words: ITEM_WORD, links: ITEM_LINK, linkProblem: linkProblem, newItemFor: newItemFor };\n})();\n`;
+}
+
+const PRISTINE_SOURCES = ["../src/pristine/photo.ts", "../src/pristine/focus.ts", "../src/edit-mode/post-body.ts"];
+
+/** The script text: defines `window.HLPristine` (build 12: how far to scale a photo, whether it is too small, what part of it to keep, and a post's body as the lines the post screen edits), from the files the editor and the Worker run. */
+export function pristineScript() {
+  const parts = PRISTINE_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
+  return `(function () {\n${parts.join("\n")}\nwindow.HLPristine = { scaleFor: scaleFor, tooSmall: tooSmall, shapeRatio: shapeRatio, pickFocus: pickFocus, energyOf: energyOf, bodyFromNodes: bodyFromNodes, nodesFromBody: nodesFromBody, bodyProblems: bodyProblems };\n})();\n`;
 }
 
 const CATALOG_SOURCES = ["../src/content/catalog.ts", "../src/catalog/price.ts", "../src/catalog/shown-price.ts"];

@@ -3,6 +3,7 @@
 // Import-free at runtime (type imports only), so scripts/finish-build.mjs, the Worker and the tests can all load it.
 import type { AskModel } from "../ask/contract.ts";
 import type { BusinessState } from "../../../../src/edit-mode/business-state.ts";
+import type { EditableBody } from "../../../../src/edit-mode/doc-fields.ts";
 import type { EditableField } from "../../../../src/edit-mode/fields.ts";
 import type { PageEntry } from "../../../../src/edit-mode/site-view.ts";
 
@@ -132,6 +133,8 @@ export interface TryItDoc {
   order?: number;
   /** A video's or an episode's address (build 9, T2): the same shape as the state answer's `link`. */
   link?: { pointer: string; label: string; kind: "video" | "audio"; value: string; max: number };
+  /** A post's body (build 12): the same shape as the state answer's `body`. */
+  body?: EditableBody & { value: unknown };
   /** On the entry keyed `facts:business` only: the Business screen's facts and voice, published values (build 8). */
   business?: BusinessState;
 }

@@ -35,6 +35,13 @@ test("a card whose heading and text are each marked, in an unmarked link, is cle
   assert.deepEqual(findWrappingMarks(section('<dl data-hl-f="/hours"><div><dt>Mon</dt><dd>9 to 5</dd></div></dl>')), []);
 });
 
+test("a post's body is one field of many paragraphs, but still may not hold another mark; a block's own body is one text", () => {
+  const inPost = (inner) => `<article data-hl-doc="item:posts/hello">${inner}</article>`;
+  assert.deepEqual(findWrappingMarks(inPost('<div data-hl-f="/body"><h2>One</h2><p>Two</p><ul><li>Three</li></ul></div>')), []);
+  assert.equal(findWrappingMarks(inPost('<div data-hl-f="/body"><p data-hl-f="/title">One</p></div>')).length, 1);
+  assert.equal(findWrappingMarks(section('<div data-hl-f="/body"><p>One</p></div>')).length, 1);
+});
+
 test("comments, scripts, styles and templates are ignored", () => {
   const html = section('<!-- <p data-hl-f="/x"> --><template><div data-hl-f="/t"><p>a</p></div></template><script>"<div data-hl-f=\'/s\'><p>a</p>"</script><div data-hl-f="/ok">Fine</div>');
   assert.deepEqual(findWrappingMarks(html), []);

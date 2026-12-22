@@ -3,6 +3,7 @@ import { resolveHref } from "@/blocks/links";
 import { Text } from "@/components/ui/Text";
 import { HlLink } from "./HlLink";
 import { Photo } from "./Photo";
+import { field } from "@/edit-mode/markers";
 
 function InlineText({ text }: { text: Inline }) {
   if (typeof text === "string") return <Text>{text}</Text>;
@@ -24,7 +25,7 @@ function InlineText({ text }: { text: Inline }) {
 /** A post's body parts as designed text: level 2 and 3 headings, paragraphs, lists, quotes and photos. Rendered as React text only. */
 export function PostBody({ parts }: { parts: readonly BodyPart[] }) {
   return (
-    <div className="text-body">
+    <div className="text-body" {...field("/body")}>
       {parts.map((part, index) => {
         switch (part.type) {
           case "heading":

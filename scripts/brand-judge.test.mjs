@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
-import { brandJudgeScript, catalogScript, factsScript, itemsScript } from "./brand-judge.mjs";
+import { brandJudgeScript, catalogScript, factsScript, itemsScript, pristineScript } from "./brand-judge.mjs";
 import { judgeSwatch } from "../src/edit-mode/judge.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
 import { shownPrice } from "../src/catalog/shown-price.ts";
@@ -110,6 +110,39 @@ test("the items script defines only window.HLItems and judges addresses and form
   const values = { title: "Tour", url: "https://vimeo.com/76979871" };
   assert.equal(JSON.stringify(window.HLItems.newItemFor("videos", values, "2026-01-02", 3, new Set())), JSON.stringify(newItemFor("videos", values, "2026-01-02", 3, new Set())));
   assert.equal(JSON.stringify(window.HLItems.newItemFor("testimonials", {}, "2026-01-02", 3, new Set())), JSON.stringify(newItemFor("testimonials", {}, "2026-01-02", 3, new Set())));
+});
+
+test("the pristine script defines only window.HLPristine and answers as the TypeScript does", async () => {
+  const photo = await import("../src/pristine/photo.ts");
+  const focus = await import("../src/pristine/focus.ts");
+  const post = await import("../src/edit-mode/post-body.ts");
+  const script = pristineScript();
+  assert.doesNotMatch(script, /^\s*(import|export)\b/m);
+  assert.doesNotMatch(script, /\beval\s*\(|new Function|Function\s*\(/);
+  const window = {};
+  const context = vm.createContext({ window });
+  vm.runInContext(script, context);
+  assert.deepEqual(Object.keys(window), ["HLPristine"]);
+  assert.deepEqual(Object.keys(context), ["window"]);
+  const page = window.HLPristine;
+  assert.deepEqual(Object.keys(page).sort(), ["bodyFromNodes", "bodyProblems", "energyOf", "nodesFromBody", "pickFocus", "scaleFor", "shapeRatio", "tooSmall"]);
+  // Answers cross the vm boundary as data: compare by JSON.
+  const same = (a, b, label) => assert.equal(JSON.stringify(a), JSON.stringify(b), label);
+  for (const [w, h] of [[6000, 4000], [300, 200], [1000, 5000]]) {
+    same(page.scaleFor(w, h), photo.scaleFor(w, h), "scaleFor");
+    same(page.tooSmall({ width: w, height: h }, { width: 700, height: 467 }), photo.tooSmall({ width: w, height: h }, { width: 700, height: 467 }), "tooSmall");
+  }
+  same(page.shapeRatio("4:5"), photo.shapeRatio("4:5"), "shapeRatio");
+  const next = rng(20261222);
+  const pixels = Uint8ClampedArray.from({ length: 24 * 48 * 4 }, () => Math.floor(next() * 256));
+  const energy = focus.energyOf(pixels, 24, 48);
+  same(page.energyOf(pixels, 24, 48), energy, "energyOf");
+  for (const slot of [0.5, 0.8, 1.5]) same(page.pickFocus(energy, 0.5, slot), focus.pickFocus(energy, 0.5, slot), "pickFocus");
+  const body = JSON.parse(readFileSync(new URL("../src/content/collections/posts/example.json", import.meta.url), "utf8")).body;
+  const nodes = post.nodesFromBody(body);
+  same(page.nodesFromBody(body), nodes, "nodesFromBody");
+  same(page.bodyFromNodes(nodes), body, "bodyFromNodes");
+  for (const value of [body, [], null, [{ type: "heading", level: 2, text: "" }]]) same(page.bodyProblems(value), post.bodyProblems(value), "bodyProblems");
 });
 
 test("the catalog script defines only window.HLCatalog and shows every example piece the price its card shows", () => {
