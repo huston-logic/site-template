@@ -614,7 +614,7 @@ Template `.github/pull_request_template.md`: "Needs your eyes:" (AGENTS.md, CLAU
 4. Workers KV allows one write per key per second: one write per key per request, or `FakeKv.strict` fails.
 5. With the ask box off, the served script must equal `EDIT_SCRIPT` minus the marker (`WE/ask-acceptance.test.ts:453`). A new layer marker must keep this true or the test must be updated on purpose.
 6. Tests expect the "Change the words" step: SUP:353, `edit-mode-sheet.spec.ts:79`, `try-it-sheet.spec.ts:79`, `try-it-steps.spec.ts:22`, `edit-mode-askline.spec.ts:231`, `edit-mode-computer.spec.ts:154` and :282, `sheet-screens.spec.ts:270`, `build10-tap-cases.ts:99`, `edit-mode.spec.ts:47`.
-7. Tailwind scans test files, so a utility class string in a test can reach visitors' CSS (`build9-tapping-support.ts`). `tests/**` is also type checked and linted.
+7. Tailwind scans test files and `docs/` too, so a utility class name written in a test, a plan or a spec reaches visitors' CSS (`build9-tapping-support.ts`; on 22 December a plan that named a no-wrap class added a 38-byte rule to the production style sheet). Describe a class in words in docs, and compare the style sheet in every production-build proof. `tests/**` is also type checked and linted.
 8. A post's body cannot be edited, although the add form says "You can add the rest by tapping the post once it is published."
 9. A new gallery item (any new list item) is a copy of the last one, photo and words included.
 10. Empty optional fields are not offered, so there is no tap path to add a caption, eyebrow or button.

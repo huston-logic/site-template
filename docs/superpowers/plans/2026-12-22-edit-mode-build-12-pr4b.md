@@ -51,7 +51,7 @@ prices such as "$12", "$18.50", "from $45", a note.
 - [ ] Add a failing registry test (`src/blocks/price-list.test.ts`): the example passes `validateBlock`; an item with no
   price is refused; 31 items are refused.
 - [ ] Write the definition and the component. Rows are a `<ul>`; each price is `<span>` marked `/items/<i>/price` with
-  `whitespace-nowrap`; the name is the row's own heading text (not a heading element unless the design needs one).
+  one line (it never wraps); the name is the row's own heading text (not a heading element unless the design needs one).
 - [ ] `npm run check:content`, `npm run check:design`, the test. Commit.
 
 ### Task 2: Special offer (`offer`) and the last-day rule
