@@ -103,7 +103,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.expectDrafted("Pat Example");
     await d.expectDrafted("Pastry cook");
   },
-  "special-offer": cannot("There is no offer section and nothing on a page has a last day."),
+  "special-offer": cannot("The sample page has no offer section yet, so there is no last day to change."),
   "question-answer": async (d, page) => {
     const item = await addListItem(d, page, "faq", "Add a question");
     await words(d, page, item.locator('[data-hl-f$="/question"]'), "Do you deliver?");
@@ -135,7 +135,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.expectDrafted("At the shop");
     await d.expectDrafted("Slices and coffee all morning.");
   },
-  "price-list-item": cannot("There is no menu or price-list section."),
+  "price-list-item": cannot("The sample page has no price list yet."),
   // The button's words.
   "button-words": (d, page) => words(d, page, field(page, "hero", "/action/label"), "Order today"),
   // To one of the site's pages. A web address instead (a booking service) takes a tap into the box and "Use this address": one more.
@@ -201,8 +201,8 @@ export const SCRIPTS: Record<string, JobScript> = {
   },
   // The story about the shop is the first paragraph beside the photo.
   "about-story": (d, page) => words(d, page, field(page, "photo-text", "/paragraphs/0/text"), "Three generations have baked here."),
-  hiring: cannot('There is no "We\'re hiring" section, and none to add.'),
-  "before-and-after": cannot("There is no before-and-after section."),
+  hiring: cannot('The sample page has no "We\'re hiring" section yet.'),
+  "before-and-after": cannot("The sample page has no before-and-after section yet."),
   "booking-days": cannot("Booking is off on the sample site, and the editor has no screen for days that cannot be booked."),
   "catalog-piece": cannot("The sample site has no catalog."),
   "gift-card-amounts": cannot("Gift cards are off on the sample site, and the editor has no screen for their amounts."),
