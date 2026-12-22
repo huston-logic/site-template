@@ -37,6 +37,8 @@ export function parsePrice(text: string): PriceParts | null {
   const signed = signBefore || /^\s?[$\u00a3\u20ac]/.test(after);
   if (signs.length > (signed ? 1 : 0)) return null;
 
+  // The first digit of ".50" is not the start of its number.
+  if (/[.,]$/.test(before)) return null;
   if (/[-\u2212+][$\u00a3\u20ac]?$/.test(before)) return null;
   // Digits inside a word ("A4", "1st", "$5k") are not an amount.
   if (/[A-Za-z]$/.test(before) || /^[A-Za-z]/.test(after)) return null;
