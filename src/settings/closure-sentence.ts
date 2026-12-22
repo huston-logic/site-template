@@ -17,8 +17,8 @@ const CLOSURE_OPEN_RE = new RegExp(`^open (?:on )?${CLOSURE_DAYS} (?:from )?${CL
 const CLOSURE_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const CLOSURE_MONTH_RE = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/;
 const CLOSURE_WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-/** "for <words>" is a reason and is left out, unless its words say how long or what part of the day. */
-const CLOSURE_NOT_A_REASON = /\d|\b(?:day|days|week|weeks|weekend|month|months|year|hour|hours|minutes|rest|now|good|ever|always|two|three|four|five|lunch|dinner|breakfast|morning|afternoon|evening|night|half|part|and|but|until|then)\b/;
+/** "for <words>" is a reason and is left out, unless its words say how long, how often or what part of the day. "for the holiday" and "for the holidays" at the end are always one. */
+const CLOSURE_NOT_A_REASON = /\d|\b(?:day|days|week|weeks|weekend|month|months|year|hour|hours|minutes|rest|now|good|ever|always|two|three|four|five|lunch|dinner|breakfast|morning|afternoon|evening|night|half|part|and|but|until|then|early|earlier|late|later|before|after|close|closing|open|opening|season|winter|spring|summer|autumn|fall|holidays)\b/;
 
 /** One day as it was written: a real date, "month-day" still without its year, or null when it is not a day. */
 type ClosureDay = { date: string } | { month: number; day: number } | null;
@@ -66,9 +66,14 @@ function closureRange(first: string, join: string | undefined, second: string | 
   if (!("date" in start) && !("date" in end)) {
     // A run that is under way: its first day has passed this year and its last has not.
     const year = Number(today.slice(0, 4));
-    const began = closureDate(year, start.month, start.day);
-    const ends = closureDate(year, end.month, end.day);
-    if (isDay(began) && isDay(ends) && began < today && ends >= today) from = began;
+    // Across New Year ("December 30 to January 2") it ends the year after it began, so today may be on either side of the 1st.
+    const wraps = end.month < start.month || (end.month === start.month && end.day < start.day);
+    for (const first of wraps ? [year - 1, year] : [year]) {
+      const began = closureDate(first, start.month, start.day);
+      const ends = closureDate(wraps ? first + 1 : first, end.month, end.day);
+      // A run longer than any closure ("January 5 to January 2") is not one that is under way.
+      if (isDay(began) && isDay(ends) && began < today && ends >= today && ends <= dayAfter(began, CLOSURE_LONGEST)) from = began;
+    }
   }
   let to = closureNext(end, from);
   if (to === null) return CLOSURE_GONE;
@@ -103,7 +108,7 @@ function closureWords(sentence: string): string {
   text = text.replace(/[.!,]+(?=\s|$)/g, " ").replace(/\s*-\s*/g, " - ").replace(/\s+/g, " ").trim();
   text = text.replace(/^please /, "").replace(/ please$/, "").replace(/^(?:we're|we are|the shop is) /, "").replace(/ please$/, "");
   const reason = /^(.+?) for (.+)$/.exec(text);
-  return reason && !CLOSURE_NOT_A_REASON.test(reason[2]) ? reason[1] : text;
+  return reason && (/^the holidays?$/.test(reason[2]) || !CLOSURE_NOT_A_REASON.test(reason[2])) ? reason[1] : text;
 }
 
 /**

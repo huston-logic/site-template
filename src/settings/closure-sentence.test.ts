@@ -27,6 +27,8 @@ const TABLE: [string, unknown][] = [
   ["closed tuesday", closed("2026-12-29")],
   ["closed tomorrow", closed("2026-12-24")],
   ["closed tomorrow for the holiday", closed("2026-12-24")],
+  ["closed friday for the holidays", closed("2026-12-25")],
+  ["open friday 10 to 2 for the holiday", open("2026-12-25", "10:00", "14:00")],
   ["closed friday for a family wedding", closed("2026-12-25")],
   ["closed december 24 to 26", closed("2026-12-24", "2026-12-26")],
   ["closed december 24-26", closed("2026-12-24", "2026-12-26")],
@@ -63,6 +65,14 @@ const TABLE: [string, unknown][] = [
   ["closed friday for lunch", null],
   ["closed december 24 for 3 days", null],
   ["closed until friday", null],
+  ["closed friday for early close", null],
+  ["closed friday for a late opening", null],
+  ["closed friday for the winter", null],
+  ["closed friday for the season", null],
+  ["closed friday for the summer for the holidays", null],
+  ["closed friday morning for the holidays", null],
+  ["closed the week of the 4th for the holiday", null],
+  ["closed friday before noon", null],
   ["closed friday and monday", null],
   ["closed december 24 and january 2", null],
   ["closed monday to friday", null],
@@ -95,4 +105,11 @@ test("a day already past this year means next year, on the last day of a year to
   assert.deepEqual(parseClosure("closed december 31", "2026-12-31"), closed("2026-12-31"));
   assert.deepEqual(parseClosure("closed feb 29", "2027-12-01"), closed("2028-02-29"));
   assert.deepEqual(parseClosure("closed feb 29", "2026-12-23"), GONE);
+});
+
+test("a run across New Year that is under way started last year; one still ahead starts this year", () => {
+  assert.deepEqual(parseClosure("closed dec 30 to jan 2", "2027-01-01"), closed("2026-12-30", "2027-01-02"));
+  assert.deepEqual(parseClosure("closed dec 30 to jan 2", "2027-01-02"), closed("2026-12-30", "2027-01-02"));
+  assert.deepEqual(parseClosure("closed dec 30 to jan 2", "2026-12-31"), closed("2026-12-30", "2027-01-02"));
+  assert.deepEqual(parseClosure("closed dec 30 to jan 2", "2027-01-03"), closed("2027-12-30", "2028-01-02"));
 });
