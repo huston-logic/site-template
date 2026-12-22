@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, pageFiles, press, sheet, openAsk } from "./edit-sheet-support";
 
 // Edit mode build 8, PR 2 (docs/superpowers/specs/2026-12-13-edit-mode-build-8-design.md, V1 to V4) as the owner sees it at 390 wide:
-// the Business tile, the facts (opening hours drawn on the page at once) and the voice, which the ask carries to the AI. Every /owner/**
+// the Business tile, the facts, the Hours screen one tap from it (drawn on the page at once; edit-mode-hours.spec.ts has the rest) and the voice, which the ask carries to the AI. Every /owner/**
 // request is answered by the real Worker route code over the editor's fakes; the page's hours list is added to the built page here
 // because the built site has no business hours of its own.
 const week = { opens: "09:00", closes: "17:00" };
@@ -63,8 +63,8 @@ test("Business is the last tile; its screen has the facts and the voice, is acce
   await expect(view.getByText("Suggestions will sound like this.")).toBeVisible();
   await expect(view.getByText("Social links show in the footer once you publish.")).toBeAttached();
   await expect(view.getByLabel("Business name")).toHaveValue("Ridgeline Inspections");
-  await expect(view.getByLabel("Monday opens", { exact: true })).toHaveValue("09:00");
-  await expect(view.getByLabel("Saturday open", { exact: true })).not.toBeChecked();
+  await expect(view.getByRole("button", { name: "Hours", exact: true })).toBeVisible();
+  await expect(view.getByRole("button", { name: "Announcement", exact: true })).toBeVisible();
   await expect(view.getByRole("button", { name: "Save facts" })).toBeAttached();
   await expect(view.getByRole("button", { name: "Save voice" })).toBeAttached();
   await axeClean(page);
@@ -74,15 +74,17 @@ test("Business is the last tile; its screen has the facts and the voice, is acce
   expect(box.height).toBeLessThanOrEqual(844 * 0.55);
 });
 
-test("Save facts draws the new hours on the page, refuses a bad time next to its field and saves nothing then", async ({ page, context, browserName }, testInfo) => {
+test("Hours, from Business, draws the new hours on the page, refuses a bad time next to its field and saves nothing then", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const { bar } = await start(page, context, browserName);
   const hours = await addHours(page);
-  const view = await toBusiness(page, touch);
+  const view = await openScreen(page, await toBusiness(page, touch), "Hours", touch);
+  await expect(view.getByLabel("Monday opens", { exact: true })).toHaveValue("09:00");
+  await expect(view.getByLabel("Saturday open", { exact: true })).not.toBeChecked();
   await view.getByLabel("Saturday open", { exact: true }).check();
   await view.getByLabel("Saturday opens", { exact: true }).fill("10:00");
   await view.getByLabel("Saturday closes", { exact: true }).fill("14:00");
-  const save = view.getByRole("button", { name: "Save facts" });
+  const save = view.getByRole("button", { name: "Save", exact: true });
   await press(save, touch);
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(hours.getByText("Saturday", { exact: true })).toBeVisible();
@@ -118,12 +120,14 @@ test("Save facts draws the new hours on the page, refuses a bad time next to its
 test("Save voice keeps the words, and the next ask carries the voice and the facts to the AI", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const { bar, requests } = await start(page, context, browserName, {});
-  const view = await toBusiness(page, touch);
-  await view.getByLabel("Saturday open", { exact: true }).check();
-  await view.getByLabel("Saturday opens", { exact: true }).fill("10:00");
-  await view.getByLabel("Saturday closes", { exact: true }).fill("14:00");
-  await press(view.getByRole("button", { name: "Save facts" }), touch);
+  const week = await openScreen(page, await toBusiness(page, touch), "Hours", touch);
+  await week.getByLabel("Saturday open", { exact: true }).check();
+  await week.getByLabel("Saturday opens", { exact: true }).fill("10:00");
+  await week.getByLabel("Saturday closes", { exact: true }).fill("14:00");
+  await press(week.getByRole("button", { name: "Save", exact: true }), touch);
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+  await press(week.getByRole("button", { name: "Back" }), touch);
+  const view = sheet(page, "Business");
   await view.getByLabel("How it sounds, in three words").fill("calm, plain, warm");
   await view.getByLabel("One example sentence").fill("We find the problem before it finds you.");
   const saveVoice = view.getByRole("button", { name: "Save voice" });

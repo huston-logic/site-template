@@ -16,6 +16,7 @@ const EDITOR_WORDS = new Set([
   "Choose a photo", "Choose what shows", "Describe it", "Pick from your files",
   "Move up", "Move down", "Hide", "Remove", "Hide this item", "Take out this item", "Take back", "Put them back in order", "How this part looks", "Change the video address",
   "Section", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send this to Huston Logic", "Item in this list", "Save facts", "Save voice", "Logo",
+  "A day off or different hours", "Same as the day above", "Closed", "Open different hours", "Closed or different hours", "Save", "Change", "Take it down", "Last day",
 ]);
 /** Buttons that carry a word of the list, or the owner's own words. */
 const PATTERNS = [/^Where it goes: \S/, /^(?:Add an? |New |Take out this )(.+)$/, /^(.+) \u201c.+\u201d$/, /^This card's link$/];

@@ -116,17 +116,18 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
 
 /**
  * The demo's file for the sample page (src/content/sample-site.ts; docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 4.1): the
- * page like any other, plus `docs` (the sample business and items) and `site` (the sample's one page, and what the sample site
+ * page like any other, plus `docs` (the sample business, announcement and items) and `site` (the sample's one page, and what the sample site
  * can do), which the demo uses there in place of docs.json and site.json.
  */
 export function trySamplePage(siteConfig, registry) {
-  const { path, title, description, frame, blocks, business, items } = sampleSite;
+  const { path, title, description, frame, blocks, business, notice, items } = sampleSite;
   const file = { path, title, description, status: "live", menu: { label: frame.menu[0].label, order: 1, places: ["header"] }, blocks };
-  const events = sampleEvents(todayIn(siteConfig.business.timeZone, new Date()));
+  const today = todayIn(siteConfig.business.timeZone, new Date());
+  const events = sampleEvents(today);
   const shown = [...items.posts, ...items.team, ...items.testimonials, ...items.videos, ...events].map(({ kind, slug, status, data }) => ({ kind, slug, data: { status, ...data } }));
   return {
     ...tryItPage(file, registry, { contactPath: siteConfig.contact?.pagePath ?? "/contact", catalogPath: null }),
-    docs: tryItDocs(shown, business, { blockTypes: new Set(blocks.map((block) => block.type)) }, {}),
+    docs: tryItDocs(shown, business, { blockTypes: new Set(blocks.map((block) => block.type)) }, {}, { notice, today, hoursOnPage: blocksShowHours(blocks), timedAuto: siteConfig.timed?.rebuild === true }),
     site: { ...tryItSite([file]), can: { reviews: true } },
   };
 }

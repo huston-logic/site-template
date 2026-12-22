@@ -340,7 +340,7 @@ export async function typingBox(page: Page, touch: boolean): Promise<Locator> {
   if (touch) {
     const card = page.getByRole("dialog").filter({ has: page.locator("[contenteditable]") });
     await expect(card).toBeVisible();
-    const box = card.getByRole("textbox");
+    const box = card.locator("[contenteditable]");
     await expect(box).toBeFocused();
     return box;
   }
