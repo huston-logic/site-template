@@ -28,7 +28,8 @@ export default defineConfig({
   // (673 tests) took 9.6 of 10 minutes on three workers, and the runner is CPU-bound, so more workers barely help. Grant
   // (2026-12-13): fix it. The cap is 13 minutes: install, build and Chromium take about one minute, so the a11y job's 15
   // minute limit in ci.yml still stops a hang. The lasting fix is three shards (a proposed ci.yml; docs/STATUS.md).
-  globalTimeout: 13 * 60 * 1000,
+  // PW_NO_CAP=1 lifts it for a run on a slow or shared machine (a cloud session with several builders); CI never sets it.
+  globalTimeout: process.env.PW_NO_CAP === "1" ? 0 : 13 * 60 * 1000,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL,
