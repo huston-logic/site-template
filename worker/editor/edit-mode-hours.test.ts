@@ -95,6 +95,34 @@ describe("a draft edit on the announcement", () => {
     assert.deepEqual(problems(await save(make(), NOTICE_KEY, "/endsOn", day(3))), ["Write the announcement first, then pick its last day."]);
   });
 
+  test("the words and the last day saved together are one step, checked together", async () => {
+    const t = make({ notice: { text: "Spring sale", endsOn: day(-2) } });
+    const both = async (value: unknown, endsOn: unknown) => {
+      t.kv.resetRequest();
+      return t.editor.editSave(owner, { page: NOTICE_KEY, pointer: "/text", value, endsOn });
+    };
+    assert.deepEqual(problems(await both("Closed Monday.", day(-1))), ["Pick today or a later day."]);
+    assert.equal((await state(t)).draft.count, 0, "neither part is kept when one is refused");
+    ok(await both("Closed Monday.", day(6)));
+    assert.deepEqual((await state(t)).draft.edits.map((edit) => [edit.pointer, edit.value]), [["/text", "Closed Monday."], ["/endsOn", day(6)]]);
+    assert.equal((await state(t)).history.undo, "the announcement");
+    ok(await both("Closed Monday and Tuesday.", null));
+    assert.deepEqual((await state(t)).draft.edits.map((edit) => edit.value), ["Closed Monday and Tuesday.", null]);
+    t.kv.resetRequest();
+    ok(await t.editor.editHistory(owner, "undo"));
+    assert.deepEqual((await state(t)).draft.edits.map((edit) => edit.value), ["Closed Monday.", day(6)]);
+    // Empty words take it down, whatever day came with them.
+    ok(await both("", day(9)));
+    assert.deepEqual((await state(t)).draft.edits.map((edit) => [edit.pointer, edit.value]), [["/text", ""]]);
+  });
+
+  test("a link taken down with its words stays off under the next ones", async () => {
+    const t = make({ notice: { text: "Spring sale", link: { label: "See the spring sale", href: "/services" }, endsOn: null } });
+    ok(await save(t, NOTICE_KEY, "/text", ""));
+    ok(await save(t, NOTICE_KEY, "/text", "Closed Monday."));
+    assert.deepEqual(await operations(t), [noticeSet("/text", "Closed Monday."), noticeSet("/link", null)]);
+  });
+
   test("emptying the words is one change that takes down the words, the link and the last day, and it publishes", async () => {
     const t = make({ notice: { text: "Spring sale", link: { label: "See the services", href: "/services" }, endsOn: day(9) } });
     ok(await save(t, NOTICE_KEY, "/endsOn", day(5)));
@@ -199,6 +227,35 @@ describe("taking back the announcement's words", () => {
     ok(await closure(under, { entry: closed(day(5)), announce: {} }));
     await takeBack(under);
     assert.deepEqual(await left(under), [["/endsOn", day(9)]]);
+  });
+
+  test("a closure over an announcement with a link takes the link off, and taking the words back brings it back", async () => {
+    const link = { label: "See the spring sale", href: "/services" };
+    const t = make({ notice: { text: "Spring sale", link, endsOn: null } });
+    ok(await closure(t, { entry: closed(day(3)), announce: {} }));
+    const words = (await state(t)).draft.edits.find((edit) => edit.pointer === "/text")?.value;
+    const [, ...said] = await operations(t);
+    assert.deepEqual(said, [noticeSet("/text", words), noticeSet("/link", null), noticeSet("/endsOn", day(3))]);
+    assert.equal((await rows(t)).length, 3, "the link is part of the words' row, not a row of its own");
+
+    // The owner's own words over the closure's: the old link stays off, through Undo and Redo too.
+    ok(await save(t, NOTICE_KEY, "/text", "Closed for a day."));
+    for (const step of ["undo", "redo"]) {
+      t.kv.resetRequest();
+      ok(await t.editor.editHistory(owner, step));
+    }
+    assert.ok((await operations(t)).some((op) => JSON.stringify(op) === JSON.stringify(noticeSet("/link", null))));
+
+    await takeBack(t);
+    assert.deepEqual(await left(t), []);
+    ok(await save(t, NOTICE_KEY, "/text", "Summer sale"));
+    assert.deepEqual((await operations(t)).slice(1), [noticeSet("/text", "Summer sale")], "words of the owner's own keep the link");
+  });
+
+  test("a closure over an announcement with no link says nothing about one", async () => {
+    const t = make({ notice: { text: "Spring sale", endsOn: null } });
+    ok(await closure(t, { entry: closed(day(3)), announce: {} }));
+    assert.ok(!JSON.stringify(await operations(t)).includes("/link"));
   });
 
   test("the link is kept through Undo and Redo", async () => {
@@ -332,5 +389,6 @@ test("the state says whether hours show, where the Google profile is, and whethe
   assert.equal(s.showsHours, true);
   assert.equal(s.google, "https://g.page/ridgeline");
   assert.deepEqual(s.timed, { auto: false });
+  assert.equal(s.today, TODAY);
   assert.equal((await state(make({ business: { ...business, listings: ["https://notgoogle.com/x"] } }))).google, "https://business.google.com/");
 });

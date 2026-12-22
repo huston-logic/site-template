@@ -113,6 +113,8 @@ export interface Edit {
   label: string;
   /** Only on the announcement's last day, when it was set by the save that set the words (a closure's day, or a passed day cleared): taking the words back takes it back too. `own` is the last day the owner had set alone before that, which then returns. */
   withWords?: { own: { value: unknown } | null };
+  /** Only on the announcement's words, when a closure put them over an announcement with a link: that link is about the old words, so it goes with them, and taking the words back brings it back. */
+  dropsLink?: true;
 }
 
 /** One pointer the last ask touched, with the edit it replaced (null when the draft had none there). */
@@ -250,6 +252,8 @@ export interface EditStateData {
   google?: string;
   /** `auto`: a thing with a last day comes off the site on its own (`timed.rebuild` is on and the deploy hook is set); else at the next publish. */
   timed: { auto: boolean };
+  /** The date it is for the business (YYYY-MM-DD in its time zone), so a day picked or typed in the editor means the same day here. */
+  today: string;
   draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null; changes?: ChangeRow[] };
   /** What Undo and Redo would do now, in plain words (build 9, F1); null when there is nothing to undo or redo. */
   history: HistoryLabels;
@@ -564,7 +568,8 @@ export interface DraftMethods {
   /** `path` null is the light status answer: the draft and the change states without reading the site. */
   editState(owner: Owner, path: string | null, docs?: readonly string[]): Promise<ToolResult<EditStateData | null>>;
   /** `page` is the target: a page path or a document key. */
-  editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
+  /** `endsOn` only with the announcement's words: both are saved together, as one step. */
+  editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown; endsOn?: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
   editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[], options?: { label?: string }): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
@@ -642,7 +647,7 @@ function parseEdit(value: unknown): Edit | null {
   if (!("value" in value) || !("before" in value)) return null;
   const mark = isObject(value.withWords) ? value.withWords : null;
   const withWords = mark === null ? {} : { withWords: { own: isObject(mark.own) && "value" in mark.own ? { value: mark.own.value } : null } };
-  return { page: value.page, pointer: value.pointer, value: value.value, before: value.before, label: value.label, ...withWords };
+  return { page: value.page, pointer: value.pointer, value: value.value, before: value.before, label: value.label, ...withWords, ...(value.dropsLink === true ? { dropsLink: true as const } : {}) };
 }
 
 function parseEdits(value: unknown): Edit[] | null {
@@ -1075,10 +1080,19 @@ function markLastDay(edits: readonly Edit[], next: Edit[]): Edit[] {
   return next.map((edit) => (isLastDay(edit) ? { ...edit, withWords: { own } } : edit));
 }
 
+const isWords = (edit: Edit): boolean => edit.page === NOTICE_KEY && edit.pointer === "/text";
+const hasLink = (snapshot: Snapshot): boolean => {
+  const file = rootOf(snapshot, NOTICE_KEY);
+  return isObject(file) && file.link !== undefined;
+};
+const withoutLink = (edits: Edit[]): Edit[] => edits.map((edit) => (isWords(edit) ? { ...edit, dropsLink: true } : edit));
+
 /** An edit to the announcement, already located, with what follows from it: taking it down drops a new last day, and new words drop a last day that has passed (or they would never show). */
 function withNoticeEdit(snapshot: Snapshot, held: Edit[], edits: Edit[], pointer: string, located: Extract<Located, { ok: true }>, today: string): Edit[] {
-  const next = withEdit(edits, held, NOTICE_KEY, pointer, located);
+  let next = withEdit(edits, held, NOTICE_KEY, pointer, located);
   if (pointer !== "/text") return next;
+  // A link that went with its words (a closure over them, or taken down) stays off under the next ones.
+  if (edits.some((edit) => isWords(edit) && (edit.dropsLink || (edit.value === "" && hasLink(snapshot))))) next = withoutLink(next);
   if (located.value === "") return next.filter((edit) => !(edit.page === NOTICE_KEY && edit.pointer === "/endsOn"));
   const { endsOn } = noticeWith(snapshot, [...held, ...next]);
   if (endsOn === null || endsOn >= today) return next;
@@ -1401,7 +1415,8 @@ const summaryFor = (content: Content): string => {
 function setOperations(edit: Edit): unknown[] {
   if (edit.page !== NOTICE_KEY || edit.pointer !== "/text") return [setOperation(edit)];
   const set = (pointer: string, value: unknown) => ({ op: "set", settings: "notice", pointer, value });
-  return edit.value === "" ? [set("/text", ""), set("/link", null), set("/endsOn", null)] : [set("/text", edit.value)];
+  if (edit.value === "") return [set("/text", ""), set("/link", null), set("/endsOn", null)];
+  return [set("/text", edit.value), ...(edit.dropsLink ? [set("/link", null)] : [])];
 }
 
 /** An emptied optional line is "set to nothing", which removes the key from its file. */
@@ -2166,7 +2181,7 @@ function build(deps: DraftDeps): Built {
   }
 
   /** One field set on a page or a document: checked, built with the whole draft, then stored. */
-  async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
+  async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown, lastDay?: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
     const addedKey = isCatalogKey(page) ? page.slice("item:".length) : null;
     const addedEntry = addedKey === null ? undefined : draft.items[addedKey];
     if (addedKey !== null && addedEntry && isAdded(addedEntry)) return saveAddedPiece(owner, snapshot, draft, page, pointer, value, addedKey, addedEntry);
@@ -2185,6 +2200,11 @@ function build(deps: DraftDeps): Built {
     const held = draft.published?.edits ?? [];
     if (page === NOTICE_KEY && pointer === "/endsOn" && located.value !== null && noticeWith(snapshot, [...held, ...draft.edits]).text === "") return problemsOf([WORDS_FIRST]);
     let edits = page === NOTICE_KEY ? withNoticeEdit(snapshot, held, draft.edits, pointer, located, todayNow()) : withEdit(draft.edits, held, page, pointer, located);
+    if (page === NOTICE_KEY && pointer === "/text" && located.value !== "" && lastDay !== undefined) {
+      const day = locateNotice(snapshot, "/endsOn", lastDay, todayNow());
+      if (!day.ok) return problemsOf([day.problem]);
+      edits = withEdit(edits, held, NOTICE_KEY, "/endsOn", day);
+    }
     // The whole address replaces any single line changed before it.
     if (page === BUSINESS_KEY && pointer === "/address") edits = edits.filter((edit) => !(edit.page === page && ADDRESS_LINE_RE.test(edit.pointer)));
     const handBrand = page === BRAND_TARGET && isLookPointer(pointer);
@@ -2615,6 +2635,7 @@ function build(deps: DraftDeps): Built {
               }),
           newPages: Object.entries(draft.pages).map(([newPath, page]) => ({ path: newPath, name: page.name })),
           timed: { auto: deps.timedAuto === true },
+          today: todayNow(),
           draft: { edits: draft.edits, count: countOf(draft), review: draft.review ?? null, published: draft.published ?? null, lastAsk, ...(snapshot === null ? {} : { changes: rowsOf(snapshot, draft) }) },
           history: nextLabels(draft.top),
           publishedDone,
@@ -2641,7 +2662,7 @@ function build(deps: DraftDeps): Built {
         if (wholeAddress && line && Array.isArray(wholeAddress.value) && Number(line[1]) < wholeAddress.value.length) {
           return saveAs(owner, snapshot, draft, page, "/address", wholeAddress.value.map((entry: unknown, index: number) => (index === Number(line[1]) ? value : entry)));
         }
-        return saveAs(owner, snapshot, draft, page, pointer, value);
+        return saveAs(owner, snapshot, draft, page, pointer, value, input.endsOn);
       }, { problems: [GITHUB_DOWN] });
     },
 
@@ -2675,6 +2696,7 @@ function build(deps: DraftDeps): Built {
             edits = withNoticeEdit(snapshot, held, edits, pointer, located, today);
           }
           edits = markLastDay(draft.edits, edits);
+          if (hasLink(snapshot)) edits = withoutLink(edits);
         }
 
         const touched = [[BUSINESS_KEY, SPECIAL_POINTER], [NOTICE_KEY, "/text"], [NOTICE_KEY, "/endsOn"]].map(([page, pointer]) => {

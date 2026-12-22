@@ -175,6 +175,7 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/draft", prep: withDraft, run: (w) => draft(w, "/page-6", TITLE, "Another headline"), ok: jsonOk },
   { name: "POST /owner/edit/closure", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/closure", { entry: { from: tomorrow(), to: tomorrow(), closed: true }, announce: { text: "Closed tomorrow." } }), ok: jsonOk },
   { name: "POST /owner/edit/draft (the announcement)", prep: withDraft, run: (w) => draft(w, "settings:notice", "/text", "Closed on Monday."), ok: jsonOk },
+  { name: "POST /owner/edit/draft (the announcement and its last day)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/draft", { page: "settings:notice", pointer: "/text", value: "Closed on Monday.", endsOn: tomorrow() }), ok: jsonOk },
   { name: "POST /owner/edit/same", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/same", { value: "A new headline", page: PAGE, pointer: TITLE }), ok: jsonOk },
   { name: "POST /owner/edit/revert", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/revert", { page: PAGE, pointer: TITLE }), ok: jsonOk },
   { name: "POST /owner/edit/history", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/history", { action: "undo" }), ok: jsonOk },

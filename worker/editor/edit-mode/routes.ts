@@ -147,7 +147,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
     case "draft":
       // "Everywhere" (build 10, E1): the same words in several places, saved all or none as one step of history.
       if (body.targets !== undefined) return answer(await editor.editSaveGroup(owner, { targets: body.targets, value: body.value, was: body.was }));
-      return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value }));
+      return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value, ...(body.endsOn === undefined ? {} : { endsOn: body.endsOn }) }));
     case "closure":
       // A day off or different hours, and the announcement when asked, as one step (build 12, 6.3). `announce: true` uses the standard words.
       return answer(await editor.saveClosure(owner, { entry: body.entry, announce: body.announce === true ? {} : isObject(body.announce) ? { text: body.announce.text } : null, replaces: body.replaces }));
