@@ -51,9 +51,17 @@ async function publish(t: UploadsEditor): Promise<{ blocks: { type: string; cont
 
 test("the state answer lists each list of objects in the live page's sections, with its limits", async () => {
   const s = await state(make());
+  const question = [
+    { name: "question", word: "Question", kind: "text" as const, max: 140, required: true, example: "A question a visitor might ask?" },
+    { name: "answer", word: "Answer", kind: "text" as const, max: 900, required: true, example: "A plain answer that describes itself." },
+  ];
+  const oneStep = [
+    { name: "lead", word: "Paragraph", kind: "text" as const, max: 80, required: true, example: "The first step." },
+    { name: "body", word: "Paragraph", kind: "text" as const, max: 400, required: true, example: "A sentence that describes the first step." },
+  ];
   assert.deepEqual(s.lists, [
-    { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", itemWord: "Question", min: 1, max: 12, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true },
-    { block: 2, pointer: "/steps", label: "Steps", itemLabel: "Step", itemWord: "Step", min: 2, max: 6, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true },
+    { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", itemWord: "Question", min: 1, max: 12, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true, needsPhoto: false, fields: question },
+    { block: 2, pointer: "/steps", label: "Steps", itemLabel: "Step", itemWord: "Step", min: 2, max: 6, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true, needsPhoto: false, fields: oneStep },
   ]);
   assert.deepEqual((await t0().editor.editState(owner, "/nope")).data?.lists, []);
   assert.equal((await t0().editor.editState(owner, null)).data?.lists, undefined, "a status answer never reads the site");

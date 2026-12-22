@@ -4,6 +4,8 @@
 import type { AskModel } from "../ask/contract.ts";
 import type { BusinessState } from "../../../../src/edit-mode/business-state.ts";
 import type { EditableField } from "../../../../src/edit-mode/fields.ts";
+import type { AddField } from "../../../../src/edit-mode/item-forms.ts";
+import type { NewItemField } from "../../../../src/edit-mode/new-item.ts";
 import type { OwnerNames } from "../../../../src/edit-mode/owner-words.ts";
 import type { PageEntry } from "../../../../src/edit-mode/site-view.ts";
 
@@ -100,6 +102,9 @@ export interface TryItList {
   live: number;
   /** The indexes of the items the page file hides (build 10, L3). */
   hidden?: number[];
+  /** Every item has a photo, so a new one must bring one; and what one item holds: the same as the state answer's list view. */
+  needsPhoto: boolean;
+  fields: NewItemField[];
 }
 
 /** `/_try-it/pages/<file>.json`: a live page's editable blocks (blocks with no editable field are left out), and every block in `layout`. */
@@ -110,7 +115,7 @@ export interface TryItPage {
   /** The lists a block holds, only when the page has one. */
   lists?: TryItList[];
   /** The sections that show a collection, only when the page has one (build 9, T1): the same shape as the state answer's `collections`. */
-  collections?: { block: number | string; kind: string; word: string; canAdd: boolean; why?: string; out?: string[]; fields: { name: string; label: string; kind: "text" | "video" | "audio" | "datetime"; max: number; help?: string }[] }[];
+  collections?: { block: number | string; kind: string; word: string; canAdd: boolean; why?: string; out?: string[]; fields: { name: string; label: string; kind: AddField["kind"]; max: number; optional?: true; help?: string }[] }[];
   /**
    * Only on a page that stands for a site of its own (the sample page, build 12): its documents and its page list, used in place of
    * `/_try-it/docs.json` and `/_try-it/site.json`. The demo keeps such a page's changes under `hl-try-draft:<path>`, apart from the site's.

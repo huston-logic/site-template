@@ -298,6 +298,8 @@ function checkField(field: Field, value: unknown, label: string, where: string, 
       return;
     }
     case "datetime": {
+      if (field.dayAlone === true && typeof value === "string" && DATE_RE.test(value)) return isRealDate(value) ? undefined : say(`"${value}" is not a real date.`);
+      if (field.dayAlone === true && (typeof value !== "string" || !DATE_TIME_RE.test(value))) return say("must be a day written YYYY-MM-DD, or a day and a time written YYYY-MM-DDTHH:MM, like 2026-03-27T18:30.");
       if (typeof value !== "string" || !DATE_TIME_RE.test(value)) return say("must be a date and a time written YYYY-MM-DDTHH:MM, like 2026-03-27T18:30.");
       if (!isRealDate(value.slice(0, 10)) || Number(value.slice(11, 13)) > 23 || Number(value.slice(14, 16)) > 59) say(`"${value}" is not a real date and time.`);
       return;

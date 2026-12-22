@@ -307,7 +307,7 @@ The pieces in the catalog, in the order you choose. Each is a page under the cat
 
 ### Events (`events`)
 
-Events with a day, a time and a place. The list shows the upcoming ones, soonest first, and leaves out events that have passed (at the next publish: the site is static).
+Events with a day, and a time, a place and a short description when they have them. The list shows the upcoming ones, soonest first, and leaves out events that have passed (at the next publish: the site is static).
 
 - **File.** `src/content/collections/events/<slug>.json`. Lowercase words and digits joined by hyphens, 1 to 60 characters. It is the file name and, for a post, the address (/blog/<slug>).
 - **Status.** Every item has a status: draft (built only outside production), live, or archived (never shown, never deleted).
@@ -316,10 +316,10 @@ Events with a day, a time and a place. The list shows the upcoming ones, soonest
 | Field | What it is | Required | Limits |
 | --- | --- | --- | --- |
 | `name` | Name | yes | up to 90 characters |
-| `start` | Starts. The day and time it begins, in your business's time zone, like 2026-03-27T18:30. | yes | a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone |
+| `start` | Starts. The day it is on, with the time it begins when it has one, in your business's time zone: 2026-03-27 or 2026-03-27T18:30. | yes | a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone, or a day alone, YYYY-MM-DD |
 | `end` | Ends | no | a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone |
-| `place` | Place | yes | up to 120 characters |
-| `description` | Description | yes | up to 300 characters |
+| `place` | Place | no | up to 120 characters |
+| `description` | Description | no | up to 300 characters |
 | `link` | Link. A page with more about the event, like tickets or a sign-up. | no | a link (see Page rules) |
 
 **Example:**

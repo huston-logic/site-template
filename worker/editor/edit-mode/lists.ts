@@ -6,6 +6,7 @@
 import type { AnyBlockDefinition, ListField, ObjectField } from "../../../src/blocks/schema.ts";
 import { PAGE_PATH_RE } from "../../../src/blocks/schema.ts";
 import { editableFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
+import { checkNewItem, needsPhoto, newItemFields, type NewItemField } from "../../../src/edit-mode/new-item.ts";
 import { itemWord, itemWords, distinctNames, ownerNames, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { isObject } from "../json.ts";
 import { has, isNewEntry, own, setPointer, type EditLike, type Layouts } from "./layout.ts";
@@ -13,7 +14,7 @@ import { has, isNewEntry, own, setPointer, type EditLike, type Layouts } from ".
 export interface AddedItem {
   /** Counted up per list; never reused while the item is in the draft. */
   id: number;
-  /** The item as it started: a copy of the list's last item. The owner's words are draft edits, folded in by `foldedItem`. */
+  /** The item as it started: what the owner filled in, or a copy of the list's last item. The owner's words are draft edits, folded in by `foldedItem`. */
   content: unknown;
 }
 
@@ -36,7 +37,7 @@ export interface ListSpec {
   name: string;
   /** Its pointer inside the block's content ("/items"). */
   pointer: string;
-  field: ListField;
+  field: ListField & { of: ObjectField };
   item: ObjectField;
   /** What the owner reads for one item ("Question"). */
   itemWord: string;
@@ -68,6 +69,10 @@ export interface ListView {
   fileHidden: number[];
   canAdd: boolean;
   canRemove: boolean;
+  /** Every item the list shows has a photo, so a new one must bring one. */
+  needsPhoto: boolean;
+  /** What one item holds, for the new-item flow. */
+  fields: NewItemField[];
 }
 
 export const listKey = (block: number, pointer: string): string => `${block}|${pointer}`;
@@ -85,7 +90,7 @@ export function listSpecs(definition: AnyBlockDefinition): ListSpec[] {
   if (definition.collection !== undefined) return [];
   const out: ListSpec[] = [];
   for (const [name, field] of Object.entries(definition.fields)) {
-    if (field.kind === "list" && field.of.kind === "object" && LIST_POINTER_RE.test(`/${name}`)) out.push({ name, pointer: `/${name}`, field, item: field.of, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type: definition.type, word: field.itemWord }), type: definition.type });
+    if (field.kind === "list" && field.of.kind === "object" && LIST_POINTER_RE.test(`/${name}`)) out.push({ name, pointer: `/${name}`, field: { ...field, of: field.of }, item: field.of, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type: definition.type, word: field.itemWord }), type: definition.type });
   }
   return out;
 }
@@ -298,6 +303,8 @@ export function listViews(
         }),
         canAdd: !publishing && shown.length < spec.field.max,
         canRemove: !publishing && visible > spec.field.min,
+        needsPhoto: needsPhoto(spec.field, shown.map((item) => item.content)),
+        fields: newItemFields(spec.field, isObject(definition.example) ? definition.example[spec.name] : undefined),
       });
     }
   });
@@ -307,7 +314,8 @@ export function listViews(
 // ---- The owner's actions ----
 
 export type ListAction =
-  | { action: "add-item"; block: number; list: string }
+  /** `content` is the whole new item as the owner filled it in; without it the item starts as a copy of the last one. */
+  | { action: "add-item"; block: number; list: string; content?: unknown }
   | { action: "remove-item"; block: number; list: string; index: number | string }
   | { action: "restore-item"; block: number; list: string; index: number }
   | { action: "move-item"; block: number; list: string; index: number | string; direction: "up" | "down" }
@@ -331,12 +339,19 @@ export function applyListAction(current: ListDraft | undefined, action: ListActi
 
   if (action.action === "add-item") {
     if (shown.length >= spec.field.max) return no(`This section can show at most ${spec.field.max} ${noun}. Take one out before adding another.`);
-    const last = shown[shown.length - 1]?.content ?? (Array.isArray(example) ? example[0] : undefined);
-    if (last === undefined) return no(`There is no ${one} here to start from, so one can't be added.`);
+    let content: unknown;
+    if ("content" in action) {
+      const checked = checkNewItem(spec.field, spec.itemWord, action.content, shown.map((item) => item.content));
+      if (!checked.ok) return no(checked.problem);
+      content = checked.item;
+    } else {
+      const last = shown[shown.length - 1]?.content ?? (Array.isArray(example) ? example[0] : undefined);
+      if (last === undefined) return no(`There is no ${one} here to start from, so one can't be added.`);
+      content = structuredClone(last);
+      if (isObject(content)) delete content.hidden;
+    }
     const id = draft.added.reduce((top, item) => Math.max(top, item.id), 0) + 1;
-    const copy = structuredClone(last);
-    if (isObject(copy)) delete copy.hidden;
-    draft.added.push({ id, content: copy });
+    draft.added.push({ id, content });
     if (draft.order) draft.order.push(`@${id}`);
     return finish(`@${id}`);
   }

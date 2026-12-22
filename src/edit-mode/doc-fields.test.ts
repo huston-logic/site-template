@@ -64,6 +64,15 @@ test("a testimonial, a video and an episode offer their words, never their addre
   assert.deepEqual(docEditableFields("item:testimonials/jo", { status: "draft", quote: "Fast.", name: "Jo" }), []);
 });
 
+test("an event offers its day, and its end when it has one, beside its words", () => {
+  const event = { status: "live", name: "Open evening", start: "2026-12-26T18:30", end: "2026-12-26T20:00", place: "At the shop", description: "Come in.", link: "/contact" };
+  const fields = docEditableFields("item:events/open", event);
+  assert.deepEqual(fields.map((f) => f.pointer), ["/name", "/start", "/end", "/place", "/description"]);
+  assert.deepEqual(fields[1], { pointer: "/start", kind: "datetime", label: "Starts", required: true, dayAlone: true, word: "Date" });
+  assert.deepEqual(fields[2], { pointer: "/end", kind: "datetime", label: "Ends", required: false, word: "Date" });
+  assert.deepEqual(docEditableFields("item:events/open", { status: "live", name: "Fair", start: "2026-12-26" }).map((f) => f.pointer), ["/name", "/start"]);
+});
+
 test("the business details offer the name, phone, email, each address line and the hours note, not the hours or social links", () => {
   const business = { name: "Acme", phone: "555 0142", email: "hi@example.com", address: ["1 Main Street", "Springfield"], hours: null, hoursNote: "Closed on holidays.", social: [{ network: "x", url: "https://x.com/a" }], listings: [], staffedLocation: false };
   const fields = docEditableFields(BUSINESS_KEY, business);
