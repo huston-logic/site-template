@@ -106,8 +106,8 @@ export type ListField = FieldBase & Optionality & {
 export type ObjectField = FieldBase & Optionality & { kind: "object"; fields: Fields };
 /** A calendar date written YYYY-MM-DD. */
 export type DateField = FieldBase & Optionality & { kind: "date" };
-/** A calendar date and a time of day written YYYY-MM-DDTHH:MM, in the site's time zone. */
-export type DateTimeField = FieldBase & Optionality & { kind: "datetime" };
+/** A calendar date and a time of day written YYYY-MM-DDTHH:MM, in the site's time zone. With `dayAlone` the time may be left out (YYYY-MM-DD). */
+export type DateTimeField = FieldBase & Optionality & { kind: "datetime"; dayAlone?: true };
 /** A whole number from `min` to `max`. */
 export type NumberField = FieldBase & Optionality & { kind: "number"; min: number; max: number };
 /** The id of a live form (src/content/forms/<id>.json) other than the contact form. */

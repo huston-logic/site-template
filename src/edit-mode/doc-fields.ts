@@ -23,7 +23,7 @@ const ITEM_FIELDS: Partial<Record<CollectionKind, readonly string[]>> = {
   videos: ["title", "caption"],
   episodes: ["title", "summary"],
   team: ["name", "role", "bio", "photo"],
-  events: ["name", "place", "description"],
+  events: ["name", "start", "end", "place", "description"],
   catalog: ["name", "description"],
 };
 

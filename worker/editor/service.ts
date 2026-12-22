@@ -582,6 +582,7 @@ export function createEditor(deps: EditorDeps): Editor {
     fixedBrand: config.fixedBrand,
     fixedMenu: config.fixedMenu,
     catalog: config.catalog,
+    reviews: config.reviews,
     photoBytes: config.uploads.maxPhotoBytes,
     today,
     readSite: () => site.read(),

@@ -155,6 +155,7 @@ const LINE_BREAK = /[\r\n\u2028\u2029]/;
 /** A visitor's current words must fit their field; the image's picture is never read from the visitor. */
 function editFits(field: TryItField, value: unknown): boolean {
   if (field.kind === "text") return typeof value === "string" && !LINE_BREAK.test(value) && value.length <= field.max;
+  if (field.kind !== "image") return false;
   return isObject(value) && typeof value.alt === "string" && !LINE_BREAK.test(value.alt) && value.alt.length <= field.altMax;
 }
 

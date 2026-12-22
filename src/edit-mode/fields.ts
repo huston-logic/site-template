@@ -1,4 +1,4 @@
-// What Edit mode may change in one block (design E4): every text field, every button's label and every image, inside
+// What Edit mode may change in one block (design E4): every text field, every button's label, every image and every day, inside
 // objects and lists, where the content holds a value. Import-free apart from the block schema's types and the owner words, so the Worker,
 // the content check and tests share it. Pointers are RFC 6901, relative to the block's `content`.
 import type { Field, Fields, ImageShape } from "../blocks/schema.ts";
@@ -19,7 +19,12 @@ export type EditableText = {
   format?: readonly Format[];
 } & Partial<OwnerNames>;
 export type EditableImage = { pointer: string; kind: "image"; label: string; shape: ImageShape; required: boolean; altMax: number } & Partial<OwnerNames>;
-export type EditableField = EditableText | EditableImage;
+/** A day (`date`, written YYYY-MM-DD), or a day and a time (`datetime`, YYYY-MM-DDTHH:MM; with `dayAlone` the time may be left out). */
+export type EditableDate = { pointer: string; kind: "date" | "datetime"; label: string; required: boolean; dayAlone?: true } & Partial<OwnerNames>;
+export type EditableField = EditableText | EditableImage | EditableDate;
+
+/** The fields an ask may change: words and photos. A day is only ever picked by the owner. */
+export const isAskable = <F extends EditableField>(field: F): field is F & (EditableText | EditableImage) => field.kind === "text" || field.kind === "image";
 
 /** The longest image description a page takes (validate.ts IMAGE_FIELDS). */
 export const ALT_MAX = 200;
@@ -46,6 +51,10 @@ function walk(field: Field, value: unknown, pointer: string, label: string, out:
       if (isRecord(value) && typeof value.src === "string" && typeof value.alt === "string") {
         out.push({ pointer, kind: "image", label, shape: field.shape, required, altMax: ALT_MAX });
       }
+      return;
+    case "date":
+    case "datetime":
+      if (typeof value === "string") out.push({ pointer, kind: field.kind, label, required, ...(field.kind === "datetime" && field.dayAlone ? { dayAlone: true as const } : {}) });
       return;
     case "object":
       if (isRecord(value)) walkFields(field.fields, value, pointer, `${label}: `, out);
