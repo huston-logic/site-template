@@ -9,6 +9,7 @@ import { businessState, type BusinessState } from "../../../src/edit-mode/busine
 import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
 import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
+import { isPhone } from "../../../src/settings/business.ts";
 import { editableFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
@@ -92,6 +93,7 @@ import {
 const DRAFT_TTL = 2_592_000;
 const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const NAME_MAX = 60;
+const NOT_A_PHONE = "That doesn't look like a phone number. Use 7 to 20 digits, spaces and + ( ) - . only, like 555 0142.";
 const PUBLISHING = "Wait until your last publish is live, then change the sections.";
 const UPLOAD_SRC_RE = /^upload:[a-z0-9]{8}$/;
 const SUMMARY_MAX = 100;
@@ -1991,6 +1993,9 @@ function build(deps: DraftDeps): Built {
     if (deps.fixedMenu && pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
     const located = locate(registry, page === PRICING_KEY ? withAddedPieces(snapshot, draft.items) : snapshot, page, pointer, value, draft.layouts, draft.lists, draft.edits);
     if (!located.ok) return problemsOf([located.problem]);
+    // The build's check would refuse it too, in words about the file: the owner is told in theirs (there is no "save it anyway").
+    const phone = page === BUSINESS_KEY && pointer === "/phone" && located.value !== located.current ? located.value : "";
+    if (typeof phone === "string" && phone !== "" && !phone.includes("[[") && !isPhone(phone)) return problemsOf([NOT_A_PHONE]);
     if (page === BRAND_TARGET) {
       const refused = await brandProblem(snapshot, draft, pointer, value);
       if (refused) return fail(refused.problems.join("\n"), { problems: refused.problems, ...(refused.nearest !== undefined ? { nearest: refused.nearest } : {}) });

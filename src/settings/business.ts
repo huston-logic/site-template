@@ -76,7 +76,7 @@ const TEXT_FIELDS: Fields = {
 const digits = (value: string) => value.replace(/\D/g, "");
 
 /** True for a real phone number: digits, spaces and + ( ) - . only, 7 to 20 characters, at least 7 digits. */
-function isPhone(value: string): boolean {
+export function isPhone(value: string): boolean {
   return value.length >= 7 && value.length <= 20 && PHONE_CHARS.test(value) && digits(value).length >= 7;
 }
 
