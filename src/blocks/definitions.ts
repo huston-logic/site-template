@@ -26,6 +26,10 @@ import { testimonialsDefinition } from "./library/testimonials/definition.ts";
 import { videoDefinition } from "./library/video/definition.ts";
 import { videoGridDefinition } from "./library/video-grid/definition.ts";
 import { videoListDefinition } from "./library/video-list/definition.ts";
+import { priceListDefinition } from "./library/price-list/definition.ts";
+import { offerDefinition } from "./library/offer/definition.ts";
+import { beforeAfterDefinition } from "./library/before-after/definition.ts";
+import { hiringDefinition } from "./library/hiring/definition.ts";
 import type { AnyBlockDefinition } from "./schema.ts";
 
 export const libraryBlocks: AnyBlockDefinition[] = [
@@ -54,6 +58,11 @@ export const libraryBlocks: AnyBlockDefinition[] = [
   giftCardDefinition,
   bookingDefinition,
   eventListDefinition,
+  offerDefinition,
+  beforeAfterDefinition,
+  hiringDefinition,
+  // Last on purpose: it has nothing to tap, so no button sits half under the sticky header when a phone is scrolled to the end of /blocks (the a11y scan).
+  priceListDefinition,
 ];
 
 export const registry: AnyBlockDefinition[] = [...libraryBlocks, ...siteBlocks];
