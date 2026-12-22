@@ -96,6 +96,11 @@ test("words that are too long: one prepared shorter version, marked Sample", asy
   await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
   const shorter = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");
   await expect(shorter).toHaveCount(1);
+  // The version wraps inside its button, and the help is under the buttons, not beside them.
+  expect(await shorter.evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(0);
+  const help = (await page.getByRole("button", { name: "Shorten it for me" }).boundingBox())!;
+  const done = (await page.getByRole("button", { name: "Done" }).boundingBox())!;
+  expect(help.y + help.height <= done.y || help.y >= done.y + done.height).toBe(true);
   await axeClean(page);
   await press(shorter, touch);
   await expect(page.getByText(/^(\d+ letters?|No letters) left$/)).toBeVisible();

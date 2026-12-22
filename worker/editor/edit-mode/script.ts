@@ -1135,7 +1135,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".count.bad{color:" + C.warn + ";font-weight:600}",
       ".tb .count{margin:0;min-width:8.5rem}",
       ".over1 p{margin:2px 0 6px}",
-      ".tb .over1{flex:1 1 100%;max-width:32rem}",
+      ".tb .over1{flex:1 1 100%;min-width:0}",
+      ".tb.long{width:min(36rem,calc(100vw - 16px))}",
+      ".tb button.opt2{white-space:normal}",
       ".shorten{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 6px}",
       ".over1 button.opt2{margin:0 0 6px;overflow-wrap:anywhere}",
       "dialog.card p.fld{margin:0 0 4px;font-weight:600}",
@@ -1709,6 +1711,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       lim.over.hidden = left >= 0;
       clear(lim.list);
       if (session.card) session.measure = true;
+      else ui.tb.classList.toggle("long", left < 0);
     }
     /* The count is read out when it turns, not at every letter. */
     var state = left < 0 ? "over" : left === 0 ? "none" : left <= max * 0.2 ? "low" : "";
