@@ -17,7 +17,7 @@ function twoPlaces(): Record<string, string> {
 async function ready(page: Page): Promise<Locator> {
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   return bar;
 }
 
@@ -49,20 +49,20 @@ test.describe("the same words elsewhere, signed in, at 390 wide", () => {
     await expect(headline(page)).toHaveText("Welcome in");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(also(page)).toBeVisible();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expect((await changeToo(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await axeClean(page);
     await activate(page, changeToo(page), touch);
     await expect(also(page)).toHaveCount(0);
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await expect(bar.getByText("Changed in the other place too.")).toBeVisible();
     // Both places are rows of the change list; one Undo takes the second back and leaves the first.
-    await activate(page, bar.getByRole("button", { name: "2 unpublished changes" }), touch);
+    await activate(page, bar.getByRole("button", { name: "2 changes" }), touch);
     await expect(sheet(page, "Your changes").getByRole("listitem")).toHaveCount(2);
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await activate(page, bar.getByRole("button", { name: /^Undo: / }), touch);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(headline(page)).toHaveText("Welcome in");
   });
 
@@ -73,9 +73,9 @@ test.describe("the same words elsewhere, signed in, at 390 wide", () => {
     await typeWords(page, box, touch, "Come on in");
     await activate(page, changeToo(page), touch);
     const bar = page.getByRole("region", { name: BAR });
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await page.goto(OTHER_PAGE.path);
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await expect(page.locator(OTHER_PAGE.text.selector).first()).toHaveText("Come on in");
   });
 
@@ -91,7 +91,7 @@ test.describe("the same words elsewhere, signed in, at 390 wide", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("[contenteditable]")).toHaveCount(0);
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     const asked = page.waitForResponse((r) => new URL(r.url()).pathname === "/owner/edit/same");
     box = await startWords(page, headline(page), touch);
     await typeWords(page, box, touch, "Welcome back");
@@ -109,7 +109,7 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
 
   async function sayBack(page: Page, words: string, touch: boolean): Promise<Locator> {
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     await openAsk(page, headline(page), touch, HEADLINE_LABEL);
     const view = sheet(page);
     await view.getByLabel("Ask for a change").fill(words);
@@ -158,7 +158,7 @@ test.describe("the note before a request goes, signed in, at 390 wide", () => {
 
   async function bigAsk(page: Page, touch: boolean): Promise<Locator> {
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     await openAsk(page, headline(page), touch, HEADLINE_LABEL);
     const view = sheet(page);
     await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
@@ -206,7 +206,7 @@ test.describe("the note on the sheet's own Send screen, signed in, at 390 wide",
 
   async function sendScreen(page: Page, touch: boolean): Promise<Locator> {
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const dlg = await openAsk(page, headline(page), touch, HEADLINE_LABEL);
     // The ask box is off: the words typed in the line are offered to Huston Logic, with the words filled in.
     await dlg.getByLabel("Ask for a change").fill("Please add a gallery.");

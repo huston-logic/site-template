@@ -9,7 +9,7 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
   await ownerSession(page, context, browserName, undefined, { ai: {}, assets });
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   return bar;
 }
 
@@ -45,7 +45,7 @@ test.describe("the events page ask, signed in, at 390 wide", () => {
       expect((await changed.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     await expect(page.getByRole("heading", { name: "A short heading that introduces the events" })).toBeVisible();
-    await expect(bar.getByText("4 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("4 changes", { exact: true })).toBeVisible();
     await axeClean(page);
 
     // Add my events myself opens New on the events list, where Add an event is.
@@ -62,7 +62,7 @@ test.describe("the events page ask, signed in, at 390 wide", () => {
     await axeClean(page);
     await activate(page, form.getByRole("button", { name: "Add this event", exact: true }), touch);
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(bar.getByText("5 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("5 changes", { exact: true })).toBeVisible();
 
     // The write-up for the calendar goes to Huston Logic.
     await activate(page, changed.getByRole("button", { name: "Ask Huston Logic to connect my calendar", exact: true }), touch);
@@ -126,7 +126,7 @@ test.describe("show what changed, signed in, at 390 wide", () => {
     await expect(found).toHaveText("A fresh last line");
     await activate(page, changed.getByRole("button", { name: "Undo", exact: true }), touch);
     await expect(headline(page)).toHaveText(original);
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await expect(note(page)).toHaveCount(0);
   });
 
@@ -149,7 +149,7 @@ test.describe("show what changed, signed in, at 390 wide", () => {
       else expect(fades).toContain("0");
       await expect(headline(page)).toHaveAttribute("data-hl-found", "");
       await activate(page, note(page).getByRole("button", { name: "Undo", exact: true }), touch);
-      await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+      await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
       await page.goto("/");
     }
   });

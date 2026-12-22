@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_TEXT, sheet, SITE, type OwnerRig, openMore, SECOND_PART, asText } from "./edit-sheet-support";
+import { registry } from "../../src/blocks/definitions";
+import { partHeading } from "../../src/edit-mode/owner-words";
+import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_TEXT, sheet, SITE, type OwnerRig, openMore, SECOND_PART, asText, fromChanges } from "./edit-sheet-support";
 
 // Edit mode's sections and new pages in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S9), at
 // phone width, as the sheet shows them since build 5: a tap on a section's words opens the sheet, whose "This section" and "This page"
@@ -40,7 +42,7 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const before = await order(page);
     expect(before[0]).toBe(HEADLINE.block);
 
@@ -68,7 +70,7 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await expect(faqMark).toBeAttached();
     await expect(faqMark).toBeFocused();
     await expect(bar.getByText(`Added ${FAQ_PART}, not published`)).toBeAttached();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(page.locator('[data-hl-sect="new"]')).toHaveCount(1);
     await axeClean(page);
 
@@ -78,7 +80,7 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await headline.scrollIntoViewIfNeeded();
     await changeWords(page, headline, touch, "What people ask first");
     await expect(headline).toHaveText("What people ask first");
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 
     // Move it up: the move is announced and focus stays on Move up in the sheet.
     dlg = await sectionRows(page, headline, touch);
@@ -103,7 +105,7 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
 
     // The draft is the owner's: it is still there after a reload.
     await page.reload();
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await expect(page.locator('[data-hl-sect="new"] [data-hl-f="/heading"]').first()).toHaveText("What people ask first");
 
     // A new page with two sections: This page, then New page.
@@ -127,7 +129,7 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await expect(newHero).toHaveText("Our process");
     await axeClean(page);
 
-    for (const [title, named] of [[FAQ, FAQ_PART], ["Numbered steps", "“.+”"]] as const) {
+    for (const [title, named] of [[FAQ, FAQ_PART], ["Numbered steps", asText(`“${partHeading(registry.find((d) => d.type === "steps")!.example)}”`)]] as const) {
       dlg = await newRows(page, newHero, touch);
       await press(dlg.getByRole("button", { name: "Section", exact: true }), touch);
       await press(sheet(page, "Add a section").getByRole("button", { name: new RegExp(`^${title}`) }), touch);
@@ -140,20 +142,20 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     // Back to the home page, where the sheet offers a way to the new page; then review, publish and watch it go live.
     await press(note.getByRole("link", { name: "Back to the home page" }), touch);
     await expect(page).toHaveURL(/\/$/);
-    await expect(bar.getByText(/unpublished changes?$/)).toBeVisible();
+    await expect(bar.getByText(/changes?$/)).toBeVisible();
     dlg = await pageRows(page, heroHeading, touch);
     await expect(dlg.getByRole("button", { name: /^Our process/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
 
-    await activate(page, bar.getByRole("button", { name: "Review and publish" }), touch);
+    await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
     const review = page.getByRole("dialog", { name: "Review your changes" });
     await expect(review).toContainText("Our process");
     await expect(review).toContainText("What people ask first");
     await axeClean(page);
     await page.clock.install();
     await activate(page, review.getByRole("button", { name: "Publish" }), touch);
-    await expect(bar.getByText("Change 1: checking")).toBeVisible();
+    await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
     // While a change is being published the sections cannot change: the sheet's rows say so and do nothing.
     dlg = await sectionRows(page, heroHeading, touch);
     await expect(dlg.getByRole("button", { name: "Move down", exact: true })).toHaveAttribute("aria-disabled", "true");
@@ -163,15 +165,15 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
 
     rig.t.github.merge(1);
     await page.clock.fastForward(16_000);
-    await expect(bar.getByText("Change 1: going live")).toBeVisible();
+    await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
     rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
     await page.clock.fastForward(16_000);
     await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();
 
-    await activate(page, bar.getByRole("button", { name: "Undo last change" }), touch);
+    await fromChanges(page, "Undo last change", touch);
     const undo = page.getByRole("dialog", { name: "Review your changes" });
     await expect(undo).toBeVisible();
     await activate(page, undo.getByRole("button", { name: "Publish" }), touch);
-    await expect(bar.getByText("Change 2: checking")).toBeVisible();
+    await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
   });
 });

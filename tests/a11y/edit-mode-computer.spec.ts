@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, expectNoWrites, expectShortened, headline, HEADLINE_RAW, OTHER_PAGE, otherPageUrl, ownerSession, SECOND_TEXT, sheet, tile, watch, webkitHeaders } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, expectNoWrites, expectShortened, headline, HEADLINE_RAW, OTHER_PAGE, otherPageUrl, ownerSession, SECOND_TEXT, sheet, tile, watch, webkitHeaders, fromChanges, closeChanges } from "./edit-sheet-support";
 
 // Edit mode build 10, add-on C: the editor on a computer, at 1280 wide with a mouse and a keyboard (no touch). The sheet is a side
 // panel on the right (24rem, full height), the page keeps its width minus the panel, a hover outlines what a click would pick, and
@@ -41,7 +41,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
   const ready = async (page: Page): Promise<Locator> => {
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText(/No unpublished changes|unpublished change/)).toBeVisible();
+    await expect(bar.getByText(/No changes yet|\d+ changes?/)).toBeVisible();
     return bar;
   };
 
@@ -67,7 +67,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await page.keyboard.type("Typed on a computer");
     await page.keyboard.press("Enter");
     await expect(hero).toHaveText("Typed on a computer");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
   });
 
@@ -153,12 +153,12 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await page.keyboard.type("Keys only");
     await page.keyboard.press("Enter");
     await expect(hero).toHaveText("Keys only");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     // Undo by keyboard.
     const undo = bar.getByRole("button", { name: /^Undo: / });
     await undo.focus();
     await page.keyboard.press("Enter");
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 
   test("a button's words and where it goes", async ({ page }) => {
@@ -181,7 +181,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const name = (await target.textContent())!.trim();
     await target.click();
     await expect(link).toHaveAttribute("href", name === OTHER_PAGE.name ? OTHER_PAGE.path : "/contact");
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
   });
 
   test("Switch page, Style with Looks (try, then take back), Undo and Redo", async ({ page }) => {
@@ -199,7 +199,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const offer = group.getByRole("button", { name: /^Try the look / }).first();
     const brand = hex(await offer.locator(".lk-eye").evaluate((n) => getComputedStyle(n).color));
     await offer.click();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
     await page.keyboard.press("Escape");
 
@@ -207,13 +207,13 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await tile(sheet(page, "More"), "Switch page").click();
     await sheet(page, "Switch page").getByRole("button", { name: OTHER_PAGE.name, exact: true }).click();
     await expect(page).toHaveURL(otherPageUrl());
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
 
     await clickMore(page, headline(page));
     await tile(sheet(page, "More"), "Style").click();
     await sheet(page, "Style").getByRole("button", { name: "Take it back" }).click();
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await expect.poll(() => green(page)).toBe(original);
     await page.keyboard.press("Escape");
 
@@ -227,7 +227,8 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await expect(hero).toHaveText("Redo me");
     await bar.getByRole("button", { name: /^Undo: / }).click();
     await expect(hero).toHaveText(was);
-    await bar.getByRole("button", { name: /^Redo: / }).click();
+    await fromChanges(page, /^Redo: /, false);
+    await closeChanges(page);
     await expect(hero).toHaveText("Redo me");
     await axeClean(page);
   });
@@ -246,7 +247,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await view.getByLabel("Ask for a change").fill("make the headline shorter");
     await view.getByRole("button", { name: "Send", exact: true }).click();
     await expect(hero).toHaveText("A shorter headline");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
 
     // Send this to Huston Logic, from a picture the editor cannot change.
@@ -298,10 +299,11 @@ test.describe("the demo on a computer, at 1280 wide", () => {
     await page.keyboard.type("Demo on a computer");
     await page.keyboard.press("Enter");
     await expect(hero).toHaveText("Demo on a computer");
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await bar.getByRole("button", { name: /^Undo/ }).click();
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    await bar.getByRole("button", { name: /^Redo/ }).click();
+    await fromChanges(page, /^Redo/, false);
+    await closeChanges(page);
     await expect(hero).toHaveText("Demo on a computer");
 
     // A look, then Switch page keeps it, then Take it back.
@@ -318,7 +320,7 @@ test.describe("the demo on a computer, at 1280 wide", () => {
     await tile(sheet(page, "More"), "Switch page").click();
     await sheet(page, "Switch page").getByRole("button", { name: "About", exact: true }).click();
     await expect(page).toHaveURL(/\/about/);
-    await expect(bar.getByText(/change.*only in this tab/)).toBeVisible();
+    await expect(bar.getByText(/\d+ changes?/)).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
     await clickMore(page, headline(page));
     await tile(sheet(page, "More"), "Style").click();

@@ -9,7 +9,7 @@ registerCases({
   url: "/?try-it",
   bar: "Edit mode demo",
   ready: "No changes yet",
-  one: "1 change, only in this tab",
+  one: "1 change",
   setup: async (page: Page, _context, browserName) => {
     await webkitHeaders(page, browserName);
     await demoFiles(page);
@@ -30,6 +30,6 @@ test("adding, taking out and a new address send nothing anywhere", async ({ page
   const dlg = await openSheet(page, item(page, "item:team/ann"), touch);
   await press(tile(dlg, "Section"), touch);
   await press(sheet(page, "Section").getByRole("button", { name: "Take out this team member" }), touch);
-  await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   expectNoWrites(seen);
 });

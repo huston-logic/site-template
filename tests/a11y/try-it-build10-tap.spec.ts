@@ -8,7 +8,7 @@ registerCases({
   url: "/?try-it",
   bar: "Edit mode demo",
   ready: "No changes yet",
-  one: "1 change, only in this tab",
+  one: "1 change",
   setup: async (page: Page, _context, browserName) => {
     await webkitHeaders(page, browserName);
   },

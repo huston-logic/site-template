@@ -40,7 +40,7 @@ test("an ended offer leaves no gap on the page in the editor", async ({ page, br
         document.querySelector('[data-block="offer"][data-hl-b]')!.replaceWith(stand);
       }),
   });
-  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible({ timeout: 20_000 });
   const stand = page.locator("[data-hl-ended]");
   // The editor has gathered the sections and given the stand-in its section's padding.
   await expect(stand).toHaveClass(/py-16/);

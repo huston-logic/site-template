@@ -1,5 +1,5 @@
 import { expect, test, type Route } from "@playwright/test";
-import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, expectNoWrites, headline, isTouch, openScreen, openSheet, openTryDemo, order, OTHER_PAGE, otherPageUrl, PDF, photoPage, PNG, press, sheet, tile, watch, webkitHeaders, openMore } from "./edit-sheet-support";
+import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, expectNoWrites, headline, isTouch, openScreen, openSheet, openTryDemo, order, OTHER_PAGE, otherPageUrl, PDF, photoPage, PNG, press, sheet, tile, watch, webkitHeaders, openMore, fromChanges } from "./edit-sheet-support";
 import { registry } from "../../src/blocks/definitions";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
 
@@ -29,7 +29,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await axeClean(page);
     await page.keyboard.press("Escape");
     await changeWords(page, headline(page), touch, "Demo words");
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expectNoWrites(seen);
   });
 
@@ -50,15 +50,15 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(form.getByRole("alert")).toContainText("50 to 160");
     await form.getByLabel("Description for search").fill("A description for search that is long enough to be kept, written in the demo.");
     await form.getByRole("button", { name: "Save" }).click();
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 
     await openMore(page, headline(page), touch);
     const again = await openScreen(page, sheet(page), "Switch page", touch);
     await again.getByRole("button", { name: OTHER_PAGE.name, exact: true }).click();
     await expect(page).toHaveURL(otherPageUrl("\\?try-it"));
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     // Reset clears the kept draft.
-    await Promise.all([page.waitForEvent("load"), bar.getByRole("button", { name: "Reset" }).click()]);
+    await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await page.goto("/?try-it");
     await expect(bar.getByText("No changes yet")).toBeVisible();
@@ -88,7 +88,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await axeClean(page);
     const var0 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim());
     await style.getByRole("button", { name: brandColors().otherName }).click();
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim())).not.toBe(var0);
     await style.getByRole("button", { name: "Brand color: pale yellow (#f5e663), hard to read" }).click();
     await expect(style.getByRole("alert").filter({ hasText: /\S/ })).toContainText("hard to read");
@@ -191,7 +191,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(img).toHaveAttribute("src", /^data:image\/png/);
     await expect(img).toHaveAttribute("alt", alt!);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     // The files are kept with the demo's draft in this tab (so they are still listed after a move to another page); Reset clears it.
     const kept = await page.evaluate(() => sessionStorage.getItem("hl-try-draft") ?? "");
     expect(kept).toContain("team.png");
@@ -225,10 +225,10 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(questions).toHaveCount(3);
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(1);
     await expect(questions.nth(2)).toBeFocused();
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await changeWords(page, questions.nth(2), touch, "Do you deliver?");
     await expect(questions.nth(2)).toHaveText("Do you deliver?");
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await axeClean(page);
 
     await questions.nth(0).scrollIntoViewIfNeeded();
@@ -238,15 +238,15 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(page.locator("dialog.sheet")).toBeHidden();
     const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
     await expect(strip).toBeVisible();
-    await expect(bar.getByText("3 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
     await axeClean(page);
     // (The draft's trip to another page and back is the "Page" test's and the history spec's.)
-    await expect(bar.getByText("3 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
     await expect(page.getByRole("group", { name: /^Item taken out, not published/ })).toBeVisible();
     await expect(questions.filter({ hasText: "Do you deliver?" })).toHaveCount(1);
     await page.getByRole("group", { name: /^Item taken out, not published/ }).getByRole("button", { name: /^Take back/ }).click();
     await expect(page.getByRole("group", { name: /^Item taken out, not published/ })).toHaveCount(0);
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 
     // The list's own minimum holds: at one question left, Take out says why.
     await questions.nth(2).scrollIntoViewIfNeeded();

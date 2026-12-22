@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openChooser, openThing, openTryDemo, PNG, press, sheet, tile, typingBox, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openChooser, openThing, openTryDemo, PNG, press, sheet, tile, typingBox, watch, webkitHeaders, fromChanges } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 2, in try-it mode (no sign-in): the same taps as edit-mode-tap.spec.ts, answered in the tab. Nothing is sent.
 const demoBar = (page: Page) => page.getByRole("region", { name: "Edit mode demo" });
@@ -37,7 +37,7 @@ test("a photo: one change as soon as it is chosen, and its Ask has no headline s
   await openChooser(page, dlg, touch, { name: "team.png", mimeType: "image/png", buffer: PNG });
   await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
   await expect(holder.locator("img")).toHaveAttribute("src", /^data:image\/png/);
-  await expect(demoBar(page).getByText("1 change, only in this tab")).toBeVisible();
+  await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
   await axeClean(page);
   await press(tile(dlg, "Ask"), touch);
   const ask = sheet(page, "Ask");
@@ -101,5 +101,30 @@ test("words that are too long: one prepared shorter version, marked Sample", asy
   await expect(page.getByText(/^(\d+ letters?|No letters) left$/)).toBeVisible();
   await press(page.getByRole("button", { name: "Done" }), touch);
   await expect(headline(page)).toHaveText(/^Fresh bread baked/);
+  expectNoWrites(seen);
+});
+
+test("the demo's bar: Demo, the count, Undo and Publish, which says where publishing is; Reset brings the hint back", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const seen = watch(page);
+  await page.goto("/?try-it");
+  const bar = demoBar(page);
+  await expect(bar.getByText("No changes yet")).toBeVisible();
+  await expect(bar.getByRole("button")).toHaveText(["More", "Reset", "Exit"]);
+  await expect(page.getByText("Tap to change", { exact: true })).toBeVisible();
+  await activate(page, headline(page), touch);
+  const box = await typingBox(page, touch);
+  await box.press("Control+A");
+  await page.keyboard.type("A demo headline");
+  await page.keyboard.press("Enter");
+  await expect(bar.getByText("Saved in this demo. Your real site does not change.")).toBeVisible();
+  await expect(bar.getByRole("button")).toHaveText(["More", "1 change", "Undo", "Publish"]);
+  await expect(page.getByText("Tap to change", { exact: true })).toHaveCount(0);
+  await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
+  await expect(bar.getByText("This is a demo. On your own site, this is where you publish.")).toBeVisible();
+  await axeClean(page);
+  await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
+  await expect(bar.getByText("No changes yet")).toBeVisible();
+  await expect(page.getByText("Tap to change", { exact: true })).toBeVisible();
   expectNoWrites(seen);
 });

@@ -216,7 +216,7 @@ test("the owner's tiles and screens, light and dark", async ({ page, context, br
   await routeOwner(page, rig);
   await rearrange(page, "/edit-demo");
   await page.addScriptTag({ url: "/owner/edit/editor.js" });
-  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
   await walk(page, "owner-light", targets(page, "light"), true, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
   await darken(page, "closing-cta");
   await darken(page, "photo-text");
@@ -265,8 +265,8 @@ test("the owner's hint, the top card and the live celebration", async ({ page, c
   const rig: OwnerRig = await ownerSession(page, context, browserName, files, { ai: {}, assets });
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
-  await expect(page.getByText("Tap anything to change it.")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
+  await expect(page.getByText("Tap to change")).toBeVisible();
   await shot(page, "00-hint.png");
   const hero = headline(page);
   await hero.tap();
@@ -276,15 +276,15 @@ test("the owner's hint, the top card and the live celebration", async ({ page, c
   await shot(page, "18-top-card-typing.png");
   await box.press("Enter");
   await expect(hero).toHaveText("Warm bread, every morning");
-  await bar.getByRole("button", { name: "Review and publish" }).tap();
+  await bar.getByRole("button", { name: "Publish" }).tap();
   const review = page.getByRole("dialog", { name: "Review your changes" });
   await expect(review).toBeVisible();
   await page.clock.install();
   await review.getByRole("button", { name: "Publish" }).tap();
-  await expect(bar.getByText("Change 1: checking")).toBeVisible();
+  await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
   rig.t.github.merge(1);
   await page.clock.fastForward(16_000);
-  await expect(bar.getByText("Change 1: going live")).toBeVisible();
+  await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
   rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
   await page.clock.fastForward(16_000);
   await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();

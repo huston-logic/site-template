@@ -43,7 +43,7 @@ test.describe("?try-it=<step> links into the demo, at 390 wide", () => {
     await expect(hero).toBeInViewport();
     await expectShortened(hero, HEADLINE_RAW);
     const bar = page.getByRole("region", { name: "Edit mode demo" });
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expect(new URL(page.url()).search).toBe("?try-it");
     expectNoWrites(seen);
   });

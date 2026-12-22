@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
+import { partHeading } from "../../src/edit-mode/owner-words";
 import { axeClean, isTouch, openOwnerDemo, openSheet, press, showcaseBlocksOf } from "./edit-sheet-support";
 
 // Edit mode build 10 (L3): a page whose file already hides a section and a list item, as the build leaves it for the editor (an empty
@@ -7,6 +8,8 @@ import { axeClean, isTouch, openOwnerDemo, openSheet, press, showcaseBlocksOf } 
 // template's library sections (a highlights section and a list of questions), cut by hand the way the renderer cuts it, so no site's own
 // pages or words matter.
 const SECTION_NAME = registry.find((def) => def.type === "highlights")?.title ?? "Highlights";
+/** What an owner reads: the section's own heading, never the design's title. */
+const SECTION_PART = `“${partHeading(showcaseBlocksOf(["highlights"])[1]?.content)}”`;
 const FIRST_QUESTION = String(((showcaseBlocksOf(["faq"])[1]?.content.items as { question: string }[]) ?? [])[0]?.question ?? "");
 
 async function cutAsBuilt(page: Page): Promise<void> {
@@ -39,8 +42,8 @@ test.describe("a page that hides a section and a list item already, signed in, a
       domTweak: cutAsBuilt,
     });
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible({ timeout: 20_000 });
-    const section = page.getByRole("group", { name: `Hidden: ${SECTION_NAME}` });
+    await expect(bar.getByText("No changes yet")).toBeVisible({ timeout: 20_000 });
+    const section = page.getByRole("group", { name: `Hidden: ${SECTION_PART}` });
     await expect(section).toBeVisible();
     expect((await section.getByRole("button", { name: /^Show again/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const item = page.getByRole("group", { name: new RegExp(`^Hidden: Question 1: ${FIRST_QUESTION.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
@@ -57,17 +60,17 @@ test.describe("a page that hides a section and a list item already, signed in, a
 
     // Show again on the section: nothing shows until publish, so the bar says so and offers Hide again.
     await press(section.getByRole("button", { name: /^Show again/ }), touch);
-    const willShow = page.getByRole("group", { name: `Will show when published: ${SECTION_NAME}` });
+    const willShow = page.getByRole("group", { name: `Will show when published: ${SECTION_PART}` });
     await expect(willShow).toBeVisible();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await press(willShow.getByRole("button", { name: /^Hide again/ }), touch);
-    await expect(page.getByRole("group", { name: `Hidden: ${SECTION_NAME}` })).toBeVisible();
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("group", { name: `Hidden: ${SECTION_PART}` })).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
 
     // Show again on the item.
     await press(item.getByRole("button", { name: /^Show again/ }), touch);
     await expect(page.getByRole("group", { name: /^Will show when published: Question 1/ })).toBeVisible();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await press(bar.getByRole("button", { name: /^Undo/ }), touch);
     await expect(page.getByRole("group", { name: /^Hidden: Question 1/ })).toBeVisible();
   });

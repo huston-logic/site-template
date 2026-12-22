@@ -33,7 +33,7 @@ test.describe("Edit mode build 8: Looks in try-it mode, at 390 wide", () => {
     const family = /HL Edit ([^",]+)/.exec(await offer.locator(".lk-head").evaluate((n) => getComputedStyle(n).fontFamily))?.[1] ?? "";
     expect(family).not.toBe("");
     await press(offer, touch);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
     await expect.poll(() => headingFont(page)).toContain("HL Edit " + family);
     await page.keyboard.press("Escape");
@@ -43,7 +43,7 @@ test.describe("Edit mode build 8: Looks in try-it mode, at 390 wide", () => {
     await press(pages.getByRole("button", { name: OTHER_PAGE.name, exact: true }), touch);
     await expect(page).toHaveURL(otherPageUrl("(\\?try-it)?"));
     // The demo is ready on the new page once the bar shows the tab's count; a tap before that opens no sheet.
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
     await expect.poll(() => headingFont(page)).toContain("HL Edit " + family);
     await page.keyboard.press("Escape");
@@ -62,7 +62,7 @@ test.describe("Edit mode build 8: Looks in try-it mode, at 390 wide", () => {
     if (await brandFixedRefusal(style)) return;
     await axeClean(page);
     await press(style.getByRole("group", { name: "Looks" }).getByRole("button", { name: /^Try the look / }).first(), touch);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
   });
 });

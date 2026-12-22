@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, ownerSession, sheet, openAsk } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, ownerSession, sheet, openAsk, fromChanges } from "./edit-sheet-support";
 
 // The ask box in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md, A12), as the sheet shows it since
 // build 12: tap (or Enter on) the words, then Ask under them. The built site, every /owner/** request answered by
@@ -12,7 +12,7 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
   await ownerSession(page, context, browserName, undefined, { ai, assets });
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   return bar;
 }
 
@@ -107,14 +107,14 @@ test("a change comes back as a draft on the page, and Drop last ask puts the ori
   await expect(view).toBeHidden();
   await expect(headline(page)).toHaveText("A shorter headline");
   await expect(headline(page)).toHaveAttribute("data-hl-changed", "draft");
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(headline(page)).toBeFocused();
   await expect(bar.getByText("Done: 1 change, not yet published.")).toBeAttached();
   await axeClean(page);
 
-  await activate(page, bar.getByRole("button", { name: "Drop last ask" }), touch);
+  await fromChanges(page, "Drop last ask", touch);
   await expect(headline(page)).toHaveText(original);
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   await expect(bar.getByRole("button", { name: "Drop last ask" })).toBeHidden();
   await expect(bar.getByText("Editing", { exact: true })).toBeFocused();
   await axeClean(page);
@@ -125,7 +125,7 @@ test("an ask that changes two fields says so", async ({ page, context, browserNa
   await ask(page, "we are closed Christmas", isTouch(testInfo));
   await expect(headline(page)).toHaveText("Closed December 24 and 25");
   await expect(page.getByText("We reopen on the 26th.")).toBeVisible();
-  await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+  await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
   await expect(bar.getByText("Done: 2 changes, not yet published.")).toBeAttached();
 });
 
@@ -143,7 +143,7 @@ test("a question back keeps the view open and the answer finishes the job", asyn
   await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
   await expect(view).toBeHidden();
   await expect(headline(page)).toHaveText("Closed on the days you named");
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 });
 
 test("something Edit mode cannot do can be sent to Huston Logic", async ({ page, context, browserName }, testInfo) => {
@@ -176,7 +176,7 @@ test("an answer that cannot be used keeps the words so they can be changed", asy
   await expect(view.locator("#hl-ask-status")).not.toBeEmpty();
   await expect(view.getByLabel("Ask for a change")).toHaveValue("break this please");
   await expect(view.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   await axeClean(page);
 });
 
@@ -196,7 +196,7 @@ test("out of credits: the sheet says when asks are back and offers no ask or sug
   await activate(page, dlg.getByRole("button", { name: "Send", exact: true }), touch);
   await expect(dlg.locator("#hl-line-status")).toHaveText(/^Asks are back /);
   await expect(sheet(page, "Ask")).toBeVisible();
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await axeClean(page);
 });
 

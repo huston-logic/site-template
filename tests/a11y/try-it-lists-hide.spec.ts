@@ -24,28 +24,28 @@ test.describe("lists and hiding in try-it mode, at 390 wide", () => {
     const add = await openScreen(page, await openSheet(page, steps(page).nth(STEPS - 1), touch), "New", touch);
     await press(add.getByRole("button", { name: "Item in this list" }), touch);
     await expect(steps(page)).toHaveCount(STEPS + 1);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     // The library's example list is at its minimum, so another item is added to leave room to take out one and hide one.
     await steps(page).nth(STEPS - 1).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     const addAgain = await openScreen(page, await openSheet(page, steps(page).nth(STEPS - 1), touch), "New", touch);
     await press(addAgain.getByRole("button", { name: "Item in this list" }), touch);
     await expect(steps(page)).toHaveCount(STEPS + 2);
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await steps(page).nth(0).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     const out = await openScreen(page, await openSheet(page, steps(page).nth(0), touch), "Section", touch);
     await press(out.getByRole("button", { name: "Take out this item" }), touch);
     await expect(page.getByRole("group", { name: /^Item taken out, not published/ })).toBeVisible();
-    await expect(bar.getByText("3 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
     await steps(page).nth(1).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     const hide = await openScreen(page, await openSheet(page, steps(page).nth(1), touch), "Section", touch);
     await press(hide.getByRole("button", { name: "Hide this item" }), touch);
     const strip = page.getByRole("group", { name: /^Hidden, not published: / });
     await expect(strip).toBeVisible();
-    await expect(bar.getByText("4 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("4 changes", { exact: true })).toBeVisible();
     await axeClean(page);
     await press(strip.getByRole("button", { name: /^Show again/ }), touch);
     await expect(strip).toHaveCount(0);
-    await expect(bar.getByText("3 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
     expectNoWrites(seen);
   });
 
@@ -62,7 +62,7 @@ test.describe("lists and hiding in try-it mode, at 390 wide", () => {
     await expect(section.getByRole("button", { name: "Move this item up" })).toHaveAttribute("aria-disabled", "true");
     await press(section.getByRole("button", { name: "Move this item down" }), touch);
     await expect(questions(page)).toHaveText([before[1]!, before[0]!]);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
     await expect(questions(page)).toHaveText([before[1]!, before[0]!]);
     await press(bar.getByRole("button", { name: /^Undo/ }), touch);
@@ -83,7 +83,7 @@ test.describe("lists and hiding in try-it mode, at 390 wide", () => {
     const strip = page.getByRole("group", { name: /^Hidden, not published: / });
     await expect(strip).toBeVisible();
     await expect(page.locator('[data-block="highlights"]')).toBeHidden();
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: /^Undo: hid .+ on Try demo/ })).toBeVisible();
     await axeClean(page);
     await press(strip.getByRole("button", { name: /^Show again/ }), touch);

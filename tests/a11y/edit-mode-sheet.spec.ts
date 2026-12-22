@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
-import { assets, axeClean, headline, HEADLINE_LABEL, JPEG, makeRig, openScreen, order, pageFiles, press, routeOwner, sheet, startWords, tile, type OwnerRig, webkitHeaders, withHeadline, blocksHydrated, openAsk, openMore, openChooser } from "./edit-sheet-support";
+import { assets, fromChanges, axeClean, headline, HEADLINE_LABEL, JPEG, makeRig, openScreen, order, pageFiles, press, routeOwner, sheet, startWords, tile, type OwnerRig, webkitHeaders, withHeadline, blocksHydrated, openAsk, openMore, openChooser } from "./edit-sheet-support";
 
 // Edit mode build 5 in a real browser (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md), as the sheet shows it since
 // build 6 (big one-word tiles, a screen for each): one tap opens one sheet from the bottom; words are typed in a card at the top on a touch screen and in place with a mouse; photos, sections, the page and the
@@ -44,7 +44,7 @@ test.describe("the tap sheet on the home page", () => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     // The old bar controls moved into the sheet.
     await expect(bar.getByRole("button", { name: "New page" })).toHaveCount(0);
     await expect(bar.getByRole("button", { name: "Ask", exact: true })).toHaveCount(0);
@@ -98,14 +98,14 @@ test.describe("the tap sheet on the home page", () => {
       await page.keyboard.press("Enter");
     }
     await expect(node).toHaveText("Fresh words for the top");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
-    await expect(bar.getByText("Changed, not published.")).toBeAttached();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+    await expect(bar.getByText("Saved. It goes on your site when you tap Publish.")).toBeVisible();
   });
 
   test("a fixed image says it is part of the design, with a way to ask Huston Logic; the tiles are under More", async ({ page }, testInfo) => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     // The template's sections draw no photo of their own, so one is put into the second section for the test.
     await page.evaluate(() => {
       const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]")[1]!;
@@ -143,7 +143,7 @@ test.describe("the tap sheet on the home page", () => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const before = await order(page);
 
     // New, then Section: the picker is a screen of the same sheet.
@@ -158,7 +158,7 @@ test.describe("the tap sheet on the home page", () => {
     await picker.getByRole("button", { name: /^Questions and answers/ }).click();
     await expect(picker).toBeHidden();
     await expect(page.locator('[data-hl-sect="new"]')).toHaveCount(1);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     const added = await order(page);
     expect(added.length).toBe(before.length + 1);
 
@@ -180,13 +180,13 @@ test.describe("the tap sheet on the home page", () => {
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
     // A section added in this draft and moved is still one change.
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   });
 
   test("Escape, Close, Back and a swipe down close the sheet; Back does not reload the page", async ({ page }, testInfo) => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
     const kept = (): Promise<number | undefined> => page.evaluate(() => (window as unknown as { __kept?: number }).__kept);
     const open = async (): Promise<Locator> => {
@@ -228,7 +228,7 @@ test.describe("the tap sheet on the home page", () => {
   test("a tap behind the sheet opens it again for what is under the finger, never a second sheet", async ({ page }, testInfo) => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const dlg = await openMore(page, headline(page), mobile);
     const sheetTop = (await dlg.boundingBox())!.y;
     // A spot above the sheet that is not the headline: the top of the page, which is the header.
@@ -248,7 +248,7 @@ test.describe("the tap sheet on the home page", () => {
 
   test("the keyboard reaches each section through its quiet mark", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const mark = page.getByRole("button", { name: /^Section 1 of \d+: / }).first();
     await expect(mark).toBeAttached();
     // Out of sight and out of the way of taps until it has focus.
@@ -267,7 +267,7 @@ test.describe("the tap sheet on the home page", () => {
 
   test("each section's quiet mark sits just before the section, so Tab meets it in reading order", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const ok = await page.evaluate(() => {
       const wraps = Array.from(document.querySelectorAll("[data-hl-page] > [data-hl-b]"));
       const before = wraps.map((w) => w.previousElementSibling?.getAttribute("data-hl-strip") ?? "");
@@ -285,16 +285,30 @@ test.describe("the tap sheet on the home page", () => {
     await expect(second).not.toBeFocused();
   });
 
-  test("the first hint stays through Tab and goes at the first tap", async ({ page }) => {
+  test("the first visit: a ring and Tap to change on a real headline; taps pass through it, and it goes for good at the first saved change", async ({ page }, testInfo) => {
+    const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
-    const hint = page.getByText("Tap anything to change it.");
+    const hint = page.getByText("Tap to change", { exact: true });
     await expect(hint).toBeVisible();
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
+    const near = async (): Promise<number> => Math.abs((await page.locator(".hintring").boundingBox())!.y + 8 - (await headline(page).boundingBox())!.y);
+    expect(await near()).toBeLessThanOrEqual(2);
+    await axeClean(page);
+    // It stays through a tap that changes nothing, and on the next page.
+    await press(headline(page), mobile);
+    await expect(page.locator("[contenteditable]")).toHaveCount(1);
+    await page.keyboard.press("Escape");
     await expect(hint).toBeVisible();
-    await page.mouse.move(5, 5);
-    await page.mouse.down();
-    await page.mouse.up();
+    await page.setViewportSize({ width: 700, height: 800 });
+    await expect.poll(near).toBeLessThanOrEqual(2);
+    await page.reload();
+    await expect(hint).toBeVisible();
+    await changeWords(page, headline(page), mobile, "The first saved change");
+    await expect(hint).toHaveCount(0);
+    await expect(page.getByText("Saved. It goes on your site when you tap Publish.")).toBeVisible();
+    await expect(page.getByText("Saved. It goes on your site when you tap Publish.")).toBeHidden({ timeout: 8000 });
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("1 change", { exact: true })).toBeVisible();
+    await expect(hint).toHaveCount(0);
     await expect(hint).toHaveCount(0);
   });
 
@@ -302,7 +316,7 @@ test.describe("the tap sheet on the home page", () => {
   test("the suggestion chips sit in an even grid on a phone, each label on one line", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "desktop", "the width is the phone's");
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const ask = await openAsk(page, headline(page), true);
     const chips = ask.locator("button.chip");
     await expect(chips).toHaveCount(4);
@@ -325,7 +339,7 @@ test.describe("the tap sheet on the home page", () => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await openAsk(page, headline(page), mobile);
     const ask = sheet(page);
     await expect(ask.getByText(`About this ${HEADLINE_LABEL.toLowerCase()}`)).toBeVisible();
@@ -340,8 +354,9 @@ test.describe("the tap sheet on the home page", () => {
     await ask.getByRole("textbox").fill("Dec 24 and 25");
     await ask.getByRole("button", { name: "Send", exact: true }).click();
     await expect(ask).toBeHidden();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
-    await expect(bar.getByRole("button", { name: "Drop last ask" })).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+    await fromChanges(page, "Drop last ask", mobile);
+    await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 
   test("a suggestion answer (stubbed): a refusal is said in words, options are picked from, and a pick is saved", async ({ page }, testInfo) => {
@@ -355,7 +370,7 @@ test.describe("the tap sheet on the home page", () => {
     });
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const text = await openAsk(page, headline(page), mobile);
     await expect(text.getByRole("group", { name: "Or pick one (each uses 1 ask):" })).toBeVisible();
     await expect(text.getByRole("button", { name: "Punchier" })).toBeVisible();
@@ -373,7 +388,7 @@ test.describe("the tap sheet on the home page", () => {
     await press(view.getByRole("button", { name: "Brighter days start here" }), mobile);
     await expect(view).toBeHidden();
     await expect(headline(page)).toHaveText("Brighter days start here");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expect(calls).toBe(2);
   });
 
@@ -388,7 +403,7 @@ test.describe("the tap sheet on the home page", () => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const node = headline(page);
     const first = WORDS.split(/\s+/).slice(0, 3).join(" ");
     const left = await creditsLeft(page);
@@ -409,7 +424,7 @@ test.describe("the tap sheet on the home page", () => {
     await expect(view).toBeHidden();
     await expect(node).toHaveText(`Short: ${first}`);
     await expect(node).toHaveAttribute("data-hl-changed", "draft");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expect(await creditsLeft(page)).toBe(left - 1);
   });
 
@@ -417,10 +432,10 @@ test.describe("the tap sheet on the home page", () => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const node = headline(page);
     await changeWords(page, node, mobile, "A notypos headline");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     const typos = await openAsk(page, node, mobile);
     await press(typos.getByRole("button", { name: "Fix typos" }), mobile);
     const view = sheet(page, "Fix typos");
@@ -432,27 +447,26 @@ test.describe("the tap sheet on the home page", () => {
     await expect(node).toHaveText("A notypos headline");
   });
 
-  test("a change goes live: Review and publish, Publish, the bar says checking, then Live! with the change number", async ({ page }, testInfo) => {
+  test("a change goes live: Publish, Publish, the bar says checking, then Live! with the change number", async ({ page }, testInfo) => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await changeWords(page, headline(page), mobile, "Words for the owner walk");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
-    await press(bar.getByRole("button", { name: "Review and publish" }), mobile);
+    await press(bar.getByRole("button", { name: "Publish" }), mobile);
     const review = page.getByRole("dialog", { name: "Review your changes" });
     await expect(review).toContainText("Words for the owner walk");
     await axeClean(page);
     // The script polls every 15 seconds, from a timer made when it publishes: fake the clock from here on.
     await page.clock.install();
     await press(review.getByRole("button", { name: "Publish" }), mobile);
-    await expect(bar.getByText("Change 1: checking")).toBeVisible();
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
 
     rig.t.github.merge(1);
     await page.clock.fastForward(16_000);
-    await expect(bar.getByText("Change 1: going live")).toBeVisible();
+    await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
     rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
     await page.clock.fastForward(16_000);
     // The page reloads to show what is live; the words are kept for the page that comes back.
@@ -468,7 +482,7 @@ test.describe("the sheet with the ask box off", () => {
     await webkitHeaders(page, browserName);
     await routeOwner(page, rig);
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const dlg = await openAsk(page, headline(page), mobile);
     await expect(dlg.getByRole("group", { name: /^Or pick one/ })).toHaveCount(0);
     await expect(dlg.getByRole("button", { name: "Shorter" })).toHaveCount(0);
@@ -530,7 +544,7 @@ test("a photo: Choose a photo opens the chooser and saves it at once, then the d
   });
   await page.addScriptTag({ url: "/owner/edit/editor.js" });
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
 
   const holder = page.locator('[data-block="photo-text"] [data-hl-f="/image"]');
   await expect(holder).toHaveAttribute("tabindex", "0");
@@ -546,7 +560,7 @@ test("a photo: Choose a photo opens the chooser and saves it at once, then the d
   await openChooser(page, dlg, mobile, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
   // The photo is on the page at once, with the description the old one had; the screen asks whether it still fits.
   await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(holder.locator("img")).toHaveAttribute("alt", alt);
   await expect(tile(dlg, "Describe it")).toBeFocused();
   await axeClean(page);
@@ -561,7 +575,7 @@ test("a photo: Choose a photo opens the chooser and saves it at once, then the d
   const img = page.locator('[data-block="photo-text"] [data-hl-f="/image"] img');
   await expect(img).toHaveAttribute("src", /\/owner\/uploads\/up\d{6}\/preview$/);
   await expect(img).toHaveAttribute("alt", "The team on the shop steps");
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
   // Choose what shows, then Describe it, are views of the same sheet.
   await press(holder, mobile);

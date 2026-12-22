@@ -11,7 +11,7 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
   const rig = (await ownerSession(page, context, browserName, undefined, { ai: {}, assets })) as OwnerRig & { requests: Anthropic[] };
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   return { bar, rig };
 }
 

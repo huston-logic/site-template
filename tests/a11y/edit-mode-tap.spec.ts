@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, JPEG, openAsk, openChooser, openMore, openOwnerDemo, openScreen, openThing, ownerSession, pageFiles, press, sheet, tile, typingBox, withHeadline } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, JPEG, openAsk, openChooser, openMore, openOwnerDemo, openScreen, openThing, ownerSession, pageFiles, press, sheet, tile, typingBox, withHeadline, fromChanges } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 2 (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, section 5.1): one tap acts. Words get the
 // cursor, a photo one big button, a section Move, Hide and Remove, and everything else is under two quiet buttons, Ask and More. The
@@ -36,7 +36,7 @@ test.describe("one tap on words, signed in", () => {
       await ownerSession(page, context, browserName, withHeadline(pageFiles(), WORDS), { assets, ...(ai ? { ai } : {}) });
       await page.goto("/");
       const bar = page.getByRole("region", { name: "Edit mode" });
-      await expect(bar.getByText("No unpublished changes")).toBeVisible();
+      await expect(bar.getByText("No changes yet")).toBeVisible();
       await activate(page, headline(page), touch);
       await typingBox(page, touch);
       await noSheet(page);
@@ -47,7 +47,7 @@ test.describe("one tap on words, signed in", () => {
       }
       await axeClean(page);
       await page.keyboard.press("Escape");
-      await expect(bar.getByText("No unpublished changes")).toBeVisible();
+      await expect(bar.getByText("No changes yet")).toBeVisible();
       expect(asks).toEqual([]);
     });
   }
@@ -57,7 +57,7 @@ test.describe("one tap on words, signed in", () => {
     await ownerSession(page, context, browserName, withHeadline(pageFiles(), WORDS), { assets });
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await activate(page, headline(page), touch);
     const box = await typingBox(page, touch);
     await box.press("Control+A");
@@ -70,7 +70,7 @@ test.describe("one tap on words, signed in", () => {
     await press(quiet(page, "More"), touch);
     await expect(sheet(page, "More")).toBeVisible();
     await expect(headline(page)).toHaveText("Warm bread, every morning");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   });
 
   test("More shows the tiles and each opens its screen, one level deep", async ({ page, context, browserName }, testInfo) => {
@@ -78,7 +78,7 @@ test.describe("one tap on words, signed in", () => {
     const asks = watchAsks(page);
     await ownerSession(page, context, browserName, withHeadline(pageFiles(), WORDS), { assets, ai: {} });
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const dlg = await openMore(page, headline(page), touch, HEADLINE_LABEL);
     await axeClean(page);
     for (const name of ["Section", "Switch page", "New", "Files", "Style", "Business"]) {
@@ -103,7 +103,7 @@ test.describe("one tap on everything else, signed in", () => {
   const open = async (page: Page, browserName: string, types: readonly string[], options: Parameters<typeof openOwnerDemo>[3] = {}): Promise<Locator> => {
     await openOwnerDemo(page, browserName, types, options);
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     return bar;
   };
 
@@ -121,7 +121,7 @@ test.describe("one tap on everything else, signed in", () => {
     await openChooser(page, dlg, touch, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
     await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
     await expect(dlg.getByText(alt.slice(0, 20))).toBeVisible();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(holder.locator("img")).toHaveAttribute("src", /\/owner\/uploads\/up\d{6}\/preview$/);
     await expect(holder.locator("img")).toHaveAttribute("alt", alt);
     if (touch) await allShown(dlg);
@@ -132,7 +132,7 @@ test.describe("one tap on everything else, signed in", () => {
     await axeClean(page);
     await press(words.getByRole("button", { name: "Save" }), touch);
     await expect(holder.locator("img")).toHaveAttribute("alt", "The team on the shop steps");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expect(asks).toEqual([]);
   });
 
@@ -153,7 +153,7 @@ test.describe("one tap on everything else, signed in", () => {
     await axeClean(page);
     await press(tile(dlg, "Hide"), touch);
     await expect(page.getByRole("button", { name: /^Show again:/ })).toBeVisible();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   });
 
   test("a fixed thing says why in one line, and offers Send this to Huston Logic", async ({ page, browserName }, testInfo) => {
@@ -269,7 +269,7 @@ test.describe("typing, signed in", () => {
     await ownerSession(page, context, browserName, withHeadline(pageFiles(), WORDS), { assets, ...(ai ? { ai } : {}) });
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await activate(page, headline(page), touch);
     return { bar, box: await typingBox(page, touch) };
   };
@@ -295,7 +295,7 @@ test.describe("typing, signed in", () => {
     await axeClean(page);
     await done(page).dispatchEvent("click");
     await expect(page.getByRole("alert").filter({ hasText: "Too long to save. Shorten it, or tap Cancel." })).toBeVisible();
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     // A tap outside does not lose them either.
     if (touch) await page.touchscreen.tap(195, 700);
     else await page.mouse.click(1240, 500);
@@ -307,7 +307,7 @@ test.describe("typing, signed in", () => {
     await expect(page.getByText("Headlines stay short so they fit on a phone.")).toBeHidden();
     await press(done(page), touch);
     await expect(headline(page)).toHaveText("Warm bread");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   });
 
   test("a tap outside saves and opens nothing; Cancel and Escape drop the words", async ({ page, context, browserName }, testInfo) => {
@@ -316,13 +316,13 @@ test.describe("typing, signed in", () => {
     await box.press("Control+A");
     await page.keyboard.type("Not this");
     await press(page.getByRole("button", { name: "Cancel", exact: true }), touch);
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await activate(page, headline(page), touch);
     await typingBox(page, touch);
     await page.keyboard.press("Control+A");
     await page.keyboard.type("Nor this");
     await page.keyboard.press("Escape");
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await activate(page, headline(page), touch);
     await typingBox(page, touch);
     await page.keyboard.press("Control+A");
@@ -330,7 +330,7 @@ test.describe("typing, signed in", () => {
     if (touch) await page.touchscreen.tap(195, 700);
     else await page.mouse.click(1240, 500);
     await expect(headline(page)).toHaveText("Saved by a tap outside");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(page.locator("[contenteditable]")).toHaveCount(0);
     await noSheet(page);
   });
@@ -350,7 +350,7 @@ test.describe("typing, signed in", () => {
     await expect(sheet(page, "Change where it goes")).toBeVisible();
     await expect(tile(sheet(page), "Back")).toHaveCount(0);
     await expect(label).toContainText("Come and see");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
   });
 
@@ -372,9 +372,40 @@ test.describe("typing, signed in", () => {
     const words = (await versions.first().textContent())!;
     await press(versions.first(), touch);
     await expect(box).toHaveText(words);
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await press(done(page), touch);
     await expect(headline(page)).toHaveText(words);
     expect(asks).toHaveLength(1);
   });
+});
+
+test("the bar: More, the count, Undo and Publish, never more than two rows; the rest is in Your changes", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await ownerSession(page, context, browserName, withHeadline(pageFiles(), WORDS), { assets });
+  await page.goto("/");
+  const bar = page.getByRole("region", { name: "Edit mode" });
+  await expect(bar.getByText("No changes yet")).toBeVisible();
+  await expect(bar.getByRole("button")).toHaveText(["More", "Exit"]);
+  const rows = (): Promise<number> => bar.getByRole("button").evaluateAll((all) => new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size);
+  expect(await rows()).toBe(1);
+  await activate(page, headline(page), touch);
+  const box = await typingBox(page, touch);
+  await box.press("Control+A");
+  await page.keyboard.type("One change");
+  await page.keyboard.press("Enter");
+  await expect(bar.getByRole("button")).toHaveText(["More", "1 change", "Undo", "Publish"]);
+  await axeClean(page);
+  for (const width of touch ? [390, 320] : [1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await rows()).toBeLessThanOrEqual(2);
+    expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(125);
+  }
+  await activate(page, bar.getByRole("button", { name: "1 change" }), touch);
+  const dlg = sheet(page, "Your changes");
+  for (const name of ["Show before", "Discard all changes", "Exit"]) await expect(dlg.getByRole("button", { name, exact: true })).toBeVisible();
+  await axeClean(page);
+  await press(dlg.getByRole("button", { name: "Show before" }), touch);
+  await expect(headline(page)).not.toHaveText("One change");
+  await fromChanges(page, "Show my changes", touch);
+  await expect(headline(page)).toHaveText("One change");
 });

@@ -47,7 +47,7 @@ test.describe("the demo's ask line", () => {
     await activate(page, send, touch);
     await expect(sheet(page)).toBeHidden();
     await expect(bar.getByText(/Done\. That one didn't use a credit\.$/)).toBeVisible();
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expectNoWrites(seen);
   });
 
@@ -78,7 +78,7 @@ test.describe("the demo's ask line", () => {
     await activate(page, dlg.getByRole("button", { name: /^Make this headline shorter/ }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expectShortened(hero, original);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await activate(page, bar.getByRole("button", { name: /^Undo/ }), touch);
     await expect(hero).toHaveText(original);
     expectNoWrites(seen);

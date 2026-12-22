@@ -42,7 +42,7 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
   const rig = await ownerSession(page, context, browserName, files(), { assets, ...(ai ? { ai } : {}) });
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   return { bar, requests: (rig as unknown as { requests: unknown[] }).requests };
 }
 
@@ -84,7 +84,7 @@ test("Save facts draws the new hours on the page, refuses a bad time next to its
   await view.getByLabel("Saturday closes", { exact: true }).fill("14:00");
   const save = view.getByRole("button", { name: "Save facts" });
   await press(save, touch);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(hours.getByText("Saturday", { exact: true })).toBeVisible();
   await expect(hours.getByText("10 am to 2 pm")).toBeVisible();
   await expect(save).toBeFocused();
@@ -103,7 +103,7 @@ test("Save facts draws the new hours on the page, refuses a bad time next to its
   expect(await closes.getAttribute("aria-describedby")).toContain(refusalId ?? "none");
   await expect(view.getByLabel("Don't show opening hours")).not.toHaveAttribute("aria-invalid", "true");
   await axeClean(page);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(hours.getByText("Sunday")).toHaveCount(1);
   await expect(hours.getByText("15 pm")).toHaveCount(0);
 
@@ -123,12 +123,12 @@ test("Save voice keeps the words, and the next ask carries the voice and the fac
   await view.getByLabel("Saturday opens", { exact: true }).fill("10:00");
   await view.getByLabel("Saturday closes", { exact: true }).fill("14:00");
   await press(view.getByRole("button", { name: "Save facts" }), touch);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await view.getByLabel("How it sounds, in three words").fill("calm, plain, warm");
   await view.getByLabel("One example sentence").fill("We find the problem before it finds you.");
   const saveVoice = view.getByRole("button", { name: "Save voice" });
   await press(saveVoice, touch);
-  await expect(bar.getByText("3 unpublished changes")).toBeVisible();
+  await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
   await expect(saveVoice).toBeFocused();
 
   await press(view.getByRole("button", { name: "Back" }), touch);

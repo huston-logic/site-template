@@ -1686,11 +1686,11 @@ function build(deps: DraftDeps): Built {
       const wholePiece = isCatalogKey(edit.page) && pieceWholeField(edit.pointer) !== undefined && isObject(rootOf(snapshot, edit.page));
       const wholePrices = edit.page === PRICING_KEY && ((PRICING_POINTERS as readonly string[]).includes(edit.pointer) || PRICING_PIECE_RE.test(edit.pointer)) && isObject(rootOf(snapshot, PRICING_KEY));
       if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !wholeFact && !wholePiece && !wholePrices && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer) && !(isLinkEdit(edit.page, edit.pointer) && itemIsLive(rootOf(snapshot, edit.page)))) {
-        problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Use Discard and make your other changes again.`);
+        problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Open Your changes, tap Discard all changes, and make your other changes again.`);
         continue;
       }
       if (!publishing && !deepEqual(VARIANT_RE.test(edit.pointer) && isPageTarget(edit.page) ? variantNow(registry, snapshot, edit.page, edit.pointer) : isHiddenPointer(edit.pointer) && isPageTarget(edit.page) ? hiddenNow(snapshot, edit.page, edit.pointer) : STYLE_RE.test(edit.pointer) && edit.before === "" ? liveValue(snapshot, edit.page, edit.pointer) ?? "" : liveValue(snapshot, edit.page, edit.pointer), edit.before)) {
-        problems.push(`"${edit.label}" on ${whereIs(edit.page)} has changed since you edited it. Use Discard and make that change again.`);
+        problems.push(`"${edit.label}" on ${whereIs(edit.page)} has changed since you edited it. Open Your changes, tap Discard all changes, and make that change again.`);
       }
     }
     for (const [page, byKey] of Object.entries(draft.lists)) {
@@ -1698,7 +1698,7 @@ function build(deps: DraftDeps): Built {
         const named = parseListKey(key);
         const block = named ? livePage(snapshot, page)?.blocks[named.block] : undefined;
         const now = named && isObject(block) && isObject(block.content) ? block.content[named.pointer.slice(1)] : undefined;
-        if (!Array.isArray(now) || !deepEqual(now, list.base)) problems.push(`A list on ${page} has changed since you started changing it. Use Discard and start again.`);
+        if (!Array.isArray(now) || !deepEqual(now, list.base)) problems.push(`A list on ${page} has changed since you started changing it. Open Your changes, tap Discard all changes, and start again.`);
       }
     }
     for (const page of Object.keys(draft.layouts)) {
@@ -1706,7 +1706,7 @@ function build(deps: DraftDeps): Built {
       const types = livePage(snapshot, page)?.blocks.map((block) => (isObject(block) ? block.type : undefined));
       const base = own(draft.base, page);
       if (!types || !base || types.length !== base.length || types.some((type, i) => type !== base[i])) {
-        problems.push(`The sections on ${page} have changed since you started changing them. Use Discard and start again.`);
+        problems.push(`The sections on ${page} have changed since you started changing them. Open Your changes, tap Discard all changes, and start again.`);
       }
     }
     for (const [key, entry] of Object.entries(draft.items)) {
@@ -1714,11 +1714,11 @@ function build(deps: DraftDeps): Built {
       if (key === except) continue;
       const live = snapshot.items.get(key);
       if (isAdded(entry)) {
-        if (live !== undefined) problems.push(`"${key}" now exists on the site. Use Discard and add yours again.`);
+        if (live !== undefined) problems.push(`"${key}" now exists on the site. Open Your changes, tap Discard all changes, and add yours again.`);
       } else if (isStatusChange(entry)) {
-        if (!isObject(live) || live.status === entry.status) problems.push(`"${key}" has changed since you ${entry.status === "live" ? "showed" : "hid"} it. Use Discard and start again.`);
+        if (!isObject(live) || live.status === entry.status) problems.push(`"${key}" has changed since you ${entry.status === "live" ? "showed" : "hid"} it. Open Your changes, tap Discard all changes, and start again.`);
       } else if (!(isObject(live) && live.status === "live")) {
-        problems.push(`"${key}" has changed since you took it out. Use Discard and start again.`);
+        problems.push(`"${key}" has changed since you took it out. Open Your changes, tap Discard all changes, and start again.`);
       }
     }
     return problems;

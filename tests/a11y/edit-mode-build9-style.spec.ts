@@ -28,7 +28,7 @@ async function expectShownAboveSheet(page: Page): Promise<{ top: number; bottom:
 
 type Mode = { name: string; setup: (page: Page, context: BrowserContext, browserName: string) => Promise<void>; url: string; bar: string; ready: string; logo: boolean };
 const MODES: Mode[] = [
-  { name: "owner", url: "/", bar: "Edit mode", ready: "No unpublished changes", logo: true, setup: async (page, context, browserName) => { await ownerSession(page, context, browserName, undefined, { assets }); } },
+  { name: "owner", url: "/", bar: "Edit mode", ready: "No changes yet", logo: true, setup: async (page, context, browserName) => { await ownerSession(page, context, browserName, undefined, { assets }); } },
   { name: "demo", url: "/?try-it", bar: "Edit mode demo", ready: "No changes yet", logo: true, setup: async (page, _context, browserName) => { await webkitHeaders(page, browserName); } },
 ];
 

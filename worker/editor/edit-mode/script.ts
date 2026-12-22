@@ -67,6 +67,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function panelMode() { return !!(window.matchMedia && window.matchMedia(PANEL_QUERY).matches); }
   var marks = {};
   var NETWORK = "Couldn't reach the site. Check your connection and try again.";
+  var SAVED = "Saved. It goes on your site when you tap Publish.";
+  var GOING = "Going live. About five minutes. You can close this.";
   var TOO_LONG = "Too long to save. Shorten it, or tap Cancel.";
   var PASTE_MAX = 5000;
   var PART = "This part of the page";
@@ -124,6 +126,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function afterClose() {
     if (pendingReload && !session && openDialogs === 0) location.reload();
+    showSaved();
   }
   function api(method, url, body) {
     var init = { method: method, credentials: "same-origin", headers: { accept: "application/json" } };
@@ -134,7 +137,24 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return fetch(url, init).then(function (response) {
       if ((response.headers.get("content-type") || "").indexOf("application/json") < 0) throw new Error("signin");
       return response.json();
-    }).then(function (res) { noteHistory(res); return res; });
+    }).then(function (res) { noteHistory(res); if (method === "POST") noteSaved(String(url).split("/edit/")[1], body, res); return res; });
+  }
+  /* A change was kept: one line says so and says what happens next. A step that leaves nothing to publish, and Undo, say their own words. */
+  function noteSaved(name, body, res) {
+    if (!/^(draft|layout|page|catalog\/(save|new|status))$/.test(String(name)) || !res || res.ok === false || res.count === 0 || (body && body.targets)) return;
+    hintDone();
+    if (ui.savedTimer) window.clearTimeout(ui.savedTimer);
+    ui.savedTimer = 0;
+    /* Behind an open sheet nobody would see it, so it waits until the sheet or the card is closed. */
+    ui.savedWaits = true;
+    window.setTimeout(showSaved, 0);
+  }
+  function showSaved() {
+    if (!ui.savedWaits || session || sh.open || dead) return;
+    ui.savedWaits = false;
+    ui.saved.textContent = SAVED;
+    fitBody();
+    ui.savedTimer = window.setTimeout(function () { ui.savedTimer = 0; ui.saved.textContent = ""; fitBody(); }, 4000);
   }
   /* Every answer that changed the draft says what Undo and Redo would do now (build 9, F1). */
   function noteHistory(res) {
@@ -873,9 +893,19 @@ export const RAW_SCRIPT = String.raw`"use strict";
       /* One line at a time above the bar, for what just happened. It takes no room from the page. */
       ".over{position:absolute;left:0;right:0;bottom:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0 8px 8px;pointer-events:none}",
       ".ol{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;max-width:100%;margin:0;padding:6px 12px;border:1px solid " + C.edge + ";border-radius:12px;background:" + C.white + ";color:" + C.ink + ";box-shadow:0 2px 10px rgba(31,27,45,.25)}",
+      "p.ol{display:block}",
+      "p.ol.err{margin:0;border-color:" + C.warn + "}",
+      ".ol:empty{display:none}",
       ".ol p{margin:0}",
+      ".bar .note{min-width:0}",
+      ".bar .last{margin-left:auto}",
+      ".bar button{white-space:nowrap}",
+      ".bar .going{flex:1 1 100%}",
+      ".bar .going:empty{display:none}",
+      ".listacts{margin:12px 0 0}",
+      ".listacts button{display:flex;width:100%;margin:0 0 6px;border-color:" + C.line + "}",
       ".title:focus{outline:none}",
-      ".row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
+      ".row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}",
       ".hbtn{max-width:min(24rem,100%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".grow{flex:1 1 12rem;min-width:0}",
       ".title{font-weight:700}",
@@ -886,7 +916,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".slot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
       ".tournote{position:fixed;left:8px;right:8px;z-index:2147482999;max-height:40vh;overflow:auto;padding:8px 12px;border:2px solid " + A + ";border-radius:12px;background:" + C.white + ";color:" + C.ink + ";box-shadow:0 2px 10px rgba(31,27,45,.3);font:16px/1.4 system-ui,sans-serif}",
       ".tournote .lab{margin:0 0 6px;font-weight:600}",
-      ".hintpill{position:fixed;left:50%;transform:translateX(-50%);z-index:2147482999;max-width:calc(100vw - 24px);padding:8px 16px;border-radius:999px;background:" + C.ink + ";color:" + C.white + ";font:600 16px/1.3 system-ui,sans-serif;pointer-events:none;box-shadow:0 2px 10px rgba(31,27,45,.3)}",
+      ".hintring{position:absolute;z-index:2147482996;box-sizing:border-box;pointer-events:none;border:3px solid " + A + ";border-radius:12px;box-shadow:0 0 0 2px " + C.white + ";animation:hl-ring 1s ease-out 2}",
+      ".hintring[hidden]{display:none}",
+      ".hintlabel{position:absolute;right:10px;bottom:100%;margin-bottom:-6px;padding:4px 12px;border-radius:999px;background:" + A + ";color:" + C.white + ";font:600 15px/1.3 system-ui,sans-serif;white-space:nowrap}",
+      ".hintring.below .hintlabel{bottom:auto;top:100%;margin:-6px 0 0}",
+      "@keyframes hl-ring{0%{box-shadow:0 0 0 2px " + C.white + ",0 0 0 2px rgba(109,40,217,.7)}100%{box-shadow:0 0 0 2px " + C.white + ",0 0 0 18px rgba(109,40,217,0)}}",
       ".burst{position:fixed;z-index:2147483001;width:0;height:0;pointer-events:none}",
       ".burst i{position:absolute;left:0;top:0;width:8px;height:8px;border-radius:50%;background:" + A + ";opacity:0;animation:hl-dot 900ms ease-out}",
       ".burst i:nth-child(even){background:" + C.good + "}",
@@ -1165,7 +1199,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Edit mode");
     var row = el("div", "row");
-    ui.heading = el("span", "title", "Editing");
+    /* Read out, not shown: the bar has room only for what matters now. */
+    ui.heading = el("span", "title sr", "Editing");
     ui.heading.setAttribute("tabindex", "-1");
     row.appendChild(ui.heading);
     ui.count = el("span", "note");
@@ -1173,38 +1208,53 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.countText = el("span", "");
     ui.changesBtn = button("", "linkbtn", openChanges);
     ui.changesBtn.setAttribute("aria-haspopup", "dialog");
-    ui.changesBtn.setAttribute("title", "Show the list of unpublished changes");
+    ui.changesBtn.setAttribute("title", "See your changes");
     ui.count.appendChild(ui.countText);
     ui.count.appendChild(ui.changesBtn);
     row.appendChild(ui.count);
     ui.status = el("span", "note");
     ui.status.setAttribute("aria-live", "polite");
     row.appendChild(ui.status);
-    ui.slot = el("div", "slot grow");
-    row.appendChild(ui.slot);
-    ui.toggle = button("Show before", "", toggleBefore);
-    ui.toggle.setAttribute("aria-pressed", "false");
-    ui.review = button("Review and publish", "primary", reviewDraft);
-    ui.discard = button("Discard", "", askDiscard);
-    ui.undo = button("Undo last change", "", undoLast);
+    /* The ask box puts Drop last ask here. */
+    ui.slot = el("div", "slot2");
+    ui.toggle = button("Show before", "act", function () { closeSheet({}); toggleBefore(); });
+    ui.review = button("Publish", "primary last", reviewDraft);
+    ui.discard = button("Discard all changes", "act", function () { closeSheet({}); askDiscard(); });
+    ui.undo = button("Undo last change", "act", function () { closeSheet({}); undoLast(); });
     ui.hundo = button("Undo", "hbtn", function () { stepHistory("undo"); });
-    ui.hredo = button("Redo", "hbtn", function () { stepHistory("redo"); });
+    ui.hredo = button("Redo", "act", function () { stepHistory("redo").then(function () { if (sh.open && sh.view === "changes") changesView(); }); });
     ui.hundo.hidden = true;
     ui.hredo.hidden = true;
-    ui.exit = button("Exit", "", exitEdit);
+    ui.exit = button("Exit", "last", exitEdit);
+    ui.exit2 = button("Exit", "act", exitEdit);
+    /* With no change left the bar has no Undo, but the last step (a Take back, say) can still be undone from Your changes. */
+    ui.hundo2 = button("Undo", "act", function () { closeSheet({}); stepHistory("undo"); });
     /* The page's own jobs (Business, Style, another page) without tapping a thing first. */
-    ui.more = button("More", "", function () { if (st && !session && !dead) openSheet(lineCtx()); });
+    ui.more = button("More", "", function () {
+      if (!st || dead) return;
+      var open = function () { openSheet(lineCtx()); };
+      /* Words being typed are kept first, as Done keeps them. */
+      if (session && session.card) cardDone(open);
+      else if (session) finishEdit(true, open);
+      else open();
+    });
     ui.more.setAttribute("aria-haspopup", "dialog");
-    [ui.toggle, ui.hundo, ui.hredo, ui.undo, ui.discard, ui.review, ui.more, ui.exit].forEach(function (b) { row.appendChild(b); });
+    /* More first, then the count, Undo and Publish; everything else is in Your changes, one tap from the count. */
+    row.insertBefore(ui.more, ui.count);
+    [ui.hundo, ui.exit, ui.review].forEach(function (b) { row.appendChild(b); });
+    ui.acts = el("div", "listacts");
+    [ui.toggle, ui.hundo2, ui.hredo, ui.discard, ui.undo, ui.slot, ui.exit2].forEach(function (b) { ui.acts.appendChild(b); });
+    ui.row = row;
     bar.appendChild(row);
     ui.over = el("div", "over");
     bar.appendChild(ui.over);
-    ui.alert = el("p", "err");
+    ui.alert = el("p", "ol err");
     ui.alert.setAttribute("role", "alert");
-    bar.appendChild(ui.alert);
-    ui.good = el("p", "err note");
+    ui.good = el("p", "ol");
     ui.good.setAttribute("role", "status");
-    bar.appendChild(ui.good);
+    ui.saved = el("p", "ol");
+    ui.saved.setAttribute("role", "status");
+    [ui.alert, ui.good, ui.saved].forEach(function (n) { ui.over.appendChild(n); });
     ui.sr = el("div", "sr");
     ui.sr.setAttribute("aria-live", "polite");
     bar.appendChild(ui.sr);
@@ -1216,11 +1266,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.baseTop = parseFloat(window.getComputedStyle(document.body).paddingTop) || 0;
     fitBody();
     if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); positionMarks(); }).observe(document.body);
-    window.addEventListener("resize", function () { update(); positionMarks(); placeToolbar(); });
+    window.addEventListener("resize", function () { update(); positionMarks(); placeToolbar(); hintPlace(); });
     document.addEventListener("click", onTap, true);
     document.addEventListener("pointerover", onHover, true);
     document.documentElement.addEventListener("mouseleave", clearHover);
-    document.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType || ""; lastDown = e.target; if (!(ui.also && e.composedPath().indexOf(ui.also) >= 0)) dropAlso(); }, true);
+    document.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType || ""; lastDown = e.target; if (e.composedPath().indexOf(ui.over) < 0) { dropAlso(); ui.good.textContent = ""; } }, true);
     window.addEventListener("popstate", onPop);
   }
   /* The page keeps clear of the bar (and of a toolbar docked above it), and a field scrolled into view stops above both. */
@@ -1229,14 +1279,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var dock = ui.tb && ui.tb.classList.contains("dock") ? ui.tb.offsetHeight + 16 : 0;
     document.body.style.paddingBottom = ui.basePad + bar + "px";
     document.documentElement.style.scrollPaddingBottom = bar + dock + "px";
-    if (ui.hint) ui.hint.style.bottom = bar + 12 + "px";
-    if (tour && tour.note) tour.note.style.bottom = bar + (ui.over.childNodes.length ? ui.over.offsetHeight : 8) + "px";
+    if (tour && tour.note) tour.note.style.bottom = bar + (Math.max(8, ui.over.offsetHeight)) + "px";
   }
 
   /* A refusal is in the warning color; good news (published, live) is in the text color, so it never reads as a failure. */
   function say(text, good) {
     ui.alert.textContent = good ? "" : text || "";
     ui.good.textContent = good ? text || "" : "";
+    /* One line at a time: what is said now takes the place of the saved line. */
+    if (text) ui.saved.textContent = "";
     if (text) fitBody();
   }
   function signedOut() {
@@ -1251,71 +1302,108 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function statusText() {
     var ch = st && st.change;
     if (!ch || !(watching || (st.draft && st.draft.published))) return "";
-    var word = STATUS[ch.state] || "waiting";
-    return "Change " + ch.change + ": " + word;
+    return ch.state === "live" || ch.state === "stopped" || ch.state === "stuck" ? "" : GOING;
   }
   function update() {
     var n = st ? st.draft.count : 0;
-    var countWords = n === 0 ? "No unpublished changes" : plural(n, "unpublished change");
-    /* With changes the count is a button that opens the list; with none it is only words. */
-    ui.countText.textContent = n === 0 ? countWords : "";
-    ui.changesBtn.textContent = n === 0 ? "" : countWords;
-    ui.changesBtn.hidden = n === 0;
+    var going = statusText();
     var hist = st && st.history ? st.history : { undo: null, redo: null };
     var busy = !!session || lay.busy;
-    ui.hundo.hidden = !(hist.undo || hist.redo);
-    ui.hredo.hidden = ui.hundo.hidden;
+    ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length + Object.keys(brandEdits).length === 0;
+    ui.hundo2.hidden = n > 0 || !hist.undo;
+    ui.hundo2.disabled = busy;
+    ui.hredo.hidden = !hist.redo;
+    ui.hredo.disabled = busy;
+    ui.discard.hidden = n === 0;
+    ui.undo.hidden = !(st && n === 0 && st.undoable);
+    ui.exit2.hidden = n === 0;
+    /* The count opens Your changes; with no change it does so only when something is waiting there (Redo, Undo last change, Drop last ask). */
+    var waiting = n > 0 || !ui.hundo2.hidden || !ui.hredo.hidden || !ui.undo.hidden || !!(ui.drop && !ui.drop.hidden);
+    var countWords = n === 0 ? "No changes yet" : plural(n, "change");
+    ui.count.hidden = n === 0 && going !== "";
+    ui.countText.textContent = waiting ? "" : countWords;
+    ui.changesBtn.textContent = waiting ? countWords : "";
+    ui.changesBtn.hidden = !waiting;
+    ui.hundo.hidden = n === 0;
     ui.hundo.disabled = !hist.undo || busy;
-    ui.hredo.disabled = !hist.redo || busy;
-    /* Wide enough, the button says its whole step; on a narrow phone it says Undo or Redo and the step is in its name, which starts with what is shown. */
-    var wide = window.innerWidth > 480;
-    [["hundo", "Undo", hist.undo], ["hredo", "Redo", hist.redo]].forEach(function (p) {
+    [["hundo", "Undo", hist.undo], ["hundo2", "Undo", hist.undo], ["hredo", "Redo", hist.redo]].forEach(function (p) {
       var full = p[2] ? p[1] + ": " + p[2] : p[1];
-      ui[p[0]].textContent = wide ? full : p[1];
       ui[p[0]].setAttribute("aria-label", full);
       ui[p[0]].setAttribute("title", full);
     });
-    ui.review.disabled = n === 0 || !!session;
+    ui.review.hidden = n === 0;
+    ui.review.disabled = !!session;
+    ui.exit.hidden = n > 0;
     ui.more.hidden = !st || dead;
-    ui.more.disabled = !!session;
-    ui.discard.hidden = n === 0;
-    ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length + Object.keys(brandEdits).length === 0;
-    ui.undo.hidden = !(st && n === 0 && st.undoable);
-    ui.status.textContent = statusText();
+    /* With changes of their own waiting, the line about the one going live stands above the bar. */
+    ui.status.className = n > 0 ? "ol" : "note going";
+    if (n > 0) { if (ui.status.parentNode !== ui.over) ui.over.appendChild(ui.status); }
+    else if (ui.status.parentNode !== ui.row) ui.row.insertBefore(ui.status, ui.row.firstChild);
+    if (ui.status.textContent !== going) ui.status.textContent = going;
+    hintPlace();
     fitBody();
   }
 
   function toggleBefore() {
     showBefore = !showBefore;
-    ui.toggle.setAttribute("aria-pressed", String(showBefore));
+    ui.toggle.textContent = showBefore ? "Show my changes" : "Show before";
     paintAll();
   }
 
-  /* The first time on a device: one line that says what to do. It goes on the first tap (or Enter or Space on a field or mark) and does not come back. */
-  function showFirstHint() {
-    var seen = false;
-    try { seen = window.localStorage.getItem("hl-edit-hint") === "1"; } catch (e) { seen = false; }
-    if (seen) return;
+  /* ---------- the first visit: a ring on a real headline, until the first change is kept (build 12) ---------- */
+
+  function hintSeen() {
+    try { return window.localStorage.getItem("hl-edit-hint") === "1"; } catch (e) { return false; }
+  }
+  function hintKeep() {
     try { window.localStorage.setItem("hl-edit-hint", "1"); } catch (e) { /* no storage */ }
-    ui.hint = el("div", "hintpill", "Tap anything to change it.");
-    /* A live region is a region to the page's checks; a loose pill outside the bar's landmark is not. */
-    ui.hint.setAttribute("role", "status");
+  }
+  function hintDone() {
+    if (!hintSeen()) hintKeep();
+    if (ui.hint) { ui.hint.remove(); ui.hint = null; }
+  }
+  /* The first headline in view, else the first words in view, else the first words of the page. */
+  function hintTarget() {
+    var texts = slots.filter(function (s) { return s.field.kind === "text" && isShowable(s.node); });
+    var inView = texts.filter(function (s) {
+      var r = s.node.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > window.innerHeight - ui.bar.offsetHeight) return false;
+      /* Not when the site's own fixed header lies over it. */
+      var over = document.elementFromPoint(r.left + r.width / 2, r.top + 2);
+      return !!over && (s.node.contains(over) || over.contains(s.node));
+    });
+    var heads = inView.filter(function (s) { return s.field.word === "Headline"; });
+    return heads[0] || inView[0] || texts[0] || null;
+  }
+  function showFirstHint() {
+    if (hintSeen()) return;
+    if (st && st.draft.count > 0) { hintDone(); return; }
+    ui.hint = el("div", "hintring");
+    /* A live region, so the words are read once and are not loose text outside a landmark. It takes no taps. */
+    var label = el("span", "hintlabel", "Tap to change");
+    label.setAttribute("role", "status");
+    ui.hint.appendChild(label);
     ui.root.appendChild(ui.hint);
-    fitBody();
-    var gone = function () {
-      document.removeEventListener("pointerdown", gone, true);
-      document.removeEventListener("keydown", goneKey, true);
-      if (ui.hint) ui.hint.remove();
-      ui.hint = null;
-    };
-    /* Tab and other keys leave it; Enter or Space on a field or a section mark is the keyboard's tap. */
-    var goneKey = function (e) {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      var t = e.target;
-      if (t === ui.host || (t && t.closest && t.closest("[data-hl-f],[data-hl-strip]"))) gone();
-    };
-    document.addEventListener("pointerdown", gone, true);
-    document.addEventListener("keydown", goneKey, true);
+    var waiting = false;
+    window.addEventListener("scroll", function () {
+      if (waiting || !ui.hint) return;
+      waiting = true;
+      window.requestAnimationFrame(function () { waiting = false; hintPlace(); });
+    }, { passive: true });
+    hintPlace();
+  }
+  function hintPlace() {
+    if (!ui.hint) return;
+    var slot = session || sh.open || dead || showBefore ? null : hintTarget();
+    ui.hint.hidden = !slot;
+    if (!slot) return;
+    var r = slot.node.getBoundingClientRect();
+    var o = ui.host.getBoundingClientRect();
+    ui.hint.style.left = Math.max(2, r.left - o.left - 8) + "px";
+    ui.hint.style.top = r.top - o.top - 8 + "px";
+    ui.hint.style.width = Math.min(r.width + 16, window.innerWidth - Math.max(2, r.left - 8) - 2) + "px";
+    ui.hint.style.height = r.height + 16 + "px";
+    ui.hint.classList.toggle("below", r.top < 32);
   }
   /* A change that reached the live site: the bar says so, with a small burst of dots (none under reduced motion). */
   function celebrate(change) {
@@ -1672,6 +1760,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function announce(text) {
     if (line.mute) return;
+    /* The saved line is read out by itself; here only where a sheet or a card would hide it. */
+    if (text === CHANGED && !session && !sh.open) return;
     /* A modal card makes the rest of the editor inert, so while it is open its own region speaks. */
     var out = session && session.live ? session.live : ui.sr;
     out.textContent = "";
@@ -2039,7 +2129,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ctx.kind === "text" && !first) first = "more";
     if (ctx.bare) first = "more";
     clearHover();
-    if (showBefore) toggleBefore();
+    if (showBefore && !ctx.list) toggleBefore();
     var was = sh.open;
     if (was) leaveView();
     sh.ctx = ctx;
@@ -2063,6 +2153,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* More and Ask opened straight away have no screen under them: Back closes the sheet. */
     sh.alone = !!first;
     sh.dlg.classList.remove("tall");
+    hintPlace();
     if (first === "goes") { sh.base = "goes"; linkView(ctx); }
     else if (first === "ask") askScreen(ctx);
     else if (first) moreView(ctx);
@@ -2090,6 +2181,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!opts.keepRoom) panelRoom(false);
     if (sh.pushed && !opts.keepHistory) dropHistory();
     if (!opts.noFocus) focusBack();
+    hintPlace();
     if (!opts.quiet) afterClose();
   }
   function dropHistory() {
@@ -6345,24 +6437,23 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function changesView() {
     var rows = changeRows();
     var host = el("div", "");
-    if (rows.length === 0) host.appendChild(el("p", "snote", "No unpublished changes."));
+    if (rows.length === 0) host.appendChild(el("p", "snote", "No changes yet."));
     else {
       host.appendChild(el("p", "help", "Newest first. Tap a change to see it on its page."));
-      host.appendChild(renderChangeList(rows, { label: "Your unpublished changes", links: true, back: takeBackRow }));
+      host.appendChild(renderChangeList(rows, { label: "Your changes", links: true, back: takeBackRow }));
     }
     var err = el("p", "err");
     err.setAttribute("role", "alert");
-    showView({ id: "changes", title: "Your changes", sub: rows.length === 0 ? "" : plural(rows.length, "unpublished change"), nodes: [host, err], focus: host.querySelector("a,button") || sh.back });
+    showView({ id: "changes", title: "Your changes", sub: rows.length === 0 ? "" : plural(rows.length, "change"), nodes: [host, err, ui.acts], focus: host.querySelector("a,button") || sh.back });
     sh.err = err;
   }
   /* The bar's count: the state is read again first, so the list is never older than the last change. */
   function openChanges() {
     if (!st || session || dead) return;
     say("");
-    if (showBefore) toggleBefore();
     refresh().then(function () {
       if (sh.open) return;
-      openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Your changes", note: "", sectionKey: null, sectionName: "", href: "", bare: true });
+      openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Your changes", note: "", sectionKey: null, sectionName: "", href: "", bare: true, list: true });
       changesView();
     }).catch(function (err) { failed(err); });
   }
@@ -6439,7 +6530,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (sectionsMoved) { lay.frozen = true; lay.published = true; applyLayout(); applyLists(); }
       paintAll();
       update();
-      say(res.message, true);
+      say("");
       startPolling();
     }).catch(function (err) {
       ctl.busy(false);
@@ -6449,7 +6540,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   function askDiscard() {
     var n = st.draft.count;
-    dialog("Discard changes?", [el("p", "", "Discard " + plural(n, "unpublished change") + "? This can't be undone.")], [
+    dialog("Discard all changes?", [el("p", "", "Discard " + plural(n, "change") + "? This can't be undone.")], [
       { label: "Discard", cls: "primary", run: function (ctl) {
         ctl.busy(true);
         api("POST", "/owner/edit/discard").then(function () { location.reload(); }).catch(function (err) {
@@ -7896,7 +7987,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function noEdit() {
     say("");
     dead = true;
-    [ui.toggle, ui.review, ui.discard, ui.undo, ui.more].forEach(function (b) { b.hidden = true; });
+    [ui.review, ui.hundo, ui.more, ui.status].forEach(function (b) { b.hidden = true; });
+    ui.exit.hidden = false;
+    ui.count.hidden = false;
     ui.countText.textContent = "This page can't be edited here.";
     ui.changesBtn.hidden = true;
   }

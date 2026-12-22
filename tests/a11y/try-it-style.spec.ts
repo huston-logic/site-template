@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type FileChooser, type Locator, type Page } from "@playwright/test";
 import { LOGO_WORDS } from "../../src/edit-mode/logo-rules";
-import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, expectNoWrites, headline, isTouch, makePng, openScreen, press, sheet, SVG, tile, watch, webkitHeaders, openMore } from "./edit-sheet-support";
+import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, expectNoWrites, headline, isTouch, makePng, openScreen, press, sheet, SVG, tile, watch, webkitHeaders, openMore, fromChanges } from "./edit-sheet-support";
 
 // Edit mode build 7 in try-it mode (the demo), at 390 wide with no sign-in: the same Style and Logo screens, colors judged in the
 // browser (window.HLJudge), a logo that stays in the tab as a data: URL, fonts that show at once, and nothing sent to /owner/**.
@@ -69,7 +69,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await expect(logo.getByText("Logo file added. Describe it, then choose Use this logo.")).toBeVisible();
     await axeClean(page);
     await press(logo.getByRole("button", { name: "Use this logo" }), touch);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     const header = page.locator('header a[href="/"]').first();
     await expect(header.locator("img")).toHaveCount(1);
     await expect(header.locator("img")).toHaveAttribute("src", /^data:image\/png/);
@@ -77,10 +77,10 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     expect(await header.locator("img").evaluate((i) => Math.round(i.getBoundingClientRect().height))).toBe(40);
     await expect(page.locator('footer a[href="/"] img')).toHaveCount(1);
     await page.keyboard.press("Escape");
-    await bar.getByRole("button", { name: "Show before" }).click();
+    await fromChanges(page, /^Show (before|my changes)$/, touch);
     await expect(header.locator("img")).toHaveCount(0);
     await expect(header).toHaveAttribute("aria-label", /\[\[Business name\]\], home/);
-    await bar.getByRole("button", { name: "Show before" }).click();
+    await fromChanges(page, /^Show (before|my changes)$/, touch);
     await expect(header.locator("img")).toHaveCount(1);
     await openMore(page, headline(page), touch);
     const again = await openScreen(page, sheet(page, "More"), "Style", touch);
@@ -125,11 +125,11 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await axeClean(page);
     await expectTargets(fonts);
     await press(fonts.getByRole("button", { name: "Manrope", exact: true }), touch);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect.poll(() => page.locator("h1").first().evaluate((h) => getComputedStyle(h).fontFamily)).toContain("HL Edit Manrope");
     await expect.poll(() => page.evaluate(() => document.fonts.check('16px "HL Edit Manrope"'))).toBe(true);
     await page.keyboard.press("Escape");
-    await bar.getByRole("button", { name: "Show before" }).click();
+    await fromChanges(page, /^Show (before|my changes)$/, touch);
     await expect.poll(() => page.locator("h1").first().evaluate((h) => getComputedStyle(h).fontFamily)).not.toContain("HL Edit");
   });
 
@@ -149,7 +149,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await expectTargets(style);
     await axeClean(page);
     await press(style.getByRole("button", { name: brandColors().otherName }), touch);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect.poll(() => green(page)).toBe(brandColors().other);
     await expect(status).toHaveCount(0);
     await press(style.getByRole("button", { name: "Brand color: violet (#6d28d9)" }), touch);
@@ -236,7 +236,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const name = page.locator('header [data-hl-f="/name"]').first();
     await changeWords(page, name, touch, "Acme Plumbing");
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(name).toContainText("Acme Plumbing");
     await openMore(page, headline(page), touch);
     const style = await openScreen(page, sheet(page), "Style", touch);

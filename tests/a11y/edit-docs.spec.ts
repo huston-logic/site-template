@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import { activate, assets, axeClean, BLOG_BUILT, changeWords, expectNoWrites, isTouch, OPTIONAL_LINE, OTHER_PAGE, ownerSession, pageFiles, startWords, support, watch, webkitHeaders, openAsk } from "./edit-sheet-support";
+import { activate, assets, axeClean, BLOG_BUILT, changeWords, expectNoWrites, isTouch, OPTIONAL_LINE, OTHER_PAGE, ownerSession, pageFiles, startWords, support, watch, webkitHeaders, openAsk, fromChanges } from "./edit-sheet-support";
 
 // Edit mode's documents in a real browser (design E15), at phone width, as the sheet shows them since build 5: a post's title on the
 // post's own page, the phone in the footer, an optional line emptied and typed back, and the same in try-it mode. /owner/** is
@@ -26,7 +26,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     await page.goto("/blog/example");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar).toBeVisible();
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
 
     const title = page.locator(`[data-hl-doc="${POST}"] h1[data-hl-f="/title"]`);
     const summary = page.locator(`[data-hl-doc="${POST}"] [data-hl-f="/description"]`);
@@ -63,26 +63,25 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     }
     await expect(title).toHaveText("A post title I typed");
     await expect(title).toHaveAttribute("data-hl-changed", "draft");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
     await phone.scrollIntoViewIfNeeded();
     await changeWords(page, phone, touch, "555 0199");
     await expect(phone).toHaveText("555 0199");
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 
     // The draft is the owner's, so it shows on another page too: the footer phone, not the post.
     await page.goto(OTHER_PAGE.path);
     await expect(page.locator('footer [data-hl-f="/phone"]')).toHaveText("555 0199");
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await page.goto("/blog/example");
     await expect(title).toHaveText("A post title I typed");
 
-    const before = bar.getByRole("button", { name: "Show before" });
-    await activate(page, before, touch);
+    await fromChanges(page, /^Show (before|my changes)$/, touch);
     await expect(title).toHaveText(original);
-    await activate(page, before, touch);
+    await fromChanges(page, /^Show (before|my changes)$/, touch);
 
-    await activate(page, bar.getByRole("button", { name: "Review and publish" }), touch);
+    await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
     const dialog = page.getByRole("dialog", { name: "Review your changes" });
     await expect(dialog).toContainText("A post title I typed");
     await expect(dialog).toContainText("555 0199");
@@ -93,7 +92,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     // A site whose Home shows no optional line has nothing to empty: its page file holds none.
     if (!OPTIONAL_LINE) return;
     const intro = page.locator(OPTIONAL_LINE.selector).first();
@@ -103,7 +102,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     await expect(intro).toHaveText(EMPTY);
     await expect(intro).toHaveAttribute("data-hl-empty", "");
     await expect(intro).toHaveAttribute("tabindex", "0");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
 
     await page.reload();
@@ -127,7 +126,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
 
     await changeWords(page, intro, touch, original);
     await expect(intro).toHaveText(original);
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 });
 
@@ -182,7 +181,7 @@ test.describe("documents in try-it mode, at 390 wide", () => {
     await phone.scrollIntoViewIfNeeded();
     await changeWords(page, phone, touch, "555 0123");
     await expect(phone).toHaveText("555 0123");
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await axeClean(page);
 
     expect(seen.some((r) => new URL(r.url()).pathname === "/_try-it/docs.json")).toBe(true);
@@ -200,7 +199,7 @@ test.describe("documents in try-it mode, at 390 wide", () => {
     const intro = page.locator(OPTIONAL_LINE.selector).first();
     await changeWords(page, intro, touch, "");
     await expect(intro).toHaveText(EMPTY);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
   });
 });

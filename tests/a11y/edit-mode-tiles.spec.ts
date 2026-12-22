@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders, openMore, startWords } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders, openMore, startWords, fromChanges } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
 // the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send this to Huston Logic. Every
@@ -14,7 +14,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
   const ready = async (page: Page, path = "/"): Promise<ReturnType<Page["getByRole"]>> => {
     await page.goto(path);
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText(/No unpublished changes|unpublished change/)).toBeVisible();
+    await expect(bar.getByText(/No changes yet|\d+ changes?/)).toBeVisible();
     return bar;
   };
 
@@ -41,7 +41,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     if (touch) await expect(page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox")).toBeFocused();
     else await expect(page.locator("[contenteditable]")).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 
   test("a button's words change, and where it goes is a draft change that shows on the page", async ({ page }, testInfo) => {
@@ -53,7 +53,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const before = await link.getAttribute("href");
     await changeWords(page, label, touch, "Call me now");
     await expect(label).toContainText("Call me now");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
     await startWords(page, label, touch);
     await press(page.getByRole("button", { name: /^Where it goes: / }), touch);
@@ -69,7 +69,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await target.click();
     await expect(goes).toBeHidden();
     await expect(link).toHaveAttribute("href", name === OTHER_PAGE.name ? OTHER_PAGE.path : "/contact");
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
   });
 
   test("Section: Move down from its own screen; Back returns to the tiles", async ({ page }, testInfo) => {
@@ -96,7 +96,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
     await changeWords(page, headline(page), touch, "A headline for the tour");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await openMore(page, headline(page), touch);
     const pages = await openScreen(page, sheet(page), "Switch page", touch);
     await expect(pages.locator('[aria-current="page"]')).toHaveCount(1);
@@ -108,13 +108,13 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await form.getByLabel("Title for search").fill("A fresh title for search");
     await form.getByRole("button", { name: "Save" }).click();
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 
     await openMore(page, headline(page), touch);
     const again = await openScreen(page, sheet(page), "Switch page", touch);
     await again.getByRole("button", { name: OTHER_PAGE.name, exact: true }).click();
     await expect(page).toHaveURL(otherPageUrl("$"));
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
   });
 
   test("a footer phone says it shows on every page, and the review says so too", async ({ page }, testInfo) => {
@@ -127,7 +127,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await axeClean(page);
     await page.keyboard.press("Escape");
     await changeWords(page, phone, touch, "555 0188");
-    await bar.getByRole("button", { name: "Review and publish" }).click();
+    await bar.getByRole("button", { name: "Publish" }).click();
     const review = page.getByRole("dialog", { name: "Review your changes" });
     await expect(review).toContainText("Shows on every page:");
     await axeClean(page);
@@ -144,7 +144,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const var0 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim());
     const swatch = style.locator('button.swatch[aria-label^="Brand color"][aria-pressed="false"]:not(.hard)').first();
     await swatch.click();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim())).not.toBe(var0);
     // Show before takes the draft's colors off; the owner's own color input is refused when it is hard to read, and says why.
     await style.getByLabel("Any brand color").fill("#f5e663");
@@ -152,17 +152,17 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(style.getByRole("alert").filter({ hasText: /\S/ })).toContainText("hard to read");
     await expect(style.getByText("New fonts show on the page once published.")).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await bar.getByRole("button", { name: "Show before" }).click();
+    await fromChanges(page, /^Show (before|my changes)$/, touch);
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim())).toBe(var0);
-    await bar.getByRole("button", { name: "Show before" }).click();
+    await fromChanges(page, /^Show (before|my changes)$/, touch);
 
-    await bar.getByRole("button", { name: "Review and publish" }).click();
+    await bar.getByRole("button", { name: "Publish" }).click();
     const review = page.getByRole("dialog", { name: "Review your changes" });
     await expect(review.getByText("Brand changes show on a preview first.")).toBeVisible();
     await expect(review).toContainText("Shows on every page:");
     await axeClean(page);
     await review.getByRole("button", { name: "Publish" }).click();
-    await expect(bar.getByText(/Change \d+: checking/)).toBeVisible();
+    await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
   });
 
   test("a fixed image offers Send this to Huston Logic, and the answer shows", async ({ page }, testInfo) => {
@@ -205,7 +205,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await sheet(page, "Add a section").getByRole("button", { name: /^Questions and answers/ }).click();
     await expect(page.locator('[data-hl-sect="new"]')).toHaveCount(1);
     expect((await order(page)).length).toBe(before.length + 1);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   });
 });
 
@@ -220,7 +220,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await drawPhotoPage(page, "/edit-demo");
     await page.addScriptTag({ url: "/owner/edit/editor.js" });
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
 
     const dlg = await openSheet(page, headline(page), touch);
     const files = await openScreen(page, dlg, "Files", touch);
@@ -267,7 +267,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(img).toHaveAttribute("src", /\/owner\/uploads\/up\d{6}\/preview$/);
     await expect(img).toHaveAttribute("alt", alt!);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     // The Files screen now says where the photo is used, and the description written beside it.
     const used = await openSheet(page, headline(page), touch);
     const again = await openScreen(page, used, "Files", touch);
@@ -283,7 +283,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     // A page with real words (the library's example questions), so a copied question passes the placeholder check.
     await openOwnerDemo(page, browserName, ["faq"]);
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const questions = page.locator('[data-block="faq"] [data-hl-f$="/question"]');
     await expect(questions).toHaveCount(2);
 
@@ -297,11 +297,11 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await expect(questions).toHaveCount(3);
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(1);
     await expect(questions.nth(2)).toBeFocused();
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(questions.nth(2)).toHaveAttribute("data-hl-f", /^\/items\/@\d+\/question$/);
     await changeWords(page, questions.nth(2), touch, "Do you deliver?");
     await expect(questions.nth(2)).toHaveText("Do you deliver?");
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await axeClean(page);
 
     // Take out the first question: it folds to a strip, and Take back unfolds it.
@@ -313,17 +313,17 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
     await expect(strip).toBeVisible();
     await expect(page.locator('[data-hl-item="removed"]')).toBeHidden();
-    await expect(bar.getByText("3 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
     await axeClean(page);
     // Show before unfolds it and hides the new question.
-    await bar.getByRole("button", { name: "Show before" }).click();
+    await fromChanges(page, /^Show (before|my changes)$/, touch);
     await expect(page.locator('[data-hl-item="removed"]')).toBeVisible();
     await expect(page.locator('[data-hl-item="new"]')).toBeHidden();
-    await bar.getByRole("button", { name: "Show before" }).click();
+    await fromChanges(page, /^Show (before|my changes)$/, touch);
     await strip.getByRole("button", { name: /^Take back/ }).click();
     await expect(strip).toHaveCount(0);
     await expect(page.locator('[data-hl-item="removed"]')).toHaveCount(0);
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 
     // Taking out the new question goes straight away; the list never goes below its minimum.
     await questions.nth(2).scrollIntoViewIfNeeded();
@@ -331,7 +331,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     const s2 = await openScreen(page, n, "Section", touch);
     await press(s2.getByRole("button", { name: "Take out this item" }), touch);
     await expect(questions).toHaveCount(2);
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await questions.nth(0).scrollIntoViewIfNeeded();
     const a = await openSheet(page, questions.nth(0), touch, "Question");
     const s3 = await openScreen(page, a, "Section", touch);
@@ -352,7 +352,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await openOwnerDemo(page, browserName, ["faq"], {
       fileBlocks: (blocks) => blocks.map((b) => (b.type === "faq" ? { ...b, content: { ...b.content, items: [{ question: "[[A question]]", answer: "An answer." }, { question: "[[Another question]]", answer: "Another answer." }] } } : b)),
     });
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const question = page.locator('[data-block="faq"] [data-hl-f$="/question"]').first();
     await question.scrollIntoViewIfNeeded();
     const dlg = await openSheet(page, question, touch, "Question");

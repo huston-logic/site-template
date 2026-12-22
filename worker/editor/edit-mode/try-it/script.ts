@@ -15,6 +15,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var DEMO = "This is a demo. On your own site, this is where you publish.";
   var PAGE_RE = /^(?:\/|\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?)$/;
   var TRY_FLAG = "hl-try";
+  var TRY_HINT = "hl-try-hint";
+  SAVED = "Saved in this demo. Your real site does not change.";
+  /* The hint is kept per tab, so Reset brings it back. */
+  hintSeen = function () {
+    try { return sessionStorage.getItem(TRY_HINT) === "1"; } catch (e) { return false; }
+  };
+  hintKeep = function () {
+    try { sessionStorage.setItem(TRY_HINT, "1"); } catch (e) { /* no storage */ }
+  };
   var TRY_PARAM = "try-it";
   var TRY_ASK_URL = "/api/try-it/ask";
   var TRY_ACTION = "try-it-ask";
@@ -2114,6 +2123,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (method === "POST") trySaveDraft();
       if (res && ((res.ok !== false && track) || name === "history")) res.history = tryLabels();
       if (typeof noteHistory === "function") noteHistory(res);
+      if (method === "POST" && typeof noteSaved === "function") noteSaved(name, body, res);
       return res;
     });
   };
@@ -2205,6 +2215,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   exitEdit = function () {
     try {
       sessionStorage.removeItem(TRY_FLAG);
+      sessionStorage.removeItem(TRY_HINT);
       /* Leaving the demo clears every draft it kept, a sample page's own one too. */
       Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf("hl-try-draft") === 0) sessionStorage.removeItem(k); });
     } catch (e) { /* no storage */ }
@@ -2218,8 +2229,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* Reset: nothing of value is lost, so no question; a fresh load is the page as it was. */
   askDiscard = function () {
     tryClearDraft();
+    try { sessionStorage.removeItem(TRY_HINT); } catch (e) { /* no storage */ }
     location.reload();
   };
+  /* Nothing is published from the demo: the button is there, and says where it leads. */
+  reviewDraft = function () { say(DEMO, true); };
 
   /* ---------- the demo bar ---------- */
 
@@ -2228,13 +2242,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     tryBaseBuildUi();
     ui.heading.textContent = "Demo";
     ui.bar.setAttribute("aria-label", "Edit mode demo");
+    ui.heading.classList.remove("sr");
+    ui.row.insertBefore(ui.heading, ui.row.firstChild);
     ui.discard.textContent = "Reset";
-    /* Beside the title it fills the row's spare width; on a phone it takes a line of its own and the three buttons share the next. */
-    ui.demo = el("span", "note grow", DEMO);
-    ui.slot.parentNode.insertBefore(ui.demo, ui.slot);
+    ui.reset = button("Reset", "last", function () { askDiscard(); });
+    ui.exit.classList.remove("last");
+    ui.row.insertBefore(ui.reset, ui.exit);
     if (!BOOT.ask) ui.slot.hidden = true;
-    ui.review.hidden = true;
-    ui.undo.hidden = true;
     var hint = document.getElementById("hl-edit-draft");
     if (hint) hint.textContent = "Changed in this demo, not saved";
     if (BOOT.ask) {
@@ -2252,17 +2266,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* The ask box's "Done" words promise publishing; in the demo nothing is ever published. */
   var tryBaseAnnounce = announce;
   announce = function (text) {
-    tryBaseAnnounce(String(text).replace(", not yet published.", ", only in this tab."));
+    tryBaseAnnounce(String(text).replace(", not yet published.", ", in this demo only."));
   };
   var tryBaseUpdate = update;
   update = function () {
     tryBaseUpdate();
     var n = st ? st.draft.count : 0;
-    var words = n === 0 ? "No changes yet" : plural(n, "change") + ", only in this tab";
-    ui.countText.textContent = n === 0 ? words : "";
-    ui.changesBtn.textContent = n === 0 ? "" : words;
-    ui.changesBtn.hidden = n === 0;
-    ui.review.hidden = true;
+    if (ui.reset) ui.reset.hidden = n > 0 || dead;
     ui.undo.hidden = true;
     ui.status.textContent = "";
     fitBody();

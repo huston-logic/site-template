@@ -25,8 +25,8 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
   };
   var askBaseUpdate = update;
   update = function () {
+    if (ASK && ui.drop) ui.drop.hidden = !ask.last;
     askBaseUpdate();
-    if (ASK) askRender();
   };
   var askBaseNoEdit = noEdit;
   noEdit = function () {
@@ -46,14 +46,13 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
 
   /* The bar keeps only Drop last ask; asking itself is in the sheet. */
   function askBuildUi() {
-    ui.drop = button("Drop last ask", "", dropLast);
+    ui.drop = button("Drop last ask", "act", dropLast);
     ui.drop.hidden = true;
     ui.slot.appendChild(ui.drop);
   }
   function askRender() {
     if (!ui.drop) return;
-    ui.drop.hidden = !ask.last;
-    fitBody();
+    update();
   }
 
   /* One suggestion: the AI offers options for one field; nothing is saved until the owner picks one. */
@@ -575,6 +574,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
   }
   function dropLast() {
     if (ask.dropping) return;
+    closeSheet({ noFocus: true });
     say("");
     ask.dropping = true;
     ui.drop.setAttribute("aria-disabled", "true");

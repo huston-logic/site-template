@@ -40,14 +40,14 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     await expect(headline(page)).toHaveText("Welcome in");
     await axeClean(page);
     await activate(page, go, touch);
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     // The other page carries the change when the visitor goes there (the tab's draft moves with them).
     await page.goto(`${OTHER_PAGE.path}?try-it`);
-    await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("2 changes", { exact: true })).toBeVisible();
     await expect(page.locator(OTHER_PAGE.text.selector).first()).toHaveText("Welcome in");
     await page.goto("/?try-it");
     await activate(page, page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: /^Undo: / }), touch);
-    await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("1 change, only in this tab")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("1 change", { exact: true })).toBeVisible();
     expectNoWrites(seen);
   });
 

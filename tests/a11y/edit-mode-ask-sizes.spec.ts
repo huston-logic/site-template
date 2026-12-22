@@ -11,7 +11,7 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
   await ownerSession(page, context, browserName, undefined, { ai, assets });
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   return bar;
 }
 
@@ -65,7 +65,7 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     await expect(undo).toBeVisible();
     await activate(page, undo, touch);
     await expect(headline(page)).toHaveText(original);
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await axeClean(page);
   });
 
@@ -117,7 +117,7 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     await expect(view.getByRole("listitem").filter({ hasText: "a link to Instagram" })).toBeVisible();
     await expect(view.getByRole("listitem").filter({ hasText: "a step I did not understand" })).toBeVisible();
     await expect(headline(page)).toHaveText("A fresh second line");
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await axeClean(page);
     await activate(page, view.getByRole("button", { name: "Done", exact: true }), touch);
     await expect(view).toBeHidden();

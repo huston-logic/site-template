@@ -377,6 +377,22 @@ export const openAsk = (page: Page, thing: Locator, touch: boolean, name?: strin
 /** Reaches the tiles from a tap on `thing`: what most specs start from. */
 export const openSheet = openMore;
 
+/** What the bar keeps in Your changes (Show before, Redo, Discard all changes, Undo last change, Drop last ask, Reset, Exit): the count, then the button. */
+export async function fromChanges(page: Page, name: string | RegExp, touch: boolean): Promise<void> {
+  const bar = page.getByRole("region", { name: /^Edit mode/ });
+  await activate(page, bar.getByRole("button", { name: /^(\d+ changes?|No changes yet)$/ }), touch);
+  const dlg = sheet(page, "Your changes");
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
+  await press(typeof name === "string" ? dlg.getByRole("button", { name, exact: true }) : dlg.getByRole("button", { name }), touch);
+}
+/** Closes Your changes when it is still open (Redo leaves it open), so the page is there to look at. */
+export async function closeChanges(page: Page): Promise<void> {
+  await expect(sheet(page, "Your changes")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+}
+
 /** On a photo's screen, Choose a photo and the file picked in the chooser it opens. */
 export async function openChooser(page: Page, dlg: Locator, touch: boolean, file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   const chooser = page.waitForEvent("filechooser");

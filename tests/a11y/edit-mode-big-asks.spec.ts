@@ -17,7 +17,7 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
   await page.setViewportSize({ width: 390, height: 844 });
   await ownerSession(page, context, browserName, undefined, { ai: { bigAsks: { perMonth, selfServe } }, bigRunner: runner, assets });
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
   return runner;
 }
 

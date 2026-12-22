@@ -4,7 +4,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
-import { activate, axeClean, changeWords, expectNoWrites, HEADLINE_LABEL, isTouch, openScreen, openSheet, order, PNG, press, sheet, tile, watch, webkitHeaders, blocksHydrated, openAsk, openThing, openChooser, headline as heroHeadline } from "./edit-sheet-support";
+import { axeClean, changeWords, expectNoWrites, HEADLINE_LABEL, isTouch, openScreen, openSheet, order, PNG, press, sheet, tile, watch, webkitHeaders, blocksHydrated, openAsk, openThing, openChooser, headline as heroHeadline, fromChanges } from "./edit-sheet-support";
 
 // Try-it mode with the tap sheet (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md, P10): the walk a visitor makes with
 // no sign-in (no hl_edit cookie; "/?try-it") at 390 wide: tap the words and change them (in the top card on a touch screen, in place with
@@ -63,9 +63,8 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar).toBeVisible();
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    // The demo says nothing is saved, where the owner's bar has Review and publish (which a demo never has).
-    await expect(bar.getByText(NOTE)).toBeVisible();
-    await expect(bar.getByRole("button", { name: "Review and publish" })).toHaveCount(0);
+    // Nothing to publish yet, so no Publish.
+    await expect(bar.getByRole("button", { name: "Publish" })).toBeHidden();
     await expect(bar.getByRole("button", { name: "Undo last change" })).toBeHidden();
     await axeClean(page);
 
@@ -91,7 +90,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
       await page.keyboard.press("Enter");
     }
     await expect(hero).toHaveText("Words I changed in the demo");
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
     // A fixed image: the sheet says why it cannot be changed. The template's sections draw no photo of their own, so one is put in.
     await page.evaluate(() => {
@@ -129,7 +128,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     await press(picker.getByRole("button", { name: /^Questions and answers/ }), touch);
     await expect(picker).toBeHidden();
     await expect(page.locator('[data-hl-sect="new"]')).toHaveCount(1);
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     expect((await order(page)).length).toBe(before.length + 1);
 
     // STATUS item 42: the new section's headline is tapped and changed like any other.
@@ -138,7 +137,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     await fresh.scrollIntoViewIfNeeded();
     await changeWords(page, fresh, touch, "What people ask first");
     await expect(fresh).toHaveText("What people ask first");
-    await expect(bar.getByText("3 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
     await axeClean(page);
 
     // Section: Move (the new section went in right after the top one, so it moves down one).
@@ -146,18 +145,19 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     const mv = await openSheet(page, fresh, touch);
     const secScreen = await openScreen(page, mv, "Section", touch);
     await press(secScreen.getByRole("button", { name: "Move down", exact: true }), touch);
-    await expect(bar.getByText(/^Moved Questions and answers down, now section \d+ of \d+$/)).toBeAttached();
+    await expect(bar.getByText(/^Moved “.+” down, now section \d+ of \d+$/)).toBeAttached();
     expect(await order(page)).not.toEqual(before2);
     await axeClean(page);
     await page.keyboard.press("Escape");
     await expect(mv).toBeHidden();
 
-    // Nothing is published: there is no Review and publish, only the demo's own words.
-    await expect(bar.getByRole("button", { name: "Review and publish" })).toHaveCount(0);
+    // Nothing is published: there is no Publish, only the demo's own words.
+    await expect(bar.getByRole("button", { name: "Publish" })).toHaveCount(0);
+    await press(bar.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText(NOTE)).toBeVisible();
 
     // Reset puts the page back as it was.
-    await Promise.all([page.waitForEvent("load"), activate(page, bar.getByRole("button", { name: "Reset" }), touch)]);
+    await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await expect(heroHeadline(page)).toHaveText(original);
     expect(await order(page)).toEqual(before);
@@ -204,7 +204,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     await openChooser(page, dlg, touch, { name: "team.png", mimeType: "image/png", buffer: PNG });
     await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
     await expect(img).toHaveAttribute("src", /^data:image\/png/);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
     await openScreen(page, dlg, "Describe it", touch);
     // The description is required.
@@ -216,9 +216,9 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     await expect(dlg).toBeHidden();
     await expect(img).toHaveAttribute("src", /^data:image\/png/);
     await expect(img).toHaveAttribute("alt", "A tiny test picture");
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
-    await Promise.all([page.waitForEvent("load"), activate(page, bar.getByRole("button", { name: "Reset" }), touch)]);
+    await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
     await expect(page.locator('[data-block="photo-text"] [data-hl-f="/image"] img').first()).toHaveAttribute("src", originalSrc!);
     expectNoWrites(seen);
   });
@@ -284,7 +284,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     await press(view.getByRole("button", { name: "Short and sweet" }), touch);
     await expect(view).toBeHidden();
     await expect(hero).toHaveText("Short and sweet");
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
     expect(sent).toHaveLength(2);
     expect(sent[1]).toMatchObject({ page: "/", suggest: { pointer: "/blocks/0/content/title", style: "shorter" }, token: "test-token-2" });

@@ -44,7 +44,7 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
   await ownerSession(page, context, browserName, files(), { assets, site: { ...SITE, catalog: true }, ...(ai ? { ai } : {}) });
   await page.goto(path);
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   return { bar, touch: isTouch(testInfo) };
 }
 
@@ -98,13 +98,13 @@ test("a card opens its Piece screen; it is axe-clean with big targets, and the n
   const again = sheet(page, PIECE);
   await expect(again).toBeVisible();
   await expect(nameLine(again)).toHaveText("Tall jug, ash glaze (new)");
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(again.getByRole("button", { name: /^Name: Tall jug, ash glaze \(new\)/ })).toBeFocused();
 
   // The piece's own page opens the same tile, and Undo takes the change back.
   await page.keyboard.press("Escape");
   await bar.getByRole("button", { name: /^Undo/ }).click();
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
 });
 
 test("photos: make cover, earlier and later reorder them, Remove keeps at least one, and Add a photo uploads", async ({ page, context, browserName }, testInfo) => {
@@ -119,7 +119,7 @@ test("photos: make cover, earlier and later reorder them, Remove keeps at least 
 
   await activate(page, view.getByRole("group", { name: "Photo 3 of 4" }).getByRole("button", { name: "Make cover" }), touch);
   await expect.poll(() => photoAlts(view)).toEqual([c, a, b, d]);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await activate(page, view.getByRole("group", { name: "Photo 1 of 4, the cover" }).getByRole("button", { name: "Later" }), touch);
   await expect.poll(() => photoAlts(view)).toEqual([a, c, b, d]);
   await activate(page, view.getByRole("group", { name: "Photo 4 of 4" }).getByRole("button", { name: "Earlier" }), touch);
@@ -152,14 +152,14 @@ test("filters save as one change, and a piece is marked unavailable and availabl
   await expect(size.getByRole("checkbox", { name: other.label })).not.toBeChecked();
   await size.getByRole("checkbox", { name: other.label }).check();
   await press(view.getByRole("button", { name: "Save filters" }), touch);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(view.getByRole("button", { name: "Save filters" })).toBeFocused();
   await expect(size.getByRole("checkbox", { name: other.label })).toBeChecked();
 
   await press(view.getByRole("button", { name: "Mark unavailable" }), touch);
   await expect(view.getByText("Not available right now", { exact: true })).toBeVisible();
   await expect(view.getByRole("button", { name: "Mark available" })).toBeFocused();
-  await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+  await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
   await axeClean(page);
   await press(view.getByRole("button", { name: "Mark available" }), touch);
   await expect(view.getByText("Not available right now", { exact: true })).toHaveCount(0);
@@ -172,7 +172,7 @@ test("a hidden piece is found under Catalog, Not on your site, and shown again; 
   await press(view.getByRole("button", { name: "Hide from the site" }), touch);
   await expect(view.getByText("Hidden from your site")).toBeVisible();
   await expect(view.getByRole("button", { name: "Show on the site again" })).toBeFocused();
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await press(tile(view, "More"), touch);
   await activate(page, tile(sheet(page, "More"), "Catalog"), touch);
   const list = sheet(page, "Your pieces");
@@ -227,7 +227,7 @@ test("New, Piece: a short form with a photo starts a draft, and Show on the site
   await expect(piece.getByText("Draft: not on your site yet")).toBeVisible();
   await expect(piece.getByText("Visitors see: Price on request")).toBeVisible();
   await expect(piece.getByRole("button", { name: "Hide from the site" })).toHaveCount(0);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await axeClean(page);
   await press(piece.getByRole("button", { name: "Show on the site", exact: true }), touch);
   await expect(piece.getByText("Draft: not on your site yet")).toHaveCount(0);
@@ -258,13 +258,13 @@ test("a piece's amount shows the new visitor price and saves as one step with Un
   await expectTargets(view);
   if (touch) expect((await sheet(page).boundingBox())!.height).toBeLessThanOrEqual(844 * 0.55);
   await press(save, touch);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(view.getByLabel("Adds with Ash")).toHaveValue("10");
   await expect(view.getByLabel("Adds with Ash")).toBeFocused();
   await expect.poll(async () => (await view.getByText(/^Visitors see:/).first().textContent()) ?? "").not.toBe(before);
   await page.keyboard.press("Escape");
   await bar.getByRole("button", { name: /^Undo/ }).click();
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
 
   const again = await openPiece(page, card(page, AMOUNTS.slug), touch, String(AMOUNTS.data["name"]));
   const ash = again.getByRole("group", { name: "Prices" }).getByLabel("Adds with Ash");
@@ -285,7 +285,7 @@ test("a piece's amount shows the new visitor price and saves as one step with Un
 
   // Option groups are tick boxes: ticking one shows its rows, and the group and its first amount save as one step with Undo.
   await page.goto(`/blocks/catalog/${MUG.slug}`);
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   const mug = await openPiece(page, page.locator("h1").first(), touch, String(MUG.data["name"]));
   const mugPrices = mug.getByRole("group", { name: "Prices" });
   const sizeBox = mugPrices.getByRole("group", { name: "Option groups" }).getByRole("checkbox", { name: "Size" });
@@ -295,12 +295,12 @@ test("a piece's amount shows the new visitor price and saves as one step with Un
   await mugPrices.getByLabel("Adds with Small").fill("5");
   await expect(mugPrices.getByRole("status")).toHaveText(/Ready to save\.$/);
   await press(mugPrices.getByRole("button", { name: /^(Save prices|Change \d+ prices)$/ }), touch);
-  await expect(bar.getByText("2 unpublished changes")).toBeVisible(); // the options and the amounts: two edits, one Undo step
+  await expect(bar.getByText("2 changes", { exact: true })).toBeVisible(); // the options and the amounts: two edits, one Undo step
   await expect(mug.getByRole("group", { name: "Option groups" }).getByRole("checkbox", { name: "Size" })).toBeChecked();
   await expect(mug.getByLabel("Adds with Small")).toHaveValue("5");
   await page.keyboard.press("Escape");
   await bar.getByRole("button", { name: /^Undo/ }).click();
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
 });
 
 test("the Prices screen: a change that moves ten or more prices warns and says how many, and still saves", async ({ page, context, browserName }, testInfo) => {
@@ -340,7 +340,7 @@ test("the Prices screen: a change that moves ten or more prices warns and says h
   await expect(view.locator("[aria-invalid=true]")).toHaveCount(1);
   await amount.fill("25");
   await press(view.getByRole("button", { name: /^Change \d+ prices$/ }), touch);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(sheet(page, "Prices").locator("p.snote").filter({ hasText: "Changed, not published." })).toBeVisible();
   await expect(sheet(page, "Prices").getByRole("group", { name: "Celadon", exact: true }).getByLabel("Amount")).toHaveValue("25");
   await expect(sheet(page, "Prices").getByRole("group", { name: "Celadon", exact: true }).getByLabel("Amount")).toBeFocused();
@@ -368,15 +368,15 @@ test("a bulk price ask is said back with the Worker's lines and a warning, and B
   await expect(say.getByRole("listitem").filter({ hasText: /^This changes the price of \d+ pieces\.$/ })).toBeVisible();
   await expect(say.locator(".warnbox").getByText("That's a lot of prices. Look at the preview before you publish.")).toBeVisible();
   await expect(say.getByText("This uses 5 of your credits. Build it?")).toBeVisible();
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   await axeClean(page);
   await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   // The show-what-changed tour names the change, and the history step is the one change.
   await expect(page.getByRole("status").filter({ hasText: "Changed: Small prices up 5%" })).toBeVisible();
   const undo = bar.getByRole("button", { name: /^Undo: Small prices up 5%/ });
   await expect(undo).toBeVisible();
   await axeClean(page);
   await activate(page, undo, touch);
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
 });
