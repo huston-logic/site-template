@@ -275,7 +275,8 @@ test.describe("the Quick changes card", () => {
       const xs = await links.evaluateAll((nodes) => new Set(nodes.map((n) => Math.round(n.getBoundingClientRect().x))).size);
       expect(xs).toBe(columns);
       for (const link of await links.all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await page.keyboard.press("Tab");
+      // The keyboard goes from "Edit this site" straight into the card.
+      await page.locator('.tile[data-tone="lead"] a').focus();
       await page.keyboard.press("Tab");
       await expect(links.first()).toBeFocused();
       expect(await links.first().evaluate((node) => getComputedStyle(node).outlineStyle)).toBe("solid");

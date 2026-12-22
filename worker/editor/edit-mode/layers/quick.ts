@@ -338,6 +338,8 @@ export const QUICK_SCRIPT = `
     ui.root.appendChild(el("style", "", ".quick button.act{height:auto;line-height:1.35;padding-top:8px;padding-bottom:8px;text-wrap:balance}" +
       ".quick button.qmore{justify-content:center;font-weight:600}" +
       ".quick .qelse{margin:10px 0 0;padding-top:8px;border-top:1px solid " + C.line + "}" +
+      /* "Quick changes" is longer than "More": on a phone the bar's buttons are narrower, so with no change it stays one row. */
+      "@media (max-width:430px){.bar .row>button{padding-left:8px;padding-right:8px;min-width:44px}}" +
       /* The narrowest phones: the words in the empty ask box stay whole. */
       "@media (max-width:359px){.linerow textarea{padding-left:8px;padding-right:2px}.linerow textarea::placeholder{font-size:.8125rem}}"));
     ui.point = el("p", "ol");

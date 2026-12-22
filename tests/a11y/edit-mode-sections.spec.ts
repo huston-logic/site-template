@@ -139,7 +139,7 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     // Back to the home page, where the sheet offers a way to the new page; then review, publish and watch it go live.
     await press(note.getByRole("link", { name: "Back to the home page" }), touch);
     await expect(page).toHaveURL(/\/$/);
-    await expect(bar.getByText(/changes?$/)).toBeVisible();
+    await expect(bar.getByText(/\d+ changes?$/)).toBeVisible();
     dlg = await pageRows(page, heroHeading, touch);
     await expect(dlg.getByRole("button", { name: /^Our process/ })).toBeVisible();
     await page.keyboard.press("Escape");

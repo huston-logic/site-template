@@ -182,7 +182,7 @@ test("the sample is a site of one page: it lists itself alone, its search text c
 
   // A change on that new page is listed, but never as a link: its address is a real page of the template. The sample's own row is still one.
   await changeWords(page, page.locator(`[data-hl-page="${OTHER_PAGE.path}"] h1 [data-hl-f], [data-hl-page="${OTHER_PAGE.path}"] h1[data-hl-f]`).first(), touch, "Words on the new page");
-  await press(demoBar(page).getByRole("button", { name: /changes$/ }), touch);
+  await press(demoBar(page).getByRole("button", { name: /^\d+ changes?$/ }), touch);
   const list = sheet(page, "Your changes");
   await expect(list.getByRole("listitem").filter({ hasText: "Words on the new page" })).toHaveCount(1);
   await expect(list.getByRole("link")).toHaveCount(1);
