@@ -177,6 +177,13 @@ export const siteConfig = {
        */
       reviews: false as boolean,
       /**
+       * The site asks (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 8.2): a question with a one-tap answer on the
+       * owner home and in Edit mode, such as "Thursday is Thanksgiving. Are you closed?". Made by rules, never AI; no email is sent.
+       * On by default and, like Edit mode itself, it does nothing while the editor is off. `country` picks the list of holidays
+       * (src/nudges/holidays.ts).
+       */
+      nudges: { enabled: true as boolean, country: "US" as string },
+      /**
        * The ask box (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md): the owner types what they want and an AI
        * called by the Worker turns it into edits of the same fields. Off by default; it needs Edit mode and the Worker secret
        * ANTHROPIC_API_KEY. `model` is "claude-haiku-5-5" or "claude-sonnet-5-5"; credits are asks (1 to 1,000), daily at most monthly.

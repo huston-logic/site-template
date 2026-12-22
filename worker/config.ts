@@ -82,6 +82,8 @@ export interface EditorSiteConfig {
     catalog?: { enabled: boolean };
     /** The owner may add a review: optional so an older fixture still compiles; missing means off. */
     reviews?: boolean;
+    /** The site's questions to its owner: optional so an older fixture still compiles; missing means on, for the US (the default). */
+    nudges?: { enabled: boolean; country: string };
     ai?: Partial<Omit<AskSettings, "bigAsks">> & { bigAsks?: Partial<BigAsksSettings> };
     /** Try-it mode: optional, partial-friendly; needs neither the editor nor Edit mode. */
     tryIt?: Partial<Omit<TryItSettings, "ai">> & { ai?: Partial<TryItAiSettings> };
@@ -128,6 +130,8 @@ export interface EditorConfig {
   giftCards: boolean;
   /** The owner may add a review (`editor.editMode.reviews`): true only while Edit mode is on too. */
   reviews: boolean;
+  /** The site's questions to its owner (`editor.editMode.nudges`): `enabled` is true only while Edit mode is on too; `country` picks the holidays (src/nudges/holidays.ts). */
+  nudges: { enabled: boolean; country: string };
   /** The ask box (`editor.editMode.ai`), resolved: `enabled` is true only while the editor and Edit mode are on too. The Worker also needs ANTHROPIC_API_KEY. */
   ask: AskSettings;
 }
@@ -240,6 +244,7 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     booking: Boolean(config.booking),
     giftCards: Boolean(config.payments),
     reviews: editMode && editor?.editMode?.reviews === true,
+    nudges: { enabled: editMode && editor?.editMode?.nudges?.enabled !== false, country: editor?.editMode?.nudges?.country ?? "US" },
     ask: { ...DEFAULT_ASK_SETTINGS, ...(editor?.editMode?.ai ?? {}), bigAsks: { ...DEFAULT_BIG_ASKS, ...(editor?.editMode?.ai?.bigAsks ?? {}) }, enabled: editMode && editor?.editMode?.ai?.enabled === true },
   };
 }

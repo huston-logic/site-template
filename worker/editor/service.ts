@@ -4,6 +4,7 @@ import { DEFAULT_FORM_SETTINGS } from "../../src/forms/schema.ts";
 import { BRAND_FIXED_MESSAGE } from "../../src/settings/brand-fixed.ts";
 import { todayIn } from "../../src/settings/notice.ts";
 import { log } from "../env.ts";
+import { readMoments } from "../timed.ts";
 import { pageValueFor, uploadRepoPath } from "../uploads/paths.ts";
 import { ownerKey } from "./owner-id.ts";
 import type { UploadRecord } from "../uploads/types.ts";
@@ -588,6 +589,10 @@ export function createEditor(deps: EditorDeps): Editor {
     catalog: config.catalog,
     features: { booking: config.booking, giftCards: config.giftCards },
     reviews: config.reviews,
+    nudges: config.nudges.enabled,
+    now,
+    timeZone: config.timeZone,
+    builtMoments: () => readMoments(deps.assets, config.siteUrl),
     photoBytes: config.uploads.maxPhotoBytes,
     today,
     timedAuto: deps.timedAuto === true,
