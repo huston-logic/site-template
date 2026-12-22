@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { describe, test } from "node:test";
+import { changeName, thisThing } from "../../src/edit-mode/owner-words.ts";
 import { failingPairs } from "../../src/brand/contrast-pairs.ts";
 import { BRAND_FIXED_MESSAGE } from "../../src/settings/brand-fixed.ts";
 import { judgeSwatch } from "../../src/edit-mode/judge.ts";
@@ -170,6 +171,8 @@ describe("the demo's in-tab looks", () => {
     const sandbox: Record<string, unknown> = {
       BOOT: { tryIt: { ai: false, turnstileSiteKey: null } },
       pagePath: "/",
+      changeName,
+      thisThing,
       same,
       window: { HLJudge: { judge: judgeSwatch } },
       sessionStorage: { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) },

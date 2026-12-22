@@ -38,11 +38,11 @@ test.describe("Edit mode build 8: Business in try-it mode, at 390 wide", () => {
     await view.getByLabel("Monday opens", { exact: true }).fill("08:00");
     await view.getByLabel("Monday closes", { exact: true }).fill("12:00");
     await press(view.getByRole("button", { name: "Save facts" }), touch);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(hours.getByText("8 am to 12 pm")).toBeVisible();
     await view.getByLabel("How it sounds, in three words").fill("calm, plain, warm");
     await press(view.getByRole("button", { name: "Save voice" }), touch);
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await expect(view.getByLabel("How it sounds, in three words")).toHaveValue("calm, plain, warm");
     await axeClean(page);
   });
@@ -55,7 +55,7 @@ test.describe("Edit mode build 8: Business in try-it mode, at 390 wide", () => {
     await press(view.getByRole("button", { name: "Save facts" }), touch);
     await view.getByLabel("One example sentence").fill("We fix it once.");
     await press(view.getByRole("button", { name: "Save voice" }), touch);
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     expect(seen.filter((r) => /\/(api|owner)\//.test(new URL(r.url()).pathname)).map((r) => r.url())).toEqual([]);
   });
 });

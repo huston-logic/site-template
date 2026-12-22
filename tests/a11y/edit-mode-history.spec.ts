@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, ownerSession, otherPageUrl, OTHER_PAGE, press, SECOND_LABEL, SECOND_TEXT, sheet } from "./edit-sheet-support";
+import { activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, ownerSession, otherPageUrl, OTHER_PAGE, press, SECOND_LABEL, SECOND_TEXT, sheet, openMore, fromChanges, closeChanges } from "./edit-sheet-support";
 
 // Edit mode, build 9 (F1 and F2) in a real browser at 390 wide, signed in as the owner: Undo and Redo for unpublished changes, named
 // by their step, and the bar's count as a button that opens the change list in the sheet (newest first, a link per row that outlines
@@ -19,22 +19,22 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     // No change yet: no Undo or Redo, and the count is only words.
     await expect(bar.getByRole("button", { name: /^Undo/ })).toBeHidden();
-    await expect(bar.getByRole("button", { name: /^unpublished|^\d+ unpublished/ })).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: /^\d+ changes?$/ })).toHaveCount(0);
 
     const hero = headline(page);
     const original = await hero.innerText();
     await changeWords(page, hero, touch, NEW_HEADLINE);
     await expect(hero).toHaveText(NEW_HEADLINE);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
     // Undo names its step, by its accessible name too; Redo has nothing yet.
     const undo = bar.getByRole("button", { name: `Undo: ${HEADLINE_LABEL.toLowerCase()} on Home` });
     await expect(undo).toBeVisible();
     await expect(undo).toBeEnabled();
-    await expect(bar.getByRole("button", { name: "Redo", exact: true })).toBeDisabled();
+    await expect(bar.getByRole("button", { name: /^Redo/ })).toHaveCount(0);
     const box = await undo.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
     expect(box!.width).toBeGreaterThanOrEqual(44);
@@ -43,10 +43,10 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     const second = highlights(page);
     const secondOriginal = await second.innerText();
     await changeWords(page, second, touch, SECOND);
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: `Undo: ${SECOND_LABEL.toLowerCase()} on Home` })).toBeVisible();
 
-    await press(bar.getByRole("button", { name: "2 unpublished changes" }), touch);
+    await press(bar.getByRole("button", { name: "2 changes" }), touch);
     const list = sheet(page, "Your changes");
     await expect(list).toBeVisible();
     const rows = list.getByRole("listitem");
@@ -64,16 +64,16 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     await axeClean(page);
 
     // A row is a link to its page: here it closes the sheet, scrolls the changed thing into view and outlines it.
-    await press(list.getByRole("link", { name: new RegExp(`^${HEADLINE_LABEL}: `) }), touch);
+    await press(list.getByRole("link", { name: new RegExp(`^${HEADLINE_LABEL}: ${NEW_HEADLINE}`) }), touch);
     await expect(list).toBeHidden();
     await expect(hero).toHaveAttribute("data-hl-found", "");
     await axeClean(page);
 
     // Take back one row (the older one), from the list: only that change goes, and it is one step.
-    await press(bar.getByRole("button", { name: "2 unpublished changes" }), touch);
+    await press(bar.getByRole("button", { name: "2 changes" }), touch);
     await expect(list).toBeVisible();
     await press(list.getByRole("button", { name: `Take back: ${HEADLINE_LABEL}: ${NEW_HEADLINE}` }), touch);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(hero).toHaveText(original);
     await expect(second).toHaveText(SECOND);
     await expect(list.getByRole("listitem")).toHaveCount(1);
@@ -83,10 +83,11 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     // Undo brings the taken-back change back; Redo takes it away again.
     const undoTakeBack = bar.getByRole("button", { name: new RegExp(`^Undo: took back ${HEADLINE_LABEL.toLowerCase()} on Home$`) });
     await activate(page, undoTakeBack, touch);
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await expect(hero).toHaveText(NEW_HEADLINE);
-    await activate(page, bar.getByRole("button", { name: `Redo: took back ${HEADLINE_LABEL.toLowerCase()} on Home` }), touch);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await fromChanges(page, `Redo: took back ${HEADLINE_LABEL.toLowerCase()} on Home`, touch);
+    await closeChanges(page);
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(hero).toHaveText(original);
 
     // Undo all the way: both texts are as the page had them, and Redo walks forward again.
@@ -96,30 +97,31 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
       await activate(page, bar.getByRole("button", { name: /^Undo: / }), touch);
       await read;
     }
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await expect(hero).toHaveText(original);
     await expect(second).toHaveText(secondOriginal);
-    await expect(bar.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
-    await activate(page, bar.getByRole("button", { name: /^Redo: / }), touch);
+    await expect(bar.getByRole("button", { name: /^Undo/ })).toBeHidden();
+    await fromChanges(page, /^Redo: /, touch);
+    await closeChanges(page);
     await expect(hero).toHaveText(NEW_HEADLINE);
     await axeClean(page);
   });
 
-  test("Review and publish shows the same rows, Discard clears the history, and publishing clears it too", async ({ page }, testInfo) => {
+  test("Publish shows the same rows, Discard clears the history, and publishing clears it too", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     // The editor boots after load: wait for its bar before the first tap.
-    await expect(bar.getByText(/unpublished change|No changes yet|changes? only in this tab/).first()).toBeVisible();
+    await expect(bar.getByText(/No changes yet|\d+ changes?/).first()).toBeVisible();
     await changeWords(page, headline(page), touch, NEW_HEADLINE);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
-    await press(bar.getByRole("button", { name: "Review and publish" }), touch);
+    await press(bar.getByRole("button", { name: "Publish" }), touch);
     const review = page.getByRole("dialog", { name: "Review your changes" });
     await expect(review).toBeVisible();
     await expect(review.getByRole("list", { name: "What will change" }).getByRole("listitem")).toHaveCount(1);
     await expect(review.getByRole("list", { name: "What will change" })).toContainText(`${HEADLINE_LABEL}: ${NEW_HEADLINE}`);
-    // Review keeps the old and new words and Publish; the rows have no Take back there.
+    // Review shows the rows and Publish; the rows have no Take back there.
     await expect(review.getByRole("button", { name: "Publish" })).toBeVisible();
     await expect(review.getByRole("button", { name: /^Take back/ })).toHaveCount(0);
     await axeClean(page);
@@ -133,14 +135,14 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await page.goto(OTHER_PAGE.path);
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const aboutTitle = page.locator(OTHER_PAGE.text.selector).first();
     await changeWords(page, aboutTitle, touch, "About, in my words");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
     await page.goto("/");
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
-    await press(bar.getByRole("button", { name: "1 unpublished change" }), touch);
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+    await press(bar.getByRole("button", { name: "1 change" }), touch);
     const list = sheet(page, "Your changes");
     const link = list.getByRole("link", { name: new RegExp(`^${OTHER_PAGE.text.label}: About, in my words, on ${OTHER_PAGE.name}$`) });
     await expect(link).toBeVisible();
@@ -157,46 +159,41 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     // The editor boots after load: wait for its bar before the first tap.
-    await expect(bar.getByText(/unpublished change|No changes yet|changes? only in this tab/).first()).toBeVisible();
+    await expect(bar.getByText(/No changes yet|\d+ changes?/).first()).toBeVisible();
     const before = await page.locator("[data-hl-page] > [data-hl-b]").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-block")));
-    // Remove a section from its own sheet.
+    // Remove a section from the top of More.
     const target = highlights(page);
     await target.scrollIntoViewIfNeeded();
-    await activate(page, target, touch);
-    const dlg = sheet(page);
-    await expect(dlg).toBeVisible();
-    await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
-    await activate(page, dlg.getByRole("button", { name: "Section", exact: true }), touch);
-    const section = sheet(page, "Section");
-    await expect(section).toBeVisible();
+    const section = await openMore(page, target, touch);
     await press(section.getByRole("button", { name: "Remove", exact: true }), touch);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: /^Undo: removed .* from Home$/ })).toBeVisible();
 
-    await press(bar.getByRole("button", { name: "1 unpublished change" }), touch);
+    await press(bar.getByRole("button", { name: "1 change" }), touch);
     const list = sheet(page, "Your changes");
-    await expect(list.getByRole("listitem").first()).toContainText("Removed section:");
-    await press(list.getByRole("button", { name: /^Take back: Removed section/ }), touch);
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(list.getByRole("listitem").first()).toContainText("Removed this part of the page");
+    await press(list.getByRole("button", { name: /^Take back: Removed this part of the page/ }), touch);
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     const after = await page.locator("[data-hl-page] > [data-hl-b]").evaluateAll((nodes) => nodes.filter((n) => getComputedStyle(n).display !== "none").map((n) => n.getAttribute("data-block")));
     expect(after).toEqual(before);
   });
 
-  test("wide screens say the whole step; Undo hands focus to Redo when it has nothing left", async ({ page }, testInfo) => {
+  test("the button says Undo and its name the whole step; with nothing left, focus goes to the way to Redo", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.setViewportSize({ width: 800, height: 844 });
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     // The editor boots after load: wait for its bar before the first tap.
-    await expect(bar.getByText(/unpublished change|No changes yet|changes? only in this tab/).first()).toBeVisible();
+    await expect(bar.getByText(/No changes yet|\d+ changes?/).first()).toBeVisible();
     await changeWords(page, headline(page), touch, NEW_HEADLINE);
     const undo = bar.getByRole("button", { name: `Undo: ${HEADLINE_LABEL.toLowerCase()} on Home` });
-    await expect(undo).toHaveText(`Undo: ${HEADLINE_LABEL.toLowerCase()} on Home`);
+    await expect(undo).toHaveText("Undo");
     await activate(page, undo, touch);
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
-    // Nothing left to undo: focus moved to Redo, not lost.
-    await expect(bar.getByRole("button", { name: `Redo: ${HEADLINE_LABEL.toLowerCase()} on Home` })).toBeFocused();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(bar.getByRole("button", { name: `Redo: ${HEADLINE_LABEL.toLowerCase()} on Home` })).toHaveText("Redo");
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    // Nothing left to undo: focus moved to the button that opens Your changes, where Redo is.
+    await expect(bar.getByRole("button", { name: "No changes yet" })).toBeFocused();
+    await fromChanges(page, `Redo: ${HEADLINE_LABEL.toLowerCase()} on Home`, touch);
+    await closeChanges(page);
+    await expect(headline(page)).toHaveText(NEW_HEADLINE);
   });
 });

@@ -97,8 +97,14 @@ export async function captureShots({ outDir, browser, baseUrl }) {
       skipped.push([name, error instanceof Error ? error.message.split("\n")[0] : String(error)]);
     }
   };
+  /** The quiet More button: under the words being typed, or on the thing's own screen. */
+  const more = async () => {
+    await page.locator('[data-act="more"]').filter({ visible: true }).last().tap({ timeout: 6000 });
+    await dialog().waitFor({ timeout: 6000 });
+  };
   const onHeadlineTile = (label) => async () => {
     await tapOn(hero);
+    await more();
     await tile(label).tap({ timeout: 6000 });
     await page.waitForTimeout(500);
   };
@@ -108,23 +114,22 @@ export async function captureShots({ outDir, browser, baseUrl }) {
       await tapOn(hero);
     });
     await step("photo", async () => {
-      await tapOn(page.locator("main img[data-hl-f]").first());
-      await tile("Image").tap({ timeout: 6000 });
+      await tapOn(page.locator("main [data-hl-photo]").first());
     });
     await step("button", async () => {
       await tapOn(page.locator("main [data-hl-f$=\"/action/label\"]").first());
-      await tile("Button").tap({ timeout: 6000 });
+      await more();
     });
-    await step("section", onHeadlineTile("Section"));
+    await step("section", async () => {
+      await page.locator("main [data-hl-b]").nth(1).tap({ position: { x: 4, y: 4 }, timeout: 6000 });
+      await dialog().waitFor({ timeout: 6000 });
+    });
     await step("switch-page", onHeadlineTile("Switch page"));
     await step("style", onHeadlineTile("Style"));
     await step("business", onHeadlineTile("Business"));
     await step("files", onHeadlineTile("Files"));
     await step("undo", async () => {
       await tapOn(hero);
-      await tile("Text").tap();
-      const change = dialog().getByRole("button", { name: "Change the words", exact: true });
-      if (await change.isVisible().catch(() => false)) await change.tap();
       const box = page.locator("[contenteditable]").first();
       await box.waitFor({ timeout: 6000 });
       await page.keyboard.press("Control+A");
@@ -137,9 +142,9 @@ export async function captureShots({ outDir, browser, baseUrl }) {
       await dialog().waitFor({ timeout: 6000 });
     });
     await step("publish", async () => {
-      // The demo never publishes, so it has no Review and publish; only the owner's bar does.
-      const review = bar.getByRole("button", { name: "Review and publish" });
-      if (!(await review.isVisible().catch(() => false))) throw new Error("the demo has no Review and publish step");
+      // The demo never publishes, so its Publish only says so; the review is the owner's.
+      const review = page.getByRole("region", { name: "Edit mode", exact: true }).getByRole("button", { name: "Publish" });
+      if (!(await review.isVisible().catch(() => false))) throw new Error("the demo has no review step");
       await review.tap();
     });
   } finally {

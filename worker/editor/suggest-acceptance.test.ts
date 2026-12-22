@@ -352,3 +352,18 @@ test("the ask box off, or on without a key: the route is a 404 and editor.js is 
   const script = await (await get(on, "/owner/edit/editor.js")).text();
   assert.equal(script.split("\n").slice(1).join("\n"), EDIT_SCRIPT.replace(ASK_MARKER + "\n", ASK_SCRIPT + "\n"));
 });
+
+test("words typed and not saved yet are the ones shortened; at most twice the field's length is read, and nothing is saved", async () => {
+  const rig = await makeOwnerRig(pages, { ai: {}, strictKv: true });
+  const typed = "Fresh bread baked every morning in town ".repeat(20);
+  const done = await suggest(rig, { style: "shorter", typed });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.outcome, "options");
+  const said = userMessageOf(rig.requests[0]);
+  assert.match(said, /Fresh bread baked every morning in town Fresh bread/);
+  const data = JSON.parse(String(/<page_data>(.*)<\/page_data>/s.exec(said)?.[1])) as { field: { current: string; max: number } };
+  assert.ok(data.field.current.length <= data.field.max * 2);
+  assert.equal((await stateOf(rig)).draft.count, 0);
+  assert.equal((await suggest(rig, { style: "shorter", typed: 5 })).status, 400);
+  assert.equal(rig.requests.length, 1);
+});

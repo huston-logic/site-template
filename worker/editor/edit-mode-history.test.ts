@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { describe, test } from "node:test";
+import { changeName, thisThing } from "../../src/edit-mode/owner-words.ts";
 import { DEFAULT_UPLOADS } from "../config.ts";
 import type { EditReviewData, EditStateData, HistoryData, LayoutSaveData } from "./edit-mode/drafts.ts";
 import { HISTORY_CAP, trimmedHistory } from "./edit-mode/history.ts";
@@ -51,7 +52,7 @@ test("every draft-changing call pushes one step with a plain label and clears re
   ok(await layout(t, { action: "move", block: "2", direction: "up" }));
   assert.match((await state(t)).history.undo ?? "", /^moved .+ up$/);
   ok(await layout(t, { action: "remove-item", block: 1, list: "/items", index: 0 }));
-  assert.match((await state(t)).history.undo ?? "", /^took out .+ from .+ on Help$/);
+  assert.equal((await state(t)).history.undo, "took out question 1 on Help");
   ok(await t.editor.pageSave(owner, { name: "Pricing", title: "Pricing", description: "What the work costs and what you get for it, in plain words and numbers.", menu: true }));
   assert.equal((await state(t)).history.undo, "new page Pricing");
   ok(await t.editor.pageDrop(owner, "/pricing"));
@@ -87,7 +88,7 @@ test("undo restores the draft exactly and redo brings it back, in order", async 
   assert.match((first.data as HistoryData).label, /^removed .+ from Help$/);
   let s = await state(t);
   assert.equal(s.draft.count, 2);
-  assert.deepEqual(words(s.history), { undo: "small line above the headline on Help", redo: first.data ? (first.data as HistoryData).label : null });
+  assert.deepEqual(words(s.history), { undo: "small heading on Help", redo: first.data ? (first.data as HistoryData).label : null });
   assert.equal(s.layout?.entries.some((entry) => entry.removed), false);
 
   ok(await undo(t));
@@ -316,7 +317,7 @@ test("the change list: newest first, plain words, the page, and a take-back requ
   assert.equal(rows.at(-1)?.href, "/help");
   assert.equal(rows.at(-1)?.target, TITLE);
   assert.ok(rows.every((row) => row.back !== null), "every row can be taken back");
-  assert.match(rows.map((row) => row.text).join("|"), /Removed section: /);
+  assert.match(rows.map((row) => row.text).join("|"), /Removed this part of the page: \u201c/);
 
   // Take back each row through the route it names; each is one step and the count goes down one at a time.
   let left = s.draft.count;
@@ -344,7 +345,7 @@ test("a moved section's row puts it back where it was", async () => {
   const t = make();
   ok(await layout(t, { action: "move", block: "2", direction: "up" }));
   const rows = (await state(t)).draft.changes ?? [];
-  const moved = rows.find((row) => row.text.startsWith("Moved section"));
+  const moved = rows.find((row) => row.text.startsWith("Moved this part of the page"));
   assert.ok(moved?.back);
   ok(await layout(t, moved.back.body));
   assert.equal((await state(t)).draft.count, 0);
@@ -371,6 +372,8 @@ describe("the demo keeps the same history in the tab", () => {
     const sandbox: Record<string, unknown> = {
       BOOT: { tryIt: { ai: false, turnstileSiteKey: null } },
       pagePath: "/",
+      changeName,
+      thisThing,
       same: (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b),
       plural: (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`,
       window: { HLJudge: { judge: judgeSwatch } },

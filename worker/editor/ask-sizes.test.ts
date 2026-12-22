@@ -585,7 +585,7 @@ test("one page too big for the outline is cut by whole sections, stays valid JSO
 
 test("the outline marks a hidden section and a list's hidden items, and numbers items in the owner's order", () => {
   const field = (pointer: string, value: string) => ({ pointer, kind: "text" as const, label: pointer, max: 90, min: 1, required: true, value });
-  const entry = (key: string, type: string, hidden = false) => ({ key, type, variant: "default", title: type, isNew: false, removed: false, moved: false, hidden, fileHidden: hidden, keep: null, up: null, down: null });
+  const entry = (key: string, type: string, hidden = false) => ({ key, type, variant: "default", title: type, heading: "", isNew: false, removed: false, moved: false, hidden, fileHidden: hidden, keep: null, up: null, down: null });
   const ctx = buildPlanContext(
     {
       pages: [
@@ -595,7 +595,7 @@ test("the outline marks a hidden section and a list's hidden items, and numbers 
           isNew: false,
           blocks: [{ index: 1, type: "faq", fields: [field("/heading", "Questions")] }],
           layout: { page: "/p", isNew: false, entries: [entry("0", "hero"), entry("1", "faq"), entry("2", "steps", true)] },
-          lists: [{ block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", min: 1, max: 5, live: 3, removed: [], added: [], refs: [2, 0, 1], moved: true, hidden: [0], fileHidden: [], canAdd: true, canRemove: true }],
+          lists: [{ block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", itemWord: "Question", min: 1, max: 5, live: 3, removed: [], added: [], refs: [2, 0, 1], moved: true, hidden: [0], fileHidden: [], canAdd: true, canRemove: true }],
         },
       ],
       draftEdits: [],

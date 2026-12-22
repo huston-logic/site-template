@@ -1,10 +1,12 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { partHeading } from "../../src/edit-mode/owner-words";
 import { deflateSync } from "node:zlib";
 import { siteConfig } from "../../site.config";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { CONTACT_PATH } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
+import { ownerWord } from "../../src/edit-mode/owner-words";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type FileChooser, type Locator, type Page, type Request as PwRequest, type TestInfo } from "@playwright/test";
@@ -101,12 +103,17 @@ export async function routeOwner(page: Page, rig: OwnerRig): Promise<void> {
     const req = route.request();
     const url = new URL(req.url());
     const headers: Record<string, string> = { ...req.headers() };
+    const sentOrigin = req.headers()["origin"];
+    const sentSite = req.headers()["sec-fetch-site"];
     for (const name of ["host", "content-length", "origin", "referer", "sec-fetch-site"]) delete headers[name];
     headers["cf-access-jwt-assertion"] = await accessToken();
     const method = req.method();
     if (method !== "GET" && method !== "HEAD") {
-      headers.origin = RIG_SITE;
-      headers["sec-fetch-site"] = "same-origin";
+      // The test server's own origin, or none, stands for the rig's site; `null` and any foreign origin go through unchanged.
+      // Playwright may not show a route the browser's Sec-Fetch-Site, so it is filled in when missing (owner-page.spec.ts
+      // checks the real one with a real server).
+      headers.origin = sentOrigin === undefined || sentOrigin === url.origin ? RIG_SITE : sentOrigin;
+      headers["sec-fetch-site"] = sentSite ?? "same-origin";
     }
     let body = method === "GET" || method === "HEAD" ? undefined : (req.postDataBuffer() ?? undefined);
     const file = chosen.get(page);
@@ -173,25 +180,26 @@ export interface TappableText {
   block: string;
   /** The field's pointer inside the block, such as "/title". */
   pointer: string;
-  /** The field's label in the block definition: the name the sheet shows for it. */
+  /** The plain word the editor shows for it (src/edit-mode/owner-words.ts), never the block definition's own label. */
   label: string;
   /** Finds it on the page that has the block (the first one). */
   selector: string;
 }
 
-const textFieldsOf = (block: string): [string, { label: string; required?: boolean }][] => {
+type TextField = { label: string; required?: boolean; max?: number; word?: string };
+const textFieldsOf = (block: string): [string, TextField][] => {
   const def = registry.find((d) => d.type === block);
   if (!def) throw new Error(`The block "${block}" is not in this site's registry (src/blocks/definitions.ts).`);
-  return Object.entries(def.fields).flatMap(([name, field]) => (field.kind === "text" ? [[name, field as { label: string; required?: boolean }] as [string, { label: string; required?: boolean }]] : []));
+  return Object.entries(def.fields).flatMap(([name, field]) => (field.kind === "text" ? [[name, field as TextField] as [string, TextField]] : []));
 };
 
-const tappable = (block: string, pointer: string, label: string): TappableText => ({ block, pointer, label, selector: `[data-block="${block}"] [data-hl-f="${pointer}"]` });
+const tappable = (block: string, pointer: string, field: TextField): TappableText => ({ block, pointer, label: ownerWord({ kind: "text", pointer, ...field }), selector: `[data-block="${block}"] [data-hl-f="${pointer}"]` });
 
 /** The first text field of `block` that is required (a headline), or optional when `optional` (an introduction). */
 export function firstTextOf(block: string, optional = false): TappableText {
   const found = textFieldsOf(block).find(([, field]) => (field.required === false) === optional);
   if (!found) throw new Error(`The block "${block}" has no ${optional ? "optional" : "required"} text field for the specs to tap.`);
-  return tappable(block, `/${found[0]}`, found[1].label);
+  return tappable(block, `/${found[0]}`, found[1]);
 }
 
 const homeFile: { blocks?: { type?: unknown; content?: Record<string, unknown> }[] } = JSON.parse(readFileSync("src/content/pages/home.json", "utf8"));
@@ -226,13 +234,13 @@ export const OPTIONAL_LINE: TappableText | null = (() => {
   for (const block of homeFile.blocks ?? []) {
     if (typeof block.type !== "string") continue;
     const field = textFieldsOf(block.type).find(([name, f]) => f.required === false && typeof block.content?.[name] === "string" && block.content[name] !== "");
-    if (field) return tappable(block.type, `/${field[0]}`, field[1].label);
+    if (field) return tappable(block.type, `/${field[0]}`, field[1]);
   }
   return null;
 })();
 
 /** The next thing on Home with words of its own: the first later section's first required text field (the template's highlights heading). */
-const homeBlocks = (homeFile.blocks ?? []) as { type: string; variant?: string }[];
+const homeBlocks = (homeFile.blocks ?? []) as { type: string; variant?: string; content?: unknown }[];
 const secondBlock = homeBlocks.slice(1).find((b) => textFieldsOf(b.type).some(([, f]) => f.required !== false));
 if (!secondBlock) throw new Error("src/content/pages/home.json needs a second section with a required text field for the specs to tap.");
 export const SECOND_TEXT: TappableText = firstTextOf(secondBlock.type);
@@ -241,6 +249,9 @@ export const SECOND_LABEL = SECOND_TEXT.label;
 export const HOME_LAST: string = String(homeBlocks[homeBlocks.length - 1]?.type);
 /** Where that section sits on Home (0 is the top one), and its title as the sheet names it. */
 export const SECOND_INDEX = homeBlocks.indexOf(secondBlock);
+/** How the editor names a Home section: its own heading in quotes, cut at 40 letters. */
+const partName = (content: unknown): string => { const words = partHeading(content); return words === "" ? "this part of the page" : `\u201c${words}\u201d`; };
+export const SECOND_PART: string = partName(secondBlock.content);
 export const SECOND_TITLE: string = registry.find((d) => d.type === secondBlock.type)?.title ?? secondBlock.type;
 /** A section the specs add to Home: the first of these library sections that the picker still offers there (not on Home already, or allowed more than once). */
 const homeTypes = homeBlocks.map((b) => b.type);
@@ -249,7 +260,9 @@ const addType = ["faq", "prose", "highlights", "steps"].find((type) => {
   return !!def && (!homeTypes.includes(type) || def.placement.maxPerPage > 1);
 });
 if (!addType) throw new Error("Every library section the specs add is already on Home at its limit.");
-export const ADD = { type: addType, title: registry.find((d) => d.type === addType)!.title };
+export const ADD = { type: addType, title: registry.find((d) => d.type === addType)!.title, part: partName(registry.find((d) => d.type === addType)!.example) };
+/** Words for a RegExp, taken as they are. */
+export const asText = (words: string): string => words.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /** How the sheet names a design: the variant's name in words (the Design screen's own rule). */
 export const designName = (variant: string): string => variant.charAt(0).toUpperCase() + variant.slice(1).replace(/-/g, " ");
@@ -322,15 +335,74 @@ export async function brandFixedRefusal(style: Locator): Promise<boolean> {
   return true;
 }
 
-/** Taps (or presses Enter on) a thing on the page and waits for the sheet. */
-export async function openSheet(page: Page, thing: Locator, touch: boolean, name?: string | RegExp): Promise<Locator> {
+/** The words being typed: the box of the top card on a touch screen, the words themselves with a mouse. */
+export async function typingBox(page: Page, touch: boolean): Promise<Locator> {
+  if (touch) {
+    const card = page.getByRole("dialog").filter({ has: page.locator("[contenteditable]") });
+    await expect(card).toBeVisible();
+    const box = card.getByRole("textbox");
+    await expect(box).toBeFocused();
+    return box;
+  }
+  const field = page.locator("[contenteditable]");
+  await expect(field).toBeFocused();
+  return field;
+}
+
+/** Taps (or presses Enter on) a thing that has a screen of its own (a photo, a section, a link, something fixed) and waits for that screen. */
+export async function openThing(page: Page, thing: Locator, touch: boolean, name?: string | RegExp): Promise<Locator> {
   await thing.scrollIntoViewIfNeeded();
   await activate(page, thing, touch);
   const dlg = sheet(page, name);
   await expect(dlg).toBeVisible();
-  // The sheet puts focus on its first row a moment after it is up; a move made before that would be undone by it.
+  // The screen puts focus on its first button a moment after it is up; a move made before that would be undone by it.
   await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
   return dlg;
+}
+
+/** Taps a thing, then the quiet button `which` that every thing has: under the words being typed, or at the end of the thing's own screen. */
+async function openQuiet(page: Page, thing: Locator, touch: boolean, which: "Ask" | "More", name?: string): Promise<Locator> {
+  await thing.scrollIntoViewIfNeeded();
+  await activate(page, thing, touch);
+  // What was tapped, by its word: the card's or the sheet's name, or the name of the words typed in place.
+  if (name !== undefined) await expect(page.getByRole("dialog", { name, exact: true }).or(page.locator(`[contenteditable][aria-label="${name}"]`)).first()).toBeVisible();
+  const quiet = page.getByRole("button", { name: which, exact: true }).and(page.locator(`[data-act="${which.toLowerCase()}"]`));
+  await expect(quiet).toBeVisible();
+  await expect(page.locator(":focus:not(#hl-edit-host)")).toHaveCount(1);
+  await activate(page, quiet, touch);
+  const dlg = sheet(page, which);
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
+  return dlg;
+}
+/** The tiles, from a tap on `thing`; `name` is the thing's own word, checked on the way. */
+export const openMore = (page: Page, thing: Locator, touch: boolean, name?: string): Promise<Locator> => openQuiet(page, thing, touch, "More", name);
+/** The ask line and what fits under it, from a tap on `thing`. */
+export const openAsk = (page: Page, thing: Locator, touch: boolean, name?: string): Promise<Locator> => openQuiet(page, thing, touch, "Ask", name);
+/** Reaches the tiles from a tap on `thing`: what most specs start from. */
+export const openSheet = openMore;
+
+/** What the bar keeps in Your changes (Show before, Redo, Discard all changes, Undo last change, Drop last ask, Reset, Exit): the count, then the button. */
+export async function fromChanges(page: Page, name: string | RegExp, touch: boolean): Promise<void> {
+  const bar = page.getByRole("region", { name: /^Edit mode/ });
+  await activate(page, bar.getByRole("button", { name: /^(\d+ changes?|No changes yet)$/ }), touch);
+  const dlg = sheet(page, "Your changes");
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
+  await press(typeof name === "string" ? dlg.getByRole("button", { name, exact: true }) : dlg.getByRole("button", { name }), touch);
+}
+/** Closes Your changes when it is still open (Redo leaves it open), so the page is there to look at. */
+export async function closeChanges(page: Page): Promise<void> {
+  await expect(sheet(page, "Your changes")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+}
+
+/** On a photo's screen, Choose a photo and the file picked in the chooser it opens. */
+export async function openChooser(page: Page, dlg: Locator, touch: boolean, file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+  const chooser = page.waitForEvent("filechooser");
+  await press(dlg.getByRole("button", { name: "Choose a photo", exact: true }), touch);
+  await chooseFile(page, await chooser, file);
 }
 
 /** A tile (or a row) of the sheet, by its word. */
@@ -348,31 +420,15 @@ export async function openScreen(page: Page, dlg: Locator, name: string, touch: 
   return view;
 }
 
-/**
- * The sheet's hero tile (Text, or Button for a button's label), then the words: with the ask box off the tile types at once, with it
- * on a screen opens first and "Change the words" is its first row. In the top card on a touch screen, in place with the keyboard on desktop.
- */
+/** Taps words (or a button): they are ready to type at once, with no sheet in between. */
 export async function startWords(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
-  const dlg = await openSheet(page, thing, touch);
-  await activate(page, dlg.getByRole("button", { name: /^(Text|Button)$/ }), touch);
-  const words = dlg.getByRole("button", { name: "Change the words", exact: true });
-  await expect(async () => {
-    const closed = await page.locator("dialog.sheet").isHidden();
-    expect(closed || (await words.isVisible())).toBe(true);
-  }).toPass();
-  if (await words.isVisible()) await activate(page, words, touch);
+  await thing.scrollIntoViewIfNeeded();
+  await activate(page, thing, touch);
   await expect(page.locator("dialog.sheet")).toBeHidden();
-  if (touch) {
-    const card = page.getByRole("dialog").filter({ has: page.locator("[contenteditable]") });
-    await expect(card).toBeVisible();
-    return card.getByRole("textbox");
-  }
-  const field = page.locator("[contenteditable]");
-  await expect(field).toBeFocused();
-  return field;
+  return typingBox(page, touch);
 }
 
-/** Changes a thing's words through the sheet. `text` null leaves the words as typed so far. */
+/** Changes a thing's words. `text` null leaves the words as typed so far. */
 export async function changeWords(page: Page, thing: Locator, touch: boolean, text: string): Promise<void> {
   const box = await startWords(page, thing, touch);
   if (touch) {

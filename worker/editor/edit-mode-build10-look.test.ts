@@ -32,7 +32,7 @@ test("a button's look is one of the site's looks, saved with the existing set, a
   assert.equal(none.isError, undefined, none.text);
   const s = await state(t);
   assert.deepEqual(s.draft.edits[0], { page: "/about", pointer: "/blocks/1/content/action/style", value: "link", before: "", label: s.draft.edits[0].label });
-  assert.match(s.draft.edits[0].label, /: look$/);
+  assert.match(s.draft.edits[0].label, /^Button look$/);
   assert.deepEqual(operationsFor({ edits: s.draft.edits, layouts: {}, pages: {} }), [{ op: "set", page: "/about", pointer: "/blocks/1/content/action/style", value: "link" }]);
   // Back to what the block draws by itself: the edit goes away.
   const gone = await save(t, "/blocks/1/content/action/style", "");

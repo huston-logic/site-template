@@ -52,8 +52,8 @@ async function publish(t: UploadsEditor): Promise<{ blocks: { type: string; cont
 test("the state answer lists each list of objects in the live page's sections, with its limits", async () => {
   const s = await state(make());
   assert.deepEqual(s.lists, [
-    { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", min: 1, max: 12, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true },
-    { block: 2, pointer: "/steps", label: "Steps", itemLabel: "Step", min: 2, max: 6, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true },
+    { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", itemWord: "Question", min: 1, max: 12, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true },
+    { block: 2, pointer: "/steps", label: "Steps", itemLabel: "Step", itemWord: "Step", min: 2, max: 6, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true },
   ]);
   assert.deepEqual((await t0().editor.editState(owner, "/nope")).data?.lists, []);
   assert.equal((await t0().editor.editState(owner, null)).data?.lists, undefined, "a status answer never reads the site");
@@ -76,8 +76,8 @@ test("add an item, edit its words, review and publish: insert_item with the fold
     {
       id: 1,
       fields: [
-        { pointer: "/blocks/1/content/items/@1/question", kind: "text", label: "Questions 4: Question", max: 140, min: 1, required: true, format: ["bold"], value: "Question 3?" },
-        { pointer: "/blocks/1/content/items/@1/answer", kind: "text", label: "Questions 4: Answer", max: 900, min: 1, required: true, format: ["bold"], value: "Answer 3." },
+        { pointer: "/blocks/1/content/items/@1/question", kind: "text", label: "Questions 4: Question", word: "Question", row: "Question 4", max: 140, min: 1, required: true, format: ["bold"], value: "Question 3?" },
+        { pointer: "/blocks/1/content/items/@1/answer", kind: "text", label: "Questions 4: Answer", word: "Answer", row: "Question 4, answer", max: 900, min: 1, required: true, format: ["bold"], value: "Answer 3." },
       ],
     },
   ]);
@@ -201,7 +201,7 @@ test("an added item's words are checked: an emptied required line, a long line a
   const t = make();
   ok(await layout(t, { action: "add-item", block: 1, list: "/items" }));
   assert.equal((await save(t, "/blocks/1/content/items/@1/question", "")).isError, true);
-  assert.match(problems(await save(t, "/blocks/1/content/items/@1/question", "x".repeat(141)))[0], /141 characters/);
+  assert.deepEqual(problems(await save(t, "/blocks/1/content/items/@1/question", "x".repeat(141))), ["This question is 141 letters. It fits 140."]);
   assert.equal((await save(t, "/blocks/1/content/items/@1/nothing", "x")).isError, true);
   assert.equal((await save(t, "/blocks/1/content/items/@2/question", "x")).isError, true, "no such added item");
   assert.equal((await save(t, "/blocks/1/content/items/@1", "x")).isError, true);
@@ -386,7 +386,7 @@ test("POST /owner/edit/layout takes the item actions and the state route answers
   assert.equal("lists" in status.body, false);
   assert.equal("uploads" in status.body, false);
   const draft = await call("/owner/edit/draft", { page: "/help", pointer: "/blocks/1/content/items/@1/answer", value: "Typed." });
-  assert.deepEqual({ ...draft.body, history: words(draft.body.history) }, { ok: true, count: 2, history: { undo: "questions 4: Answer on Help", redo: null } });
+  assert.deepEqual({ ...draft.body, history: words(draft.body.history) }, { ok: true, count: 2, history: { undo: "question 4, answer on Help", redo: null } });
 });
 
 const words = (h: unknown): { undo: unknown; redo: unknown } => ({ undo: (h as { undo: unknown }).undo, redo: (h as { redo: unknown }).redo });

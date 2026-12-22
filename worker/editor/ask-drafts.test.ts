@@ -22,7 +22,7 @@ test("an ask saves every item together, remembers what it replaced and shows las
     { pointer: INTRO, value: "Shorter intro." },
   ]);
   assert.equal(applied.isError, undefined);
-  assert.deepEqual(applied.data, { count: 2, changed: [{ pointer: TITLE, label: "Headline" }, { pointer: INTRO, label: "Introduction" }] });
+  assert.deepEqual(applied.data, { count: 2, changed: [{ pointer: TITLE, label: "Headline" }, { pointer: INTRO, label: "Paragraph" }] });
   const state = await stateOf(t);
   assert.deepEqual(valuesOf(state), { [TITLE]: "A shorter headline", [INTRO]: "Shorter intro." });
   assert.deepEqual(state.draft.lastAsk, { count: 2 });

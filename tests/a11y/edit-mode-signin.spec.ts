@@ -38,7 +38,7 @@ test.describe("when the sign-in has run out, in the editor", () => {
     await ownerSession(page, context, browserName, undefined, { assets });
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     // Access answers its own page, not JSON, once the sign-in is over.
     await page.route("**/owner/edit/draft", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html>Sign in</html>" }));
     await changeWords(page, headline(page), isTouch(testInfo), "Words after the sign-in ended");

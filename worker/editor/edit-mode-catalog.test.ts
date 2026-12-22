@@ -193,9 +193,9 @@ test("a piece's name and description: one step each, live or hidden, Undo, and p
 
 test("words are refused in plain words: empty, too long", async () => {
   const t = make();
-  assert.deepEqual(problems(await save(t, "plain-band", "/name", "   ")), ['"Name" needs some text.']);
-  assert.match(problems(await save(t, "plain-band", "/name", "x".repeat(81)))[0], /"Name" takes up to 80 characters; this has 81\./);
-  assert.match(problems(await save(t, "plain-band", "/description", "y".repeat(601)))[0], /"Description" takes up to 600 characters; this has 601\./);
+  assert.deepEqual(problems(await save(t, "plain-band", "/name", "   ")), ["This line can't be empty."]);
+  assert.deepEqual(problems(await save(t, "plain-band", "/name", "x".repeat(81))), ["This name is 81 letters. It fits 80."]);
+  assert.deepEqual(problems(await save(t, "plain-band", "/description", "y".repeat(601))), ["This description is 601 letters. It fits 600."]);
   assert.equal((await state(t)).draft.count, 0);
 });
 
@@ -438,7 +438,7 @@ test("a new piece is editable at once: words, photos, filters, availability; one
   ok(await t.editor.editHistory(owner, "redo"));
   ok(await t.editor.editHistory(owner, "redo"));
   ok(await edit("/available", null));
-  assert.equal(problems(await edit("/name", " "))[0], '"Name" needs some text.');
+  assert.equal(problems(await edit("/name", " "))[0], "This line can't be empty.");
   assert.equal(problems(await edit("/photos", []))[0], "A piece needs 1 to 6 photos.");
   s = await state(t);
   assert.equal(s.draft.count, 1);

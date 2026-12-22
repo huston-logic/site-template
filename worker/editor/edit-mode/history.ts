@@ -121,4 +121,18 @@ export interface ChangeRow {
   /** Take back: the route under /owner/edit and its body; null when this row can only be undone with Undo. */
   back: { route: string; body: Record<string, unknown> } | null;
   at: number;
+  /** The words that were there, cut at 120 letters; only for a row whose words changed. */
+  was?: string;
+}
+
+const WAS_MAX = 120;
+
+/** The old words of a change from `before` to `value`: a text's, or a photo's description when only that changed. Undefined when no words changed. */
+export function wasWords(before: unknown, value: unknown): string | undefined {
+  const photo = isObject(before) && isObject(value) && before.src === value.src;
+  const [old, now] = photo ? [before.alt, value.alt] : [before, value];
+  if (typeof old !== "string" || old === now) return undefined;
+  const one = old.replace(/\s+/g, " ").trim();
+  if (one === "") return undefined;
+  return one.length > WAS_MAX ? `${one.slice(0, WAS_MAX - 1).trimEnd()}\u2026` : one;
 }

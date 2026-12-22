@@ -203,10 +203,10 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
     default: {
       const change = await latestChange(editor);
       if (change === null) return no(400, "There is no change to undo.");
-      const result = await editor.undo(change, owner);
+      const result = await editor.undo(change, owner, { rows: true });
       const data = isObject(result.data) ? result.data : {};
       if (result.isError || typeof data.proposal_id !== "string") return no(400, result.text);
-      return jsonResponse(200, { ok: true, proposal: data.proposal_id, changeList: data.change_list, message: result.text });
+      return jsonResponse(200, { ok: true, proposal: data.proposal_id, changeList: data.change_list, changes: Array.isArray(data.changes) ? data.changes : [], message: result.text });
     }
   }
 }

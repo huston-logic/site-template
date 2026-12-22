@@ -257,10 +257,10 @@ test("a page that changed since the layout started is refused with a plain way o
   r.t.github.commitToMain({ "src/content/pages/guide.json": JSON.stringify(changed, null, 2) + "\n" });
   const late = await layout(r, { page: "/guide", action: "restore", block: "2" });
   assert.equal(late.status, 400);
-  assert.match(late.body.message ?? "", /Discard and start again/);
+  assert.match(late.body.message ?? "", /tap Discard all changes, and start again/);
   const review = await post(r, "/owner/edit/review", {});
   assert.equal(review.status, 400);
-  assert.match(review.body.message ?? "", /Discard and start again/);
+  assert.match(review.body.message ?? "", /tap Discard all changes, and start again/);
   assert.equal((await post(r, "/owner/edit/discard", {})).status, 200);
   const clean = await stateOf(r, "/guide");
   assert.equal(clean.draft.count, 0);

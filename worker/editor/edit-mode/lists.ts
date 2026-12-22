@@ -6,6 +6,7 @@
 import type { AnyBlockDefinition, ListField, ObjectField } from "../../../src/blocks/schema.ts";
 import { PAGE_PATH_RE } from "../../../src/blocks/schema.ts";
 import { editableFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
+import { itemWord, itemWords, distinctNames, ownerNames, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { isObject } from "../json.ts";
 import { has, isNewEntry, own, setPointer, type EditLike, type Layouts } from "./layout.ts";
 
@@ -37,15 +38,22 @@ export interface ListSpec {
   pointer: string;
   field: ListField;
   item: ObjectField;
+  /** What the owner reads for one item ("Question"). */
+  itemWord: string;
+  /** The type of the section that holds it. */
+  type: string;
 }
 
-export type ValuedField = EditableField & { value: unknown };
+export type ValuedField = EditableField & OwnerNames & { value: unknown };
 
 export interface ListView {
   block: number;
   pointer: string;
+  /** The definition's own names, for the AI. */
   label: string;
   itemLabel: string;
+  /** What the owner reads for one item ("Question"). */
+  itemWord: string;
   min: number;
   max: number;
   live: number;
@@ -77,7 +85,7 @@ export function listSpecs(definition: AnyBlockDefinition): ListSpec[] {
   if (definition.collection !== undefined) return [];
   const out: ListSpec[] = [];
   for (const [name, field] of Object.entries(definition.fields)) {
-    if (field.kind === "list" && field.of.kind === "object" && LIST_POINTER_RE.test(`/${name}`)) out.push({ name, pointer: `/${name}`, field, item: field.of });
+    if (field.kind === "list" && field.of.kind === "object" && LIST_POINTER_RE.test(`/${name}`)) out.push({ name, pointer: `/${name}`, field, item: field.of, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type: definition.type, word: field.itemWord }), type: definition.type });
   }
   return out;
 }
@@ -176,6 +184,15 @@ export function foldedItem(item: AddedItem, page: string, block: number, list: s
   return content;
 }
 
+/** The first words an item shows (its question, its title), to tell two items apart; "" for one with none, such as a photo. */
+export function firstWords(spec: ListSpec, content: unknown): string {
+  for (const field of editableFields(spec.item.fields, content)) {
+    const value = field.kind === "text" ? valueAt(content, field.pointer) : undefined;
+    if (typeof value === "string" && value.trim() !== "") return value;
+  }
+  return "";
+}
+
 /** A live item with the owner's edits applied. */
 function editedItem(live: unknown, page: string, block: number, list: string, index: number, edits: readonly EditLike[]): unknown {
   const content = structuredClone(live);
@@ -220,12 +237,16 @@ export function shownItems(live: readonly unknown[], draft: ListDraft | undefine
 
 const isHiddenContent = (content: unknown): boolean => isObject(content) && content.hidden === true;
 
-/** An added item's fields, with the pointers a draft edit uses (`/<list>/@<id>/question`, relative to the block's content) and labels numbered by its place. */
-export function addedFields(spec: ListSpec, id: number, place: number, content: unknown): EditableField[] {
+/** An added item's fields, with the pointers a draft edit uses (`/<list>/@<id>/question`, relative to the block's content) and names numbered by its place. */
+export function addedFields(spec: ListSpec, id: number, place: number, content: unknown): (EditableField & OwnerNames)[] {
   const filler = Array.from({ length: place - 1 }, () => null);
   const fields = editableFields({ [spec.name]: spec.field }, { [spec.name]: [...filler, content] });
   const from = `${spec.pointer}/${place - 1}`;
-  return fields.map((field) => ({ ...field, pointer: `${spec.pointer}/@${id}${field.pointer.slice(from.length)}` }));
+  return distinctNames(fields.map((field) => ({
+    ...field,
+    ...ownerNames(field, { [spec.name]: spec.field }, { type: spec.type }, valueAt(content, field.pointer.slice(from.length))),
+    pointer: `${spec.pointer}/@${id}${field.pointer.slice(from.length)}`,
+  })));
 }
 
 /** The block's lists as the owner sees them. `blocks` is the live page file's blocks; a block the layout removed has no lists. */
@@ -254,6 +275,7 @@ export function listViews(
         pointer: spec.pointer,
         label: spec.field.label,
         itemLabel: spec.item.label,
+        itemWord: spec.itemWord,
         min: spec.field.min,
         max: spec.field.max,
         live: live.length,
@@ -296,12 +318,11 @@ export type ListResult = { ok: true; draft: ListDraft | null; id?: string } | { 
 const no = (problem: string): { ok: false; problem: string } => ({ ok: false, problem });
 const NOT_THERE = "That item isn't on this page any more. Reload the page and try again.";
 
-const lower = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
-
 /** Applies one action to a list. `shown` is the list as it looks with the draft applied. Refuses, in plain words, past the list's limits. */
 export function applyListAction(current: ListDraft | undefined, action: ListAction, spec: ListSpec, live: readonly unknown[], shown: readonly ShownItem[], example: unknown): ListResult {
   const draft: ListDraft = current ? structuredClone(current) : { removed: [], added: [], base: structuredClone([...live]) };
-  const noun = lower(spec.field.label);
+  const one = spec.itemWord.toLowerCase();
+  const noun = itemWords(spec.itemWord);
   const finish = (id?: string): ListResult => {
     // An order that is the page file's own is no order at all.
     if (draft.order && draft.order.every((ref, at) => ref === naturalOrder(live.length, draft)[at]) && draft.order.length === naturalOrder(live.length, draft).length) delete draft.order;
@@ -311,7 +332,7 @@ export function applyListAction(current: ListDraft | undefined, action: ListActi
   if (action.action === "add-item") {
     if (shown.length >= spec.field.max) return no(`This section can show at most ${spec.field.max} ${noun}. Take one out before adding another.`);
     const last = shown[shown.length - 1]?.content ?? (Array.isArray(example) ? example[0] : undefined);
-    if (last === undefined) return no(`There is no ${lower(spec.item.label)} here to start from, so one can't be added.`);
+    if (last === undefined) return no(`There is no ${one} here to start from, so one can't be added.`);
     const id = draft.added.reduce((top, item) => Math.max(top, item.id), 0) + 1;
     const copy = structuredClone(last);
     if (isObject(copy)) delete copy.hidden;
@@ -321,7 +342,7 @@ export function applyListAction(current: ListDraft | undefined, action: ListActi
   }
 
   if (action.action === "restore-item") {
-    if (!draft.removed.includes(action.index)) return no(`That ${lower(spec.item.label)} isn't taken out.`);
+    if (!draft.removed.includes(action.index)) return no(`That ${one} isn't taken out.`);
     if (shown.length >= spec.field.max) return no(`This section can show at most ${spec.field.max} ${noun}. Take one out before taking another back.`);
     draft.removed = draft.removed.filter((index) => index !== action.index);
     return finish();
@@ -338,7 +359,7 @@ export function applyListAction(current: ListDraft | undefined, action: ListActi
     const step = action.direction === "up" ? -1 : 1;
     let next = at + step;
     while (next >= 0 && next < shown.length && isHiddenContent(shown[next].content)) next += step;
-    if (next < 0 || next >= shown.length) return no(`This ${lower(spec.item.label)} is already ${action.direction === "up" ? "first" : "last"}.`);
+    if (next < 0 || next >= shown.length) return no(`This ${one} is already ${action.direction === "up" ? "first" : "last"}.`);
     const order = draft.order ? [...draft.order] : naturalOrder(live.length, draft);
     const from = order.indexOf(action.index);
     const to = order.indexOf(shown[next].ref);
@@ -348,7 +369,7 @@ export function applyListAction(current: ListDraft | undefined, action: ListActi
     return finish();
   }
 
-  const tooFew = `This section needs at least ${spec.field.min} ${spec.field.min === 1 ? lower(spec.item.label) : noun}, so this one can't be taken out.`;
+  const tooFew = `This section needs at least ${spec.field.min} ${spec.field.min === 1 ? one : noun}, so this one can't be taken out.`;
   const visible = shown.filter((item) => !isHiddenContent(item.content)).length;
   if (typeof action.index === "string") {
     const id = /^@([1-9][0-9]*)$/.exec(action.index);
@@ -359,7 +380,7 @@ export function applyListAction(current: ListDraft | undefined, action: ListActi
     return finish();
   }
   if (action.index >= live.length) return no(NOT_THERE);
-  if (draft.removed.includes(action.index)) return no(`That ${lower(spec.item.label)} is already taken out.`);
+  if (draft.removed.includes(action.index)) return no(`That ${one} is already taken out.`);
   const target = shown.find((item) => item.ref === action.index);
   if (visible <= spec.field.min && !(target && isHiddenContent(target.content))) return no(tooFew);
   draft.removed = [...draft.removed, action.index].sort((a, b) => a - b);

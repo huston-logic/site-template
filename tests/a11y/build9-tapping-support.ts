@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { ownerWord } from "../../src/edit-mode/owner-words";
 import { pageFiles } from "./edit-sheet-support";
 
 // Build 9, PR 3 (T1, T2): a home page with three sections that show collections (team, testimonials, videos), between the built page's second section and its closing one (which moves from 2 to 5).
@@ -7,7 +8,7 @@ import { pageFiles } from "./edit-sheet-support";
 export const FIRST = 2;
 const KINDS = [
   { type: "team", block: FIRST, kind: "team", word: "team member", heading: "The team", key: "item:team/ann", field: "/name", text: "Ann Clay", label: "Name" },
-  { type: "testimonials", block: FIRST + 1, kind: "testimonials", word: "testimonial", heading: "Kind words", key: "item:testimonials/kim", field: "/name", text: "Kim Vale", label: "Name" },
+  { type: "testimonials", block: FIRST + 1, kind: "testimonials", word: "review", heading: "Kind words", key: "item:testimonials/kim", field: "/name", text: "Kim Vale", label: "Name" },
   { type: "video-list", block: FIRST + 2, kind: "videos", word: "video", heading: "Watch", key: "item:videos/kiln", field: "/title", text: "The kiln", label: "Title" },
 ] as const;
 
@@ -85,7 +86,7 @@ export async function demoFiles(page: Page): Promise<void> {
     file.layout.splice(FIRST, 0, ...KINDS.map((k) => ({ index: k.block, type: k.type, variant: "default", title: k.heading, position: "any", keep: null })));
     file.collections = [
       { block: FIRST, kind: "team", word: "team member", canAdd: true, fields: [{ name: "name", label: "Name", kind: "text", max: 80 }, { name: "role", label: "Role", kind: "text", max: 60 }] },
-      { block: FIRST + 1, kind: "testimonials", word: "testimonial", canAdd: false, why: "New reviews need the client's written OK first. Send this to Huston Logic.", fields: [] },
+      { block: FIRST + 1, kind: "testimonials", word: "review", canAdd: false, why: "New reviews need the client's written OK first. Send this to Huston Logic.", fields: [] },
       { block: FIRST + 2, kind: "videos", word: "video", canAdd: true, fields: [{ name: "title", label: "Title", kind: "text", max: 90 }, { name: "url", label: "Video address", kind: "video", max: 300, help: "A YouTube or Vimeo address." }] },
     ];
     await route.fulfill({ response, body: JSON.stringify(file) });
@@ -93,7 +94,7 @@ export async function demoFiles(page: Page): Promise<void> {
   await page.route("**/_try-it/docs.json", async (route) => {
     const response = await route.fetch();
     const docs = (await response.json()) as unknown[];
-    docs.push(...KINDS.map((k) => ({ key: k.key, fields: [{ pointer: k.field, kind: "text", label: k.label, max: 90, min: 1, required: true, value: k.text }], ...(k.kind === "videos" ? { link: { pointer: "/url", label: "Video address", kind: "video", value: YOUTUBE } } : {}) })));
+    docs.push(...KINDS.map((k) => ({ key: k.key, fields: [{ pointer: k.field, kind: "text", label: k.label, word: ownerWord({ kind: "text", pointer: k.field, label: k.label, target: k.key }), max: 90, min: 1, required: true, value: k.text }], ...(k.kind === "videos" ? { link: { pointer: "/url", label: "Video address", kind: "video", value: YOUTUBE } } : {}) })));
     await route.fulfill({ response, body: JSON.stringify(docs) });
   });
 }

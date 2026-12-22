@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { SAMPLE_PATH, sampleSite } from "../../src/content/sample-site";
-import { axeClean, changeWords, expectNoWrites, isTouch, openScreen, openSheet, OTHER_PAGE, press, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { axeClean, changeWords, expectNoWrites, isTouch, openScreen, openSheet, OTHER_PAGE, press, sheet, watch, webkitHeaders, fromChanges } from "./edit-sheet-support";
 
 // The sample page (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 4.1): a made-up small business the try-it demo
 // edits in full. The page is clean for a visitor, the demo starts on it, each kind of thing on it can be changed, and its
@@ -74,7 +74,7 @@ test("every word and link of the frame is the sample's, and no placeholder shows
   await expect(page.locator('[data-block="latest-posts"] article')).toHaveCount(2);
 });
 
-test("the demo starts, and each kind of thing opens a sheet that can change it", async ({ page }, testInfo) => {
+test("the demo starts, and each kind of thing opens what can change it", async ({ page }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);
   await startDemo(page, SAMPLE_PATH);
@@ -105,15 +105,16 @@ test("the hours come from the sample business, and a change to them shows on the
   const touch = isTouch(testInfo);
   await startDemo(page, SAMPLE_PATH);
   const hours = details(page).locator('[data-hl-f="/hours"]');
-  // The editor has no slot for the hours themselves yet (a tap on them says so), so the way to them is the Business screen.
+  // A tap on the hours opens the Business screen, scrolled to them.
   await press(hours.locator("dd").first(), touch);
-  await expect(sheet(page)).toBeVisible();
-  const view = await openScreen(page, sheet(page), "Business", touch);
+  const view = sheet(page, "Business");
+  await expect(view).toBeVisible();
+  await expect(view.getByText("Opening hours", { exact: true })).toBeInViewport();
   await expect(view.getByLabel("Monday opens", { exact: true })).toHaveValue("08:00");
   await expect(view.getByLabel("Saturday closes", { exact: true })).toHaveValue("13:00");
   await view.getByLabel("Saturday closes", { exact: true }).fill("15:00");
   await press(view.getByRole("button", { name: "Save facts" }), touch);
-  await expect(demoBar(page).getByText("1 change, only in this tab")).toBeVisible();
+  await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
   await expect(hours.getByText("9 am to 3 pm")).toBeVisible();
 });
 
@@ -123,32 +124,32 @@ test("the sample keeps its changes to itself: the site's pages never show them, 
   const sitePhone = phoneIn(page.locator("footer"));
   const before = await sitePhone.innerText();
   await changeWords(page, sitePhone, touch, "(555) 010-0111");
-  await expect(demoBar(page).getByText("1 change, only in this tab")).toBeVisible();
+  await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
 
   await startDemo(page, SAMPLE_PATH);
   await expect(phoneIn(details(page))).toHaveText(sampleSite.business.phone);
   await changeWords(page, phoneIn(details(page)), touch, "(555) 010-0122");
-  await expect(demoBar(page).getByText("1 change, only in this tab")).toBeVisible();
+  await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
   await expect(phoneIn(page.locator("footer"))).toContainText("(555) 010-0122");
 
   await page.goto("/?try-it");
-  await expect(demoBar(page).getByText("1 change, only in this tab")).toBeVisible();
+  await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
   await expect(sitePhone).toContainText("(555) 010-0111");
 
   // The sample's own change is still there after the move, and Reset there leaves the site's change alone.
   await page.goto(`${SAMPLE_PATH}?try-it`);
   await expect(phoneIn(details(page))).toHaveText("(555) 010-0122");
-  await press(demoBar(page).getByRole("button", { name: "Reset" }), touch);
+  await fromChanges(page, "Reset", touch);
   await expect(demoBar(page).getByText("No changes yet")).toBeVisible();
   await expect(phoneIn(details(page))).toHaveText(sampleSite.business.phone);
   await page.goto("/?try-it");
-  await expect(demoBar(page).getByText("1 change, only in this tab")).toBeVisible();
+  await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
 
   // Leaving the demo clears both. (startDemo waits for the editor: a key pressed before it has started is lost.)
   await startDemo(page, SAMPLE_PATH);
   await changeWords(page, phoneIn(details(page)), touch, "(555) 010-0133");
-  await expect(demoBar(page).getByText("1 change, only in this tab")).toBeVisible();
-  await press(demoBar(page).getByRole("button", { name: "Exit" }), touch);
+  await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
+  await fromChanges(page, "Exit", touch);
   await expect(demoBar(page)).toHaveCount(0);
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith("hl-try")))).toEqual([]);
   await startDemo(page, "/");
@@ -166,7 +167,7 @@ test("the sample is a site of one page: it lists itself alone, its search text c
   await expect(form.getByLabel("Description for search")).toHaveValue(sampleSite.description);
   await form.getByLabel("Description for search").fill("A description for search that is long enough to be kept, written on the sample.");
   await press(form.getByRole("button", { name: "Save" }), touch);
-  await expect(demoBar(page).getByText("1 change, only in this tab")).toBeVisible();
+  await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.sheet")).toBeHidden();
@@ -181,7 +182,7 @@ test("the sample is a site of one page: it lists itself alone, its search text c
 
   // A change on that new page is listed, but never as a link: its address is a real page of the template. The sample's own row is still one.
   await changeWords(page, page.locator(`[data-hl-page="${OTHER_PAGE.path}"] h1 [data-hl-f], [data-hl-page="${OTHER_PAGE.path}"] h1[data-hl-f]`).first(), touch, "Words on the new page");
-  await press(demoBar(page).getByRole("button", { name: /changes, only in this tab$/ }), touch);
+  await press(demoBar(page).getByRole("button", { name: /changes$/ }), touch);
   const list = sheet(page, "Your changes");
   await expect(list.getByRole("listitem").filter({ hasText: "Words on the new page" })).toHaveCount(1);
   await expect(list.getByRole("link")).toHaveCount(1);

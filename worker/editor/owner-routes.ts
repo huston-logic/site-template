@@ -107,6 +107,18 @@ function formActionFor(redirectUri: string, loopback: boolean): string | undefin
   return undefined;
 }
 
+/**
+ * Whether a POST to the owner page came from this site's own page. The page is served with `Referrer-Policy: no-referrer`, so a
+ * browser sends `Origin: null` with a plain form post from it (a `fetch` post still sends the real origin). `null` alone says
+ * nothing (a sandboxed frame or another site can send it too), so it is accepted only with `Sec-Fetch-Site: same-origin`: that is
+ * a forbidden header name, which the browser sets and page script cannot.
+ */
+export function sameOriginPost(headers: { origin: string | null; site: string | null }, siteUrl: string): boolean {
+  const { origin, site } = headers;
+  if (origin === siteUrl) return site === null || site === "same-origin";
+  return origin === "null" && site === "same-origin";
+}
+
 export async function handleOwner(request: Request, ctx: OwnerContext): Promise<Response> {
   const { editor, config } = ctx;
   const owner = await ownerFromRequest(request, config, ctx.fetch);
@@ -174,8 +186,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
   let form: URLSearchParams | null = null;
   if (method === "POST") {
     const refuse = (): Response => message("Not allowed", "That form didn't come from this page.", 403);
-    const site = request.headers.get("Sec-Fetch-Site");
-    if (request.headers.get("Origin") !== config.siteUrl || (site !== null && site !== "same-origin")) return refuse();
+    if (!sameOriginPost({ origin: request.headers.get("Origin"), site: request.headers.get("Sec-Fetch-Site") }, config.siteUrl)) return refuse();
     if (path === "/owner/uploads") {
       if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/form-data")) return refuse();
       const post = await postUploads(request, editor, config.uploads);

@@ -1,7 +1,10 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { siteConfig } from "../../site.config";
 import { renderConfirm, renderConnections, renderConsent, renderMessage, renderOwnerHome, renderRemoveConfirm, type PageBase, type UploadsSection } from "../../worker/editor/owner-page";
+import { JPEG, makeRig, pageFiles, RIG_SITE, rigs, type OwnerRig } from "./edit-sheet-support";
 
 // Same tag set as site.a11y.spec.ts.
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -95,5 +98,150 @@ test.describe("the home tiles", () => {
       const outline = await page.evaluate(() => getComputedStyle(document.activeElement!.closest(".tile")!).outlineStyle);
       expect(outline).toBe("solid");
     });
+  }
+});
+
+interface Post {
+  origin?: string;
+  site?: string;
+  status: number;
+}
+
+/**
+ * A real HTTP server in front of the rig. A Playwright route never sees Sec-Fetch-Site (the browser adds it after interception), so
+ * only a real server shows what a browser sends. The browser's Origin and Sec-Fetch-Site go to the Worker unchanged, except that
+ * this server's own origin stands for the rig's site.
+ */
+async function serveOwner(rig: OwnerRig): Promise<{ base: string; posts: Post[]; close(): void }> {
+  const token = await (await rigs()).accessToken();
+  const posts: Post[] = [];
+  let base = "";
+  const server = createServer((req, res) => {
+    const record = (status: number): void => {
+      if (req.method === "POST") posts.push({ origin: req.headers.origin, site: req.headers["sec-fetch-site"] as string | undefined, status });
+    };
+    void (async () => {
+      try {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk as Buffer);
+        const headers = new Headers();
+        for (const name of ["content-type", "accept", "origin", "sec-fetch-site"]) {
+          const value = req.headers[name];
+          if (typeof value === "string") headers.set(name, name === "origin" && value === base ? RIG_SITE : value);
+        }
+        headers.set("cf-access-jwt-assertion", token);
+        const method = req.method ?? "GET";
+        const response = await rig.handle(new globalThis.Request(`${RIG_SITE}${req.url}`, { method, headers, ...(method === "POST" ? { body: new Uint8Array(Buffer.concat(chunks)) } : {}) }));
+        const body = Buffer.from(await response.arrayBuffer());
+        record(response.status);
+        res.writeHead(response.status, Object.fromEntries(response.headers));
+        res.end(body);
+      } catch (error) {
+        // The cause goes to the test log, never into the page the browser gets.
+        console.error("serveOwner:", error);
+        record(500);
+        res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+        res.end("The test server failed. The cause is in the test log.");
+      }
+    })();
+  });
+  await new Promise<void>((done) => server.listen(0, "localhost", done));
+  base = `http://localhost:${(server.address() as AddressInfo).port}`;
+  return { base, posts, close: () => (server.closeAllConnections(), void server.close()) };
+}
+
+/** A rig whose owner has uploaded one photo. */
+async function rigWithUpload(): Promise<{ rig: OwnerRig; id: string }> {
+  const rig = await makeRig(pageFiles());
+  const form = new FormData();
+  form.append("file", new File([JPEG], "Shop front.jpg", { type: "image/jpeg" }));
+  const added = await rig.handle(
+    new globalThis.Request(`${RIG_SITE}/owner/uploads`, { method: "POST", headers: { origin: RIG_SITE, accept: "application/json", "cf-access-jwt-assertion": await (await rigs()).accessToken() }, body: form }),
+  );
+  expect(added.status).toBe(200);
+  const { upload } = (await added.json()) as { upload: { id: string } };
+  return { rig, id: upload.id };
+}
+
+test("a plain form on the owner page is accepted with the headers a real browser sends", async ({ page }) => {
+  const { rig, id } = await rigWithUpload();
+  const server = await serveOwner(rig);
+  try {
+    await page.goto(`${server.base}/owner/uploads/remove?upload=${id}`);
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Removed");
+    // What the browser sent for a plain form post from a no-referrer page.
+    expect(server.posts).toEqual([{ origin: "null", site: "same-origin", status: 200 }]);
+  } finally {
+    server.close();
+  }
+});
+
+const attr = (value: string): string => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** The real remove-confirm form as another page would copy it: the same fields and values, posting to the owner server. */
+async function copiedRemoveForm(page: Page, base: string, id: string): Promise<string> {
+  await page.goto(`${base}/owner/uploads/remove?upload=${id}`);
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Remove", exact: true }) });
+  const action = await form.getAttribute("action");
+  const fields = await form.locator("input").evaluateAll((nodes) => nodes.map((n) => ({ name: n.getAttribute("name") ?? "", value: n.getAttribute("value") ?? "" })));
+  expect(action).toBeTruthy();
+  expect(fields.length).toBeGreaterThan(0);
+  const inputs = fields.map((f) => `<input type="hidden" name="${attr(f.name)}" value="${attr(f.value)}">`).join("");
+  return `<form method="post" action="${attr(new URL(action ?? "", base).href)}">${inputs}<button type="submit">Send</button></form>`;
+}
+
+/** Another site to the browser: 127.0.0.1, while the owner server is on localhost. */
+async function serveHostile(html: string, headers: Record<string, string> = {}): Promise<{ url: string; close(): void }> {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...headers });
+    res.end(`<!doctype html><html lang="en"><title>Another site</title>${html}</html>`);
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, close: () => (server.closeAllConnections(), void server.close()) };
+}
+
+const REFUSED: Post = { origin: "null", site: "cross-site", status: 403 };
+
+test("a no-referrer page on another site cannot post the owner's form", async ({ page }) => {
+  const { rig, id } = await rigWithUpload();
+  const server = await serveOwner(rig);
+  let hostile: Awaited<ReturnType<typeof serveHostile>> | undefined;
+  try {
+    hostile = await serveHostile(await copiedRemoveForm(page, server.base, id), { "referrer-policy": "no-referrer" });
+    await page.goto(hostile.url);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Not allowed");
+    expect(server.posts).toEqual([REFUSED]);
+    await page.goto(`${server.base}/owner/uploads/remove?upload=${id}`);
+    await expect(page.getByRole("button", { name: "Remove", exact: true })).toBeVisible();
+  } finally {
+    hostile?.close();
+    server.close();
+  }
+});
+
+test("a sandboxed frame cannot post the owner's form", async ({ page }) => {
+  const { rig, id } = await rigWithUpload();
+  const server = await serveOwner(rig);
+  let hostile: Awaited<ReturnType<typeof serveHostile>> | undefined;
+  try {
+    const form = await copiedRemoveForm(page, server.base, id);
+    hostile = await serveHostile(`<iframe title="Offer" sandbox="allow-forms" srcdoc="${attr(form)}"></iframe>`);
+    await page.goto(hostile.url);
+    // Sent by the keyboard, and the request itself is awaited. A pointer click into the frame once sent nothing in a full run
+    // (never reproduced, 160 runs under load); a key press does not depend on where the frame is drawn, and a lost send now
+    // fails on this wait, not on the count below.
+    const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().startsWith(server.base));
+    await page.frameLocator("iframe").getByRole("button", { name: "Send" }).press("Enter");
+    await sent;
+    // The owner page forbids framing, so the frame shows nothing to check: the server's record is what was answered.
+    await expect.poll(() => server.posts.length).toBe(1);
+    expect(server.posts).toEqual([REFUSED]);
+    await page.goto(`${server.base}/owner/uploads/remove?upload=${id}`);
+    await expect(page.getByRole("button", { name: "Remove", exact: true })).toBeVisible();
+  } finally {
+    hostile?.close();
+    server.close();
   }
 });

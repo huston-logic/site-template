@@ -9,7 +9,7 @@ import { sampleSite } from "../src/content/sample-site.ts";
 import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, copyEditFonts, finishBuild, writeTryItFiles } from "./finish-build.mjs";
 import { headersText } from "./headers-text.mjs";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
-import { editableFields, valueAt } from "../src/edit-mode/fields.ts";
+import { blockFields, valueAt } from "../src/edit-mode/fields.ts";
 import { FIXTURE_TRACKING } from "../src/tracking/config.ts";
 
 // What the pieces page (src/app/(site)/blocks/sections/page.tsx) builds, in small: a hero, a plain section and a list block.
@@ -454,7 +454,7 @@ test("try-it sections carry their tappable fields with the example's values; the
   for (const type of ["hero", "faq"]) {
     const def = blockRegistry.find((d) => d.type === type);
     const section = sections.find((s) => s.type === type);
-    const expected = editableFields(def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) }));
+    const expected = blockFields(def.type, def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) }));
     assert.ok(expected.length > 0, type);
     assert.deepEqual(section.fields, expected);
   }
