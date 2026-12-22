@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
-import { brandJudgeScript, catalogScript, factsScript, itemsScript } from "./brand-judge.mjs";
+import { brandJudgeScript, catalogScript, factsScript, itemsScript, nudgesScript } from "./brand-judge.mjs";
+import { datesInWords } from "../src/nudges/dates-in-words.ts";
+import { holidaysBetween } from "../src/nudges/holidays.ts";
+import { nudgesFor, pickNudges } from "../src/nudges/rules.ts";
 import { judgeSwatch } from "../src/edit-mode/judge.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
 import { shownPrice } from "../src/catalog/shown-price.ts";
@@ -140,4 +143,57 @@ test("the catalog script scales a choice and the base prices exactly as src/cata
     assert.equal(JSON.stringify(window.HLCatalog.scaleBase(JSON.parse(JSON.stringify(items)), percent, 1)), JSON.stringify(scaleBase(items, percent, 1)), String(percent));
   }
   assert.equal(window.HLCatalog.scaleChoice(table, "size", "small", 5, 1).table.groups[1].choices[0].multiply, 1.05);
+});
+
+function loadNudges(settings) {
+  const window = {};
+  const context = vm.createContext({ window });
+  vm.runInContext(nudgesScript(settings), context);
+  return { context, window, nudges: window.HLNudges };
+}
+/** Values made inside the vm context have its own prototypes; compare them as data. */
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("the nudges script holds no import, export or eval, runs with nothing but window, and defines only window.HLNudges", () => {
+  const script = nudgesScript({ enabled: true, country: "US" });
+  assert.doesNotMatch(script, /^\s*(import|export)\b/m);
+  assert.doesNotMatch(script, /\beval\s*\(|new Function|Function\s*\(/);
+  const { window, context } = loadNudges({ enabled: true, country: "US" });
+  assert.deepEqual(Object.keys(window), ["HLNudges"]);
+  assert.deepEqual(Object.keys(context), ["window"]);
+  assert.deepEqual(Object.keys(window.HLNudges), ["country", "nudges", "pick", "holidays", "datesInWords"]);
+});
+
+test("the bundled nudge rules answer as the modules do", () => {
+  const { nudges } = loadNudges({ enabled: true, country: "US" });
+  assert.equal(nudges.country, "US");
+  assert.deepEqual(plain(nudges.holidays("2026-11-01", "2027-01-31")), holidaysBetween("US", "2026-11-01", "2027-01-31"));
+  for (const [text, today] of [["Open house March 3, 2026", "2026-12-01"], ["Closed December 24 to 26, and 1/2/2027.", "2026-12-22"], ["Call 555-0100 at 3 pm", "2026-12-22"]]) {
+    assert.deepEqual(plain(nudges.datesInWords(text, today)), datesInWords(text, today), text);
+  }
+  const week = Object.fromEntries(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => [day, { opens: "09:00", closes: "17:00" }]));
+  const input = {
+    today: "2026-11-20",
+    now: "2026-11-20T12:00:00.000Z",
+    country: "US",
+    business: { hours: week, specialHours: [] },
+    notice: { text: "Fall sale", endsOn: "2026-11-17" },
+    events: [{ name: "Open house", end: "2026-11-10", item: "events/open-house", page: "/events" }],
+    texts: [{ page: "/", pageName: "Home", pointer: "/blocks/0/content/title", text: "Join us for our very long and very friendly **autumn open house** on November 3, 2026 at the shop" }],
+    gallery: { page: "/work" },
+    draft: { count: 3, lastChange: "2026-11-18T12:00:00.000Z" },
+    facts: { firstSeen: "2026-01-01" },
+  };
+  const all = nudgesFor(input);
+  assert.ok(all.length >= 6);
+  assert.deepEqual(plain(nudges.nudges(input)), all);
+  const snoozed = { [all[0].id]: "2026-12-20" };
+  assert.deepEqual(plain(nudges.pick(all, snoozed, input.today)), pickNudges(all, snoozed, input.today));
+});
+
+test("the country is the configured one, US when the config says nothing, and no script at all when the questions are off", () => {
+  assert.equal(loadNudges(undefined).nudges.country, "US");
+  assert.equal(loadNudges({ enabled: true, country: "ZZ" }).nudges.country, "ZZ");
+  assert.deepEqual(plain(loadNudges({ enabled: true, country: "ZZ" }).nudges.holidays("2026-01-01", "2026-12-31")), []);
+  assert.equal(nudgesScript({ enabled: false, country: "US" }), "");
 });
