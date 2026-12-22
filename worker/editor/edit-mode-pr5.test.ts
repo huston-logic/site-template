@@ -49,7 +49,7 @@ const problems = (result: { isError?: boolean; data: unknown }): string[] => {
 const addItem = (t: UploadsEditor, block: number, content?: unknown) => t.editor.layoutSave(owner, { page: "/help", action: "add-item", block, list: "/items", ...(content === undefined ? {} : { content }) });
 const save = (t: UploadsEditor, page: string, pointer: string, value: unknown) => t.editor.editSave(owner, { page, pointer, value });
 const add = (t: UploadsEditor, kind: string, values: unknown, consent?: unknown) => t.editor.itemSave(owner, { action: "add-doc", kind, values, consent });
-const change = (t: UploadsEditor, key: unknown, values: unknown) => t.editor.itemSave(owner, { action: "change-doc", key, values });
+const change = (t: UploadsEditor, key: unknown, values: unknown, consent?: unknown) => t.editor.itemSave(owner, { action: "change-doc", key, values, consent });
 async function publish(t: UploadsEditor): Promise<Record<string, string>> {
   const review = await t.editor.editReview(owner);
   ok(review);
@@ -256,6 +256,13 @@ test("with the switch on a review needs the tick, then goes live like any item",
   assert.deepEqual(problems(await add(t, "testimonials", { ...review, quote: "" }, true)), ['Fill in "What they said".']);
   ok(await add(t, "testimonials", review, true));
   assert.equal((await state(t)).draft.changes?.[0].text, "Added review: Jo Park");
+  // The tick vouches for the words and the name: either one changed needs it again, the line about who they are does not.
+  for (const values of [{ ...review, quote: "The best rye anywhere." }, { ...review, name: "Joe Park" }]) {
+    for (const consent of [undefined, false, "true"]) assert.deepEqual(problems(await change(t, "testimonials/jo-park", values, consent)), ["Tick the box to say these are a real customer's words."]);
+  }
+  assert.equal((await state(t)).items?.[0].values.quote, review.quote);
+  ok(await change(t, "testimonials/jo-park", { ...review, quote: "The best rye anywhere." }, true));
+  ok(await change(t, "testimonials/jo-park", review, true));
   ok(await change(t, "testimonials/jo-park", { ...review, role: "" }));
   assert.deepEqual(JSON.parse((await publish(t))["src/content/collections/testimonials/jo-park.json"]), { status: "live", quote: review.quote, name: "Jo Park", order: 2 });
 });
@@ -288,7 +295,9 @@ test("the route passes the new parts of each body on", async () => {
   assert.equal(item.status, 200, JSON.stringify(item.body));
   assert.equal((item.body.history as { undo: string }).undo, "added a question on Help");
   assert.equal((await layout({ page: "/", action: "add-doc", kind: "testimonials", values: review, consent: true })).status, 200);
-  const changed = await layout({ page: "/", action: "change-doc", key: "testimonials/jo-park", values: { ...review, name: "Jo P." } });
+  const renamed = { page: "/", action: "change-doc", key: "testimonials/jo-park", values: { ...review, name: "Jo P." } };
+  assert.equal((await layout(renamed)).status, 400);
+  const changed = await layout({ ...renamed, consent: true });
   assert.equal(changed.status, 200, JSON.stringify(changed.body));
   assert.equal((changed.body.history as { undo: string }).undo, "changed review: Jo P.");
   assert.equal((await layout({ page: "/", action: "change-doc", key: "team/ann", values: {} })).status, 400);

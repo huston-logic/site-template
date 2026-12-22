@@ -355,7 +355,7 @@ export interface ItemInput {
   item?: unknown;
   /** `change-doc`: the added item to change, "<kind>/<slug>". */
   key?: unknown;
-  /** `add-doc` for a review: the owner ticked that the words are a real customer's. */
+  /** The owner ticked that a review's words are a real customer's: for `add-doc`, and for `change-doc` when its words or name change. */
   consent?: unknown;
 }
 
@@ -2083,6 +2083,9 @@ function build(deps: DraftDeps): Built {
       if (!entry || !isAdded(entry)) return problemsOf(["That one is already on your site. Tap its words to change them."]);
       const made: NewItem = changedItem(named.kind, entry.added, input.values, deps);
       if (!made.ok) return problemsOf(made.problems);
+      // The owner's tick vouched for these words and this name, so new ones need it again.
+      const vouched = ["quote", "name"].every((name) => made.item[name] === entry.added[name]);
+      if (named.kind === "testimonials" && !vouched && input.consent !== true) return problemsOf([CONSENT_WHY]);
       const answer = (): ToolResult<ItemSaveData> => ({ text: countText(draft), data: { count: countOf(draft), item: key, word } });
       if (deepEqual(made.item, entry.added)) return answer();
       const items: Items = { ...draft.items, [key]: { ...entry, added: made.item } };
