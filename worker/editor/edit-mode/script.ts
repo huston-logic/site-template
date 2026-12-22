@@ -5850,7 +5850,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var parts = [el("p", "", intro)];
     if (every) parts.push(el("p", "", every));
     /* The same list the bar's count opens, from the same builder, without Take back: Publish is the one thing to do here. */
-    var rowsList = draftReview && Array.isArray(res.changes) && res.changes.length > 0 ? renderChangeList(res.changes, { label: "What will change" }) : null;
+    var rowsList = Array.isArray(res.changes) && res.changes.length > 0 ? renderChangeList(res.changes, { label: "What will change" }) : null;
     /* A brand change is published only after a preview exists: the review made it, and says where it is. */
     if (res.preview) {
       var note = el("p", "", "Brand changes show on a preview first.");
@@ -5865,7 +5865,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         parts.push(holder);
       } else if (res.preview.text) parts.push(el("p", "", String(res.preview.text)));
     }
-    /* The owner reads the rows; the chat's own list, with a definition's labels in it, stands only where there are none (an undo). */
+    /* The owner reads the rows; the chat's own list stands only where there are none. */
     parts.push(rowsList || list);
     dialog("Review your changes", parts, [
       { label: "Publish", cls: "primary", run: function (ctl) { publish(res.proposal, ctl); } },
@@ -6044,7 +6044,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     say("");
     api("POST", "/owner/edit/undo").then(function (res) {
       if (!res.ok) { say(res.message); return; }
-      openReview(res, res.message);
+      openReview(res, "This takes back your last published change. Nothing is live until you publish.");
     }).catch(function (err) { failed(err); });
   }
   function publish(id, ctl) {

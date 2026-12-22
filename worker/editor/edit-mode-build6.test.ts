@@ -78,11 +78,11 @@ test("a description of 30 characters, a title over 60 and a menu name over 24 ar
   assert.equal((await state(t, "/about")).draft.count, 0);
 });
 
-test("a title that another page already uses is refused by the build", async () => {
+test("a title that another page already uses is refused in the owner's words", async () => {
   const t = make();
   const repeated = await save(t, "/about", "/title", "A plain page");
   assert.equal(repeated.isError, true);
-  assert.deepEqual(problems(repeated), ["Something in this change doesn't fit. Send this to Huston Logic."]);
+  assert.deepEqual(problems(repeated), ["Another page already uses this. Give this page its own."]);
   assert.equal((await state(t, "/about")).draft.count, 0);
 });
 
@@ -139,7 +139,7 @@ test("a button's link to an existing page is accepted; a missing page, a non-but
   assert.deepEqual(operationsFor({ edits: s.draft.edits, layouts: {}, pages: {} }), [{ op: "set", page: "/about", pointer: "/blocks/1/content/action/href", value: "/services" }]);
   const missing = await save(t, "/about", "/blocks/1/content/action/href", "/nowhere");
   assert.equal(missing.isError, true);
-  assert.deepEqual(problems(missing), ["Something in this change doesn't fit. Send this to Huston Logic."]);
+  assert.deepEqual(problems(missing), ["That page isn't on your site. Pick one of your pages."]);
   for (const pointer of ["/blocks/1/content/heading/href", "/blocks/0/content/title/href", "/blocks/1/content/image/href", "/blocks/9/content/action/href"]) {
     const refused = await save(t, "/about", pointer, "/services");
     assert.equal(refused.isError, true, pointer);

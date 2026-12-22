@@ -48,13 +48,85 @@ test("any other refusal by the site's own checks is one plain line, and the log 
   console.log = (...parts: unknown[]) => void logged.push(parts.map(String).join(" "));
   try {
     assert.equal(await refusal(t, "/blocks/0/content/title", "Secret <b>words</b>"), UNFIT);
-    assert.equal(await refusal(t, "/blocks/0/content/action/href", "/nowhere"), UNFIT);
+    assert.equal(await refusal(t, "/blocks/0/content/intro", "Nowhere [[yet]]"), UNFIT);
   } finally {
     console.log = real;
   }
   const refused = logged.filter((line) => line.includes("editor_draft_refused"));
   assert.equal(refused.length, 2);
-  assert.doesNotMatch(logged.join("\n"), /Secret|nowhere/);
+  assert.doesNotMatch(logged.join("\n"), /Secret|Nowhere/);
+});
+
+test("the rules an owner meets most are answered in their words, before the build", async () => {
+  const other = { ...page, path: "/prices", title: "What it costs", description: "What the work costs and what you get for it, in plain words and numbers." };
+  const t = makeUploadsEditor({
+    github: seedSite({
+      "src/content/pages/help.json": JSON.stringify({ ...page, blocks: [...page.blocks, { type: "photo-text", content: { image: { src: "/images/a.jpg", alt: "The shop front" }, heading: "Us", paragraphs: [{ text: "Hello." }] } }] }, null, 2) + "\n",
+      "src/content/pages/prices.json": JSON.stringify(other, null, 2) + "\n",
+      "public/images/a.jpg": "x",
+      "src/content/business.json": JSON.stringify({ name: "Acme", phone: "555 0142", email: "hi@example.com", address: [], hours: null, social: [], listings: [], staffedLocation: false }) + "\n",
+    }),
+  });
+  const said = async (target: string, pointer: string, value: unknown): Promise<string> => {
+    const result = await t.editor.editSave(owner, { page: target, pointer, value });
+    assert.equal(result.isError, true, `${pointer} ${JSON.stringify(value)}`);
+    return result.text;
+  };
+  const button = "A button should say what it does, like 'Book a visit'.";
+  for (const words of ["Click here", "read more", "Learn more \u00bb", "Here."]) assert.equal(await said("/help", "/blocks/0/content/action/label", words), button, words);
+  const photo = "Say what the photo shows in a few words, like 'A baker shaping loaves'.";
+  for (const alt of ["", "  ", "photo", "IMG_2041", "team.jpg", "ab"]) assert.equal(await said("/help", "/blocks/2/content/image", { src: "/images/a.jpg", alt }), photo, alt);
+  for (const phone of ["call me", "12"]) assert.equal(await said("settings:business", "/phone", phone), "That doesn't look like a phone number.", phone);
+  for (const email of ["me at example.com", "me@example"]) assert.equal(await said("settings:business", "/email", email), "That doesn't look like an email address.", email);
+  for (const href of ["/nowhere", "/nowhere#top", "/Not A Page"]) assert.equal(await said("/help", "/blocks/0/content/action/href", href), "That page isn't on your site. Pick one of your pages.", href);
+  for (const href of ["http://example.com", "example.com", "javascript:alert(1)", "//example.com"]) assert.equal(await said("/help", "/blocks/0/content/action/href", href), "Type a web address that starts with https://", href);
+  assert.equal(await said("/help", "/title", other.title.toUpperCase()), "Another page already uses this. Give this page its own.");
+  assert.equal(await said("/help", "/description", other.description), "Another page already uses this. Give this page its own.");
+  assert.equal((await state(t)).draft.count, 0);
+  for (const href of ["https://example.com/a", "@booking"]) assert.equal((await save(t, "/blocks/0/content/action/href", href)).isError, undefined, href);
+});
+
+test("a button may point at a page the draft is making", async () => {
+  const t = make();
+  const made = await t.editor.pageSave(owner, { name: "Prices", title: "Prices", description: "What the work costs and what you get for it, in plain words and numbers.", menu: false });
+  assert.equal(made.isError, undefined, made.text);
+  assert.equal((await save(t, "/blocks/0/content/action/href", "/prices")).isError, undefined);
+});
+
+test("a row whose words changed carries the old ones, cut at 120 letters", async () => {
+  const t = make();
+  const long = "word ".repeat(60).trim();
+  await save(t, "/blocks/0/content/intro", long);
+  await save(t, "/blocks/0/content/title", "Fresh bread daily");
+  const was = ((await state(t)).draft.changes ?? []).map((row) => row.was);
+  assert.deepEqual(was, ["Help", "A short intro."]);
+});
+
+test("Undo last change shows what it takes back in the owner's rows, with the words that are there now", async () => {
+  const t = make();
+  const publish = async (): Promise<void> => {
+    const review = await t.editor.editReview(owner);
+    const proposal = (review.data as { proposal: string }).proposal;
+    assert.equal((await t.editor.publish(proposal, "Yes.", owner)).isError, undefined);
+    await t.editor.editPublished(owner, proposal, t.github.pulls.length);
+    t.github.merge(t.github.pulls.length);
+  };
+  await save(t, "/blocks/0/content/title", "Fresh bread daily");
+  await save(t, "/blocks/0/content/intro", "New intro.");
+  await save(t, "/blocks/0/content/action/href", "/");
+  await save(t, "/blocks/1/content/items/1/question", "How long?");
+  await publish();
+  const undo = await t.editor.undo(1, owner, { rows: true });
+  assert.equal(undo.isError, undefined, undo.text);
+  const changes = (undo.data as { changes: { text: string; where: string; was?: string }[] }).changes;
+  assert.deepEqual(changes.map((row) => [row.text, row.where, row.was]), [
+    ["Headline: Help", "Help", "Fresh bread daily"],
+    ["Paragraph: A short intro.", "Help", "New intro."],
+    ["Button link: /contact", "Help", "/"],
+    ["Question 2: How long does it take?", "Help", "How long?"],
+  ]);
+  assert.doesNotMatch(JSON.stringify(changes), /Introduction|Questions 2|button text/);
+  assert.equal("changes" in ((await t.editor.undo(1, owner)).data as object), false, "the chat's answer is as it was");
 });
 
 test("a too-long item of an ask is refused in the same words", async () => {

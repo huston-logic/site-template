@@ -3,7 +3,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { editableFields } from "../../src/edit-mode/fields";
-import { activate, axeClean, changeWords, chooseFile, headline, HEADLINE_WORDS, isTouch, JPEG, makeRig, openScreen, openSheet, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, routeOwner, sheet, startWords, type OwnerRig, webkitHeaders, blocksHydrated } from "./edit-sheet-support";
+import { activate, axeClean, changeWords, chooseFile, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openScreen, openSheet, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, routeOwner, sheet, startWords, type OwnerRig, webkitHeaders, blocksHydrated } from "./edit-sheet-support";
 
 // Edit mode in a real browser: the built site, with every /owner/** request answered by the real Worker route code over the
 // editor's fakes (a fake sign-in, fake GitHub, KV and uploads). Since build 5 every change starts with a tap (or Enter) on the thing,
@@ -100,7 +100,7 @@ test.describe("Edit mode on the home page", () => {
 
     await activate(page, bar.getByRole("button", { name: "Undo last change" }), touch);
     const undo = page.getByRole("dialog", { name: "Review your changes" });
-    await expect(undo.locator("pre")).toContainText(HEADLINE_WORDS);
+    await expect(undo.getByRole("list", { name: "What will change" })).toContainText(`${HEADLINE_LABEL}: `);
     await activate(page, undo.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText("Change 2: checking")).toBeVisible();
   });

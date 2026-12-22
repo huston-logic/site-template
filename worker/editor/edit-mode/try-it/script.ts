@@ -799,7 +799,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (typeof src !== "string" || (src !== own && !uploaded)) return { problems: [thing + " can only be one chosen here."] };
     var alt = typeof value.alt === "string" ? value.alt.trim() : "";
     if (BREAK.test(alt)) return { problems: ["The photo's description has to be on one line."] };
-    if (alt === "") return { problems: ["Describe the photo so people who can't see it know what it shows."] };
+    if (alt === "") return { problems: ["Say what the photo shows in a few words, like 'A baker shaping loaves'."] };
     if (alt.length > field.altMax) return { problems: ["The photo's description can hold at most " + plural(field.altMax, "character") + "."] };
     var focus = value.focus;
     if (focus !== undefined && !FOCUS.some(function (pair) { return pair[0] === focus; })) return { problems: ["Pick one of the crop choices."] };
@@ -943,7 +943,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var value = body.value;
     if (typeof value !== "string") return tryRefuse("A link takes a page of this site or a web address.");
     var ours = site.some(function (p) { return p.path === value; });
-    if (!ours && (!/^https:\/\/\S+$/.test(value) || value.length > 300)) return tryRefuse("That address isn't one of this site's pages. Use a page of this site or a web address that starts with https://.");
+    if (!ours && (!/^https:\/\/\S+$/.test(value) || value.length > 300)) return tryRefuse(value.charAt(0) === "/" ? "That page isn't on your site. Pick one of your pages." : "Type a web address that starts with https://");
     tryKeep(body.pointer, { value: slot.hrefOrig, row: changeName(slot.field) + " link" }, value);
     return { ok: true, count: tryCount() };
   }
@@ -1432,6 +1432,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     return "";
   }
+  /* The words that were there, cut at 120 letters: a text's, or a photo's description when only that changed; undefined when no words changed. */
+  function tryWas(e) {
+    var photo = e.before && e.value && typeof e.before === "object" && typeof e.value === "object" && e.before.src === e.value.src;
+    var old = photo ? e.before.alt : e.before;
+    if (typeof old !== "string" || old === (photo ? e.value.alt : e.value)) return undefined;
+    var one = old.replace(/\s+/g, " ").trim();
+    return one === "" ? undefined : one.length > 120 ? one.slice(0, 119).trimEnd() + "…" : one;
+  }
   function tryRows() {
     var rows = [];
     var add = function (row) {
@@ -1454,7 +1462,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (list && m) list.forEach(function (x) { if (x.key === m[1] && x.removed) gone = true; });
       if (gone || tryItemGone(e)) return;
       var onPage = e.page.charAt(0) === "/";
-      add({ id: "e:" + e.page + "|" + e.pointer, text: tryEditWords(e), where: tryWhere(e.page), href: onPage ? e.page : null, target: onPage ? e.pointer : e.page + e.pointer, back: { route: "revert", body: { page: e.page, pointer: e.pointer } } });
+      add({ id: "e:" + e.page + "|" + e.pointer, was: tryWas(e), text: tryEditWords(e), where: tryWhere(e.page), href: onPage ? e.page : null, target: onPage ? e.pointer : e.page + e.pointer, back: { route: "revert", body: { page: e.page, pointer: e.pointer } } });
     });
     if (T.look && Object.keys(lookCovered).length > 0) add({ id: "look", text: "Look: " + T.look.name, where: "Your brand", href: null, target: null, back: { route: "revert", body: { page: BRAND_PAGE, pointer: "/look" } } });
     T.order.forEach(function (path) { add({ id: "p:" + path, text: "New page: " + T.pages[path].name, where: T.pages[path].name, href: null, target: null, back: { route: "page/drop", body: { path: path } } }); });

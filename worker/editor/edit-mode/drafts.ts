@@ -33,11 +33,13 @@ import { log } from "../../env.ts";
 import { GitHubError } from "../github.ts";
 import { isObject } from "../json.ts";
 import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
+import { ruleRefusal, type RuleSite } from "./own-rules.ts";
+import type { SeoEntry } from "../../../src/blocks/validate.ts";
 import { mustKeep } from "../../../src/edit-mode/sections.ts";
 import { ownerKey } from "../owner-id.ts";
 import type { Snapshot } from "../site-reader.ts";
 import { GITHUB_DOWN, type ChangeView, type Owner, type ToolResult } from "../types.ts";
-import { emptyHistory, lowerFirst, nextLabels, parseHistory, parseStamps, parseTop, pushed, quote, topOf, trimmedHistory, upperFirst, type ChangeRow, type History, type HistoryLabels, type HistoryTop } from "./history.ts";
+import { emptyHistory, lowerFirst, nextLabels, parseHistory, parseStamps, parseTop, pushed, quote, topOf, trimmedHistory, upperFirst, wasWords, type ChangeRow, type History, type HistoryLabels, type HistoryTop } from "./history.ts";
 import {
   applyLayoutAction,
   countChanges,
@@ -1739,6 +1741,25 @@ function build(deps: DraftDeps): Built {
     return outcome.ok ? null : detail ? outcome.problems : ownerProblems(outcome);
   }
 
+  /** What the owner-worded rules read: the site with the draft on it. The upload inbox is read only for a photo that comes from it. */
+  async function ruleSite(snapshot: Snapshot, draft: Draft, target: string, value: unknown): Promise<RuleSite> {
+    const uploads = isObject(value) && typeof value.src === "string" && UPLOAD_SRC_RE.test(value.src) ? await deps.uploadList() : null;
+    const edits = heldAndDraft(draft);
+    const wordsOf = (key: string, json: unknown): SeoEntry => {
+      const now = withDraftEdits({ title: valueAt(json, "/title"), description: valueAt(json, "/description") }, key, edits.filter((edit) => edit.pointer === "/title" || edit.pointer === "/description"));
+      return { file: key, title: valueAt(now, "/title"), description: valueAt(now, "/description") };
+    };
+    return {
+      hasPage: (path) => livePage(snapshot, path) !== null || has(draft.pages, path),
+      seo: () => [
+        ...[...snapshot.pages].filter(([path]) => path !== target && livePage(snapshot, path) !== null).map(([path, json]) => wordsOf(path, json)),
+        ...Object.entries(draft.pages).map(([path, page]) => ({ file: path, title: page.title, description: page.description })),
+        ...[...snapshot.items].filter(([key, json]) => key.startsWith("posts/") && `item:${key}` !== target && isObject(json) && json.status === "live").map(([key, json]) => wordsOf(`item:${key}`, json)),
+      ],
+      uploadName: (src) => uploads?.find((upload) => `upload:${upload.id}` === src)?.name,
+    };
+  }
+
   async function dropReview(draft: Draft): Promise<void> {
     if (draft.review !== undefined) await deps.discardProposal(draft.review);
     delete draft.review;
@@ -2024,6 +2045,8 @@ function build(deps: DraftDeps): Built {
       if (refused) return fail(refused.problems.join("\n"), { problems: refused.problems, ...(refused.nearest !== undefined ? { nearest: refused.nearest } : {}) });
     }
 
+    const rule = ruleRefusal({ target: page, pointer, field: located.field, value: located.value }, await ruleSite(snapshot, draft, page, located.value));
+    if (rule !== null) return problemsOf([rule]);
     const stale = staleProblems(snapshot, draft);
     if (stale.length > 0) return problemsOf(stale);
     let edits = withEdit(draft.edits, draft.published?.edits ?? [], page, pointer, located);
@@ -2060,7 +2083,8 @@ function build(deps: DraftDeps): Built {
     for (const edit of draft.edits) {
       if (!isLive(edit, draft) || covered.includes(edit)) continue;
       const onPage = isPageTarget(edit.page);
-      add({ id: `e:${edit.page}|${edit.pointer}`, text: editText(edit), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+      const was = wasWords(edit.before, edit.value);
+      add({ ...(was === undefined ? {} : { was }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
     if (draft.look && covered.length > 0) add({ id: "look", text: `Look: ${draft.look.name}`, where: where(BRAND_TARGET), href: null, target: null, back: { route: "revert", body: { page: BRAND_TARGET, pointer: "/look" } } });
     for (const [path, info] of Object.entries(draft.pages)) add({ id: `p:${path}`, text: `New page: ${info.name}`, where: info.name, href: path, target: null, back: { route: "page/drop", body: { path } } });
@@ -2533,6 +2557,8 @@ function build(deps: DraftDeps): Built {
           if (deps.fixedMenu && item.pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
           const located = locate(registry, snapshot, page, item.pointer, item.value, draft.layouts, draft.lists, draft.edits);
           if (!located.ok) return problemsOf([located.problem]);
+          const rule = ruleRefusal({ target: page, pointer: item.pointer, field: located.field, value: located.value }, await ruleSite(snapshot, draft, page, located.value));
+          if (rule !== null) return problemsOf([rule]);
           if (!touched.has(item.pointer)) touched.set(item.pointer, { prior: edits.find((edit) => edit.page === page && edit.pointer === item.pointer) ?? null, label: changeName(located.field) });
           edits = withEdit(edits, held, page, item.pointer, located);
         }

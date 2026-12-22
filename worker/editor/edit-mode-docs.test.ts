@@ -70,14 +70,14 @@ test("the summary counts pages and other details together", async () => {
   assert.equal((review.data as { summary: string }).summary, "Edit mode: 3 changes on the home page and 2 other details");
 });
 
-test("the business phone: saved, painted from the draft, and the editor's own validator judges it", async () => {
+test("the business phone: saved, painted from the draft, and the validator's own rule judges it", async () => {
   const t = site();
   assert.equal((await save(t, BUSINESS, "/phone", "555 0199")).isError, undefined);
   const edit = (await state(t, "/", [BUSINESS])).draft.edits[0];
   assert.deepEqual(edit, { page: BUSINESS, pointer: "/phone", value: "555 0199", before: "555 0142", label: "Phone number" });
   const bad = await save(t, BUSINESS, "/phone", "call me maybe");
   assert.equal(bad.isError, true);
-  assert.equal(bad.text, "Something in this change doesn't fit. Send this to Huston Logic.");
+  assert.equal(bad.text, "That doesn't look like a phone number.");
   assert.equal((await state(t, "/")).draft.count, 1, "the refusal left the draft alone");
   const back = await save(t, BUSINESS, "/phone", "555 0142");
   assert.equal((back.data as EditSaveData).count, 0, "the original text drops the edit");

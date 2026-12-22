@@ -99,7 +99,7 @@ const GENERIC_PHRASE = /^(?:images?|photos?|pictures?|photographs?|graphics?|ico
 const CAMERA_NAME = /^(?:img|dsc|dscn|dscf|pxl|image|photo|pic|picture|screenshot) ?\d[\d ]*$/;
 
 /** Same rules as altTextProblem in scripts/image-alt.mjs. */
-function altProblem(text: string): string | null {
+export function altProblem(text: string): string | null {
   const trimmed = text.trim();
   const words = normalise(text);
   if (trimmed === "" || (words === "" && /^[\s​-‏⁠­﻿]*$/.test(trimmed))) return "the alt text is empty";
@@ -133,7 +133,7 @@ const LINK_HELP = "Use /page, /page#anchor, https://..., mailto:, tel:, @booking
 const TRY_IT_SUFFIX = new RegExp(`\\?try-it(?:=(?:${TRY_IT_STEPS.join("|")}))?$`);
 
 /** Why a link is not allowed, or null. */
-function linkProblem(href: string, ctx: Context): string | null {
+export function linkProblem(href: string, ctx: Context): string | null {
   if (href === BOOKING_LINK) return null;
   const lower = href.trim().toLowerCase();
   if (href.length > 300) return "is longer than 300 characters";
