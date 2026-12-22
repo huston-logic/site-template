@@ -142,9 +142,9 @@ export async function captureShots({ outDir, browser, baseUrl }) {
       await dialog().waitFor({ timeout: 6000 });
     });
     await step("publish", async () => {
-      // The demo never publishes, so it has no Review and publish; only the owner's bar does.
-      const review = bar.getByRole("button", { name: "Review and publish" });
-      if (!(await review.isVisible().catch(() => false))) throw new Error("the demo has no Review and publish step");
+      // The demo never publishes, so its Publish only says so; the review is the owner's.
+      const review = page.getByRole("region", { name: "Edit mode", exact: true }).getByRole("button", { name: "Publish" });
+      if (!(await review.isVisible().catch(() => false))) throw new Error("the demo has no review step");
       await review.tap();
     });
   } finally {

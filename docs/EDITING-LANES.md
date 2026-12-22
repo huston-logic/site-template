@@ -34,14 +34,14 @@ There are three ways: by chat, by tapping the page, or by asking in the ask box.
 3. To change words, tap them, type, and press **Done**. On a phone, the words open in a card at the top of the screen, so the keyboard never covers them. To change a photo, tap it and press **Choose a photo**: it is on the page at once, and the sheet asks if its description still fits. To change where a button goes, tap it, open **More** and choose **Where it goes**. With the ask box on, **Ask** offers suggestions for the words you tapped.
 4. To move, hide or remove a section, tap its empty space. To add a section, or make a new page, open **New**. To add one more item to a list in a section (a question, a step), tap the section's heading, open **More** and choose **Add a question** (or whatever the list holds). To take an item out, tap it and open **More**, then **Section**, then **Take out this item**. The photos and files you have added are in **Files**, and **Pick from your files**, under **More** on a photo, puts one on the page. To add a team member, post, video or episode, tap the heading of the section that shows them, open **More** and choose **Add a ...**; to take one out, tap it, open **Section** and choose **Take out this ...**. **Design** on the **Section** screen picks another look for the section, and a video's address is changed there too. New testimonials need the client's written OK first, so they are asked for by sending the request to Huston Logic.
 5. To change a page's name in the menu, or its title and description for search, open **Switch page**. To change the brand colors or fonts, open **Style**. A color shows on the page at once. A picked font shows on the page at once. To try a whole look (the colors and fonts together), tap one under **Looks**. The page changes at once, and **Take it back** undoes it. To change your opening hours, social links, service area or address, open **Business** and press **Save facts**. To set how the site sounds, open **Business**, then **Voice**, and press **Save voice**. Each change shows as not yet live until you publish it.
-6. You see each change on the page, marked as not yet live. Nothing is live until you press **Review and publish**, read the list, then press **Publish**.
-7. The bar says when it is live. **Undo last change** takes it back.
+6. You see each change on the page, marked as not yet live. Nothing is live until you press **Publish**, read the list, then press **Publish** under it.
+7. The bar says when it is live. To take it back, tap "No changes yet" in the bar, then **Undo last change**.
 
 Edit mode is on only once Huston Logic has turned it on for your site.
 
 ### By asking (the ask box in Edit mode)
 
-1. Tap the thing you mean, then **Ask**. The line at the top ("Ask for a change…") says what it is about, for example "About: this headline"; its clear button asks about the whole page instead.
+1. Tap the thing you mean, then **Ask**. The line at the top ("Ask for a change…") says what it is about, for example "About this headline"; its clear button asks about the whole page instead.
 2. Type what you want, or press the microphone button and say it. Plain commands such as "undo", "hide this" or "move this up" are done at once and use no ask.
 3. The box sorts what you asked into one of three sizes:
    - **Small:** the changes show on the page at once, not yet live. This uses 1 ask.
@@ -49,8 +49,8 @@ Edit mode is on only once Huston Logic has turned it on for your site.
    - **Big, or one that needs Huston Logic** (something that does not exist yet, or accounts, payments or outside systems): the box says what it understood and offers **Send this to Huston Logic**, with the write-up filled in for you.
    Or the box asks you one question.
    (Big builds, a preview of a new section design you accept or drop, are off and not built yet; see "Big builds (off)" in docs/EDITING.md.)
-4. **Drop last ask** in the bar takes those changes back.
-5. Press **Review and publish**, read the list, then press **Publish** as usual.
+4. Tap the count in the bar, then **Drop last ask**: it takes those changes back.
+5. Press **Publish**, read the list, then press **Publish** under it as usual.
 
 The ask box is on only once Huston Logic has turned it on for your site. Each ask uses one of your monthly asks; the bar shows how many are left.
 
@@ -100,7 +100,7 @@ Ask for any of these in plain words.
   read is refused, and the AI app offers the nearest shade that passes. A brand change is previewed before you say
   yes. Works today.
 - **Choose fonts** from the list the site offers (headings, body and the italic accent). Works today.
-- **Pick a look** from the looks the site offers. A look sets the brand color, the accent color and the three fonts together. Tap **Style**, then **Looks**. It shows on every page at once, marked as not yet live, until you press **Review and publish**, then **Publish**. Works today, once Edit mode is on for your site. See the Looks part of the Edit mode section in [EDITING.md](EDITING.md).
+- **Pick a look** from the looks the site offers. A look sets the brand color, the accent color and the three fonts together. Tap **Style**, then **Looks**. It shows on every page at once, marked as not yet live, until you publish it. Works today, once Edit mode is on for your site. See the Looks part of the Edit mode section in [EDITING.md](EDITING.md).
 - **Use your logo.** Upload a logo image and it replaces the business name in the header. It must be at least 160 by
   80 pixels. Works today.
 - **Put up a site notice**: one short line at the top of every page, with an optional link and an optional last day.

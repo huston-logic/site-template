@@ -183,7 +183,7 @@ function signingIn(data: GuideData): string {
     : `Open ${data.host}/owner.`;
   return `<section id="signing-in" aria-labelledby="h-signin"><h2 id="h-signin">2. Signing in</h2>
 <p>There is one place to sign in.</p>
-${ol([where, "Type your email address, then the code sent to it.", ...(editingState(data) !== "tap-off" ? ["Choose Edit this site to change your pages. The first time, a hint says: Tap anything to change it."] : [])])}
+${ol([where, "Type your email address, then the code sent to it.", ...(editingState(data) !== "tap-off" ? ["Choose Edit this site to change your pages. The first time, a ring on a headline says: Tap to change."] : [])])}
 <h3>Add it to your home screen</h3>
 ${ul(["iPhone: tap Share, then Add to Home Screen.", "Android: open the browser menu, then Add to Home screen or Install."])}
 </section>`;
@@ -212,8 +212,8 @@ function tapping(data: GuideData, o: GuideOptions): string {
   }
   parts.push(`<h3>Business details</h3>${ol(["Choose More, then Business.", "Change your phone number, email, address or hours. Under Voice, say how the site should sound.", "Press Save facts or Save voice."])}${shot(o, "business", "The Business screen with the facts of the business.", "Business details.")}`);
   if (data.on.uploads || editingState(data) !== "on") parts.push(`<h3>Files</h3>${ol(["Choose More, then Files.", "See the photos and files you added, and where each is used.", "Add a new one from here, then tap a photo, choose More and Pick from your files."])}${shot(o, "files", "The Files screen.", "Files you added.")}`);
-  parts.push(`<h3>Undo, and the list of your changes</h3>${ol(["Press Undo in the bar at the bottom to take back your last unpublished change. Redo puts it back.", "Press the number in the bar (for example, 3 unpublished changes) to see them all.", "Press Take back on a row to reverse just that one.", "After you publish, Undo last change takes back the last one that is live."])}${shot(o, "undo", "The bar at the bottom with Undo and the number of unpublished changes.", "Undo, and the list of changes.")}`);
-  parts.push(`<h3>Review and publish</h3>${ol(["Press Review and publish.", "Read the list of changes. Press Publish only if it is right.", "The bar shows checking, then going live, then live."])}${shot(o, "publish", "The review step before a change is published.", "Review, then publish.")}`);
+  parts.push(`<h3>Undo, and the list of your changes</h3>${ol(["Press Undo in the bar at the bottom to take back your last unpublished change.", "Press the number in the bar (for example, 3 changes) to see them all. Redo, Show before and Discard all changes are there too.", "Press Take back on a row to reverse just that one.", "After you publish, Undo last change takes back the last one that is live."])}${shot(o, "undo", "The bar at the bottom with Undo and the number of unpublished changes.", "Undo, and the list of changes.")}`);
+  parts.push(`<h3>Publish</h3>${ol(["Press Publish.", "Read the list of changes. Press Publish under it only if it is right.", "The bar says it is going live. That takes about five minutes, and you can close the page."])}${shot(o, "publish", "The review step before a change is published.", "Review, then publish.")}`);
   return `<section id="tapping" aria-labelledby="h-tap"><h2 id="h-tap">3. Changing things by tapping</h2>${parts.join("\n")}</section>`;
 }
 
@@ -298,7 +298,7 @@ function card(data: GuideData): string {
   const where = `Sign in at ${data.host}/owner.`;
   const from = [data.facts.fromName, data.facts.fromBusiness].filter((part) => part !== "").join(", ");
   return `<section id="card" class="card" aria-labelledby="h-card"><h2 id="h-card">The five things you'll do most</h2>
-<ol>${[where, "Tap what you want to change.", "Press Review and publish, read the list, then Publish.", "Press Undo if something is wrong.", "Ask in the ask box, or use Send this to Huston Logic."].map(li).join("")}</ol>
+<ol>${[where, "Tap what you want to change.", "Press Publish, read the list, then Publish again.", "Press Undo if something is wrong.", "Ask in the ask box, or use Send this to Huston Logic."].map(li).join("")}</ol>
 ${from !== "" ? `<p>Questions? ${esc(from)}.</p>` : ""}
 </section>`;
 }
