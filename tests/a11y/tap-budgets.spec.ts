@@ -107,7 +107,8 @@ for (const job of JOBS) {
     let cannot: string | null = null;
     try {
       await script(driver, page);
-      await driver.saved();
+      // A script whose job ends with no change left (hide, then show again) checks the save itself, part way through.
+      if (!driver.result().done) await driver.saved();
     } catch (error) {
       if (!(error instanceof CannotDo)) {
         report(job.id, { ...driver.result(), done: false, why: `script failed: ${(error as Error).message.split("\n")[0]}` });
