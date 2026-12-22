@@ -48,6 +48,11 @@ export async function openSample(page: Page, browserName: string): Promise<void>
 }
 
 const ACTION_TIMEOUT = 8_000;
+const PROOF_TIMEOUT = 5_000;
+const DATE_TYPES = ["date", "time", "datetime-local"];
+
+/** The demo keeps a draft a site: hl-try-draft, and hl-try-draft:<path> for a page that stands for a site of its own. */
+const draftHolds = (words: string): boolean => Object.keys(sessionStorage).some((key) => key.startsWith("hl-try-draft") && (sessionStorage.getItem(key) ?? "").includes(words));
 
 export class TapDriver {
   private taps = 0;
@@ -56,6 +61,7 @@ export class TapDriver {
   private lastTitle: string | null = null;
   private startCount: number | null = null;
   private done = false;
+  private picked: FilePayload | null = null;
 
   constructor(private readonly page: Page) {}
 
@@ -89,16 +95,58 @@ export class TapDriver {
       const opened = await chooser;
       if (opened instanceof Error) throw opened;
       await opened.setFiles(file);
+      this.picked = Array.isArray(file) ? file[file.length - 1] : file;
     });
   }
 
   /** Picking a date or a time is free (`value` as the input takes it: 2026-12-24, or 14:30). */
   async setDate(input: Locator, value: string): Promise<void> {
-    await this.act(() => input.fill(value, { timeout: ACTION_TIMEOUT }));
+    await this.act(async () => {
+      // Any other box is words, and words go through `type`, where a missing tap into the box shows.
+      const type = await input.getAttribute("type", { timeout: ACTION_TIMEOUT });
+      if (!DATE_TYPES.includes(type ?? "")) throw new Error(`setDate: that box is not a date or a time (type ${type ?? "none"}); tap it and use type.`);
+      await input.fill(value, { timeout: ACTION_TIMEOUT });
+    });
   }
 
   async scrollTo(target: Locator): Promise<void> {
     await this.act(() => target.scrollIntoViewIfNeeded({ timeout: ACTION_TIMEOUT }));
+  }
+
+  // A count that rose is not proof that the job was done (an added item alone raises it), so a script proves what it typed or
+  // picked before the job is counted. These three are free: they only read.
+
+  /** The page shows the words there. */
+  async expectShown(target: Locator, text: string): Promise<void> {
+    const message = `not done: the page does not show ${JSON.stringify(text)}`;
+    await expect(target, message).toBeVisible({ timeout: PROOF_TIMEOUT });
+    await expect(target, message).toContainText(text, { timeout: PROOF_TIMEOUT });
+  }
+
+  /** The photo there (the box or the img) is the one the last `pickFile` handed over. */
+  async expectPhoto(target: Locator): Promise<void> {
+    if (!this.picked) throw new Error("expectPhoto: no photo was picked.");
+    const wanted = `data:${this.picked.mimeType};base64,${this.picked.buffer.toString("base64")}`;
+    await expect
+      .poll(
+        () =>
+          target.evaluate((el, src) => {
+            const img = el instanceof HTMLImageElement ? el : el.querySelector("img");
+            return !!img && img.getClientRects().length > 0 && (img.currentSrc || img.src) === src;
+          }, wanted),
+        { message: "not done: the page does not show the picked photo", timeout: PROOF_TIMEOUT },
+      )
+      .toBe(true);
+  }
+
+  /** For a change the editor does not draw before publishing (a new post, a search title): the demo's draft holds the words. */
+  async expectDrafted(text: string): Promise<void> {
+    await expect
+      .poll(() => this.page.evaluate(draftHolds, JSON.stringify(text).slice(1, -1)), {
+        message: `not done: the draft does not hold ${JSON.stringify(text)}`,
+        timeout: PROOF_TIMEOUT,
+      })
+      .toBe(true);
   }
 
   /** True once the bar counts at least one more change than when the script began. */
@@ -156,7 +204,9 @@ export class TapDriver {
       if (now === before) break;
       before = now;
     }
-    if (surface && surface.title !== this.lastTitle) {
+    // Closed and opened again is a screen to read again.
+    if (!surface) this.lastTitle = null;
+    else if (surface.title !== this.lastTitle) {
       this.screens.push(surface.title);
       this.choices.push(surface.choices);
       this.lastTitle = surface.title;

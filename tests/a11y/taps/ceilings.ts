@@ -1,6 +1,7 @@
 // The most taps each job may take. PR 1 writes today's numbers (22 December 2026); the PR that meets a job's budget lowers its
 // ceiling to it. `null`: the job cannot be done today. A ceiling above the job's budget, and every null, says why.
-export type Ceiling = { ceiling: number | null; reason?: string };
+// `sentence: true` (tier 1 only): the job meets its budget by one sentence in the ask line, so its taps may stay above it.
+export type Ceiling = { ceiling: number | null; reason?: string; sentence?: true };
 
 const within = (ceiling: number): Ceiling => ({ ceiling });
 const over = (ceiling: number, taps: string): Ceiling => ({ ceiling, reason: `today's editor: ${taps}` });

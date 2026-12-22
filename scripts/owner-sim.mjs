@@ -237,10 +237,21 @@ function readBody(req) {
   });
 }
 
-function commandServer(sessions) {
+/**
+ * Only the person at this machine drives the sessions: a web page's request carries an Origin, and a name pointed at
+ * 127.0.0.1 carries its own Host. Returns why a request is refused, or null.
+ */
+function foreign(headers, port) {
+  if (headers.origin !== undefined) return "Requests from a web page are refused.";
+  return headers.host === `127.0.0.1:${port}` || headers.host === `localhost:${port}` ? null : "That Host is refused.";
+}
+
+export function commandServer(sessions) {
   return createServer(async (req, res) => {
     const send = (status, body) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(`${JSON.stringify(body)}\n`);
     try {
+      const refused = foreign(req.headers, req.socket.localPort);
+      if (refused) throw new Refused(403, refused);
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       const verb = url.pathname.slice(1);
       if (req.method === "GET" && verb === "shot") return send(200, await sessions.act("shot", { id: url.searchParams.get("id") }));
