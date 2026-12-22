@@ -3,11 +3,14 @@
 // views, so scripts/finish-build.mjs and the tests use them.
 import type { Palette } from "../brand/contrast-pairs.ts";
 import type { FontRole } from "../brand/fonts.ts";
+import type { QuickJob } from "./capabilities.ts";
 import { looksFor, lookNow, type LookView } from "./looks.ts";
 import { FONT_VARS, DEFAULT_PHOTO_BYTES, approvedSwatches, fontOptions, listPages, logoOf, logoRulesState, otherSwatches, type FontOptions, type LogoRulesState, type PageEntry, type Swatch } from "./site-view.ts";
 
 export interface TrySiteFile {
   pages: PageEntry[];
+  /** Quick changes: the jobs this site can do, in the order to show them (what the Worker's state answer carries). */
+  jobs: QuickJob[];
 }
 
 export interface TryBrandFile {
@@ -25,7 +28,7 @@ export interface TryBrandFile {
   looks: LookView[];
 }
 
-export const tryItSite = (pages: Iterable<unknown>): TrySiteFile => ({ pages: listPages(pages) });
+export const tryItSite = (pages: Iterable<unknown>, jobs: QuickJob[] = []): TrySiteFile => ({ pages: listPages(pages), jobs });
 
 /** The brand file for a brand.json, or null when that file does not hold a palette and fonts. */
 export function tryItBrand(brand: unknown, fixed: boolean, photoBytes: number = DEFAULT_PHOTO_BYTES): TryBrandFile | null {

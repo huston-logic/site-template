@@ -29,6 +29,16 @@ const pages = {
   message: renderMessage({ ...base, title: "Done", body: "All good." }),
 };
 
+test("home: the Quick changes card, escaped, above the tiles and only while Edit mode is on", () => {
+  const jobs = [{ id: "new-page", words: 'Make a <new> "page"', go: { screen: "new-page" as const } }, { id: "services", words: "A service", go: { add: "services" as const }, where: { page: "/what we do", block: 1 } }];
+  const home = renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true, jobs });
+  assert.ok(home.indexOf("What do you want to do?") < home.indexOf('<ul class="tiles'));
+  assert.match(home, /<a class="btn" href="\/owner\/edit\?job=new-page">Make a &lt;new&gt; &quot;page&quot;<\/a>/);
+  assert.match(home, /href="\/owner\/edit\?to=%2Fwhat%20we%20do&amp;job=services">A service</);
+  assert.match(home, /href="\/owner\/edit\?job=list">More</);
+  for (const without of [{ jobs }, { editMode: true }, { editMode: true, jobs: [] }]) assert.doesNotMatch(renderOwnerHome({ ...base, proposals: [], changes: [], ...without }), /What do you want to do|quick-title/);
+});
+
 test("formatTime is fixed and tolerant", () => {
   assert.equal(formatTime("2026-01-01T12:00:00.000Z"), "2026-01-01 12:00 UTC");
   assert.equal(formatTime("later"), "later");

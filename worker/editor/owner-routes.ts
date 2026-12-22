@@ -2,6 +2,7 @@
 // come from this site's own form. A GET never changes anything, with two exceptions in Edit mode (edit-mode/routes.ts):
 // GET /owner/edit sets the hl_edit cookie (and refuses a cross-site request), and GET /owner/edit/state and /status may
 // tidy the owner's own draft (a published change that has finished is dropped from it).
+import { quickCardJobs } from "../../src/edit-mode/capabilities.ts";
 import type { EditorConfig } from "../config.ts";
 import { BASE_HEADERS } from "../http.ts";
 import { readBody } from "../read-body.ts";
@@ -154,7 +155,8 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const now = ctx.now ?? (() => new Date());
   const home = async (results?: UploadLine[], status = 200): Promise<Response> => {
-    const [waiting, recent, uploaded] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads()]);
+    const [waiting, recent, uploaded, quick] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads(), config.editMode ? editor.quickJobs() : null]);
+    const jobs = quick && !quick.isError && quick.data ? quickCardJobs(quick.data.list) : [];
     const limits = { photoBytes: config.uploads.maxPhotoBytes, pdfBytes: config.uploads.maxPdfBytes, expireDays: config.uploads.expireDays };
     const uploads: UploadsSection = {
       items: uploaded.isError ? null : uploaded.data,
@@ -165,7 +167,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     };
     const ask = config.editMode && config.ask.enabled && ctx.ask ? { usage: await ctx.ask.usage(), monthlyCredits: config.ask.monthlyCredits } : undefined;
     return html(
-      renderOwnerHome({ ...base, editMode: config.editMode, ...(ask ? { ask } : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
+      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(ask ? { ask } : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
       status,
       pageHeaders(undefined, HOME_CSP),
     );

@@ -39,6 +39,9 @@ export const testEditorConfig = (overrides: Partial<EditorConfig> = {}): EditorC
   fixedMenu: false,
   editMode: true,
   catalog: false,
+  booking: false,
+  giftCards: false,
+  reviews: false,
   ask: DEFAULT_ASK_SETTINGS,
   ...overrides,
 });
