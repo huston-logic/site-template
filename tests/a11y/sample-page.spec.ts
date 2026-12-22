@@ -144,8 +144,8 @@ test("the sample keeps its changes to itself: the site's pages never show them, 
   await page.goto("/?try-it");
   await expect(demoBar(page).getByText("1 change, only in this tab")).toBeVisible();
 
-  // Leaving the demo clears both.
-  await page.goto(`${SAMPLE_PATH}?try-it`);
+  // Leaving the demo clears both. (startDemo waits for the editor: a key pressed before it has started is lost.)
+  await startDemo(page, SAMPLE_PATH);
   await changeWords(page, phoneIn(details(page)), touch, "(555) 010-0133");
   await expect(demoBar(page).getByText("1 change, only in this tab")).toBeVisible();
   await press(demoBar(page).getByRole("button", { name: "Exit" }), touch);
