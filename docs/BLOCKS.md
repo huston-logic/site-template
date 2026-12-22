@@ -1410,3 +1410,64 @@ An offer with a last day: a small line, a headline, a line of text and an option
   }
 }
 ```
+
+## Before and after (`before-after`)
+
+Pairs of photos that show a change: one before, one after, with a short line under each pair. The photos sit side by side; nothing slides.
+
+**Where it can go:** anywhere, up to 2 times.
+
+**Variants** (set with `variant`; the first is used when it is left out):
+
+- `side-by-side` (default): The two photos of a pair sit beside each other on every screen.
+- `stacked`: The two photos of a pair sit beside each other on wide screens and tablets, and one above the other on phones, where each is larger.
+
+**Fields** (inside `content`):
+
+| Field | What it is | Required | Limits |
+| --- | --- | --- | --- |
+| `heading` | Headline | yes | up to 90 characters |
+| `intro` | Paragraph | no | up to 240 characters |
+| `beforeWord` | Word over the first photo | yes | up to 20 characters |
+| `afterWord` | Word over the second photo | yes | up to 20 characters |
+| `pairs` | Pairs | yes | 1 to 6 items |
+| `pairs[].before` | Photo before. Cropped to a 4 by 3 shape, the same as the photo after. | yes | a picture under /images/ with real alt text, shape 4:3 |
+| `pairs[].after` | Photo after. Cropped to a 4 by 3 shape, the same as the photo before. | yes | a picture under /images/ with real alt text, shape 4:3 |
+| `pairs[].caption` | Caption | no | up to 140 characters |
+
+**Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
+
+**Example:**
+
+```json
+{
+  "heading": "A short heading that names the change",
+  "intro": "A sentence that says what the photos show.",
+  "beforeWord": "Before",
+  "afterWord": "After",
+  "pairs": [
+    {
+      "before": {
+        "src": "/images/examples/window-light.jpg",
+        "alt": "Abstract still life: a round stool and a plant pot beneath a bright window"
+      },
+      "after": {
+        "src": "/images/examples/vase-and-pears.jpg",
+        "alt": "Abstract still life: a pale vase and two pears in soft window light"
+      },
+      "caption": "A short line that says what changed in the first pair."
+    },
+    {
+      "before": {
+        "src": "/images/examples/candle-and-plate.jpg",
+        "alt": "Abstract still life: a candle in front of a plate, with a long soft shadow"
+      },
+      "after": {
+        "src": "/images/examples/bowl-and-lemons.jpg",
+        "alt": "Abstract still life: a shallow bowl with three lemons on a pale table"
+      },
+      "caption": "A short line that says what changed in the second pair."
+    }
+  ]
+}
+```

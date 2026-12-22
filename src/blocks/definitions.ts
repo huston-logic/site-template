@@ -28,6 +28,7 @@ import { videoGridDefinition } from "./library/video-grid/definition.ts";
 import { videoListDefinition } from "./library/video-list/definition.ts";
 import { priceListDefinition } from "./library/price-list/definition.ts";
 import { offerDefinition } from "./library/offer/definition.ts";
+import { beforeAfterDefinition } from "./library/before-after/definition.ts";
 import type { AnyBlockDefinition } from "./schema.ts";
 
 export const libraryBlocks: AnyBlockDefinition[] = [
@@ -58,6 +59,7 @@ export const libraryBlocks: AnyBlockDefinition[] = [
   eventListDefinition,
   priceListDefinition,
   offerDefinition,
+  beforeAfterDefinition,
 ];
 
 export const registry: AnyBlockDefinition[] = [...libraryBlocks, ...siteBlocks];
