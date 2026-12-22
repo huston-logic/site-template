@@ -206,6 +206,7 @@ The owner always sees the same plain sentence ("GitHub could not be reached" or 
 - Access's sign-in ends after its set time. Then the editing tools stop loading, and the page stays as visitors see it. Open `https://[[Site domain]]/owner/edit` again to start a new session.
 - Each owner has their own unpublished changes. If two owners both edit, the first to publish wins. The other owner's review then fails, because the page has moved on.
 - A chat change made while an Edit mode draft is open can make some of the draft's edits out of date. The review says which text changed. Discard that edit and type it again.
+- A bold word uses 4 of a line's letters: the marks that make it bold are kept with the words, and the count is what the site will accept.
 - Every current browser keeps the text box to plain text. An older browser may let more into the box, but the text is still read back as plain text.
 
 ### Check it on a real phone
@@ -275,6 +276,17 @@ An owner never reads a block definition's own field label. Everything Edit mode 
 - **Where it goes.** The state answer gives each field its `word` beside its `label`, and inside a list a `row`, the name a change goes by ("Question 2", "Question 2, answer"). A list has `itemWord`. The demo's files carry the same. The `label` is for the AI, the chat tools and these docs. `worker/editor/owner-words-script.test.ts` fails if a script prints it.
 - **Refusals.** A save checks length and emptiness before the build: "This headline is 95 letters. It fits 90." and "This line can't be empty." The rules an owner meets most have a sentence of their own (`worker/editor/edit-mode/own-rules.ts`; the decision is the validator's own function): a vague button, a photo description that says nothing, a phone number, an email address, a link to a page that is not there, a search title another page uses, and a web address without https. Any other refusal by the site's own checks reads "Something in this change doesn't fit. Send this to Huston Logic.", and the log has `editor_draft_refused` with a count and no words of the owner's. The forms for a new page, a new item and the catalog keep their own detail. Chat keeps the full sentences.
 - Names the code writes itself (the search title, the brand, the voice, opening hours) are not definition labels and stay as they are.
+- **Sections and places.** A section is "This part of the page" with its own heading in quotes (`partHeading`, `partOfPage`), never its design's title; only the "Add a section" list shows those titles. Where a button goes is said by `placeName`: a page's name, "Calls 555 0142", "Emails hello@example.com", another site without its https://, and a bare address only when no page has it.
+- **The sweep.** `tests/a11y/taps/words-sweep.spec.ts` taps every marked thing and every section of the sample page on a phone, with their Ask, More, Section and New screens. It fails on a title or a button that is on neither `OWNER_WORDS` nor the editor's own list in that file, on a block title or a field label, and on a button whose words take two lines. A new button's words are added to that list, where a review sees them.
+
+### Layers and shared rules (build 12)
+
+The editor is one script, `worker/editor/edit-mode/script.ts`. A new part of it is a **layer**: a file of its own, put in at a marker, so two pull requests do not edit the same lines.
+
+- **A layer** is one string constant in `worker/editor/edit-mode/layers/<name>.ts` (`quick`, `hours`, `lists`, `photos`, `post`, `nudges`, `looks`), listed with its marker, in the order they run, in `layers/index.ts`. It runs inside the editor's own function, after the ask box, so it can call and replace that function's functions. Its twin for the demo is the file of the same name in `worker/editor/edit-mode/try-it/layers/`: it comes right after the owner's layer in the demo's script, so the demo's version of a function wins. An empty layer leaves nothing in either script. To add one, add its marker to `script.ts`, its two files and its line in both `index.ts` files.
+- **A shared rule** is a function the Worker and the browser must agree on. It lives in an import-free module under `src/` (it may import other import-free modules there). To give it to the browser, add a line to `SHARED_RULES` in `scripts/shared-rules.mjs` (the variable's name, the file and the exports the script uses) and run `npm run sync:config`. That writes `worker/editor/edit-mode/shared.generated.ts`; commit it. `npm run check:config` fails when it is out of date, and a module that imports anything else is refused by name. The editor and the demo then have the rules as a plain variable (`HLWords.whyShort(...)`). Nothing of this is on a visitor's page.
+- Never copy a rule into a script by hand, and never build script text from a function's own source: the Worker's code is minified, so its helpers can go missing.
+- Tests: `worker/editor/edit-mode-layers.test.ts` and `scripts/shared-rules.test.mjs`.
 
 ### Sections and new pages
 
