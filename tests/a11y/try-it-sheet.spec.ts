@@ -151,8 +151,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     await page.keyboard.press("Escape");
     await expect(mv).toBeHidden();
 
-    // Nothing is published: there is no Publish, only the demo's own words.
-    await expect(bar.getByRole("button", { name: "Publish" })).toHaveCount(0);
+    // Nothing is published: Publish only says where publishing happens.
     await press(bar.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText(NOTE)).toBeVisible();
 
