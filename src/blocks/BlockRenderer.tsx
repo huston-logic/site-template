@@ -11,6 +11,8 @@ import { getCatalog } from "@/lib/catalog";
 import { getItems } from "@/lib/collections";
 import { getBooking } from "@/lib/booking";
 import { getGiftCards } from "@/lib/gift-cards";
+import { chrome } from "@/content/chrome";
+import { todayIn } from "@/settings/notice";
 import { BOOKING_BLOCK } from "@/booking/schema";
 import { GIFT_CARD_BLOCK } from "@/gift-cards/schema";
 import { blockComponents } from "./components";
@@ -18,6 +20,8 @@ import { WithArrive } from "@/motion/arrive-slot";
 import { EnterObserver } from "./EnterObserver";
 import { registry } from "./definitions";
 import { spacingFor } from "./rhythm";
+import { pageSequence } from "./sequence";
+import { siteConfig } from "../../site.config";
 import type { AnyBlockDefinition, BlockInstance } from "./schema";
 import type { BlockProps, BookingView, CatalogView, GiftCardView } from "./types";
 
@@ -85,28 +89,20 @@ export function BlockRenderer({ blocks, page, path, own }: { blocks: readonly Bl
   const catalog = blocks.some((block) => isCatalogBlock(block.type)) ? getCatalog() : undefined;
   const giftCards = blocks.some((block) => block.type === GIFT_CARD_BLOCK) ? getGiftCards() : undefined;
   const booking = blocks.some((block) => block.type === BOOKING_BLOCK) ? (getBooking() ?? undefined) : undefined;
-  const shown = blocks.flatMap((block, fileIndex) => {
-    if (block.hidden === true) return [];
-    const def = definitions.get(block.type);
-    const items = def?.collection === undefined ? [] : own ? own.items(def.collection) : getItems(def.collection);
-    return def?.collection !== undefined && items.length === 0 && def.type !== "post-index" && def.showsWhenEmpty !== true ? [] : [{ block, items, fileIndex }];
-  });
-  // A hidden section is not built. A build that carries Edit mode marks leaves an empty stand-in in its place for the editor's "Hidden" bar.
-  const gone = EDIT_MARKERS ? blocks.flatMap((block, fileIndex) => (block.hidden === true ? [{ fileIndex, name: definitions.get(block.type)?.title ?? block.type }] : [])) : [];
-  const sequence = [...shown.map((entry) => ({ at: entry.fileIndex, entry })), ...gone.map((entry) => ({ at: entry.fileIndex, gone: entry }))].sort((a, b) => a.at - b.at);
+  // Which sections show, judged once at build time in the site's time zone (sequence.ts). A build that carries Edit mode marks keeps an empty stand-in for each section left out, for the editor's bar.
+  const sequence = pageSequence(blocks, definitions, { today: todayIn(siteConfig.business.timeZone, new Date()), marks: EDIT_MARKERS, endedWord: chrome.endedWord, itemsOf: own ? own.items : getItems });
   return (
     <div className="relative overflow-x-clip" {...(path === undefined ? {} : pageMark(path))}>
-      {sequence.map((slot, at) => {
-        if ("gone" in slot) return <div key={`gone-${slot.gone.fileIndex}`} {...goneMark(slot.gone.fileIndex, slot.gone.name)} />;
-        const { block, items, fileIndex } = slot.entry;
-        const index = sequence.slice(0, at).filter((earlier) => !("gone" in earlier)).length;
+      {sequence.map((slot) => {
+        if ("gone" in slot) return <div key={`gone-${slot.gone.fileIndex}`} {...goneMark(slot.gone.fileIndex, slot.gone.name, slot.gone.ended)} />;
+        const { block, items, fileIndex, index, previous } = slot.shown;
         return (
           <BlockView
             key={index}
             block={block}
             index={index}
             fileIndex={fileIndex}
-            previous={index > 0 ? definitions.get(shown[index - 1]?.block.type ?? "") : undefined}
+            previous={previous}
             primary={index === 0}
             items={items}
             page={page}

@@ -45,15 +45,16 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { fg: "green", bg: "white", min: 4.5, where: "links and eyebrow text on white cards" },
   { fg: "green", bg: "silver", min: 3, where: "list dot on the page background" },
   { fg: "silver", bg: "ink", min: 4.5, where: "primary button label, selected choice chip label, the site notice's text, link and (in silver) its focus ring, and the podcast player's provider name" },
-  { fg: "green", bg: "tint", min: 4.5, where: "the date on a post card's tint panel (no photo)" },
+  { fg: "green", bg: "tint", min: 4.5, where: "the date on a post card's tint panel (no photo), the special offer's small heading and its text link" },
   { fg: "ink2", bg: "tint", min: 4.5, where: "a team member's initials on the tint panel (no photo)" },
-  { fg: "ink", bg: "tint", min: 4.5, where: "text on the tint panels of the booking flow (the session picker, the gift certificate field, the summary)" },
+  { fg: "ink", bg: "tint", min: 4.5, where: "text on the tint panels of the booking flow (the session picker, the gift certificate field, the summary) and the special offer" },
   { fg: "white", bg: "ink", min: 4.5, where: "skip link text" },
   { fg: "rust", bg: "silver", min: 4.5, where: "error message text on the page background" },
   { fg: "rust", bg: "white", min: 4.5, where: "error message text inside the white contact form panel" },
   { fg: "rust", bg: "silver", min: 3, where: "keyboard focus ring on the page background" },
   { fg: "rust", bg: "white", min: 3, where: "keyboard focus ring on white cards and the form panel" },
   { fg: "rust", bg: "silver2", min: 3, where: "keyboard focus ring on the footer" },
+  { fg: "rust", bg: "tint", min: 3, where: "keyboard focus ring on the special offer's tint panel" },
   { fg: "rust", bg: "white", min: 3, where: "field and chip border when a form answer has an error" },
 ];
 
