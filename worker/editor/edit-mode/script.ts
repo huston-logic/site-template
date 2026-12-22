@@ -1002,6 +1002,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button.chipx{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:transparent;background:transparent;color:" + C.acc2 + "}",
       ".linerow{display:flex;align-items:flex-end;gap:8px}",
       ".askline textarea{flex:1 1 auto;width:auto;min-width:0;min-height:44px;height:44px;max-height:132px;padding:10px 8px;line-height:22px;resize:none;overflow-y:auto}",
+      ".askline textarea::placeholder{white-space:nowrap}",
       "button.mic{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:" + A + ";color:" + C.acc2 + "}",
       "button.mic[aria-pressed=true]{background:" + C.ink + ";color:" + C.white + ";border-color:" + C.ink + "}",
       ".askline button.primary{flex:none}",
@@ -2457,7 +2458,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.n = 0;
     clear(sh.body);
     sh.body.classList.toggle("slide", !again);
-    sh.dlg.classList.toggle("own", main);
+    sh.dlg.classList.remove("own");
     sh.back.hidden = main || (spec.id === "more" && !!sh.ctx.bare) || (sh.base === "goes" && spec.id === "goes");
     sh.title.textContent = spec.title;
     sh.sub.textContent = spec.sub || "";
@@ -2465,6 +2466,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     spec.nodes.forEach(function (n) { sh.body.appendChild(n); });
     /* A form with its own Save ends there: Ask or More under it would leave with nothing saved. */
     if (main && !spec.form) sh.body.appendChild(quietRow(function () { return sh.ctx; }));
+    /* A form that is itself longer than the screen (a piece, the hours) scrolls either way, so it stays half the screen tall and the page shows what it changes. */
+    if (main) {
+      sh.dlg.classList.add("own");
+      if (sh.body.scrollHeight > sh.body.clientHeight + 1) sh.dlg.classList.remove("own");
+    }
     sh.body.scrollTop = 0;
     if (!again) announce(spec.title);
     reveal();
