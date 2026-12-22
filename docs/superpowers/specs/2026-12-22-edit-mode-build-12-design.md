@@ -554,6 +554,26 @@ Each rule has one home and a test. `docs/EDITING.md` lists them all.
 - Then one design critique at 390 and 1440 and one accessibility review of the whole branch (keyboard, screen reader
   names, reduced motion, 44 px targets), as PROCESS rule 5 says.
 
+### 10.1 The baseline round, on `main` (22 December)
+
+Three simulated owners (hurried, cautious, not technical) did eight jobs on the sample page with today's editor: 24
+sessions. Taps and wrong taps are in the order hurried, cautious, not technical.
+
+| # | Job | Done | Taps | Wrong taps | Where they tripped |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Closed this Friday | 3 of 3, but as words in another place | 6, 7, 9 | 2, 3, 4 | All three tapped the announcement first: "Huston Logic can change it for you" |
+| 2 | Saturday closes at 4 | 0 of 3 | 10, 8, 11 | 6, 4, 7 | A tap on the hours: "part of the section's design, so they can't be changed here", with no way on |
+| 4 | Change the headline | 3 of 3 | 4, 4, 4 | 0, 0, 0 | None; all read past the greyed ask box and the samples to find Text |
+| 5 | Swap a photo | 3 of 3 | 9, 9, 10 | 2, 2, 3 | "Photo added" with the Save step cut off below; closing lost it; found again under Pick from your files |
+| 7 | New phone number | 3 of 3 | 3, 3, 5 | 0, 0, 0 | "Text" read as a text message by one |
+| 11 | Add a team member | 3 of 3 | 17, 13, 18 | 9, 4, 6 | Add showed only after a tap on empty space, then New; the new person was not drawn on the page |
+| 13 | Add a question | 2 of 3 | 8, 20, 21 | 6, 4, 5 | The same; the new question came as a copy of the last one |
+| 17 | Change a button's words | 3 of 3 | 4, 4, 4 | 0, 0, 0 | The tile "Button" did not say it changes the words |
+
+Seen in most sessions: nobody was sure a change was kept ("1 change, only in this tab", "I don't know what a tab is");
+a tap on the sheet's handle did nothing; the header's Menu button opened the editor, not the menu; a sheet's lower
+buttons were cut off. Each is answered in sections 5 and 7 and in the plans for PRs 2, 4 and 5.
+
 ## 11. The jobs, their budgets and today's numbers
 
 Budget = taps from "Edit mode is open" to "saved as a draft", not counting typing, picking a file, a date or a time.

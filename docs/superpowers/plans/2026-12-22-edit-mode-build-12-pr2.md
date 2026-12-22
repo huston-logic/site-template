@@ -78,7 +78,10 @@ this to Huston Logic" last. `askView`: title "Ask"; the ask line; with the ask b
 and the chips that fit the word's kind; in the demo "Try a sample:" with only samples that fit the thing, then "For the
 whole page:" and the rest; the demo answers a non-command with "On your own site, this asks the AI. Try a sample
 below." A chosen photo is saved at once with its old description; the sheet then shows "Does the description still
-fit?", the description in quotes and `describe`.
+fit?", the description in quotes and `describe`. From the first-time owners on `main` (spec section 10, baseline): a
+tap on a control of the site that is not content (the header's Menu button) does what it does for a visitor; a swipe on
+the sheet scrolls the sheet, never the page behind it; a tap on the sheet's handle makes a cut-off sheet taller; no
+screen's buttons are cut off at 390 by 844.
 
 - [ ] Specs first (both projects; touch on the phone, mouse and keyboard at 1280): a tap on a headline opens the card
   with the cursor in it and no sheet, with the ask box off, on with credits, on with none, and in the demo; a photo
@@ -124,8 +127,11 @@ it back. The bar, left to right. No changes: "No changes yet", **Exit**. With ch
 change", "3 changes"), **Undo**, **Publish**. While a change goes live: "Going live. About five minutes. You can close
 this." then the celebration. Your changes (the count's sheet) gains, under its rows: **Show before** / **Show my
 changes**, **Redo**, **Discard all changes**, **Undo last change** (when there is one), **Drop last ask** (when there
-is one) and **Exit**. The demo: "Demo" before the count; **Publish** says "This is a demo. On your own site, this is
-where you publish."; **Reset** sits in Your changes and beside Exit when there are no changes.
+is one) and **Exit**. After each save one line shows above the bar for four seconds (polite): "Saved. It goes on your
+site when you tap Publish." The demo: "Demo" before the count, which reads "1 change" (the words "only in this tab" go:
+first-time owners did not know what a tab is); its saved line is "Saved in this demo. Your real site does not change.";
+**Publish** says "This is a demo. On your own site, this is where you publish."; **Reset** sits in Your changes and
+beside Exit when there are no changes.
 
 - [ ] Specs first, then implement. Commit.
 
