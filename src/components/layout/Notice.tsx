@@ -2,6 +2,9 @@ import { Container } from "@/components/hl/Container";
 import { HlLink } from "@/components/hl/HlLink";
 import { Text } from "@/components/ui/Text";
 import { chrome } from "@/content/chrome";
+import { NOTICE_KEY } from "@/edit-mode/doc-keys";
+import { docMark, field } from "@/edit-mode/markers";
+import { Marked } from "@/edit-mode/Marked";
 import { noticeToShow } from "@/lib/chrome-view";
 import { getNotice } from "@/lib/settings";
 import { siteConfig as base } from "../../../site.config";
@@ -15,10 +18,12 @@ export function Notice() {
   const notice = noticeToShow(getNotice(), base.business.timeZone, new Date());
   if (notice === null) return null;
   return (
-    <section aria-label={chrome.noticeLabel} className="bg-ink py-2 text-center text-small text-silver">
+    <section aria-label={chrome.noticeLabel} className="bg-ink py-2 text-center text-small text-silver" {...docMark(NOTICE_KEY)}>
       <Container>
         <p>
-          <Text>{notice.text}</Text>
+          <Marked mark={field("/text")}>
+            <Text>{notice.text}</Text>
+          </Marked>
           {notice.link ? (
             <>
               {" "}

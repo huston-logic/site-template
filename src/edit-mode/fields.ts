@@ -18,7 +18,11 @@ export type EditableText = {
   format?: readonly Format[];
 };
 export type EditableImage = { pointer: string; kind: "image"; label: string; shape: ImageShape; required: boolean; altMax: number };
+/** A date (YYYY-MM-DD) or null for none, only in a document: the announcement's last day. No element on a page is marked with it. */
+export type EditableDate = { pointer: string; kind: "date"; label: string; required: boolean };
 export type EditableField = EditableText | EditableImage;
+/** A document's field (doc-fields.ts): a page's kinds, and a date. */
+export type EditableDocField = EditableField | EditableDate;
 
 /** The longest image description a page takes (validate.ts IMAGE_FIELDS). */
 export const ALT_MAX = 200;

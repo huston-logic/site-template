@@ -130,3 +130,31 @@ export function specialHoursLd(list: unknown, today: string): SpecialOpeningHour
     closes: "closed" in entry ? "00:00" : entry.closes,
   }));
 }
+
+/** "closed Thursday, November 26" or "open Thursday, December 31, 9 am to 1 pm": the name of one closure, for Undo and "Done". */
+export function closureName(entry: SpecialHours, today: string): string {
+  const { days, time } = formatSpecialHours(entry, today);
+  return "closed" in entry ? `closed ${days}` : `open ${days}, ${time}`;
+}
+
+/** The announcement a closure makes when the owner writes none: "Closed Thursday, November 26." */
+export function closureNotice(entry: SpecialHours, today: string): string {
+  const name = closureName(entry, today);
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}.`;
+}
+
+/** What changed between two lists, one line each, as the change list says it. */
+export function specialHoursChanges(before: unknown, after: unknown, today: string): string[] {
+  const was = currentSpecialHours(before, today);
+  const now = currentSpecialHours(after, today);
+  const same = (a: SpecialHours, b: SpecialHours): boolean => a.from === b.from && a.to === b.to;
+  const added = now.filter((entry) => !was.some((old) => JSON.stringify(old) === JSON.stringify(entry)));
+  const gone = was.filter((entry) => !now.some((next) => same(entry, next)));
+  return [
+    ...added.map((entry) => {
+      const { days, time } = formatSpecialHours(entry, today);
+      return "closed" in entry ? `Closed ${days}` : `Different hours ${days}: ${time}`;
+    }),
+    ...gone.map((entry) => `Took off the different hours for ${formatDates(entry.from, entry.to, today)}`),
+  ];
+}

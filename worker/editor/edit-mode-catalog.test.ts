@@ -121,7 +121,7 @@ test("with catalog editing off, every catalog route is a 404 and a piece is not 
   const refused = await save(t, "plain-band", "/name", "A new name");
   assert.equal(refused.isError, true);
   assert.deepEqual(problems(refused), ["Say which page and which text to change."]);
-  assert.deepEqual((await state(t, ["item:catalog/plain-band"])).docs, []);
+  assert.deepEqual((await state(t, ["item:catalog/plain-band"])).docs?.map((d) => d.key), ["settings:notice"]);
   assert.equal((await t.editor.catalogState(owner)).isError, true);
 });
 
@@ -179,6 +179,7 @@ test("a piece's name and description: one step each, live or hidden, Undo, and p
   assert.deepEqual(s.docs?.map((d) => [d.key, d.fields.map((f) => f.pointer)]), [
     ["item:catalog/plain-band", ["/name", "/description"]],
     ["item:catalog/retired-ring", ["/name", "/description"]],
+    ["settings:notice", ["/text", "/endsOn"]],
   ]);
   assert.match(s.history.undo ?? "", /description on catalog\/retired-ring/);
   assert.equal((await list(t)).pieces.find((p) => p.slug === "plain-band")?.name, "Narrow band");

@@ -11,6 +11,7 @@ import { exampleCatalog } from "../src/catalog/example.ts";
 import { editMarkersFor } from "../src/edit-mode/build.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
 import { tryItDocs } from "../src/edit-mode/try-it-docs.ts";
+import { blocksShowHours } from "../src/edit-mode/business-state.ts";
 import { tryItPage } from "../src/edit-mode/try-it-pages.ts";
 import { tryItBrand, tryItSite } from "../src/edit-mode/try-it-site.ts";
 import { editableFields, valueAt } from "../src/edit-mode/fields.ts";
@@ -18,6 +19,7 @@ import { tryItEditorJs, tryItOptionsFor } from "../worker/editor/edit-mode/try-i
 import { TRY_IT_DIR } from "../worker/editor/edit-mode/try-it/contract.ts";
 import { bookingForBuild } from "../src/booking/config.ts";
 import { paymentsForBuild } from "../src/payments/config.ts";
+import { todayIn } from "../src/settings/notice.ts";
 import { FIXTURE_ENV, FIXTURE_TRACKING } from "../src/tracking/config.ts";
 import { brandJudgeScript, catalogScript, factsScript, itemsScript } from "./brand-judge.mjs";
 import { headersText } from "./headers-text.mjs";
@@ -68,7 +70,7 @@ export function copyEditFonts(outDir, sourceDir = EDIT_FONTS_DIR) {
 /**
  * Try-it mode's static files (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T4): <outDir>/_try-it/editor.js and
  * <outDir>/_try-it/pages/<page file name>.json for every live page file, and <outDir>/_try-it/docs.json (the editable fields of the
- * live posts and team members and the business details a visitor can already see, design E15), site.json (the live pages) and brand.json (the brand with its judged swatches, build 6 D8). `pagesDir`, `registry` and
+ * live posts and team members, the business details a visitor can already see and the announcement, design E15), site.json (the live pages) and brand.json (the brand with its judged swatches, build 6 D8). `pagesDir`, `registry` and
  * `contentDir` (the folder holding collections/ and business.json) are for tests.
  */
 export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES_DIR, registry = blockRegistry, contentDir = CONTENT_DIR) {
@@ -97,7 +99,10 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   const business = existsSync(businessFile) ? JSON.parse(readFileSync(businessFile, "utf8")) : null;
   const voiceFile = join(contentDir, "voice.json");
   const voice = existsSync(voiceFile) ? JSON.parse(readFileSync(voiceFile, "utf8")) : {};
-  writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business, { blockTypes }, voice))}\n`);
+  const noticeFile = join(contentDir, "notice.json");
+  const notice = existsSync(noticeFile) ? JSON.parse(readFileSync(noticeFile, "utf8")) : { text: "", endsOn: null };
+  const hours = { notice, today: todayIn(siteConfig.business?.timeZone ?? "UTC", new Date()), hoursOnPage: files.some(([, file]) => file?.status === "live" && blocksShowHours(file.blocks)), timedAuto: siteConfig.timed?.rebuild === true };
+  writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business, { blockTypes }, voice, hours))}\n`);
   writeFileSync(join(target, "site.json"), `${JSON.stringify(tryItSite(files.map(([, file]) => file)))}\n`);
   writeFileSync(join(target, "catalog.json"), `${JSON.stringify(tryItCatalog())}\n`);
   const brandFile = join(contentDir, "brand.json");
