@@ -146,7 +146,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
   const { editor } = ctx;
   switch (name) {
     case "looks":
-      return postLooks(body, ctx.fetch);
+      return postLooks(body, () => editor.editWords(owner), ctx.fetch);
     case "request":
       return ctx.kv ? postRequest(body, typeof body.page === "string" ? sameSitePath(body.page) : null, editor, ctx.kv, owner, (ctx.now ?? (() => new Date()))()) : no(404, NOT_FOUND);
     case "draft":
