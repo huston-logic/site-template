@@ -134,7 +134,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const url = new URL(request.url);
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}), ...(ctx.kv ? { kv: ctx.kv } : {}), ...(ctx.now ? { now: ctx.now } : {}) }, owner, {
+  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}), ...(ctx.kv ? { kv: ctx.kv } : {}), ...(ctx.now ? { now: ctx.now } : {}), ...(ctx.fetch ? { fetch: ctx.fetch } : {}) }, owner, {
     notFound: () => message("Page not found", "There is nothing at this address.", 404),
     crossSite: (to) => html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link: { href: to === null ? "/owner/edit" : `/owner/edit?to=${encodeURIComponent(to)}`, label: "Open Edit mode" } }), 403),
   });

@@ -511,6 +511,11 @@ export class World {
         this.counter.fetched("preview (workers.dev)", "site-version.json");
         return new Response("not built yet", { status: 404 });
       }
+      // An owner's own link, for the link check: HEAD refused, so GET is asked too.
+      if (url.host === "links.example.org") {
+        this.counter.fetched("outside links", request.method);
+        return new Response(null, { status: request.method === "HEAD" ? 405 : 200 });
+      }
       this.counter.fetched(url.host, "unexpected");
       this.problems.push(`${request.method} ${url.host}${url.pathname}: a host the harness does not know`);
       return new Response("unknown", { status: 599 });
