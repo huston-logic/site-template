@@ -13,8 +13,9 @@ const LAYOUT = {
 
 /**
  * Pairs of photos, each cropped to one shape so the two can be compared. The words sit above the photos, never on them.
- * The figure is the grid itself: Edit mode takes the closest element around a pair's fields as the pair, and the words
- * over the photos are the section's, not the pair's, so a wrapper around the figure would never be found.
+ * Each photo is a figure named by its word, inside the pair's figure, named by its line. The pair's figure is the grid itself:
+ * Edit mode takes the closest element around a pair's fields as the pair, and the words over the photos are the section's, not
+ * the pair's, so a wrapper around that figure would never be found.
  */
 export function BeforeAfterBlock({ content, variant, anchor, headingId }: BlockProps<ContentOf<typeof beforeAfterDefinition.fields>>) {
   const layout = LAYOUT[variant === "stacked" ? "stacked" : "side-by-side"];
@@ -32,18 +33,18 @@ export function BeforeAfterBlock({ content, variant, anchor, headingId }: BlockP
         <div className="mt-10 grid gap-y-12 md:gap-y-16">
           {content.pairs.map((pair, index) => (
             <figure key={index} className={`grid items-end gap-x-3 gap-y-4 md:gap-x-4 ${layout.grid}`}>
-              <div>
-                <p className="mb-2 font-ui text-list font-semibold wrap-anywhere" {...field("/beforeWord")}>
+              <figure>
+                <figcaption className="mb-2 font-ui text-list font-semibold wrap-anywhere" {...field("/beforeWord")}>
                   <Text>{content.beforeWord}</Text>
-                </p>
+                </figcaption>
                 <Photo image={pair.before} shape="4:3" sizes={layout.sizes} mark={field(`/pairs/${index}/before`)} />
-              </div>
-              <div>
-                <p className="mb-2 font-ui text-list font-semibold wrap-anywhere" {...field("/afterWord")}>
+              </figure>
+              <figure>
+                <figcaption className="mb-2 font-ui text-list font-semibold wrap-anywhere" {...field("/afterWord")}>
                   <Text>{content.afterWord}</Text>
-                </p>
+                </figcaption>
                 <Photo image={pair.after} shape="4:3" sizes={layout.sizes} mark={field(`/pairs/${index}/after`)} />
-              </div>
+              </figure>
               {pair.caption ? (
                 <figcaption className={`max-w-intro text-label text-ink-2 ${layout.captionSpan}`} {...field(`/pairs/${index}/caption`)}>
                   <Text>{pair.caption}</Text>

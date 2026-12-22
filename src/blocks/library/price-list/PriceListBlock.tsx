@@ -6,8 +6,8 @@ import type { ContentOf } from "@/blocks/schema";
 import type { priceListDefinition } from "./definition";
 
 /**
- * Things with a price each. A price never breaks or shrinks: the name wraps beside it, and a price too long to share the
- * line with its name drops under it, still at the right edge, so the prices keep one straight column.
+ * Things with a price each. A price never shrinks: the name wraps beside it, and a price too long to share the line with its name
+ * drops under it, still at the right edge, so the prices keep one straight column. It breaks only when it is wider than the row.
  */
 export function PriceListBlock({ content, variant, anchor, headingId }: BlockProps<ContentOf<typeof priceListDefinition.fields>>) {
   const columns = variant === "two-column";
@@ -31,7 +31,7 @@ export function PriceListBlock({ content, variant, anchor, headingId }: BlockPro
                 <p className="min-w-0 flex-1 basis-40 font-ui text-item font-semibold wrap-anywhere" {...field(`/items/${index}/name`)}>
                   <Text>{item.name}</Text>
                 </p>
-                <p className="shrink-0 whitespace-nowrap font-ui text-item font-medium tabular-nums" {...field(`/items/${index}/price`)}>
+                <p className="max-w-full shrink-0 text-right font-ui text-item font-medium tabular-nums wrap-anywhere" {...field(`/items/${index}/price`)}>
                   <Text>{item.price}</Text>
                 </p>
                 {item.detail ? (

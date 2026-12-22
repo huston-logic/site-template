@@ -1498,21 +1498,21 @@ A heading and a list of things with a price each, such as services, a menu or a 
     {
       "name": "A short name for the first thing",
       "detail": "A line that says what is included.",
-      "price": "$12"
+      "price": "$00"
     },
     {
       "name": "A short name for the second thing",
-      "price": "$18.50"
+      "price": "$00.00"
     },
     {
       "name": "A short name for the third thing",
       "detail": "A line that says what is included.",
-      "price": "from $45"
+      "price": "from $00"
     },
     {
       "name": "A longer name for the fourth thing, with one more detail",
       "detail": "A line that says what is included, and what a visitor should know before asking.",
-      "price": "$120"
+      "price": "$000"
     }
   ],
   "note": "A small line about the prices, such as what is extra."

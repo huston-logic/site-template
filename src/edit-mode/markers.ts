@@ -35,10 +35,11 @@ export function hidMark(lists: readonly unknown[]): { "data-hl-hid"?: string } {
 
 /**
  * The stand-in of a section the page leaves out, in a build that carries marks: nothing for visitors to see, a place for the editor's
- * "Hidden" bar. `ended` is the last day (YYYY-MM-DD) of a section that is out only because that day has passed.
+ * "Hidden" bar. `ended` is the last day (YYYY-MM-DD) of a section that is out only because that day has passed; its stand-in is
+ * `hidden`, because the editor gives a stand-in its section's padding, a blank gap while an ended section has no bar.
  */
-export function goneMark(index: number, name: string, ended?: string): { "data-hl-b"?: string; "data-hl-gone"?: string; "data-hl-ended"?: string } {
-  return EDIT_MARKERS ? { "data-hl-b": String(index), "data-hl-gone": name, ...(ended === undefined ? {} : { "data-hl-ended": ended }) } : {};
+export function goneMark(index: number, name: string, ended?: string): { "data-hl-b"?: string; "data-hl-gone"?: string; "data-hl-ended"?: string; hidden?: true } {
+  return EDIT_MARKERS ? { "data-hl-b": String(index), "data-hl-gone": name, ...(ended === undefined ? {} : { "data-hl-ended": ended, hidden: true as const }) } : {};
 }
 
 export function blockMark(index: number | undefined): { "data-hl-b"?: string } {

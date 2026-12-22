@@ -26,20 +26,20 @@ function dayWords(date: string, today?: string): string {
   return today !== undefined && today.slice(0, 4) !== year ? `${words}, ${year}` : words;
 }
 
-/** The line a visitor reads: "Ends December 26". */
-export function endLine(date: string, today?: string): string {
-  return `Ends ${dayWords(date, today)}`;
+/** The line a visitor reads, "Ends December 26"; `word` is the site's own (chrome.endsWord). */
+export function endLine(word: string, date: string, today?: string): string {
+  return `${word} ${dayWords(date, today)}`;
 }
 
 /**
  * Why the page leaves this section out, or null when it shows: `name` is what a build that carries Edit mode marks writes on its
  * empty stand-in, and `ended` is the last day of a section that is out only because that day has passed. A section the owner hid
- * is hidden first, whatever its last day.
+ * is hidden first, whatever its last day. `endedWord` is the site's own (chrome.endedWord).
  */
-export function leftOutAs(block: { type: string; hidden?: unknown; content: unknown }, def: AnyBlockDefinition | undefined, today: string): { name: string; ended?: string } | null {
+export function leftOutAs(block: { type: string; hidden?: unknown; content: unknown }, def: AnyBlockDefinition | undefined, today: string, endedWord: string): { name: string; ended?: string } | null {
   const title = def?.title ?? block.type;
   if (block.hidden === true) return { name: title };
   const day = lastDay(def, block.content);
   if (def === undefined || day === null || !blockEnded(def, block.content, today)) return null;
-  return { name: `Ended ${dayWords(day, today)}: ${title}`, ended: day };
+  return { name: `${endedWord} ${dayWords(day, today)}: ${title}`, ended: day };
 }

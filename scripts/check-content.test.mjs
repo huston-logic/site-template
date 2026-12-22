@@ -605,10 +605,11 @@ test("every library example validates", async () => {
     const libraryRepo = { ...repo, imageExists: (src) => repo.imageExists(src) || existsSync(new URL(`../public${src}`, import.meta.url)) };
     assert.deepEqual(validateContent(def, def.example, `${def.type} example`, { repo: libraryRepo, pages: null, forms: new Map([["showcase-example", "live"]]) }), [], def.type);
     assert.ok(def.description.length > 20 && def.variants.every((v) => v.description.length > 0), `${def.type} describes itself`);
-    const text = JSON.stringify(def.example);
+    // An added section starts as its example, so a price in one could go live untouched. Only the price list shows prices, and only
+    // as stand-ins of zeros ("from $00"), in its items' price field and nowhere else.
+    const text = JSON.stringify(def.type === "price-list" ? { ...def.example, items: def.example.items.map(({ price, ...rest }) => { assert.match(price, /^[^\d]*\$0+(?:\.0+)?$/, `${def.type} example price "${price}" is zeros`); return rest; }) } : def.example);
     assert.ok(!text.includes("[["), `${def.type} example has no placeholder`);
-    // A price list is a list of prices, so its example shows plainly made-up ones (build 12, PR 4b); no other example may.
-    if (def.type !== "price-list") assert.ok(!/\$\d/.test(text), `${def.type} example has no price`);
+    assert.ok(!/\$\d/.test(text), `${def.type} example has no price`);
   }
 });
 

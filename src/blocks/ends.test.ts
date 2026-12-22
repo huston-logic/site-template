@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { chrome } from "../content/chrome.ts";
 import { registry } from "./definitions.ts";
 import { blockEnded, endLine, leftOutAs } from "./ends.ts";
 import type { AnyBlockDefinition } from "./schema.ts";
@@ -32,22 +33,23 @@ describe("a section with a last day", () => {
 
 describe("the words for a last day", () => {
   it("are the month and the day, with the year only when it is not this one", () => {
-    assert.equal(endLine("2026-12-26"), "Ends December 26");
-    assert.equal(endLine("2026-12-06", "2026-12-01"), "Ends December 6");
-    assert.equal(endLine("2027-01-03", "2026-12-28"), "Ends January 3, 2027");
+    assert.equal(endLine(chrome.endsWord, "2026-12-26"), "Ends December 26");
+    assert.equal(endLine("Ends", "2026-12-06", "2026-12-01"), "Ends December 6");
+    assert.equal(endLine("Ends", "2027-01-03", "2026-12-28"), "Ends January 3, 2027");
+    assert.equal(endLine("Until", "2026-12-26"), "Until December 26");
   });
 });
 
 describe("what the page leaves out", () => {
   const offer = (more: object) => ({ type: "offer", content: { heading: "An offer", endsOn: "2026-12-26" }, ...more });
   it("is nothing for a section that shows", () => {
-    assert.equal(leftOutAs(offer({}), def("offer"), "2026-12-26"), null);
-    assert.equal(leftOutAs({ type: "faq", content: {} }, def("faq"), "2026-12-26"), null);
+    assert.equal(leftOutAs(offer({}), def("offer"), "2026-12-26", chrome.endedWord), null);
+    assert.equal(leftOutAs({ type: "faq", content: {} }, def("faq"), "2026-12-26", chrome.endedWord), null);
   });
   it("names an ended section by its day, and a hidden one by its title even after its last day", () => {
-    assert.deepEqual(leftOutAs(offer({}), def("offer"), "2026-12-27"), { name: "Ended December 26: Special offer", ended: "2026-12-26" });
-    assert.deepEqual(leftOutAs(offer({ hidden: true }), def("offer"), "2026-12-27"), { name: "Special offer" });
-    assert.deepEqual(leftOutAs({ type: "no-such-block", hidden: true, content: {} }, undefined, "2026-12-27"), { name: "no-such-block" });
+    assert.deepEqual(leftOutAs(offer({}), def("offer"), "2026-12-27", chrome.endedWord), { name: "Ended December 26: Special offer", ended: "2026-12-26" });
+    assert.deepEqual(leftOutAs(offer({ hidden: true }), def("offer"), "2026-12-27", chrome.endedWord), { name: "Special offer" });
+    assert.deepEqual(leftOutAs({ type: "no-such-block", hidden: true, content: {} }, undefined, "2026-12-27", chrome.endedWord), { name: "no-such-block" });
   });
 });
 

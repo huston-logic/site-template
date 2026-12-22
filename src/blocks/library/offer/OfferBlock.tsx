@@ -3,6 +3,7 @@ import { Container } from "@/components/hl/Container";
 import { Eyebrow } from "@/components/hl/Eyebrow";
 import { Text } from "@/components/ui/Text";
 import { endLine } from "@/blocks/ends";
+import { chrome } from "@/content/chrome";
 import { field } from "@/edit-mode/markers";
 import { todayIn } from "@/settings/notice";
 import type { BlockProps } from "@/blocks/types";
@@ -32,8 +33,8 @@ export function OfferBlock({ content, variant, anchor, headingId }: BlockProps<C
               </p>
             ) : null}
             {content.endsOn ? (
-              <p className="mt-4 font-ui text-list font-semibold" {...field("/endsOn")}>
-                <time dateTime={content.endsOn}>{endLine(content.endsOn, todayIn(siteConfig.business.timeZone, new Date()))}</time>
+              <p className="mt-4 font-ui text-list font-semibold">
+                <time dateTime={content.endsOn}>{endLine(chrome.endsWord, content.endsOn, todayIn(siteConfig.business.timeZone, new Date()))}</time>
               </p>
             ) : null}
           </div>
