@@ -1,5 +1,6 @@
-// No imports on purpose: Node's test runner loads this file directly (src/lib/organization-jsonld.test.ts).
+// Imports only the special hours' rules (import-free themselves): Node's test runner loads this file directly (src/lib/organization-jsonld.test.ts).
 // src/lib/site-organization.ts feeds it from the site settings.
+import { specialHoursLd, type SpecialHours, type SpecialOpeningHours } from "../settings/special-hours.ts";
 
 export type OrganizationJsonLdInput = {
   name?: string | null;
@@ -17,6 +18,8 @@ export type OrganizationJsonLdInput = {
   address?: string[] | null;
   /** Opening hours of a staffed location; used only together with a usable address. */
   hours?: Partial<Record<Weekday, "closed" | { opens: string; closes: string }>> | null;
+  /** Days off and different hours, published only beside the opening hours; `today` (YYYY-MM-DD, the site's time zone) leaves out what has ended. */
+  specialHours?: { list: SpecialHours[]; today: string } | null;
 };
 
 export type Weekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
@@ -47,6 +50,7 @@ export type OrganizationJsonLd = {
   sameAs?: string[];
   address?: { "@type": "PostalAddress"; streetAddress: string };
   openingHoursSpecification?: OpeningHoursSpecification[];
+  specialOpeningHoursSpecification?: SpecialOpeningHours[];
 };
 
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -115,7 +119,11 @@ export function buildOrganizationJsonLd(input: OrganizationJsonLdInput): Organiz
     data["@type"] = "LocalBusiness";
     data.address = { "@type": "PostalAddress", streetAddress: lines.join(", ") };
     const hours = typeof input.hours === "object" && input.hours !== null ? openingHours(input.hours) : [];
-    if (hours.length > 0) data.openingHoursSpecification = hours;
+    if (hours.length > 0) {
+      data.openingHoursSpecification = hours;
+      const special = input.specialHours ? specialHoursLd(input.specialHours.list, input.specialHours.today) : [];
+      if (special.length > 0) data.specialOpeningHoursSpecification = special;
+    }
   }
   return data;
 }

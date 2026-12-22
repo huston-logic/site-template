@@ -22,6 +22,7 @@ export const exampleBusiness: BusinessData = {
   email: "hello@example.com",
   address: ["123 Example Street", "Sample City, ST 00000"],
   hours: { monday: open, tuesday: open, wednesday: open, thursday: open, friday: open, saturday: { opens: "10:00", closes: "14:00" }, sunday: "closed" },
+  specialHours: [{ from: "2099-12-24", to: "2099-12-26", closed: true }],
   hoursNote: "Example hours only.",
   social: [
     { network: "instagram", url: "https://www.instagram.com/example" },

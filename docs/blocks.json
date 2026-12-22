@@ -2460,6 +2460,11 @@
           "rule": "null (no hours shown) or all seven days (monday, tuesday, wednesday, thursday, friday, saturday, sunday), each \"closed\" or { \"opens\": \"09:00\", \"closes\": \"17:00\" } in 24-hour time, closing after opening."
         },
         {
+          "name": "specialHours",
+          "required": false,
+          "rule": "Days off and days with different hours, up to 30, each { \"from\", \"to\", \"closed\": true } or { \"from\", \"to\", \"opens\", \"closes\" }: the first and last day as YYYY-MM-DD (the same day for one day), times in 24-hour time, no day in two entries. A \"label\" of up to 40 characters is optional. They show under the weekly hours until the last day has passed."
+        },
+        {
           "name": "hoursNote",
           "required": false,
           "rule": "A note under the hours, up to 120 characters."

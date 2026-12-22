@@ -9,6 +9,8 @@ import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import { businessDetailsView, contactLines } from "@/lib/chrome-view";
 import { getBusiness } from "@/lib/settings";
+import { todayIn } from "@/settings/notice";
+import { siteConfig as base } from "../../../../site.config";
 import type { businessDetailsDefinition } from "./definition";
 
 const labelClass = "font-ui text-small font-semibold uppercase tracking-wide text-ink-2";
@@ -16,7 +18,7 @@ const labelClass = "font-ui text-small font-semibold uppercase tracking-wide tex
 /** The business's address, contact lines and opening hours, read from business.json. Empty parts are left out. */
 export function BusinessDetailsBlock({ content, variant, anchor, headingId, business }: BlockProps<ContentOf<typeof businessDetailsDefinition.fields>>) {
   const shown = business ?? getBusiness();
-  const view = businessDetailsView(shown);
+  const view = businessDetailsView(shown, todayIn(base.business.timeZone, new Date()));
   // The showcase passes example details, which are not the site's file, so only the site's own details carry Edit mode marks.
   const real = business === undefined;
   const mark = (pointer: string) => (real ? field(pointer) : {});
@@ -76,6 +78,16 @@ export function BusinessDetailsBlock({ content, variant, anchor, headingId, busi
               {view.hours.length > 0 ? (
                 <dl className="mt-3 text-body" {...mark("/hours")}>
                   {view.hours.map((row) => (
+                    <div key={row.days} className="flex flex-wrap gap-x-3">
+                      <dt className="font-semibold">{row.days}</dt>
+                      <dd>{row.time}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+              {view.specialHours.length > 0 ? (
+                <dl className="mt-3 border-t border-hairline pt-3 text-body" {...mark("/specialHours")}>
+                  {view.specialHours.map((row) => (
                     <div key={row.days} className="flex flex-wrap gap-x-3">
                       <dt className="font-semibold">{row.days}</dt>
                       <dd>{row.time}</dd>

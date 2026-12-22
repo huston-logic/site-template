@@ -10,8 +10,8 @@ const ctx: Context = { repo: { imageExists: () => true, fileExists: () => true }
 
 test("the showcase's example business passes the business rules and fills every part of the block", () => {
   assert.deepEqual(validateBusiness(exampleBusiness, { ...ctx, repo: { ...ctx.repo } }).filter((problem) => !problem.includes("placeholder")), []);
-  const view = businessDetailsView(exampleBusiness);
-  assert.ok(view.address.length > 0 && view.contact.length === 2 && view.hours.length > 0 && view.hoursNote !== null);
+  const view = businessDetailsView(exampleBusiness, "2026-12-01");
+  assert.ok(view.address.length > 0 && view.contact.length === 2 && view.hours.length > 0 && view.specialHours.length > 0 && view.hoursNote !== null);
   assert.equal(exampleBusiness.social.length, 2);
 });
 
