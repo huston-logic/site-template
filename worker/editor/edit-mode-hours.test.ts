@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { BUSINESS_KEY, NOTICE_KEY } from "../../src/edit-mode/doc-keys.ts";
-import type { SpecialHours } from "../../src/settings/special-hours.ts";
+import { formatDates, shortDate, type SpecialHours } from "../../src/settings/special-hours.ts";
 import { operationsFor, type ClosureSaveData, type EditStateData } from "./edit-mode/drafts.ts";
 import { makeTestEditor, seedSite, TEST_NOW } from "./test-support.ts";
 import { OWNER, makeUploadsEditor, type UploadsEditor } from "./uploads-test-support.ts";
@@ -87,7 +87,7 @@ describe("a draft edit on the announcement", () => {
     ok(await save(t, NOTICE_KEY, "/endsOn", TODAY));
     ok(await save(t, NOTICE_KEY, "/endsOn", day(3)));
     assert.deepEqual(await operations(t), [noticeSet("/endsOn", day(3))]);
-    assert.match((await rows(t))[0], /^Announcement: last day [A-Z][a-z]+ \d+$/);
+    assert.match((await rows(t))[0], /^Announcement: shows until [A-Z][a-z]+ \d+$/);
     assert.deepEqual(problems(await save(t, NOTICE_KEY, "/endsOn", day(-1))), ["Pick today or a later day."]);
     assert.deepEqual(problems(await save(t, NOTICE_KEY, "/endsOn", "2027-02-30")), ["Pick a real day."]);
     ok(await save(t, NOTICE_KEY, "/endsOn", null));
@@ -236,7 +236,7 @@ describe("taking back the announcement's words", () => {
     const words = (await state(t)).draft.edits.find((edit) => edit.pointer === "/text")?.value;
     const [, ...said] = await operations(t);
     assert.deepEqual(said, [noticeSet("/text", words), noticeSet("/link", null), noticeSet("/endsOn", day(3))]);
-    assert.equal((await rows(t)).length, 3, "the link is part of the words' row, not a row of its own");
+    assert.equal((await rows(t)).length, 1, "the link is part of the words' row, not a row of its own");
 
     // The owner's own words over the closure's: the old link stays off, through Undo and Redo too.
     ok(await save(t, NOTICE_KEY, "/text", "Closed for a day."));
@@ -391,4 +391,106 @@ test("the state says whether hours show, where the Google profile is, and whethe
   assert.deepEqual(s.timed, { auto: false });
   assert.equal(s.today, TODAY);
   assert.equal((await state(make({ business: { ...business, listings: ["https://notgoogle.com/x"] } }))).google, "https://business.google.com/");
+});
+
+describe("one thing done is one change", () => {
+  const list = async (t: UploadsEditor) => {
+    const draft = (await state(t)).draft;
+    assert.equal(draft.count, draft.changes?.length, "the bar counts what the list shows");
+    return (draft.changes ?? []).map((row) => [row.text, ...(row.parts ?? [])]);
+  };
+  const back = async (t: UploadsEditor, page: string, pointer: string) => {
+    t.kv.resetRequest();
+    ok(await t.editor.editRevert(owner, { page, pointer }));
+  };
+  const both = async (t: UploadsEditor, value: string, endsOn: unknown) => {
+    t.kv.resetRequest();
+    ok(await t.editor.editSave(owner, { page: NOTICE_KEY, pointer: "/text", value, endsOn }));
+  };
+  const until = (date: string): string => `Shows until ${shortDate(date, TODAY)}`;
+  const sale = { text: "Spring sale", endsOn: null };
+
+  test("words and a last day saved together: one row, and Take back takes both", async () => {
+    const t = make({ notice: sale });
+    await both(t, "Closed Monday.", day(6));
+    assert.deepEqual(await list(t), [["Announcement: Closed Monday.", until(day(6))]]);
+    await back(t, NOTICE_KEY, "/text");
+    assert.deepEqual((await state(t)).draft.edits, []);
+  });
+
+  test("a last day changed on its own is a change of its own, and stays when the words go", async () => {
+    const t = make({ notice: sale });
+    await both(t, "Closed Monday.", day(6));
+    ok(await save(t, NOTICE_KEY, "/endsOn", day(8)));
+    assert.equal((await list(t)).length, 2);
+    await back(t, NOTICE_KEY, "/text");
+    assert.deepEqual(await list(t), [[`Announcement: shows until ${shortDate(day(8), TODAY)}`]]);
+  });
+
+  test("a passed last day the editor clears has no row of its own", async () => {
+    const t = make({ notice: { text: "Closed July 4.", endsOn: day(-20) } });
+    ok(await save(t, NOTICE_KEY, "/text", "Open again."));
+    assert.deepEqual(await list(t), [["Announcement: Open again.", "No last day"]]);
+  });
+
+  test("a day off that says so at the top: one row with its parts, one Take back, through Undo and Redo", async () => {
+    const t = make({ notice: sale });
+    ok(await closure(t, { entry: closed(day(3)), announce: {} }));
+    for (const step of ["undo", "redo"]) {
+      t.kv.resetRequest();
+      ok(await t.editor.editHistory(owner, step));
+    }
+    assert.deepEqual(await list(t), [[`Closed ${formatDates(day(3), day(3), TODAY)}`, "Also says so at the top of the site", until(day(3))]]);
+    // The review itself stores the draft twice, before and after its build.
+    t.kv.strict = false;
+    const review = await t.editor.editReview(owner);
+    ok(review);
+    assert.equal((review.data as { changes: unknown[] }).changes.length, 1);
+    await back(t, BUSINESS_KEY, "/specialHours");
+    assert.deepEqual((await state(t)).draft.edits, []);
+  });
+
+  test("a part changed on its own leaves: new words, or another day off", async () => {
+    const words = make({ notice: sale });
+    ok(await closure(words, { entry: closed(day(3)), announce: {} }));
+    ok(await save(words, NOTICE_KEY, "/text", "Closed for a day."));
+    assert.deepEqual((await list(words)).sort(), [["Announcement: Closed for a day.", until(day(3))], [`Closed ${formatDates(day(3), day(3), TODAY)}`]].sort());
+    await back(words, BUSINESS_KEY, "/specialHours");
+    assert.deepEqual(await list(words), [["Announcement: Closed for a day.", until(day(3))]]);
+
+    const other = make({ notice: sale });
+    ok(await closure(other, { entry: closed(day(3)), announce: {} }));
+    ok(await closure(other, { entry: closed(day(9)) }));
+    assert.equal((await list(other)).length, 2);
+  });
+
+  test("the day off offered after closed words: the entry, and the last day when there is none, as one step and one change", async () => {
+    const t = make({ notice: sale });
+    ok(await save(t, NOTICE_KEY, "/text", "We are closed for the holiday."));
+    ok(await closure(t, { entry: closed(day(3)), until: true }));
+    assert.deepEqual((await list(t)).sort(), [["Announcement: We are closed for the holiday."], [`Closed ${formatDates(day(3), day(3), TODAY)}`, until(day(3))]].sort());
+    t.kv.resetRequest();
+    ok(await t.editor.editHistory(owner, "undo"));
+    assert.deepEqual(await list(t), [["Announcement: We are closed for the holiday."]]);
+    t.kv.resetRequest();
+    ok(await t.editor.editHistory(owner, "redo"));
+    // The day belongs to the closed words too: it never lands on the old announcement.
+    await back(t, NOTICE_KEY, "/text");
+    assert.deepEqual((await state(t)).draft.edits.map((edit) => edit.pointer), ["/specialHours"]);
+
+    const own = make({ notice: { text: "Closed soon", endsOn: day(9) } });
+    ok(await closure(own, { entry: closed(day(3)), until: true }));
+    assert.deepEqual((await state(own)).draft.edits.map((edit) => edit.pointer), ["/specialHours"], "a last day that is there stays");
+  });
+
+  test("a day off's own name shows in its row and in the review", async () => {
+    const t = make();
+    ok(await save(t, BUSINESS_KEY, "/specialHours", [{ ...closed(day(3)), label: "Christmas" }]));
+    assert.deepEqual(await list(t), [[`Closed ${formatDates(day(3), day(3), TODAY)} (Christmas)`]]);
+    // The review itself stores the draft twice, before and after its build.
+    t.kv.strict = false;
+    const review = await t.editor.editReview(owner);
+    ok(review);
+    assert.ok((review.data as { changeList: string }).changeList.includes(`${formatDates(day(3), day(3), TODAY)}: closed (Christmas)`));
+  });
 });

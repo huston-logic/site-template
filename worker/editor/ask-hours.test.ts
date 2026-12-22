@@ -45,7 +45,7 @@ test("POST closure: one step with both parts, the new Undo words in the answer, 
   assert.equal(done.body.ok, true);
   assert.equal(done.body.announced, true);
   assert.equal(done.body.text, "Closed for a day.");
-  assert.equal(done.body.count, 3);
+  assert.equal(done.body.count, 1);
   assert.equal((done.body.history as { undo: string }).undo, done.body.closure);
   assert.equal(rig.requests.length, 0, "no AI");
   const back = await send(rig, "POST", "/owner/edit/history", { action: "undo" });

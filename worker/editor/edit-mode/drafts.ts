@@ -7,6 +7,7 @@ import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
 import { blocksShowHours, businessState, googleProfile, type BusinessState } from "../../../src/edit-mode/business-state.ts";
 import { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
+import { isAnnouncementDay, isAnnouncementWords, onItsOwn, partLine, partsOf, takenBack } from "../../../src/edit-mode/day-off.ts";
 import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
 import { blockFields, valueAt, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
@@ -115,6 +116,8 @@ export interface Edit {
   withWords?: { own: { value: unknown } | null };
   /** Only on the announcement's words, when a closure put them over an announcement with a link: that link is about the old words, so it goes with them, and taking the words back brings it back. */
   dropsLink?: true;
+  /** Only on the announcement's words and last day, when they were saved with a day off: they are parts of that change (src/edit-mode/day-off.ts). */
+  withHours?: true;
 }
 
 /** One pointer the last ask touched, with the edit it replaced (null when the draft had none there). */
@@ -326,6 +329,8 @@ export interface ClosureInput {
   announce?: { text?: unknown } | null;
   /** The days of the entry this one takes the place of, when the owner changes one's dates. */
   replaces?: unknown;
+  /** The announcement already says so in the owner's words: it is left as it is, and gets the closure's last day when it has none. */
+  until?: unknown;
 }
 
 export interface ClosureSaveData {
@@ -647,7 +652,7 @@ function parseEdit(value: unknown): Edit | null {
   if (!("value" in value) || !("before" in value)) return null;
   const mark = isObject(value.withWords) ? value.withWords : null;
   const withWords = mark === null ? {} : { withWords: { own: isObject(mark.own) && "value" in mark.own ? { value: mark.own.value } : null } };
-  return { page: value.page, pointer: value.pointer, value: value.value, before: value.before, label: value.label, ...withWords, ...(value.dropsLink === true ? { dropsLink: true as const } : {}) };
+  return { page: value.page, pointer: value.pointer, value: value.value, before: value.before, label: value.label, ...withWords, ...(value.dropsLink === true ? { dropsLink: true as const } : {}), ...(value.withHours === true ? { withHours: true as const } : {}) };
 }
 
 function parseEdits(value: unknown): Edit[] | null {
@@ -1071,28 +1076,26 @@ function locateNotice(snapshot: Snapshot, pointer: string, value: unknown, today
   return { ok: true, field: { pointer, kind: "text", label: field.label, max: 10, min: 0, required: false }, current, value };
 }
 
-const isLastDay = (edit: Edit): boolean => edit.page === NOTICE_KEY && edit.pointer === "/endsOn";
 
 /** `next` with its last-day edit marked as made by the save that set the words; `edits` is the draft before that save. */
 function markLastDay(edits: readonly Edit[], next: Edit[]): Edit[] {
-  const was = edits.find(isLastDay);
+  const was = edits.find(isAnnouncementDay);
   const own = was === undefined ? null : was.withWords ? was.withWords.own : { value: was.value };
-  return next.map((edit) => (isLastDay(edit) ? { ...edit, withWords: { own } } : edit));
+  return next.map((edit) => (isAnnouncementDay(edit) ? { ...edit, withWords: { own } } : edit));
 }
 
-const isWords = (edit: Edit): boolean => edit.page === NOTICE_KEY && edit.pointer === "/text";
 const hasLink = (snapshot: Snapshot): boolean => {
   const file = rootOf(snapshot, NOTICE_KEY);
   return isObject(file) && file.link !== undefined;
 };
-const withoutLink = (edits: Edit[]): Edit[] => edits.map((edit) => (isWords(edit) ? { ...edit, dropsLink: true } : edit));
+const withoutLink = (edits: Edit[]): Edit[] => edits.map((edit) => (isAnnouncementWords(edit) ? { ...edit, dropsLink: true } : edit));
 
 /** An edit to the announcement, already located, with what follows from it: taking it down drops a new last day, and new words drop a last day that has passed (or they would never show). */
 function withNoticeEdit(snapshot: Snapshot, held: Edit[], edits: Edit[], pointer: string, located: Extract<Located, { ok: true }>, today: string): Edit[] {
   let next = withEdit(edits, held, NOTICE_KEY, pointer, located);
   if (pointer !== "/text") return next;
   // A link that went with its words (a closure over them, or taken down) stays off under the next ones.
-  if (edits.some((edit) => isWords(edit) && (edit.dropsLink || (edit.value === "" && hasLink(snapshot))))) next = withoutLink(next);
+  if (edits.some((edit) => isAnnouncementWords(edit) && (edit.dropsLink || (edit.value === "" && hasLink(snapshot))))) next = withoutLink(next);
   if (located.value === "") return next.filter((edit) => !(edit.page === NOTICE_KEY && edit.pointer === "/endsOn"));
   const { endsOn } = noticeWith(snapshot, [...held, ...next]);
   if (endsOn === null || endsOn >= today) return next;
@@ -1395,7 +1398,9 @@ const isLive = (edit: Edit, content: Content): boolean => editIsLive(edit, conte
 const changesIn = (content: Content): number => {
   const covered = coveredBy(content.look, content.edits).length;
   // The edits a look covers count as one change.
-  return countChanges(content.edits.filter((edit) => listEditIsLive(edit, listsOf(content))), content.layouts, content.pages) + countListChanges(listsOf(content), content.layouts, (page) => has(content.pages, page)) + countItemChanges(content.items ?? {}) - Math.max(0, covered - 1);
+  // What was saved together in one step is one change.
+  const parts = partsOf(content.edits);
+  return countChanges(content.edits.filter((edit) => listEditIsLive(edit, listsOf(content)) && !parts.has(edit)), content.layouts, content.pages) + countListChanges(listsOf(content), content.layouts, (page) => has(content.pages, page)) + countItemChanges(content.items ?? {}) - Math.max(0, covered - 1);
 };
 
 const summaryFor = (content: Content): string => {
@@ -1565,7 +1570,7 @@ function editText(edit: Edit, today: string): string {
   const value = edit.value;
   if (isPageTarget(edit.page) && HIDDEN_RE.test(edit.pointer)) return value === true ? `Hid ${edit.label}` : `Showed again ${edit.label}`;
   if (edit.page === NOTICE_KEY) {
-    if (edit.pointer === "/endsOn") return typeof value === "string" ? `Announcement: last day ${shortDate(value, today)}` : "Announcement: no last day";
+    if (edit.pointer === "/endsOn") return typeof value === "string" ? `Announcement: shows until ${shortDate(value, today)}` : "Announcement: no last day";
     return value === "" ? "Announcement taken down" : `Announcement: ${quote(value)}`;
   }
   if (edit.page === BUSINESS_KEY && edit.pointer === SPECIAL_POINTER) return specialHoursChanges(edit.before, value, today).join("; ") || `${edit.label}: changed`;
@@ -2203,8 +2208,9 @@ function build(deps: DraftDeps): Built {
     if (page === NOTICE_KEY && pointer === "/text" && located.value !== "" && lastDay !== undefined) {
       const day = locateNotice(snapshot, "/endsOn", lastDay, todayNow());
       if (!day.ok) return problemsOf([day.problem]);
-      edits = withEdit(edits, held, NOTICE_KEY, "/endsOn", day);
+      edits = markLastDay(draft.edits, withEdit(edits, held, NOTICE_KEY, "/endsOn", day));
     }
+    if (page === BUSINESS_KEY && pointer === SPECIAL_POINTER) edits = onItsOwn(edits);
     // The whole address replaces any single line changed before it.
     if (page === BUSINESS_KEY && pointer === "/address") edits = edits.filter((edit) => !(edit.page === page && ADDRESS_LINE_RE.test(edit.pointer)));
     const handBrand = page === BRAND_TARGET && isLookPointer(pointer);
@@ -2235,11 +2241,13 @@ function build(deps: DraftDeps): Built {
     const rows: ChangeRow[] = [];
     const add = (row: Omit<ChangeRow, "at">): void => void rows.push({ ...row, at: stamps[row.id] ?? 0 });
     const covered = coveredBy(draft.look, draft.edits);
+    const partOf = partsOf(draft.edits);
     for (const edit of draft.edits) {
-      if (!isLive(edit, draft) || covered.includes(edit)) continue;
+      if (!isLive(edit, draft) || covered.includes(edit) || partOf.has(edit)) continue;
+      const parts = draft.edits.filter((part) => partOf.get(part) === edit).map((part) => partLine(part, todayNow()));
       const onPage = isPageTarget(edit.page);
       const was = wasWords(edit.before, edit.value);
-      add({ ...(was === undefined ? {} : { was }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, todayNow()), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+      add({ ...(was === undefined ? {} : { was }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, todayNow()), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
     if (draft.look && covered.length > 0) add({ id: "look", text: `Look: ${draft.look.name}`, where: where(BRAND_TARGET), href: null, target: null, back: { route: "revert", body: { page: BRAND_TARGET, pointer: "/look" } } });
     for (const [path, info] of Object.entries(draft.pages)) add({ id: `p:${path}`, text: `New page: ${info.name}`, where: info.name, href: path, target: null, back: { route: "page/drop", body: { path } } });
@@ -2683,7 +2691,7 @@ function build(deps: DraftDeps): Built {
         const kept = listed.filter((item) => !(old !== null && item.from === old.from && item.to === old.to));
         const hours = locate(registry, snapshot, BUSINESS_KEY, SPECIAL_POINTER, withSpecialHours(kept, entry, today), {}, {}, [], today);
         if (!hours.ok) return problemsOf([hours.problem]);
-        let edits = withEdit(draft.edits, held, BUSINESS_KEY, SPECIAL_POINTER, hours);
+        let edits = onItsOwn(withEdit(draft.edits, held, BUSINESS_KEY, SPECIAL_POINTER, hours));
 
         const shows = showsHours(snapshot, draft);
         const announced = isObject(input.announce) || !shows;
@@ -2697,6 +2705,14 @@ function build(deps: DraftDeps): Built {
           }
           edits = markLastDay(draft.edits, edits);
           if (hasLink(snapshot)) edits = withoutLink(edits);
+          edits = edits.map((edit) => (isAnnouncementWords(edit) ? { ...edit, withHours: true } : edit));
+        } else if (input.until === true) {
+          const now = noticeWith(snapshot, [...held, ...edits]);
+          if (now.text !== "" && now.endsOn === null) {
+            const located = locate(registry, snapshot, NOTICE_KEY, "/endsOn", entry.to, {}, {}, [], today);
+            if (!located.ok) return problemsOf([located.problem]);
+            edits = markLastDay(draft.edits, withNoticeEdit(snapshot, held, edits, "/endsOn", located, today)).map((edit) => (isAnnouncementDay(edit) ? { ...edit, withHours: true } : edit));
+          }
         }
 
         const touched = [[BUSINESS_KEY, SPECIAL_POINTER], [NOTICE_KEY, "/text"], [NOTICE_KEY, "/endsOn"]].map(([page, pointer]) => {
@@ -2750,18 +2766,11 @@ function build(deps: DraftDeps): Built {
         return { text: countText(draft), data: { count: countOf(draft) } };
       }
       if (input.page === BRAND_TARGET && typeof input.pointer === "string" && isLookPointer(input.pointer)) delete draft.look;
-      // The announcement's words take the last day that came in with them back too, and any last day where there was no announcement before.
-      const words = input.page === NOTICE_KEY && input.pointer === "/text" ? draft.edits.find((edit) => edit.page === NOTICE_KEY && edit.pointer === "/text") : undefined;
-      const edits = draft.edits.flatMap((edit) => {
-        if (edit.page === input.page && edit.pointer === input.pointer) return [];
-        if (words === undefined || !isLastDay(edit)) return [edit];
-        if (words.before === "") return [];
-        if (edit.withWords === undefined) return [edit];
-        const { page, pointer, before, label, withWords } = edit;
-        return withWords.own === null ? [] : [{ page, pointer, value: withWords.own.value, before, label }];
-      });
+      // What was saved with it in one step goes with it (src/edit-mode/day-off.ts).
+      const edits = typeof input.page === "string" && typeof input.pointer === "string" ? takenBack(draft.edits, input.page, input.pointer) : draft.edits;
       const hadAsk = draft.lastAsk !== undefined;
       forgetAsk(draft, input.page, input.pointer);
+      for (const gone of draft.edits) if (!edits.some((edit) => edit.page === gone.page && edit.pointer === gone.pointer)) forgetAsk(draft, gone.page, gone.pointer);
       if (edits.length !== draft.edits.length || hadAsk !== (draft.lastAsk !== undefined)) {
         await dropReview(draft);
         draft.edits = edits;

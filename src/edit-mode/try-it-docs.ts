@@ -39,6 +39,13 @@ function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = (
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** The business as a visitor can read it: a day off's own name is on no page, nor are the days where no page shows hours. */
+function shownBusiness(business: unknown, hoursOnPage: boolean): unknown {
+  if (!isRecord(business) || !Array.isArray(business["specialHours"])) return business;
+  const shown = hoursOnPage && isRecord(business["hours"]);
+  return { ...business, specialHours: shown ? business["specialHours"].map((entry: unknown) => (isRecord(entry) ? Object.fromEntries(Object.entries(entry).filter(([name]) => name !== "label")) : entry)) : [] };
+}
+
 /** The live items (in the order given) and then the business details, each with its editable fields, only where a live page shows them (`shown`); documents with nothing to edit are left out. */
 export function tryItDocs(items: readonly TryItItemFile[], business: unknown, shown: TryItShown, voice?: unknown, hours?: TryItHours): TryItDoc[] {
   const out: TryItDoc[] = [];
@@ -64,7 +71,7 @@ export function tryItDocs(items: readonly TryItItemFile[], business: unknown, sh
     const doc = docEditableFields(VOICE_KEY, voice);
     const today = hours?.today ?? new Date().toISOString().slice(0, 10);
     out.push({ key: VOICE_KEY, fields: doc.map((field) => ({ ...field, value: valueAt(voice, field.pointer) ?? "" })) });
-    out.push({ key: FACTS_KEY, fields: [], business: businessState(business, voice, today), ...(hours === undefined ? {} : { site: { showsHours: hours.hoursOnPage && isRecord(business) && isRecord(business["hours"]), google: googleProfile(business), timed: { auto: hours.timedAuto } } }) });
+    out.push({ key: FACTS_KEY, fields: [], business: businessState(shownBusiness(business, hours?.hoursOnPage === true), voice, today), ...(hours === undefined ? {} : { site: { showsHours: hours.hoursOnPage && isRecord(business) && isRecord(business["hours"]), google: googleProfile(business), timed: { auto: hours.timedAuto } } }) });
   }
   return out;
 }

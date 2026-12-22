@@ -5127,7 +5127,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     };
 
     /* The hours and the announcement have screens of their own (the hours layer). */
-    nodes.push(hoursWays(ctx));
+    nodes.push(hoursWays(ctx, leaveBusiness));
 
     /* Facts */
     var F = biz.facts;
@@ -5235,8 +5235,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
     actsV.appendChild(saveVoice);
     gv.appendChild(actsV);
 
+    /* Another screen takes this one's place: what was typed is saved first, and what cannot be saved keeps this screen, with the reason. */
+    function leaveBusiness(btn, next) {
+      var changed = function (f) { return f.ser(f.read()) !== f.base; };
+      var todoF = facts.filter(changed);
+      var todoV = voices.filter(changed);
+      facts.concat(voices).forEach(clearRefusal);
+      var voice = function () { if (todoV.length) runSaves("settings:voice", todoV, btn, next); else next(); };
+      if (todoF.length) runSaves("settings:business", todoF, btn, voice); else voice();
+    }
     /* One draft call for each changed field, in order; a refusal shows next to its field and the others still save. */
-    var runSaves = function (page, todo, btn) {
+    var runSaves = function (page, todo, btn, next) {
       btn.setAttribute("aria-disabled", "true");
       var failedOne = null;
       var saved = 0;
@@ -5252,6 +5261,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
               showNear(failedOne.focusNode);
               return;
             }
+            if (next) { if (sh.open && sh.view === "business") next(); return; }
             announce("Saved, not published.");
             btn.focus({ preventScroll: true });
             showNear(btn);
@@ -6143,6 +6153,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* Nothing to offer after a save of words: a layer may have a line of its own to show there. */
   function offerNone(target) { void target; }
+  /* The offer is about to show: a layer may add to it. */
+  function offerWith(target, box) { void target; void box; }
   /* The words (or a button's look) that were just replaced: where else they still stand exactly, offered in one quiet line above the bar. It goes at the next tap. */
   function offerSame(target, old, next) {
     dropAlso(true);
@@ -6166,6 +6178,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       go.setAttribute("data-act", "also");
       box.appendChild(p);
       box.appendChild(go);
+      offerWith(target, box);
       ui.alsoWaits = box;
       showAlso();
     }).catch(function () { /* the save itself is done; the offer is only a help */ });
@@ -6399,6 +6412,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         a.addEventListener("click", function (e) { e.preventDefault(); showRow(row); });
         main.appendChild(a);
       } else main.appendChild(el("span", "cmain", row.text));
+      (row.parts || []).forEach(function (part) { main.appendChild(el("span", "cpart", part)); });
       main.appendChild(el("span", "cwhere", row.where));
       li.appendChild(main);
       if (opts.back && row.back) {

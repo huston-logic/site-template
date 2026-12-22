@@ -89,7 +89,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     const line = page.locator('[data-hl-doc="settings:notice"] [data-hl-f="/text"]');
     await d.tap(line);
     await d.type("Holiday orders close soon", { replace: true });
-    await d.setDate(sheet(page).getByLabel("Last day", { exact: true }), day);
+    await d.setDate(sheet(page).getByLabel("Show until", { exact: true }), day);
     await d.tap(press(page, "Done"));
     await d.expectShown(line, "Holiday orders close soon");
     await d.expectDrafted(day);

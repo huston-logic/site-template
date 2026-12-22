@@ -77,3 +77,13 @@ test("an announcement whose last day has passed is served empty: the site no lon
   assert.deepEqual(notice("2026-07-04"), ["Closed July 4.", "2026-07-04"]);
   assert.deepEqual(notice("2026-07-05"), ["", null]);
 });
+
+test("the demo's public file holds no day off's own name, and no days where no page shows hours", () => {
+  const open = { opens: "09:00", closes: "17:00" };
+  const file = { ...business, hours: { monday: open, tuesday: open, wednesday: open, thursday: open, friday: open, saturday: open, sunday: open }, specialHours: [{ from: "2026-12-24", to: "2026-12-24", closed: true, label: "Family funeral" }] };
+  const served = (hoursOnPage: boolean, value: unknown = file) => tryItDocs([], value, both, {}, { notice: { text: "", endsOn: null }, today: "2026-12-01", hoursOnPage, timedAuto: false });
+  assert.doesNotMatch(JSON.stringify(served(true)), /funeral/);
+  assert.match(JSON.stringify(served(true)), /2026-12-24/);
+  assert.doesNotMatch(JSON.stringify(served(false)), /2026-12-24|December 24/);
+  assert.doesNotMatch(JSON.stringify(served(true, { ...file, hours: null })), /2026-12-24|December 24/);
+});

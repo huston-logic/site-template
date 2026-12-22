@@ -150,7 +150,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value, ...(body.endsOn === undefined ? {} : { endsOn: body.endsOn }) }));
     case "closure":
       // A day off or different hours, and the announcement when asked, as one step (build 12, 6.3). `announce: true` uses the standard words.
-      return answer(await editor.saveClosure(owner, { entry: body.entry, announce: body.announce === true ? {} : isObject(body.announce) ? { text: body.announce.text } : null, replaces: body.replaces }));
+      return answer(await editor.saveClosure(owner, { entry: body.entry, announce: body.announce === true ? {} : isObject(body.announce) ? { text: body.announce.text } : null, replaces: body.replaces, until: body.until }));
     case "same":
       return answer(await editor.editSame(owner, { value: body.value, page: body.page, pointer: body.pointer }));
     case "revert":

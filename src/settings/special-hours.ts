@@ -144,6 +144,9 @@ export function closureNotice(entry: SpecialHours, today: string): string {
   return `${name.charAt(0).toUpperCase()}${name.slice(1)}.`;
 }
 
+/** An entry's own name after its words, where the owner approves it; no page shows it. */
+export const specialName = (entry: SpecialHours): string => (entry.label === undefined || entry.label.trim() === "" ? "" : ` (${entry.label.trim()})`);
+
 /** What changed between two lists, one line each, as the change list says it. */
 export function specialHoursChanges(before: unknown, after: unknown, today: string): string[] {
   const was = currentSpecialHours(before, today);
@@ -154,7 +157,7 @@ export function specialHoursChanges(before: unknown, after: unknown, today: stri
   return [
     ...added.map((entry) => {
       const { days, time } = formatSpecialHours(entry, today);
-      return "closed" in entry ? `Closed ${days}` : `Different hours ${days}: ${time}`;
+      return `${"closed" in entry ? `Closed ${days}` : `Different hours ${days}: ${time}`}${specialName(entry)}`;
     }),
     ...gone.map((entry) => `Took off the different hours for ${formatDates(entry.from, entry.to, today)}`),
   ];

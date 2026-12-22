@@ -9,7 +9,9 @@ export type ParsedClosure = { entry: SpecialHours } | { ask: string } | null;
 const CLOSURE_GONE = { ask: "That date doesn't exist." };
 /** A longer range is more likely misread than meant. */
 const CLOSURE_LONGEST = 60;
-const CLOSURE_DAY = "today|tomorrow|(?:this )?(?:sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)|(?:this )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|[a-z]{3,9} \\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}/\\d{1,2}";
+/** A weekday and its date together ("Friday, December 25"): read only when the two agree. */
+const CLOSURE_BOTH = "(?:this )?(?:sun|mon|tues?|wed|thu(?:rs?)?|fri|sat|sunday|monday|tuesday|wednesday|thursday|friday|saturday) (?:[a-z]{3,9} \\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}/\\d{1,2})";
+const CLOSURE_DAY = `${CLOSURE_BOTH}|` + "today|tomorrow|(?:this )?(?:sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)|(?:this )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|[a-z]{3,9} \\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}/\\d{1,2}";
 const CLOSURE_DAYS = `(${CLOSURE_DAY})(?: (to|through|thru|and|-) (${CLOSURE_DAY}|\\d{1,2}(?:st|nd|rd|th)?))?`;
 const CLOSURE_TIME = "(\\d{1,2})(?::(\\d{2}))? ?(am|pm)?";
 const CLOSURE_CLOSED_RE = new RegExp(`^closed (?:on )?${CLOSURE_DAYS}$`);
@@ -21,10 +23,15 @@ const CLOSURE_WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const CLOSURE_NOT_A_REASON = /\d|\b(?:day|days|week|weeks|weekend|month|months|year|hour|hours|minutes|rest|now|good|ever|always|two|three|four|five|lunch|dinner|breakfast|morning|afternoon|evening|night|half|part|and|but|until|then|early|earlier|late|later|before|after|close|closing|open|opening|season|winter|spring|summer|autumn|fall|holidays)\b/;
 
 /** One day as it was written: a real date, "month-day" still without its year, or null when it is not a day. */
-type ClosureDay = { date: string } | { month: number; day: number } | null;
+type ClosureDay = { date: string } | { month: number; day: number; weekday?: number } | null;
 
 function closureDay(words: string, today: string): ClosureDay {
   const text = words.replace(/^this /, "");
+  const both = new RegExp(`^(${CLOSURE_WEEK.join("|")})[a-z]* (.+)$`).exec(text);
+  if (both) {
+    const found = closureDay(both[2], today);
+    return found === null || "date" in found ? null : { ...found, weekday: CLOSURE_WEEK.indexOf(both[1]) };
+  }
   if (text === "today") return { date: today };
   if (text === "tomorrow") return { date: dayAfter(today, 1) };
   const slash = /^(\d{1,2})\/(\d{1,2})$/.exec(text);
@@ -53,9 +60,10 @@ function closureNext(found: { date: string } | { month: number; day: number }, f
 function closureRange(first: string, join: string | undefined, second: string | undefined, today: string): { from: string; to: string } | { ask: string } | null {
   const start = closureDay(first, today);
   if (start === null) return null;
+  const agrees = (found: { weekday?: number } | { date: string }, date: string): boolean => !("weekday" in found) || found.weekday === undefined || new Date(`${date}T00:00:00Z`).getUTCDay() === found.weekday;
   let from = closureNext(start, today);
   if (from === null) return CLOSURE_GONE;
-  if (join === undefined || second === undefined) return { from, to: from };
+  if (join === undefined || second === undefined) return agrees(start, from) ? { from, to: from } : null;
   const bare = /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(second);
   if (bare && "date" in start) return null;
   const end = bare && !("date" in start) ? { month: start.month, day: Number(bare[1]) } : closureDay(second, today);
@@ -80,6 +88,7 @@ function closureRange(first: string, join: string | undefined, second: string | 
   // Two weekdays: the second is the one after the first ("Tuesday" after next Monday).
   if ("date" in end && to < from) to = dayAfter(to, 7);
   if (join === "and" && to !== dayAfter(from, 1)) return null;
+  if (!agrees(start, from) || !agrees(end, to)) return null;
   return to < from || to > dayAfter(from, CLOSURE_LONGEST) ? null : { from, to };
 }
 
@@ -106,7 +115,7 @@ function closureWords(sentence: string): string {
   let text = sentence.toLowerCase().replace(/[‘’]/g, "'").replace(/[–—]/g, "-");
   text = text.replace(/\b([ap])\.? ?m\b\.?/g, "$1m").replace(/\bnoon\b/g, "12pm");
   text = text.replace(/[.!,]+(?=\s|$)/g, " ").replace(/\s*-\s*/g, " - ").replace(/\s+/g, " ").trim();
-  text = text.replace(/^please /, "").replace(/ please$/, "").replace(/^(?:we're|we are|the shop is) /, "").replace(/ please$/, "");
+  text = text.replace(/^please /, "").replace(/ please$/, "").replace(/^(?:we're|we are|we'll be|we will be|the shop is|the shop will be) /, "").replace(/ please$/, "");
   const reason = /^(.+?) for (.+)$/.exec(text);
   return reason && (/^the holidays?$/.test(reason[2]) || !CLOSURE_NOT_A_REASON.test(reason[2])) ? reason[1] : text;
 }

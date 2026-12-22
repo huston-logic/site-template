@@ -3,6 +3,7 @@ import { siteConfig } from "../../site.config";
 import { sampleSite } from "../../src/content/sample-site";
 import { todayIn } from "../../src/settings/notice";
 import { activate, axeClean, expectNoWrites, fromChanges, headline, isTouch, openAsk, openMore, press, sheet, typingBox, watch, webkitHeaders } from "./edit-sheet-support";
+import { shortDate } from "../../src/settings/special-hours";
 import { announcement, closed, closureNotice, dayAfter, days, expectFits, laterLine, openClosure, openHours, SAMPLE, save, says, special, weekly } from "./hours-support";
 
 // Edit mode build 12, PR 4 in the demo: hours, days off and the announcement on the sample page, answered in the tab. Nothing is
@@ -117,7 +118,7 @@ test("different hours, then Change and Remove from Hours; an announcement left b
   view = sheet(page, "Hours");
   await press(view.getByRole("button", { name: "Remove", exact: true }), touch);
   await expect(special(page)).toBeHidden();
-  await expect(view.getByText(`The announcement still says: ${closureNotice(closed(NEXT), TODAY)}`)).toBeVisible();
+  await expect(says(view, `The announcement still says: ${closureNotice(closed(NEXT), TODAY)}`)).toBeVisible();
   await expectFits(page);
   await press(view.getByRole("button", { name: "Take it down" }), touch);
   await expect(says(view, "Announcement taken down, not published.")).toBeVisible();
@@ -155,11 +156,11 @@ test("the announcement types at once, with its last day beside Done: one save, o
   if (touch) await expectFits(page);
   await axeClean(page);
   await box.fill("Pie orders close soon");
-  await page.getByLabel("Last day", { exact: true }).fill(DAY);
+  await page.getByLabel("Show until", { exact: true }).fill(DAY);
   await expect(page.getByText(laterLine(DAY, TODAY))).toBeVisible();
   await press(page.getByRole("button", { name: "Done", exact: true }), touch);
   await expect(announcement(page)).toHaveText("Pie orders close soon");
-  await changes(page, 2);
+  await changes(page, 1);
   await activate(page, bar(page).getByRole("button", { name: "Undo: the announcement" }), touch);
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
   await expect(announcement(page)).toHaveText(sampleSite.notice.text);
@@ -167,8 +168,8 @@ test("the announcement types at once, with its last day beside Done: one save, o
   // Only the day: the words stay as they are.
   await activate(page, announcement(page), touch);
   await typingBox(page, touch);
-  await page.getByLabel("Last day", { exact: true }).fill(DAY);
-  await page.getByLabel("Last day", { exact: true }).press("Enter");
+  await page.getByLabel("Show until", { exact: true }).fill(DAY);
+  await page.getByLabel("Show until", { exact: true }).press("Enter");
   await changes(page, 1);
   await expect(announcement(page)).toHaveText(sampleSite.notice.text);
 
@@ -180,14 +181,56 @@ test("the announcement types at once, with its last day beside Done: one save, o
   await view.getByLabel("Also say so at the top of the site").check();
   await save(view, touch);
   await press(view.getByRole("button", { name: "Done" }), touch);
-  await changes(page, 3);
-  await activate(page, bar(page).getByRole("button", { name: "3 changes" }), touch);
+  // The day off, its words and its last day are one change, with one Take back.
+  await changes(page, 1);
+  await activate(page, bar(page).getByRole("button", { name: "1 change" }), touch);
   const list = sheet(page, "Your changes");
-  await expect(list.getByText(`Closed ${days(NEXT, NEXT, TODAY)}`)).toHaveCount(2);
-  await press(list.locator("li").filter({ hasText: "Announcement: Closed" }).getByRole("button"), touch);
-  await expect(list.getByText(/^Announcement: last day /)).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  for (const line of [`Closed ${days(NEXT, NEXT, TODAY)}`, "Also says so at the top of the site", `Shows until ${shortDate(NEXT, TODAY)}`]) await expect(list.getByRole("listitem").getByText(line, { exact: true })).toBeVisible();
+  await axeClean(page);
+  await press(list.getByRole("listitem").getByRole("button"), touch);
+  await expect(list.getByText(/^Announcement: shows until /)).toBeVisible();
+  await expect(special(page)).toBeHidden();
   await expect(announcement(page)).toHaveText(sampleSite.notice.text);
+  await changes(page, 1);
+});
+
+test("closed words at the top offer the day off in the hours: Yes is one step, and it goes at the next tap", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  // The next day the sample shop is open, as an owner would say it.
+  const day = [3, 4, 5].map((n) => dayAfter(TODAY, n)).find((date) => new Date(`${date}T00:00:00Z`).getUTCDay() !== 0)!;
+  const named = days(day, day, TODAY);
+  const say = async (words: string): Promise<void> => {
+    await activate(page, announcement(page), touch);
+    await (await typingBox(page, touch)).fill(words);
+    await press(page.getByRole("button", { name: "Done", exact: true }), touch);
+    await expect(announcement(page)).toHaveText(words);
+  };
+  const question = bar(page).locator("p").filter({ hasText: `Show ${named} as closed in your hours too?` });
+  await say(`We are closed this ${named}, for the holiday.`);
+  await expect(question).toBeVisible();
+  await axeClean(page);
+  await activate(page, bar(page).getByRole("button", { name: "Yes", exact: true }), touch);
+  await expect(special(page).locator("dt")).toHaveText([named]);
+  await expect(question).toHaveCount(0);
+  await expect(bar(page).getByRole("link", { name: "Also update your Google profile (opens in a new tab)" })).toBeVisible();
   await changes(page, 2);
+  await activate(page, announcement(page), touch);
+  await typingBox(page, touch);
+  await expect(page.getByLabel("Show until", { exact: true })).toHaveValue(day);
+  await page.keyboard.press("Escape");
+  await activate(page, bar(page).getByRole("button", { name: /^Undo: closed / }), touch);
+  await changes(page, 1);
+  await expect(special(page)).toBeHidden();
+  // Offered again, it goes at the next tap; words that are not a day off get no offer.
+  await say(`Closed ${named}`);
+  await expect(question).toBeVisible();
+  await press(page.locator('[data-block="hero"] [data-hl-f="/title"]'), touch);
+  await expect(question).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await say("Closed-toe shoes are 20% off this Friday");
+  await page.waitForTimeout(300);
+  await expect(bar(page).locator("p").filter({ hasText: "in your hours too" })).toHaveCount(0);
 });
 
 test("Take it down from the words, and the Announcement screen from Business puts one up again", async ({ page }, testInfo) => {
@@ -207,7 +250,7 @@ test("Take it down from the words, and the Announcement screen from Business put
   await save(view, touch);
   await expect(view.getByRole("alert").getByText("This announcement is 121 letters. It fits 120.")).toBeVisible();
   await view.getByLabel("Words").fill("Open again after the storm");
-  await view.getByLabel("Last day").fill(DAY);
+  await view.getByLabel("Show until").fill(DAY);
   await expectFits(page);
   await axeClean(page);
   await save(view, touch);

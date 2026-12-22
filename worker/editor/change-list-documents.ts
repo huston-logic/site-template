@@ -10,7 +10,7 @@ import type { CatalogSettings, PricingTable } from "../../src/catalog/schema.ts"
 import { validateCatalogSettings, validatePricing } from "../../src/catalog/validate.ts";
 import { catalogWords } from "../../src/content/catalog.ts";
 import { BUSINESS_LABELS } from "../../src/settings/business.ts";
-import { SPECIAL_HOURS_MAX, formatSpecialHours, specialHoursShapeProblems, type SpecialHours } from "../../src/settings/special-hours.ts";
+import { SPECIAL_HOURS_MAX, formatSpecialHours, specialName, specialHoursShapeProblems, type SpecialHours } from "../../src/settings/special-hours.ts";
 import { NOTICE_LABELS } from "../../src/settings/notice.ts";
 import { VOICE_KEYS, VOICE_LABELS } from "../../src/settings/voice.ts";
 import { collectionFor } from "../../src/collections/definitions.ts";
@@ -543,7 +543,7 @@ function withHoursWords(value: Record<string, unknown>, today: string): Record<s
     ...value,
     specialHours: (list as SpecialHours[]).map((entry) => {
       const { days, time } = formatSpecialHours(entry, today);
-      return `${days}: ${time}`;
+      return `${days}: ${time}${specialName(entry)}`;
     }),
   };
 }

@@ -13,6 +13,8 @@ const files = (site: { notice?: unknown; visit?: boolean }): Record<string, stri
   "src/content/notice.json": json(site.notice ?? sampleSite.notice),
   ...(site.visit === false ? {} : { "src/content/pages/visit.json": json(visit) }),
 });
+/** Words of the page the rig has a file for: what a spec taps to reach More and Ask. */
+const phone = (page: Page): Locator => page.locator('[data-block="business-details"] [data-hl-f="/phone"]');
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
 interface Sent { name: string; body: Record<string, unknown> }
 
@@ -84,7 +86,12 @@ test("a day off is one post and one step; changed hours typed before it are kept
   await second.getByLabel("Last day, if more than one").fill(day);
   await save(second, touch);
   await expect(second.getByRole("alert")).toContainText("You already have different hours for");
+  // The first Escape says it is not saved, the second leaves.
   await page.keyboard.press("Escape");
+  await expect(says(second, "Not saved yet.")).toBeVisible();
+  await expect(second.getByRole("button", { name: "Save", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
   await activate(page, bar(page).getByRole("button", { name: /^Undo: closed / }), touch);
   await expect(special(page)).toBeHidden();
   await expect(announcement(page)).toHaveText(sampleSite.notice.text);
@@ -106,7 +113,7 @@ test("where no page shows hours, the box is ticked for good and says why, and a 
   await view.getByLabel("Which day?").fill(day);
   await save(view, touch);
   await expect(says(view, "The announcement shows at the top of every page once you publish.")).toBeVisible();
-  await expect(bar(page).getByText("3 changes")).toBeAttached();
+  await expect(bar(page).getByText("1 change")).toBeAttached();
   await press(view.getByRole("button", { name: "Back" }), touch);
   await expect(sheet(page, "Hours")).toBeVisible();
   await press(sheet(page, "Hours").getByRole("button", { name: "Back" }), touch);
@@ -121,7 +128,7 @@ test("the announcement: words and last day in one post, a link that goes with th
   let box = await typingBox(page, touch);
   await axeClean(page);
   await box.fill("Pie orders close soon");
-  await page.getByLabel("Last day", { exact: true }).fill(day);
+  await page.getByLabel("Show until", { exact: true }).fill(day);
   await press(page.getByRole("button", { name: "Done", exact: true }), touch);
   await expect(announcement(page)).toHaveText("Pie orders close soon");
   const posted = () => sent.filter((s) => s.name === "draft").map((s) => s.body);
@@ -130,7 +137,7 @@ test("the announcement: words and last day in one post, a link that goes with th
   // Tapped again, the card has the day it was given. Cancel keeps what is there.
   await activate(page, announcement(page), touch);
   box = await typingBox(page, touch);
-  await expect(page.getByLabel("Last day", { exact: true })).toHaveValue(day);
+  await expect(page.getByLabel("Show until", { exact: true })).toHaveValue(day);
   await box.fill("Not this");
   await press(page.getByRole("button", { name: "Cancel", exact: true }), touch);
   await expect(announcement(page)).toHaveText("Pie orders close soon");
@@ -149,7 +156,7 @@ test("a tap on the words, Tab, the last day, Enter: the keyboard does it all in 
   await page.keyboard.press("Enter");
   await typingBox(page, false);
   await page.keyboard.press("Tab");
-  const day = page.getByLabel("Last day", { exact: true });
+  const day = page.getByLabel("Show until", { exact: true });
   await expect(day).toBeFocused();
   await day.fill(dayAfter(today, 3));
   await page.keyboard.press("Enter");
@@ -181,4 +188,210 @@ test("a closure in a sentence never reaches the AI, with the ask box on; one it 
   await ask.getByLabel("Ask for a change").fill("We're closed the week of the 4th");
   await press(ask.getByRole("button", { name: "Send", exact: true }), touch);
   await expect.poll(() => sent.map((s) => s.name)).toContain("ask");
+});
+
+/** Puts a date box in the state a half-typed date leaves it in: words in it, no value. */
+async function halfDate(box: Locator): Promise<void> {
+  await box.focus();
+  await box.press("0");
+  await box.press("2");
+  expect(await box.evaluate((node) => (node as HTMLInputElement).validity.badInput)).toBe(true);
+}
+
+test("a half-typed date is refused on its own box: the card, the Announcement screen and both closure boxes", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { sent, today } = await start(page, context, browserName, touch);
+  const refused = async (box: Locator): Promise<void> => {
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute("aria-invalid", "true");
+    const ids = (await box.getAttribute("aria-describedby")) ?? "";
+    const alert = page.getByRole("alert").filter({ hasText: /./ });
+    await expect(alert).toHaveText("Pick a real day.");
+    expect(ids.split(" ")).toContain(await alert.getAttribute("id"));
+  };
+  await activate(page, announcement(page), touch);
+  const words = await typingBox(page, touch);
+  const until = page.getByLabel("Show until", { exact: true });
+  // One digit alone, then Done.
+  await until.press("1");
+  await press(page.getByRole("button", { name: "Done", exact: true }), touch);
+  await refused(until);
+  await expect(words).not.toHaveAttribute("aria-invalid", "true");
+  await axeClean(page);
+  // A day that has passed comes back from the Worker, and lands on the same box.
+  await until.fill(dayAfter(today, -2));
+  await expect(until).not.toHaveAttribute("aria-invalid", "true");
+  await until.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "Pick today or a later day." })).toBeVisible();
+  await expect(until).toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.press("Escape");
+
+  const hours = await openHours(page, touch);
+  await activate(page, hours.getByRole("button", { name: "A day off or different hours" }), touch);
+  const view = sheet(page, "Closed or different hours");
+  await halfDate(view.getByLabel("Which day?"));
+  await save(view, touch);
+  await refused(view.getByLabel("Which day?"));
+  await view.getByLabel("Which day?").fill(dayAfter(today, 4));
+  await halfDate(view.getByLabel("Last day, if more than one"));
+  await save(view, touch);
+  await refused(view.getByLabel("Last day, if more than one"));
+  await axeClean(page);
+  // Leaving a filled-in day off is said once, then done.
+  await press(view.getByRole("button", { name: "Back" }), touch);
+  await expect(says(view, "Not saved yet. Press Save to keep this, or leave again to drop it.")).toBeVisible();
+  await press(view.getByRole("button", { name: "Back" }), touch);
+  await expect(sheet(page, "Hours")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+
+  const business = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const notice = await openScreen(page, business, "Announcement", touch);
+  await halfDate(notice.getByLabel("Show until"));
+  await save(notice, touch);
+  await refused(notice.getByLabel("Show until"));
+  expect(sent.filter((s) => s.body.value !== dayAfter(today, -2))).toEqual([]);
+});
+
+test("nothing typed is dropped: Business saves before Hours opens, and every way out of Hours saves the week", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { sent } = await start(page, context, browserName, touch);
+  const title = phone(page);
+  let business = await openScreen(page, await openMore(page, title, touch), "Business", touch);
+  await business.getByLabel("Phone").fill("(555) 010-0177");
+  await business.getByLabel("How it sounds, in three words").fill("calm, plain, warm");
+  await activate(page, business.getByRole("button", { name: "Hours", exact: true }), touch);
+  const hours = sheet(page, "Hours");
+  await expect(hours).toBeVisible();
+  expect(sent.map((s) => s.body.pointer)).toEqual(["/phone", "/tone"]);
+  await hours.getByLabel("Monday closes", { exact: true }).fill("18:00");
+  await press(hours.getByRole("button", { name: "Back" }), touch);
+  business = sheet(page, "Business");
+  await expect(business.getByLabel("Phone")).toHaveValue("(555) 010-0177");
+  await expect(weekly(page).getByText("8 am to 6 pm")).toBeAttached();
+  // What cannot be saved keeps the screen, with the reason.
+  await business.getByLabel("Email").fill("not an address");
+  await activate(page, business.getByRole("button", { name: "Hours", exact: true }), touch);
+  await expect(business.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
+  await expect(business).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+
+  const outs: [string, () => Promise<void>][] = [
+    ["Close", () => press(hours.getByRole("button", { name: "Close", exact: true }), touch)],
+    ["Escape", () => page.keyboard.press("Escape")],
+    ["the browser's Back", () => page.evaluate(() => history.back())],
+    ["a tap outside", () => (touch ? page.touchscreen.tap(195, 20) : page.mouse.click(200, 20))],
+  ];
+  for (const [index, [name, leave]] of outs.entries()) {
+    await openHours(page, touch);
+    // First a week that cannot be saved: the screen stays and says why.
+    await hours.getByLabel("Tuesday closes", { exact: true }).fill("07:00");
+    await leave();
+    await expect(hours.getByRole("alert").filter({ hasText: "Tuesday closes at or before it opens" }), name).toBeVisible();
+    await expect(hours.getByLabel("Tuesday closes", { exact: true })).toBeFocused();
+    await hours.getByLabel("Tuesday closes", { exact: true }).fill(`1${index + 5}:30`);
+    await leave();
+    await expect(hours, name).toBeHidden();
+    await expect(weekly(page).getByText(`8 am to ${index + 3}:30 pm`), name).toBeAttached();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`${SAMPLE}$`));
+  }
+  await expect(bar(page).getByText("Saved. It goes on your site when you tap Publish.")).toBeVisible();
+});
+
+test("one save at a time: a second Remove waits, and an answer is drawn only where it was asked for", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { sent, today } = await start(page, context, browserName, touch);
+  const [a, b] = [dayAfter(today, 7), dayAfter(today, 9)];
+  for (const day of [a, b]) {
+    const view = await openHours(page, touch);
+    await activate(page, view.getByRole("button", { name: "A day off or different hours" }), touch);
+    const form = sheet(page, "Closed or different hours");
+    await form.getByLabel("Which day?").fill(day);
+    await save(form, touch);
+    await press(form.getByRole("button", { name: "Done" }), touch);
+  }
+  let hold: (() => void) | null = null;
+  await page.route("**/owner/edit/draft", async (route) => {
+    await new Promise<void>((go) => { hold = go; });
+    await route.fallback();
+  });
+  const view = await openHours(page, touch);
+  await press(view.getByRole("button", { name: "Remove", exact: true }).first(), touch);
+  await press(view.getByRole("button", { name: "Remove", exact: true }).nth(1), touch);
+  await expect(says(view, "One moment, then try again.")).toBeVisible();
+  await activate(page, view.getByRole("button", { name: "A day off or different hours" }), touch);
+  await expect(view).toBeVisible();
+  hold!();
+  await expect(special(page).locator("dt")).toHaveText([days(b, b, today)]);
+  expect(sent.filter((s) => s.name === "draft").map((s) => s.body.value)).toEqual([[closed(b)]]);
+
+  // The answer to a save that was left behind does not draw over the next screen.
+  await press(view.getByRole("button", { name: "Remove", exact: true }), touch);
+  await expect.poll(() => sent.filter((s) => s.name === "draft").length).toBe(2);
+  await page.keyboard.press("Escape");
+  const more = await openMore(page, phone(page), touch);
+  hold!();
+  await expect(special(page)).toBeHidden();
+  await expect(more).toBeVisible();
+});
+
+test("a refused box is never under the Save bar, at 320 wide too, and each day is a named group", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await start(page, context, browserName, touch);
+  if (touch) await page.setViewportSize({ width: 320, height: 640 });
+  const view = await openHours(page, touch);
+  const tuesday = view.getByRole("group", { name: "Tuesday" });
+  await expect(tuesday.getByText("Opens", { exact: true })).toBeVisible();
+  for (const day of ["Tuesday", "Friday"]) {
+    await view.getByLabel(`${day} closes`, { exact: true }).fill("06:00");
+    await save(view, touch);
+    const box = view.getByLabel(`${day} closes`, { exact: true });
+    await expect(box).toBeFocused();
+    await expect(view.getByRole("group", { name: day }).getByRole("alert")).toBeVisible();
+    const [top, bottom] = await Promise.all([box.boundingBox(), view.locator(".savebar").boundingBox()]);
+    expect(top!.y + top!.height).toBeLessThanOrEqual(bottom!.y + 0.5);
+    await box.fill("17:00");
+  }
+  await axeClean(page);
+});
+
+test("what is on the screen is said: the words a closure replaces, the announcement left behind, and where focus goes after Undo", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { today } = await start(page, context, browserName, touch);
+  const day = dayAfter(today, 9);
+  let hours = await openHours(page, touch);
+  await activate(page, hours.getByRole("button", { name: "A day off or different hours" }), touch);
+  const view = sheet(page, "Closed or different hours");
+  await view.getByLabel("Which day?").fill(day);
+  await view.getByLabel("Also say so at the top of the site").check();
+  await expect(view.getByLabel("Announcement")).toHaveAccessibleDescription(`This replaces: ${sampleSite.notice.text}`);
+  await save(view, touch);
+  await press(view.getByRole("button", { name: "Back" }), touch);
+  hours = sheet(page, "Hours");
+  await press(hours.getByRole("button", { name: "Remove", exact: true }), touch);
+  const left = `The announcement still says: ${closureNotice(closed(day), today)}`;
+  await expect(hours.locator("[aria-live=polite]")).toHaveText(`Saved, not published. ${left}`);
+  await expect(hours.getByRole("button", { name: "Take it down" })).toHaveAccessibleDescription(left);
+  await page.keyboard.press("Escape");
+
+  const ask = await openAsk(page, phone(page), touch);
+  await ask.getByLabel("Ask for a change").fill("closed tomorrow");
+  await press(ask.getByRole("button", { name: "Send", exact: true }), touch);
+  await activate(page, ask.getByRole("button", { name: "Undo", exact: true }), touch);
+  await expect(says(ask, "Undid: closed")).toBeVisible();
+  await expect(touch ? ask.getByRole("button", { name: "Send", exact: true }) : ask.getByLabel("Ask for a change")).toBeFocused();
+});
+
+test("a phone number that stands elsewhere too gets the Google link in the same line", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await start(page, context, browserName, touch);
+  await page.route("**/owner/edit/same", (route) => route.fulfill({ json: { ok: true, places: [{ page: "/", pointer: "/x", where: "Home" }], total: 1 } }));
+  await activate(page, phone(page), touch);
+  await (await typingBox(page, touch)).fill("(555) 010-0188");
+  await press(page.getByRole("button", { name: "Done", exact: true }), touch);
+  await expect(bar(page).locator("p").filter({ hasText: "Also in 1 other place. Change that too?" })).toBeVisible();
+  await expect(bar(page).getByRole("link", { name: "Also update your Google profile (opens in a new tab)" })).toBeVisible();
 });

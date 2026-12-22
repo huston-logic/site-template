@@ -37,20 +37,25 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
     if (!checked.problems && /[<>]|\[\[/.test(checked.value)) return { problems: ['"Announcement" can\'t have < or > in it. Use plain words only.'] };
     return checked;
   }
-  /* Sets checked words, and a last day when one is given; what follows from the words follows here too. withDay: the day came in with the words, so taking them back takes it back. */
-  function tryNoticeSet(docs, value, day, withDay) {
+  /* Sets checked words, and a last day when one is given; what follows from the words follows here too. A day given here came in with the words, so taking them back takes it back. */
+  function tryNoticeSet(docs, value, day) {
     var textKey = tryEditKey("/text", NOTICE);
     var dayKey = tryEditKey("/endsOn", NOTICE);
     var was = T.edits[textKey];
-    var dayWas = T.edits[dayKey];
     tryKeep("/text", tryNoticeField(docs, "/text"), value, NOTICE);
     if (value === "") { delete T.edits[dayKey]; return; }
     if (T.edits[textKey] && was && (was.dropsLink || was.value === "")) T.edits[textKey].dropsLink = true;
     var ends = tryNoticeNow(docs).endsOn;
     var passed = day === undefined && ends !== null && ends < tryToday();
     if (day === undefined && !passed) return;
-    tryKeep("/endsOn", tryNoticeField(docs, "/endsOn"), passed ? null : day, NOTICE);
-    if ((passed || withDay) && T.edits[dayKey]) T.edits[dayKey].withWords = { own: !dayWas ? null : dayWas.withWords ? dayWas.withWords.own : { value: dayWas.value } };
+    tryNoticeDay(docs, passed ? null : day);
+  }
+  /* A last day that came in with the words, or with a day off: it remembers the one the visitor had set alone. */
+  function tryNoticeDay(docs, day) {
+    var key = tryEditKey("/endsOn", NOTICE);
+    var was = T.edits[key];
+    tryKeep("/endsOn", tryNoticeField(docs, "/endsOn"), day, NOTICE);
+    if (T.edits[key]) T.edits[key].withWords = { own: !was ? null : was.withWords ? was.withWords.own : { value: was.value } };
   }
   function trySaveNotice(docs, body) {
     if (!tryNoticeField(docs, "/text")) return tryRefuse("That can't be changed on this page.");
@@ -64,11 +69,13 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
       var checked = tryNoticeWords(docs, body.value);
       if (checked.problems) return tryRefuse(checked.problems);
       if (bad && checked.value !== "") return tryRefuse(bad);
-      tryNoticeSet(docs, checked.value, day, false);
+      tryNoticeSet(docs, checked.value, day);
     }
     return { ok: true, count: tryCount() };
   }
+  /* The days off, saved on their own unless a closure ties the announcement to them again. */
   function trySetSpecial(docs, list) {
+    HLDayOff.onItsOwn(tryEditList()).forEach(function (e) { T.edits[tryEditKey(e.pointer, e.page)] = e; });
     tryKeep("/specialHours", { value: tryBusinessBase(docs).facts.specialHours, row: FACT_LABELS["/specialHours"] }, list, BUSINESS_PAGE);
   }
   function trySaveSpecial(docs, body) {
@@ -101,9 +108,16 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
     var before = held();
     trySetSpecial(docs, list);
     if (announced) {
-      tryNoticeSet(docs, words1.value, entry.to, true);
+      tryNoticeSet(docs, words1.value, entry.to);
       var said = T.edits[tryEditKey("/text", NOTICE)];
-      if (said) said.dropsLink = true;
+      if (said) { said.dropsLink = true; said.withHours = true; }
+    } else if (body.until === true) {
+      var now = tryNoticeNow(docs);
+      if (now.text !== "" && now.endsOn === null) {
+        tryNoticeDay(docs, entry.to);
+        var day = T.edits[tryEditKey("/endsOn", NOTICE)];
+        if (day) day.withHours = true;
+      }
     }
     var changed = held().filter(function (v, i) { return v !== before[i]; });
     return { ok: true, count: tryCount(), closure: HLClosure.closureName(entry, today), announced: announced, text: announced ? words1.value : null, showsHours: shows, changed: changed };
@@ -112,19 +126,31 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
     var now = tryBusiness(docs);
     return trySiteOf(docs).showsHours === true && !!now && now.facts.hours !== null;
   }
-  /* Taking the words back takes the last day that came with them, or any last day where there was no announcement before; one the visitor set alone stays, or comes back. */
-  function tryNoticeBack() {
-    var dayKey = tryEditKey("/endsOn", NOTICE);
-    var textKey = tryEditKey("/text", NOTICE);
-    var words1 = T.edits[textKey];
-    var day = T.edits[dayKey];
-    delete T.edits[textKey];
-    if (words1 && day) {
-      if (words1.before === "" || (day.withWords && day.withWords.own === null)) delete T.edits[dayKey];
-      else if (day.withWords) T.edits[dayKey] = { page: day.page, pointer: day.pointer, value: day.withWords.own.value, before: day.before, label: day.label };
-    }
+  function tryEditList() {
+    return Object.keys(T.edits).map(function (k) { return T.edits[k]; });
+  }
+  /* What was saved together in one step is one change here too: one count, one row, one Take back (HLDayOff). */
+  function tryTogetherBack(page, pointer) {
+    var left = HLDayOff.takenBack(tryEditList(), page, pointer);
+    T.edits = {};
+    left.forEach(function (e) { T.edits[tryEditKey(e.pointer, e.page)] = e; });
     return { ok: true, count: tryCount() };
   }
+  var hrTryCount = tryCount;
+  tryCount = function () {
+    return hrTryCount() - HLDayOff.partsOf(tryEditList()).size;
+  };
+  var hrTryRows = tryRows;
+  tryRows = function () {
+    var under = {};
+    var hidden = {};
+    HLDayOff.partsOf(tryEditList()).forEach(function (main, part) {
+      var id = "e:" + main.page + "|" + main.pointer;
+      hidden["e:" + part.page + "|" + part.pointer] = true;
+      (under[id] = under[id] || []).push(HLDayOff.partLine(part, tryToday()));
+    });
+    return hrTryRows().filter(function (row) { return !hidden[row.id]; }).map(function (row) { return under[row.id] ? Object.assign({}, row, { parts: under[row.id] }) : row; });
+  };
 
   var hrTryBusiness = tryBusiness;
   tryBusiness = function (docs) {
@@ -156,7 +182,7 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
     if (method === "POST" && name === "closure") return tryDocs().then(function (docs) { return tryClosure(docs, body); });
     if (method === "POST" && name === "draft" && body && body.page === NOTICE) return tryDocs().then(function (docs) { return trySaveNotice(docs, body); });
     if (method === "POST" && name === "draft" && body && body.page === BUSINESS_PAGE && body.pointer === "/specialHours") return tryDocs().then(function (docs) { return trySaveSpecial(docs, body); });
-    if (method === "POST" && name === "revert" && body && body.page === NOTICE && body.pointer === "/text") return Promise.resolve(tryNoticeBack());
+    if (method === "POST" && name === "revert" && body && ((body.page === NOTICE && body.pointer === "/text") || (body.page === BUSINESS_PAGE && body.pointer === "/specialHours"))) return Promise.resolve(tryTogetherBack(body.page, body.pointer));
     return hrTryApi(method, url, body);
   };
   /* The rows and the names of Undo, in the Worker's words. */
@@ -164,7 +190,7 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
   tryEditWords = function (e) {
     if (e.page === BUSINESS_PAGE && e.pointer === "/specialHours") return HLClosure.specialHoursChanges(e.before, e.value, tryToday()).join("; ") || hrTryEditWords(e);
     if (e.page !== NOTICE) return hrTryEditWords(e);
-    if (e.pointer === "/endsOn") return e.value ? "Announcement: last day " + HLClosure.shortDate(e.value, tryToday()) : "Announcement: no last day";
+    if (e.pointer === "/endsOn") return e.value ? "Announcement: shows until " + HLClosure.shortDate(e.value, tryToday()) : "Announcement: no last day";
     return e.value === "" ? "Announcement taken down" : "Announcement: " + tryQuote(e.value);
   };
   var hrTryWhere = tryWhere;
