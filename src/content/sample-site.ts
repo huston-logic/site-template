@@ -6,6 +6,7 @@
 import { shiftSampleEvents } from "../blocks/event-time.ts";
 import { CONTACT_PATH, type BlockInstance } from "../blocks/schema.ts";
 import type { LoadedItem } from "../collections/schema.ts";
+import type { OwnFrame } from "../components/layout/own-frame.ts";
 import type { BusinessData } from "../settings/business.ts";
 import type { NoticeData } from "../settings/notice.ts";
 
@@ -21,7 +22,7 @@ const photos = {
   jug: { src: "/images/examples/jug-and-cups.jpg", alt: "A tall blue jug beside two small cups on a table" },
   books: { src: "/images/examples/stacked-books.jpg", alt: "A pale ball resting on a stack of three thick books" },
   candle: { src: "/images/examples/candle-and-plate.jpg", alt: "A lit pale candle beside a blue egg-shaped object on a white plate" },
-  pot: { src: "/images/examples/window-light.jpg", alt: "A round blue pot beside two smooth stacked stones on a sunny table" },
+  pot: { src: "/images/examples/window-light.jpg", alt: "A blue pot with three sticks in it, beside two stacked stones on a sunny table" },
 } as const;
 
 const weekday = { opens: "08:00", closes: "17:00" } as const;
@@ -39,6 +40,8 @@ const business: BusinessData = {
     { network: "facebook", url: "https://www.facebook.com/example" },
   ],
 };
+
+const notice: NoticeData = { text: "Now taking holiday orders", endsOn: null };
 
 const blocks: BlockInstance[] = [
   {
@@ -154,25 +157,26 @@ export const sampleSite: {
   path: typeof SAMPLE_PATH;
   title: string;
   description: string;
-  /** The page's name in the menu: the sample's one menu entry. */
-  menuLabel: string;
-  tagline: string;
-  owner: string;
-  region: string;
   business: BusinessData;
   notice: NoticeData;
+  /** The header, footer and announcement: only the sample's own words and links. */
+  frame: OwnFrame;
   blocks: BlockInstance[];
   items: Record<SampleKind, LoadedItem[]>;
 } = {
   path: SAMPLE_PATH,
   title: "Example Bakery | Bread and cakes in Sample City",
   description: "Fresh bread, pastries and birthday cakes, baked every morning on Example Street in Sample City. A made-up business for trying the editor.",
-  menuLabel: "Home",
-  tagline: "Bread, pastries and cakes, baked fresh every day.",
-  owner: "A. Baker",
-  region: "Sample City",
   business,
-  notice: { text: "Now taking holiday orders", endsOn: null },
+  notice,
+  frame: {
+    business,
+    notice,
+    tagline: "Bread, pastries and cakes, baked fresh every day.",
+    brandLine: "A. Baker · Sample City",
+    menu: [{ label: "Home", href: SAMPLE_PATH }],
+    home: SAMPLE_PATH,
+  },
   blocks,
   items,
 };

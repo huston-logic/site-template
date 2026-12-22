@@ -34,8 +34,25 @@ test("a visitor sees the sample business everywhere, with no error and nothing t
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await expect(page.locator("header")).toHaveCount(1);
   await expect(page.locator("main")).toHaveCount(1);
+  await expect(page.locator("h1")).toHaveCount(1);
   await axeClean(page);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
   expect(problems).toEqual([]);
+});
+
+test("on a phone, the open menu and an open answer have nothing to fix for accessibility", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "The menu button only exists at phone width.");
+  await page.goto(SAMPLE_PATH, { waitUntil: "networkidle" });
+  const answer = page.locator('[data-block="faq"] details').first();
+  await answer.locator("summary").tap();
+  await expect(answer).toHaveAttribute("open", "");
+  await axeClean(page);
+  const menu = page.locator("header button[aria-expanded]");
+  await menu.tap();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("navigation", { name: "Mobile" }).getByRole("link")).toHaveText([/^Home/]);
+  await axeClean(page);
 });
 
 test("every word and link of the frame is the sample's, and no placeholder shows anywhere", async ({ page }) => {
@@ -48,8 +65,8 @@ test("every word and link of the frame is the sample's, and no placeholder shows
     return found;
   });
   expect(unfinished).toEqual([]);
-  await expect(page.locator("footer")).toContainText(sampleSite.tagline);
-  await expect(page.locator("footer")).toContainText(`${sampleSite.owner} · ${sampleSite.region}`);
+  await expect(page.locator("footer")).toContainText(sampleSite.frame.tagline);
+  await expect(page.locator("footer")).toContainText(sampleSite.frame.brandLine);
   const links = await page.locator("header a, footer a").evaluateAll((all) => all.map((link) => link.getAttribute("href") ?? ""));
   const allowed = [SAMPLE_PATH, ...sampleSite.business.social.map((entry) => entry.url)];
   expect(links).toContain(SAMPLE_PATH);
@@ -161,4 +178,12 @@ test("the sample is a site of one page: it lists itself alone, its search text c
   await dialog.getByLabel("Description for search").fill("A page with an address the template has already, but the sample site has not.");
   await press(dialog.getByRole("button", { name: "Make the page" }), touch);
   await expect(page.getByRole("group", { name: "New page, not published" })).toBeVisible();
+
+  // A change on that new page is listed, but never as a link: its address is a real page of the template. The sample's own row is still one.
+  await changeWords(page, page.locator(`[data-hl-page="${OTHER_PAGE.path}"] h1 [data-hl-f], [data-hl-page="${OTHER_PAGE.path}"] h1[data-hl-f]`).first(), touch, "Words on the new page");
+  await press(demoBar(page).getByRole("button", { name: /changes, only in this tab$/ }), touch);
+  const list = sheet(page, "Your changes");
+  await expect(list.getByRole("listitem").filter({ hasText: "Words on the new page" })).toHaveCount(1);
+  await expect(list.getByRole("link")).toHaveCount(1);
+  await expect(list.getByRole("link")).toHaveAttribute("href", `${SAMPLE_PATH}?try-it`);
 });

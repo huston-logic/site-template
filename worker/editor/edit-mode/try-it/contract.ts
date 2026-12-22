@@ -119,7 +119,7 @@ export interface TryItPage {
 /** A page's own `site`: the pages of the site it stands for, and what that site can do. */
 export interface TryItSite {
   pages: PageEntry[];
-  /** `reviews`: an owner may add a review there. */
+  /** `reviews`: this demo site lets an owner add a review. Nothing reads it yet; the reviews switch of build 12's PR 5 is its reader. */
   can?: { reviews?: boolean };
 }
 
