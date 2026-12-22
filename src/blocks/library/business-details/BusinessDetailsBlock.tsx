@@ -86,7 +86,7 @@ export function BusinessDetailsBlock({ content, variant, anchor, headingId, busi
                 </dl>
               ) : null}
               {view.specialHours.length > 0 ? (
-                <dl className="mt-3 border-t border-hairline pt-3 text-body" {...mark("/specialHours")}>
+                <dl className="mt-4 border-t border-hairline pt-4 text-body" {...mark("/specialHours")}>
                   {view.specialHours.map((row) => (
                     <div key={row.days} className="flex flex-wrap gap-x-3">
                       <dt className="font-semibold">{row.days}</dt>
