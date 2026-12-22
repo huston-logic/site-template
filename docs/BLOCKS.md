@@ -363,7 +363,7 @@ The colors, fonts and logo. src/app/palette.css and src/lib/fonts.ts are generat
 - **accent:** `rust`. The accent color is `rust`.
 - **neutrals:** `silver`, `silver2`, `white`, `ink`, `ink2`, `line`. Text and background colors that Huston Logic sets; they are not changed by chat.
 
-**Contrast rule.** Every foreground and background pair the design puts together must keep its contrast: 16 text pairs need 4.5 to 1, and 7 pairs (large text, icons, control edges, the focus ring) need 3 to 1. A color that fails is refused with the nearest one that works.
+**Contrast rule.** Every foreground and background pair the design puts together must keep its contrast: 16 text pairs need 4.5 to 1, and 8 pairs (large text, icons, control edges, the focus ring) need 3 to 1. A color that fails is refused with the nearest one that works.
 
 **Fonts** (`fonts`). Each role takes one of its listed fonts, by id. The first of each role is the template default.
 
@@ -1315,5 +1315,206 @@ The upcoming events from your Events collection, soonest first, each with its da
   "heading": "A short heading that introduces the events",
   "intro": "A sentence about what is coming up.",
   "emptyText": "No events yet"
+}
+```
+
+## Special offer (`offer`)
+
+An offer with a last day: a small line, a headline, a line of text and an optional button. After its last day the section is left out of the page.
+
+**Where it can go:** anywhere, up to 2 times.
+
+**Variants** (set with `variant`; the first is used when it is left out):
+
+- `panel` (default): The offer sits on a tinted panel across the column. On wide screens the button is on the right; on phones it is under the text.
+- `plain`: The offer sits on the page with no panel, left-aligned, with the button under the text.
+
+**Fields** (inside `content`):
+
+| Field | What it is | Required | Limits |
+| --- | --- | --- | --- |
+| `eyebrow` | Small heading | no | up to 40 characters |
+| `heading` | Headline | yes | up to 80 characters |
+| `body` | Paragraph | no | up to 240 characters |
+| `action` | Button | no | button words up to 32 characters, a link, and optionally its look (button or link) |
+| `endsOn` | Last day. The last day the offer shows. Leave empty for an offer with no end. | no | a date, YYYY-MM-DD |
+
+**Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
+
+**Example:**
+
+```json
+{
+  "eyebrow": "A small line above it",
+  "heading": "A headline for a limited offer",
+  "body": "One or two plain sentences that say what the offer is and who it is for.",
+  "action": {
+    "label": "A short button label",
+    "href": "/contact"
+  }
+}
+```
+
+## Before and after (`before-after`)
+
+Pairs of photos that show a change: one before, one after, with a short line under each pair. The photos sit side by side; nothing slides.
+
+**Where it can go:** anywhere, up to 2 times.
+
+**Variants** (set with `variant`; the first is used when it is left out):
+
+- `side-by-side` (default): The two photos of a pair sit beside each other on every screen.
+- `stacked`: The two photos of a pair sit beside each other on wide screens and tablets, and one above the other on phones, where each is larger.
+
+**Fields** (inside `content`):
+
+| Field | What it is | Required | Limits |
+| --- | --- | --- | --- |
+| `heading` | Headline | yes | up to 90 characters |
+| `intro` | Paragraph | no | up to 240 characters |
+| `beforeWord` | Word over the first photo | yes | up to 20 characters |
+| `afterWord` | Word over the second photo | yes | up to 20 characters |
+| `pairs` | Pairs | yes | 1 to 6 items |
+| `pairs[].before` | Photo before. Cropped to a 4 by 3 shape, the same as the photo after. | yes | a picture under /images/ with real alt text, shape 4:3 |
+| `pairs[].after` | Photo after. Cropped to a 4 by 3 shape, the same as the photo before. | yes | a picture under /images/ with real alt text, shape 4:3 |
+| `pairs[].caption` | Caption | no | up to 140 characters |
+
+**Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
+
+**Example:**
+
+```json
+{
+  "heading": "A short heading that names the change",
+  "intro": "A sentence that says what the photos show.",
+  "beforeWord": "Before",
+  "afterWord": "After",
+  "pairs": [
+    {
+      "before": {
+        "src": "/images/examples/window-light.jpg",
+        "alt": "Abstract still life: a round stool and a plant pot beneath a bright window"
+      },
+      "after": {
+        "src": "/images/examples/vase-and-pears.jpg",
+        "alt": "Abstract still life: a pale vase and two pears in soft window light"
+      },
+      "caption": "A short line that says what changed in the first pair."
+    },
+    {
+      "before": {
+        "src": "/images/examples/candle-and-plate.jpg",
+        "alt": "Abstract still life: a candle in front of a plate, with a long soft shadow"
+      },
+      "after": {
+        "src": "/images/examples/bowl-and-lemons.jpg",
+        "alt": "Abstract still life: a shallow bowl with three lemons on a pale table"
+      },
+      "caption": "A short line that says what changed in the second pair."
+    }
+  ]
+}
+```
+
+## We're hiring (`hiring`)
+
+Open jobs: a headline, a line of text, a list of jobs with a title and a line each, and one button. Hide the section when nothing is open.
+
+**Where it can go:** anywhere, once.
+
+**Variants** (set with `variant`; the first is used when it is left out):
+
+- `list` (default): One row per job, divided by soft lines. On wide screens the headline and the button sit beside the rows; on phones the button is under them.
+- `cards`: The jobs are cards, two across on wide screens and tablets and one across on phones, with the button under them.
+
+**Fields** (inside `content`):
+
+| Field | What it is | Required | Limits |
+| --- | --- | --- | --- |
+| `heading` | Headline | yes | up to 80 characters |
+| `intro` | Paragraph | no | up to 300 characters |
+| `jobs` | Jobs | yes | 1 to 10 items |
+| `jobs[].title` | Name | yes | up to 80 characters |
+| `jobs[].detail` | Line under the name | no | up to 200 characters |
+| `action` | Button | no | button words up to 32 characters, a link, and optionally its look (button or link) |
+
+**Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
+
+**Example:**
+
+```json
+{
+  "heading": "A short headline that says you are hiring",
+  "intro": "One or two plain sentences about working here.",
+  "jobs": [
+    {
+      "title": "The name of the first job",
+      "detail": "A line with the hours, the place and what the work is."
+    },
+    {
+      "title": "The name of the second job",
+      "detail": "A line with the hours, the place and what the work is."
+    }
+  ],
+  "action": {
+    "label": "Ask about a job",
+    "href": "/contact"
+  }
+}
+```
+
+## Price list (`price-list`)
+
+A heading and a list of things with a price each, such as services, a menu or a price list. Each has a name, an optional line and a price.
+
+**Where it can go:** anywhere, up to 4 times.
+
+**Variants** (set with `variant`; the first is used when it is left out):
+
+- `list` (default): One column of rows: the name and its line on the left, the price on the right, with soft dividers. On wide screens the headline sits beside the rows.
+- `two-column`: The rows sit in two columns on wide screens and tablets, read down one and then the other, and in one column on phones.
+
+**Fields** (inside `content`):
+
+| Field | What it is | Required | Limits |
+| --- | --- | --- | --- |
+| `heading` | Headline | yes | up to 90 characters |
+| `intro` | Paragraph | no | up to 240 characters |
+| `items` | Items | yes | 1 to 30 items |
+| `items[].name` | Name | yes | up to 60 characters |
+| `items[].detail` | Line under the name | no | up to 140 characters |
+| `items[].price` | Price | yes | up to 24 characters |
+| `note` | Line at the end | no | up to 160 characters |
+
+**Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
+
+**Example:**
+
+```json
+{
+  "heading": "A short heading for the price list",
+  "intro": "A sentence that says what the prices cover.",
+  "items": [
+    {
+      "name": "A short name for the first thing",
+      "detail": "A line that says what is included.",
+      "price": "$00"
+    },
+    {
+      "name": "A short name for the second thing",
+      "price": "$00.00"
+    },
+    {
+      "name": "A short name for the third thing",
+      "detail": "A line that says what is included.",
+      "price": "from $00"
+    },
+    {
+      "name": "A longer name for the fourth thing, with one more detail",
+      "detail": "A line that says what is included, and what a visitor should know before asking.",
+      "price": "$000"
+    }
+  ],
+  "note": "A small line about the prices, such as what is extra."
 }
 ```

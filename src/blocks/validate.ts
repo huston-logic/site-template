@@ -576,6 +576,7 @@ export function validateRegistry(registry: readonly AnyBlockDefinition[], repo: 
     if (def.notInPicker !== undefined && (typeof def.notInPicker !== "string" || def.notInPicker.trim() === "")) {
       out.push(`${name}: notInPicker needs a plain reason (like "It needs a form made first.") or must be left out.`);
     }
+    if (def.endsOn !== undefined && def.fields[def.endsOn]?.kind !== "date") out.push(`${name}: endsOn "${def.endsOn}" must be the name of one of its date fields.`);
     const onlyOn = def.placement.onlyOn;
     if (onlyOn !== undefined && !PAGE_PATH_RE.test(onlyOn)) out.push(`${name}: placement onlyOn "${onlyOn}" must be a page path like /blog.`);
     if (def.collection !== undefined && !(COLLECTION_KINDS as readonly string[]).includes(def.collection)) {
