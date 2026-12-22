@@ -75,3 +75,5 @@ secrets/
 /out-notes/
 # One-command site setup (npm run provision): the answers it saves, without secrets
 /out-provision/
+# Tap counts per owner job (npm run report:taps)
+/out-taps/
