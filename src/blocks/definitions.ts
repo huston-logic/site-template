@@ -26,6 +26,7 @@ import { testimonialsDefinition } from "./library/testimonials/definition.ts";
 import { videoDefinition } from "./library/video/definition.ts";
 import { videoGridDefinition } from "./library/video-grid/definition.ts";
 import { videoListDefinition } from "./library/video-list/definition.ts";
+import { priceListDefinition } from "./library/price-list/definition.ts";
 import type { AnyBlockDefinition } from "./schema.ts";
 
 export const libraryBlocks: AnyBlockDefinition[] = [
@@ -54,6 +55,7 @@ export const libraryBlocks: AnyBlockDefinition[] = [
   giftCardDefinition,
   bookingDefinition,
   eventListDefinition,
+  priceListDefinition,
 ];
 
 export const registry: AnyBlockDefinition[] = [...libraryBlocks, ...siteBlocks];
