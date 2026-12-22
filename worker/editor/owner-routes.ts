@@ -1,6 +1,6 @@
 // /owner and /owner/connect: the owner page and the OAuth consent page. Every route needs the signed-in owner; every POST must
-// come from this site's own form. A GET never changes anything, with two exceptions in Edit mode (edit-mode/routes.ts):
-// (and the site's questions remember the day they first ran, on GET /owner and GET /owner/edit/nudges):
+// come from this site's own form. A GET never changes anything, with three exceptions: GET /owner and GET /owner/edit/nudges remember
+// the first day the site's questions ran (edit-mode/nudges.ts), and two in Edit mode (edit-mode/routes.ts):
 // GET /owner/edit sets the hl_edit cookie (and refuses a cross-site request), and GET /owner/edit/state and /status may
 // tidy the owner's own draft (a published change that has finished is dropped from it).
 import { quickCardJobs } from "../../src/edit-mode/capabilities.ts";
@@ -178,7 +178,8 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const now = ctx.now ?? (() => new Date());
   const home = async (results?: UploadLine[], status = 200): Promise<Response> => {
-    const [waiting, recent, uploaded, quick, asked] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads(), config.editMode ? editor.quickJobs() : null, nudges?.list(owner)]);
+    // The questions are an extra: if they cannot be worked out, the page is the same page without them.
+    const [waiting, recent, uploaded, quick, asked] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads(), config.editMode ? editor.quickJobs() : null, nudges?.list(owner).catch(() => null)]);
     const jobs = quick && !quick.isError && quick.data ? quickCardJobs(quick.data.list) : [];
     const limits = { photoBytes: config.uploads.maxPhotoBytes, pdfBytes: config.uploads.maxPdfBytes, expireDays: config.uploads.expireDays };
     const uploads: UploadsSection = {

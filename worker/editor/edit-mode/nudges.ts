@@ -78,7 +78,8 @@ export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethod
     async list(owner) {
       const seen = await look(owner);
       if (!seen.ok) return { text: seen.message, data: null, isError: true };
-      if (seen.fresh) await remember(seen.facts);
+      // Two pages opened in the same second may both write it, and KV can refuse the second: the first one stands.
+      if (seen.fresh) await remember(seen.facts).catch(() => undefined);
       return { text: "The site's questions.", data: pickNudges(every(seen.site, seen.facts), seen.snoozes, seen.site.today) };
     },
 

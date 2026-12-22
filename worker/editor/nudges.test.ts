@@ -177,6 +177,20 @@ describe("the read", () => {
     assert.equal(response.status, 400);
     assert.equal(site.stored("nudge:site"), null);
     assert.doesNotMatch(await site.home(), /A quick question/);
+    site.rig.t.editor.nudgeSite = async () => {
+      throw new Error("KV is not answering");
+    };
+    assert.match(await site.home(), /Your guide/, "the home never breaks because of a question");
+  });
+
+  test("the first day's write failing does not lose the answer", async () => {
+    const site = await make(WITH_HOURS, WEDNESDAY);
+    const put = site.rig.t.kv.put.bind(site.rig.t.kv);
+    site.rig.t.kv.put = async (key, value, options) => {
+      if (key === "nudge:site") throw new Error("KV PUT failed: 429 Too Many Requests");
+      return put(key, value, options);
+    };
+    assert.equal((await site.ask()).length, 1);
   });
 });
 
