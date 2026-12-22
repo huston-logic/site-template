@@ -5,6 +5,9 @@
 // Where a job has parts, the script does the part named first, and says so. Today a new item starts as a copy of the list's
 // last one, so an "add" job is done when the new item has none of the copied words left in sight (a photo's hidden
 // description is left as it is, here and in swap-photo).
+//
+// The count rising is not proof: after its last tap a script proves what it typed or picked, on the page (expectShown,
+// expectPhoto) or, where the editor draws nothing before publishing, in the draft (expectDrafted).
 import { expect, type Locator, type Page } from "@playwright/test";
 import { CannotDo, samplePhoto, type TapDriver } from "./driver";
 
@@ -31,6 +34,7 @@ async function words(d: TapDriver, page: Page, thing: Locator, text: string): Pr
   await d.tap(press(page, "Change the words"));
   await d.type(text, { replace: true });
   await d.tap(press(page, "Done"));
+  await d.expectShown(thing, text);
 }
 
 /** A photo: tap it, Image, choose a file, Save. */
@@ -39,6 +43,7 @@ async function photo(d: TapDriver, page: Page, thing: Locator): Promise<void> {
   await d.tap(press(page, "Image"));
   await d.pickFile(press(page, "Take or choose a photo"), samplePhoto());
   await d.tap(press(page, "Save"));
+  await d.expectPhoto(thing);
 }
 
 /** A new item at the end of a list section: tap the section's heading, New, Item in this list. Returns the new item. */
@@ -72,6 +77,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await business(d, page, field(page, "business-details", "/hours"));
     await d.setDate(sheet(page).getByLabel("Monday opens", { exact: true }), "07:30");
     await d.tap(press(page, "Save facts"));
+    await d.expectShown(field(page, "business-details", "/hours"), "7:30");
   },
   announcement: cannot('Tapping the announcement says "Huston Logic can change it for you", and it has no end date to set.'),
   "fix-words": (d, page) => words(d, page, headline(page), "Fresh bread, every morning"),
@@ -83,6 +89,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(press(page, "Text"));
     await d.type("(555) 010-0199", { replace: true });
     await d.tap(press(page, "Done"));
+    await d.expectShown(field(page, "business-details", "/phone"), "(555) 010-0199");
   },
   // One photo and its caption (the new item copies both from the last photo).
   "gallery-photos": async (d, page) => {
@@ -102,8 +109,10 @@ export const SCRIPTS: Record<string, JobScript> = {
     await openAddForm(d, page, "team", "Add a team member");
     await d.type("Pat Example");
     await d.tap(box(page, "Role"));
-    await d.type("Baker");
+    await d.type("Pastry cook");
     await d.tap(press(page, "Add this team member"));
+    await d.expectDrafted("Pat Example");
+    await d.expectDrafted("Pastry cook");
   },
   "special-offer": cannot("There is no offer section and nothing on a page has a last day."),
   "question-answer": async (d, page) => {
@@ -119,6 +128,9 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(box(page, "First paragraph"));
     await d.type("Come by early, it goes fast.");
     await d.tap(press(page, "Add this post"));
+    await d.expectDrafted("A new rye loaf");
+    await d.expectDrafted("Rye is back on the shelf this week.");
+    await d.expectDrafted("Come by early, it goes fast.");
   },
   "add-event": async (d, page) => {
     await openAddForm(d, page, "event-list", "Add an event");
@@ -129,6 +141,10 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(box(page, "Description"));
     await d.type("Slices and coffee all morning.");
     await d.tap(press(page, "Add this event"));
+    await d.expectDrafted("Pie day");
+    await d.expectDrafted("2027-03-05");
+    await d.expectDrafted("At the shop");
+    await d.expectDrafted("Slices and coffee all morning.");
   },
   "price-list-item": cannot("There is no menu or price-list section."),
   // The button's words.
@@ -138,6 +154,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(press(page, "Change the words"));
     await d.type("Order today", { replace: true });
     await d.tap(press(page, "Done"));
+    await d.expectShown(field(page, "hero", "/action/label"), "Order today");
   },
   // To one of the site's pages. A web address instead (a booking service) takes a tap into the box and "Use this address": one more.
   "book-now": async (d, page) => {
@@ -151,6 +168,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(box(page, "Instagram"));
     await d.type("https://www.instagram.com/example.bakery", { replace: true });
     await d.tap(press(page, "Save facts"));
+    await d.expectDrafted("https://www.instagram.com/example.bakery");
   },
   "add-video": async (d, page) => {
     await openAddForm(d, page, "video-list", "Add a video");
@@ -158,6 +176,8 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(box(page, "Video address"));
     await d.type("https://www.youtube.com/watch?v=aqz-KE-bpKQ");
     await d.tap(press(page, "Add this video"));
+    await d.expectDrafted("Kneading the dough");
+    await d.expectDrafted("aqz-KE-bpKQ");
   },
   "replace-pdf": cannot("The sample page has no PDF, and a button can only go to a page or a web address, not to a file the owner adds."),
   // Hide, then Show again. Showing it again takes the count back to none, so the save is checked between the two.
@@ -176,6 +196,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(box(page, "Service area"));
     await d.type("Sample City, Northside and Riverside", { replace: true });
     await d.tap(press(page, "Save facts"));
+    await d.expectDrafted("Sample City, Northside and Riverside");
   },
   // Renames this page's menu link (the part named first). The row puts the cursor in the box.
   "menu-links": async (d, page) => {
@@ -184,6 +205,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(sheet(page).getByRole("button", { name: /^Name in the menu:/ }));
     await d.type("Our bakery", { replace: true });
     await d.tap(press(page, "Save"));
+    await d.expectDrafted("Our bakery");
   },
   "new-page": async (d, page) => {
     await d.tap(headline(page));
@@ -195,6 +217,9 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(box(page, /^Description for search/));
     await d.type("Trays of bread and pastries for offices and events, baked the same morning.");
     await d.tap(press(page, "Make the page"));
+    await d.expectDrafted("Catering");
+    await d.expectDrafted("Catering from Example Bakery");
+    await d.expectDrafted("Trays of bread and pastries for offices and events, baked the same morning.");
   },
   // The story about the shop is the first paragraph beside the photo.
   "about-story": (d, page) => words(d, page, field(page, "photo-text", "/paragraphs/0/text"), "Three generations have baked here."),
@@ -216,6 +241,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(sheet(page).getByRole("button", { name: /^Title for search:/ }));
     await d.type("Example Bakery | Fresh bread in Sample City", { replace: true });
     await d.tap(press(page, "Save"));
+    await d.expectDrafted("Example Bakery | Fresh bread in Sample City");
   },
 };
 

@@ -8,6 +8,7 @@ import { readCount } from "../../scripts/tap-surface.mjs";
 import { openTryDemo } from "./edit-sheet-support";
 import { CEILINGS } from "./taps/ceilings";
 import { openSample, SAMPLE_PAGE, samplePhoto, TapDriver, type TapResult } from "./taps/driver";
+import { jobProblem, needsReason, requireSamplePage, wantsSentence } from "./taps/judge";
 import { CannotDo, SCRIPTS, SENTENCES } from "./taps/scripts";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -84,29 +85,94 @@ test("picking a date is not a tap, and words are typed only where the cursor is"
   expect(d.result()).toEqual({ taps: 1, screens: [], choices: [], done: false });
 });
 
+test("a screen opened again is counted again, and only a date or time box takes setDate", async ({ page, browserName }, testInfo) => {
+  test.skip(testInfo.project.name !== PHONE, "phone only");
+  await openTryDemo(page, browserName, ["photo-text"]);
+  const d = new TapDriver(page);
+  const heading = page.locator('[data-block="photo-text"] [data-hl-f="/heading"]');
+  await d.tap(heading);
+  await d.tap(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }));
+  await d.tap(heading);
+  const { screens } = d.result();
+  expect(screens).toHaveLength(2);
+  expect(screens[1]).toBe(screens[0]);
+  await page.setContent('<input aria-label="Name"><input type="time" aria-label="Opens">');
+  await expect(d.setDate(page.getByLabel("Name"), "Sam")).rejects.toThrow("not a date or a time");
+  await expect(page.getByLabel("Name")).toHaveValue("");
+  await d.setDate(page.getByLabel("Opens"), "07:30");
+  await expect(page.getByLabel("Opens")).toHaveValue("07:30");
+});
+
+test("a change that is not on the page is not proven", async ({ page, browserName }, testInfo) => {
+  test.skip(testInfo.project.name !== PHONE, "phone only");
+  await openTryDemo(page, browserName, ["photo-text"]);
+  const d = new TapDriver(page);
+  const press = (name: string) => page.getByRole("dialog").getByRole("button", { name, exact: true });
+  const heading = page.locator('[data-block="photo-text"] [data-hl-f="/heading"]');
+  const photo = page.locator("main [data-hl-photo]").first();
+  await d.tap(photo);
+  await d.tap(press("Image"));
+  await d.pickFile(press("Take or choose a photo"), samplePhoto());
+  // Picked and not yet saved: neither the page nor the draft has it.
+  await expect(d.expectPhoto(photo)).rejects.toThrow("picked photo");
+  await d.tap(press("Save"));
+  await d.expectPhoto(photo);
+  await expect(d.expectShown(heading, "Words nobody typed")).rejects.toThrow("does not show");
+  await expect(d.expectDrafted("Words nobody typed")).rejects.toThrow("does not hold");
+});
+
+test("the judge: the sample page is required, and a sentence counts only where the ceiling says so", ({}, testInfo) => {
+  test.skip(testInfo.project.name !== PHONE, "phone only");
+  expect(() => requireSamplePage(200)).not.toThrow();
+  expect(() => requireSamplePage(404)).toThrow(`${SAMPLE_PAGE} is not in this build`);
+
+  const job = JOBS.find((j) => j.tier === 1)!;
+  const other = JOBS.find((j) => j.tier === 2)!;
+  const done: TapResult = { taps: 4, screens: [], choices: [], done: true };
+  expect(wantsSentence(job, { ceiling: 4 }, false)).toBe(false);
+  expect(wantsSentence(job, { ceiling: 4 }, true)).toBe(true);
+  expect(wantsSentence(job, { ceiling: 4, sentence: true }, false)).toBe(true);
+  expect(wantsSentence(other, { ceiling: 4 }, true)).toBe(false);
+  expect(needsReason(job, { ceiling: 4 })).toBe(true);
+  expect(needsReason(job, { ceiling: 4, sentence: true })).toBe(false);
+  expect(needsReason(job, { ceiling: null })).toBe(true);
+
+  expect(jobProblem(job, { ceiling: 4 }, done, null)).toBeNull();
+  expect(jobProblem(job, { ceiling: 3 }, done, null)).toContain("more taps");
+  expect(jobProblem(job, { ceiling: null }, done, null)).toContain("lower the ceiling");
+  expect(jobProblem(job, { ceiling: 4 }, { ...done, done: false }, null)).toContain("no change was saved");
+  expect(jobProblem(job, { ceiling: 4 }, done, "no way")).toContain("now cannot: no way");
+  expect(jobProblem(job, { ceiling: null }, done, "no way")).toBeNull();
+  expect(jobProblem(job, { ceiling: 4, sentence: true }, done, null)).toContain("sentence");
+  expect(jobProblem(job, { ceiling: 4, sentence: true }, { ...done, sentence: true }, null)).toBeNull();
+});
+
 test("every job has a ceiling, and every one above its budget or not doable says why", ({}, testInfo) => {
   test.skip(testInfo.project.name !== PHONE, "phone only");
   expect(Object.keys(CEILINGS).sort()).toEqual(JOBS.map((job) => job.id).sort());
-  for (const id of [...Object.keys(SCRIPTS), ...Object.keys(SENTENCES)]) expect(JOBS.map((job) => job.id)).toContain(id);
+  expect(Object.keys(SCRIPTS).sort()).toEqual(JOBS.map((job) => job.id).sort());
+  for (const id of Object.keys(SENTENCES)) expect(JOBS.map((job) => job.id)).toContain(id);
   for (const job of JOBS) {
-    const { ceiling, reason } = CEILINGS[job.id];
-    if (ceiling === null || ceiling > job.budget) expect(reason?.trim(), `${job.id}: ${ceiling} taps against a budget of ${job.budget} needs a reason`).toBeTruthy();
+    const entry = CEILINGS[job.id];
+    if (entry.sentence) {
+      expect(job.tier, `${job.id}: only a tier 1 job meets its budget by a sentence`).toBe(1);
+      expect(SENTENCES[job.id], `${job.id} needs its sentence`).toBeTruthy();
+    }
+    if (needsReason(job, entry)) expect(entry.reason?.trim(), `${job.id}: ${entry.ceiling} taps against a budget of ${job.budget} needs a reason`).toBeTruthy();
   }
 });
 
 for (const job of JOBS) {
   test(`job ${job.n}, ${job.id}: no more taps than its ceiling`, async ({ page, browserName }, testInfo) => {
     test.skip(testInfo.project.name !== PHONE, "phone only");
-    const script = SCRIPTS[job.id];
-    test.skip(!script, "no script for this job yet (tests/a11y/taps/scripts.ts)");
-    test.skip((await page.request.get(SAMPLE_PAGE)).status() === 404, `this build has no ${SAMPLE_PAGE}`);
+    requireSamplePage((await page.request.get(SAMPLE_PAGE)).status());
     test.setTimeout(90_000);
 
     await openSample(page, browserName);
     const driver = new TapDriver(page);
     let cannot: string | null = null;
     try {
-      await script(driver, page);
+      await SCRIPTS[job.id](driver, page);
       // A script whose job ends with no change left (hide, then show again) checks the save itself, part way through.
       if (!driver.result().done) await driver.saved();
     } catch (error) {
@@ -117,23 +183,19 @@ for (const job of JOBS) {
       cannot = error.message;
     }
     const result: TapResult = { ...driver.result(), ...(cannot === null ? {} : { done: false, why: cannot }) };
-    if (job.tier === 1 && SENTENCES[job.id]) {
-      // A fresh tab, so the sentence starts from the untouched page.
+    const entry = CEILINGS[job.id];
+    if (SENTENCES[job.id] && wantsSentence(job, entry, !!process.env.TAP_REPORT)) {
+      // A fresh tab, so the sentence starts from the untouched page. A probe that breaks is a sentence that saved nothing.
       const fresh = await page.context().newPage();
-      await openSample(fresh, browserName);
-      result.sentence = await trySentence(fresh, SENTENCES[job.id]);
+      result.sentence = await openSample(fresh, browserName)
+        .then(() => trySentence(fresh, SENTENCES[job.id]))
+        .catch(() => false);
       await fresh.close();
     }
     if (cannot === null && !result.done) result.why = "script failed: the script finished but no change was saved";
     report(job.id, result);
 
-    const { ceiling } = CEILINGS[job.id];
-    if (cannot !== null) {
-      expect(ceiling, `${job.id} could be done in ${ceiling} taps before and now cannot: ${cannot}`).toBeNull();
-      return;
-    }
-    expect(result.done, `${job.id}: the script finished but no change was saved`).toBe(true);
-    expect(ceiling, `${job.id} can be done now, in ${result.taps} taps: lower the ceiling from null (tests/a11y/taps/ceilings.ts)`).not.toBeNull();
-    expect(result.taps, `${job.id} takes more taps than it did`).toBeLessThanOrEqual(ceiling as number);
+    const problem = jobProblem(job, entry, result, cannot);
+    expect(problem, problem ?? "").toBeNull();
   });
 }

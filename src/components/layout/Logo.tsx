@@ -16,7 +16,8 @@ const sizes = {
 /** The logo image from brand.json when there is one, otherwise the business name as text, linking home. The link's label carries the logo's alt text (or the name) and "home", so the image itself is decorative (alt="") and nothing is announced twice. */
 export function Logo({ size = "header", own }: { size?: keyof typeof sizes; own?: OwnFrame }) {
   const name = (own?.business ?? getBusiness()).name;
-  const image = logoImage(getBrand().logo, size);
+  // The sample business has a name and no logo, so the site's own logo never stands for it.
+  const image = own ? null : logoImage(getBrand().logo, size);
   return (
     <Link
       href={own?.home ?? "/"}

@@ -115,8 +115,8 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
  * can do), which the demo uses there in place of docs.json and site.json.
  */
 export function trySamplePage(siteConfig, registry) {
-  const { path, title, description, menuLabel, blocks, business, items } = sampleSite;
-  const file = { path, title, description, status: "live", menu: { label: menuLabel, order: 1, places: ["header"] }, blocks };
+  const { path, title, description, frame, blocks, business, items } = sampleSite;
+  const file = { path, title, description, status: "live", menu: { label: frame.menu[0].label, order: 1, places: ["header"] }, blocks };
   const events = sampleEvents(todayIn(siteConfig.business.timeZone, new Date()));
   const shown = [...items.posts, ...items.team, ...items.testimonials, ...items.videos, ...events].map(({ kind, slug, status, data }) => ({ kind, slug, data: { status, ...data } }));
   return {

@@ -20,7 +20,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var TRY_ACTION = "try-it-ask";
   var TRY_TS_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
   var BREAK = /[\r\n\u2028\u2029]/;
-  var T = { noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1, site: null, brand: null, files: [], items: {}, dx: {}, look: null, hist: { undo: [], redo: [] }, stamps: {}, names: {}, cat: {}, pr: { table: {}, amounts: {}, exact: {} }, catLoading: null };
+  var T = { own: false, noEdit: false, pending: null, loading: null, docsLoading: null, edits: {}, photos: {}, nextPhoto: 1, lastAsk: null, question: null, status: null, ts: null, lay: {}, pages: {}, order: [], pieces: null, sec: [], nextId: 1, site: null, brand: null, files: [], items: {}, dx: {}, look: null, hist: { undo: [], redo: [] }, stamps: {}, names: {}, cat: {}, pr: { table: {}, amounts: {}, exact: {} }, catLoading: null };
   /* The first words of an address that belong to the site (RESERVED_FIRST_SEGMENTS in src/blocks/schema.ts; a test keeps the two equal). */
   var RESERVED = ["blocks", "api", "_next", "mcp", "owner", "oauth", "booking", "gift-cards", "files", "images", "brand"];
   var TOP_WHY = "This is the top of the page. It holds the page's main heading, so it has to stay.";
@@ -192,7 +192,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* A page that stands for a site of its own (the sample page) has a draft of its own: the site's draft is put down untouched, and this page's is picked up. It runs before the first state answer, so nothing has been drawn from the site's draft. */
   function tryOwnDraft(path) {
     TRY_DRAFT = TRY_DRAFT + ":" + path;
-    Object.assign(T, { edits: {}, photos: {}, nextPhoto: 1, lay: {}, pages: {}, order: [], nextId: 1, files: [], items: {}, dx: {}, look: null, hist: { undo: [], redo: [] }, stamps: {}, cat: {}, pr: { table: {}, amounts: {}, exact: {} } });
+    Object.assign(T, { own: true, edits: {}, photos: {}, nextPhoto: 1, lay: {}, pages: {}, order: [], nextId: 1, files: [], items: {}, dx: {}, look: null, hist: { undo: [], redo: [] }, stamps: {}, cat: {}, pr: { table: {}, amounts: {}, exact: {} } });
     tryLoadDraft();
   }
 
@@ -1434,7 +1434,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   function tryRows() {
     var rows = [];
-    var add = function (row) { row.at = T.stamps[row.id] || 0; rows.push(row); };
+    var add = function (row) {
+      row.at = T.stamps[row.id] || 0;
+      /* On a page that stands for a site of its own (the sample), a new page may have an address the real site uses, so its rows are not links. */
+      if (T.own && row.href && T.pages[row.href]) row.href = null;
+      rows.push(row);
+    };
     var lookCovered = {};
     if (T.look) LOOK_POINTERS.forEach(function (ptr) {
       var e = T.edits[tryEditKey(ptr, BRAND_PAGE)];
