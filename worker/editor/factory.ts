@@ -7,6 +7,7 @@ import { log } from "../env.ts";
 import { copyCertificateUse } from "../gift-cards/sheet-copy.ts";
 import { paymentProvider } from "../payments/provider.ts";
 import { sessionState } from "../payments/session-state.ts";
+import { comesDownOnItsOwn } from "../timed.ts";
 import { createUploadStore } from "../uploads/store.ts";
 import { createCertificateDesk, type CertificateDesk } from "./certificates.ts";
 import type { BigBuildRunner } from "./edit-mode/ask/big-build.ts";
@@ -89,6 +90,7 @@ export function buildEditor(config: WorkerConfig, env: EditorEnv, deps: { fetch?
     registry,
     thanksLinks: thanksPageLinks(thanks),
     formSettings: config.forms,
+    timedAuto: comesDownOnItsOwn(config, env),
     ...(certificates ? { certificates } : {}),
     now,
     ...(store && env.UPLOADS ? { uploads: store, cardReader: (id: string) => store.card(id) } : {}),
