@@ -13,6 +13,7 @@ import { undoRows } from "./edit-mode/undo-rows.ts";
 import { createDrafts, type BuildOutcome } from "./edit-mode/drafts.ts";
 import { combineDocuments, documentLabel, documentsMoved, finishLogo, formLabel, splitDocuments, touchedKeys, touchesBrand } from "./documents.ts";
 import { GitHubError, toBase64, type CommitFile, type Pull } from "./github.ts";
+import { defuse, pullBody } from "./pull-body.ts";
 import { isObject } from "./json.ts";
 import { applyOperations, deepEqual, type BlockIds } from "./operations.ts";
 import { catalogResult, collectionResult, collectionsResult, formResult, formsResult, guideResult, itemResult, overviewResult, pageResult, settingsResult } from "./read-tools.ts";
@@ -86,7 +87,6 @@ interface Proposal {
 
 const error = (text: string, data: Record<string, unknown> = {}): ToolResult => ({ text, data, isError: true });
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 0;
-const defuse = (text: string): string => text.replace(/@/g, "@​");
 
 /** A stored draft, or null when any field the tools rely on is missing or the wrong type (treated as expired). */
 function parseProposal(value: unknown, id: string): Proposal | null {
@@ -133,26 +133,6 @@ function refusal(problems: string[]): ToolResult {
 function newId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
   return Array.from(bytes, (byte) => ID_ALPHABET[byte % ID_ALPHABET.length]).join("");
-}
-
-function pullBody(proposal: Proposal, confirmation: string): string {
-  const list = defuse(proposal.changeList);
-  const longestRun = Math.max(0, ...(list.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = "`".repeat(Math.max(3, longestRun + 1));
-  const said = confirmation.split(/\r?\n/).map((line) => `> ${defuse(line)}`);
-  return [
-    "Needs your eyes: none",
-    "",
-    "Made by the site editor and approved by the site owner in chat.",
-    "The owner said:",
-    ...said,
-    "",
-    `Proposal ${proposal.id}.`,
-    "",
-    `${fence}text`,
-    list,
-    fence,
-  ].join("\n");
 }
 
 export function createEditor(deps: EditorDeps): Editor {

@@ -49,7 +49,7 @@ test("a body is saved whole as one change, with one plain row and one Undo step,
   rig.t.kv.strict = false; // The review writes the draft twice (call-budget-support.ts says so); it is not what is tested here.
   const review = await send(rig, "/owner/edit/review", {});
   assert.equal(review.status, 200, JSON.stringify(review.body));
-  assert.match(String(review.body.changeList), /Post, was:[\s\S]*Old heading[\s\S]*Post, now:[\s\S]*New heading/);
+  assert.match(String(review.body.changeList), /Part 1 \(heading, level 2\), was: "Old heading"\n    Part 1 \(heading, level 2\), now: "New heading"/);
   assert.equal((await send(rig, "/owner/edit/publish", { proposal: review.body.proposal })).status, 200);
   rig.t.github.merge(1);
   const file = JSON.parse(rig.t.github.filesOn("main")[FILE] ?? "{}") as { body: BodyPart[]; title: string };
@@ -144,4 +144,24 @@ test("a new post takes its whole body and a photo at once, as one change", async
   assert.deepEqual(file.body, [...next, ...long]);
   assert.deepEqual(file.image, image);
   assert.equal(file.status, "live");
+});
+
+/** A body of 40,000 letters: 40 different paragraphs. */
+const LONGEST: BodyPart[] = Array.from({ length: 40 }, (_, n) => ({ type: "paragraph", text: `Paragraph ${n + 1}. ${"steady words ".repeat(100)}`.slice(0, 1000).replace(/ $/, ".") }));
+
+test("one typo fixed deep in a 40,000-letter post publishes with a short list that shows the typo", async () => {
+  assert.equal(LONGEST.reduce((sum, part) => sum + (part.type === "paragraph" ? part.text.length : 0), 0), 40_000);
+  const typo = LONGEST.map((part, at): BodyPart => (at === 20 && part.type === "paragraph" ? { type: "paragraph", text: `${String(part.text).slice(0, 700)}wrods${String(part.text).slice(705)}` } : part));
+  const rig = await rigWith({ [FILE]: post(typo) });
+  rig.t.kv.strict = false;
+  assert.equal((await save(rig, LONGEST)).status, 200);
+  const review = await send(rig, "/owner/edit/review", {});
+  const list = String(review.body.changeList);
+  assert.ok(list.length < 1500, String(list.length));
+  assert.match(list, /Part 21 \(paragraph\), was: "….*wrods.*…"\n    Part 21 \(paragraph\), now: "…/);
+  assert.equal(list.match(/Part \d+/g)?.length, 2);
+  assert.doesNotMatch(list, /cut short/, "everything that changed is in sight");
+  assert.equal((await send(rig, "/owner/edit/publish", { proposal: review.body.proposal })).status, 200);
+  const pull = await rig.t.github.getPull(1);
+  assert.ok(pull && pull.body.length < 3000 && pull.body.includes("wrods"));
 });
