@@ -25,7 +25,7 @@ for the cloud only; CLAUDE.md still wins on rules.
 | `npm run check:fast`, `npm run check`, `npm run build` | Work. `check:fast` takes about 40 seconds here. |
 | Browsers | Chromium (`/opt/pw-browsers`) and Google Chrome are preinstalled; never install another. |
 | `npm run report:changes -- --all` | Works with the preinstalled Chromium. |
-| `npx playwright test` (the a11y suite) | The repo's Playwright wants a newer Chromium build (1254) than the one preinstalled (1243). Run it through a throwaway config with `launchOptions.executablePath: "/usr/bin/google-chrome"` placed in the repo root (Playwright must resolve `@playwright/test`) and delete it before committing. CI installs its own browser. Full suite: about 2.8 minutes. |
+| `npx playwright test` (the a11y suite) | The repo's Playwright wants a newer Chromium build (1254) than the one preinstalled (1243). Set `PW_CHROME=/usr/bin/google-chrome`. `PW_PORT=<port>` gives each checkout its own preview server, so two worktrees can run the suite at once. `PW_NO_CAP=1` lifts the 13-minute cap on the whole run, for a shared machine. CI sets none of these and installs its own browser. |
 | The pre-commit hook | Runs `npm run check:fast`; a failing check stops the commit. Never use `--no-verify`. |
 | `gh pr ...` and `gh issue ...` | Fail: GraphQL is refused. Use `gh api` REST calls (`repos/huston-logic/site-template/pulls`, `.../check-runs`). |
 | Queueing auto-merge | `gh api -X PUT repos/huston-logic/site-template/pulls/<n>/ccr/auto_merge -f merge_method=squash`. It worked in this run (`{"enabled":true}`). If the repo's hook blocks it, leave the PR open and say "PR #N ready for auto-merge". |
@@ -43,6 +43,9 @@ for the cloud only; CLAUDE.md still wins on rules.
   subagent to fast-forward its worktree to the branch before it starts.
 - A worktree needs its own `npm ci`. A symlinked `node_modules` fails the build: Turbopack will not resolve `next` through
   a link outside the worktree.
+- A subagent in a worktree cannot write files into the main checkout's git-ignored folders, so its report goes in the
+  scratchpad.
+- Give each builder its own port (`PW_PORT` for the suite, `--port` for `npm run sim:owner`).
 
 ## Proving "pixel-identical" and "nothing for visitors"
 
@@ -50,6 +53,7 @@ for the cloud only; CLAUDE.md still wins on rules.
 2. For a production build, prefix the build with `WORKERS_CI=1 WORKERS_CI_BRANCH=main` (what Workers Builds sets on the
    production branch) and copy that `out/` aside too. Compare every `out/**/*.html` byte for byte, after replacing Next's build id (`"b":"..."`) and `/_next/static/chunks/` names, which change on every build even of the same commit.
 3. On the branch, build, then `npm run report:changes -- --all --base-out <before>` and `npm run compare:screens`.
+4. Compare the style sheet too. Tailwind reads `docs/` and `tests/`, so a style class name written in a plan, a spec or a test can reach visitors' CSS. Say what the style does in words instead.
 
 ## End of a run
 

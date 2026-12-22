@@ -596,6 +596,17 @@ Try-it mode is a demo of Edit mode for a visitor with no account. The visitor tr
 - Changes live only in that browser tab. They are kept in the tab's session storage, so they stay through a reload and a move to another of the site's pages. **Reset** and **Exit** clear them.
 - The demo can also add, move and remove sections and make a new page. It does this in the tab only. **Reset** puts the page back.
 
+#### The sample page
+
+`/blocks/sample` is one page of a made-up bakery, built from the library's sections with example data. It has its own header, footer, announcement and a menu with one entry, **Home**. A site's logo image, if it has one, still shows.
+
+- **Why it exists.** The template's own pages have no photo, hours or gallery. The showcase (`/blocks`) has no page file, so the demo cannot change its sections, and its business details carry no Edit mode marks (the tags that say what can be tapped).
+- **Where it is.** It is built and removed with `/blocks`, so it is never in a production build. It is `noindex` (search engines are asked not to list it) and not in the sitemap. The a11y run scans it.
+- **The demo.** `/blocks/sample?try-it` is the full demo of a small business site, wherever the build carries the demo (see "Set it up for previews").
+- **Data.** Everything on it is in `src/content/sample-site.ts`. The event dates are worked out from the build's day.
+- **Its own tab storage.** The build writes its demo file, `out/_try-it/pages/blocks--sample.json`, with its own documents (the business details and items) and its own page list. Its changes are kept in the tab under their own key, so they never show on the site's own pages. **Reset** clears this page's changes. **Exit** clears all the demo's changes.
+- **Known limits.** Its two sample posts link to post pages that do not exist. A tap on the hours says they cannot be changed. Change them on the **Business** screen until a later build. The buttons in the page body go to the site's contact page.
+
 #### How a visitor turns it on
 
 - Add `?try-it` to any page's address, for example `https://[[Site domain]]/?try-it`.
@@ -662,6 +673,57 @@ Set-up, for Huston Logic:
 - The demo tap-edits the live posts' title and summary and photo, the live team members' photo and the business phone, email, address lines and hours note that the site shows, from `/_try-it/docs.json` (written by the build from the same files the pages are built from; never a draft or archived item). The demo ask box does not change them. The demo's **Business** screen changes the opening hours, social links, service area and voice in the tab only. The owner's screen changes them in the owner's draft instead.
 - If the demo ask is turned off after a deploy, keep its entries in the migrations list in `wrangler.jsonc` by hand, as for booking. A storage class that has shipped cannot be dropped without a delete step.
 - Some private browsing modes block `sessionStorage`. The demo then works on the `?try-it` page itself and ends on the next page.
+
+### Tap budgets and first-time owners
+
+A tap budget is the most taps a common job may take, from "Edit mode is open" to "saved as a draft". Typing, picking a file, a date or a time, and scrolling are not taps. A tap into a box to type counts. The jobs are data in `src/edit-mode/jobs.ts`: 33 jobs in three tiers. Tier 1 (every owner, often) has a budget of 2, tier 2 (most owners, a few times a year) 3, and tier 3 (about once a year) 4.
+
+#### The tap counter
+
+The harness (the test code that does each job and counts) is in `tests/a11y/taps/`, with the tests in `tests/a11y/tap-budgets.spec.ts`. It does each job on the sample page in the demo, on a phone-sized screen.
+
+- Every tap goes through one counting driver (`driver.ts`), so a job script cannot miscount. The scripts are in `scripts.ts`, one for every job; a build without the sample page fails them.
+- A job counts as done only when its effect is there: after its last tap a script checks the words or the photo on the page, or, where nothing is drawn before publishing, the words in the demo's draft.
+- A **screen** is a sheet, card or dialog the owner had to read. Its **choices** are the things on it that can be pressed.
+- A job the editor cannot do is recorded as "cannot be done", not as a failure.
+- A tier 1 job may also have a sentence, typed into the ask line. The harness records whether that alone saved the change (in `report:taps`, and in the tests where the job's ceiling says `sentence: true`). If it did, the job counts as within budget.
+
+`npm run report:taps` runs every job and prints a table: job, tier, budget, taps, screens, most choices on one screen and result. It needs `npm run build` first and a Chrome. It uses `/usr/bin/google-chrome` when that is there (as in a cloud session); `PW_CHROME` names another. `npm run report:taps -- --json` prints the same as data.
+
+#### Ceilings
+
+Each job has a ceiling, the most taps it may take now, in `tests/a11y/taps/ceilings.ts`. A job's test fails when:
+
+- it takes more taps than its ceiling;
+- it can now be done and still has no ceiling ("lower the ceiling");
+- it had a ceiling and can no longer be done;
+- its ceiling says `sentence: true` (a tier 1 job that meets its budget by one sentence) and the sentence did not save the change. Such a job's taps may be above its budget.
+
+Every ceiling above its budget, and every job with no ceiling, needs a written reason. A pull request that makes a job shorter lowers its ceiling in the same change, so no later build can make a common change slower. The tests run in CI's `a11y` job, in the phone project only.
+
+#### The first-time-owner rig
+
+`npm run sim:owner` is for a simulated owner: a fresh agent that gets one sentence and screenshots, with no docs and no code, and chooses where to tap from the picture alone. It is run by hand, never in CI, and needs `npm run build` first. Start it with `npm run sim:owner -- --port 4830` and send it commands. Use the `id` that `start` returns.
+
+```bash
+curl -s --noproxy '*' -X POST http://127.0.0.1:4830/start -d '{"name":"hurried-1"}'
+curl -s --noproxy '*' -X POST http://127.0.0.1:4830/tap -d '{"id":"hurried-1-1","x":160,"y":190}'
+curl -s --noproxy '*' -X POST http://127.0.0.1:4830/type -d '{"id":"hurried-1-1","text":"Hello","replace":true}'
+curl -s --noproxy '*' -X POST http://127.0.0.1:4830/scroll -d '{"id":"hurried-1-1","dy":300}'
+curl -s --noproxy '*' -X POST http://127.0.0.1:4830/back -d '{"id":"hurried-1-1"}'
+curl -s --noproxy '*' "http://127.0.0.1:4830/shot?id=hurried-1-1"
+curl -s --noproxy '*' -X POST http://127.0.0.1:4830/end -d '{"id":"hurried-1-1","outcome":"done","note":"..."}'
+```
+
+The `outcome` is `done` or `gave-up`. Each session writes to `out-sim/<name>/`: the screenshots, `log.jsonl` (one line per action), and at the end `draft.json` and `summary.json`. The rig blocks outside addresses and answers a file chooser with a sample photo. It refuses a request from a web page or under another host's name.
+
+#### A round
+
+- Three personas at least: **hurried** (taps the first thing that looks right), **cautious** (reads everything, fears breaking the site) and **not technical** (knows a phone, not websites).
+- The simulated owner says what it expects before each tap, and says when it is unsure.
+- Recorded for each session: taps, wrong taps, backs, hesitations in the owner's own words, and done or gave up. A wrong tap is one that had to be undone, closed or backed out of, or that opened something the job did not need.
+- The main reviewer judges from the log and the final draft, not from the simulated owner's own verdict.
+- Before a pull request is called done, all three run the jobs it changes. Trips are fixed and the jobs run again. At the end of a build they run all the jobs, until every job in tiers 1 and 2 is done by all three with no wrong tap.
 
 ### The owner home
 

@@ -7,7 +7,10 @@ if (!existsSync("out/index.html")) {
   throw new Error("No build found. Run `npm run build` before `npm run test:a11y`.");
 }
 
-const baseURL = "http://localhost:4822";
+// PW_PORT moves the preview server (two checkouts can then run the suite side by side); PW_CHROME names an installed Chrome
+// to use in place of Playwright's own browser (a cloud session has no matching one: docs/CLOUD-RUNS.md). CI sets neither.
+const port = Number(process.env.PW_PORT ?? 4822);
+const baseURL = `http://localhost:${port}`;
 
 /** The specs that scan a block in its states; each runs again under the dark fixture palette (the `desktop-dark` project below). */
 const DARK_SPECS = ["booking", "catalog", "gift-card"].map((name) => new RegExp(`(^|[\\\\/])${name}\\.spec\\.ts$`));
@@ -25,7 +28,8 @@ export default defineConfig({
   // (673 tests) took 9.6 of 10 minutes on three workers, and the runner is CPU-bound, so more workers barely help. Grant
   // (2026-12-13): fix it. The cap is 13 minutes: install, build and Chromium take about one minute, so the a11y job's 15
   // minute limit in ci.yml still stops a hang. The lasting fix is three shards (a proposed ci.yml; docs/STATUS.md).
-  globalTimeout: 13 * 60 * 1000,
+  // PW_NO_CAP=1 lifts it for a run on a slow or shared machine (a cloud session with several builders); CI never sets it.
+  globalTimeout: process.env.PW_NO_CAP === "1" ? 0 : 13 * 60 * 1000,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL,
@@ -35,6 +39,7 @@ export default defineConfig({
     // a shard fails (Grant, 2026-12-20: to find why tests fail at random on CI and never locally). On CI only, or locally with
     // PW_TRACE=1; off otherwise, so a normal local run records nothing.
     trace: process.env.CI || process.env.PW_TRACE === "1" ? "retain-on-failure" : "off",
+    ...(process.env.PW_CHROME ? { launchOptions: { executablePath: process.env.PW_CHROME } } : {}),
   },
   projects: [
     { name: "desktop", use: { browserName: "chromium", viewport: { width: 1280, height: 720 } } },
@@ -45,6 +50,7 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm run preview",
+    env: { PORT: String(port) },
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,

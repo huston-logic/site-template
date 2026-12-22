@@ -13,25 +13,26 @@ import { getMenu } from "@/lib/pages";
 import { signInLinkFor } from "@/lib/sign-in-link";
 import { getBusiness } from "@/lib/settings";
 import { Logo } from "./Logo";
+import type { OwnFrame } from "./own-frame";
 
 const linkClass = "inline-flex min-h-11 items-center font-ui text-[16px] font-medium text-ink";
 
 /** Site footer (docs/STYLE-GUIDE.md §7.26, Rev 7.1 B10): fades in from the page, no hard edge. */
-export function Footer() {
-  const footerLinks = getMenu("footer");
-  const legalLinks = getMenu("legal");
-  const business = getBusiness();
+export function Footer({ own }: { own?: OwnFrame }) {
+  const footerLinks = own?.menu ?? getMenu("footer");
+  const legalLinks = own ? [] : getMenu("legal");
+  const business = own?.business ?? getBusiness();
   const { phone, email } = contactLines(business);
   const socials = socialLinks(business);
   const grid = (
     <div className="grid gap-12 md:grid-cols-[1.3fr_1fr_1fr]">
       <div>
-        <Logo size="footer" />
+        <Logo size="footer" own={own} />
         <p className="mt-5 max-w-sm font-voice text-[22px] italic leading-snug">
-          <Text>{siteConfig.tagline}</Text>
+          <Text>{own?.tagline ?? siteConfig.tagline}</Text>
         </p>
         <p className="mt-3 max-w-sm text-[15px]">
-          <Text>{siteConfig.footerBrandLine}</Text>
+          <Text>{own?.brandLine ?? siteConfig.footerBrandLine}</Text>
         </p>
       </div>
 
