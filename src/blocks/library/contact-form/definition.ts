@@ -8,7 +8,7 @@ export const contactFormDefinition = defineBlock({
   fields: {
     heading: { kind: "text", label: "Booking heading", max: 60 },
     body: { kind: "text", label: "Booking text", max: 400 },
-    buttonLabel: { kind: "text", label: "Booking button label", max: 40 },
+    buttonLabel: { kind: "text", label: "Booking button label", word: "Button", max: 40 },
     unsetNote: {
       kind: "text",
       label: "Note shown while no booking link is set",

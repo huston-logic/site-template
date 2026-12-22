@@ -112,7 +112,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (!it.added.every(function (a) { return a && whole(a.id) && Array.isArray(a.fields) && a.fields.every(function (f) { return fieldOk(f, a.id); }); })) return;
         var keptItem = { removed: it.removed, added: it.added, nextId: typeof it.nextId === "number" ? it.nextId : 1 };
         var okRef = function (r) { return whole(r) || (typeof r === "string" && /^@[1-9][0-9]*$/.test(r)); };
-        if (Array.isArray(it.order) && it.order.every(okRef)) { keptItem.order = it.order; keptItem.label = typeof it.label === "string" ? it.label.slice(0, 60) : "a list"; }
+        if (Array.isArray(it.order) && it.order.every(okRef)) { keptItem.order = it.order; }
+        if (typeof it.word === "string") keptItem.word = it.word.slice(0, 60);
         T.items[k] = keptItem;
       });
     }
@@ -442,7 +443,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var ok = false;
       T.sec.forEach(function (x) { if (x.type === entry.type && x.variant === body.value) ok = true; });
       if (!ok) return tryRefuse("That isn't one of this section's designs.");
-      tryKeep(body.pointer, { value: entry.variant, label: "Design" }, body.value);
+      tryKeep(body.pointer, { value: entry.variant, row: "Design" }, body.value);
       return { ok: true, count: tryCount() };
     });
   }
@@ -779,22 +780,23 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* The same rules the owner's editor applies to a text or a photo, in plain words. Returns the value to keep, or a list of problems. */
   function tryCheck(field, value) {
-    var label = '"' + field.label + '"';
+    var thing = thisThing(field.word);
+    var many = thing.indexOf("These") === 0;
     if (field.kind === "text") {
-      if (typeof value !== "string") return { problems: [label + " takes text."] };
-      if (BREAK.test(value)) return { problems: [label + " has to be on one line."] };
-      if (value.length > field.max) return { problems: [label + " can hold at most " + plural(field.max, "character") + "."] };
+      if (typeof value !== "string") return { problems: [thing + (many ? " only take" : " only takes") + " words."] };
+      if (BREAK.test(value)) return { problems: [thing + (many ? " have" : " has") + " to be on one line."] };
+      if (value.length > field.max) return { problems: [thing + (many ? " are " + value.length + " letters. They fit " : " is " + value.length + " letters. It fits ") + field.max + "."] };
       var blank = value.replace(/\s/g, "") === "";
-      if (blank && field.required) return { problems: [label + " needs some text."] };
+      if (blank && field.required) return { problems: ["This line can't be empty."] };
       if (blank) return { value: "" };
-      if (value.length < field.min) return { problems: [label + " needs at least " + plural(field.min, "character") + "."] };
+      if (value.length < field.min) return { problems: [thing + (many ? " need" : " needs") + " at least " + plural(field.min, "letter") + "."] };
       return { value: value };
     }
-    if (!value || typeof value !== "object" || Array.isArray(value)) return { problems: [label + " takes a photo with a description."] };
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { problems: [thing + " takes a picture with a description."] };
     var src = value.src;
     var own = field.value && field.value.src;
     var uploaded = typeof src === "string" && src.indexOf("upload:") === 0 && Object.prototype.hasOwnProperty.call(T.photos, src.slice(7));
-    if (typeof src !== "string" || (src !== own && !uploaded)) return { problems: [label + " can only use a photo chosen here."] };
+    if (typeof src !== "string" || (src !== own && !uploaded)) return { problems: [thing + " can only be one chosen here."] };
     var alt = typeof value.alt === "string" ? value.alt.trim() : "";
     if (BREAK.test(alt)) return { problems: ["The photo's description has to be on one line."] };
     if (alt === "") return { problems: ["Describe the photo so people who can't see it know what it shows."] };
@@ -815,7 +817,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var at = target || pagePath;
     var key = tryEditKey(full, at);
     if (same(value, field.value)) delete T.edits[key];
-    else T.edits[key] = { page: at, pointer: full, value: value, before: field.value, label: field.label };
+    else T.edits[key] = { page: at, pointer: full, value: value, before: field.value, label: changeName(field) };
   }
   /* The business facts and the voice as the published site has them (the entry docs.json carries for the Business screen), then with this tab's changes on. */
   function tryBusinessBase(docs) {
@@ -878,20 +880,20 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (pointer === "/address") {
       Object.keys(T.edits).forEach(function (k) { if (T.edits[k].page === BUSINESS_PAGE && ADDRESS_LINE.test(String(T.edits[k].pointer))) delete T.edits[k]; });
     }
-    tryKeep(pointer, { value: base.facts[pointer.slice(1)], label: label }, value, BUSINESS_PAGE);
+    tryKeep(pointer, { value: base.facts[pointer.slice(1)], row: label }, value, BUSINESS_PAGE);
     return { ok: true, count: tryCount() };
   }
-  /* A voice field: text within its cap on one line, with plain words only. */
+  /* A voice field: text within its cap on one line, with plain words only. It goes by the name the Business screen gives it. */
   function trySaveVoice(docs, body) {
     var doc = tryDocFor(docs, VOICE_PAGE);
-    var field = null;
-    if (doc) doc.fields.forEach(function (f) { if (f.pointer === body.pointer) field = f; });
-    if (!field) return tryRefuse("That can't be changed on this page.");
-    var checked = tryCheck(field, body.value);
+    var voice = null;
+    if (doc) doc.fields.forEach(function (f) { if (f.pointer === body.pointer) voice = f; });
+    if (!voice) return tryRefuse("That can't be changed on this page.");
+    var checked = tryCheck(voice, body.value);
     if (checked.problems) return tryRefuse(checked.problems);
-    if (/[<>]/.test(checked.value)) return tryRefuse('"' + field.label + "\" can't have < or > in it. Use plain words only.");
-    if (checked.value.indexOf("[[") >= 0) return tryRefuse('"' + field.label + "\" can't have a [[placeholder]] in it. Write the real words, or leave it empty.");
-    tryKeep(body.pointer, field, checked.value, VOICE_PAGE);
+    if (/[<>]/.test(checked.value)) return tryRefuse('"' + voice.label + "\" can't have < or > in it. Use plain words only.");
+    if (checked.value.indexOf("[[") >= 0) return tryRefuse('"' + voice.label + "\" can't have a [[placeholder]] in it. Write the real words, or leave it empty.");
+    tryKeep(body.pointer, { value: voice.value, row: voice.label }, checked.value, VOICE_PAGE);
     return { ok: true, count: tryCount() };
   }
   /* A document's field (a post's title, the business phone), saved in this tab only, by the same rules. */
@@ -904,7 +906,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var kindOfDoc = String(body.page).replace(/^item:/, "").split("/")[0];
       var bad = window.HLItems.linkProblem(kindOfDoc, body.value);
       if (bad) return tryRefuse(bad);
-      tryKeep(body.pointer, { value: doc.link.value, label: doc.link.label }, String(body.value).trim(), body.page);
+      tryKeep(body.pointer, { value: doc.link.value, row: doc.link.label }, String(body.value).trim(), body.page);
       return { ok: true, count: tryCount() };
     }
     if (doc) doc.fields.forEach(function (f) { if (f.pointer === body.pointer) field = f; });
@@ -929,7 +931,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var min = pointer === "/title" ? 1 : pointer === "/description" ? 50 : 1;
     var max = pointer === "/title" ? 60 : pointer === "/description" ? 160 : 24;
     if (v.length < min || v.length > max) return tryRefuse(label + " needs " + min + " to " + max + " characters. It has " + v.length + "." + (pointer === "/title" ? " " + WHY_TITLE : pointer === "/description" ? " " + WHY_DESCRIPTION : ""));
-    tryKeep(pointer, { value: original, label: label }, v);
+    tryKeep(pointer, { value: original, row: label }, v);
     return { ok: true, count: tryCount() };
   }
   /* A button's link: one of this site's pages or an https address. */
@@ -942,7 +944,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (typeof value !== "string") return tryRefuse("A link takes a page of this site or a web address.");
     var ours = site.some(function (p) { return p.path === value; });
     if (!ours && (!/^https:\/\/\S+$/.test(value) || value.length > 300)) return tryRefuse("That address isn't one of this site's pages. Use a page of this site or a web address that starts with https://.");
-    tryKeep(body.pointer, { value: slot.hrefOrig, label: slot.field.label + " link" }, value);
+    tryKeep(body.pointer, { value: slot.hrefOrig, row: changeName(slot.field) + " link" }, value);
     return { ok: true, count: tryCount() };
   }
   /* A button's look: one of the site's looks (the page carries an example of each), kept as this tab's change; "" is the block's own look. */
@@ -953,7 +955,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!slot || !slot.lookOrig) return tryRefuse("That can't be changed on this page.");
     var known = looks();
     if (typeof body.value !== "string" || (body.value !== "" && !known[body.value])) return tryRefuse("That isn't one of this site's button looks.");
-    tryKeep(body.pointer, { value: "", label: slot.field.label.replace(/: button text$/, "") + ": look" }, body.value);
+    tryKeep(body.pointer, { value: "", row: changeName(slot.field) + " look" }, body.value);
     return { ok: true, count: tryCount() };
   }
   /* A color is kept only if the judge finds it readable against the draft's own palette (the one being changed left out); a font only if it is one of the list's; a logo only after the Worker's own description checks. */
@@ -972,28 +974,28 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         return r;
       }
       var original = file.colors && file.colors[c[1]] ? file.colors[c[1]] : "";
-      tryKeep(pointer, { value: original, label: c[1] === "brand" ? "Brand color" : "Accent color" }, j.value, BRAND_PAGE);
+      tryKeep(pointer, { value: original, row: c[1] === "brand" ? "Brand color" : "Accent color" }, j.value, BRAND_PAGE);
       T.look = null;
       return { ok: true, count: tryCount() };
     }
     if (pointer === "/logo") {
       var W = file.logoRules && file.logoRules.words ? file.logoRules.words : {};
       var live = file.logo || null;
-      if (value === null) { tryKeep(pointer, { value: live, label: "Logo" }, null, BRAND_PAGE); return { ok: true, count: tryCount() }; }
+      if (value === null) { tryKeep(pointer, { value: live, row: "Logo" }, null, BRAND_PAGE); return { ok: true, count: tryCount() }; }
       var src = value && typeof value === "object" && typeof value.src === "string" ? value.src : "";
       var data = /^upload:t\d+$/.test(src) ? T.photos[src.slice(7)] : PHOTO_DATA.test(src) ? src : live && src === live.src ? src : "";
       var alt = value && typeof value === "object" && typeof value.alt === "string" ? value.alt.trim() : "";
       if (!data) return tryRefuse(W.missing || "That logo file isn't in this tab any more. Choose it again.");
       if (alt === "") return tryRefuse(W.noAlt);
       if (alt.length > (file.logoRules ? file.logoRules.altMax : 200)) return tryRefuse(W.altTooLong);
-      tryKeep(pointer, { value: live, label: "Logo" }, { src: data, alt: alt }, BRAND_PAGE);
+      tryKeep(pointer, { value: live, row: "Logo" }, { src: data, alt: alt }, BRAND_PAGE);
       return { ok: true, count: tryCount() };
     }
     var f = /^\/fonts\/(display|body|accent)$/.exec(pointer);
     var opts = f && file.fontOptions && Array.isArray(file.fontOptions[f[1]]) ? file.fontOptions[f[1]] : [];
     if (!f || !opts.some(function (o) { return o.id === value; })) return tryRefuse("Pick one of the fonts shown.");
     var cur = file.fonts && file.fonts[f[1]];
-    tryKeep(pointer, { value: cur && typeof cur === "object" ? cur.id : cur, label: (f[1] === "display" ? "Headings" : f[1] === "body" ? "Body" : "Accent") + " font" }, value, BRAND_PAGE);
+    tryKeep(pointer, { value: cur && typeof cur === "object" ? cur.id : cur, row: (f[1] === "display" ? "Headings" : f[1] === "body" ? "Body" : "Accent") + " font" }, value, BRAND_PAGE);
     T.look = null;
     return { ok: true, count: tryCount() };
   }
@@ -1015,7 +1017,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!changed) return tryRefuse("That look is already on your site.");
     var prior = null;
     if (T.look) prior = { id: T.look.id, name: T.look.name, values: T.look.values, before: T.look.before, prior: null };
-    LOOK_POINTERS.forEach(function (ptr) { tryKeep(ptr, { value: published[ptr], label: labels[ptr] }, values[ptr], BRAND_PAGE); });
+    LOOK_POINTERS.forEach(function (ptr) { tryKeep(ptr, { value: published[ptr], row: labels[ptr] }, values[ptr], BRAND_PAGE); });
     T.look = { id: offer.id, name: offer.name, values: values, before: before, prior: prior };
     return { ok: true, count: tryCount() };
   }
@@ -1063,11 +1065,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (d.removed.indexOf(at) >= 0) return tryRefuse("Take this item back first.");
     if (wanted === true) {
       var visible = tryShownRefs(found, d).filter(function (r) { return !tryItemHidden(found, r, body.pointer); }).length;
-      if (visible <= found.min) return tryRefuse("This section needs at least " + found.min + " " + (found.min === 1 ? found.itemLabel.toLowerCase() : found.label.toLowerCase()) + ", so this one can't be hidden.");
+      if (visible <= found.min) return tryRefuse("This section needs at least " + found.min + " " + (found.min === 1 ? itemOne(found) : itemMany(found)) + ", so this one can't be hidden.");
     }
     var now = (found.hidden || []).indexOf(at) >= 0 ? true : null;
     if (wanted === now) delete T.edits[tryEditKey(body.pointer)];
-    else T.edits[tryEditKey(body.pointer)] = { page: path, pointer: body.pointer, value: wanted, before: now, label: found.itemLabel + " " + (at + 1) };
+    else T.edits[tryEditKey(body.pointer)] = { page: path, pointer: body.pointer, value: wanted, before: now, label: found.itemWord + " " + (at + 1) };
     return { ok: true, count: tryCount() };
   }
   function trySave(page, body) {
@@ -1126,7 +1128,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
               }
               var edit = T.edits[tryEditKey(full, path)];
               var value = edit ? edit.value : f.value;
-              if (typeof value === "string" && value.trim() === wanted) places.push({ page: path, pointer: full, label: f.label, where: site[i].name, field: f });
+              if (typeof value === "string" && value.trim() === wanted) places.push({ page: path, pointer: full, label: changeName(f), where: site[i].name, field: f });
             });
           });
         });
@@ -1135,7 +1137,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           if (f.kind !== "text") return;
           var edit = T.edits[tryEditKey(f.pointer, BUSINESS_PAGE)];
           var value = edit ? edit.value : f.value;
-          if (typeof value === "string" && value.trim() === wanted) places.push({ page: BUSINESS_PAGE, pointer: f.pointer, label: f.label, where: "Your business details", field: f });
+          if (typeof value === "string" && value.trim() === wanted) places.push({ page: BUSINESS_PAGE, pointer: f.pointer, label: changeName(f), where: "Your business details", field: f });
         });
         return places;
       });
@@ -1264,8 +1266,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return {
       block: list.block,
       pointer: list.pointer,
-      label: list.label,
-      itemLabel: list.itemLabel,
+      itemWord: list.itemWord,
       min: list.min,
       max: list.max,
       live: list.live,
@@ -1303,8 +1304,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (blockGone) return tryRefuse("Take that section back first.");
     var d = tryItemDraft(list);
     var refs = tryShownRefs(list, d);
-    var noun = list.label.toLowerCase();
-    var one = list.itemLabel.toLowerCase();
+    var noun = itemMany(list);
+    var one = itemOne(list);
+    /* Kept with the list's changes, so its rows are named on every page of the tab. */
+    d.word = list.itemWord;
     var answer = function (id) {
       var view = tryListView(page, list);
       var out = { ok: true, count: tryCount(), layout: tryLayoutOf(pagePath), list: view };
@@ -1337,7 +1340,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       order[a] = order[b];
       order[b] = swap;
       d.order = order;
-      d.label = list.label;
       settle();
       return answer();
     }
@@ -1352,7 +1354,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       d.added.push({ id: id, fields: from.map(function (f) {
         var copy = Object.assign({}, f);
         copy.pointer = list.pointer + "/@" + id + f.pointer.replace(/^\/[A-Za-z][A-Za-z0-9_-]*\/(?:\d+|@\d+)/, "");
-        copy.label = f.label.replace(/ \d+(?=:|$)/, " " + place);
+        if (f.row) copy.row = f.row.replace(/ \d+(?=,|$)/, " " + place);
         return copy;
       }) });
       return answer("@" + id);
@@ -1406,7 +1408,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (TRY_HIDDEN.test(String(e.pointer))) return v === true ? "Hidden: " + e.label : "Shown again: " + e.label;
     if (typeof v === "string") return v.trim() === "" ? e.label + ": removed" : e.label + ": " + tryQuote(v);
     if (v === null) return e.label + ": removed";
-    if (v && typeof v === "object" && typeof v.src === "string") return e.label + ": new photo";
+    if (v && typeof v === "object" && typeof v.src === "string") {
+      var was = e.before || {};
+      if (v.src !== was.src) return e.label + ": new photo";
+      return v.alt !== was.alt ? e.label + " description: " + tryQuote(v.alt) : e.label + ": shows another part";
+    }
     return e.label + ": changed";
   }
   /* Where a moved section goes back to: after the last original section that started before it, among the sections still there (1-based). */
@@ -1415,6 +1421,16 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var kept = list.filter(function (x) { return !x.removed && x !== e; });
     kept.forEach(function (x, i) { if (!x.isNew && !e.isNew && x.from < e.from) place = i + 2; });
     return place;
+  }
+  /* The first words an added item shows, to tell two apart; "" for one with none, such as a photo. */
+  function tryItemWords(parts, a) {
+    for (var i = 0; i < a.fields.length; i++) {
+      var f = a.fields[i];
+      var e = T.edits[tryEditKey("/blocks/" + parts[1] + "/content" + f.pointer, parts[0])];
+      var v = e ? e.value : f.value;
+      if (f.kind === "text" && typeof v === "string" && v.trim() !== "") return ": " + tryQuote(v);
+    }
+    return "";
   }
   function tryRows() {
     var rows = [];
@@ -1464,9 +1480,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var blockGone = false;
       (T.lay[parts[0]] || []).forEach(function (x) { if (x.key === parts[1] && x.removed) blockGone = true; });
       if (blockGone) return;
-      d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out item " + (i + 1), back: here ? { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } : null })); });
-      d.added.forEach(function (a) { add(Object.assign({}, base, { id: "l:" + k + "|a" + a.id, text: "Added an item", back: here ? { route: "layout", body: { page: parts[0], action: "remove-item", block: Number(parts[1]), list: parts[2], index: "@" + a.id } } : null })); });
-      if (d.order) add(Object.assign({}, base, { id: "l:" + k + "|o", text: "Reordered: " + (d.label || "a list"), back: here ? { route: "layout", body: { page: parts[0], action: "reset-order", block: Number(parts[1]), list: parts[2] } } : null }));
+      var one = tryLower(d.word || "Item");
+      d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out " + one + " " + (i + 1), back: here ? { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } : null })); });
+      d.added.forEach(function (a) { add(Object.assign({}, base, { id: "l:" + k + "|a" + a.id, text: "Added " + one + tryItemWords(parts, a), back: here ? { route: "layout", body: { page: parts[0], action: "remove-item", block: Number(parts[1]), list: parts[2], index: "@" + a.id } } : null })); });
+      if (d.order) add(Object.assign({}, base, { id: "l:" + k + "|o", text: "Reordered the " + one + "s", back: here ? { route: "layout", body: { page: parts[0], action: "reset-order", block: Number(parts[1]), list: parts[2] } } : null }));
     });
     Object.keys(T.dx).forEach(function (k) {
       var kind = k.split("/")[0];
@@ -1563,11 +1580,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (b.action === "add-doc") return "added " + dword + " " + (res && res.item ? String(res.item).split("/")[1] : "");
         return (b.action === "remove-doc" ? "took out " : "put back ") + dword + " " + dname;
       }
-      if (b.action === "add-item") return "added an item on " + where;
-      if (b.action === "remove-item") return "took out an item on " + where;
-      if (b.action === "restore-item") return "put back an item on " + where;
-      if (b.action === "move-item") return "moved an item " + (b.direction === "up" ? "up" : "down") + " on " + where;
-      if (b.action === "reset-order") return "put a list back in order on " + where;
+      var one = tryLower((res && res.list && res.list.itemWord) || "Item");
+      var which = typeof b.index === "number" ? one + " " + (b.index + 1) : "the new " + one;
+      if (b.action === "add-item") return "added " + withA(one) + " on " + where;
+      if (b.action === "remove-item") return "took out " + which + " on " + where;
+      if (b.action === "restore-item") return "put back " + which + " on " + where;
+      if (b.action === "move-item") return "moved " + which + " " + (b.direction === "up" ? "up" : "down") + " on " + where;
+      if (b.action === "reset-order") return "put the " + one + "s back in order on " + where;
       var entries = res && res.layout ? res.layout.entries : [];
       var key = b.action === "add" ? res.id : b.block;
       var title = "a section";
@@ -1684,8 +1703,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return {
       key: "item:catalog/" + slug,
       fields: [
-        { pointer: "/name", kind: "text", label: "Name", max: 80, min: 1, required: true, value: piece.name },
-        { pointer: "/description", kind: "text", label: "Description", max: 600, min: 1, required: true, value: piece.description }
+        { pointer: "/name", kind: "text", label: "Name", word: "Name", max: 80, min: 1, required: true, value: piece.name },
+        { pointer: "/description", kind: "text", label: "Description", word: "Description", max: 600, min: 1, required: true, value: piece.description }
       ],
       piece: { status: piece.status === "archived" ? "archived" : piece.status === "draft" ? "draft" : "live", available: piece.available !== false, photos: Array.isArray(piece.photos) ? piece.photos : [], filters: piece.filters && typeof piece.filters === "object" ? piece.filters : {}, price: piece.price === undefined ? null : piece.price, options: Array.isArray(piece.options) ? piece.options : [], priced: tryPriced(tryPricing(file), slug), shown: tryCatShown(piece, tryPricing(file), slug) }
     };
@@ -2407,7 +2426,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (checked.problems) return;
         items.push({ pointer: c.pointer, prior: T.edits[tryEditKey(c.pointer)] || null, set: checked.value });
         tryKeep(c.pointer, field, checked.value);
-        changed.push({ pointer: c.pointer, label: field.label });
+        changed.push({ pointer: c.pointer, label: changeName(field) });
       });
       T.lastAsk = items.length ? { items: items } : null;
       out.count = tryCount();

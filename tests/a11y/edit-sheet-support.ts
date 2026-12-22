@@ -5,6 +5,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { CONTACT_PATH } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
+import { ownerWord } from "../../src/edit-mode/owner-words";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type FileChooser, type Locator, type Page, type Request as PwRequest, type TestInfo } from "@playwright/test";
@@ -173,25 +174,26 @@ export interface TappableText {
   block: string;
   /** The field's pointer inside the block, such as "/title". */
   pointer: string;
-  /** The field's label in the block definition: the name the sheet shows for it. */
+  /** The plain word the editor shows for it (src/edit-mode/owner-words.ts), never the block definition's own label. */
   label: string;
   /** Finds it on the page that has the block (the first one). */
   selector: string;
 }
 
-const textFieldsOf = (block: string): [string, { label: string; required?: boolean }][] => {
+type TextField = { label: string; required?: boolean; max?: number; word?: string };
+const textFieldsOf = (block: string): [string, TextField][] => {
   const def = registry.find((d) => d.type === block);
   if (!def) throw new Error(`The block "${block}" is not in this site's registry (src/blocks/definitions.ts).`);
-  return Object.entries(def.fields).flatMap(([name, field]) => (field.kind === "text" ? [[name, field as { label: string; required?: boolean }] as [string, { label: string; required?: boolean }]] : []));
+  return Object.entries(def.fields).flatMap(([name, field]) => (field.kind === "text" ? [[name, field as TextField] as [string, TextField]] : []));
 };
 
-const tappable = (block: string, pointer: string, label: string): TappableText => ({ block, pointer, label, selector: `[data-block="${block}"] [data-hl-f="${pointer}"]` });
+const tappable = (block: string, pointer: string, field: TextField): TappableText => ({ block, pointer, label: ownerWord({ kind: "text", pointer, ...field }), selector: `[data-block="${block}"] [data-hl-f="${pointer}"]` });
 
 /** The first text field of `block` that is required (a headline), or optional when `optional` (an introduction). */
 export function firstTextOf(block: string, optional = false): TappableText {
   const found = textFieldsOf(block).find(([, field]) => (field.required === false) === optional);
   if (!found) throw new Error(`The block "${block}" has no ${optional ? "optional" : "required"} text field for the specs to tap.`);
-  return tappable(block, `/${found[0]}`, found[1].label);
+  return tappable(block, `/${found[0]}`, found[1]);
 }
 
 const homeFile: { blocks?: { type?: unknown; content?: Record<string, unknown> }[] } = JSON.parse(readFileSync("src/content/pages/home.json", "utf8"));
@@ -226,7 +228,7 @@ export const OPTIONAL_LINE: TappableText | null = (() => {
   for (const block of homeFile.blocks ?? []) {
     if (typeof block.type !== "string") continue;
     const field = textFieldsOf(block.type).find(([name, f]) => f.required === false && typeof block.content?.[name] === "string" && block.content[name] !== "");
-    if (field) return tappable(block.type, `/${field[0]}`, field[1].label);
+    if (field) return tappable(block.type, `/${field[0]}`, field[1]);
   }
   return null;
 })();

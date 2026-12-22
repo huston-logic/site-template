@@ -49,10 +49,10 @@ const teamFields = {
 
 const eventFields = {
   name: { kind: "text", label: "Name", max: 90 },
-  start: { kind: "datetime", label: "Starts", help: "The day and time it begins, in your business's time zone, like 2026-03-27T18:30." },
+  start: { kind: "datetime", label: "Starts", dayAlone: true, help: "The day it is on, with the time it begins when it has one, in your business's time zone: 2026-03-27 or 2026-03-27T18:30." },
   end: { kind: "datetime", label: "Ends", required: false },
-  place: { kind: "text", label: "Place", max: 120 },
-  description: { kind: "text", label: "Description", max: 300 },
+  place: { kind: "text", label: "Place", max: 120, required: false },
+  description: { kind: "text", label: "Description", max: 300, required: false },
   link: { kind: "link", label: "Link", required: false, help: "A page with more about the event, like tickets or a sign-up." },
 } as const satisfies Fields;
 
@@ -66,7 +66,7 @@ const catalogFields = {
     max: MAX_PHOTOS,
     help: "The first photo is the cover. Each needs a few words of alt text that say what it shows.",
   },
-  description: { kind: "text", label: "Description", max: 600 },
+  description: { kind: "text", label: "Description", word: "Description", max: 600 },
   filters: { kind: "filter-values", label: "Filters", required: false, help: "For each filter, the values that fit this piece. Leave a filter out when it does not apply." },
   price: { kind: "price", label: "Price", help: 'A low and a high in whole currency units, or "ask" to show "Price on request".' },
   options: { kind: "option-groups", label: "Options", required: false, help: `Up to ${MAX_ITEM_OPTIONS} option groups from the pricing table that change this piece's estimate.` },
@@ -188,7 +188,7 @@ export const collections: CollectionDefinition[] = [
     kind: "events",
     title: "Events",
     singular: "event",
-    description: "Events with a day, a time and a place. The list shows the upcoming ones, soonest first, and leaves out events that have passed (at the next publish: the site is static).",
+    description: "Events with a day, and a time, a place and a short description when they have them. The list shows the upcoming ones, soonest first, and leaves out events that have passed (at the next publish: the site is static).",
     fields: eventFields,
     sort: "start",
     labelField: "name",

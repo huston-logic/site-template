@@ -10,6 +10,8 @@ const root = process.cwd();
 const load = (path) => import(pathToFileURL(join(root, path)).href);
 const { registry } = await load("src/blocks/definitions.ts");
 const { validateRegistry } = await load("src/blocks/validate.ts");
+const { collections } = await load("src/collections/definitions.ts");
+const { wordProblems } = await load("src/edit-mode/owner-words.ts");
 const { validateSite, siteWarnings } = await load("src/collections/site-validate.ts");
 const { formFiles } = await load("src/forms/registry.generated.ts");
 const { siteConfig } = await load("site.config.ts");
@@ -27,7 +29,7 @@ const settings = readSettingsFiles(root);
 const settingsErrors = Object.fromEntries(Object.entries(settings).flatMap(([name, { error }]) => (error === undefined ? [] : [[name, error]])));
 const site = { pages: files, items, forms, business: settings.business.data, brand: settings.brand.data, notice: settings.notice.data, catalog: settings.catalog.data, pricing: settings.pricing.data, "gift-cards": settings["gift-cards"].data, booking: settings.booking.data, voice: settings.voice.data, settingsErrors };
 const { catalogProblem } = await import("./blocks-catalog.mjs");
-const problems = [...validateRegistry(registry, repo), ...validateSite(site, registry, repo, { links: thanksPageLinks(thanks), formSettings: siteConfig.forms, paymentsOn: siteConfig.payments !== null, calendarOn: siteConfig.booking !== null, fixedBrand: siteConfig.fixedBrand === true, registryIds: formFiles.map((file) => file.id) })];
+const problems = [...validateRegistry(registry, repo), ...collections.flatMap((entry) => wordProblems(entry.fields, `collection "${entry.kind}"`)), ...validateSite(site, registry, repo, { links: thanksPageLinks(thanks), formSettings: siteConfig.forms, paymentsOn: siteConfig.payments !== null, calendarOn: siteConfig.booking !== null, fixedBrand: siteConfig.fixedBrand === true, registryIds: formFiles.map((file) => file.id) })];
 const stale = catalogProblem(registry, root);
 if (stale) problems.push(stale);
 

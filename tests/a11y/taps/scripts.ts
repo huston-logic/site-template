@@ -97,7 +97,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await photo(d, page, item.locator("[data-hl-photo]"));
     await words(d, page, item.locator('[data-hl-f$="/caption"]'), "A tray of warm rolls.");
   },
-  "add-review": cannot('"Add a testimonial" is switched off: new reviews need the client\'s written OK first.'),
+  "add-review": cannot('"Add a review" is switched off: new reviews need the client\'s written OK first.'),
   // Adds a service: its name and its words.
   services: async (d, page) => {
     const item = await addListItem(d, page, "highlights");
@@ -135,15 +135,14 @@ export const SCRIPTS: Record<string, JobScript> = {
   "add-event": async (d, page) => {
     await openAddForm(d, page, "event-list", "Add an event");
     await d.type("Pie day");
-    await d.setDate(sheet(page).getByLabel("Starts", { exact: true }), "2027-03-05T10:00");
-    await d.tap(box(page, "Place"));
-    await d.type("At the shop");
-    await d.tap(box(page, "Description"));
+    // The Day box is still a plain text box here; the item sheet of build 12's PR 5 makes it a date box (then `setDate`, free).
+    await d.tap(box(page, "Day"));
+    await d.type("2027-03-05");
+    await d.tap(box(page, "A line about it"));
     await d.type("Slices and coffee all morning.");
     await d.tap(press(page, "Add this event"));
     await d.expectDrafted("Pie day");
     await d.expectDrafted("2027-03-05");
-    await d.expectDrafted("At the shop");
     await d.expectDrafted("Slices and coffee all morning.");
   },
   "price-list-item": cannot("There is no menu or price-list section."),

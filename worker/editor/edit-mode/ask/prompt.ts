@@ -4,6 +4,7 @@
 import { ASK_COSTS, ASK_LIMITS, ASK_SECTION_TOOLS, ASK_TOOLS, SIZE_TOOL } from "./contract.ts";
 import type { Edit, EditorField, SectionChoice } from "../drafts.ts";
 import { VOICE_NOTE } from "../../read-tools.ts";
+import { isAskable } from "../../../../src/edit-mode/fields.ts";
 import { isObject } from "../../json.ts";
 import { AGENCY_NAME } from "../../words.ts";
 import type { AskCatalog } from "../price-change.ts";
@@ -143,7 +144,7 @@ export function buildPrompt(input: PromptInput): BuiltPrompt {
   const blocks = inScope.map((block) => ({
     block: block.index,
     type: block.type,
-    fields: block.fields.map((field) => {
+    fields: block.fields.filter(isAskable).map((field) => {
       const id = `f${fields.length + 1}`;
       const current = currentOf(block.index, field, input.path, input.draftEdits);
       const image = field.kind === "image";

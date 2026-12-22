@@ -65,7 +65,11 @@ export type ImageFocus = (typeof IMAGE_FOCUS)[number];
 /** A PDF a link may point to: /files/<lowercase words and digits joined by hyphens>.pdf */
 export const FILE_LINK_RE = /^\/files\/[a-z0-9]+(?:-[a-z0-9]+)*\.pdf$/;
 
-type FieldBase = { label: string; help?: string };
+/**
+ * `label` is for the AI, the chat tools and the docs. `word` is what the owner reads in Edit mode: one of `OWNER_WORDS`
+ * (src/edit-mode/owner-words.ts), given only where that file's rule would pick a wrong one.
+ */
+type FieldBase = { label: string; help?: string; word?: string };
 /** A field is required unless it says `required: false`. */
 type Optionality = { required?: boolean };
 
@@ -94,14 +98,16 @@ export type ListField = FieldBase & Optionality & {
   of: Field;
   min: number;
   max: number;
+  /** What the owner reads for one item in Edit mode, one of `OWNER_WORDS`; given only where the rule would pick a wrong one. */
+  itemWord?: string;
   /** Optional fields of the list's items that every item gives or none does (for example a photo on every idea). */
   together?: readonly string[];
 };
 export type ObjectField = FieldBase & Optionality & { kind: "object"; fields: Fields };
 /** A calendar date written YYYY-MM-DD. */
 export type DateField = FieldBase & Optionality & { kind: "date" };
-/** A calendar date and a time of day written YYYY-MM-DDTHH:MM, in the site's time zone. */
-export type DateTimeField = FieldBase & Optionality & { kind: "datetime" };
+/** A calendar date and a time of day written YYYY-MM-DDTHH:MM, in the site's time zone. With `dayAlone` the time may be left out (YYYY-MM-DD). */
+export type DateTimeField = FieldBase & Optionality & { kind: "datetime"; dayAlone?: true };
 /** A whole number from `min` to `max`. */
 export type NumberField = FieldBase & Optionality & { kind: "number"; min: number; max: number };
 /** The id of a live form (src/content/forms/<id>.json) other than the contact form. */

@@ -457,7 +457,7 @@ export function createEditor(deps: EditorDeps): Editor {
     };
   }
 
-  type Built = { input: Omit<Proposal, "id" | "createdAt"> } | { refused: ToolResult };
+  type Built = { input: Omit<Proposal, "id" | "createdAt"> } | { refused: ToolResult; /** The refusal is the validator's own words. */ rules?: true };
   const refused = (result: ToolResult): Built => ({ refused: result });
 
   /** Everything `propose` does short of storing: the checks, the upload resolution, the validator and the change list. May throw GitHubError. */
@@ -502,7 +502,7 @@ export function createEditor(deps: EditorDeps): Editor {
       ...addedPlaceholders(snapshot.forms, docs.forms, formLabel),
       ...validateSet(snapshot, after, registry, thanksLinks, pending, docs, formSettings, paymentsOn, calendarOn, config.fixedBrand),
     ];
-    if (problems.length > 0) return refused(refusal(problems));
+    if (problems.length > 0) return { refused: refusal(problems), rules: true };
     const onSite = new Set([...snapshot.images, ...snapshot.files]);
     const built = describe(snapshot, after, docs, touched, { ids: applied.ids, moved: applied.moved, uploads, onSite, removedFromPages: applied.removedFromPages });
     return {
@@ -529,7 +529,7 @@ export function createEditor(deps: EditorDeps): Editor {
     const built = await build(summary, operations, owner, snapshot);
     if ("input" in built) return { ok: true, store: () => store(built.input) };
     const problems = isObject(built.refused.data) && Array.isArray(built.refused.data.problems) ? built.refused.data.problems.map(String) : [built.refused.text];
-    return { ok: false, problems };
+    return { ok: false, problems, ...(built.rules === true ? { rules: true } : {}) };
   }
 
   /** The newest change and, when it is another, the change numbered `wanted`: one list call and one status read each, never ten. Null when GitHub cannot be reached. */
@@ -562,6 +562,7 @@ export function createEditor(deps: EditorDeps): Editor {
     fixedBrand: config.fixedBrand,
     fixedMenu: config.fixedMenu,
     catalog: config.catalog,
+    reviews: config.reviews,
     photoBytes: config.uploads.maxPhotoBytes,
     today,
     readSite: () => site.read(),

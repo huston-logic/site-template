@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { describe, test } from "node:test";
+import { changeName, thisThing } from "../../src/edit-mode/owner-words.ts";
 import { aiFacts, aiVoice } from "../../src/edit-mode/ai-context.ts";
 import { BUSINESS_KEY, VOICE_KEY } from "../../src/edit-mode/doc-keys.ts";
 import { tryItDocs } from "../../src/edit-mode/try-it-docs.ts";
@@ -397,6 +398,8 @@ describe("the demo's in-tab voice and facts", () => {
     const sandbox: Record<string, unknown> = {
       BOOT: { tryIt: { ai: false, turnstileSiteKey: null } },
       pagePath: "/",
+      changeName,
+      thisThing,
       same,
       plural: (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`,
       window: { HLFacts: { formatHours, checkHours, checkSocial, checkAddress, aiVoice, aiFacts } },

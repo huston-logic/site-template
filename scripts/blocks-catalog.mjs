@@ -124,6 +124,7 @@ function describeField(name, field) {
     if (field.min !== undefined) out.min = field.min;
     out.max = field.max;
   }
+  if (field.kind === "datetime" && field.dayAlone === true) out.dayAlone = true;
   if (field.kind === "number") {
     out.min = field.min;
     out.max = field.max;
@@ -321,7 +322,7 @@ function limitsWords(f) {
     case "date":
       return "a date, YYYY-MM-DD";
     case "datetime":
-      return "a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone";
+      return `a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone${f.dayAlone ? ", or a day alone, YYYY-MM-DD" : ""}`;
     case "number":
       return `a whole number from ${f.min} to ${f.max}`;
     case "audio":

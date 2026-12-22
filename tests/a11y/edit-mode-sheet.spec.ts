@@ -245,7 +245,7 @@ test.describe("the tap sheet on the home page", () => {
     await page.mouse.click(target!.x, target!.y);
     await expect(page.getByRole("dialog")).toHaveCount(1);
     // The header's home link is the business name now (build 7, R1): it opens its own sheet.
-    await expect(sheet(page, /^(Link|Edit|Words)$/)).toBeVisible();
+    await expect(sheet(page, /^(Link|Edit|Name)$/)).toBeVisible();
   });
 
   test("the keyboard reaches each section through its quiet mark", async ({ page }) => {

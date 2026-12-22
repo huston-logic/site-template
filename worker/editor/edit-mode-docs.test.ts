@@ -74,10 +74,10 @@ test("the business phone: saved, painted from the draft, and the editor's own va
   const t = site();
   assert.equal((await save(t, BUSINESS, "/phone", "555 0199")).isError, undefined);
   const edit = (await state(t, "/", [BUSINESS])).draft.edits[0];
-  assert.deepEqual(edit, { page: BUSINESS, pointer: "/phone", value: "555 0199", before: "555 0142", label: "Phone" });
+  assert.deepEqual(edit, { page: BUSINESS, pointer: "/phone", value: "555 0199", before: "555 0142", label: "Phone number" });
   const bad = await save(t, BUSINESS, "/phone", "call me maybe");
   assert.equal(bad.isError, true);
-  assert.match(bad.text, /phone/i);
+  assert.equal(bad.text, "Something in this change doesn't fit. Send this to Huston Logic.");
   assert.equal((await state(t, "/")).draft.count, 1, "the refusal left the draft alone");
   const back = await save(t, BUSINESS, "/phone", "555 0142");
   assert.equal((back.data as EditSaveData).count, 0, "the original text drops the edit");
@@ -137,7 +137,7 @@ test("a required line refuses empty text, on a document and on a page", async ()
   for (const [target, pointer] of [[BUSINESS, "/phone"], [BUSINESS, "/address/0"], [POST, "/title"], [POST, "/description"], ["/", "/blocks/0/content/title"]] as const) {
     const result = await save(t, target, pointer, "  ");
     assert.equal(result.isError, true, `${target} ${pointer}`);
-    assert.match(problems(result).join(" "), /needs some text/);
+    assert.deepEqual(problems(result), ["This line can't be empty."]);
   }
   assert.equal((await state(t, "/")).draft.count, 0);
 });
@@ -151,7 +151,7 @@ test("a document edit that moved since it was made names the field and says to d
   t.github.merge(1);
   const next = await save(t, POST, "/title", "Another change");
   assert.equal(next.isError, true);
-  assert.match(next.text, /"Phone" on your business details has changed/);
+  assert.match(next.text, /"Phone number" on your business details has changed/);
   assert.match(next.text, /Discard/);
   assert.equal((await t.editor.editReview(owner)).isError, true);
 });

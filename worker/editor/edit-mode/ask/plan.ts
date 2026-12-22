@@ -4,9 +4,11 @@
 // out and said so in plain words. Nothing here publishes.
 import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
+import { isAskable } from "../../../../src/edit-mode/fields.ts";
 import { isObject } from "../../json.ts";
 import type { Owner } from "../../types.ts";
 import type { Edit, EditorField, PlanOps, PlanOutline, PlanOutlinePage, SectionChoice } from "../drafts.ts";
+import { aThing, changeName } from "../../../../src/edit-mode/owner-words.ts";
 import { ITEM_ADD } from "../../../../src/edit-mode/item-forms.ts";
 import { ASK_LIMITS, PLAN_DOC_KINDS, type AskTarget, PLAN_STEPS, PLAN_TOOL, type PlanStepName } from "./contract.ts";
 import { AGENCY_NAME } from "../../words.ts";
@@ -18,7 +20,10 @@ export interface PlanField {
   /** The full pointer on the page file: /blocks/<n>/content<field>. */
   pointer: string;
   kind: "text" | "image";
+  /** The definition's own name, for the AI. */
   label: string;
+  /** What the owner reads for it ("Headline", "Question 2, answer"). */
+  name: string;
   max: number;
   current: unknown;
 }
@@ -37,6 +42,8 @@ export interface PlanList {
   pointer: string;
   label: string;
   itemLabel: string;
+  /** What the owner reads for one item ("Question"). */
+  itemWord: string;
   count: number;
   /** The items as the outline numbers them (item 1 is refs[0]): the live items not taken out, as their index in the page file, then the added ones as "@<id>". */
   refs: (number | string)[];
@@ -89,9 +96,9 @@ export function buildPlanContext(outline: PlanOutline, choices: SectionChoice[],
     const mine: PlanField[] = [];
     const blocks = visibleBlocks(page).map((block) => ({
       block,
-      fields: block.fields.map((field) => {
+      fields: block.fields.filter(isAskable).map((field) => {
         const image = field.kind === "image";
-        const item: PlanField = { id: `f${fields.size + 1}`, page: page.path, pointer: `/blocks/${block.index}/content${field.pointer}`, kind: field.kind, label: field.label, max: image ? field.altMax : field.max, current: currentOf(page, outline.draftEdits, block.index, field) };
+        const item: PlanField = { id: `f${fields.size + 1}`, page: page.path, pointer: `/blocks/${block.index}/content${field.pointer}`, kind: field.kind, label: field.label, name: changeName(field), max: image ? field.altMax : field.max, current: currentOf(page, outline.draftEdits, block.index, field) };
         fields.set(item.id, item);
         mine.push(item);
         return item;
@@ -105,7 +112,7 @@ export function buildPlanContext(outline: PlanOutline, choices: SectionChoice[],
       }
       refs = [...refs];
       const hiddenAt = refs.flatMap((ref, at) => (typeof ref === "number" && (list.hidden ?? []).includes(ref) ? [at + 1] : []));
-      const item: PlanList = { id: `l${lists.size + 1}`, page: page.path, block: list.block, pointer: list.pointer, label: list.label, itemLabel: list.itemLabel, count: refs.length, refs, hiddenAt, canAdd: list.canAdd, canRemove: list.canRemove };
+      const item: PlanList = { id: `l${lists.size + 1}`, page: page.path, block: list.block, pointer: list.pointer, label: list.label, itemLabel: list.itemLabel, itemWord: list.itemWord, count: refs.length, refs, hiddenAt, canAdd: list.canAdd, canRemove: list.canRemove };
       lists.set(item.id, item);
       return item;
     });
@@ -335,13 +342,16 @@ export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
       }
       case "add_doc": {
         const kind = str(raw.kind);
+        // A review is never on this list, whatever the site's own switch says.
         const form = kind === null ? undefined : (PLAN_DOC_KINDS as readonly string[]).includes(kind) ? ITEM_ADD[kind] : undefined;
+        // An event's start comes whole from a plan (the form asks for the day and the time apart), and a plan may give its place.
+        const needed = kind === "events" ? ["name", "start"] : (form?.fields ?? []).map((item) => item.name);
         const values: Record<string, string> = {};
-        for (const item of form?.fields ?? []) {
-          const given = (raw as Record<string, unknown>)[item.name];
-          if (typeof given === "string") values[item.name] = given;
+        for (const name of kind === "events" ? [...needed, "place", "description"] : needed) {
+          const given = (raw as Record<string, unknown>)[name];
+          if (typeof given === "string") values[name] = given;
         }
-        if (kind === null || !form || form.fields.some((item) => values[item.name] === undefined)) notDone.push("an item I could not make");
+        if (kind === null || !form || needed.some((name) => values[name] === undefined)) notDone.push("an item I could not make");
         else steps.push({ action, kind, values });
         break;
       }
@@ -397,12 +407,12 @@ export async function runPlan(ops: PlanOps, owner: Owner, plan: ReadPlan, ctx: P
         else value = field.kind === "image" ? (isObject(field.current) ? { ...field.current, alt: step.text } : null) : step.text;
         if (same(value, field.current)) break;
         const saved = await ops.editSave(owner, { page: step.page, pointer: field.pointer, value });
-        if (saved.isError) refuse(`${field.label} on ${name}`, saved.data, saved.text);
+        if (saved.isError) refuse(`${field.name} on ${name}`, saved.data, saved.text);
         else {
           field.current = value;
           run.landed += 1;
-          run.changed.push({ pointer: field.pointer, label: field.label });
-          run.tour.push({ page: step.page, pointer: field.pointer, label: field.label });
+          run.changed.push({ pointer: field.pointer, label: field.name });
+          run.tour.push({ page: step.page, pointer: field.pointer, label: field.name });
         }
         break;
       }
@@ -446,17 +456,17 @@ export async function runPlan(ops: PlanOps, owner: Owner, plan: ReadPlan, ctx: P
         // The plan counts the list as the outline showed it: removed items hidden, added ones last.
         const ref = step.action === "remove_item" ? list.refs[step.item - 1] : undefined;
         if (step.action === "remove_item" && ref === undefined) {
-          run.notDone.push(`taking out a ${list.itemLabel.toLowerCase()} on ${name} that I could not find`);
+          run.notDone.push(`taking out ${aThing(list.itemWord)} on ${name} that I could not find`);
           break;
         }
         const input = step.action === "add_item" ? { page: step.page, action: "add-item", block: list.block, list: list.pointer } : { page: step.page, action: "remove-item", block: list.block, list: list.pointer, index: ref };
         const done = await ops.layoutSave(owner, input);
-        const what = `${step.action === "add_item" ? "adding" : "taking out"} a ${list.itemLabel.toLowerCase()} on ${name}`;
+        const what = `${step.action === "add_item" ? "adding" : "taking out"} ${aThing(list.itemWord)} on ${name}`;
         if (done.isError) refuse(what, done.data, done.text);
         else {
           run.landed += 1;
-          run.did.push(step.action === "add_item" ? `Added a ${list.itemLabel.toLowerCase()} on ${name}` : `Took out a ${list.itemLabel.toLowerCase()} on ${name}`);
-          run.tour.push({ page: step.page, section: String(list.block), label: step.action === "add_item" ? `Added a ${list.itemLabel.toLowerCase()}` : `Took out a ${list.itemLabel.toLowerCase()}` });
+          run.did.push(step.action === "add_item" ? `Added ${aThing(list.itemWord)} on ${name}` : `Took out ${aThing(list.itemWord)} on ${name}`);
+          run.tour.push({ page: step.page, section: String(list.block), label: step.action === "add_item" ? `Added ${aThing(list.itemWord)}` : `Took out ${aThing(list.itemWord)}` });
         }
         break;
       }

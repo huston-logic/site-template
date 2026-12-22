@@ -93,7 +93,7 @@ export function registerCases(mode: Mode): void {
       await press(more.getByRole("button", { name: /^Button/ }), touch);
       const button = sheet(page, "Button");
       await expect(button).toBeVisible();
-      await expect(button.getByRole("group", { name: "Something else here?" }).getByRole("button", { name: /^Text/ })).toBeVisible();
+      await expect(button.getByRole("group", { name: "Something else here?" }).getByRole("button", { name: /^Paragraph/ })).toBeVisible();
       await press(button.getByRole("button", { name: "Button", exact: true }), touch);
       await expect(sheet(page, "Button")).toBeVisible();
       await expect(sheet(page, "Button").getByRole("button", { name: "Change the words" })).toBeVisible();

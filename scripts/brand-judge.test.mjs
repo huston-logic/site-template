@@ -110,6 +110,11 @@ test("the items script defines only window.HLItems and judges addresses and form
   const values = { title: "Tour", url: "https://vimeo.com/76979871" };
   assert.equal(JSON.stringify(window.HLItems.newItemFor("videos", values, "2026-01-02", 3, new Set())), JSON.stringify(newItemFor("videos", values, "2026-01-02", 3, new Set())));
   assert.equal(JSON.stringify(window.HLItems.newItemFor("testimonials", {}, "2026-01-02", 3, new Set())), JSON.stringify(newItemFor("testimonials", {}, "2026-01-02", 3, new Set())));
+  // The review's form is there for a demo that allows it, and is no part of the forms every section offers.
+  assert.equal(window.HLItems.forms.testimonials, undefined);
+  assert.equal(JSON.stringify(window.HLItems.reviewForm.fields.map((field) => field.name)), JSON.stringify(["quote", "name", "role"]));
+  const day = { name: "Fair", day: "2026-06-05", time: "09:30" };
+  assert.equal(JSON.stringify(window.HLItems.newItemFor("events", day, "2026-01-02", 3, new Set())), JSON.stringify(newItemFor("events", day, "2026-01-02", 3, new Set())));
 });
 
 test("the pristine script defines only window.HLPristine and answers as the TypeScript does", async () => {

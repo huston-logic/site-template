@@ -10,6 +10,7 @@ import { callAsk } from "../editor/edit-mode/ask/provider.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, type SuggestField } from "../editor/edit-mode/ask/suggest.ts";
 import type { Edit } from "../editor/edit-mode/drafts.ts";
 import { aiVoice, cutFacts } from "../../src/edit-mode/ai-context.ts";
+import { EMPTY_LINE, changeName, tooLong } from "../../src/edit-mode/owner-words.ts";
 import { VOICE_KEYS, VOICE_MAX } from "../../src/settings/voice-keys.ts";
 import { isObject } from "../editor/json.ts";
 import {
@@ -126,6 +127,8 @@ function readPage(value: unknown): TryItPage | null {
       if (!isObject(field) || typeof field.pointer !== "string" || typeof field.label !== "string" || typeof field.required !== "boolean") return null;
       if (field.kind === "text" && typeof field.max === "number" && typeof field.min === "number") fields.push(field as unknown as TryItField);
       else if (field.kind === "image" && typeof field.altMax === "number") fields.push(field as unknown as TryItField);
+      // A day is no words: it is carried here, and buildPrompt never offers it (isAskable).
+      else if (field.kind === "date" || field.kind === "datetime") fields.push(field as unknown as TryItField);
       else return null;
     }
     blocks.push({ index: block.index, type: block.type, fields });
@@ -154,6 +157,7 @@ const LINE_BREAK = /[\r\n\u2028\u2029]/;
 /** A visitor's current words must fit their field; the image's picture is never read from the visitor. */
 function editFits(field: TryItField, value: unknown): boolean {
   if (field.kind === "text") return typeof value === "string" && !LINE_BREAK.test(value) && value.length <= field.max;
+  if (field.kind !== "image") return false;
   return isObject(value) && typeof value.alt === "string" && !LINE_BREAK.test(value.alt) && value.alt.length <= field.altMax;
 }
 
@@ -206,7 +210,7 @@ function parseEdits(edits: unknown): TryItEdit[] | null {
   for (const edit of edits) {
     if (!isObject(edit) || typeof edit.pointer !== "string") return null;
     const value = edit.value;
-    if (typeof value === "string") list.push({ pointer: edit.pointer, value });
+    if (typeof value === "string" || value === null) list.push({ pointer: edit.pointer, value });
     else if (isObject(value) && typeof value.alt === "string") list.push({ pointer: edit.pointer, value: { alt: value.alt } });
     else return null;
   }
@@ -276,12 +280,15 @@ function draftEditsOf(page: TryItPage, edits: TryItEdit[]): Edit[] | null {
   const out: Edit[] = [];
   for (const edit of edits) {
     const field = byPointer.get(edit.pointer);
-    if (!field || seen.has(edit.pointer) || !editFits(field, edit.value)) return null;
+    if (!field || seen.has(edit.pointer)) return null;
     seen.add(edit.pointer);
-    if (field.kind === "text") out.push({ page: page.path, pointer: edit.pointer, value: edit.value, before: field.value, label: field.label });
+    // A day the visitor changed is nothing the AI is shown, so it neither matters nor stops the ask.
+    if (field.kind === "date" || field.kind === "datetime") continue;
+    if (!editFits(field, edit.value)) return null;
+    if (field.kind === "text") out.push({ page: page.path, pointer: edit.pointer, value: edit.value, before: field.value, label: changeName(field) });
     else {
       const alt = isObject(edit.value) ? edit.value.alt : "";
-      out.push({ page: page.path, pointer: edit.pointer, value: isObject(field.value) ? { ...field.value, alt } : { alt }, before: field.value, label: field.label });
+      out.push({ page: page.path, pointer: edit.pointer, value: isObject(field.value) ? { ...field.value, alt } : { alt }, before: field.value, label: changeName(field) });
     }
   }
   return out;
@@ -301,7 +308,7 @@ function parseChanges(input: unknown, offered: Map<string, AskField>): { changes
     if (!isObject(change) || Object.keys(change).length !== 2 || typeof change.field !== "string" || typeof change.text !== "string") return null;
     const field = offered.get(change.field);
     if (!field) problems.push("That named something that is not on this page.");
-    else if (seen.has(field.id)) problems.push(`${field.label} was changed twice.`);
+    else if (seen.has(field.id)) problems.push("The same thing was changed twice.");
     else {
       seen.add(field.id);
       changes.push({ field, text: change.text.trim() });
@@ -315,11 +322,12 @@ function problemsOf(changes: { field: AskField; text: string }[], pageFields: Ma
   const problems: string[] = [];
   for (const { field, text } of changes) {
     const page = pageFields.get(field.pointer);
-    const label = field.label;
+    const label = page === undefined ? "That" : changeName(page);
     const image = field.kind === "image";
-    if (text === "" && (image || field.required)) problems.push(`${label} can't be left empty.`);
-    else if (text !== "" && page?.kind === "text" && text.length < page.min) problems.push(`${label} needs at least ${page.min} characters.`);
-    if (text.length > field.max) problems.push(`${label} is over its ${field.max}-character limit.`);
+    const long = image && text.length > field.max ? `This photo's description is ${text.length} letters. It fits ${field.max}.` : tooLong(page?.word ?? "Words", text.length, field.max);
+    if (text === "" && (image || field.required)) problems.push(image ? "This photo needs a description." : EMPTY_LINE);
+    else if (text !== "" && page?.kind === "text" && text.length < page.min) problems.push(`${label} needs at least ${page.min} letters.`);
+    if (long !== null) problems.push(long);
     if (LINE_BREAK.test(text)) problems.push(`${label} can't have line breaks.`);
     if (text.includes("[[") || text.includes("]]")) problems.push(`${label} can't have double brackets.`);
     if (text.includes("<")) problems.push(`${label} can't have the < sign.`);

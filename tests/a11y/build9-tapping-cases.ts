@@ -72,7 +72,7 @@ export function registerCases(mode: Mode): void {
       dlg = await openSheet(page, item(page, "item:testimonials/kim"), touch);
       await press(tile(dlg, "New"), touch);
       const news = sheet(page, "New");
-      const add = news.getByRole("button", { name: "Add a testimonial", exact: true });
+      const add = news.getByRole("button", { name: "Add a review", exact: true });
       await expect(add).toHaveAttribute("aria-disabled", "true");
       await expect(news.getByText("New reviews need the client's written OK first. Send this to Huston Logic.")).toBeVisible();
       await expect(news.getByRole("button", { name: "Send this to Huston Logic" })).toBeVisible();

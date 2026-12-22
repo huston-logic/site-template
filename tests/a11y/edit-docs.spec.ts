@@ -37,7 +37,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     await axeClean(page);
 
     // A post page has no page file, so its sheet offers no ask and no suggestions.
-    const dlg = await openSheet(page, title, touch, "Post title");
+    const dlg = await openSheet(page, title, touch, "Title");
     await expect(dlg.getByRole("button", { name: "Text", exact: true })).toBeVisible();
     await expect(dlg.getByRole("group", { name: "Suggestions" })).toHaveCount(0);
     // The ask row has nothing to aim at, so it leads to the Send screen.
@@ -53,14 +53,14 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     if (touch) {
       await box.fill("");
       await box.press("Enter");
-      await expect(page.getByRole("dialog").getByRole("alert")).toContainText("This needs some text.");
+      await expect(page.getByRole("dialog").getByRole("alert")).toContainText("This line can't be empty.");
       await box.fill("A post title I typed");
       await box.press("Enter");
     } else {
       await page.keyboard.press("Control+A");
       await page.keyboard.press("Delete");
       await page.keyboard.press("Enter");
-      await expect(page.getByRole("region", { name: "Edit text" })).toContainText("This needs some text.");
+      await expect(page.getByRole("region", { name: "Edit text" })).toContainText("This line can't be empty.");
       await page.keyboard.type("A post title I typed");
       await page.keyboard.press("Enter");
     }
@@ -169,14 +169,14 @@ test.describe("documents in try-it mode, at 390 wide", () => {
     if (touch) {
       await box.fill("");
       await box.press("Enter");
-      await expect(page.getByRole("dialog").getByRole("alert")).toContainText("needs some text");
+      await expect(page.getByRole("dialog").getByRole("alert")).toContainText("This line can't be empty.");
       await box.fill("A demo title");
       await box.press("Enter");
     } else {
       await page.keyboard.press("Control+A");
       await page.keyboard.press("Delete");
       await page.keyboard.press("Enter");
-      await expect(page.getByRole("region", { name: "Edit text" })).toContainText("This needs some text.");
+      await expect(page.getByRole("region", { name: "Edit text" })).toContainText("This line can't be empty.");
       await page.keyboard.type("A demo title");
       await page.keyboard.press("Enter");
     }
