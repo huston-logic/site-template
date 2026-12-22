@@ -492,15 +492,19 @@ test("a local build writes docs.json: the live posts and team members and the bu
   writeFileSync(join(contentDir, "collections", "team", "sam.json"), JSON.stringify({ status: "live", name: "Sam", role: "Owner", photo, order: 1 }));
   writeFileSync(join(contentDir, "collections", "videos", "v.json"), JSON.stringify({ status: "live", title: "A video" }));
   writeFileSync(join(contentDir, "business.json"), JSON.stringify({ name: "Acme", phone: "555 0142", email: "", address: ["1 Main Street"], hours: null, social: [], listings: [], staffedLocation: false }));
+  writeFileSync(join(contentDir, "notice.json"), JSON.stringify({ text: "Closed Monday.", endsOn: "2099-12-26" }));
   writeFileSync(join(pagesDir, "about.json"), JSON.stringify({ path: "/about", status: "live", blocks: [{ type: "team", content: {} }, { type: "business-details", content: {} }] }));
   writeTryItFiles(outDir, siteConfig, false, pagesDir, undefined, contentDir);
   const raw = readFileSync(join(tryItFiles(outDir), "docs.json"), "utf8");
   const docs = JSON.parse(raw);
-  assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "settings:business", "settings:voice", "facts:business"]);
+  assert.deepEqual(docs.map((d) => d.key), ["item:posts/out", "item:team/sam", "settings:business", "settings:notice", "settings:voice", "facts:business"]);
   assert.deepEqual(docs[2].fields.map((f) => f.pointer), ["/name", "/phone", "/address/0"]);
-  assert.deepEqual(docs[3].fields.map((f) => f.pointer), ["/tone", "/speaks", "/use", "/avoid", "/example"]);
-  assert.equal(docs[4].business.facts.name, "Acme");
-  assert.deepEqual(docs[4].business.hoursRows, []);
+  assert.deepEqual(docs[3].fields.map((f) => [f.pointer, f.value]), [["/text", "Closed Monday."], ["/endsOn", "2099-12-26"]]);
+  assert.deepEqual(docs[4].fields.map((f) => f.pointer), ["/tone", "/speaks", "/use", "/avoid", "/example"]);
+  assert.equal(docs[5].business.facts.name, "Acme");
+  assert.deepEqual(docs[5].business.hoursRows, []);
+  // The section is on a page, but the business has no hours to show.
+  assert.deepEqual(docs[5].site, { showsHours: false, google: "https://business.google.com/", timed: { auto: false } });
   assert.ok(!raw.includes("Secret draft") && !raw.includes("A video"));
 });
 

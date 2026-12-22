@@ -587,6 +587,7 @@ export function createEditor(deps: EditorDeps): Editor {
     catalog: config.catalog,
     photoBytes: config.uploads.maxPhotoBytes,
     today,
+    timedAuto: deps.timedAuto === true,
     readSite: () => site.read(),
     build: buildForDrafts,
     discardProposal: (id) => editor.discard(id),

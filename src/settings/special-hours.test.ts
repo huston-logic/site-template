@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { currentSpecialHours, formatDates, formatSpecialHours, shortDate, specialHoursLd, specialHoursProblems, specialHoursShapeProblems, withSpecialHours, type SpecialHours } from "./special-hours.ts";
+import { closureName, closureNotice, currentSpecialHours, formatDates, formatSpecialHours, shortDate, specialHoursChanges, specialHoursLd, specialHoursProblems, specialHoursShapeProblems, withSpecialHours, type SpecialHours } from "./special-hours.ts";
 
 const TODAY = "2026-11-20";
 const closed = (from: string, to = from): SpecialHours => ({ from, to, closed: true });
@@ -90,4 +90,15 @@ test("withSpecialHours adds in order, replaces the same days and drops what has 
   assert.deepEqual(withSpecialHours(list, hours("2026-12-24", "09:00", "12:00"), TODAY), [hours("2026-12-24", "09:00", "12:00")]);
   assert.deepEqual(withSpecialHours(undefined, { ...closed(TODAY), label: " Staff day " }, TODAY), [{ from: TODAY, to: TODAY, label: "Staff day", closed: true }]);
   assert.equal(list.length, 2);
+});
+
+test("a closure's name, its announcement and the change list's lines", () => {
+  const four = hours("2026-12-31", "09:00", "13:00");
+  assert.equal(closureName(closed("2026-11-26"), TODAY), "closed Thursday, November 26");
+  assert.equal(closureName(four, TODAY), "open Thursday, December 31, 9 am to 1 pm");
+  assert.equal(closureNotice(closed("2026-12-24", "2026-12-26"), TODAY), "Closed Thursday, December 24 to Saturday, December 26.");
+  assert.equal(closureNotice(four, TODAY), "Open Thursday, December 31, 9 am to 1 pm.");
+  assert.deepEqual(specialHoursChanges([closed("2026-12-24"), closed("2026-11-01")], [closed("2026-11-26"), four], TODAY), ["Closed Thursday, November 26", "Different hours Thursday, December 31: 9 am to 1 pm", "Took off the different hours for Thursday, December 24"]);
+  assert.deepEqual(specialHoursChanges([closed("2026-12-24")], [hours("2026-12-24", "09:00", "12:00")], TODAY), ["Different hours Thursday, December 24: 9 am to 12 pm"]);
+  assert.deepEqual(specialHoursChanges(undefined, [], TODAY), []);
 });
