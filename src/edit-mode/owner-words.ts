@@ -1,7 +1,8 @@
 // The plain words the editor uses for the things on a page (Edit mode build 12, section 5.3): one short list, and the rule that picks
 // one for a field or a list. A definition's own `label` is for the AI and the docs; an owner reads only these words. Import-free apart
-// from the block schema's types, so the Worker, the demo's build and the content check share it.
+// from the block schema's types and the price rules, so the Worker, the demo's build and the content check share it.
 import type { Field, Fields } from "../blocks/schema.ts";
+import { parsePrice } from "../pristine/price.ts";
 
 export const OWNER_WORDS: readonly string[] = [
   "Headline",
@@ -111,12 +112,15 @@ const CHANGE_AS: Record<string, Record<string, string | undefined> | undefined> 
 
 const own = <T>(table: Record<string, T | undefined>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined);
 
-/** One amount with its currency sign, and at most a few words around it: "$45", "from $750", "$12.50 per person". */
-const PRICE_RE = /^(?:[^\s\d.,;:!?]+ ){0,2}[$\u00a3\u20ac] ?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?(?:(?: ?\/ ?| )[^\s\d.,;:!?]+){0,3}$/;
+/** What may stand around the amount of a text that is only a price: at most two words before it and three after, and no sentence. */
+const PRICE_BEFORE_RE = /^(?:[^\s\d.,;:!?]+ ){0,2}[$\u00a3\u20ac]? ?$/;
+const PRICE_AFTER_RE = /^ ?[$\u00a3\u20ac]?(?:(?: ?\/ ?| )[^\s\d.,;:!?]+){0,3}$/;
 
-/** Whether a text is one price. */
+/** Whether a text is one price and nothing more: one amount with its currency sign and at most a few words around it ("$45", "from $750", "45 \u20ac"). */
 export function isPrice(value: unknown): boolean {
-  return typeof value === "string" && value.length <= 60 && PRICE_RE.test(value.trim());
+  if (typeof value !== "string" || value.length > 60) return false;
+  const parts = parsePrice(value.trim());
+  return parts !== null && /[$\u00a3\u20ac]/.test(parts.before + parts.after) && PRICE_BEFORE_RE.test(parts.before) && PRICE_AFTER_RE.test(parts.after);
 }
 
 /** The field's own name: the last part of its pointer that is not a place in a list. */
@@ -126,6 +130,7 @@ const nameOf = (pointer: string): string => pointer.split("/").filter((part) => 
 export function ownerWord(input: { kind: string; pointer: string; label: string; target?: string; value?: unknown; word?: string; max?: number }): string {
   if (input.word !== undefined) return input.word;
   if (input.kind === "image") return "Photo";
+  if (input.kind === "date" || input.kind === "datetime") return "Date";
   if (input.kind === "action" || (/\/label$/.test(input.pointer) && input.label.endsWith(": button text"))) return "Button";
   const name = nameOf(input.pointer);
   const target = input.target ?? "";
