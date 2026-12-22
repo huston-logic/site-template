@@ -173,8 +173,7 @@ test("tidy: a post that breaks a rule is refused whole and the two credits are k
     wrote([part({ type: "list", style: "bullet", items: Array.from({ length: 31 }, () => "One") })]),
     wrote([part({ type: "quote", text: "Best in town" })]),
     wrote([part({ text: "Costs [[a price]]" })]),
-    wrote([part({ text: "See [our menu](https://example.com)" })]),
-    wrote([part({ text: "Order at https://invented.example/now" })]),
+    wrote([part({ text: "See [our menu](/menu)" })]),
     wrote([part({ text: "<b>Hi</b>" })]),
     wrote([part({ text: "x".repeat(5001) })]),
     wrote([null]),
@@ -190,6 +189,44 @@ test("tidy: a post that breaks a rule is refused whole and the two credits are k
     assert.equal(none.body.credits?.left, 100 - 2 * (at + 1));
     rig.clock.advance(60_000);
   }
+});
+
+test("tidy: an address with brackets links whole, and one in curly quotes or before an ellipsis is the plain address", async () => {
+  const rig = await rigOf();
+  const wiki = "https://en.wikipedia.org/wiki/Bread_(food)";
+  for (const [notes, text, before, address, after] of [
+    [`Read ${wiki}.`, `About bread (${wiki}).`, "About bread (", wiki, ")."],
+    ["Order at \u201chttps://example.com/a\u201d today", "Order at https://example.com/a.", "Order at ", "https://example.com/a", "."],
+    ["See https://example.com/a\u2026", "See \u201chttps://example.com/a\u201d!", "See \u201c", "https://example.com/a", "\u201d!"],
+    ["[shop](https://example.com/a)", "The shop: https://example.com/a\u2026", "The shop: ", "https://example.com/a", "\u2026"],
+  ]) {
+    rig.queue.push(wrote([part({ text })]));
+    const done = await tidy(rig, { notes });
+    assert.deepEqual(done.body.post?.body, [{ type: "paragraph", text: [before, { text: address.slice(8), href: address }, after] }], notes);
+    rig.clock.advance(60_000);
+  }
+});
+
+test("tidy: a post with an address the notes do not hold is refused whole, however it is written, and both credits come back", async () => {
+  const rig = await rigOf();
+  const stray = "The assistant added a web address that isn't in your notes, so its post wasn't used and no asks were spent. Try again, or write it by hand.";
+  const replies = [
+    wrote([part({ text: "Pay at https://good.example**.other.example/pay" })]),
+    wrote([part({ type: "list", style: "bullet", items: ["Fine", "https://good.example**.other.example/pay"] })]),
+    wrote([part({ text: "Order at https://invented.example/now" })]),
+    wrote([part({ type: "heading", text: "https://good.example**.other.example" }), part({ text: "Fine." })]),
+    wrote([part({ text: "Fine." })], { summary: "See https://invented.example" }),
+    wrote([part({ text: "Fine." })], { title: "https://invented.example" }),
+  ];
+  for (const [at, reply] of replies.entries()) {
+    rig.queue.push(reply);
+    const no = await tidy(rig, { notes: "Our site is https://good.example" });
+    assert.deepEqual([no.status, no.body.ok, no.body.outcome, no.body.message, no.body.post], [200, false, "unusable", stray, undefined], String(at));
+    assert.deepEqual([no.body.credits?.left, no.body.credits?.dailyLeft], [100, 30], String(at));
+    rig.clock.advance(60_000);
+  }
+  const used = await usage(rig);
+  assert.deepEqual([used.asks, used.tokensIn, used.ended.done], [0, 1200 * replies.length, 0], "the call is still in the month's cost");
 });
 
 test("tidy: refused before any charge: no notes, notes or a title that are too long, however much is sent", async () => {

@@ -72,9 +72,24 @@ export function tidyTools(): unknown[] {
   ];
 }
 
-const ADDRESS = /https:\/\/[^\s<>"'`*\])}]+/gi;
-/** The web addresses written out in a text, without the punctuation that ends a sentence. */
-const addressesIn = (text: string): string[] => (text.match(ADDRESS) ?? []).map((found) => found.replace(/[.,;:!?]+$/, ""));
+const ADDRESS = /https:\/\/[^\s<>"'`\u201c\u201d\u2018\u2019]+/gi;
+const CLOSES: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
+
+/** An address as it was meant: without the punctuation that ends a sentence, bold marks, an ellipsis, or a closing bracket it did not open. */
+function trimAddress(found: string): string {
+  let address = found;
+  for (;;) {
+    const cut = address.replace(/[.,;:!?*\u2026]+$/, "");
+    const last = cut.slice(-1);
+    const opened = CLOSES[last];
+    const stray = opened !== undefined && cut.split(last).length > cut.split(opened).length;
+    if (!stray && cut === address) return address;
+    address = stray ? cut.slice(0, -1) : cut;
+  }
+}
+
+/** The web addresses written out in a text: the one reading of an address, for the owner's notes and for the AI's post. */
+const addressesIn = (text: string): string[] => (text.match(ADDRESS) ?? []).map(trimAddress);
 
 /** What an address reads as on the page: without https://, or only its site when it is long. */
 function addressWords(address: string): string {
@@ -111,18 +126,26 @@ function readPart(raw: unknown): BodyNode | null {
   return null;
 }
 
-/** The post the AI wrote, or null when it breaks one of the collection's rules, holds a [[placeholder]] or names an address the notes do not. */
-export function readPost(input: unknown, notes: string): TidyPost | null {
+/** Every address in a finished post: where its links go, and any written out in words that are not a link. */
+function addressesOf(post: TidyPost): string[] {
+  const nodes = nodesFromBody(post.body).flatMap((node) => (node.kind === "fixed" ? [] : node.runs.flat()));
+  return [post.title, post.summary, ...nodes.filter((run) => run.href === undefined).map((run) => run.text)].flatMap(addressesIn).concat(nodes.flatMap((run) => run.href ?? []));
+}
+
+/**
+ * The post the AI wrote, `"stray-address"` when it names a web address the notes do not hold, or null when it breaks one of the
+ * collection's rules or holds a [[placeholder]]. Addresses are judged on the finished post, since cleaning the words can join two halves.
+ */
+export function readPost(input: unknown, notes: string): TidyPost | "stray-address" | null {
   if (!isObject(input) || typeof input.title !== "string" || typeof input.summary !== "string" || !Array.isArray(input.body)) return null;
   const written = JSON.stringify(input);
   if (written.includes("[[") || written.includes("]]")) return null;
-  const given = new Set(addressesIn(notes));
-  const texts = [input.title, input.summary, ...input.body.flatMap((part) => (isObject(part) ? [part.text, ...(Array.isArray(part.items) ? part.items : [])] : []))];
-  if (texts.some((text) => typeof text === "string" && addressesIn(text).some((address) => !given.has(address)))) return null;
   const nodes = input.body.map(readPart);
   if (!nodes.every((node): node is BodyNode => node !== null)) return null;
   const body: BodyPart[] = bodyFromNodes(nodes);
   const post = { title: plain(input.title), summary: plain(input.summary), body };
+  const given = new Set(addressesIn(notes));
+  if (addressesOf(post).some((address) => !given.has(address))) return "stray-address";
   const posts = collectionFor("posts");
   if (!posts) return null;
   // The date is the day the post is saved, so any real one stands in for it here.
