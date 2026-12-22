@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type { LoadedItem } from "../collections/schema.ts";
 import { pickItems } from "./collections.ts";
 import { exampleCatalog } from "../catalog/example.ts";
-import { auditRoutes, blogRoutes, catalogRoutes, exampleItemRoute, indexableRoutes, noindexRoutes, pageRoutes, postSlugs, showcaseItemRoutes } from "./routes.ts";
+import { auditRoutes, blogRoutes, catalogRoutes, exampleItemRoute, indexableRoutes, noindexRoutes, pageRoutes, postSlugs, sampleRoute, showcaseItemRoutes } from "./routes.ts";
 
 const slugs = (n: number) => Array.from({ length: n }, (_, i) => `post-${i + 1}`);
 
@@ -40,6 +40,10 @@ describe("the route lists of this repo", () => {
     assert.ok(noindexRoutes.includes(exampleItemRoute));
     for (const route of showcaseItemRoutes) assert.ok(route.startsWith("/blocks/catalog/") && !indexableRoutes.includes(route), route);
     assert.equal(showcaseItemRoutes.length, exampleCatalog.items.length);
+  });
+  it("the sample page is scanned like the showcase: noindex, out of the sitemap and out of Lighthouse", () => {
+    assert.equal(sampleRoute, "/blocks/sample");
+    assert.ok(noindexRoutes.includes(sampleRoute) && !indexableRoutes.includes(sampleRoute) && !auditRoutes.includes(sampleRoute));
   });
   it("a catalog item route is the catalog page's path and the slug", () => {
     assert.deepEqual(catalogRoutes("/shop", ["a", "b"], ["a", "b", "c"]), { live: ["/shop/a", "/shop/b"], drafts: ["/shop/c"] });

@@ -4,6 +4,7 @@
 import type { AskModel } from "../ask/contract.ts";
 import type { BusinessState } from "../../../../src/edit-mode/business-state.ts";
 import type { EditableField } from "../../../../src/edit-mode/fields.ts";
+import type { PageEntry } from "../../../../src/edit-mode/site-view.ts";
 
 /** The address form that turns try-it mode on: any page with `?try-it`. */
 export const TRY_IT_PARAM = "try-it";
@@ -107,6 +108,19 @@ export interface TryItPage {
   lists?: TryItList[];
   /** The sections that show a collection, only when the page has one (build 9, T1): the same shape as the state answer's `collections`. */
   collections?: { block: number | string; kind: string; word: string; canAdd: boolean; why?: string; out?: string[]; fields: { name: string; label: string; kind: "text" | "video" | "audio" | "datetime"; max: number; help?: string }[] }[];
+  /**
+   * Only on a page that stands for a site of its own (the sample page, build 12): its documents and its page list, used in place of
+   * `/_try-it/docs.json` and `/_try-it/site.json`. The demo keeps such a page's changes under `hl-try-draft:<path>`, apart from the site's.
+   */
+  docs?: TryItDoc[];
+  site?: TryItSite;
+}
+
+/** A page's own `site`: the pages of the site it stands for, and what that site can do. */
+export interface TryItSite {
+  pages: PageEntry[];
+  /** `reviews`: this demo site lets an owner add a review. Nothing reads it yet; the reviews switch of build 12's PR 5 is its reader. */
+  can?: { reviews?: boolean };
 }
 
 /** One document in `/_try-it/docs.json` (a live post or team member, the business details): build 1's state answer shape for a document. */

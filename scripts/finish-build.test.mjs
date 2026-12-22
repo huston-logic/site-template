@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { siteConfig } from "../site.config.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
+import { sampleSite } from "../src/content/sample-site.ts";
 import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, copyEditFonts, finishBuild, writeTryItFiles } from "./finish-build.mjs";
 import { headersText } from "./headers-text.mjs";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
@@ -24,6 +25,10 @@ function fakeOut() {
   writeFileSync(join(outDir, "blocks", "sections.html"), FAKE_SECTIONS);
   writeFileSync(join(outDir, "blocks", "sections.txt"), "x");
   mkdirSync(join(outDir, "blocks", "sections"));
+  writeFileSync(join(outDir, "blocks", "sample.html"), "sample");
+  writeFileSync(join(outDir, "blocks", "sample.txt"), "sample");
+  mkdirSync(join(outDir, "blocks", "sample"));
+  writeFileSync(join(outDir, "blocks", "sample", "__next._tree.txt"), "sample");
   return outDir;
 }
 const stamp = (outDir) => JSON.parse(readFileSync(join(outDir, "site-version.json"), "utf8"));
@@ -51,11 +56,13 @@ test("the showcase is removed only on the production branch", () => {
   const prod = fakeOut();
   assert.equal(finishBuild({ outDir: prod, env: { WORKERS_CI_BRANCH: "main" }, productionBranch: "main" }).showcaseRemoved, true);
   for (const name of ["blocks.html", "blocks.txt", "blocks"]) assert.equal(existsSync(join(prod, name)), false, name);
+  for (const name of ["sample.html", "sample.txt", "sample"]) assert.equal(existsSync(join(prod, "blocks", name)), false, name);
   assert.equal(existsSync(join(prod, "index.html")), true);
 
   const preview = fakeOut();
   assert.equal(finishBuild({ outDir: preview, env: { WORKERS_CI_BRANCH: "change/owner-1" }, productionBranch: "main" }).showcaseRemoved, false);
   assert.equal(existsSync(join(preview, "blocks.html")), true);
+  assert.equal(existsSync(join(preview, "blocks", "sample.html")), true);
 });
 
 test("a Workers Builds build with no branch is treated as production; with another branch it is not", () => {
@@ -280,10 +287,55 @@ test("a local build writes try-it's script and one page file per live page", () 
   assert.match(script, /^\(function \(\) \{/);
   assert.ok(script.indexOf("window.HLJudge") < script.indexOf("var HL_EDIT_BOOT = "), "the judge comes before the editor");
   assert.match(script, /try-it mode/);
-  assert.deepEqual(readdirSync(join(tryItFiles(outDir), "pages")).sort(), ["home.json", "services--big.json"]);
+  assert.deepEqual(readdirSync(join(tryItFiles(outDir), "pages")).sort(), ["blocks--sample.json", "home.json", "services--big.json"]);
   const home = JSON.parse(readFileSync(join(tryItFiles(outDir), "pages", "home.json"), "utf8"));
   assert.equal(home.path, "/");
   assert.equal(home.blocks[0].fields.find((f) => f.pointer === "/title").value, "A headline");
+});
+
+const samplePage = (outDir) => JSON.parse(readFileSync(join(tryItFiles(outDir), "pages", "blocks--sample.json"), "utf8"));
+
+test("the sample page's file carries its own documents and its own page list, whatever the site's files hold", () => {
+  const outDir = fakeOut();
+  const pagesDir = mkdtempSync(join(tmpdir(), "try-it-pages-"));
+  const contentDir = mkdtempSync(join(tmpdir(), "try-it-content-"));
+  writeFileSync(join(contentDir, "business.json"), JSON.stringify({ name: "Acme", phone: "555 0142", email: "", address: [], hours: null, social: [] }));
+  writeTryItFiles(outDir, siteConfig, false, pagesDir, undefined, contentDir);
+  const page = samplePage(outDir);
+  assert.equal(page.path, "/blocks/sample");
+  assert.equal(page.layout.length, sampleSite.blocks.length);
+  assert.deepEqual(page.collections.map((c) => c.kind), ["testimonials", "team", "events", "videos", "posts"]);
+  const doc = (key) => page.docs.find((d) => d.key === key);
+  assert.equal(doc("settings:business").fields.find((f) => f.pointer === "/phone").value, sampleSite.business.phone);
+  assert.equal(doc("facts:business").business.facts.name, sampleSite.business.name);
+  assert.equal(doc("facts:business").business.hoursRows.length, 3);
+  assert.ok(doc("settings:voice"));
+  for (const kind of ["team", "testimonials", "events", "videos", "posts"]) for (const { slug } of sampleSite.items[kind]) assert.ok(doc(`item:${kind}/${slug}`), `${kind}/${slug}`);
+  assert.deepEqual(page.site, { pages: [{ path: "/blocks/sample", name: "Home", title: sampleSite.title, description: sampleSite.description, menuLabel: "Home" }], can: { reviews: true } });
+  // The site's own files never name the sample.
+  for (const name of ["docs.json", "site.json"]) assert.doesNotMatch(readFileSync(join(tryItFiles(outDir), name), "utf8"), /Example Bakery|blocks\/sample/, name);
+});
+
+test("the sample page's posts are its own two, never the site's", () => {
+  const outDir = fakeOut();
+  const contentDir = mkdtempSync(join(tmpdir(), "try-it-content-"));
+  mkdirSync(join(contentDir, "collections", "posts"), { recursive: true });
+  writeFileSync(join(contentDir, "collections", "posts", "out.json"), JSON.stringify({ status: "live", title: "Out now", description: "Read me.", date: "2026-03-27", body: [] }));
+  writeFileSync(join(contentDir, "collections", "posts", "later.json"), JSON.stringify({ status: "draft", title: "Secret draft", description: "Soon.", date: "2026-03-27", body: [] }));
+  writeTryItFiles(outDir, siteConfig, false, mkdtempSync(join(tmpdir(), "try-it-pages-")), undefined, contentDir);
+  assert.deepEqual(samplePage(outDir).docs.map((d) => d.key).filter((key) => key.startsWith("item:posts/")), ["item:posts/sample-holiday-orders", "item:posts/sample-new-rye"]);
+});
+
+test("a production build with try-it mode on has no sample page and no file for it; a preview with it on has both", () => {
+  const prod = fakeOut();
+  finishBuild({ outDir: prod, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: true }) });
+  assert.equal(existsSync(join(tryItFiles(prod), "pages", "home.json")), true);
+  assert.equal(existsSync(join(tryItFiles(prod), "pages", "blocks--sample.json")), false);
+  assert.equal(existsSync(join(prod, "blocks")), false);
+  const preview = fakeOut();
+  finishBuild({ outDir: preview, env: PREVIEW, productionBranch: "main", siteConfig: withTryIt({ previews: true }) });
+  assert.equal(existsSync(join(tryItFiles(preview), "pages", "blocks--sample.json")), true);
+  assert.equal(existsSync(join(preview, "blocks", "sample.html")), true);
 });
 
 test("every live page gets a file with its layout, even with nothing editable, and the catalog page is the one that keeps its catalog", () => {
