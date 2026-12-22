@@ -421,6 +421,33 @@ Every suggestion and every ask sends the non-empty voice boxes and the facts (no
 - The demo shows the same **Business** screen. Its changes stay in the browser tab, as its other changes do. **Reset** and **Exit** clear them.
 - The demo sends the tab's voice and facts with a demo ask only while the demo ask box is on. With it off, nothing leaves the tab.
 
+### The site asks
+
+The site asks its owner a quick question when something may need them. The questions are made by rules in code (`src/nudges/`). No question is written by AI, none sends email, and an answer never publishes anything. They show on the owner home, in a card called **A quick question**, above the tiles. Each answer is its own button, so the card works with scripts off. At most two show at a time, in the order below, and at most one of them is about something that ended or passed. Every question also has **Not now**, which hides that question from that owner for 30 days.
+
+| It asks | When | Answers and what each does |
+| --- | --- | --- |
+| "Thursday is Thanksgiving. Are you closed?" | A public holiday is today or within 14 days, the site has no days off or different hours for it, it is not on a weekday the business is closed every week, and it was not answered "open" this year. | **Yes, closed** saves the closure as a change that is not yet published. If the site shows no opening hours and an announcement is already up, nothing is saved and it opens Edit mode. **No, open as usual** only records the answer for this year. |
+| "You have 3 changes waiting to be published." | The last unpublished change is a day old. | **Publish them** (or **Publish it**) opens Edit mode, where the owner reviews and publishes. |
+| "Your announcement ended on December 26 and still shows." | Its last day has passed and the live pages still hold it. | **Take it down** opens Edit mode. |
+| "Your event 'Open house' is over and still shows." | A listed event has ended and the live pages still hold it. | **Take it down** opens Edit mode on the page with the events. |
+| "Your Home page says 'Open house March 3, 2026'. That date has passed." | A live page holds a date with its year that passed within the last year. A date with no year is never asked about. Policy pages and words such as "since" or "updated" before the date are left alone. | **Show me** opens Edit mode on that page. |
+| "Are these hours still right?" (the hours are listed under it) | The site has opening hours and nobody has said they are right for six months. The first six months start on the day the site's questions first ran. | **Yes** records that day. **Change them** opens Edit mode. |
+| "Got a photo of recent work?" | A live page has a gallery and no new photo went into a gallery for 90 days, counted the same way. | **Add photos** opens Edit mode on the gallery's page. |
+
+An answer that opens Edit mode leaves the question in place; it goes when the thing is done. After **Yes, closed** the home says "Saved, not published. Choose Edit this site to publish it."
+
+**What is remembered**, all in `EDITOR_KV`, with no personal data:
+
+- `nudge:site`, shared by the site's owners: the day the questions first ran, the day the hours were last confirmed, the day a photo last went into a gallery, and the holidays answered "open" with their year.
+- `nudge:<owner key>`, one per owner (the key is a short hash of the email): which questions that owner hid, and until which day. It expires on its own.
+
+**Turning it off:** `editor.editMode.nudges` in `site.config.ts` is `{ enabled: true, country: "US" }` by default. With `enabled: false` there is no card and the two routes (`GET /owner/edit/nudges`, `POST /owner/edit/nudge`) answer 404. It also does nothing while the editor or Edit mode is off.
+
+**Adding a country's holidays:** add its two-letter code and its days to `HOLIDAYS` in `src/nudges/holidays.ts` (a fixed date, or the nth weekday of a month), then set `country` to that code. `npm run check:config` refuses a country with no list.
+
+**The monthly note** repeats one of these facts under **Worth a look** (see "Your notes").
+
 ### The ask box
 
 The ask box is an optional part of Edit mode. The owner types what they want in plain words, and an AI (a computer model that writes text) turns it into edits. The AI is Claude, made by Anthropic. The ask box is off until Huston Logic turns it on for the site.
@@ -1352,6 +1379,7 @@ Once a month Huston Logic can write the owner a short note about the site: what 
 - **Making one** (Huston Logic, on its own computer): `npm run owner-note -- --month 2026-11 [--repo owner/name] [--kv] [--suggestions file] [--save]`. It writes `out-notes/<month>/`: `note.html` (the owner's page), `note-email.html` (tables and inline styles only), `review.html` (Grant's copy: each number with its source, then a "not connected" list for every part it could not reach) and `data.json`. `--kv` reads the monthly counts and the asks used with Wrangler and Huston Logic's own Cloudflare login; without it those parts are "not connected". `--suggestions` is a plain-text file of lines for the Plus note's "My suggestions". The command never runs in CI.
 - **Saving one:** `--save` writes `src/content/owner-notes/<month>.json` (the owner's sections only: counts, words, scores and their source labels). The build renders it to `out/_owner/notes/` while `editor.enabled` is true; the signed-in owner reads the list at `/owner/notes` and a month at `/owner/notes/<month>`, newest first. A site with no saved note, or with the editor off, builds no notes folder.
 - **Where the numbers come from:** GitHub (merged pull requests, Dependabot as security updates, the editor's changes as the owner's own, the rest as Huston Logic's work, each in plain words from an `Owner note:` line in the pull request or its cleaned title), the Lighthouse reports of the latest green `main` run (GitHub keeps them 14 days), the monthly counts the contact Worker keeps (`count:<kind>:<month>` in the editor's KV: a number and nothing else), the ask box's counts, and, on Plus, Google Analytics and Search Console (docs/TRACKING.md, "Reports for the monthly note").
+- **Worth a look:** at most one line, from the same rules as "The site asks", using only the site's page files and business details, with the month's last day as today. In practice it is a date written on a live page that has passed. A coming holiday, drafts, the announcement and events are left out: the command reads files only and cannot know what the live site still shows. With nothing to say there is no heading. The line quotes the owner's own words, so it counts toward the 250 words but is not held to the list of words the note must not use. `editor.editMode.nudges.enabled: false` leaves it out.
 - **Plain rules for "One thing worth doing next month":** accessibility under 100, then no change of the owner's own, then a contact count of 0 with visits, then a neutral line. First that applies wins.
 - **Sending** is only a proposal: docs/proposals/monthly-note-send.md.
 
