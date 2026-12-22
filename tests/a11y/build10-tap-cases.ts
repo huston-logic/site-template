@@ -218,7 +218,7 @@ export function registerCases(mode: Mode): void {
       const box = await startWords(page, hero(page, "/action/label"), touch);
       const card = page.getByRole("dialog").filter({ has: page.locator("[contenteditable]") });
       await expect(box).toBeFocused();
-      await expect(card.getByRole("button")).toHaveText(["Done", /^Where it goes: \S/, "Cancel", "Ask", "More"]);
+      await expect(card.getByRole("button")).toHaveText(["Done", "Cancel", /^Where it goes: \S/, "Ask", "More"]);
       await expect(card.getByRole("button", { name: "Done" })).toBeVisible();
     });
   });

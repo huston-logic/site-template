@@ -158,6 +158,14 @@ export function partHeading(content: unknown): string {
 /** A section in the middle of a sentence: 'this part of the page: \u201cWhat the bakery makes\u201d'. */
 export const partOfPage = (heading: string): string => (heading === "" ? PART.charAt(0).toLowerCase() + PART.slice(1) : `${PART.charAt(0).toLowerCase()}${PART.slice(1)}: \u201c${heading}\u201d`);
 
+/** Where a button goes, as its owner would say it: a page by its name, "Calls 555 0142", "Emails hello@example.com", another site without its https://; the bare address only when no page has it. */
+export function placeName(href: string, pages: readonly { path: string; name: string }[]): string {
+  const [, scheme = "", rest = ""] = /^(tel|mailto):([^?]*)/i.exec(href) ?? [];
+  if (scheme !== "") return `${scheme.toLowerCase() === "tel" ? "Calls" : "Emails"} ${rest.replace(/%20/g, " ")}`;
+  const path = href.replace(/[?#].*$/, "").replace(/(.)\/$/, "$1");
+  return pages.find((page) => page.path === path)?.name ?? (href.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/(.)\/$/, "$1") || href);
+}
+
 /** Why a spot is short, in one line. */
 export function whyShort(word: string, max: number): string {
   if (word === "Headline" || word === "Small heading" || word === "Title") return "Headlines stay short so they fit on a phone.";

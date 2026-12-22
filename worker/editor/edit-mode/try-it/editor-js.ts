@@ -1,11 +1,12 @@
 // The try-it editor script (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T4), written to out/_try-it/editor.js by
 // scripts/finish-build.mjs: a boot line, then build 1's script with its ask marker replaced by the try-it layer (and the ask box
-// before it, only while the demo ask is on). EDIT_SCRIPT itself is untouched, so the owner's editor.js stays as it is.
+// before it, only while the demo ask is on) and each layer followed by the demo's twin (layers/index.ts). EDIT_SCRIPT itself is untouched, so the owner's editor.js stays as it is.
 import { ALT_MAX } from "../../../../src/edit-mode/fields.ts";
 import { ASK_LIMITS, ASK_MARKER } from "../ask/contract.ts";
 import { ASK_SCRIPT } from "../ask-script.ts";
-import { EDIT_SCRIPT } from "../script.ts";
+import { editScript } from "../script.ts";
 import { TRY_IT_LIMITS } from "./contract.ts";
+import { TRY_IT_LAYERS } from "./layers/index.ts";
 import { TRY_IT_SCRIPT } from "./script.ts";
 import type { ThemeColors } from "../../owner-page.ts";
 
@@ -42,7 +43,7 @@ function bootLine(opts: TryItEditorOptions): string {
 }
 
 export function tryItEditorJs(opts: TryItEditorOptions): string {
-  return (opts.prelude ?? "") + bootLine(opts) + EDIT_SCRIPT.replace(ASK_MARKER + "\n", () => (opts.ai ? ASK_SCRIPT + "\n" : "") + TRY_IT_SCRIPT + "\n");
+  return (opts.prelude ?? "") + bootLine(opts) + editScript(TRY_IT_LAYERS).replace(ASK_MARKER + "\n", () => (opts.ai ? ASK_SCRIPT + "\n" : "") + TRY_IT_SCRIPT + "\n");
 }
 
 /** The options the build uses: the site's own colors and Turnstile key, and the demo ask only on a production build with it on. */

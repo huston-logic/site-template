@@ -4,7 +4,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
-import { whyShort } from "../../src/edit-mode/owner-words.ts";
 import { ASK_SCRIPT } from "./edit-mode/ask-script.ts";
 import { RAW_SCRIPT } from "./edit-mode/script.ts";
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
@@ -35,13 +34,6 @@ test("the check sees the ways a label could come back", () => {
 
 test("every form named in the code is still there", () => {
   for (const form of OWN_FORMS) assert.ok(form.test(RAW_SCRIPT), String(form));
-});
-
-test("the script says why a spot is short in the same words as the shared rule", () => {
-  const found = /function whyShort\(word, max\) \{[\s\S]*?\n {2}\}/.exec(RAW_SCRIPT);
-  assert.ok(found);
-  const inScript = vm.runInNewContext(`(${found[0]})`) as (word: string, max: number) => string;
-  for (const word of ["Headline", "Small heading", "Title", "Button", "Paragraph", "Words"]) assert.equal(inScript(word, 60), whyShort(word, 60), word);
 });
 
 test("the demo's edits for an ask: words as they are, a photo's description, and something taken out as null", () => {

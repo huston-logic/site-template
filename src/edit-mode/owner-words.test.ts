@@ -6,7 +6,7 @@ import { collections } from "../collections/definitions.ts";
 import { VOICE_FIELDS } from "../settings/voice.ts";
 import { docEditableFields } from "./doc-fields.ts";
 import { blockFields, type EditableField } from "./fields.ts";
-import { OWNER_WORDS, aThing, changeName, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage } from "./owner-words.ts";
+import { OWNER_WORDS, aThing, changeName, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
 
 const text = (pointer: string, more: Partial<Parameters<typeof ownerWord>[0]> = {}): string => ownerWord({ kind: "text", pointer, label: "A label", ...more });
 const wordOf = (fields: EditableField[], pointer: string): string | undefined => fields.find((field) => field.pointer === pointer)?.word;
@@ -122,4 +122,13 @@ test("a section is named by the words at its top, never by its design's title", 
   for (const none of [{}, null, { heading: " " }, { items: [] }]) assert.equal(partHeading(none), "");
   assert.equal(partOfPage("Our menu"), "this part of the page: \u201cOur menu\u201d");
   assert.equal(partOfPage(""), "this part of the page");
+});
+
+test("where a button goes is said as its owner would say it", () => {
+  const pages = [{ path: "/", name: "Home" }, { path: "/contact", name: "Contact" }];
+  const said = (href: string) => placeName(href, pages);
+  assert.deepEqual(["/contact", "/contact/", "/contact#form", "/"].map(said), ["Contact", "Contact", "Contact", "Home"]);
+  assert.deepEqual(["tel:555 0142", "tel:+1%20555%200142", "mailto:hello@example.com?subject=Hi"].map(said), ["Calls 555 0142", "Calls +1 555 0142", "Emails hello@example.com"]);
+  assert.deepEqual(["https://www.instagram.com/examplebakery/", "https://example.com"].map(said), ["instagram.com/examplebakery", "example.com"]);
+  assert.equal(said("/gone"), "/gone");
 });

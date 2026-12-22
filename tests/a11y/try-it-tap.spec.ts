@@ -128,3 +128,24 @@ test("the demo's bar: Demo, the count, Undo and Publish, which says where publis
   await expect(page.getByText("Tap to change", { exact: true })).toBeVisible();
   expectNoWrites(seen);
 });
+
+test("the first hint's label covers no words, at any phone width", async ({ page }) => {
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/blocks/sample?try-it");
+    await expect(demoBar(page).getByText("No changes yet")).toBeVisible();
+    const label = page.getByText("Tap to change", { exact: true });
+    await expect(label).toBeVisible();
+    const box = (await label.boundingBox())!;
+    const covered = await page.evaluate((l) => {
+      const out: string[] = [];
+      document.querySelectorAll("[data-hl-f]").forEach((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const q of Array.from(range.getClientRects())) if (q.left < l.x + l.width && q.right > l.x && q.top + q.height * 0.2 < l.y + l.height && q.bottom - q.height * 0.2 > l.y) out.push(node.textContent ?? "");
+      });
+      return out;
+    }, box);
+    expect(covered, `${width} wide`).toEqual([]);
+  }
+});

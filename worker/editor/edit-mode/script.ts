@@ -7,12 +7,16 @@
 // Build 6: the sheet opens on big one-word tiles, each with its own screen (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md).
 
 import { FREE_SCRIPT } from "./free-commands.ts";
+import { LAYERS, type LayerMarker } from "./layers/index.ts";
+import { SHARED_SCRIPT } from "./shared.generated.ts";
 
 export const RAW_SCRIPT = String.raw`"use strict";
 (function () {
   if (window.__hlEditLoaded) return;
   window.__hlEditLoaded = true;
   var BOOT = HL_EDIT_BOOT;
+  /* The rules shared with the Worker, each a plain variable of this function (scripts/shared-rules.mjs): HLWords. */
+/*HL_SHARED*/
   /* The editor's own look: one fixed palette, apart from the site's brand (build 5, P8). */
   var C = { ink: "#1f1b2d", muted: "#4b4560", white: "#ffffff", soft: "#f3f0ff", line: "#d9d3ea", edge: "#7c7396", acc: "#6d28d9", acc2: "#5b21b6", warn: "#b42318", good: "#067647" };
   /* The tiles' colors (build 6, D1): white bold text on each, all at least 5.5 to 1. */
@@ -71,7 +75,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var GOING = "Going live. About five minutes. You can close this.";
   var TOO_LONG = "Too long to save. Shorten it, or tap Cancel.";
   var PASTE_MAX = 5000;
-  var PART = "This part of the page";
+  var PART = HLWords.PART;
   var ui = {};
   /* The ask box (ask-script.ts) plugs in here when it is spliced in; with it off nothing about it shows. */
   var ASKHOOK = null;
@@ -919,8 +923,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".tournote .lab{margin:0 0 6px;font-weight:600}",
       ".hintring{position:absolute;z-index:2147482996;box-sizing:border-box;pointer-events:none;border:3px solid " + A + ";border-radius:12px;box-shadow:0 0 0 2px " + C.white + ";animation:hl-ring 1s ease-out 2}",
       ".hintring[hidden]{display:none}",
-      ".hintlabel{position:absolute;right:10px;bottom:100%;margin-bottom:-6px;padding:4px 12px;border-radius:999px;background:" + A + ";color:" + C.white + ";font:600 15px/1.3 system-ui,sans-serif;white-space:nowrap}",
-      ".hintring.below .hintlabel{bottom:auto;top:100%;margin:-6px 0 0}",
+      ".hintlabel{position:absolute;right:10px;bottom:100%;margin-bottom:-4px;padding:3px 12px;border-radius:999px;background:" + A + ";color:" + C.white + ";font:600 15px/1.3 system-ui,sans-serif;white-space:nowrap}",
+      ".hintring.below .hintlabel{bottom:auto;top:100%;margin:-4px 0 0}",
+      ".hintring.left .hintlabel{right:auto;left:10px}",
+      ".hintring.alone .hintlabel{visibility:hidden}",
       "@keyframes hl-ring{0%{box-shadow:0 0 0 2px " + C.white + ",0 0 0 2px rgba(109,40,217,.7)}100%{box-shadow:0 0 0 2px " + C.white + ",0 0 0 18px rgba(109,40,217,0)}}",
       ".burst{position:fixed;z-index:2147483001;width:0;height:0;pointer-events:none}",
       ".burst i{position:absolute;left:0;top:0;width:8px;height:8px;border-radius:50%;background:" + A + ";opacity:0;animation:hl-dot 900ms ease-out}",
@@ -1125,6 +1131,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "dialog.card .ed{font-size:16px;min-height:4.5rem;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + ";overflow-wrap:anywhere;outline:none}",
       "dialog.card .ed:focus-visible{outline:3px solid " + A + ";outline-offset:3px}",
       "dialog.card .acts button,.tb button{white-space:nowrap}",
+      "button.goesbtn{flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis}",
       ".count.bad{color:" + C.warn + ";font-weight:600}",
       ".tb .count{margin:0;min-width:8.5rem}",
       ".over1 p{margin:2px 0 6px}",
@@ -1404,7 +1411,33 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.hint.style.top = r.top - o.top - 8 + "px";
     ui.hint.style.width = Math.min(r.width + 16, window.innerWidth - Math.max(2, r.left - 8) - 2) + "px";
     ui.hint.style.height = r.height + 16 + "px";
-    ui.hint.classList.toggle("below", r.top < 32);
+    var label = ui.hint.firstChild;
+    var texts = hintWords(r);
+    /* On the ring's top edge at the right; where that would lie on words, on the bottom edge, then at the left. */
+    var free = ["", "below", "left", "below left"].some(function (where) {
+      ui.hint.className = "hintring " + where;
+      var l = label.getBoundingClientRect();
+      return l.top >= 0 && !texts.some(function (t) { return t.left < l.right && t.right > l.left && t.top < l.bottom && t.bottom > l.top; });
+    });
+    /* No room anywhere: the ring stands alone. */
+    if (!free) ui.hint.className = "hintring alone";
+  }
+  /* The boxes of the words near the ring, line by line: what the label must not cover. */
+  function hintWords(near) {
+    var out = [];
+    slots.forEach(function (s) {
+      if (s.field.kind !== "text") return;
+      var b = s.node.getBoundingClientRect();
+      if (b.bottom < near.top - 60 || b.top > near.bottom + 60) return;
+      var range = document.createRange();
+      range.selectNodeContents(s.node);
+      Array.prototype.forEach.call(range.getClientRects(), function (q) {
+        /* A line's box is taller than its letters. */
+        var air = q.height * 0.2;
+        if (q.width > 0) out.push({ left: q.left, right: q.right, top: q.top + air, bottom: q.bottom - air });
+      });
+    });
+    return out;
   }
   /* A change that reached the live site: the bar says so, with a small burst of dots (none under reduced motion). */
   function celebrate(change) {
@@ -1595,10 +1628,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     session.lim = limitParts();
     ui.tbFirst = done;
     tb.appendChild(session.lim.count);
-    tb.appendChild(done);
-    var mid = middleAct(session.slot, makeBold);
-    if (mid) tb.appendChild(mid);
-    tb.appendChild(button("Cancel", "", function () { finishEdit(false); }));
+    wordActs(tb, session.slot, done, button("Cancel", "", function () { finishEdit(false); }), makeBold);
     tb.appendChild(quietRow(null, leaveWords));
     tb.appendChild(ui.tbErr);
     tb.appendChild(session.lim.over);
@@ -1635,12 +1665,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* ---------- how long the words may be: a count from the first letter, and help once they are too long (build 12) ---------- */
 
-  /* The same words as whyShort in src/edit-mode/owner-words.ts (worker/editor/owner-words-script.test.ts compares them). */
-  function whyShort(word, max) {
-    if (word === "Headline" || word === "Small heading" || word === "Title") return "Headlines stay short so they fit on a phone.";
-    if (word === "Button") return "Buttons stay short so they fit on one line.";
-    return "This spot holds " + max + " letters, so the page keeps its shape.";
-  }
   function lettersLeft(left) {
     if (left < 0) return -left + (left === -1 ? " letter" : " letters") + " too many";
     return left === 0 ? "No letters left" : left + (left === 1 ? " letter" : " letters") + " left";
@@ -1652,7 +1676,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var lim = { count: el("p", "help count"), over: el("div", "over1"), list: el("div", ""), state: "" };
     lim.count.id = "hl-words-count";
     lim.over.hidden = true;
-    lim.over.appendChild(el("p", "help", whyShort(slot.field.word, room(slot))));
+    lim.over.appendChild(el("p", "help", HLWords.whyShort(slot.field.word, room(slot))));
     if (SHORTEN || suggestOk(slot)) {
       var row = el("div", "shorten");
       lim.btn = button("Shorten it for me", "", function () { shortenWords(); });
@@ -1741,23 +1765,24 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (isSignin(err)) signedOut(); else tell(NETWORK);
     });
   }
-  /* The one button between Done and Cancel: Bold where bold is allowed, or where a button goes. */
-  function middleAct(slot, bold) {
-    if (linkable(slot)) {
-      var b = button("Where it goes: " + placeName(currentHref(slot) || ""), "goesbtn", function () { leaveWords("goes"); });
-      b.setAttribute("data-act", "goes");
-      return b;
+  /* What stands beside Done and Cancel: Bold between them where bold is allowed, or, for a button, a row of its own that says where it goes. */
+  function wordActs(host, slot, done, cancel, bold) {
+    host.appendChild(done);
+    if (!linkable(slot) && bolds(slot)) {
+      var one = button("Bold", "", bold);
+      one.setAttribute("data-act", "bold");
+      host.appendChild(one);
     }
-    if (!bolds(slot)) return null;
-    var one = button("Bold", "", bold);
-    one.setAttribute("data-act", "bold");
-    return one;
+    host.appendChild(cancel);
+    if (!linkable(slot)) return;
+    var goes = button("Where it goes: " + placeOf(currentHref(slot) || ""), "goesbtn", function () { leaveWords("goes"); });
+    goes.setAttribute("data-act", "goes");
+    host.appendChild(goes);
   }
-  /* A page by its name, any other address without its https://, short enough for one line. */
-  function placeName(href) {
-    var name = href.replace(/^https:\/\/(www\.)?/, "").replace(/\/$/, "") || href;
-    ((st && st.pages) || []).forEach(function (p) { if (p.path === href) name = p.name; });
-    return name.length > 18 ? name.slice(0, 17).trimEnd() + "\u2026" : name;
+  /* Pages a button may go to that are not in the state's own list (the demo's sample page is a site of one page). */
+  var PLACES = [];
+  function placeOf(href) {
+    return HLWords.placeName(href, ((st && st.pages) || []).concat(PLACES));
   }
   function announce(text) {
     if (line.mute) return;
@@ -1832,8 +1857,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var cancel = button("Cancel", "", function () { cardCancel(); });
     session = { slot: slot, raw: raw, saving: false, card: d, ta: ta, err: err, live: null, done: done, measure: true, off: [], sel: null };
     var lim = session.lim = limitParts();
-    var mid = middleAct(slot, function () { cardBold(); });
-    [done, mid, cancel].forEach(function (b) { if (b) acts.appendChild(b); });
+    wordActs(acts, slot, done, cancel, function () { cardBold(); });
     var live = el("div", "sr");
     live.setAttribute("aria-live", "polite");
     session.live = live;
@@ -2406,7 +2430,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* The thing at the start of a sentence: "This headline", "These words". */
   function thisThing(word) {
-    return (word === "Words" || word === "Hours" ? "These " : "This ") + word.toLowerCase();
+    return HLWords.thisThing(word);
   }
   /* The name the sheet gives a field, and which suggestions fit it: both from the word the Worker gives (src/edit-mode/owner-words.ts). */
   function fieldName(slot) {
@@ -2415,11 +2439,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A section by its own words, never by its design's title: its heading as the page shows it now, in quotes, cut at 40 letters; "" when it has none. */
   function cutPart(text) {
-    var one = String(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
-    return one.length > 40 ? one.slice(0, 40).trimEnd() + "\u2026" : one;
+    return HLWords.partHeading({ heading: String(text) });
   }
   function partWords(heading) {
-    return "this part of the page" + (heading ? ": \u201c" + heading + "\u201d" : "");
+    return HLWords.partOfPage(heading || "");
   }
   function sectionName(wrap, key) {
     var words1 = "";
@@ -3584,7 +3607,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var now = currentHref(slot) || "";
     var err = el("p", "err");
     err.setAttribute("role", "alert");
-    var go = el("p", "snote", "Goes to: " + now);
+    var go = el("p", "snote", /^(tel|mailto):/i.test(now) ? placeOf(now) + "." : "Goes to: " + placeOf(now));
     var host = el("div", "");
     var save = function (value, control) {
       err.textContent = "";
@@ -7148,7 +7171,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* One item and several of a list, in the middle of a sentence ("question", "questions"). */
   function itemOne(list) { return list.itemWord.toLowerCase(); }
-  function itemMany(list) { return itemOne(list) + "s"; }
+  function itemMany(list) { return HLWords.itemWords(list.itemWord); }
   /* A taken-out item is folded to one strip where it was, with Take back. */
   /* A strip stands among a list's items. An li cannot hold a shadow root, so in a ul or ol the strip's host is a div inside an li that is not a list item (it takes no number). */
   function itemHost(target, key) {
@@ -7554,7 +7577,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       else focusMark(sectionKey);
     }, sheetSay);
   }
-  function withA(w) { return (/^[aeiou]/i.test(w) ? "an " : "a ") + w; }
+  function withA(w) { return HLWords.aThing(w); }
   /* The short form of one kind: the first fields its collection needs, and nothing invented. */
   function addDocView(c) {
     var err = el("p", "err");
@@ -7983,6 +8006,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
 
 /*HL_ASK*/
+/*HL_QUICK*/
+/*HL_HOURS*/
+/*HL_LISTS*/
+/*HL_PHOTOS*/
+/*HL_POST*/
+/*HL_NUDGES*/
+/*HL_LOOKS*/
   /* ---------- start ---------- */
 
   function noEdit() {
@@ -8062,5 +8092,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
 })();
 `;
 
-/** The editor's script: the template above with the free-command matcher (free-commands.ts) put in at HL_FREE. */
-export const EDIT_SCRIPT = RAW_SCRIPT.replace("/*HL_FREE*/\n", () => FREE_SCRIPT);
+/**
+ * The template above with everything put in at its marker: the shared rules (shared.generated.ts), the free-command matcher
+ * (free-commands.ts) and the layers (layers/index.ts), each layer followed by its twin when the demo passes its own. Only the ask
+ * marker is left, for the ask box or the demo's base layer (ASK_MARKER). An empty layer leaves nothing behind.
+ */
+export function editScript(twins: Readonly<Partial<Record<LayerMarker, string>>> = {}): string {
+  const put = (script: string, marker: string, code: string): string => script.replace(`${marker}\n`, () => (code === "" ? "" : `${code}\n`));
+  const base = put(RAW_SCRIPT, "/*HL_SHARED*/", SHARED_SCRIPT).replace("/*HL_FREE*/\n", () => FREE_SCRIPT);
+  return LAYERS.reduce((script, [marker, code]) => put(script, marker, [code, twins[marker] ?? ""].filter((part) => part !== "").join("\n")), base);
+}
+
+/** The owner's editor script. */
+export const EDIT_SCRIPT = editScript();

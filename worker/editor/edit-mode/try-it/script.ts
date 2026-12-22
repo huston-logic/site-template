@@ -619,6 +619,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }).then(function (pages) {
       T.names = {};
       pages.forEach(function (p) { T.names[p.path] = p.name; });
+      /* The sample page is a site of its own, but its buttons go to this site's pages: their names, for "Where it goes". */
+      if (T.own) fetch("/_try-it/site.json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (file) {
+        if (file && Array.isArray(file.pages)) PLACES = file.pages.filter(function (p) { return p && typeof p.path === "string" && p.path !== "/" && typeof p.name === "string"; });
+      }).catch(function () { /* the address stands in for the name */ });
       return pages;
     }).catch(function () { return []; });
     return T.site;

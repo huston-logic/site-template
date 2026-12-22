@@ -343,6 +343,9 @@ test.describe("typing, signed in", () => {
     await activate(page, label, touch);
     await typingBox(page, touch);
     const goes = page.getByRole("button", { name: /^Where it goes: \S/ });
+    // The page by its name, never its address, on a row of its own under Done and Cancel.
+    await expect(goes).not.toHaveText(/\//);
+    if (touch) expect((await goes.boundingBox())!.y).toBeGreaterThan((await page.getByRole("button", { name: "Cancel", exact: true }).boundingBox())!.y + 40);
     expect((await goes.boundingBox())!.height).toBeLessThan(60);
     await page.keyboard.press("Control+A");
     await page.keyboard.type("Come and see");

@@ -2,7 +2,8 @@
 //   from site.config.ts: wrangler.jsonc, public/_headers, src/blocks/contact-path.generated.ts (contact.pagePath);
 //   from src/content/brand.json: the palette src/app/palette.css and the fonts module src/lib/fonts.ts (not when
 //   site.config.ts sets fixedBrand: then the site's own files are only checked to exist and to define every --hl-* color);
-//   from src/content/forms/*.json: the registry the Worker bundles, src/forms/registry.generated.ts.
+//   from src/content/forms/*.json: the registry the Worker bundles, src/forms/registry.generated.ts;
+//   from the import-free modules in scripts/shared-rules.mjs: worker/editor/edit-mode/shared.generated.ts.
 // `node scripts/sync-config.mjs` writes them; `--check` regenerates in memory and exits 1 with a diff if a committed
 // file differs. It never writes anywhere else (never .claude/ or .github/).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,6 +11,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CONTACT_PATH_FILE, brandGenerated, configProblems, contactPathSource, driftedFiles, fixedBrandFileProblems, wranglerText } from "./config-rules.mjs";
 import { headersText } from "./headers-text.mjs";
+import { SHARED_FILE, sharedSource } from "./shared-rules.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const { siteConfig: c } = await import(pathToFileURL(join(root, "site.config.ts")).href);
@@ -66,12 +68,13 @@ const generated = {
   ...fromBrand,
   [REGISTRY_PATH]: registrySource(formIds),
   [CONTACT_PATH_FILE]: contactPathSource(c.contact.pagePath),
+  [SHARED_FILE]: sharedSource(),
 };
 
 if (process.argv.includes("--check")) {
   const drifted = driftedFiles(generated, (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null));
   if (drifted.length > 0) {
-    console.error(`\nConfig check failed: ${drifted.length} generated file(s) differ from site.config.ts, src/content/brand.json or src/content/forms/\n`);
+    console.error(`\nConfig check failed: ${drifted.length} generated file(s) differ from site.config.ts, src/content/brand.json, src/content/forms/ or the shared rules\n`);
     console.error(drifted.join("\n\n"));
     console.error("\nRun `npm run sync:config` and commit the result.\n");
     process.exit(1);

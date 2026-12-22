@@ -165,7 +165,6 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const bar = await ready(page);
     const label = page.locator('main a [data-hl-f$="/label"]').first();
     const link = page.locator('main a:has([data-hl-f$="/label"])').first();
-    const before = await link.getAttribute("href");
     await label.click();
     await expect(page.locator("[contenteditable]")).toBeFocused();
     await page.keyboard.press("Control+A");
@@ -176,7 +175,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await page.getByRole("region", { name: "Edit text" }).getByRole("button", { name: /^Where it goes: / }).click();
     await expectPanel(page, label);
     const goes = sheet(page, "Change where it goes");
-    await expect(goes.getByText(`Goes to: ${before}`)).toBeVisible();
+    await expect(goes.getByText(/^(Goes to: [^/]|Calls |Emails )/)).toBeVisible();
     const target = goes.getByRole("button", { name: OTHER_PAGE.name, exact: true }).first();
     const name = (await target.textContent())!.trim();
     await target.click();

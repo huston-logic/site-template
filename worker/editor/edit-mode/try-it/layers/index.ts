@@ -1,0 +1,19 @@
+// The demo's twins of the editor's layers (../../layers/index.ts), by marker.
+import type { LayerMarker } from "../../layers/index.ts";
+import { TRY_IT_HOURS_SCRIPT } from "./hours.ts";
+import { TRY_IT_LISTS_SCRIPT } from "./lists.ts";
+import { TRY_IT_LOOKS_SCRIPT } from "./looks.ts";
+import { TRY_IT_NUDGES_SCRIPT } from "./nudges.ts";
+import { TRY_IT_PHOTOS_SCRIPT } from "./photos.ts";
+import { TRY_IT_POST_SCRIPT } from "./post.ts";
+import { TRY_IT_QUICK_SCRIPT } from "./quick.ts";
+
+export const TRY_IT_LAYERS: Readonly<Record<LayerMarker, string>> = {
+  "/*HL_QUICK*/": TRY_IT_QUICK_SCRIPT,
+  "/*HL_HOURS*/": TRY_IT_HOURS_SCRIPT,
+  "/*HL_LISTS*/": TRY_IT_LISTS_SCRIPT,
+  "/*HL_PHOTOS*/": TRY_IT_PHOTOS_SCRIPT,
+  "/*HL_POST*/": TRY_IT_POST_SCRIPT,
+  "/*HL_NUDGES*/": TRY_IT_NUDGES_SCRIPT,
+  "/*HL_LOOKS*/": TRY_IT_LOOKS_SCRIPT,
+};

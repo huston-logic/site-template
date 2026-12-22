@@ -50,7 +50,6 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const label = page.locator('main a [data-hl-f$="/label"]').first();
     await label.scrollIntoViewIfNeeded();
     const link = page.locator('main a:has([data-hl-f$="/label"])').first();
-    const before = await link.getAttribute("href");
     await changeWords(page, label, touch, "Call me now");
     await expect(label).toContainText("Call me now");
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
@@ -58,7 +57,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await startWords(page, label, touch);
     await press(page.getByRole("button", { name: /^Where it goes: / }), touch);
     const goes = sheet(page, "Change where it goes");
-    await expect(goes.getByText(`Goes to: ${before}`)).toBeVisible();
+    await expect(goes.getByText(/^(Goes to: [^/]|Calls |Emails )/)).toBeVisible();
     await axeClean(page);
     // A bad address is refused in words; a page of the site is saved.
     await goes.getByLabel("Web address").fill("http://not-secure.example");
