@@ -6,7 +6,7 @@
 import type { AnyBlockDefinition, ListField, ObjectField } from "../../../src/blocks/schema.ts";
 import { PAGE_PATH_RE } from "../../../src/blocks/schema.ts";
 import { editableFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
-import { itemWord, itemWords, ownerNames, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { itemWord, itemWords, distinctNames, ownerNames, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { isObject } from "../json.ts";
 import { has, isNewEntry, own, setPointer, type EditLike, type Layouts } from "./layout.ts";
 
@@ -242,11 +242,11 @@ export function addedFields(spec: ListSpec, id: number, place: number, content: 
   const filler = Array.from({ length: place - 1 }, () => null);
   const fields = editableFields({ [spec.name]: spec.field }, { [spec.name]: [...filler, content] });
   const from = `${spec.pointer}/${place - 1}`;
-  return fields.map((field) => ({
+  return distinctNames(fields.map((field) => ({
     ...field,
     ...ownerNames(field, { [spec.name]: spec.field }, { type: spec.type }, valueAt(content, field.pointer.slice(from.length))),
     pointer: `${spec.pointer}/@${id}${field.pointer.slice(from.length)}`,
-  }));
+  })));
 }
 
 /** The block's lists as the owner sees them. `blocks` is the live page file's blocks; a block the layout removed has no lists. */

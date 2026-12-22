@@ -6,7 +6,7 @@ import { collections } from "../collections/definitions.ts";
 import { VOICE_FIELDS } from "../settings/voice.ts";
 import { docEditableFields } from "./doc-fields.ts";
 import { blockFields, type EditableField } from "./fields.ts";
-import { OWNER_WORDS, aThing, changeName, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
+import { OWNER_WORDS, aThing, changeName, distinctNames, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
 
 const text = (pointer: string, more: Partial<Parameters<typeof ownerWord>[0]> = {}): string => ownerWord({ kind: "text", pointer, label: "A label", ...more });
 const wordOf = (fields: EditableField[], pointer: string): string | undefined => fields.find((field) => field.pointer === pointer)?.word;
@@ -131,4 +131,21 @@ test("where a button goes is said as its owner would say it", () => {
   assert.deepEqual(["tel:555 0142", "tel:+1%20555%200142", "mailto:hello@example.com?subject=Hi"].map(said), ["Calls 555 0142", "Calls +1 555 0142", "Emails hello@example.com"]);
   assert.deepEqual(["https://www.instagram.com/examplebakery/", "https://example.com"].map(said), ["instagram.com/examplebakery", "example.com"]);
   assert.equal(said("/gone"), "/gone");
+});
+
+test("no two fields of one thing share a change name, over every section, collection and settings document", () => {
+  const names = (what: string, fields: EditableField[]) => {
+    const all = fields.map(changeName);
+    assert.deepEqual(all.filter((name, at) => all.indexOf(name) !== at), [], what);
+  };
+  for (const definition of registry) names(definition.type, blockFields(definition.type, definition.fields, definition.example));
+  for (const definition of collections) for (const item of definition.example) names(definition.kind, docEditableFields(`item:${definition.kind}/example`, { ...item.data, status: "live" }));
+  names("voice", docEditableFields("settings:voice", {}));
+  const business = docEditableFields("settings:business", { name: "Acme", phone: "555 0142", email: "hi@example.com", address: ["1 Main Street", "Springfield"], hoursNote: "Closed." });
+  names("business", business);
+  assert.deepEqual(business.filter((field) => field.word === "Address").map(changeName), ["Address, line 1", "Address, line 2"]);
+  assert.deepEqual(block("before-after").filter((field) => field.kind === "image").slice(0, 2).map(changeName), ["Pair 1, photo before", "Pair 1, photo after"]);
+  assert.equal(block("steps").find((field) => field.pointer === "/steps/0/lead")?.row, "Step 1, first words");
+  // A site's own section may still name two fields alike: each then gets its number.
+  assert.deepEqual(distinctNames([{ label: "A", word: "Words" }, { label: "B", word: "Button" }, { label: "C", word: "Words" }]).map(changeName), ["Words 1", "Button", "Words 2"]);
 });

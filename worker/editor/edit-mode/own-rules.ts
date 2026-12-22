@@ -13,6 +13,7 @@ export const RULE_WORDS = {
   phone: "That doesn't look like a phone number.",
   email: "That doesn't look like an email address.",
   noPage: "That page isn't on your site. Pick one of your pages.",
+  menuName: (name: string) => `A menu name like \u201c${name}\u201d doesn't say where it goes. Use the page's own name.`,
   sameSearch: "Another page already uses this. Give this page its own.",
   notHttps: "Type a web address that starts with https://",
 } as const;
@@ -60,6 +61,7 @@ export function ruleRefusal(edit: { target: string; pointer: string; field: Edit
     const mine: SeoEntry = { file: "this", title: pointer === "/title" ? value : undefined, description: pointer === "/description" ? value : undefined };
     return duplicateSeoProblems(site.seo(), [mine]).length > 0 ? RULE_WORDS.sameSearch : null;
   }
+  if (page && pointer === "/menu/label") return vagueLinkProblem(value, "") === null ? null : RULE_WORDS.menuName(value.trim());
   if (page && pointer.endsWith("/href")) return linkRefusal(value, site);
   // Only a button's own label is judged by the validator; a booking button's words are a plain text field there.
   if (page && pointer.endsWith("/label") && field.word === "Button") return vagueLinkProblem(value, "") === null ? null : RULE_WORDS.button;

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EditStateData } from "./edit-mode/drafts.ts";
-import { seedSite } from "./test-support.ts";
+import { SITE, seedSite } from "./test-support.ts";
 import { makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
@@ -184,4 +184,10 @@ test("the everywhere places are named by their words", async () => {
   await save(t, "/blocks/1/content/heading", "Two weeks.");
   const same = await t.editor.editSame(owner, { page: "/help", pointer: "/blocks/0/content/title", value: "Two weeks." });
   assert.deepEqual((same.data as { places: { label: string }[] }).places.map((place) => place.label), ["Headline", "Question 2, answer"]);
+});
+
+test("a menu name that says nothing is refused in the owner's words", { skip: SITE.fixedMenu }, async () => {
+  const t = makeUploadsEditor({ github: seedSite({ "src/content/pages/help.json": JSON.stringify({ ...page, menu: { label: "Help", order: 97, places: ["header"] } }, null, 2) + "\n" }) });
+  assert.equal(await refusal(t, "/menu/label", "More"), "A menu name like \u201cMore\u201d doesn't say where it goes. Use the page's own name.");
+  assert.equal((await save(t, "/menu/label", "Questions")).isError, undefined);
 });

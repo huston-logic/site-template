@@ -2,7 +2,7 @@
 // objects and lists, where the content holds a value. Import-free apart from the block schema's types and the owner words, so the Worker,
 // the content check and tests share it. Pointers are RFC 6901, relative to the block's `content`.
 import type { Field, Fields, ImageShape } from "../blocks/schema.ts";
-import { ownerNames, type OwnerNames } from "./owner-words.ts";
+import { distinctNames, ownerNames, type OwnerNames } from "./owner-words.ts";
 
 /** The formats the typing card may offer for a text (build 10, T6). The content check allows only **bold** in block text. */
 export type Format = "bold";
@@ -76,7 +76,7 @@ export function editableFields(fields: Fields, content: unknown): EditableField[
 
 /** A block's editable fields with the words the owner reads for each (`word`, and `row` inside a list), judged on the values in `content`. */
 export function blockFields(type: string, fields: Fields, content: unknown): (EditableField & OwnerNames)[] {
-  return editableFields(fields, content).map((field) => ({ ...field, ...ownerNames(field, fields, { type }, valueAt(content, field.pointer)) }));
+  return distinctNames(editableFields(fields, content).map((field) => ({ ...field, ...ownerNames(field, fields, { type }, valueAt(content, field.pointer)) })));
 }
 
 /** The value at an RFC 6901 pointer, or undefined when it goes through something that is not there. */

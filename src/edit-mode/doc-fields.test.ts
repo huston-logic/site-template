@@ -71,7 +71,7 @@ test("the business details offer the name, phone, email, each address line and t
   const by = Object.fromEntries(fields.map((f) => [f.pointer, f]));
   assert.deepEqual(by["/phone"], { pointer: "/phone", kind: "text", label: "Phone", max: 20, min: 1, required: true, word: "Phone number" });
   assert.equal(by["/email"].required, true);
-  assert.deepEqual(by["/address/1"], { pointer: "/address/1", kind: "text", label: "Address line 2", max: 80, min: 1, required: true, word: "Address" });
+  assert.deepEqual(by["/address/1"], { pointer: "/address/1", kind: "text", label: "Address line 2", max: 80, min: 1, required: true, word: "Address", row: "Address, line 2" });
   assert.deepEqual(by["/hoursNote"], { pointer: "/hoursNote", kind: "text", label: "Hours note", max: 120, min: 1, required: false, word: "Hours note" });
 });
 

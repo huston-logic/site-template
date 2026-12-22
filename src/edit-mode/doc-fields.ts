@@ -9,7 +9,7 @@ import { BUSINESS_LABELS } from "../settings/business.ts";
 import { VOICE_FIELDS, VOICE_KEYS } from "../settings/voice.ts";
 import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY, itemKey } from "./doc-keys.ts";
 import { editableFields, valueAt, type EditableField } from "./fields.ts";
-import { ownerNames, type OwnerNames } from "./owner-words.ts";
+import { distinctNames, ownerNames, type OwnerNames } from "./owner-words.ts";
 
 export type DocTarget = { type: "item"; kind: CollectionKind; slug: string } | { type: "settings"; name: "business" | "voice" | "pricing" };
 
@@ -95,9 +95,11 @@ export function docEditableFields(key: string, doc: unknown): (EditableField & O
   // Every voice field is offered, even one the file leaves out: it is empty until the owner writes it.
   const found = target.type === "settings" && target.name === "voice" ? editableFields(fields, Object.fromEntries(VOICE_KEYS.map((name) => [name, typeof doc[name] === "string" ? doc[name] : ""]))) : editableFields(fields, doc);
   // A document's words are drawn without `Text` (phone, hours, voice) or are not offered a format here: the typing card shows no Format button.
-  return found.map((entry) => {
+  return distinctNames(found.map((entry) => {
     const named = { ...entry, ...ownerNames(entry, fields, { target: key }, valueAt(doc, entry.pointer)) };
     if (named.kind === "text") delete named.format;
+    // The voice screen shows each of its boxes under its own label.
+    if (key === VOICE_KEY) named.row = entry.label;
     return named;
-  });
+  }));
 }

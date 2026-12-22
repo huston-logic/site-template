@@ -29,3 +29,32 @@ test("a page, an item, the business facts, the brand and a form each say what co
   assert.deepEqual(texts({ settings: { brand: { a: 1 } } }, { settings: { brand: { a: 2 } } }), ["Colors, fonts or logo: as it was before the change"]);
   assert.deepEqual(texts({ forms: { quote: { a: 1 } } }, { forms: { quote: { a: 2 } } }), ["Form: as it was before the change"]);
 });
+
+test("an item hidden or shown again, a video's or episode's address and what changes a piece each have their own row", () => {
+  const questions = (hidden: number[]) => {
+    const block = faq(["A?", "B?"]);
+    return { ...block, content: { ...block.content, items: block.content.items.map((item, at) => (hidden.includes(at) ? { ...item, hidden: true } : item)) } };
+  };
+  assert.deepEqual(texts({ pages: { "/help": page([questions([1])]) } }, { pages: { "/help": page([questions([])]) } }), ["Shows again question 2"]);
+  assert.deepEqual(texts({ pages: { "/help": page([questions([])]) } }, { pages: { "/help": page([questions([0])]) } }), ["Hides question 1"]);
+  const item = (key: string, now: object, then: object) => texts({ items: { [key]: { status: "live", title: "T", name: "N", ...now } } }, { items: { [key]: { status: "live", title: "T", name: "N", ...then } } });
+  assert.deepEqual(item("videos/a", { url: "https://youtu.be/b" }, { url: "https://youtu.be/a" }), ["Video address: https://youtu.be/a"]);
+  assert.deepEqual(item("episodes/a", { url: "https://open.spotify.com/episode/b" }, { url: "https://open.spotify.com/episode/a" }), ["Episode address: https://open.spotify.com/episode/a"]);
+  assert.deepEqual(
+    item("catalog/a", { price: { base: 2 }, available: false, filters: { kind: ["x"] }, options: { size: ["s"] }, photos: [] }, { price: { base: 1 }, filters: { kind: ["y"] }, options: { size: ["m"] }, photos: [{ src: "/images/a.jpg", alt: "A" }] }),
+    ["Photos", "Filters", "Availability", "Price", "Options"].map((word) => `${word}: as it was before the change`),
+  );
+});
+
+test("a reversal no row covers is said for its file, beside the rows of what it does cover", () => {
+  const post = (title: string, date: string) => ({ items: { "posts/a": { status: "live", title, date } } });
+  assert.deepEqual(texts(post("New", "2026-01-02"), post("Old", "2026-01-01")), ["Title: Old", "Post: as it was before the change"]);
+  assert.deepEqual(texts(post("New", "2026-01-01"), post("Old", "2026-01-01")), ["Title: Old"]);
+  const help = (title: string, anchor?: string) => ({ pages: { "/help": page([{ ...hero, ...(anchor ? { anchor } : {}), content: { title } }]) } });
+  assert.deepEqual(texts(help("New", "top"), help("Old")), ["Headline: Old", "Page: as it was before the change"]);
+  assert.deepEqual(texts(help("New"), help("Old")), ["Headline: Old"]);
+  const facts = (phone: string, staffedLocation: boolean) => ({ settings: { business: { phone, staffedLocation } } });
+  assert.deepEqual(texts(facts("555 0100", true), facts("555 0199", false)), ["Phone number: 555 0199", "Business facts: as it was before the change"]);
+  const off = (status: string, title: string) => ({ pages: { "/help": page([hero], { status, title }) } });
+  assert.deepEqual(texts(off("archived", "New"), off("live", "Old")), ["Page back on the site: Old", "Title for search: Old"]);
+});

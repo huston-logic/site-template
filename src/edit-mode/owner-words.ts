@@ -34,6 +34,7 @@ export const OWNER_WORDS: readonly string[] = [
   "Step",
   "Service",
   "Item",
+  "Pair",
   "Event",
   "Video",
   "Episode",
@@ -91,13 +92,21 @@ const ITEM_BY_TYPE: Record<string, string | undefined> = {
   "photo-text": "Paragraph",
   "price-list": "Item",
   hiring: "Item",
-  "before-after": "Item",
+  "before-after": "Pair",
   posts: "Post",
   team: "Team member",
   testimonials: "Review",
   videos: "Video",
   episodes: "Episode",
   events: "Event",
+};
+
+/** Where one thing has two fields of the same word, the name a change to each goes by, by the section's type or the document, then the field's name. A number stands for its place in a list. */
+const CHANGE_AS: Record<string, Record<string, string | undefined> | undefined> = {
+  "before-after": { before: "Photo before", after: "Photo after", beforeWord: "Words over the photo before", afterWord: "Words over the photo after" },
+  steps: { lead: "First words" },
+  testimonials: { role: "Role", organization: "Business" },
+  "settings:business": { address: "Address, line #" },
 };
 
 const own = <T>(table: Record<string, T | undefined>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined);
@@ -222,10 +231,22 @@ export function ownerNames(field: { kind: string; pointer: string; label: string
   const word = ownerWord({ kind: field.kind, pointer: field.pointer, label: field.label, max: field.max, value, target: where.target, word: fieldAt(fields, field.pointer)?.word });
   const [, listName, at] = field.pointer.split("/");
   const list = listName !== undefined && Object.prototype.hasOwnProperty.call(fields, listName) ? fields[listName] : undefined;
-  if (where.type === undefined || list?.kind !== "list" || at === undefined) return { word };
+  const known = own(CHANGE_AS, where.type ?? /^item:([a-z]+)\//.exec(where.target ?? "")?.[1] ?? where.target ?? "");
+  const named = known === undefined ? undefined : own(known, nameOf(field.pointer))?.replace("#", String(Number(at) + 1));
+  if (where.type === undefined || list?.kind !== "list" || at === undefined) return named === undefined ? { word } : { word, row: named };
   const item = itemWord({ label: list.label, itemLabel: list.of.label, type: where.type, word: list.itemWord });
   const numbered = `${item} ${place ?? Number(at) + 1}`;
-  return { word, row: word === item ? numbered : `${numbered}, ${word.toLowerCase()}` };
+  return { word, row: named === undefined && word === item ? numbered : `${numbered}, ${(named ?? word).toLowerCase()}` };
+}
+
+/** No two fields of one thing go by the same change name: where a design still gives two (a site's own section, say), each gets its number. */
+export function distinctNames<T extends { label: string } & OwnerNames>(fields: readonly T[]): T[] {
+  const places = new Map<string, T[]>();
+  for (const field of fields) places.set(changeName(field), [...(places.get(changeName(field)) ?? []), field]);
+  return fields.map((field) => {
+    const same = places.get(changeName(field)) ?? [];
+    return same.length < 2 ? field : { ...field, row: `${changeName(field)} ${same.indexOf(field) + 1}` };
+  });
 }
 
 /** The name a change to a field goes by in the change list, Undo and Redo. A field the code names itself (the brand, the search title) has no word, and goes by that name. */
