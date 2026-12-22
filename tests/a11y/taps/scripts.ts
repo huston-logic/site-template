@@ -97,7 +97,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await photo(d, page, item.locator("[data-hl-photo]"));
     await words(d, page, item.locator('[data-hl-f$="/caption"]'), "A tray of warm rolls.");
   },
-  "add-review": cannot('"Add a testimonial" is switched off: new reviews need the client\'s written OK first.'),
+  "add-review": cannot('"Add a review" is switched off: new reviews need the client\'s written OK first.'),
   // Adds a service: its name and its words.
   services: async (d, page) => {
     const item = await addListItem(d, page, "highlights");

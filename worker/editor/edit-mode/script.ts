@@ -8,7 +8,7 @@
 
 import { FREE_SCRIPT } from "./free-commands.ts";
 
-const RAW_SCRIPT = String.raw`"use strict";
+export const RAW_SCRIPT = String.raw`"use strict";
 (function () {
   if (window.__hlEditLoaded) return;
   window.__hlEditLoaded = true;
@@ -1394,7 +1394,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     node.setAttribute("data-hl-editing", "");
     node.setAttribute("contenteditable", "true");
     if (/^(DIV|P|SPAN)$/.test(node.tagName)) node.setAttribute("role", "textbox");
-    node.setAttribute("aria-label", slot.field.label);
+    node.setAttribute("aria-label", slot.field.word);
     node.removeAttribute("aria-describedby");
     node.scrollIntoView({ block: "center" });
     node.focus({ preventScroll: true });
@@ -1429,7 +1429,7 @@ const RAW_SCRIPT = String.raw`"use strict";
       if (!res.ok) return { ok: false, message: words(res.problems, res.message || "That could not be saved.") };
       var before = beforeOf(slot);
       if (same(posted, before)) delete edits[slot.full];
-      else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: posted, before: before, label: slot.field.label };
+      else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: posted, before: before, label: changeName(slot.field) };
       st.draft.count = res.count;
       return { ok: true, changed: !!edits[slot.full] };
     });
@@ -1442,7 +1442,7 @@ const RAW_SCRIPT = String.raw`"use strict";
   function checkWords(slot, raw) {
     var field = slot.field;
     var blank = raw.replace(/\s/g, "") === "";
-    if (blank && field.required) return "This needs some text.";
+    if (blank && field.required) return "This line can't be empty.";
     if (!blank && raw.length < field.min) return "Use at least " + plural(field.min, "character") + ".";
     return "";
   }
@@ -1581,7 +1581,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     var raw = visible(slot, shown(slot));
     var d = el("dialog", "card");
     d.setAttribute("aria-labelledby", "hl-card-label");
-    var lab = el("p", "fld", slot.field.label);
+    var lab = el("p", "fld", slot.field.word);
     lab.id = "hl-card-label";
     /* The words are typed in an area that draws bold as bold; the ** the page file stores are only read back from it (build 10, T6). */
     var ta = el("div", "ed");
@@ -2166,28 +2166,18 @@ const RAW_SCRIPT = String.raw`"use strict";
   function isDoc(slot) {
     return /^(item|settings):/.test(String(slot.target));
   }
-  /* The name the sheet gives a field, and which suggestions fit it. */
+  /* The name a change to a field goes by: its place in a list ("Question 2, answer"), else its plain word. */
+  function changeName(field) {
+    return field.row || field.word;
+  }
+  /* The thing at the start of a sentence: "This headline", "These words". */
+  function thisThing(word) {
+    return (word === "Words" || word === "Hours" ? "These " : "This ") + word.toLowerCase();
+  }
+  /* The name the sheet gives a field, and which suggestions fit it: both from the word the Worker gives (src/edit-mode/owner-words.ts). */
   function fieldName(slot) {
-    var f = slot.field;
-    var ptr = String(f.pointer || "");
-    var label = String(f.label || "");
-    if (f.kind !== "text") return { name: "This photo", kind: "photo" };
-    if (isDoc(slot)) {
-      if (/\/phone$/.test(ptr)) return { name: "This phone number", kind: "other" };
-      if (/\/email$/.test(ptr)) return { name: "This email address", kind: "other" };
-      if (/^\/address\/\d+$/.test(ptr)) return { name: "This address line", kind: "other" };
-      if (/\/hoursNote$/.test(ptr)) return { name: "This hours note", kind: "other" };
-      if (/\/title$/.test(ptr)) return { name: "This post title", kind: "headline" };
-      if (/\/description$/.test(ptr)) return { name: "This summary", kind: "other" };
-      return { name: "These words", kind: "other" };
-    }
-    var tag = slot.node.tagName;
-    if (/^H[1-3]$/.test(tag) || /\/(title|heading|headline)$/.test(ptr)) return { name: "This headline", kind: "headline" };
-    if (/\/label$/.test(ptr) || slot.arrow) return { name: "This button", kind: "button" };
-    if (/question/i.test(label)) return { name: "This question", kind: "other" };
-    if (/answer/i.test(label)) return { name: "This answer", kind: "other" };
-    if (tag === "P") return { name: "This paragraph", kind: "other" };
-    return { name: "These words", kind: "other" };
+    var word = slot.field.word;
+    return { name: thisThing(word), kind: word === "Headline" || word === "Title" ? "headline" : word === "Button" ? "button" : word === "Photo" ? "photo" : "other" };
   }
   function sectionName(wrap, key) {
     var e = entryByKey(key);
@@ -2234,8 +2224,7 @@ const RAW_SCRIPT = String.raw`"use strict";
   function altName(a) {
     if (a.kind === "section") return "This section";
     if (a.kind === "link") return a.card ? "This card's link" : "This link";
-    var fn = fieldName(a.slot);
-    var word = fn.kind === "headline" ? "Heading" : fn.kind === "button" ? "Button" : fn.kind === "photo" ? "Image" : "Text";
+    var word = a.slot.field.word;
     if (a.slot.field.kind !== "text") return word;
     var w = cut(visible(a.slot, shown(a.slot)), 40);
     return w === "" ? word : word + " “" + w + "”";
@@ -2985,7 +2974,7 @@ const RAW_SCRIPT = String.raw`"use strict";
       var list = t.item.list;
       var ref = t.item.ref;
       var what = itemName(list, typeof ref === "number" ? ref : 0).toLowerCase();
-      var thing = typeof ref === "number" ? what : "the new " + list.itemLabel.toLowerCase();
+      var thing = typeof ref === "number" ? what : "the new " + itemOne(list);
       if (name === "hide") {
         if (typeof ref !== "number") return freeWhy("This new item isn't published yet, so it can't be hidden. Take it out instead.");
         return freeAct(function () { return toggleItem(list, ref, true, true); }, "Hid " + thing + ".");
@@ -2994,7 +2983,7 @@ const RAW_SCRIPT = String.raw`"use strict";
         var why = moveWhy(list, ref, name);
         return why ? freeWhy(why) : freeAct(function () { return moveItem(list, ref, name); }, "Moved " + thing + " " + name + ".");
       }
-      if (!list.canRemove) return freeWhy("This section needs at least " + list.min + " " + (list.min === 1 ? list.itemLabel.toLowerCase() : list.label.toLowerCase()) + ", so this one can't be taken out.");
+      if (!list.canRemove) return freeWhy("This section needs at least " + list.min + " " + (list.min === 1 ? itemOne(list) : itemMany(list)) + ", so this one can't be taken out.");
       return freeAct(function () { return removeItem(list, ref); }, "Took out " + thing + ".");
     }
     var e = t.section;
@@ -3062,7 +3051,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     }
     addAct(host, "Choose what shows", function () { focusView(ps); }, "", "focus");
     addAct(host, "Change its description", function () { altView(ps); }, "", "alt");
-    showView({ id: "image", title: "Image", sub: ps.field.label, nodes: screenNodes(host, ctx) });
+    showView({ id: "image", title: "Image", sub: quoted(ps), nodes: screenNodes(host, ctx) });
   }
   function linkable(slot) {
     return /\/label$/.test(String(slot.ptr)) && slot.target === pagePath && slot.hrefOrig !== null;
@@ -3118,7 +3107,7 @@ const RAW_SCRIPT = String.raw`"use strict";
         return api("POST", "/owner/edit/draft", { page: slot.target, pointer: sp, value: post }).then(function (res) {
           if (!res.ok) { fail(words(res.problems, res.message || "That could not be saved.")); return; }
           if (same(post, before)) delete edits[sp];
-          else edits[sp] = { page: slot.target, pointer: sp, value: post, before: before, label: slot.field.label.replace(/: button text$/, "") + ": look" };
+          else edits[sp] = { page: slot.target, pointer: sp, value: post, before: before, label: changeName(slot.field) + " look" };
           st.draft.count = res.count;
           done();
         });
@@ -3136,10 +3125,11 @@ const RAW_SCRIPT = String.raw`"use strict";
     });
     return group;
   }
-  /* A screen names the words it is about, not the field's label ("Button: button text" means nothing to an owner). */
+  /* A screen names the words it is about, or what its photo shows. */
   function quoted(slot) {
-    var w = String(visible(slot, shown(slot))).replace(/\*\*/g, "").trim();
-    return w === "" ? slot.field.label : "\u201c" + (w.length > 48 ? w.slice(0, 47).trimEnd() + "\u2026" : w) + "\u201d";
+    var v = slot.field.kind === "text" ? visible(slot, shown(slot)) : (shown(slot) || {}).alt || "";
+    var w = String(v).replace(/\*\*/g, "").trim();
+    return w === "" ? slot.field.word : "\u201c" + (w.length > 48 ? w.slice(0, 47).trimEnd() + "\u2026" : w) + "\u201d";
   }
   function currentHref(slot) {
     var e = edits[hrefPointer(slot)];
@@ -3164,7 +3154,7 @@ const RAW_SCRIPT = String.raw`"use strict";
            server's answer decides whether an edit is kept, and the next state brings its own before. */
         var before = edits[hp] ? edits[hp].before : pubs[hp] ? pubs[hp].value : slot.hrefOrig;
         if (same(value, before) && res.count < (st.draft.count || 0)) delete edits[hp];
-        else edits[hp] = { page: slot.target, pointer: hp, value: value, before: before, label: slot.field.label + " link" };
+        else edits[hp] = { page: slot.target, pointer: hp, value: value, before: before, label: changeName(slot.field) + " link" };
         st.draft.count = res.count;
         closeSheet({ noFocus: true });
         paintAll();
@@ -3219,7 +3209,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     var e = entryByKey(ctx.sectionKey);
     var inItem = itemOf(ctx.slot);
     if (inItem) {
-      var itemWhy = lay.frozen ? FROZEN : inItem.list.canRemove ? "" : "This section needs at least " + inItem.list.min + " " + (inItem.list.min === 1 ? inItem.list.itemLabel.toLowerCase() : inItem.list.label.toLowerCase()) + ", so this one can't be taken out.";
+      var itemWhy = lay.frozen ? FROZEN : inItem.list.canRemove ? "" : "This section needs at least " + inItem.list.min + " " + (inItem.list.min === 1 ? itemOne(inItem.list) : itemMany(inItem.list)) + ", so this one can't be taken out.";
       addAct(host, "Take out this item", function () { removeItem(inItem.list, inItem.ref); }, itemWhy, "item-out");
       addAct(host, "Move this item up", function () { moveItem(inItem.list, inItem.ref, "up"); }, moveWhy(inItem.list, inItem.ref, "up"), "item-up");
       addAct(host, "Move this item down", function () { moveItem(inItem.list, inItem.ref, "down"); }, moveWhy(inItem.list, inItem.ref, "down"), "item-down");
@@ -3270,8 +3260,8 @@ const RAW_SCRIPT = String.raw`"use strict";
     }
     var lists = listsOf(ctx.sectionKey);
     lists.forEach(function (l) {
-      var label = lists.length === 1 ? "Item in this list" : "New " + l.itemLabel.toLowerCase() + " in " + l.label.toLowerCase();
-      var noItems = why || (l.canAdd ? "" : "This section can show at most " + l.max + " " + l.label.toLowerCase() + ". Take one out before adding another.");
+      var label = lists.length === 1 ? "Item in this list" : "New " + itemOne(l);
+      var noItems = why || (l.canAdd ? "" : "This section can show at most " + l.max + " " + itemMany(l) + ". Take one out before adding another.");
       addAct(host, label, function () { addItem(l); }, noItems, "item-" + l.pointer.slice(1));
     });
     var nodes = screenNodes(host, ctx);
@@ -5503,7 +5493,7 @@ const RAW_SCRIPT = String.raw`"use strict";
       }).catch(function () { /* the list stays as it was */ });
     }
     creditNote(host);
-    showView({ id: pickSlot ? "pick" : "files", title: title, sub: pickSlot ? pickSlot.field.label : "", nodes: [host, err], focus: pickSlot ? first : addBtn });
+    showView({ id: pickSlot ? "pick" : "files", title: title, sub: pickSlot ? quoted(pickSlot) : "", nodes: [host, err], focus: pickSlot ? first : addBtn });
     sh.err = err;
   }
   /* A picked photo whose place has no description yet: the same required step a new photo gets. */
@@ -5522,7 +5512,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     });
     var acts = el("div", "acts");
     acts.appendChild(save);
-    showView({ id: "pickalt", title: "Describe the photo", sub: slot.field.label, nodes: [prev].concat(block.nodes, [err, acts]), focus: block.alt });
+    showView({ id: "pickalt", title: "Describe the photo", sub: quoted(slot), nodes: [prev].concat(block.nodes, [err, acts]), focus: block.alt });
   }
 
   /* ---------- Send this to Huston Logic: a short request that reaches a person, never changes the site ---------- */
@@ -5875,11 +5865,8 @@ const RAW_SCRIPT = String.raw`"use strict";
         parts.push(holder);
       } else if (res.preview.text) parts.push(el("p", "", String(res.preview.text)));
     }
-    if (rowsList) {
-      parts.push(rowsList);
-      parts.push(el("p", "help", "The old and new words:"));
-    }
-    parts.push(list);
+    /* The owner reads the rows; the chat's own list, with a definition's labels in it, stands only where there are none (an undo). */
+    parts.push(rowsList || list);
     dialog("Review your changes", parts, [
       { label: "Publish", cls: "primary", run: function (ctl) { publish(res.proposal, ctl); } },
       { label: "Keep editing", cls: "", run: function (ctl) { ctl.close(); } }
@@ -6159,7 +6146,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     node.setAttribute("data-hl-photo", "");
     node.setAttribute("tabindex", "0");
     node.setAttribute("role", "button");
-    node.setAttribute("aria-label", "Change photo: " + slot.field.label);
+    node.setAttribute("aria-label", "Change photo" + (slot.field.row ? ": " + slot.field.row : ""));
     node.setAttribute("aria-describedby", "hl-edit-photo-hint");
     node.addEventListener("keydown", function (e) {
       if (session) return;
@@ -6209,7 +6196,7 @@ const RAW_SCRIPT = String.raw`"use strict";
       var shownValue = { src: value.src, alt: value.alt };
       if (value.focus !== "center" || before.focus) shownValue.focus = value.focus;
       if (same(shownValue, before)) delete edits[slot.full];
-      else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: shownValue, before: before, label: slot.field.label };
+      else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: shownValue, before: before, label: changeName(slot.field) };
       st.draft.count = res.count;
       closeSheet({ noFocus: true });
       paintSame(slot);
@@ -6271,7 +6258,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     });
     var acts = el("div", "acts");
     acts.appendChild(save);
-    showView({ id: "swap", title: "Swap photo", sub: slot.field.label, nodes: [prev, note].concat(block.nodes, [err, acts]), focus: block.alt });
+    showView({ id: "swap", title: "Swap photo", sub: quoted(slot), nodes: [prev, note].concat(block.nodes, [err, acts]), focus: block.alt });
     upload(input, ctl, prev, note, chosen);
   }
   function focusView(slot) {
@@ -6297,7 +6284,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     });
     var acts = el("div", "acts");
     acts.appendChild(save);
-    showView({ id: "focus", title: "Choose what shows", sub: slot.field.label, nodes: [fs, err, acts], focus: fs.querySelector("input:checked") });
+    showView({ id: "focus", title: "Choose what shows", sub: quoted(slot), nodes: [fs, err, acts], focus: fs.querySelector("input:checked") });
   }
   function altView(slot) {
     var current = shown(slot);
@@ -6311,7 +6298,7 @@ const RAW_SCRIPT = String.raw`"use strict";
     });
     var acts = el("div", "acts");
     acts.appendChild(save);
-    showView({ id: "alt", title: "Change its description", sub: slot.field.label, nodes: block.nodes.concat([err, acts]), focus: block.alt });
+    showView({ id: "alt", title: "Change its description", sub: quoted(slot), nodes: block.nodes.concat([err, acts]), focus: block.alt });
   }
   function isPdf(file) {
     return /pdf/i.test(file.type || "") || /\.pdf$/i.test(file.name || "");
@@ -6733,8 +6720,11 @@ const RAW_SCRIPT = String.raw`"use strict";
     lay.itemBars = {};
   }
   function itemName(list, index) {
-    return list.itemLabel + " " + (index + 1);
+    return list.itemWord + " " + (index + 1);
   }
+  /* One item and several of a list, in the middle of a sentence ("question", "questions"). */
+  function itemOne(list) { return list.itemWord.toLowerCase(); }
+  function itemMany(list) { return itemOne(list) + "s"; }
   /* A taken-out item is folded to one strip where it was, with Take back. */
   /* A strip stands among a list's items. An li cannot hold a shadow root, so in a ul or ol the strip's host is a div inside an li that is not a list item (it takes no number). */
   function itemHost(target, key) {
@@ -6958,7 +6948,7 @@ const RAW_SCRIPT = String.raw`"use strict";
   function moveItem(list, ref, dir) {
     return layoutCall({ action: "move-item", block: list.block, list: list.pointer, index: ref, direction: dir }, function () {
       closeSheet({ noFocus: true });
-      announce("Moved " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + list.itemLabel.toLowerCase()) + " " + dir + ", not published.");
+      announce("Moved " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list)) + " " + dir + ", not published.");
       var wrap = wrapOf(String(list.block));
       var n = typeof ref === "number" ? (wrap ? itemEls(wrap, list.pointer).els[ref] : null) : lay.clones[list.block + "|" + list.pointer + "|" + String(ref).slice(1)];
       var first = n ? firstSlotIn(n) : null;
@@ -6973,8 +6963,8 @@ const RAW_SCRIPT = String.raw`"use strict";
     var refs = (list.refs || []).filter(function (r) { return typeof r !== "number" || (list.hidden || []).indexOf(r) < 0; });
     var at = refs.indexOf(ref);
     if (at < 0) return "";
-    if (dir === "up" && at === 0) return "This " + list.itemLabel.toLowerCase() + " is already first.";
-    if (dir === "down" && at === refs.length - 1) return "This " + list.itemLabel.toLowerCase() + " is already last.";
+    if (dir === "up" && at === 0) return "This " + itemOne(list) + " is already first.";
+    if (dir === "down" && at === refs.length - 1) return "This " + itemOne(list) + " is already last.";
     return "";
   }
 
@@ -7053,7 +7043,7 @@ const RAW_SCRIPT = String.raw`"use strict";
       closeSheet({ noFocus: true });
       var key = list.block + "|" + list.pointer + "|" + String(res.id || "").replace("@", "");
       var node = lay.clones[key];
-      announce("Added a new " + list.itemLabel.toLowerCase() + " at the end, not published. Change its words next.");
+      announce("Added a new " + itemOne(list) + " at the end, not published. Change its words next.");
       if (!node) return;
       if (node.scrollIntoView) node.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
       pop(node);
@@ -7065,7 +7055,7 @@ const RAW_SCRIPT = String.raw`"use strict";
   function removeItem(list, ref) {
     return layoutCall({ action: "remove-item", block: list.block, list: list.pointer, index: ref }, function () {
       closeSheet({ noFocus: true });
-      announce("Took out " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + list.itemLabel.toLowerCase()) + ", not published." + (typeof ref === "number" ? " Take back is where it was." : ""));
+      announce("Took out " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list)) + ", not published." + (typeof ref === "number" ? " Take back is where it was." : ""));
       var strip = typeof ref === "number" ? lay.itemBars[list.block + list.pointer + "|" + ref] : null;
       var target = strip ? strip.restore || strip.label : null;
       var m = marks[String(list.block)];

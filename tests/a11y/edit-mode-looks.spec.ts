@@ -115,8 +115,8 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await page.keyboard.press("Escape");
     await press(bar.getByRole("button", { name: "Review and publish" }), touch);
     const review = page.getByRole("dialog", { name: "Review your changes" });
-    await expect(review).toContainText("New look: ");
-    expect(((await review.innerText()).match(/New look: /g) ?? []).length).toBe(1);
+    await expect(review).toContainText("Look: ");
+    expect(((await review.innerText()).match(/Look: /g) ?? []).length).toBe(1);
     await axeClean(page);
   });
 });

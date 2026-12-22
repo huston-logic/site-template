@@ -59,7 +59,7 @@ export const ITEM_ADD: Record<string, { singular: string; fields: AddField[] } |
 };
 
 /** The singular word of every kind the owner may take an item out of (a testimonial can be taken out, never added here). */
-export const ITEM_WORD: Record<string, string | undefined> = { posts: "post", team: "team member", videos: "video", episodes: "episode", testimonials: "testimonial", events: "event" };
+export const ITEM_WORD: Record<string, string | undefined> = { posts: "post", team: "team member", videos: "video", episodes: "episode", testimonials: "review", events: "event" };
 
 export const TESTIMONIAL_WHY = "New reviews need the client's written OK first. Send this to Huston Logic.";
 

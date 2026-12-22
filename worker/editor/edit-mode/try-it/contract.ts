@@ -4,6 +4,7 @@
 import type { AskModel } from "../ask/contract.ts";
 import type { BusinessState } from "../../../../src/edit-mode/business-state.ts";
 import type { EditableField } from "../../../../src/edit-mode/fields.ts";
+import type { OwnerNames } from "../../../../src/edit-mode/owner-words.ts";
 import type { PageEntry } from "../../../../src/edit-mode/site-view.ts";
 
 /** The address form that turns try-it mode on: any page with `?try-it`. */
@@ -66,7 +67,7 @@ export const TRY_IT_LIMITS = {
 } as const;
 
 /** One field in a page file, with its value there: build 1's state answer shape. */
-export type TryItField = EditableField & { value: unknown };
+export type TryItField = EditableField & OwnerNames & { value: unknown };
 
 /** One block of a page file, for the sections bar (build 4): what it is and why it must stay, if it must. */
 export interface TryItLayoutEntry {
@@ -91,6 +92,8 @@ export interface TryItList {
   pointer: string;
   label: string;
   itemLabel: string;
+  /** What the owner reads for one item ("Question"). */
+  itemWord: string;
   min: number;
   max: number;
   /** How many items the page file holds. */

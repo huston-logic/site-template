@@ -198,7 +198,9 @@ test.describe("Edit mode on a photo", () => {
 
     await activate(page, bar.getByRole("button", { name: "Review and publish" }), touch);
     const review = page.getByRole("dialog", { name: "Review your changes" });
-    await expect(review.locator("pre")).toContainText("The team on the shop steps");
+    // The owner reads the rows only: the chat's change list, with a definition's labels in it, is not there.
+    await expect(review.getByRole("list", { name: "What will change" })).toContainText("Photo: new photo");
+    await expect(review.locator("pre")).toHaveCount(0);
   });
 });
 

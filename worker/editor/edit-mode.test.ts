@@ -111,12 +111,13 @@ test("the editor's own rules still apply: over the limit, an HTML tag, an added 
   const t = site();
   const long = await save(t, "/", "/blocks/0/content/title", "x".repeat(200));
   assert.equal(long.isError, true);
-  assert.match(long.text, /90/);
+  assert.equal(long.text, "This headline is 200 letters. It fits 90.");
   const tag = await save(t, "/", "/blocks/0/content/title", "Hello <b>there</b>");
   assert.equal(tag.isError, true);
+  assert.equal(tag.text, "Something in this change doesn't fit. Send this to Huston Logic.");
   const placeholder = await save(t, "/", "/blocks/0/content/title", "Hello [[name]]");
   assert.equal(placeholder.isError, true);
-  assert.match(placeholder.text, /placeholder/i);
+  assert.equal(placeholder.text, "Something in this change doesn't fit. Send this to Huston Logic.");
   assert.equal((await state(t, "/")).draft.count, 0);
 });
 

@@ -1,6 +1,7 @@
 // The content check: judges page files against the block registry and returns problems in plain words, each naming the
 // file, the block number and the field. Pure (no file access): the caller passes the pages and a small view of the repo.
 // Import-free apart from its siblings, so Node scripts and Next both load it.
+import { wordProblems } from "../edit-mode/owner-words.ts";
 import { BOOKING_FORM_ID } from "../booking/schema.ts";
 import { TRY_IT_STEPS } from "../edit-mode/try-it-steps.ts";
 import {
@@ -582,7 +583,7 @@ export function validateRegistry(registry: readonly AnyBlockDefinition[], repo: 
     if (def.collection !== undefined && !(COLLECTION_KINDS as readonly string[]).includes(def.collection)) {
       out.push(`${name}: the collection "${def.collection}" is not one of ${COLLECTION_KINDS.join(", ")}.`);
     }
-    out.push(...shapeProblems(def.fields, name, ""));
+    out.push(...shapeProblems(def.fields, name, ""), ...wordProblems(def.fields, name));
     const problems = validateContent(def, def.example, `${name}, example`, { repo, pages: null, forms: new Map<string, FormStatus>([[SHOWCASE_FORM_ID, "live"]]) });
     out.push(...problems.map((line) => `${line} (the example must pass its own schema)`));
   }

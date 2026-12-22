@@ -9,7 +9,8 @@ import { businessState, type BusinessState } from "../../../src/edit-mode/busine
 import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
 import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
-import { editableFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
+import { blockFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
+import { EMPTY_LINE, UNFIT, aThing, changeName, itemWords, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
 import { ITEM_ADD, ITEM_LINK, ITEM_WORD, TESTIMONIAL_WHY, linkProblem, newItemFor } from "../../../src/edit-mode/item-forms.ts";
@@ -28,6 +29,7 @@ import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
 import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
 import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/edit-mode/looks.ts";
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
+import { log } from "../../env.ts";
 import { GitHubError } from "../github.ts";
 import { isObject } from "../json.ts";
 import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
@@ -69,6 +71,8 @@ import {
   addedFields,
   applyListAction,
   countListChanges,
+  firstWords,
+  foldedItem,
   hasAdded,
   isAddedItemPointer,
   itemPointer,
@@ -102,6 +106,7 @@ export interface Edit {
   pointer: string;
   value: unknown;
   before: unknown;
+  /** What the owner reads for the thing that changed ("Headline", "Question 2, answer"). */
   label: string;
 }
 
@@ -151,7 +156,8 @@ interface Draft {
   stamps?: Record<string, number>;
 }
 
-export type EditorField = EditableField & { value: unknown };
+/** `label` is the definition's own name, for the AI; `word` (and `row` inside a list) is what the owner reads. */
+export type EditorField = EditableField & Partial<OwnerNames> & { value: unknown };
 
 /** A document's editable fields (state answer): see src/edit-mode/doc-fields.ts. */
 export interface EditorDoc {
@@ -490,7 +496,8 @@ export interface EditReviewData {
 }
 
 /** What the editor's build says: fine (and how to store it) or the problems in plain words. */
-export type BuildOutcome = { ok: true; store: () => Promise<ToolResult> } | { ok: false; problems: string[] };
+/** `rules` marks problems that come from the site's own checks, worded for the people who build it: the owner reads one plain line instead. */
+export type BuildOutcome = { ok: true; store: () => Promise<ToolResult> } | { ok: false; problems: string[]; rules?: true };
 
 /** The three KV calls drafts use (a real namespace has more). */
 export type DraftKv = Pick<KVNamespace, "get" | "put" | "delete">;
@@ -585,6 +592,12 @@ export interface DraftMethods {
 const NO_DRAFT = "There are no unpublished changes to review.";
 
 const fail = <T>(text: string, data: T): ToolResult<T> => ({ text, data, isError: true });
+/** A refusal by the site's own checks as the one line an owner can act on; any other refusal already speaks to the owner. The log holds no words of theirs. */
+function ownerProblems(outcome: { problems: string[]; rules?: true }): string[] {
+  if (outcome.rules !== true) return outcome.problems;
+  log("editor_draft_refused", { count: outcome.problems.length });
+  return [UNFIT];
+}
 const problemsOf = (problems: string[]): ToolResult<{ problems: string[] }> => fail(problems.join("\n"), { problems });
 
 function parseEdit(value: unknown): Edit | null {
@@ -785,10 +798,10 @@ function heldAndDraft(draft: Draft): Edit[] {
   return [...(draft.published?.edits ?? []), ...draft.edits];
 }
 
-function fieldsOf(registry: readonly AnyBlockDefinition[], block: unknown): { type: string; fields: EditableField[] } | null {
+function fieldsOf(registry: readonly AnyBlockDefinition[], block: unknown): { type: string; fields: (EditableField & OwnerNames)[] } | null {
   if (!isObject(block) || typeof block.type !== "string") return null;
   const definition = registry.find((entry) => entry.type === block.type);
-  return definition ? { type: block.type, fields: editableFields(definition.fields, block.content) } : null;
+  return definition ? { type: block.type, fields: blockFields(block.type, definition.fields, block.content) } : null;
 }
 
 /** A centered focus on a photo that had none reads as no focus, so a save with no real change drops out. */
@@ -800,20 +813,21 @@ function normalizeImage(value: Record<string, unknown>, current: unknown): Recor
 }
 
 function checkShape(field: EditableField, value: unknown, current: unknown): { ok: true; value: unknown } | { ok: false; problem: string } {
+  const thing = thisThing(field.word ?? field.label);
   if (field.kind === "text") {
-    if (typeof value !== "string") return { ok: false, problem: `"${field.label}" takes text.` };
+    if (typeof value !== "string") return { ok: false, problem: `${thing} only take${thing.startsWith("These") ? "" : "s"} words.` };
     // An optional line may be emptied (the editor then removes it); a required one keeps some text.
-    if (field.required && value.trim() === "") return { ok: false, problem: `"${field.label}" needs some text.` };
+    if (field.required && value.trim() === "") return { ok: false, problem: EMPTY_LINE };
     return { ok: true, value: value.trim() === "" ? "" : value };
   }
-  if (!isObject(value)) return { ok: false, problem: `"${field.label}" takes a photo with a description.` };
+  if (!isObject(value)) return { ok: false, problem: `${thing} takes a picture with a description.` };
   const keys = Object.keys(value);
-  if (keys.some((key) => key !== "src" && key !== "alt" && key !== "focus")) return { ok: false, problem: `"${field.label}" takes only a photo, its description and which part to keep.` };
+  if (keys.some((key) => key !== "src" && key !== "alt" && key !== "focus")) return { ok: false, problem: `${thing} takes only a picture, its description and which part to keep.` };
   const currentSrc = isObject(current) ? current.src : undefined;
   if (typeof value.src !== "string" || (value.src !== currentSrc && !UPLOAD_SRC_RE.test(value.src))) {
-    return { ok: false, problem: `"${field.label}" can keep its photo or use one from your uploads.` };
+    return { ok: false, problem: `${thing} can stay as it is, or be one from your uploads.` };
   }
-  if (typeof value.alt !== "string") return { ok: false, problem: `"${field.label}" needs a description of the photo.` };
+  if (typeof value.alt !== "string") return { ok: false, problem: `${thing} needs a description.` };
   if (value.focus !== undefined && !IMAGE_FOCUS.includes(value.focus as (typeof IMAGE_FOCUS)[number])) {
     return { ok: false, problem: `Choose which part of the photo to keep from: ${IMAGE_FOCUS.join(", ")}.` };
   }
@@ -873,11 +887,24 @@ function checkedText(field: EditableText, value: unknown, current: unknown): Loc
   const shaped = checkShape(field, value, current);
   if (!shaped.ok) return { ok: false, problem: shaped.problem };
   const text = typeof shaped.value === "string" ? shaped.value.trim() : "";
+  const long = field.word === undefined ? null : tooLong(field.word, text.length, field.max);
+  if (long !== null) return { ok: false, problem: long };
   if (text.length < field.min || text.length > field.max) {
     const range = field.min > 1 ? `${field.min} to ${field.max}` : `up to ${field.max}`;
     return { ok: false, problem: `"${field.label}" takes ${range} characters; this has ${text.length}.${field.why ? ` ${field.why}` : ""}` };
   }
   return { ok: true, field, current, value: text };
+}
+
+/** A block's or a document's own field: its shape, and for words their length, in the owner's words, before the build runs. The words are kept as typed. */
+function checkedField(field: EditableField, value: unknown, current: unknown): Located {
+  const shaped = checkShape(field, value, current);
+  if (!shaped.ok) return { ok: false, problem: shaped.problem };
+  if (field.kind === "text" && typeof shaped.value === "string") {
+    const long = tooLong(field.word ?? field.label, shaped.value.length, field.max);
+    if (long !== null) return { ok: false, problem: long };
+  }
+  return { ok: true, field, current, value: shaped.value };
 }
 
 /** A live page's own search title and description and menu name (design D7). */
@@ -893,7 +920,7 @@ function locateMeta(snapshot: Snapshot, page: string, pointer: string, value: un
 function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts, lists: Lists): Located {
   const label = pageField(registry, snapshot, page, pointer, layouts, lists, `${pointer.slice(0, -"/href".length)}/label`);
   if (!label || label.field.kind !== "text" || !label.field.label.endsWith(BUTTON_TEXT)) return { ok: false, problem: CANNOT };
-  const field: EditableText = { pointer, kind: "text", label: `${label.field.label.slice(0, -BUTTON_TEXT.length)}: where it goes`, max: HREF_MAX, min: 1, required: true };
+  const field: EditableText = { pointer, kind: "text", label: `${changeName(label.field)} link`, max: HREF_MAX, min: 1, required: true };
   return checkedText(field, value, label.current);
 }
 
@@ -901,7 +928,7 @@ function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot,
 function locateStyle(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts, lists: Lists): Located | null {
   const label = pageField(registry, snapshot, page, pointer, layouts, lists, `${pointer.slice(0, -"/style".length)}/label`);
   if (!label || label.field.kind !== "text" || !label.field.label.endsWith(BUTTON_TEXT)) return null;
-  const field: EditableText = { pointer, kind: "text", label: `${label.field.label.slice(0, -BUTTON_TEXT.length)}: look`, max: 12, min: 0, required: false };
+  const field: EditableText = { pointer, kind: "text", label: `${changeName(label.field)} look`, max: 12, min: 0, required: false };
   if (typeof value !== "string" || (value !== "" && !ACTION_STYLES.some((style) => style === value))) return { ok: false, problem: "That isn't one of this site's button looks." };
   return { ok: true, field, current: typeof label.current === "string" ? label.current : "", value };
 }
@@ -956,7 +983,9 @@ function locateVoice(snapshot: Snapshot, pointer: string, value: unknown): Locat
   const found = docEditableFields(VOICE_KEY, doc).find((entry) => entry.pointer === pointer);
   if (!found || found.kind !== "text") return { ok: false, problem: CANNOT };
   const raw = valueAt(doc, pointer);
-  const checked = checkedText(found, value, typeof raw === "string" ? raw : "");
+  // The voice's fields are no things on a page: they go by the names the Business screen gives them.
+  const shaped: EditableText = { ...found, word: undefined };
+  const checked = checkedText(shaped, value, typeof raw === "string" ? raw : "");
   if (!checked.ok) return checked;
   const problem = typeof checked.value === "string" ? plainProblem(found.label, checked.value) : null;
   return problem ? { ok: false, problem } : checked;
@@ -1126,11 +1155,10 @@ function locateHidden(registry: readonly AnyBlockDefinition[], snapshot: Snapsho
     const shown = shownItems(liveList, draft, page, index, list, edits.filter((edit) => edit.pointer !== pointer));
     const visible = shown.filter((item) => !(isObject(item.content) && item.content.hidden === true)).length;
     if (visible <= spec.field.min) {
-      const noun = spec.field.label.toLowerCase();
-      return { ok: false, problem: `This section needs at least ${spec.field.min} ${spec.field.min === 1 ? spec.item.label.toLowerCase() : noun}, so this one can't be hidden.` };
+      return { ok: false, problem: `This section needs at least ${spec.field.min} ${spec.field.min === 1 ? spec.itemWord.toLowerCase() : itemWords(spec.itemWord)}, so this one can't be hidden.` };
     }
   }
-  return { ok: true, field: { pointer, kind: "text", label: `${spec.item.label} ${at + 1}`, max: 1, min: 0, required: false }, current, value: wanted };
+  return { ok: true, field: { pointer, kind: "text", label: `${spec.itemWord} ${at + 1}`, max: 1, min: 0, required: false }, current, value: wanted };
 }
 
 /** The field a pointer names on a live page or in a live document, its current value, and the value checked for shape (build 1's per-field checks). */
@@ -1158,8 +1186,7 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
     const current = valueAt(doc, pointer);
     // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
     if (named?.type === "item" && named.kind === "catalog" && found.kind === "text") return checkedText(found, value, current);
-    const shaped = checkShape(found, value, current);
-    return shaped.ok ? { ok: true, field: found, current, value: shaped.value } : { ok: false, problem: shaped.problem };
+    return checkedField(found, value, current);
   }
   const meta = locateMeta(snapshot, page, pointer, value);
   if (meta) return meta;
@@ -1172,8 +1199,7 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
   if (pointer.endsWith("/href")) return locateHref(registry, snapshot, page, pointer, value, layouts, lists);
   const where = pageField(registry, snapshot, page, pointer, layouts, lists);
   if (!where) return { ok: false, problem: CANNOT };
-  const shaped = checkShape(where.field, value, where.current);
-  return shaped.ok ? { ok: true, field: where.field, current: where.current, value: shaped.value } : { ok: false, problem: shaped.problem };
+  return checkedField(where.field, value, where.current);
 }
 
 /** The edits with one more field set. A value equal to where the field started drops the edit. */
@@ -1225,7 +1251,7 @@ function withEdit(edits: Edit[], held: Edit[], page: string, pointer: string, lo
   const before = existing ? existing.before : publishing ? publishing.value : base;
   const next = edits.filter((edit) => edit !== existing);
   if (!deepEqual(located.value, before)) {
-    const edit: Edit = { page, pointer, value: located.value, before, label: located.field.label };
+    const edit: Edit = { page, pointer, value: located.value, before, label: changeName(located.field) };
     if (existing) next.splice(edits.indexOf(existing), 0, edit);
     else next.push(edit);
   }
@@ -1415,7 +1441,11 @@ function editText(edit: Edit): string {
   if (isPageTarget(edit.page) && isHiddenPointer(edit.pointer)) return value === true ? `Hidden: ${edit.label}` : `Shown again: ${edit.label}`;
   if (typeof value === "string") return value.trim() === "" ? `${edit.label}: removed` : `${edit.label}: ${quote(value)}`;
   if (value === null) return `${edit.label}: removed`;
-  if (isObject(value) && typeof value.src === "string") return `${edit.label}: new photo`;
+  if (isObject(value) && typeof value.src === "string") {
+    const was = isObject(edit.before) ? edit.before : {};
+    if (value.src !== was.src) return `${edit.label}: new photo`;
+    return value.alt !== was.alt ? `${edit.label} description: ${quote(String(value.alt))}` : `${edit.label}: shows another part`;
+  }
   return `${edit.label}: changed`;
 }
 
@@ -1691,8 +1721,12 @@ function build(deps: DraftDeps): Built {
     return problems;
   }
 
-  /** The draft's caps, then the editor's own build on all of it. The problems in plain words, or null when it is fine. */
-  async function problemsWith(owner: Owner, snapshot: Snapshot, content: Content): Promise<string[] | null> {
+  /**
+   * The draft's caps, then the editor's own build on all of it. The problems in plain words, or null when it is fine. A refusal by the
+   * site's own checks is said in one plain line, except (`detail`) for a new page, a new item and the catalog, whose forms show which
+   * part to put right.
+   */
+  async function problemsWith(owner: Owner, snapshot: Snapshot, content: Content, detail = false): Promise<string[] | null> {
     const operations = operationsFor(content, firstMenuOrder(snapshot));
     if (operations.length > MAX_OPERATIONS) {
       return [`You have ${MAX_OPERATIONS} unpublished changes, the most one publish can hold. Review and publish these first, then keep going.`];
@@ -1702,7 +1736,7 @@ function build(deps: DraftDeps): Built {
     }
     if (operations.length === 0) return null;
     const outcome = await deps.build(summaryFor(content), operations, owner, snapshot);
-    return outcome.ok ? null : outcome.problems;
+    return outcome.ok ? null : detail ? outcome.problems : ownerProblems(outcome);
   }
 
   async function dropReview(draft: Draft): Promise<void> {
@@ -1969,7 +2003,7 @@ function build(deps: DraftDeps): Built {
     else next[name] = located.value;
     if (deepEqual(next, entry.added)) return { text: countText(draft), data: { count: countOf(draft) } };
     const items: Items = { ...draft.items, [key]: { ...entry, added: next } };
-    const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items });
+    const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, true);
     if (problems) return problemsOf(problems);
     await dropReview(draft);
     draft.items = items;
@@ -1996,7 +2030,7 @@ function build(deps: DraftDeps): Built {
     // The whole address replaces any single line changed before it.
     if (page === BUSINESS_KEY && pointer === "/address") edits = edits.filter((edit) => !(edit.page === page && ADDRESS_LINE_RE.test(edit.pointer)));
     const handBrand = page === BRAND_TARGET && isLookPointer(pointer);
-    const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items: draft.items, ...(handBrand ? {} : { look: draft.look }) });
+    const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items: draft.items, ...(handBrand ? {} : { look: draft.look }) }, isCatalogKey(page) || page === PRICING_KEY);
     if (problems) return problemsOf(problems);
     await dropReview(draft);
     forgetAsk(draft, page, pointer);
@@ -2051,12 +2085,16 @@ function build(deps: DraftDeps): Built {
         const named = parseListKey(key);
         if (!named) continue;
         const view = views.find((item) => item.block === named.block && item.pointer === named.pointer);
-        const listName = view?.label ?? "a list";
-        const item = lowerFirst(view?.itemLabel ?? "item");
+        const item = (view?.itemWord ?? "Item").toLowerCase();
+        const says = (words: string): string => (words !== "" ? `: ${quote(words)}` : "");
+        const block = snapshot ? livePage(snapshot, page)?.blocks[named.block] : undefined;
+        const definition = isObject(block) ? registry.find((entry) => entry.type === block.type) : undefined;
+        const spec = definition ? listSpecs(definition).find((entry) => entry.pointer === named.pointer) : undefined;
+        const wordsOf = (content: unknown): string => (spec ? firstWords(spec, content) : "");
         const base = { where: where(page), href: page, target: `section:${named.block}` };
-        for (const index of list.removed) add({ ...base, id: `l:${page}|${key}|r${index}`, text: `Took out ${item} ${index + 1}: ${listName}`, back: { route: "layout", body: { page, action: "restore-item", block: named.block, list: named.pointer, index } } });
-        for (const added of list.added) add({ ...base, id: `l:${page}|${key}|a${added.id}`, text: `Added ${item}: ${listName}`, back: { route: "layout", body: { page, action: "remove-item", block: named.block, list: named.pointer, index: `@${added.id}` } } });
-        if (list.order !== undefined) add({ ...base, id: `l:${page}|${key}|o`, text: `Reordered: ${listName}`, back: { route: "layout", body: { page, action: "reset-order", block: named.block, list: named.pointer } } });
+        for (const index of list.removed) add({ ...base, id: `l:${page}|${key}|r${index}`, text: `Took out ${item} ${index + 1}${says(wordsOf(list.base[index]))}`, back: { route: "layout", body: { page, action: "restore-item", block: named.block, list: named.pointer, index } } });
+        for (const added of list.added) add({ ...base, id: `l:${page}|${key}|a${added.id}`, text: `Added ${item}${says(wordsOf(foldedItem(added, page, named.block, named.pointer, draft.edits)))}`, back: { route: "layout", body: { page, action: "remove-item", block: named.block, list: named.pointer, index: `@${added.id}` } } });
+        if (list.order !== undefined) add({ ...base, id: `l:${page}|${key}|o`, text: `Reordered the ${itemWords(item)}`, back: { route: "layout", body: { page, action: "reset-order", block: named.block, list: named.pointer } } });
       }
     }
     for (const [key, entry] of Object.entries(draft.items)) {
@@ -2141,13 +2179,13 @@ function build(deps: DraftDeps): Built {
     const shown = isObject(data) ? data : {};
     if (typeof input.action === "string" && LIST_ACTIONS.has(input.action)) {
       const list = isObject(shown.list) ? shown.list : {};
-      const item = lowerFirst(typeof list.itemLabel === "string" ? list.itemLabel : "item");
-      const name = lowerFirst(typeof list.label === "string" ? list.label : "list");
-      if (input.action === "add-item") return `added ${item} to ${name} on ${where}`;
-      if (input.action === "move-item") return `moved ${item} ${input.direction === "up" ? "up" : "down"} in ${name} on ${where}`;
-      if (input.action === "reset-order") return `put ${name} back in order on ${where}`;
-      if (input.action === "remove-item") return `took out ${item} from ${name} on ${where}`;
-      return `put back ${item} in ${name} on ${where}`;
+      const item = (typeof list.itemWord === "string" ? list.itemWord : "Item").toLowerCase();
+      const which = typeof input.index === "number" ? `${item} ${input.index + 1}` : `the new ${item}`;
+      if (input.action === "add-item") return `added ${aThing(item)} on ${where}`;
+      if (input.action === "move-item") return `moved ${which} ${input.direction === "up" ? "up" : "down"} on ${where}`;
+      if (input.action === "reset-order") return `put the ${itemWords(item)} back in order on ${where}`;
+      if (input.action === "remove-item") return `took out ${which} on ${where}`;
+      return `put back ${which} on ${where}`;
     }
     const entries = isObject(shown.layout) && Array.isArray(shown.layout.entries) ? shown.layout.entries : [];
     const key = input.action === "add" ? shown.id : input.block;
@@ -2299,7 +2337,7 @@ function build(deps: DraftDeps): Built {
     if (refused.length > 0) return refuse([...new Set(refused)]);
 
     const after: Draft = { ...draft, edits, items };
-    const built = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items, look: draft.look });
+    const built = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items, look: draft.look }, true);
     const rawPricing = snapshot.settings.get("pricing");
     const tableFor = (d: Draft) => pricingOf(withDraftEdits(rawPricing, PRICING_KEY, heldAndDraft(d)));
     const beforeTable = tableFor(draft);
@@ -2495,7 +2533,7 @@ function build(deps: DraftDeps): Built {
           if (deps.fixedMenu && item.pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
           const located = locate(registry, snapshot, page, item.pointer, item.value, draft.layouts, draft.lists, draft.edits);
           if (!located.ok) return problemsOf([located.problem]);
-          if (!touched.has(item.pointer)) touched.set(item.pointer, { prior: edits.find((edit) => edit.page === page && edit.pointer === item.pointer) ?? null, label: located.field.label });
+          if (!touched.has(item.pointer)) touched.set(item.pointer, { prior: edits.find((edit) => edit.page === page && edit.pointer === item.pointer) ?? null, label: changeName(located.field) });
           edits = withEdit(edits, held, page, item.pointer, located);
         }
         const changed: AskItem[] = [];
@@ -2624,7 +2662,7 @@ function build(deps: DraftDeps): Built {
         if (!hero) return problemsOf(["This site has no top section to start a page with."]);
         const pages = { ...draft.pages, [made.path]: { name: name.trim(), title: title.trim(), description: description.trim(), menu } };
         const layouts = { ...draft.layouts, [made.path]: [hero] };
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages, lists: draft.lists, items: draft.items });
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages, lists: draft.lists, items: draft.items }, true);
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         draft.pages = pages;
@@ -2696,7 +2734,7 @@ function build(deps: DraftDeps): Built {
             delete items[key];
           }
         }
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items });
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, true);
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         draft.items = items;
@@ -2745,7 +2783,7 @@ function build(deps: DraftDeps): Built {
         const made = newPieceFor(input, { settings, images: snapshot.images, taken, top, groups, defaultOptions: usualOptions(snapshot, draft, groups) });
         if (!made.ok) return problemsOf(made.problems);
         const items: Items = { ...draft.items, [`catalog/${made.slug}`]: { added: made.item, status: "draft" } };
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items });
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, true);
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         draft.items = items;
@@ -2788,7 +2826,7 @@ function build(deps: DraftDeps): Built {
           else if (!itemsTouched(draft).has(key) && itemsTouched(draft).size >= MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items. Publish these first, then ${status === "live" ? "show" : "hide"} the next ${word}.`]);
           else items[key] = { status };
         }
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items });
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, true);
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         draft.items = items;
@@ -2911,7 +2949,7 @@ function build(deps: DraftDeps): Built {
         await write(owner, draft);
         const summary = summaryFor(draft);
         const outcome = await deps.build(summary, operations, owner, snapshot);
-        if (!outcome.ok) return problemsOf(outcome.problems);
+        if (!outcome.ok) return problemsOf(ownerProblems(outcome));
         const stored = await outcome.store();
         const data = isObject(stored.data) ? stored.data : {};
         if (stored.isError || typeof data.proposal_id !== "string" || typeof data.change_list !== "string") return fail(stored.text, null);
@@ -3020,13 +3058,13 @@ function build(deps: DraftDeps): Built {
           if (listed.some((list) => list.block === index && list.removed.some((key) => field.pointer.startsWith(`${list.pointer}/${key}/`)))) continue;
           const edit = heldAndDraft(draft).filter((item) => item.page === entry.path && item.pointer === pointer).pop();
           const value = edit ? edit.value : valueAt(content, field.pointer);
-          if (typeof value === "string" && value.trim() === wanted) places.push({ page: entry.path, pointer, label: field.label, where: entry.name });
+          if (typeof value === "string" && value.trim() === wanted) places.push({ page: entry.path, pointer, label: changeName(field), where: entry.name });
           // A button's look is held next to its label; an absent look never matches (build 10: Everywhere for a look).
           if (ACTION_STYLES.some((style) => style === wanted) && field.pointer.endsWith("/label") && field.label.endsWith(BUTTON_TEXT)) {
             const stylePointer = `${pointer.slice(0, -"/label".length)}/style`;
             const styleEdit = heldAndDraft(draft).filter((item) => item.page === entry.path && item.pointer === stylePointer).pop();
             const stored = styleEdit ? styleEdit.value : valueAt(content, `${field.pointer.slice(0, -"/label".length)}/style`);
-            if (stored === wanted) places.push({ page: entry.path, pointer: stylePointer, label: `${field.label.slice(0, -BUTTON_TEXT.length)}: look`, where: entry.name });
+            if (stored === wanted) places.push({ page: entry.path, pointer: stylePointer, label: `${changeName(field)} look`, where: entry.name });
           }
         }
       });
@@ -3035,7 +3073,7 @@ function build(deps: DraftDeps): Built {
     for (const field of docEditableFields(BUSINESS_KEY, business)) {
       if (field.kind !== "text") continue;
       const value = valueAt(business, field.pointer);
-      if (typeof value === "string" && value.trim() === wanted) places.push({ page: BUSINESS_KEY, pointer: field.pointer, label: field.label, where: "Your business details" });
+      if (typeof value === "string" && value.trim() === wanted) places.push({ page: BUSINESS_KEY, pointer: field.pointer, label: changeName(field), where: "Your business details" });
     }
     return places;
   }

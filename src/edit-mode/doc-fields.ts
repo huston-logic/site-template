@@ -8,7 +8,8 @@ import { collections } from "../collections/definitions.ts";
 import { BUSINESS_LABELS } from "../settings/business.ts";
 import { VOICE_FIELDS, VOICE_KEYS } from "../settings/voice.ts";
 import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY, itemKey } from "./doc-keys.ts";
-import { editableFields, type EditableField } from "./fields.ts";
+import { editableFields, valueAt, type EditableField } from "./fields.ts";
+import { ownerNames, type OwnerNames } from "./owner-words.ts";
 
 export type DocTarget = { type: "item"; kind: CollectionKind; slug: string } | { type: "settings"; name: "business" | "voice" | "pricing" };
 
@@ -84,8 +85,8 @@ function fieldsFor(target: DocTarget): Fields | null {
   return Object.fromEntries(Object.entries(definition.fields).filter(([name]) => names.includes(name)));
 }
 
-/** Every field Edit mode may change in the document `doc` (as its file holds it), where the document holds a value. Only a live item (a catalog piece may be in any state, so a hidden or draft piece can still be changed); an unknown key gives none. */
-export function docEditableFields(key: string, doc: unknown): EditableField[] {
+/** Every field Edit mode may change in the document `doc` (as its file holds it), where the document holds a value. Only a live item (a catalog piece may be in any state, so a hidden or draft piece can still be changed); an unknown key gives none. Each carries the word the owner reads for it. */
+export function docEditableFields(key: string, doc: unknown): (EditableField & OwnerNames)[] {
   const target = parseDocKey(key);
   if (!target || !isRecord(doc)) return [];
   if (target.type === "item" && doc.status !== "live" && target.kind !== "catalog") return [];
@@ -95,9 +96,8 @@ export function docEditableFields(key: string, doc: unknown): EditableField[] {
   const found = target.type === "settings" && target.name === "voice" ? editableFields(fields, Object.fromEntries(VOICE_KEYS.map((name) => [name, typeof doc[name] === "string" ? doc[name] : ""]))) : editableFields(fields, doc);
   // A document's words are drawn without `Text` (phone, hours, voice) or are not offered a format here: the typing card shows no Format button.
   return found.map((entry) => {
-    if (entry.kind !== "text") return entry;
-    const rest = { ...entry };
-    delete rest.format;
-    return rest;
+    const named = { ...entry, ...ownerNames(entry, fields, { target: key }, valueAt(doc, entry.pointer)) };
+    if (named.kind === "text") delete named.format;
+    return named;
   });
 }

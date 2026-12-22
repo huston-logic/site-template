@@ -19,7 +19,7 @@ export const CEILINGS: Record<string, Ceiling> = {
   "change-price": cannot("no price and no price field on the sample page"),
   "contact-details": over(3, "the phone number, Text, Done"),
   "gallery-photos": over(11, `${addItem}; the new photo, Image, Take or choose a photo, Save; its caption, ${words}`),
-  "add-review": cannot('"Add a testimonial" is switched off'),
+  "add-review": cannot('"Add a review" is switched off'),
   services: over(11, `${addItem}; its name, ${words}; its words, ${words}`),
   "team-member": over(5, "the section's heading, New, Add a team member, the Role box, Add this team member"),
   "special-offer": cannot("no offer section, and nothing has a last day"),
