@@ -9,6 +9,7 @@ import { ownerKey } from "./owner-id.ts";
 import type { UploadRecord } from "../uploads/types.ts";
 import { formatSize, addedPlaceholders, buildChangeList, makeCtx, matchBlockIds } from "./change-list.ts";
 import { documentSections } from "./change-list-documents.ts";
+import { undoRows } from "./edit-mode/undo-rows.ts";
 import { createDrafts, type BuildOutcome } from "./edit-mode/drafts.ts";
 import { combineDocuments, documentLabel, documentsMoved, finishLogo, formLabel, splitDocuments, touchedKeys, touchesBrand } from "./documents.ts";
 import { GitHubError, toBase64, type CommitFile, type Pull } from "./github.ts";
@@ -321,7 +322,7 @@ export function createEditor(deps: EditorDeps): Editor {
     };
   }
 
-  async function undoMerged(pull: Pull, owner: Owner): Promise<ToolResult> {
+  async function undoMerged(pull: Pull, owner: Owner, withRows: boolean): Promise<ToolResult> {
     const merge = pull.mergeCommitSha;
     if (merge === null) return error(`I can't find where change ${pull.number} landed on the site, so I can't undo it. Ask ${AGENCY_NAME}.`);
     const snapshot = await site.read();
@@ -374,7 +375,7 @@ export function createEditor(deps: EditorDeps): Editor {
     const invalid = validateSet(snapshot, after, registry, thanksLinks, undefined, { items, settings, forms }, formSettings, paymentsOn, calendarOn, config.fixedBrand);
     if (invalid.length > 0) return refusal(invalid);
     const { files, changeList } = describe(snapshot, after, { items, settings, forms }, touched, { ids: matchBlockIds(snapshot.pages, after) });
-    return store({
+    const stored = await store({
       kind: "undo",
       summary: `Undo change ${pull.number}`,
       email: owner.email,
@@ -390,6 +391,8 @@ export function createEditor(deps: EditorDeps): Editor {
       changeList,
       undoOf: pull.number,
     });
+    if (!withRows || !isObject(stored.data)) return stored;
+    return { ...stored, data: { ...stored.data, changes: undoRows(snapshot, { pages: after, items, settings, forms }, registry) } };
   }
 
   async function publishWithdraw(proposal: Proposal): Promise<ToolResult> {
@@ -477,7 +480,7 @@ export function createEditor(deps: EditorDeps): Editor {
     };
   }
 
-  type Built = { input: Omit<Proposal, "id" | "createdAt"> } | { refused: ToolResult };
+  type Built = { input: Omit<Proposal, "id" | "createdAt"> } | { refused: ToolResult; /** The refusal is the validator's own words. */ rules?: true };
   const refused = (result: ToolResult): Built => ({ refused: result });
 
   /** Everything `propose` does short of storing: the checks, the upload resolution, the validator and the change list. May throw GitHubError. */
@@ -522,7 +525,7 @@ export function createEditor(deps: EditorDeps): Editor {
       ...addedPlaceholders(snapshot.forms, docs.forms, formLabel),
       ...validateSet(snapshot, after, registry, thanksLinks, pending, docs, formSettings, paymentsOn, calendarOn, config.fixedBrand),
     ];
-    if (problems.length > 0) return refused(refusal(problems));
+    if (problems.length > 0) return { refused: refusal(problems), rules: true };
     const onSite = new Set([...snapshot.images, ...snapshot.files]);
     const built = describe(snapshot, after, docs, touched, { ids: applied.ids, moved: applied.moved, uploads, onSite, removedFromPages: applied.removedFromPages });
     return {
@@ -549,7 +552,7 @@ export function createEditor(deps: EditorDeps): Editor {
     const built = await build(summary, operations, owner, snapshot);
     if ("input" in built) return { ok: true, store: () => store(built.input) };
     const problems = isObject(built.refused.data) && Array.isArray(built.refused.data.problems) ? built.refused.data.problems.map(String) : [built.refused.text];
-    return { ok: false, problems };
+    return { ok: false, problems, ...(built.rules === true ? { rules: true } : {}) };
   }
 
   /** The newest change and, when it is another, the change numbered `wanted`: one list call and one status read each, never ten. Null when GitHub cannot be reached. */
@@ -745,17 +748,20 @@ export function createEditor(deps: EditorDeps): Editor {
       }
     },
 
-    async undo(change, owner) {
+    async undo(change, owner, options = {}) {
       if (!validChange(change)) return error("The change number must be a whole number such as 12.");
       return guarded(async () => {
         const pull = await github.getPull(change);
         if (!pull || !isEditorPull(pull, config)) return noChange(change);
         if (pull.state === "open") {
           const changeList = `Withdraws change ${change} (${changeTitle(pull)}). It never went live, so nothing on the site changes.`;
-          return store({ kind: "withdraw", summary: `Withdraw change ${change}`, email: owner.email, baseCommit: "", pagesTree: "", imagesTree: "", uploads: [], files: [], changeList, withdraw: change });
+          const withdrawn = await store({ kind: "withdraw", summary: `Withdraw change ${change}`, email: owner.email, baseCommit: "", pagesTree: "", imagesTree: "", uploads: [], files: [], changeList, withdraw: change });
+          if (options.rows !== true || !isObject(withdrawn.data)) return withdrawn;
+          const row = { id: "u:0", text: "Your last change stops here. It never went live, so the site stays as it is.", where: "Your site", href: null, target: null, back: null, at: 0 };
+          return { ...withdrawn, data: { ...withdrawn.data, changes: [row] } };
         }
         if (!pull.merged) return error(`Change ${change} never went live, so there is nothing to undo.`);
-        return undoMerged(pull, owner);
+        return undoMerged(pull, owner, options.rows === true);
       });
     },
 

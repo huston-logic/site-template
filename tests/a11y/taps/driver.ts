@@ -37,7 +37,7 @@ export const SAMPLE_PAGE = "/blocks/sample";
 
 /** Waits until the demo's script has drawn its bar: nothing may be tapped before. */
 export async function demoReady(page: Page): Promise<void> {
-  await expect(page.getByRole("region", { name: "Edit mode demo" })).toContainText(/No changes yet|only in this tab/, { timeout: 15_000 });
+  await expect(page.getByRole("region", { name: "Edit mode demo" })).toContainText(/No changes yet|\d+ changes?/, { timeout: 15_000 });
 }
 
 /** Opens the sample business page in the demo. */
@@ -65,9 +65,9 @@ export class TapDriver {
 
   constructor(private readonly page: Page) {}
 
-  async tap(target: Locator): Promise<void> {
+  async tap(target: Locator, { at }: { at?: { x: number; y: number } } = {}): Promise<void> {
     await this.act(async () => {
-      await target.tap({ timeout: ACTION_TIMEOUT });
+      await target.tap({ timeout: ACTION_TIMEOUT, position: at });
       this.taps += 1;
     });
   }

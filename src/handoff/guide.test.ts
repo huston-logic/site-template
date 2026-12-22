@@ -65,7 +65,7 @@ test("what the settings do not allow is not promised", () => {
   const fixed = renderGuide({ ...complete, limits: { fixedBrand: true, fixedMenu: true }, on: { ...complete.on, uploads: false, askBox: false } }, opts);
   assert.match(fixed, /Your colors, fonts and logo are part of your site's design/);
   assert.ok(!fixed.includes("Try the look"));
-  assert.ok(!fixed.includes("Take or choose a photo"));
+  assert.ok(!fixed.includes("Press Choose a photo"));
   assert.match(fixed, /Photos need uploads/);
   assert.match(fixed, /The ask box is not switched on/);
   assert.match(fixed, /The menu<\/dt>/);
@@ -80,7 +80,7 @@ test("with the editor off, it says so once at the top and the rest stays readabl
   assert.ok(html.indexOf("Editing is not switched on") < html.indexOf('id="glance"'));
   assert.match(html, /Open dawn\.test\/owner\./);
   assert.match(html, /Tap anything on your site/);
-  assert.match(html, /Take or choose a photo/);
+  assert.match(html, /Press Choose a photo/);
   assert.ok(!html.includes("Photos need uploads"));
   assert.ok(!html.includes("The ask box</dt>"));
   assert.ok(!renderGuide(complete, opts).includes("Before you start"));

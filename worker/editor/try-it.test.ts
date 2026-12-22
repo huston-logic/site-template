@@ -6,7 +6,8 @@ import { siteConfig } from "../../site.config.ts";
 import { ALT_MAX } from "../../src/edit-mode/fields.ts";
 import { ASK_LIMITS, ASK_MARKER } from "./edit-mode/ask/contract.ts";
 import { ASK_SCRIPT } from "./edit-mode/ask-script.ts";
-import { EDIT_SCRIPT } from "./edit-mode/script.ts";
+import { EDIT_SCRIPT, editScript } from "./edit-mode/script.ts";
+import { TRY_IT_LAYERS } from "./edit-mode/try-it/layers/index.ts";
 import { TRY_IT_ASK_PATH, TRY_IT_FLAG, TRY_IT_LIMITS, TRY_IT_PAGES_PATH, TRY_IT_PARAM, TRY_IT_SCRIPT_PATH, TRY_IT_TURNSTILE_ACTION } from "./edit-mode/try-it/contract.ts";
 import { tryItEditorJs, tryItOptionsFor } from "./edit-mode/try-it/editor-js.ts";
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
@@ -30,7 +31,7 @@ describe("the try-it editor script", () => {
     const [boot, ...rest] = js.split("\n");
     const parsed: unknown = JSON.parse((boot as string).replace(/^var HL_EDIT_BOOT = /, "").replace(/;$/, ""));
     assert.deepEqual(parsed, { colors, uploadsOn: true, photoBytes: TRY_IT_LIMITS.maxPhotoBytes, altMax: ALT_MAX, timeZone: "UTC", tryIt: { ai: false, turnstileSiteKey: null } });
-    assert.equal(rest.join("\n"), EDIT_SCRIPT.replace(ASK_MARKER + "\n", TRY_IT_SCRIPT + "\n"));
+    assert.equal(rest.join("\n"), editScript(TRY_IT_LAYERS).replace(ASK_MARKER + "\n", TRY_IT_SCRIPT + "\n"));
   });
 
   it("with the demo ask, the ask box's code comes first and the boot line carries its limit and the site key", () => {
@@ -39,7 +40,7 @@ describe("the try-it editor script", () => {
     const parsed = JSON.parse((boot as string).replace(/^var HL_EDIT_BOOT = /, "").replace(/;$/, "")) as Record<string, unknown>;
     assert.deepEqual(parsed["ask"], { maxAskChars: ASK_LIMITS.maxAskChars });
     assert.deepEqual(parsed["tryIt"], { ai: true, turnstileSiteKey: "0xKEY" });
-    assert.equal(rest.join("\n"), EDIT_SCRIPT.replace(ASK_MARKER + "\n", ASK_SCRIPT + "\n" + TRY_IT_SCRIPT + "\n"));
+    assert.equal(rest.join("\n"), editScript(TRY_IT_LAYERS).replace(ASK_MARKER + "\n", ASK_SCRIPT + "\n" + TRY_IT_SCRIPT + "\n"));
     assert.ok(js.indexOf("askBuildUi") < js.indexOf("tryAskSend"));
   });
 

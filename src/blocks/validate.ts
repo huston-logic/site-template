@@ -1,6 +1,7 @@
 // The content check: judges page files against the block registry and returns problems in plain words, each naming the
 // file, the block number and the field. Pure (no file access): the caller passes the pages and a small view of the repo.
 // Import-free apart from its siblings, so Node scripts and Next both load it.
+import { wordProblems } from "../edit-mode/owner-words.ts";
 import { BOOKING_FORM_ID } from "../booking/schema.ts";
 import { TRY_IT_STEPS } from "../edit-mode/try-it-steps.ts";
 import {
@@ -98,7 +99,7 @@ const GENERIC_PHRASE = /^(?:images?|photos?|pictures?|photographs?|graphics?|ico
 const CAMERA_NAME = /^(?:img|dsc|dscn|dscf|pxl|image|photo|pic|picture|screenshot) ?\d[\d ]*$/;
 
 /** Same rules as altTextProblem in scripts/image-alt.mjs. */
-function altProblem(text: string): string | null {
+export function altProblem(text: string): string | null {
   const trimmed = text.trim();
   const words = normalise(text);
   if (trimmed === "" || (words === "" && /^[\s​-‏⁠­﻿]*$/.test(trimmed))) return "the alt text is empty";
@@ -132,7 +133,7 @@ const LINK_HELP = "Use /page, /page#anchor, https://..., mailto:, tel:, @booking
 const TRY_IT_SUFFIX = new RegExp(`\\?try-it(?:=(?:${TRY_IT_STEPS.join("|")}))?$`);
 
 /** Why a link is not allowed, or null. */
-function linkProblem(href: string, ctx: Context): string | null {
+export function linkProblem(href: string, ctx: Context): string | null {
   if (href === BOOKING_LINK) return null;
   const lower = href.trim().toLowerCase();
   if (href.length > 300) return "is longer than 300 characters";
@@ -582,7 +583,7 @@ export function validateRegistry(registry: readonly AnyBlockDefinition[], repo: 
     if (def.collection !== undefined && !(COLLECTION_KINDS as readonly string[]).includes(def.collection)) {
       out.push(`${name}: the collection "${def.collection}" is not one of ${COLLECTION_KINDS.join(", ")}.`);
     }
-    out.push(...shapeProblems(def.fields, name, ""));
+    out.push(...shapeProblems(def.fields, name, ""), ...wordProblems(def.fields, name));
     const problems = validateContent(def, def.example, `${name}, example`, { repo, pages: null, forms: new Map<string, FormStatus>([[SHOWCASE_FORM_ID, "live"]]) });
     out.push(...problems.map((line) => `${line} (the example must pass its own schema)`));
   }

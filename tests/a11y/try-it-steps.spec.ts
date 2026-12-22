@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { TRY_IT_STEPS } from "../../src/edit-mode/try-it-steps";
-import { expectNoWrites, expectShortened, headline, HEADLINE_RAW, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { expectNoWrites, expectShortened, headline, HEADLINE_RAW, sheet, watch, webkitHeaders, typingBox, isTouch } from "./edit-sheet-support";
 
 // `?try-it=<step>` (src/edit-mode/try-it-steps.ts): a link into the demo at one screen. Each one opens the demo, takes the value out of
 // the address, and shows its screen; a value that is not a step is the plain demo. Nothing is sent or saved.
@@ -14,12 +14,12 @@ test.describe("?try-it=<step> links into the demo, at 390 wide", () => {
     expect([...TRY_IT_STEPS]).toEqual(["headline", "style", "sample"]);
   });
 
-  test("headline opens the page's headline on its Text screen, and the value leaves the address", async ({ page }) => {
+  test("headline has the page's headline ready to type, and the value leaves the address", async ({ page }, testInfo) => {
     const seen = watch(page);
     await page.goto("/?try-it=headline");
-    const text = sheet(page, "Text");
-    await expect(text).toBeVisible({ timeout: 15_000 });
-    await expect(text.getByRole("button", { name: "Change the words", exact: true })).toBeVisible();
+    await expect(page.locator("[contenteditable]")).toBeVisible({ timeout: 15_000 });
+    await typingBox(page, isTouch(testInfo));
+    await expect(page.locator("dialog.sheet")).toBeHidden();
     expect(new URL(page.url()).search).toBe("?try-it");
     await expect(headline(page)).toBeInViewport();
     expectNoWrites(seen);
@@ -43,7 +43,7 @@ test.describe("?try-it=<step> links into the demo, at 390 wide", () => {
     await expect(hero).toBeInViewport();
     await expectShortened(hero, HEADLINE_RAW);
     const bar = page.getByRole("region", { name: "Edit mode demo" });
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expect(new URL(page.url()).search).toBe("?try-it");
     expectNoWrites(seen);
   });

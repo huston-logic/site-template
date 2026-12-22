@@ -2,6 +2,7 @@
 // A draft keeps, per page, the page's blocks in draft order. Each entry is a block that already exists (`from`, its index in the page
 // file) or a new one (`id`). A removed block keeps its place so Take back restores it there. This file turns that into the
 // editor's own operations (in the fixed order of S5), judges the owner's actions up front and names each section's limits.
+import { partHeading } from "../../../src/edit-mode/owner-words.ts";
 import { PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
 import { mustKeep, moveLimits, pickable } from "../../../src/edit-mode/sections.ts";
 import { isObject } from "../json.ts";
@@ -295,7 +296,9 @@ export interface LayoutContext {
   liveVariants: readonly string[];
   /** Whether each live block is hidden in the page file. */
   liveHidden?: readonly boolean[];
-  /** The draft's edits, to read a section's hidden state from. */
+  /** The content of each live block, by index, to read a section's own heading from. */
+  liveContents?: readonly unknown[];
+  /** The draft's edits, to read a section's hidden state and its heading from. */
   edits?: readonly EditLike[];
 }
 
@@ -304,6 +307,8 @@ export interface EntryView {
   type: string;
   variant: string;
   title: string;
+  /** The section's own heading as the owner has it now, cut to one short line; "" when it has none. */
+  heading: string;
   isNew: boolean;
   removed: boolean;
   moved: boolean;
@@ -319,6 +324,16 @@ const TAKE_BACK_FIRST = "Take this section back first.";
 
 const typeOf = (entry: LayoutEntry, ctx: LayoutContext): string => (isNewEntry(entry) ? entry.type : (ctx.liveTypes[entry.from] ?? ""));
 
+/** A live section's content with the draft's heading on it. */
+function headingEdited(content: unknown, ctx: LayoutContext, index: number): Record<string, unknown> {
+  const out: Record<string, unknown> = isObject(content) ? { title: content.title, heading: content.heading } : {};
+  for (const name of ["title", "heading"]) {
+    const edit = (ctx.edits ?? []).find((item) => item.page === ctx.page && item.pointer === `/blocks/${index}/content/${name}`);
+    if (edit) out[name] = edit.value;
+  }
+  return out;
+}
+
 /** The entries as the owner sees them: each section's name, state and what the owner may do with it. */
 export function entryViews(entries: readonly LayoutEntry[], ctx: LayoutContext): EntryView[] {
   const kept = entries.filter((entry) => entry.removed !== true);
@@ -331,7 +346,8 @@ export function entryViews(entries: readonly LayoutEntry[], ctx: LayoutContext):
     const fileHidden = !isNewEntry(entry) && ctx.liveHidden?.[entry.from] === true;
     const edit = isNewEntry(entry) ? undefined : (ctx.edits ?? []).find((item) => item.page === ctx.page && item.pointer === `/blocks/${entry.from}/hidden`);
     const hidden = edit ? edit.value === true : fileHidden;
-    const base = { key: keyOf(entry), type, variant, title: def?.title ?? type, isNew: isNewEntry(entry), hidden, fileHidden };
+    const heading = partHeading(isNewEntry(entry) ? foldedContent(entry, ctx.page, ctx.edits ?? []) : headingEdited(ctx.liveContents?.[entry.from], ctx, entry.from));
+    const base = { key: keyOf(entry), type, variant, title: def?.title ?? type, heading, isNew: isNewEntry(entry), hidden, fileHidden };
     if (entry.removed === true) return { ...base, removed: true, moved: false, keep: null, up: TAKE_BACK_FIRST, down: TAKE_BACK_FIRST };
     const at = kept.indexOf(entry);
     const keep = mustKeep({ page: ctx.page, type, index: at, contactPath: ctx.contactPath, catalogPath: ctx.catalogPath });

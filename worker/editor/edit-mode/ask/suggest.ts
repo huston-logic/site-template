@@ -15,6 +15,9 @@ export interface SuggestField {
   current: string;
 }
 
+/** The words in the owner's box, on one line and at most twice what the field holds; null when none were sent. */
+export const typedWords = (typed: string | undefined, max: number): string | null => (typed === undefined ? null : typed.replace(/\s+/g, " ").slice(0, max * 2));
+
 const INSTRUCTIONS: Record<SuggestStyle, string> = {
   shorter: "Give 2 or 3 shorter versions of the words in the page data that keep the meaning.",
   friendlier: "Give 2 or 3 warmer, friendlier versions of the words in the page data that keep the meaning.",

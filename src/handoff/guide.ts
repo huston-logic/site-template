@@ -183,7 +183,7 @@ function signingIn(data: GuideData): string {
     : `Open ${data.host}/owner.`;
   return `<section id="signing-in" aria-labelledby="h-signin"><h2 id="h-signin">2. Signing in</h2>
 <p>There is one place to sign in.</p>
-${ol([where, "Type your email address, then the code sent to it.", ...(editingState(data) !== "tap-off" ? ["Choose Edit this site to change your pages. The first time, a hint says: Tap anything to change it."] : [])])}
+${ol([where, "Type your email address, then the code sent to it.", ...(editingState(data) !== "tap-off" ? ["Choose Edit this site to change your pages. The first time, a ring on a headline says: Tap to change."] : [])])}
 <h3>Add it to your home screen</h3>
 ${ul(["iPhone: tap Share, then Add to Home Screen.", "Android: open the browser menu, then Add to Home screen or Install."])}
 </section>`;
@@ -191,29 +191,29 @@ ${ul(["iPhone: tap Share, then Add to Home Screen.", "Android: open the browser 
 
 function tapping(data: GuideData, o: GuideOptions): string {
   const parts: string[] = [];
-  const intro = "Tap anything on your site while you are signed in. A panel slides up from the bottom, named for what you tapped. Nothing goes public until you publish.";
+  const intro = "Tap anything on your site while you are signed in. Words are ready to type at once. Anything else opens a panel from the bottom, named for what you tapped. Ask and More are there for the rest. Nothing goes public until you publish.";
   parts.push(`<p>${esc(intro)}</p>`);
-  parts.push(`<h3>Change words</h3>${ol(["Tap the words.", "Choose Text.", "Choose Change the words.", "Type your new words.", "Press Done."])}${shot(o, "text", "The panel that opens when the headline is tapped, with the Text tile first.", "Tap words, then Text.")}`);
+  parts.push(`<h3>Change words</h3>${ol(["Tap the words.", "Type your new words.", "Press Done."])}${shot(o, "text", "The card that opens when the headline is tapped, with the words ready to change.", "Tap words, then type.")}`);
   if (data.on.uploads || editingState(data) !== "on") {
-    parts.push(`<h3>Change a photo</h3>${ol(["Tap the photo.", "Choose Image.", "Choose Take or choose a photo, or Pick from your files for one you added before.", "Write what the photo shows in its description. A description is required."])}${shot(o, "photo", "The Image screen with the choices for taking or choosing a photo.", "Tap a photo, then Image.")}`);
+    parts.push(`<h3>Change a photo</h3>${ol(["Tap the photo.", "Press Choose a photo and pick one. It is on the page at once. For one you added before, choose More, then Pick from your files.", "Check that the description still fits. Press Describe it to change it. A description is required."])}${shot(o, "photo", "The Photo screen with Choose a photo first.", "Tap a photo, then Choose a photo.")}`);
   } else {
     parts.push(`<h3>Change a photo</h3><p>Photos need uploads, and your site does not have uploads yet. To change a photo now, send it to Huston Logic (section 6).</p>`);
   }
-  parts.push(`<h3>Change a button</h3>${ol(["Tap the button.", "Choose Button.", "Choose Change the words, or Change where it goes."])}${shot(o, "button", "The Button screen.", "Tap a button, then Button.")}`);
-  parts.push(`<h3>Move, add or take out a section</h3>${ol(["Tap inside the section.", "Choose Section, then Move up, Move down or Remove.", "To add one, choose New, then Section, and pick a design."])}${shot(o, "section", "The Section screen with Move up, Move down and Remove.", "Tap inside a section, then Section.")}`);
+  parts.push(`<h3>Change a button</h3>${ol(["Tap the button and type its new words, then press Done.", "To change where it goes, tap it, choose More, then Where it goes."])}${shot(o, "button", "The More screen of a button, with Where it goes.", "Tap a button, then More.")}`);
+  parts.push(`<h3>Move, add or take out a section</h3>${ol(["Tap the empty space of the section.", "Press Move up, Move down, Hide or Remove.", "To add one, choose More, then New, then Section, and pick a design."])}${shot(o, "section", "The sheet for a part of the page, with Move up, Move down, Hide and Remove.", "Tap the empty space of a section.")}`);
   const menuLine = data.limits.fixedMenu
     ? "Your menu is part of your site's design. A new page does not appear in it until Huston Logic adds it."
     : "A page you add can show in the menu.";
-  parts.push(`<h3>Switch page, or add a page</h3>${ol(["Choose Switch page to see every page. Tap one to go to it. Your unpublished changes come with you.", "To add a page, choose New, then Page."])}<p>${esc(menuLine)}</p>${shot(o, "switch-page", "The Switch page screen listing the pages.", "Switch page lists your pages.")}`);
+  parts.push(`<h3>Switch page, or add a page</h3>${ol(["Choose More, then Switch page to see every page. Tap one to go to it. Your unpublished changes come with you.", "To add a page, choose More, then New, then Page."])}<p>${esc(menuLine)}</p>${shot(o, "switch-page", "The Switch page screen listing the pages.", "Switch page lists your pages.")}`);
   if (data.limits.fixedBrand) {
     parts.push(`<h3>Style</h3><p>Your colors, fonts and logo are part of your site's design, so you do not change them here. To change them, send a request to Huston Logic (section 6).</p>`);
   } else {
-    parts.push(`<h3>Style and looks</h3>${ol(["Choose Style.", "Under Looks, tap Try the look on one. The whole site shows in that look at once.", "Keep it by publishing, or take it back with Undo."])}<p>Style changes show on every page.</p>${shot(o, "style", "The Style screen with the looks to try.", "Style and looks.")}`);
+    parts.push(`<h3>Style and looks</h3>${ol(["Choose More, then Style.", "Under Looks, tap Try the look on one. The whole site shows in that look at once.", "Keep it by publishing, or take it back with Undo."])}<p>Style changes show on every page.</p>${shot(o, "style", "The Style screen with the looks to try.", "Style and looks.")}`);
   }
-  parts.push(`<h3>Business details</h3>${ol(["Choose Business.", "Change your phone number, email, address or hours. Under Voice, say how the site should sound.", "Press Save facts or Save voice."])}${shot(o, "business", "The Business screen with the facts of the business.", "Business details.")}`);
-  if (data.on.uploads || editingState(data) !== "on") parts.push(`<h3>Files</h3>${ol(["Choose Files.", "See the photos and files you added, and where each is used.", "Add a new one from here, then use it from Image."])}${shot(o, "files", "The Files screen.", "Files you added.")}`);
-  parts.push(`<h3>Undo, and the list of your changes</h3>${ol(["Press Undo in the bar at the bottom to take back your last unpublished change. Redo puts it back.", "Press the number in the bar (for example, 3 unpublished changes) to see them all.", "Press Take back on a row to reverse just that one.", "After you publish, Undo last change takes back the last one that is live."])}${shot(o, "undo", "The bar at the bottom with Undo and the number of unpublished changes.", "Undo, and the list of changes.")}`);
-  parts.push(`<h3>Review and publish</h3>${ol(["Press Review and publish.", "Read the list of old and new words. Press Publish only if it is right.", "The bar shows checking, then going live, then live."])}${shot(o, "publish", "The review step before a change is published.", "Review, then publish.")}`);
+  parts.push(`<h3>Business details</h3>${ol(["Choose More, then Business.", "Change your phone number, email, address or hours. Under Voice, say how the site should sound.", "Press Save facts or Save voice."])}${shot(o, "business", "The Business screen with the facts of the business.", "Business details.")}`);
+  if (data.on.uploads || editingState(data) !== "on") parts.push(`<h3>Files</h3>${ol(["Choose More, then Files.", "See the photos and files you added, and where each is used.", "Add a new one from here, then tap a photo, choose More and Pick from your files."])}${shot(o, "files", "The Files screen.", "Files you added.")}`);
+  parts.push(`<h3>Undo, and the list of your changes</h3>${ol(["Press Undo in the bar at the bottom to take back your last unpublished change.", "Press the number in the bar (for example, 3 changes) to see them all. Redo, Show before and Discard all changes are there too.", "Press Take back on a row to reverse just that one.", "After you publish, Undo last change takes back the last one that is live."])}${shot(o, "undo", "The bar at the bottom with Undo and the number of unpublished changes.", "Undo, and the list of changes.")}`);
+  parts.push(`<h3>Publish</h3>${ol(["Press Publish.", "Read the list of changes. Press Publish under it only if it is right.", "The bar says it is going live. That takes about five minutes, and you can close the page."])}${shot(o, "publish", "The review step before a change is published.", "Review, then publish.")}`);
   return `<section id="tapping" aria-labelledby="h-tap"><h2 id="h-tap">3. Changing things by tapping</h2>${parts.join("\n")}</section>`;
 }
 
@@ -221,7 +221,7 @@ function asking(data: GuideData): string {
   const quiet = editingState(data) !== "on";
   const lead =
     data.on.askBox || quiet
-      ? "The ask box lets you say what you want in plain words. Open it with Ask for something else, or with Rewrite it for me on a text screen. It shows what it will do before it changes anything, and nothing goes public until you publish."
+      ? "The ask box lets you say what you want in plain words. Tap anything, then press Ask. It shows what it will do before it changes anything, and nothing goes public until you publish."
       : "The ask box is not switched on for your site yet, so asks go to Huston Logic (section 6). Here is what you can ask once it is on.";
   const credits =
     data.credits !== null
@@ -298,7 +298,7 @@ function card(data: GuideData): string {
   const where = `Sign in at ${data.host}/owner.`;
   const from = [data.facts.fromName, data.facts.fromBusiness].filter((part) => part !== "").join(", ");
   return `<section id="card" class="card" aria-labelledby="h-card"><h2 id="h-card">The five things you'll do most</h2>
-<ol>${[where, "Tap what you want to change.", "Press Review and publish, read the list, then Publish.", "Press Undo if something is wrong.", "Ask in the ask box, or use Send this to Huston Logic."].map(li).join("")}</ol>
+<ol>${[where, "Tap what you want to change.", "Press Publish, read the list, then Publish again.", "Press Undo if something is wrong.", "Ask in the ask box, or use Send this to Huston Logic."].map(li).join("")}</ol>
 ${from !== "" ? `<p>Questions? ${esc(from)}.</p>` : ""}
 </section>`;
 }

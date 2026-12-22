@@ -137,9 +137,11 @@ async function serveOwner(rig: OwnerRig): Promise<{ base: string; posts: Post[];
         res.writeHead(response.status, Object.fromEntries(response.headers));
         res.end(body);
       } catch (error) {
+        // The cause goes to the test log, never into the page the browser gets.
+        console.error("serveOwner:", error);
         record(500);
         res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
-        res.end(error instanceof Error ? error.message : String(error));
+        res.end("The test server failed. The cause is in the test log.");
       }
     })();
   });
@@ -227,7 +229,12 @@ test("a sandboxed frame cannot post the owner's form", async ({ page }) => {
     const form = await copiedRemoveForm(page, server.base, id);
     hostile = await serveHostile(`<iframe title="Offer" sandbox="allow-forms" srcdoc="${attr(form)}"></iframe>`);
     await page.goto(hostile.url);
-    await page.frameLocator("iframe").getByRole("button", { name: "Send" }).click();
+    // Sent by the keyboard, and the request itself is awaited. A pointer click into the frame once sent nothing in a full run
+    // (never reproduced, 160 runs under load); a key press does not depend on where the frame is drawn, and a lost send now
+    // fails on this wait, not on the count below.
+    const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().startsWith(server.base));
+    await page.frameLocator("iframe").getByRole("button", { name: "Send" }).press("Enter");
+    await sent;
     // The owner page forbids framing, so the frame shows nothing to check: the server's record is what was answered.
     await expect.poll(() => server.posts.length).toBe(1);
     expect(server.posts).toEqual([REFUSED]);

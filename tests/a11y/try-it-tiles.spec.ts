@@ -1,5 +1,5 @@
 import { expect, test, type Route } from "@playwright/test";
-import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, expectNoWrites, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, openTryDemo, order, OTHER_PAGE, otherPageUrl, PDF, photoPage, PNG, press, sheet, tile, watch, webkitHeaders } from "./edit-sheet-support";
+import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, expectNoWrites, headline, isTouch, openScreen, openSheet, openTryDemo, order, OTHER_PAGE, otherPageUrl, PDF, photoPage, PNG, press, sheet, tile, watch, webkitHeaders, openMore, fromChanges } from "./edit-sheet-support";
 import { registry } from "../../src/blocks/definitions";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
 
@@ -13,23 +13,23 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await webkitHeaders(page, browserName);
   });
 
-  test("a headline opens the tiles, Text types at once, and nothing is sent", async ({ page }, testInfo) => {
+  test("a headline's More is the tiles, its words are typed at once, and nothing is sent", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await headline(page).scrollIntoViewIfNeeded();
-    await press(headline(page), touch);
-    const dlg = sheet(page, HEADLINE_LABEL);
-    await expect(tile(dlg, "Text")).toBeFocused();
-    for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
+    await openMore(page, headline(page), touch);
+    const dlg = sheet(page, "More");
+    await expect(dlg.locator(".sbody :focus")).toHaveCount(1);
+    for (const name of ["Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
     expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
     await axeClean(page);
     await page.keyboard.press("Escape");
     await changeWords(page, headline(page), touch, "Demo words");
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expectNoWrites(seen);
   });
 
@@ -39,7 +39,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await changeWords(page, headline(page), touch, "Words that travel");
-    await press(headline(page), touch);
+    await openMore(page, headline(page), touch);
     const pages = await openScreen(page, sheet(page), "Switch page", touch);
     await expect(pages.locator('[aria-current="page"]')).toHaveCount(1);
     await axeClean(page);
@@ -50,28 +50,26 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(form.getByRole("alert")).toContainText("50 to 160");
     await form.getByLabel("Description for search").fill("A description for search that is long enough to be kept, written in the demo.");
     await form.getByRole("button", { name: "Save" }).click();
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 
-    await press(headline(page), touch);
+    await openMore(page, headline(page), touch);
     const again = await openScreen(page, sheet(page), "Switch page", touch);
     await again.getByRole("button", { name: OTHER_PAGE.name, exact: true }).click();
     await expect(page).toHaveURL(otherPageUrl("\\?try-it"));
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     // Reset clears the kept draft.
-    await Promise.all([page.waitForEvent("load"), bar.getByRole("button", { name: "Reset" }).click()]);
+    await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await page.goto("/?try-it");
     await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 
-  test("a footer phone shows the every-page line on its tile screen", async ({ page }, testInfo) => {
+  test("a footer phone shows the every-page line under More", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.goto("/?try-it");
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
     const phone = page.locator('footer [data-hl-f="/phone"]');
-    await phone.scrollIntoViewIfNeeded();
-    await press(phone, touch);
-    const dlg = sheet(page, "Phone number");
+    const dlg = await openMore(page, phone, touch, "Phone number");
     await expect(dlg.getByText(EVERY)).toBeVisible();
     await axeClean(page);
   });
@@ -82,7 +80,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    await press(headline(page), touch);
+    await openMore(page, headline(page), touch);
     const style = await openScreen(page, sheet(page), "Style", touch);
     if (await brandFixedRefusal(style)) return;
     await expect(style.getByText(EVERY)).toBeVisible();
@@ -90,7 +88,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await axeClean(page);
     const var0 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim());
     await style.getByRole("button", { name: brandColors().otherName }).click();
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim())).not.toBe(var0);
     await style.getByRole("button", { name: "Brand color: pale yellow (#f5e663), hard to read" }).click();
     await expect(style.getByRole("alert").filter({ hasText: /\S/ })).toContainText("hard to read");
@@ -101,7 +99,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(fonts.getByText("New fonts show on the page once published.")).toHaveCount(0);
     await axeClean(page);
     await fonts.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(tile(sheet(page, HEADLINE_LABEL), "Style")).toBeFocused();
+    await expect(tile(sheet(page, "More"), "Style")).toBeFocused();
     expectNoWrites(seen);
   });
 
@@ -125,7 +123,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const img = page.locator("#fixed-test-img");
     await img.scrollIntoViewIfNeeded();
     await press(img, touch);
-    const send = await openScreen(page, sheet(page, "Photo"), "Send this to Huston Logic", touch);
+    const send = await openScreen(page, sheet(page, "Part of the design"), "Send this to Huston Logic", touch);
     await expect(send.getByText("On your own site, this sends your request to Huston Logic.")).toBeVisible();
     await send.getByLabel("What would you like Huston Logic to do?").fill("Change this picture, please.");
     await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
@@ -141,7 +139,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const before = await order(page);
-    await press(headline(page), touch);
+    await openMore(page, headline(page), touch);
     const view = await openScreen(page, sheet(page), "New", touch);
     await axeClean(page);
     await view.getByRole("button", { name: "Section", exact: true }).click();
@@ -185,8 +183,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const img = holder.locator("img");
     const alt = await img.getAttribute("alt");
     const sheetNow = await openSheet(page, holder, touch, "Photo");
-    const image = await openScreen(page, sheetNow, "Image", touch);
-    await press(image.getByRole("button", { name: "Pick from your files" }), touch);
+    await press(sheetNow.getByRole("button", { name: "Pick from your files" }), touch);
     const picker = sheet(page, "Pick from your files");
     await expect(picker.getByText("menu.pdf")).toHaveCount(0);
     await axeClean(page);
@@ -194,7 +191,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(img).toHaveAttribute("src", /^data:image\/png/);
     await expect(img).toHaveAttribute("alt", alt!);
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     // The files are kept with the demo's draft in this tab (so they are still listed after a move to another page); Reset clears it.
     const kept = await page.evaluate(() => sessionStorage.getItem("hl-try-draft") ?? "");
     expect(kept).toContain("team.png");
@@ -228,39 +225,39 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(questions).toHaveCount(3);
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(1);
     await expect(questions.nth(2)).toBeFocused();
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await changeWords(page, questions.nth(2), touch, "Do you deliver?");
     await expect(questions.nth(2)).toHaveText("Do you deliver?");
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await axeClean(page);
 
     await questions.nth(0).scrollIntoViewIfNeeded();
     const q = await openSheet(page, questions.nth(0), touch, "Question");
-    const section = await openScreen(page, q, "Section", touch);
+    const section = q;
     await press(section.getByRole("button", { name: "Take out this item" }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
     await expect(strip).toBeVisible();
-    await expect(bar.getByText("3 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
     await axeClean(page);
     // (The draft's trip to another page and back is the "Page" test's and the history spec's.)
-    await expect(bar.getByText("3 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
     await expect(page.getByRole("group", { name: /^Item taken out, not published/ })).toBeVisible();
     await expect(questions.filter({ hasText: "Do you deliver?" })).toHaveCount(1);
     await page.getByRole("group", { name: /^Item taken out, not published/ }).getByRole("button", { name: /^Take back/ }).click();
     await expect(page.getByRole("group", { name: /^Item taken out, not published/ })).toHaveCount(0);
-    await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 
     // The list's own minimum holds: at one question left, Take out says why.
     await questions.nth(2).scrollIntoViewIfNeeded();
     const n = await openSheet(page, questions.nth(2), touch, "Question");
-    await press((await openScreen(page, n, "Section", touch)).getByRole("button", { name: "Take out this item" }), touch);
+    await press(n.getByRole("button", { name: "Take out this item" }), touch);
     await questions.nth(0).scrollIntoViewIfNeeded();
     const a = await openSheet(page, questions.nth(0), touch, "Question");
-    await (await openScreen(page, a, "Section", touch)).getByRole("button", { name: "Take out this item" }).click();
+    await a.getByRole("button", { name: "Take out this item" }).click();
     await questions.nth(1).scrollIntoViewIfNeeded();
     const b = await openSheet(page, questions.nth(1), touch, "Question");
-    const s4 = await openScreen(page, b, "Section", touch);
+    const s4 = b;
     await expect(s4.getByRole("button", { name: "Take out this item" })).toHaveAttribute("aria-disabled", "true");
     await expect(s4.getByText(/needs at least 1 question/)).toBeVisible();
     await page.keyboard.press("Escape");

@@ -24,7 +24,7 @@ function stripTypes(code) {
 }
 
 /** Source text with its imports removed and `export ` dropped, so the files can share one function scope. */
-function flatten(code) {
+export function flatten(code) {
   const imports = /^import\b[^;]*;[ \t]*\n?/gm;
   // Strip mode pads every removed type with spaces to keep columns; the padding is trimmed and empty lines dropped.
   return stripTypes(code).replace(imports, "").replace(/[ \t]+$/gm, "").replace(/\n{2,}/g, "\n").replace(/^export\s+(?=(?:const|function|let|class)\b)/gm, "").replace(/^export\s*\{[^}]*\};?[ \t]*\n?/gm, "");

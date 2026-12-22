@@ -52,7 +52,7 @@ test("hiding a section is a set on /hidden, and it publishes as hidden: true", a
   assert.equal(s.layout?.entries[2].hidden, true);
   assert.equal(s.layout?.entries[2].fileHidden, false);
   assert.equal(s.draft.count, 1);
-  assert.equal(s.history.undo, "hid Numbered steps on Help");
+  assert.equal(s.history.undo, "hid this part of the page: \u201cWhat happens next\u201d on Help");
   const file = await publish(t);
   assert.equal(file.blocks[2].hidden, true);
   assert.equal(file.blocks[1].hidden, undefined);
@@ -151,7 +151,7 @@ test("move-item swaps with the next item and publishes as remove_item and insert
   assert.deepEqual((moved.data as LayoutSaveData).list?.refs, [1, 0, 2]);
   const s = await state(t);
   assert.deepEqual(faq(s)?.refs, [1, 0, 2]);
-  assert.match(s.history.undo ?? "", /^moved .+ down in .+ on Help$/);
+  assert.equal(s.history.undo, "moved question 1 down on Help");
   const ops = operationsFor({ edits: [], layouts: {}, pages: {}, lists: { "/help": { "1|/items": { removed: [], added: [], base: [item(1), item(2), item(3)], order: [1, 0, 2] } } } });
   assert.deepEqual(ops, [
     { op: "remove_item", page: "/help", pointer: "/blocks/1/content/items", at: 2 },
@@ -207,5 +207,5 @@ test("the change list names a reorder and a hide, each with a way back", async (
   ok(await save(t, "/blocks/2/hidden", true));
   const rows = (await state(t)).draft.changes ?? [];
   assert.ok(rows.some((row) => /Reordered/.test(row.text)));
-  assert.ok(rows.some((row) => row.text === "Hidden: Numbered steps"));
+  assert.ok(rows.some((row) => row.text === "Hid this part of the page: \u201cWhat happens next\u201d"));
 });

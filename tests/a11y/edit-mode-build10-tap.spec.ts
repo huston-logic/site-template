@@ -8,8 +8,8 @@ registerCases({
   name: "owner",
   url: "/",
   bar: "Edit mode",
-  ready: "No unpublished changes",
-  one: "1 unpublished change",
+  ready: "No changes yet",
+  one: "1 change",
   setup: async (page: Page, context, browserName) => {
     await ownerSession(page, context, browserName, undefined, { assets });
   },

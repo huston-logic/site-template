@@ -1,0 +1,21 @@
+// The editor's layers, in the order they run. Each has a marker in script.ts, a file here and a twin for the demo in ../try-it/layers/.
+// docs/EDITING.md, "Layers and shared rules".
+import { HOURS_SCRIPT } from "./hours.ts";
+import { LISTS_SCRIPT } from "./lists.ts";
+import { LOOKS_SCRIPT } from "./looks.ts";
+import { NUDGES_SCRIPT } from "./nudges.ts";
+import { PHOTOS_SCRIPT } from "./photos.ts";
+import { POST_SCRIPT } from "./post.ts";
+import { QUICK_SCRIPT } from "./quick.ts";
+
+export const LAYERS = [
+  ["/*HL_QUICK*/", QUICK_SCRIPT],
+  ["/*HL_HOURS*/", HOURS_SCRIPT],
+  ["/*HL_LISTS*/", LISTS_SCRIPT],
+  ["/*HL_PHOTOS*/", PHOTOS_SCRIPT],
+  ["/*HL_POST*/", POST_SCRIPT],
+  ["/*HL_NUDGES*/", NUDGES_SCRIPT],
+  ["/*HL_LOOKS*/", LOOKS_SCRIPT],
+] as const satisfies readonly (readonly [string, string])[];
+
+export type LayerMarker = (typeof LAYERS)[number][0];

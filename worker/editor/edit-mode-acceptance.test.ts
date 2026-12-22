@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { SHARED_SCRIPT } from "./edit-mode/shared.generated.ts";
 import { beforeEach, test } from "node:test";
 import { DEFAULT_UPLOADS } from "../config.ts";
 import { resetAccessKeyCache } from "./access.ts";
@@ -105,7 +106,9 @@ test("the script is served with its boot line and never assigns HTML", async () 
   assert.equal(boot.colors.green, "#1e4fa3");
   assert.equal(typeof boot.photoBytes, "number");
   assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\son[a-z]+=/);
-  assert.doesNotMatch(text, /[`]|\$\{/);
+  // The hand-written script lives in a raw template string, so it has neither; the generated rules (shared.generated.ts) are a JSON string and may.
+  assert.ok(text.includes(SHARED_SCRIPT));
+  assert.doesNotMatch(text.replace(SHARED_SCRIPT, ""), /[`]|\$\{/);
 });
 
 test("a headline and a photo: save, reload the draft, review, publish, go live, undo", async () => {

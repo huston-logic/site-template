@@ -709,14 +709,15 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
       await page.locator("dialog.sheet").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
       await pause(300);
     };
-    const openSheet = async () => {
+    /** The headline's More or Ask: the quiet buttons that go with its words. */
+    const openSheet = async (which = "more") => {
       await toTop();
       await tapQuiet(headline);
-      await sheet().waitFor({ timeout: 8000 });
+      await tapQuiet(page.locator(`[data-act="${which}"]`).filter({ visible: true }).last());
+      await page.locator("dialog.sheet[open]").waitFor({ timeout: 8000 });
       await settle(800);
     };
     const askLine = page.getByLabel("Ask for a change", { exact: false });
-    const hasAskLine = async () => (await askLine.count()) > 0;
 
     for (let i = 0; i < beats.length; i += 1) {
       beatIndex = i;
@@ -730,13 +731,6 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
           await holdPoint(headline, Math.max(holdMs(first) - 450 - TAP_AFTER_MS, POINT_MS), mark);
           await tapNow(headline);
         });
-        await sheet().waitFor({ timeout: 8000 });
-        await settle(800);
-        const text = tile(sheet(), /^(Text|Button)$/);
-        await shoot({ zoomOn: text }, () => tapOn(text, { ms: 600, arrow: false }));
-        await settle(800);
-        const change = sheet().getByRole("button", { name: "Change the words", exact: true });
-        if (await change.isVisible()) await shoot({ zoomOn: change }, () => tapOn(change, { ms: 600, arrow: false }));
         const box = page.locator("[contenteditable]").first();
         await box.waitFor();
         await settle(700);
@@ -769,7 +763,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
         await showResult({ avoid: headline, card: second });
       } else if (beat.action === "ask") {
         await closeSheet();
-        await openSheet();
+        await openSheet("ask");
         if (args.live) {
           const line = askLine.first();
           await shoot({ zoomOn: line, card: first }, async () => {
@@ -780,7 +774,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
             await line.pressSequentially(beat.typed, { delay: TYPE_DELAY_MS });
             await pause(300);
           });
-        } else if (await hasAskLine()) {
+        } else {
           const line = askLine.first();
           await shoot({ zoomOn: line, card: first, still: true }, async (mark) => {
             await holdPoint(line, POINT_MS, () => {});
@@ -788,22 +782,8 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
             await sheetToTop();
             await pause(300);
           });
-        } else {
-          // Before the ask line: Text, Rewrite it for me, then the greyed box.
-          await tapQuiet(tile(sheet(), /^(Text|Button)$/));
-          await settle(600);
-          await tapQuiet(tile(sheet(), "Rewrite it for me"));
-          await settle(900);
-          const box = sheet().locator("textarea").first();
-          await shoot({ zoomOn: box, card: first }, async () => {
-            await box.evaluate((el) => window.__rec.point(el));
-            await pause(POINT_MS);
-            await box.evaluate(() => window.__rec.clear());
-            await typeInto(box, beat.typed, TYPE_DELAY_MS);
-            await pause(300);
-          });
         }
-        await shoot({ zoomOn: (await hasAskLine()) ? askLine.first() : sheet().locator("textarea").first(), card: second }, async () => {
+        await shoot({ zoomOn: askLine.first(), card: second }, async () => {
           await sheetToTop();
           await pause(250);
           await sheetToTop();

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, pageFiles, press, sheet } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, pageFiles, press, sheet, openAsk } from "./edit-sheet-support";
 
 // Edit mode build 8, PR 2 (docs/superpowers/specs/2026-12-13-edit-mode-build-8-design.md, V1 to V4) as the owner sees it at 390 wide:
 // the Business tile, the facts (opening hours drawn on the page at once) and the voice, which the ask carries to the AI. Every /owner/**
@@ -42,7 +42,7 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
   const rig = await ownerSession(page, context, browserName, files(), { assets, ...(ai ? { ai } : {}) });
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   return { bar, requests: (rig as unknown as { requests: unknown[] }).requests };
 }
 
@@ -84,7 +84,7 @@ test("Save facts draws the new hours on the page, refuses a bad time next to its
   await view.getByLabel("Saturday closes", { exact: true }).fill("14:00");
   const save = view.getByRole("button", { name: "Save facts" });
   await press(save, touch);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(hours.getByText("Saturday", { exact: true })).toBeVisible();
   await expect(hours.getByText("10 am to 2 pm")).toBeVisible();
   await expect(save).toBeFocused();
@@ -103,7 +103,7 @@ test("Save facts draws the new hours on the page, refuses a bad time next to its
   expect(await closes.getAttribute("aria-describedby")).toContain(refusalId ?? "none");
   await expect(view.getByLabel("Don't show opening hours")).not.toHaveAttribute("aria-invalid", "true");
   await axeClean(page);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(hours.getByText("Sunday")).toHaveCount(1);
   await expect(hours.getByText("15 pm")).toHaveCount(0);
 
@@ -123,20 +123,21 @@ test("Save voice keeps the words, and the next ask carries the voice and the fac
   await view.getByLabel("Saturday opens", { exact: true }).fill("10:00");
   await view.getByLabel("Saturday closes", { exact: true }).fill("14:00");
   await press(view.getByRole("button", { name: "Save facts" }), touch);
-  await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await view.getByLabel("How it sounds, in three words").fill("calm, plain, warm");
   await view.getByLabel("One example sentence").fill("We find the problem before it finds you.");
   const saveVoice = view.getByRole("button", { name: "Save voice" });
   await press(saveVoice, touch);
-  await expect(bar.getByText("3 unpublished changes")).toBeVisible();
+  await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
   await expect(saveVoice).toBeFocused();
 
   await press(view.getByRole("button", { name: "Back" }), touch);
-  const again = await openScreen(page, sheet(page, HEADLINE_LABEL), "Business", touch);
+  const again = await openScreen(page, sheet(page, "More"), "Business", touch);
   await expect(again.getByLabel("How it sounds, in three words")).toHaveValue("calm, plain, warm");
   await press(again.getByRole("button", { name: "Back" }), touch);
-  const text = await openScreen(page, sheet(page, HEADLINE_LABEL), "Text", touch);
-  await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
+  await press(sheet(page, "More").getByRole("button", { name: "Back" }), touch);
+  await expect(sheet(page)).toBeHidden();
+  await openAsk(page, headline(page), touch);
   const ask = sheet(page);
   await ask.getByLabel("Ask for a change").fill("make the headline shorter");
   await activate(page, ask.getByRole("button", { name: "Send", exact: true }), touch);

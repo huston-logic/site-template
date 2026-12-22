@@ -77,9 +77,12 @@ const TEXT_FIELDS: Fields = {
 const digits = (value: string) => value.replace(/\D/g, "");
 
 /** True for a real phone number: digits, spaces and + ( ) - . only, 7 to 20 characters, at least 7 digits. */
-function isPhone(value: string): boolean {
+export function isPhone(value: string): boolean {
   return value.length >= 7 && value.length <= 20 && PHONE_CHARS.test(value) && digits(value).length >= 7;
 }
+
+/** True for one plain email address. */
+export const isEmail = (value: string): boolean => EMAIL_RE.test(value);
 
 function isHttpsAddress(value: string): boolean {
   if (/[\s\u0000-\u001f]/.test(value)) return false;
@@ -111,7 +114,7 @@ export function validateBusiness(data: unknown, ctx: Context): string[] {
   }
   if (email !== undefined) {
     if (typeof email !== "string") out.push(`${WHERE}: "email" must be text.`);
-    else if (email !== "" && !PLACEHOLDER.test(email) && !EMAIL_RE.test(email)) {
+    else if (email !== "" && !PLACEHOLDER.test(email) && !isEmail(email)) {
       out.push(`${WHERE}: "email" is "${email.slice(0, 60)}", which is not one email address like name@example.com.`);
     }
   }

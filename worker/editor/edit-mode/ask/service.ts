@@ -38,7 +38,7 @@ import { RequestKv } from "./request-kv.ts";
 import { buildPlanContext, buildPlanPrompt, filesBlock, planTools, readPlan, runPlan } from "./plan.ts";
 import { buildPrompt, type AskField, type PageSection } from "./prompt.ts";
 import { callAsk, type ProviderResult } from "./provider.ts";
-import { buildSuggestPrompt, checkedOptions, suggestTools, type SuggestField } from "./suggest.ts";
+import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 
 /** The page's blocks without the words of list items the owner has taken out: like a removed section's, they are not published. */
 export function withoutTakenOut(data: EditStateData): NonNullable<EditStateData["page"]>["blocks"] {
@@ -294,8 +294,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const answer = async (status: number, body: Omit<SuggestAnswer, "credits">, withCredits = true) => ({ status, body: withCredits ? { ...body, credits: await meter.credits() } : body });
     const refused = (message: string, withCredits = true) => answer(400, { ok: false, outcome: "refused", message, problems: [message] }, withCredits);
     if (!isObject(raw)) return refused("That wasn't understood.", false);
-    const { page, pointer, style } = raw;
+    const { page, pointer, style, typed } = raw;
     if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return refused("Say which page the words are on.", false);
+    if (typed !== undefined && typeof typed !== "string") return refused("That wasn't understood.", false);
     if (typeof pointer !== "string" || !/^\/blocks\/(\d+|@[a-z0-9]{6})\/content\/.+/.test(pointer)) return refused("Say which words you mean.", false);
     if (typeof style !== "string" || !(SUGGEST_STYLES as readonly string[]).includes(style)) return refused("That kind of suggestion isn't available.", false);
 
@@ -316,7 +317,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (found.kind !== "text") return refused(SUGGEST_NOT_TEXT);
     const draft = data.draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
     const value = draft ? draft.value : found.live;
-    const current = typeof value === "string" ? value : "";
+    const current = typedWords(typed, found.max) ?? (typeof value === "string" ? value : "");
     if (current.trim() === "") return refused(SUGGEST_EMPTY);
     const field: SuggestField = { label: found.label, max: found.max, min: found.min, current };
 

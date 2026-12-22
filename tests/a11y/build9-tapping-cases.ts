@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { item, YOUTUBE } from "./build9-tapping-support";
-import { axeClean, DESIGNED, designName, isTouch, openSheet, ownerSession, press, SECOND_TEXT, sheet, tile } from "./edit-sheet-support";
+import { axeClean, DESIGNED, designName, isTouch, openSheet, ownerSession, press, SECOND_TEXT, sheet, tile, openThing, fromChanges } from "./edit-sheet-support";
 
 // Edit mode build 9, PR 3 (T1, T2): add and take out collection items, a section's design and a video's address, by tapping.
 // Owner and demo run the same checks at 390 wide. Nothing is published; the demo writes nothing anywhere.
@@ -47,16 +47,14 @@ export function registerCases(mode: Mode): void {
       await press(list.getByRole("button", { name: /^Take back: Added team member: Bea Cole/ }), touch);
       await expect(bar(page).getByText(mode.ready, { exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
-      await press(bar(page).getByRole("button", { name: /^Undo: took out team member/ }), touch);
+      await fromChanges(page, /^Undo: took out team member/, touch);
       await expect(bar(page).getByText(mode.one)).toBeVisible();
     });
 
     test("Take out this team member is one change, Take back puts it back, and a testimonial can be taken out but never added", async ({ page }, testInfo) => {
       const touch = isTouch(testInfo);
       let dlg = await openSheet(page, item(page, "item:team/ann"), touch);
-      await press(tile(dlg, "Section"), touch);
-      const section = sheet(page, "Section");
-      await expect(section).toBeVisible();
+      const section = dlg;
       await expect(section.getByRole("button", { name: "Take out this team member" })).toBeVisible();
       await within(page);
       await press(section.getByRole("button", { name: "Take out this team member" }), touch);
@@ -72,7 +70,7 @@ export function registerCases(mode: Mode): void {
       dlg = await openSheet(page, item(page, "item:testimonials/kim"), touch);
       await press(tile(dlg, "New"), touch);
       const news = sheet(page, "New");
-      const add = news.getByRole("button", { name: "Add a testimonial", exact: true });
+      const add = news.getByRole("button", { name: "Add a review", exact: true });
       await expect(add).toHaveAttribute("aria-disabled", "true");
       await expect(news.getByText("New reviews need the client's written OK first. Send this to Huston Logic.")).toBeVisible();
       await expect(news.getByRole("button", { name: "Send this to Huston Logic" })).toBeVisible();
@@ -82,16 +80,15 @@ export function registerCases(mode: Mode): void {
     test("a taken-out item is marked, offers Take back and not its words, and Take back brings its words back", async ({ page }, testInfo) => {
       const touch = isTouch(testInfo);
       let dlg = await openSheet(page, item(page, "item:team/ann"), touch);
-      await press(tile(dlg, "Section"), touch);
-      await press(sheet(page, "Section").getByRole("button", { name: "Take out this team member" }), touch);
+      await press(dlg.getByRole("button", { name: "Take out this team member" }), touch);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.locator('[data-hl-doc="item:team/ann"]')).toHaveAttribute("data-hl-docout", "");
       await expect(page.locator("#hl-edit-host")).toBeAttached();
-      dlg = await openSheet(page, item(page, "item:team/ann"), touch);
-      await expect(dlg.getByRole("button", { name: "Take back this team member" })).toBeVisible();
+      dlg = await openThing(page, item(page, "item:team/ann"), touch);
+      await expect(dlg.getByRole("button", { name: "Take back", exact: true })).toBeVisible();
       await expect(dlg.getByRole("button", { name: "Text", exact: true })).toHaveCount(0);
       await axeClean(page);
-      await press(dlg.getByRole("button", { name: "Take back this team member" }), touch);
+      await press(dlg.getByRole("button", { name: "Take back", exact: true }), touch);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.locator('[data-hl-doc="item:team/ann"]')).not.toHaveAttribute("data-hl-docout", "");
       await expect(bar(page).getByText(mode.ready, { exact: true })).toBeVisible();
@@ -101,9 +98,8 @@ export function registerCases(mode: Mode): void {
       const touch = isTouch(testInfo);
       // A section of this site's Home that lists two designs; a site whose Home has none must say its section has only one.
       const dlg = await openSheet(page, page.locator((DESIGNED?.text ?? SECOND_TEXT).selector).first(), touch);
-      await press(tile(dlg, "Section"), touch);
-      await press(sheet(page, "Section").getByRole("button", { name: "Design", exact: true }), touch);
-      const design = sheet(page, "Design");
+      await press(dlg.getByRole("button", { name: "How this part looks", exact: true }), touch);
+      const design = sheet(page, "How this part looks");
       await expect(design).toBeVisible();
       if (!DESIGNED) {
         await expect(design.getByText("This section has only one design here.")).toBeVisible();
@@ -122,8 +118,7 @@ export function registerCases(mode: Mode): void {
     test("a video's address: a good one is kept, one off the allowlist is refused in plain words", async ({ page }, testInfo) => {
       const touch = isTouch(testInfo);
       const dlg = await openSheet(page, item(page, "item:videos/kiln"), touch);
-      await press(tile(dlg, "Section"), touch);
-      await press(sheet(page, "Section").getByRole("button", { name: "Change the video address" }), touch);
+      await press(dlg.getByRole("button", { name: "Change the video address" }), touch);
       const link = sheet(page, "Video address");
       await expect(link.getByLabel("Video address")).toHaveValue(YOUTUBE);
       await axeClean(page);

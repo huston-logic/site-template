@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, openScreen, openSheet, ownerSession, sheet } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, ownerSession, sheet, openAsk } from "./edit-sheet-support";
 
 // Asks in three sizes (build 9, PR 2) in a real browser at 390 wide, signed in as the owner, with the rig's scripted fake AI: "make over"
 // is a medium ask (said back, then Build), "calculator" is big and "payments" needs Huston Logic, "partial" makes the plan hold a step
@@ -11,17 +11,14 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
   await ownerSession(page, context, browserName, undefined, { ai, assets });
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
-  await expect(bar.getByText("No unpublished changes")).toBeVisible();
+  await expect(bar.getByText("No changes yet")).toBeVisible();
   return bar;
 }
 
-/** The ask view of the sheet, opened from the headline: tap or Enter on it, then the "Something else" row. */
+/** The ask view of the sheet, opened from the headline: tap or Enter on it, then Ask under the words. */
 async function openAskView(page: Page, touch: boolean): Promise<Locator> {
-  const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
-  const text = await openScreen(page, dlg, "Text", touch);
-  await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   const view = sheet(page);
-  await expect(view).toBeVisible();
   return view;
 }
 
@@ -68,7 +65,7 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     await expect(undo).toBeVisible();
     await activate(page, undo, touch);
     await expect(headline(page)).toHaveText(original);
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await axeClean(page);
   });
 
@@ -120,7 +117,7 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     await expect(view.getByRole("listitem").filter({ hasText: "a link to Instagram" })).toBeVisible();
     await expect(view.getByRole("listitem").filter({ hasText: "a step I did not understand" })).toBeVisible();
     await expect(headline(page)).toHaveText("A fresh second line");
-    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
+    await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await axeClean(page);
     await activate(page, view.getByRole("button", { name: "Done", exact: true }), touch);
     await expect(view).toBeHidden();
