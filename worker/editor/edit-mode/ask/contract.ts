@@ -97,6 +97,9 @@ export const ASK_TOOLS = { change: "change_text", question: "ask_owner", cannot:
 /** The three more tools of Edit mode's build 4 (design S10): add, move or remove a section. Offered with the three above, never alone. */
 export const ASK_SECTION_TOOLS = { add: "add_section", move: "move_section", remove: "remove_section" } as const;
 
+/** One more tool of the first call (build 12, 6.3): a day off or different hours. The Worker checks its days and saves it the way the closure screen does. */
+export const HOURS_TOOL = "special_hours";
+
 /** Dollars per million tokens (A11). Cache writes cost 1.25 times the input price, cache reads 0.1 times. */
 export const ASK_PRICES: Record<AskModel, { input: number; output: number }> = {
   "claude-haiku-5-5": { input: 0.1, output: 0.5 },

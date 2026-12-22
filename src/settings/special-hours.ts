@@ -30,7 +30,8 @@ export function dayAfter(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-const specialWeekday = (date: string): string => SPECIAL_WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()] ?? "";
+/** "Thursday" for a date. */
+export const weekdayName = (date: string): string => SPECIAL_WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()] ?? "";
 
 /** "December 26"; with `today`, the year too when it is not this year's. */
 export function shortDate(date: string, today?: string): string {
@@ -40,7 +41,7 @@ export function shortDate(date: string, today?: string): string {
 
 /** "Thursday, November 26", or "Thursday, December 24 to Saturday, December 26" for more than one day. */
 export function formatDates(from: string, to: string, today?: string): string {
-  const day = (date: string): string => `${specialWeekday(date)}, ${shortDate(date, today)}`;
+  const day = (date: string): string => `${weekdayName(date)}, ${shortDate(date, today)}`;
   return from === to ? day(from) : `${day(from)} to ${day(to)}`;
 }
 
@@ -59,7 +60,7 @@ function specialEntryProblem(entry: unknown): string | null {
   if (label !== undefined && (typeof label !== "string" || label.trim() === "" || label.trim().length > SPECIAL_LABEL_MAX || /[<>\r\n]|\[\[/.test(label))) {
     return `The name for these days takes up to ${SPECIAL_LABEL_MAX} letters, in plain words.`;
   }
-  const day = specialWeekday(from);
+  const day = weekdayName(from);
   if (closed === true && opens === undefined && closes === undefined) return null;
   if (closed !== undefined || opens === undefined || closes === undefined) return `${day} must be closed, or have an opening and a closing time.`;
   if (typeof opens !== "string" || typeof closes !== "string" || !SPECIAL_TIME_RE.test(opens) || !SPECIAL_TIME_RE.test(closes)) return `${day} needs real times, like 09:00 and 17:00.`;
