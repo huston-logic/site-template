@@ -29,6 +29,7 @@
     "report:marks": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/marks-report.mjs",
     "report:lists": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/lists-report.mjs",
     "report:taps": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tap-report.mjs",
+    "sim:owner": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/owner-sim.mjs",
     "strip:images": "node scripts/strip-image-metadata.mjs",
     "import:catalog": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/import-catalog.mjs",
     "backfill:certificates": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/backfill-gift-certificates.mjs",
