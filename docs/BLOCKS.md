@@ -1318,62 +1318,6 @@ The upcoming events from your Events collection, soonest first, each with its da
 }
 ```
 
-## Price list (`price-list`)
-
-A heading and a list of things with a price each, such as services, a menu or a price list. Each has a name, an optional line and a price.
-
-**Where it can go:** anywhere, up to 4 times.
-
-**Variants** (set with `variant`; the first is used when it is left out):
-
-- `list` (default): One column of rows: the name and its line on the left, the price on the right, with soft dividers. On wide screens the headline sits beside the rows.
-- `two-column`: The rows sit in two columns on wide screens and tablets, read down one and then the other, and in one column on phones.
-
-**Fields** (inside `content`):
-
-| Field | What it is | Required | Limits |
-| --- | --- | --- | --- |
-| `heading` | Headline | yes | up to 90 characters |
-| `intro` | Paragraph | no | up to 240 characters |
-| `items` | Items | yes | 1 to 30 items |
-| `items[].name` | Name | yes | up to 60 characters |
-| `items[].detail` | Line under the name | no | up to 140 characters |
-| `items[].price` | Price | yes | up to 24 characters |
-| `note` | Line at the end | no | up to 160 characters |
-
-**Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
-
-**Example:**
-
-```json
-{
-  "heading": "A short heading for the price list",
-  "intro": "A sentence that says what the prices cover.",
-  "items": [
-    {
-      "name": "A short name for the first thing",
-      "detail": "A line that says what is included.",
-      "price": "$12"
-    },
-    {
-      "name": "A short name for the second thing",
-      "price": "$18.50"
-    },
-    {
-      "name": "A short name for the third thing",
-      "detail": "A line that says what is included.",
-      "price": "from $45"
-    },
-    {
-      "name": "A longer name for the fourth thing, with one more detail",
-      "detail": "A line that says what is included, and what a visitor should know before asking.",
-      "price": "$120"
-    }
-  ],
-  "note": "A small line about the prices, such as what is extra."
-}
-```
-
 ## Special offer (`offer`)
 
 An offer with a last day: a small line, a headline, a line of text and an optional button. After its last day the section is left out of the page.
@@ -1516,5 +1460,61 @@ Open jobs: a headline, a line of text, a list of jobs with a title and a line ea
     "label": "Ask about a job",
     "href": "/contact"
   }
+}
+```
+
+## Price list (`price-list`)
+
+A heading and a list of things with a price each, such as services, a menu or a price list. Each has a name, an optional line and a price.
+
+**Where it can go:** anywhere, up to 4 times.
+
+**Variants** (set with `variant`; the first is used when it is left out):
+
+- `list` (default): One column of rows: the name and its line on the left, the price on the right, with soft dividers. On wide screens the headline sits beside the rows.
+- `two-column`: The rows sit in two columns on wide screens and tablets, read down one and then the other, and in one column on phones.
+
+**Fields** (inside `content`):
+
+| Field | What it is | Required | Limits |
+| --- | --- | --- | --- |
+| `heading` | Headline | yes | up to 90 characters |
+| `intro` | Paragraph | no | up to 240 characters |
+| `items` | Items | yes | 1 to 30 items |
+| `items[].name` | Name | yes | up to 60 characters |
+| `items[].detail` | Line under the name | no | up to 140 characters |
+| `items[].price` | Price | yes | up to 24 characters |
+| `note` | Line at the end | no | up to 160 characters |
+
+**Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
+
+**Example:**
+
+```json
+{
+  "heading": "A short heading for the price list",
+  "intro": "A sentence that says what the prices cover.",
+  "items": [
+    {
+      "name": "A short name for the first thing",
+      "detail": "A line that says what is included.",
+      "price": "$12"
+    },
+    {
+      "name": "A short name for the second thing",
+      "price": "$18.50"
+    },
+    {
+      "name": "A short name for the third thing",
+      "detail": "A line that says what is included.",
+      "price": "from $45"
+    },
+    {
+      "name": "A longer name for the fourth thing, with one more detail",
+      "detail": "A line that says what is included, and what a visitor should know before asking.",
+      "price": "$120"
+    }
+  ],
+  "note": "A small line about the prices, such as what is extra."
 }
 ```

@@ -58,10 +58,11 @@ export const libraryBlocks: AnyBlockDefinition[] = [
   giftCardDefinition,
   bookingDefinition,
   eventListDefinition,
-  priceListDefinition,
   offerDefinition,
   beforeAfterDefinition,
   hiringDefinition,
+  // Last on purpose: it has nothing to tap, so no button sits half under the sticky header when a phone is scrolled to the end of /blocks (the a11y scan).
+  priceListDefinition,
 ];
 
 export const registry: AnyBlockDefinition[] = [...libraryBlocks, ...siteBlocks];
