@@ -77,8 +77,13 @@ test("the rule's order: a definition's own word, a photo, a button, a document, 
 });
 
 test("a price is one amount with a few words around it", () => {
-  for (const yes of ["$45", "from $750", "Starting at $1,250.00", "$12.50 per person", "£30", "€ 9.99", "$45/hour"]) assert.equal(isPrice(yes), true, yes);
-  for (const no of ["45", "$45 to $60", "Call us", "We charge a flat fee of $45 for a visit", "$45. No surprises", "", null, 45]) assert.equal(isPrice(no), false, String(no));
+  for (const yes of ["$45", "from $750", "Starting at $1,250.00", "$12.50 per person", "£30", "€ 9.99", "$45/hour", "45 €", "$00"]) assert.equal(isPrice(yes), true, yes);
+  for (const no of ["45", "$45 to $60", "Call us", "We charge a flat fee of $45 for a visit", "$45. No surprises", "45 people", "$5k", "20%", "", null, 45]) assert.equal(isPrice(no), false, String(no));
+});
+
+test("a day, with or without a time, is a Date", () => {
+  for (const kind of ["date", "datetime"]) assert.equal(ownerWord({ kind, pointer: "/start", label: "Starts", target: "item:events/e" }), "Date");
+  assert.equal(ownerWord({ kind: "date", pointer: "/endsOn", label: "Last day", value: "2026-12-26" }), "Date");
 });
 
 test("item words: the definition's own, then the section or the collection, else Item", () => {
