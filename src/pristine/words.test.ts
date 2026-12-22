@@ -99,3 +99,39 @@ test("a price that is zero", () => {
 test("quiet words warn of nothing", () => {
   assert.deepEqual(wordsWarnings("Things done well", "Headline"), []);
 });
+
+const fixOf = (text: string, keep: string[] = []): string | undefined => wordsWarnings(text, "Headline", keep).find((warning) => warning.id === "caps")?.fix?.value;
+
+test("the fix keeps I as I, and leaves i.e. alone", () => {
+  const table: [string, string][] = [
+    ["WHAT I DO AND HOW I HELP", "What I do and how I help"],
+    ["WHAT I DO FOR YOU", "What I do for you"],
+    ["HERE I'M HAPPY, I'VE SAID I'LL HELP AND I'D STAY", "Here I'm happy, I've said I'll help and I'd stay"],
+    ["SURE I’M OPEN LATE", "Sure I’m open late"],
+    ["AM I OPEN? YES, SO AM I.", "Am I open? Yes, so am I."],
+    ["ONE THING, I.E. BREAD", "One thing, i.e. bread"],
+    ["ME AND **I** AGREE", "Me and **I** agree"],
+    ["TIPI AND SKI TRIPS IN HAWAI'I", "Tipi and ski trips in hawai'i"],
+  ];
+  for (const [input, value] of table) assert.equal(fixOf(input), value, input);
+});
+
+test("the fix keeps the business's own name as the site writes it", () => {
+  const table: [string, string[], string][] = [
+    ["FRESH BREAD AT ACME TODAY", ["Acme"], "Fresh bread at Acme today"],
+    ["ACME POTTERY IS OPEN", ["Acme Pottery"], "Acme Pottery is open"],
+    ["COME SEE ACME POTTERY. ACME POTTERY LOVES YOU", ["Acme Pottery"], "Come see Acme Pottery. Acme Pottery loves you"],
+    ["ebay SELLERS WELCOME", ["eBay"], ""],
+    ["EBAY SELLERS WELCOME", ["eBay"], "eBay sellers welcome"],
+    ["ANNA'S SHOP SELLS BANANAS", ["Ann"], "Anna's shop sells bananas"],
+    ["VISIT ANN'S SHOP TODAY", ["Ann"], "Visit Ann's shop today"],
+    ["SHOP AT A+B (LEEDS) TODAY", ["A+B (Leeds)"], "Shop at A+B (Leeds) today"],
+    ["SHOP AT [[ACME]] TODAY NOW", ["Acme"], "Shop at [[ACME]] today now"],
+    ["OPEN ALL DAY LONG", ["[[CLIENT_NAME]]", ""], "Open all day long"],
+  ];
+  for (const [input, keep, value] of table) assert.equal(fixOf(input, keep), value === "" ? undefined : value, input);
+});
+
+test("a name the site itself writes in capitals is not shouting", () => {
+  assert.deepEqual(wordsWarnings("ACME POTTERY", "Headline", ["ACME POTTERY"]), []);
+});

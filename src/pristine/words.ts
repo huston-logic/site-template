@@ -40,27 +40,48 @@ function allCapitals(text: string): boolean {
   return words.length >= 2 && (all.match(/\p{L}/gu)?.length ?? 0) >= 8 && /\p{Lu}/u.test(all) && !/\p{Ll}/u.test(all);
 }
 
-/** Lower case, then a capital on the first letter of the text and of each sentence. Placeholders keep their own letters. */
-function sentenceCase(text: string): string {
+/** A lone "i", which English writes "I" ("I'm" too). Not the one in "i.e.", or a letter after a dot or an apostrophe. */
+const LONE_I = /(?<![\p{L}\p{N}.'’])i(?![\p{L}\p{N}]|\.\p{L})/gu;
+
+/** `text` with each of `names` written as given, wherever it stands as whole words in any case. Longer names go first. */
+function asWritten(text: string, names: readonly string[]): string {
+  let out = text;
+  for (const name of [...names].sort((a, b) => b.length - a.length)) {
+    if (name.trim() === "" || name.includes("[[")) continue;
+    const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "giu"), () => name.trim());
+  }
+  return out;
+}
+
+/** Lower case, then a capital on the first letter of the text and of each sentence, "I" and the names in `keep`. Placeholders keep their own letters. */
+function sentenceCase(text: string, keep: readonly string[]): string {
   const held = text.match(PLACEHOLDER) ?? [];
   let next = 0;
-  return text
+  const cased = text
     .replace(PLACEHOLDER, HELD)
     .toLowerCase()
-    .replace(/(^|[.!?](?:\*\*)? )([^\p{L}\uE000]*)(\p{L})/gu, (_, start: string, between: string, letter: string) => start + between + letter.toUpperCase())
-    .replace(/\uE000/g, () => held[next++] ?? "");
+    // The dot that ends "i.e." or "a.m." does not end a sentence.
+    .replace(/(^|(?<!\.\p{L})[.!?](?:\*\*)? )([^\p{L}\uE000]*)(\p{L})/gu, (_, start: string, between: string, letter: string) => start + between + letter.toUpperCase())
+    .replace(LONE_I, "I");
+  return asWritten(cased, keep).replace(/\uE000/g, () => held[next++] ?? "");
 }
 
 /** A price of nothing: an example left as it came. */
 const ZERO_PRICE = /^(?:from\s+)?\$\s*0+(?:\.0+)?$/i;
 
-/** What is worth one line about these words, never a refusal. `word` is what the thing is called ("Headline"). */
-export function wordsWarnings(text: string, word: string): WordsWarning[] {
+/**
+ * What is worth one line about these words, never a refusal. `word` is what the thing is called ("Headline"); `keep` holds the
+ * names the capitals fix writes as the site does (the business's own name).
+ */
+export function wordsWarnings(text: string, word: string, keep: readonly string[] = []): WordsWarning[] {
   void word; // No line names the thing yet: the screen that lists warnings puts its word beside each one.
   const found: WordsWarning[] = [];
   const placeholder = text.match(PLACEHOLDER)?.[0];
   if (placeholder !== undefined) found.push({ id: "placeholder", line: `This still says ${placeholder}.` });
   if (ZERO_PRICE.test(text.replace(/\*\*/g, "").trim())) found.push({ id: "zero-price", line: "This price still says $00." });
-  if (allCapitals(text)) found.push({ id: "caps", line: "This is all capitals. It reads as shouting.", fix: { label: "Use normal capitals", value: sentenceCase(text) } });
+  const calm = allCapitals(text) ? sentenceCase(text, keep) : text;
+  // Nothing to change (a name the site itself writes in capitals) is nothing to say.
+  if (calm !== text) found.push({ id: "caps", line: "This is all capitals. It reads as shouting.", fix: { label: "Use normal capitals", value: calm } });
   return found;
 }
