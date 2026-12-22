@@ -5,8 +5,9 @@
 import type { TryItLayoutEntry, TryItList, TryItPage } from "../../worker/editor/edit-mode/try-it/contract.ts";
 import { fileForPath } from "../blocks/schema.ts";
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
-import { editableFields, valueAt } from "./fields.ts";
+import { blockFields, valueAt } from "./fields.ts";
 import { ITEM_ADD, ITEM_WORD, TESTIMONIAL_WHY } from "./item-forms.ts";
+import { itemWord } from "./owner-words.ts";
 import { mustKeep } from "./sections.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -58,11 +59,11 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
         const items = content[name];
         if (field.kind === "list" && field.of.kind === "object" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(name) && Array.isArray(items)) {
           const hidden = items.flatMap((item, at) => (isRecord(item) && item["hidden"] === true ? [at] : []));
-          lists.push({ block: index, pointer: `/${name}`, label: field.label, itemLabel: field.of.label, min: field.min, max: field.max, live: items.length, ...(hidden.length > 0 ? { hidden } : {}) });
+          lists.push({ block: index, pointer: `/${name}`, label: field.label, itemLabel: field.of.label, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type, word: field.itemWord }), min: field.min, max: field.max, live: items.length, ...(hidden.length > 0 ? { hidden } : {}) });
         }
       }
     }
-    const fields = editableFields(definition.fields, block["content"]);
+    const fields = blockFields(type, definition.fields, block["content"]);
     if (fields.length === 0) return;
     blocks.push({ index, type, fields: fields.map((field) => ({ ...field, value: valueAt(block["content"], field.pointer) })) });
   });

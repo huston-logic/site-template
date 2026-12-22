@@ -1,7 +1,8 @@
 // What Edit mode may change in one block (design E4): every text field, every button's label and every image, inside
-// objects and lists, where the content holds a value. Import-free apart from the block schema's types, so the Worker,
+// objects and lists, where the content holds a value. Import-free apart from the block schema's types and the owner words, so the Worker,
 // the content check and tests share it. Pointers are RFC 6901, relative to the block's `content`.
 import type { Field, Fields, ImageShape } from "../blocks/schema.ts";
+import { ownerNames, type OwnerNames } from "./owner-words.ts";
 
 /** The formats the typing card may offer for a text (build 10, T6). The content check allows only **bold** in block text. */
 export type Format = "bold";
@@ -16,8 +17,8 @@ export type EditableText = {
   why?: string;
   /** What the typing card's Format row offers for this text; absent means nothing (no Format button). */
   format?: readonly Format[];
-};
-export type EditableImage = { pointer: string; kind: "image"; label: string; shape: ImageShape; required: boolean; altMax: number };
+} & Partial<OwnerNames>;
+export type EditableImage = { pointer: string; kind: "image"; label: string; shape: ImageShape; required: boolean; altMax: number } & Partial<OwnerNames>;
 export type EditableField = EditableText | EditableImage;
 
 /** The longest image description a page takes (validate.ts IMAGE_FIELDS). */
@@ -71,6 +72,11 @@ export function editableFields(fields: Fields, content: unknown): EditableField[
   const out: EditableField[] = [];
   if (isRecord(content)) walkFields(fields, content, "", "", out);
   return out;
+}
+
+/** A block's editable fields with the words the owner reads for each (`word`, and `row` inside a list), judged on the values in `content`. */
+export function blockFields(type: string, fields: Fields, content: unknown): (EditableField & OwnerNames)[] {
+  return editableFields(fields, content).map((field) => ({ ...field, ...ownerNames(field, fields, { type }, valueAt(content, field.pointer)) }));
 }
 
 /** The value at an RFC 6901 pointer, or undefined when it goes through something that is not there. */

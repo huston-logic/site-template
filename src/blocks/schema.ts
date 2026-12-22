@@ -65,7 +65,11 @@ export type ImageFocus = (typeof IMAGE_FOCUS)[number];
 /** A PDF a link may point to: /files/<lowercase words and digits joined by hyphens>.pdf */
 export const FILE_LINK_RE = /^\/files\/[a-z0-9]+(?:-[a-z0-9]+)*\.pdf$/;
 
-type FieldBase = { label: string; help?: string };
+/**
+ * `label` is for the AI, the chat tools and the docs. `word` is what the owner reads in Edit mode: one of `OWNER_WORDS`
+ * (src/edit-mode/owner-words.ts), given only where that file's rule would pick a wrong one.
+ */
+type FieldBase = { label: string; help?: string; word?: string };
 /** A field is required unless it says `required: false`. */
 type Optionality = { required?: boolean };
 
@@ -94,6 +98,8 @@ export type ListField = FieldBase & Optionality & {
   of: Field;
   min: number;
   max: number;
+  /** What the owner reads for one item in Edit mode, one of `OWNER_WORDS`; given only where the rule would pick a wrong one. */
+  itemWord?: string;
   /** Optional fields of the list's items that every item gives or none does (for example a photo on every idea). */
   together?: readonly string[];
 };

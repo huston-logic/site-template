@@ -702,6 +702,16 @@ test("a site's own block with an image field accepts the owner's upload (/images
   assert.match(run("/images/uploads/k3x9q2mz.webp", "photo")[0], /alt|says nothing/i);
 });
 
+test("a word an owner reads must be on the list, for a field, a list and a field inside a list", () => {
+  const words = (fields, example) => validateRegistry([defineBlock({ ...base, type: "worded", title: "Worded", description: "A block with its own words.", fields, placement: { position: "any", maxPerPage: 1, rhythm: "section" }, example })]);
+  const list = (extra, inner = {}) => ({ items: { kind: "list", label: "Ideas", ...extra, min: 1, max: 3, of: { kind: "object", label: "Idea", fields: { title: { kind: "text", label: "Title", max: 60, ...inner } } } } });
+  const items = { items: [{ title: "One" }] };
+  assert.deepEqual(words(list({ itemWord: "Service" }, { word: "Title" }), items), []);
+  assert.match(words({ title: { kind: "text", label: "Title", max: 60, word: "Heading" } }, { title: "One" })[0], /^block "worded": the field "title" has the word "Heading", which is not one of the plain words an owner reads\./);
+  assert.match(words(list({ itemWord: "Idea" }), items)[0], /^block "worded": the field "items" has the itemWord "Idea", which is not one of/);
+  assert.match(words(list({}, { word: "Bold opening words" }), items)[0], /^block "worded": the field "items\.title" has the word "Bold opening words"/);
+});
+
 test("check:content judges the whole site and reports the page, block and item counts", async () => {
   const { execFileSync } = await import("node:child_process");
   const out = execFileSync("node", ["scripts/check-content.mjs"], { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8" });

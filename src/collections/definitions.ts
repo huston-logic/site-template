@@ -66,7 +66,7 @@ const catalogFields = {
     max: MAX_PHOTOS,
     help: "The first photo is the cover. Each needs a few words of alt text that say what it shows.",
   },
-  description: { kind: "text", label: "Description", max: 600 },
+  description: { kind: "text", label: "Description", word: "Description", max: 600 },
   filters: { kind: "filter-values", label: "Filters", required: false, help: "For each filter, the values that fit this piece. Leave a filter out when it does not apply." },
   price: { kind: "price", label: "Price", help: 'A low and a high in whole currency units, or "ask" to show "Price on request".' },
   options: { kind: "option-groups", label: "Options", required: false, help: `Up to ${MAX_ITEM_OPTIONS} option groups from the pricing table that change this piece's estimate.` },
