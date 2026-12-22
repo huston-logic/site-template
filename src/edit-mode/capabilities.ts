@@ -1,0 +1,190 @@
+// What a site can do (design build 12, section 8.1): which of the jobs in jobs.ts make sense on this site, and where each
+// one's thing first shows. Worked out from the live page files and a few settings, by the Worker for the state answer and
+// the owner page, and by the build for the demo. Imports only its neighbours, so both can load it.
+import { JOBS, type Go, type Job, type Need } from "./jobs.ts";
+import { listPages } from "./site-view.ts";
+
+/** The optional file that reorders the jobs or leaves some out: `{ "jobs": ["closed-day", ...] }`. */
+export const QUICK_CHANGES_PATH = "src/content/quick-changes.json";
+
+export type SiteView = {
+  /** Live pages in menu order, each with its sections that show and their place in the page file. */
+  pages: { path: string; blocks: { type: string; index: number; content?: unknown }[] }[];
+  business: unknown;
+  notice: unknown;
+  settings: { fixedMenu: boolean; fixedBrand: boolean; uploads: boolean; reviews: boolean; booking: boolean; giftCards: boolean; catalog: boolean; blog: boolean };
+};
+
+/** The settings a caller knows; `blog` is read from the pages. */
+export type SiteFlags = Omit<SiteView["settings"], "blog">;
+
+export type Where = { page: string; block: number };
+export type Capabilities = { can: Record<Need, boolean>; where: Partial<Record<Need, Where>> };
+/** One job as the screen gets it. */
+export type QuickJob = { id: string; words: string; go: Go; where?: Where };
+
+/**
+ * The reviews switch (`editor.editMode.reviews`) is added by another change: off until that lands, when this reads it.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the settings are read once the switch exists
+export const reviewsOn = (editMode: unknown): boolean => false;
+
+/** The sections that answer a need. */
+const SECTIONS: Partial<Record<Need, readonly string[]>> = {
+  gallery: ["gallery"],
+  reviews: ["testimonials"],
+  services: ["highlights", "price-list"],
+  team: ["team"],
+  offer: ["offer"],
+  faq: ["faq"],
+  blog: ["latest-posts", "post-index"],
+  events: ["event-list"],
+  priceList: ["price-list"],
+  video: ["video", "video-grid", "video-list"],
+  hiring: ["hiring"],
+  beforeAfter: ["before-after"],
+  catalog: ["catalog"],
+  booking: ["booking"],
+  giftCards: ["gift-card"],
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const words = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+/** Whether an object anywhere in a section's content passes. */
+const holds = (value: unknown, test: (object: Record<string, unknown>) => boolean): boolean => {
+  if (Array.isArray(value)) return value.some((entry) => holds(entry, test));
+  return isRecord(value) && (test(value) || Object.values(value).some((entry) => holds(entry, test)));
+};
+
+/** The things a section's content can hold: a photo, a price, a button, and a button or link to a downloadable file. */
+const THINGS: Partial<Record<Need, (object: Record<string, unknown>) => boolean>> = {
+  photo: (o) => words(o.src) && typeof o.alt === "string",
+  price: (o) => words(o.price),
+  button: (o) => words(o.label) && words(o.href),
+  pdf: (o) => [o.href, o.url].some((link) => typeof link === "string" && link.startsWith("/files/")),
+};
+
+/** The view of a site from its page files (anything that is not a live page is skipped) and the settings. */
+export function siteViewOf(site: { pages: Iterable<unknown>; business: unknown; notice: unknown; settings: SiteFlags }): SiteView {
+  const files = new Map<string, Record<string, unknown>>();
+  for (const page of site.pages) if (isRecord(page) && typeof page.path === "string") files.set(page.path, page);
+  const pages = listPages(files.values()).map(({ path }) => {
+    const blocks = files.get(path)?.blocks;
+    const shown = (Array.isArray(blocks) ? blocks : []).flatMap((block, index) =>
+      isRecord(block) && typeof block.type === "string" && block.hidden !== true ? [{ type: block.type, index, content: block.content }] : [],
+    );
+    return { path, blocks: shown };
+  });
+  const has = (need: Need): boolean => pages.some((page) => page.blocks.some((block) => SECTIONS[need]?.includes(block.type)));
+  const settings = site.settings;
+  return {
+    pages,
+    business: site.business,
+    notice: site.notice,
+    // A feature that is set up but has no section on a live page has nothing the owner can see or change here.
+    settings: { ...settings, booking: settings.booking && has("booking"), giftCards: settings.giftCards && has("giftCards"), catalog: settings.catalog && has("catalog"), blog: has("blog") },
+  };
+}
+
+export function capabilities(view: SiteView): Capabilities {
+  const where: Capabilities["where"] = {};
+  const first = (need: Need, matches: (block: SiteView["pages"][number]["blocks"][number]) => boolean): boolean => {
+    for (const page of view.pages) {
+      const block = page.blocks.find(matches);
+      if (block) {
+        where[need] = { page: page.path, block: block.index };
+        return true;
+      }
+    }
+    return false;
+  };
+  const section = (need: Need): boolean => first(need, (block) => SECTIONS[need]?.includes(block.type) === true);
+  const thing = (need: Need): boolean => first(need, (block) => holds(block.content, THINGS[need] ?? (() => false)));
+  const feature = (need: "booking" | "giftCards" | "catalog" | "blog"): boolean => view.settings[need] && (section(need), true);
+  const can: Record<Need, boolean> = {
+    // The business facts and the announcement exist on every site.
+    hours: true,
+    contact: true,
+    social: true,
+    pages: true,
+    announcement: true,
+    menu: !view.settings.fixedMenu,
+    brand: !view.settings.fixedBrand,
+    uploads: view.settings.uploads,
+    photo: thing("photo"),
+    price: thing("price"),
+    button: thing("button"),
+    pdf: thing("pdf"),
+    gallery: section("gallery"),
+    services: section("services"),
+    team: section("team"),
+    faq: section("faq"),
+    events: section("events"),
+    video: section("video"),
+    priceList: section("priceList"),
+    offer: section("offer"),
+    hiring: section("hiring"),
+    beforeAfter: section("beforeAfter"),
+    reviews: view.settings.reviews && section("reviews"),
+    booking: feature("booking"),
+    giftCards: feature("giftCards"),
+    catalog: feature("catalog"),
+    blog: feature("blog"),
+  };
+  return { can, where };
+}
+
+/** The jobs this site can do, in the file's order, or in the order list's (which also leaves out the jobs it does not name). */
+export function jobsFor(jobs: readonly Job[], caps: Capabilities, order?: readonly string[]): Job[] {
+  const listed = order ? [...new Set(order)].flatMap((id) => jobs.filter((job) => job.id === id)) : [...jobs];
+  return listed.filter((job) => job.needs.every((need) => caps.can[need]));
+}
+
+/** The jobs as the screen gets them: each with where its thing first shows, when there is one. */
+export function quickJobs(view: SiteView, order?: readonly string[]): QuickJob[] {
+  const caps = capabilities(view);
+  return jobsFor(JOBS, caps, order).map((job) => {
+    const at = job.needs.map((need) => caps.where[need]).find((found) => found !== undefined);
+    return { id: job.id, words: job.words, go: job.go, ...(at ? { where: at } : {}) };
+  });
+}
+
+/** How many jobs the owner page offers before "More". */
+export const CARD_JOBS = 6;
+export const quickCardJobs = <T>(jobs: readonly T[]): T[] => jobs.slice(0, CARD_JOBS);
+
+/** The order list from the order file, or undefined (the jobs file's own order) when there is none or it is not one. */
+export function quickOrder(file: unknown): string[] | undefined {
+  const jobs = isRecord(file) ? file.jobs : undefined;
+  return Array.isArray(jobs) && jobs.every((id) => typeof id === "string") ? (jobs as string[]) : undefined;
+}
+
+/** What is wrong with an order file, in plain words. */
+export function quickOrderProblems(file: unknown): string[] {
+  const order = quickOrder(file);
+  if (!order || !isRecord(file) || Object.keys(file).length !== 1) return [`${QUICK_CHANGES_PATH} holds one list of job ids and nothing else: { "jobs": ["closed-day"] }.`];
+  return order.flatMap((id, index) => {
+    if (!JOBS.some((job) => job.id === id)) return [`${QUICK_CHANGES_PATH}: there is no job "${id}". The ids are in src/edit-mode/jobs.ts.`];
+    return order.indexOf(id) < index ? [`${QUICK_CHANGES_PATH}: it names "${id}" twice.`] : [];
+  });
+}
+
+export const JOB_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const realDate = (value: string): boolean => {
+  if (!JOB_DATE_RE.test(value)) return false;
+  const at = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === value;
+};
+
+/** Ids that are not jobs: the whole list, the change list, and the closure screen (which may start on a date). */
+export const OTHER_TARGETS: readonly string[] = ["list", "changes", "closure"];
+
+/**
+ * The URL fragment that takes a job to the editor's page (`#hl-job=<id>`, and `&date=` for the closure screen), or "" when
+ * the job is unknown or this site cannot do it. A fragment never reaches a server.
+ */
+export function jobFragment(job: string | null, date: string | null, doable: readonly string[]): string {
+  if (job === null || !(OTHER_TARGETS.includes(job) || doable.includes(job))) return "";
+  return `#hl-job=${job}${job === "closure" && date !== null && realDate(date) ? `&date=${date}` : ""}`;
+}

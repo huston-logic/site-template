@@ -31,6 +31,17 @@ export type Need =
   | "brand"
   | "uploads";
 
+/**
+ * Where the Quick changes screen takes the owner: a screen of the sheet (`focus` is the fact to start on), a thing to add,
+ * a kind of thing to point at, or the ask line with words filled in. Where a job's own screen is not built yet, it names
+ * the nearest one there is, and the change that builds it changes this one line.
+ */
+export type Go =
+  | { screen: "closure" | "hours" | "announcement" | "business" | "post" | "new-page" | "style" | "search-text" | "menu"; focus?: string }
+  | { add: Need }
+  | { point: "words" | "photo" | "price" | "button" | "section" }
+  | { ask: string };
+
 export type Job = {
   id: string;
   /** The number in the design's table. */
@@ -42,40 +53,41 @@ export type Job = {
   /** The job in the owner's words. */
   words: string;
   needs: readonly Need[];
+  go: Go;
 };
 
 export const JOBS: readonly Job[] = [
-  { id: "closed-day", n: 1, tier: 1, budget: 2, words: "We're closed or have different hours for a day", needs: ["hours"] },
-  { id: "regular-hours", n: 2, tier: 1, budget: 2, words: "Change our regular hours", needs: ["hours"] },
-  { id: "announcement", n: 3, tier: 1, budget: 2, words: "Put an announcement at the top of the site", needs: ["announcement"] },
-  { id: "fix-words", n: 4, tier: 1, budget: 2, words: "Fix or change some words", needs: [] },
-  { id: "swap-photo", n: 5, tier: 1, budget: 2, words: "Swap a photo", needs: ["photo", "uploads"] },
-  { id: "change-price", n: 6, tier: 1, budget: 2, words: "Change a price", needs: ["price"] },
-  { id: "contact-details", n: 7, tier: 1, budget: 2, words: "Change our phone, email or address", needs: ["contact"] },
-  { id: "gallery-photos", n: 8, tier: 2, budget: 3, words: "Add photos of recent work", needs: ["gallery", "uploads"] },
-  { id: "add-review", n: 9, tier: 2, budget: 3, words: "Add a review", needs: ["reviews"] },
-  { id: "services", n: 10, tier: 2, budget: 3, words: "Add, change or remove a service", needs: ["services"] },
-  { id: "team-member", n: 11, tier: 2, budget: 3, words: "Add or remove a team member, or change a bio or photo", needs: ["team"] },
-  { id: "special-offer", n: 12, tier: 2, budget: 3, words: "Run a special offer with a last day", needs: ["offer"] },
-  { id: "question-answer", n: 13, tier: 2, budget: 3, words: "Add a question and answer", needs: ["faq"] },
-  { id: "write-post", n: 14, tier: 2, budget: 3, words: "Write a post or some news", needs: ["blog"] },
-  { id: "add-event", n: 15, tier: 2, budget: 3, words: "Add an event", needs: ["events"] },
-  { id: "price-list-item", n: 16, tier: 2, budget: 3, words: "Change something on our menu or price list", needs: ["priceList"] },
-  { id: "button-words", n: 17, tier: 2, budget: 3, words: "Change a button's words or where it goes", needs: ["button"] },
-  { id: "book-now", n: 18, tier: 2, budget: 3, words: "Change where \"Book now\" goes", needs: ["button"] },
-  { id: "social-links", n: 19, tier: 3, budget: 4, words: "Change our social media links", needs: ["social"] },
-  { id: "add-video", n: 20, tier: 3, budget: 4, words: "Add a video by its link", needs: ["video"] },
-  { id: "replace-pdf", n: 21, tier: 3, budget: 4, words: "Replace a PDF, such as a menu or a form", needs: ["pdf", "uploads"] },
-  { id: "hide-and-show", n: 22, tier: 3, budget: 4, words: "Hide part of a page for the season, then show it again", needs: [] },
-  { id: "areas-served", n: 23, tier: 3, budget: 4, words: "Change the towns or areas we serve", needs: [] },
-  { id: "menu-links", n: 24, tier: 3, budget: 4, words: "Rename, add or reorder a menu link", needs: ["menu"] },
-  { id: "new-page", n: 25, tier: 3, budget: 4, words: "Make a new page", needs: ["pages"] },
-  { id: "about-story", n: 26, tier: 3, budget: 4, words: "Change the story about us", needs: [] },
-  { id: "hiring", n: 27, tier: 3, budget: 4, words: "Turn \"We're hiring\" on or off", needs: ["hiring"] },
-  { id: "before-and-after", n: 28, tier: 3, budget: 4, words: "Add a before and after pair of photos", needs: ["beforeAfter", "uploads"] },
-  { id: "booking-days", n: 29, tier: 3, budget: 4, words: "Stop bookings on some days", needs: ["booking"] },
-  { id: "catalog-piece", n: 30, tier: 3, budget: 4, words: "Change a piece for sale or its price", needs: ["catalog"] },
-  { id: "gift-card-amounts", n: 31, tier: 3, budget: 4, words: "Change the gift card amounts", needs: ["giftCards"] },
-  { id: "logo-colors", n: 32, tier: 3, budget: 4, words: "Change our logo, colors or look", needs: ["brand"] },
-  { id: "search-text", n: 33, tier: 3, budget: 4, words: "Change how a page shows in search results", needs: [] },
+  { id: "closed-day", n: 1, tier: 1, budget: 2, words: "We're closed or have different hours for a day", needs: ["hours"], go: { screen: "business", focus: "/hours" } },
+  { id: "regular-hours", n: 2, tier: 1, budget: 2, words: "Change our regular hours", needs: ["hours"], go: { screen: "business", focus: "/hours" } },
+  { id: "announcement", n: 3, tier: 1, budget: 2, words: "Put an announcement at the top of the site", needs: ["announcement"], go: { ask: "Put an announcement at the top that says " } },
+  { id: "fix-words", n: 4, tier: 1, budget: 2, words: "Fix or change some words", needs: [], go: { point: "words" } },
+  { id: "swap-photo", n: 5, tier: 1, budget: 2, words: "Swap a photo", needs: ["photo", "uploads"], go: { point: "photo" } },
+  { id: "change-price", n: 6, tier: 1, budget: 2, words: "Change a price", needs: ["price"], go: { point: "price" } },
+  { id: "contact-details", n: 7, tier: 1, budget: 2, words: "Change our phone, email or address", needs: ["contact"], go: { screen: "business", focus: "/phone" } },
+  { id: "gallery-photos", n: 8, tier: 2, budget: 3, words: "Add photos of recent work", needs: ["gallery", "uploads"], go: { add: "gallery" } },
+  { id: "add-review", n: 9, tier: 2, budget: 3, words: "Add a review", needs: ["reviews"], go: { add: "reviews" } },
+  { id: "services", n: 10, tier: 2, budget: 3, words: "Add, change or remove a service", needs: ["services"], go: { add: "services" } },
+  { id: "team-member", n: 11, tier: 2, budget: 3, words: "Add or remove a team member, or change a bio or photo", needs: ["team"], go: { add: "team" } },
+  { id: "special-offer", n: 12, tier: 2, budget: 3, words: "Run a special offer with a last day", needs: ["offer"], go: { point: "words" } },
+  { id: "question-answer", n: 13, tier: 2, budget: 3, words: "Add a question and answer", needs: ["faq"], go: { add: "faq" } },
+  { id: "write-post", n: 14, tier: 2, budget: 3, words: "Write a post or some news", needs: ["blog"], go: { screen: "post" } },
+  { id: "add-event", n: 15, tier: 2, budget: 3, words: "Add an event", needs: ["events"], go: { add: "events" } },
+  { id: "price-list-item", n: 16, tier: 2, budget: 3, words: "Change something on our menu or price list", needs: ["priceList"], go: { point: "price" } },
+  { id: "button-words", n: 17, tier: 2, budget: 3, words: "Change a button's words or where it goes", needs: ["button"], go: { point: "button" } },
+  { id: "book-now", n: 18, tier: 2, budget: 3, words: "Change where \"Book now\" goes", needs: ["button"], go: { point: "button" } },
+  { id: "social-links", n: 19, tier: 3, budget: 4, words: "Change our social media links", needs: ["social"], go: { screen: "business", focus: "/social" } },
+  { id: "add-video", n: 20, tier: 3, budget: 4, words: "Add a video by its link", needs: ["video"], go: { add: "video" } },
+  { id: "replace-pdf", n: 21, tier: 3, budget: 4, words: "Replace a PDF, such as a menu or a form", needs: ["pdf", "uploads"], go: { point: "button" } },
+  { id: "hide-and-show", n: 22, tier: 3, budget: 4, words: "Hide part of a page for the season, then show it again", needs: [], go: { point: "section" } },
+  { id: "areas-served", n: 23, tier: 3, budget: 4, words: "Change the towns or areas we serve", needs: [], go: { screen: "business", focus: "/serviceArea" } },
+  { id: "menu-links", n: 24, tier: 3, budget: 4, words: "Rename, add or reorder a menu link", needs: ["menu"], go: { screen: "menu" } },
+  { id: "new-page", n: 25, tier: 3, budget: 4, words: "Make a new page", needs: ["pages"], go: { screen: "new-page" } },
+  { id: "about-story", n: 26, tier: 3, budget: 4, words: "Change the story about us", needs: [], go: { point: "words" } },
+  { id: "hiring", n: 27, tier: 3, budget: 4, words: "Turn \"We're hiring\" on or off", needs: ["hiring"], go: { point: "section" } },
+  { id: "before-and-after", n: 28, tier: 3, budget: 4, words: "Add a before and after pair of photos", needs: ["beforeAfter", "uploads"], go: { add: "beforeAfter" } },
+  { id: "booking-days", n: 29, tier: 3, budget: 4, words: "Stop bookings on some days", needs: ["booking"], go: { ask: "Stop bookings on these days: " } },
+  { id: "catalog-piece", n: 30, tier: 3, budget: 4, words: "Change a piece for sale or its price", needs: ["catalog"], go: { point: "price" } },
+  { id: "gift-card-amounts", n: 31, tier: 3, budget: 4, words: "Change the gift card amounts", needs: ["giftCards"], go: { ask: "Change the gift card amounts to " } },
+  { id: "logo-colors", n: 32, tier: 3, budget: 4, words: "Change our logo, colors or look", needs: ["brand"], go: { screen: "style" } },
+  { id: "search-text", n: 33, tier: 3, budget: 4, words: "Change how a page shows in search results", needs: [], go: { screen: "search-text" } },
 ];
