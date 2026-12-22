@@ -262,6 +262,13 @@ test.describe("the Quick changes card", () => {
       await page.setViewportSize({ width, height: 844 });
       await page.setContent(renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true, jobs }));
       await expect(page.getByRole("heading", { level: 2, name: "What do you want to do?" })).toBeVisible();
+      const tops = async (selector: string): Promise<number> => (await page.locator(selector).first().boundingBox())!.y;
+      expect(await tops('.tile[data-tone="lead"]')).toBeLessThan(await tops(".quick-card"));
+      expect(await tops(".quick-card")).toBeLessThan(await tops(".tiles.rest"));
+      if (width === 390) {
+        const full = async (selector: string): Promise<number> => (await page.locator(selector).first().boundingBox())!.width;
+        expect(await full('.tile[data-tone="lead"]')).toBe(await full(".quick-card"));
+      }
       const links = page.locator(".quick a");
       await expect(links).toHaveCount(jobs.length + 1);
       await expect(links.last()).toHaveText("More");

@@ -1,4 +1,394 @@
-// The quick layer of the owner's editor (Quick changes), put in at /*HL_QUICK*/. Empty until its pull request.
-// Runs inside the editor's own function (script.ts), after the ask box; the demo has a twin in ../try-it/layers/.
-// Same rules as script.ts: plain ES2020, no backticks or dollar-brace, nodes only through createElement and textContent.
-export const QUICK_SCRIPT = "";
+// The quick layer of the owner's editor (Quick changes, design build 12, 8.1), put in at /*HL_QUICK*/. The bar's button opens
+// "What do you want to do?": the ask line, the jobs this site can do (the state answer's `jobs`), in the owner's words, then
+// today's tiles under "Everything else".
+// A job opens its screen, or goes to its page and opens its Add, or rings the things to tap. A job can also arrive as the
+// address's #hl-job= (the owner home's links). Runs inside the editor's own function (script.ts), after the ask box; the
+// demo has a twin in ../try-it/layers/. Same rules as script.ts: plain ES2020, no backticks or dollar-brace, nodes only
+// through createElement and textContent.
+export const QUICK_SCRIPT = `
+  /* ---------- Quick changes (build 12) ---------- */
+
+  var QUICK_TITLE = "What do you want to do?";
+  var QUICK_PLACE = "Say it in a sentence\\u2026";
+  var QUICK_SHOWN = 8;
+  var QUICK_KEY = "hl-edit-job";
+  var QUICK_POINT = {
+    words: "Tap the words you want to change.",
+    photo: "Tap the photo you want to change.",
+    price: "Tap the price you want to change.",
+    button: "Tap the button you want to change.",
+    section: "Tap the part of the page you want to hide."
+  };
+  var QUICK_FACTS = { "/phone": "Phone", "/serviceArea": "Service area", "/social": "Social links" };
+  var quick = { all: false, point: "", nodes: [], arrive: null };
+
+  function quickList() { return st && Array.isArray(st.jobs) ? st.jobs : []; }
+  function quickJob(id) { return quickList().filter(function (j) { return j.id === id; })[0] || null; }
+  function quickCtx() {
+    var ctx = lineCtx();
+    ctx.node = ui.more;
+    return ctx;
+  }
+
+  /* The screen: sh.quickFrom says it was opened from More, so Back returns there. */
+  function quickView(ctx) {
+    sh.base = "quick";
+    sh.quickChild = "";
+    sh.keepFocus = "";
+    var list = quickList();
+    var body = el("div", "quick");
+    var rest = el("div", "");
+    var chosen = null;
+    var add = function (host, job) {
+      var b = button(job.words, "act", function () { quickChoose(job); });
+      b.setAttribute("data-act", "job-" + job.id);
+      host.appendChild(b);
+      if (job.id === sh.lastJob) chosen = b;
+    };
+    list.slice(0, QUICK_SHOWN).forEach(function (job) { add(body, job); });
+    list.slice(QUICK_SHOWN).forEach(function (job) { add(rest, job); });
+    if (chosen && rest.contains(chosen)) quick.all = true;
+    if (rest.firstChild) {
+      if (quick.all) body.appendChild(rest);
+      else {
+        var more = button("More things you can do", "act qmore", function () {
+          quick.all = true;
+          body.replaceChild(rest, more);
+          rest.firstChild.focus({ preventScroll: true });
+          rest.firstChild.scrollIntoView({ block: "nearest" });
+        });
+        more.setAttribute("data-act", "quick-more");
+        body.appendChild(more);
+      }
+    }
+    /* Today's tiles, under their own heading: nothing that was on the bar's first screen is a tap further away. */
+    var other = el("div", "grp qelse");
+    other.setAttribute("role", "group");
+    other.setAttribute("aria-labelledby", "hl-else-label");
+    var head = el("h3", "part", "Everything else");
+    head.id = "hl-else-label";
+    other.appendChild(head);
+    moreTiles(ctx, other);
+    body.appendChild(other);
+    if (!chosen && sh.tile) chosen = other.querySelector('[data-act="' + sh.tile + '"]');
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    /* On a touch screen the box is not focused for the owner: the keyboard would cover the list. */
+    showView({ id: "quick", title: QUICK_TITLE, nodes: [body, err], focus: chosen || (useCard() ? body.querySelector("button") : line.box) });
+    sh.err = err;
+  }
+
+  var quickBaseHere = lineHere;
+  lineHere = function () { return sh.view === "quick" || quickBaseHere(); };
+
+  /* A screen opened from the list gets Back to the list (sh.quickChild). */
+  var quickBaseShow = showView;
+  showView = function (spec) {
+    var home = spec.id === "quick";
+    if (sh.view === "quick" && !home) sh.quickChild = spec.id;
+    quickBaseShow(spec);
+    line.box.setAttribute("placeholder", home ? QUICK_PLACE : LINE_PLACE);
+    if (home) {
+      /* The chip stays only when the ask is about one thing. */
+      if (!line.chip.on && line.chipWrap) line.chipWrap.hidden = true;
+      sh.back.hidden = !sh.quickFrom;
+      sh.dlg.classList.add("own");
+    } else if (sh.quickChild === spec.id) sh.back.hidden = false;
+  };
+
+  var quickBaseBack = backToMain;
+  backToMain = function () {
+    if (sh.view === "quick") {
+      if (!sh.quickFrom) return;
+      sh.keepFocus = "quick";
+      moreView(sh.ctx);
+      sh.quickFrom = false;
+      sh.quickChild = "";
+      sh.back.hidden = !!sh.ctx.bare;
+      var row = sh.body.querySelector('[data-act="quick"]');
+      if (row) row.focus({ preventScroll: true });
+      return;
+    }
+    if (sh.quickChild && (sh.view === sh.quickChild || sh.base === "quick")) { quickView(sh.ctx); return; }
+    quickBaseBack();
+  };
+
+  var quickBaseOpen = openSheet;
+  openSheet = function (ctx, first) {
+    if (session) return;
+    quickEnd();
+    sh.quickChild = "";
+    sh.quickFrom = false;
+    sh.lastJob = "";
+    quick.all = false;
+    quickBaseOpen(ctx, first);
+  };
+
+  var quickBaseThing = openThing;
+  openThing = function (ctx) {
+    quickEnd();
+    quickBaseThing(ctx);
+  };
+
+  /* More, from a thing: Quick changes is its first row. */
+  var quickBaseMore = moreView;
+  moreView = function (ctx) {
+    quickBaseMore(ctx);
+    if (ctx.bare) return;
+    var host = sh.body.firstChild;
+    var row = button("Quick changes", "act", function () { sh.quickFrom = true; sh.tile = ""; quickView(ctx); });
+    row.setAttribute("data-act", "quick");
+    host.insertBefore(row, host.firstChild);
+  };
+
+  /* ---------- choosing a job ---------- */
+
+  function quickChoose(job) {
+    sh.tile = "";
+    sh.lastJob = job.id;
+    hintDone();
+    quickRun(job);
+  }
+
+  /* The things a pointing job asks the owner to tap, on this page, by the same rule the Worker counts them with. */
+  function quickThings(job) {
+    var kind = job.go.point;
+    if (kind === "section") {
+      var parts = pageEl ? Array.prototype.slice.call(pageEl.querySelectorAll("[data-hl-b]")) : [];
+      return parts.filter(function (n) { return isShowable(n) && (job.id !== "hiring" || n.getAttribute("data-block") === "hiring"); });
+    }
+    var found = slots.filter(function (s) {
+      if (kind === "words") return s.field.kind === "text";
+      if (kind === "photo") return s.field.kind !== "text";
+      if (kind === "price") return /\\/price$/.test(String(s.ptr));
+      if (!/\\/label$/.test(String(s.ptr)) || s.hrefOrig === null) return false;
+      return job.id !== "replace-pdf" || String(s.hrefOrig).indexOf("/files/") === 0;
+    }).map(function (s) { return s.node; });
+    if (job.id === "catalog-piece") found = found.concat(Array.prototype.slice.call(document.querySelectorAll('[data-hl-doc^="item:catalog/"]')));
+    return found.filter(isShowable);
+  }
+
+  /* A job whose thing is on another page goes there, and is kept for that one page load. */
+  function quickAway(job) {
+    var go = job.go;
+    var at = job.where ? job.where.page : "";
+    var to = "";
+    if (go.add || go.screen === "post") to = at;
+    else if (go.point && quickThings(job).length === 0) to = at || "/";
+    else if (go.screen === "new-page" && !(st && st.layout)) to = "/";
+    if (!to || to === pagePath) return false;
+    try { sessionStorage.setItem(QUICK_KEY, JSON.stringify({ id: job.id, path: to })); } catch (e) { /* no storage: the owner lands on the page */ }
+    leaveTo(pageHref(to));
+    return true;
+  }
+
+  function quickRun(job) {
+    if (quickAway(job)) return;
+    var go = job.go;
+    if (go.add || go.screen === "post") quickAdd(job);
+    else if (go.point) quickPoint(job);
+    else if (go.ask) quickAsk(go.ask);
+    else quickScreen(go);
+  }
+
+  /* Scrolls the sheet's own body (never the page) so node is at its top, and gives it the cursor. */
+  function quickShow(node, top) {
+    if (!node) return;
+    sh.body.scrollTop += (top || node).getBoundingClientRect().top - sh.body.getBoundingClientRect().top;
+    node.focus({ preventScroll: true });
+  }
+  /* The Business screen at one fact: the hours, the phone, the areas served or the social links. */
+  function quickFact(focus) {
+    if (focus === "/hours") {
+      var none = sh.body.querySelector("#hl-biz-nohours");
+      if (none) quickShow(none, none.closest("fieldset"));
+      return;
+    }
+    var name = Array.prototype.filter.call(sh.body.querySelectorAll("label,legend"), function (n) { return n.textContent === QUICK_FACTS[focus]; })[0];
+    if (!name) return;
+    if (name.tagName === "LEGEND") quickShow(name.parentNode.querySelector("input"), name.parentNode);
+    else quickShow(sh.body.querySelector("#" + name.getAttribute("for")), name);
+  }
+
+  /* The page's own facts, at one field, with its label in view. */
+  function quickMeta(pointer) {
+    var ids = metaFields().map(function (f) { return f.pointer; });
+    var at = ids.indexOf(pointer);
+    if (at < 0) return false;
+    metaView(sh.ctx, pointer);
+    var input = sh.body.querySelector("#hl-meta-" + at);
+    quickShow(input, sh.body.querySelector('label[for="hl-meta-' + at + '"]'));
+    return true;
+  }
+
+  function quickScreen(go) {
+    var ctx = sh.ctx;
+    if (go.screen === "style") styleView(ctx);
+    else if (go.screen === "menu" || go.screen === "search-text") {
+      /* This page's menu name or search title, in its box; a page with neither gets the list of pages. */
+      if (!quickMeta(go.screen === "menu" ? "/menu/label" : "/title")) pageView(ctx);
+    } else if (go.screen === "new-page") {
+      if (st && st.layout) newPageView();
+      else newView(ctx);
+    } else {
+      businessView(ctx);
+      quickFact(go.focus || "/hours");
+    }
+  }
+
+  /* An add: the part of the page is brought into view, then its Add. A form for a team member, a post or an event; the New
+     screen's row for a list; where neither can add one, the part's own screen. */
+  function quickAdd(job) {
+    var key = job.where ? String(job.where.block) : "";
+    var wrap = key ? wrapOf(key) : null;
+    if (!wrap) { newView(sh.ctx); return; }
+    wrap.scrollIntoView({ block: "start", behavior: "auto" });
+    openSheet(sectionCtx(wrap, key));
+    sh.lastJob = job.id;
+    var cols = collectionsOf(key);
+    var open = cols.filter(function (c) { return c.canAdd; })[0];
+    if (open) addDocView(open);
+    else if (listsOf(key).length > 0 || cols.some(function (c) { return c.kind !== "testimonials"; })) {
+      newView(sh.ctx);
+      var row = sh.body.querySelector('[data-act^="item-"],[data-act="doc-add"]');
+      if (row) { row.scrollIntoView({ block: "nearest" }); row.focus({ preventScroll: true }); }
+    } else return;
+    sh.quickChild = sh.view;
+    sh.back.hidden = false;
+  }
+
+  /* The ask screen with the job's first words in the box, for the owner to finish. */
+  function quickAsk(words) {
+    askScreen(sh.ctx);
+    line.box.value = words.slice(0, line.max);
+    lineGrow();
+    lineCount();
+    if (!useCard()) {
+      line.box.focus({ preventScroll: true });
+      line.box.setSelectionRange(line.box.value.length, line.box.value.length);
+    }
+    /* Only the demo sets this: what Send would do on a real site, said before it is tapped. */
+    if (EXTRA.noAsk) lineSay(EXTRA.noAsk);
+  }
+
+  /* ---------- pointing: the sheet closes, the things wear a ring, one line says what to tap ---------- */
+
+  function quickEnd() {
+    if (!quick.point) return;
+    quick.point = "";
+    quick.nodes.forEach(function (n) { n.removeAttribute("data-hl-point"); });
+    quick.nodes = [];
+    ui.point.textContent = "";
+    fitBody();
+    hintPlace();
+  }
+  function quickPoint(job) {
+    var kind = job.go.point;
+    var nodes = quickThings(job);
+    closeSheet({ noFocus: true });
+    say("");
+    quick.point = kind;
+    quick.nodes = nodes;
+    nodes.forEach(function (n) { n.setAttribute("data-hl-point", ""); });
+    ui.saved.textContent = "";
+    ui.point.textContent = QUICK_POINT[kind];
+    fitBody();
+    hintPlace();
+    var seen = function (n) {
+      var r = n.getBoundingClientRect();
+      return r.bottom > 0 && r.top < window.innerHeight - ui.bar.offsetHeight;
+    };
+    var first = nodes.filter(seen)[0] || nodes[0];
+    if (first && !seen(first)) first.scrollIntoView({ block: "center", behavior: "auto" });
+    /* The keyboard lands on the first thing; a part of the page is reached by its own quiet mark. */
+    var mark = kind === "section" && first ? marks[first.getAttribute("data-hl-b")] : null;
+    var to = mark && mark.btn.isConnected ? mark.btn : !useCard() && first && first.hasAttribute("tabindex") ? first : ui.heading;
+    to.focus({ preventScroll: true });
+  }
+  var quickBaseHint = hintPlace;
+  hintPlace = function () {
+    quickBaseHint();
+    if (ui.hint && quick.point) ui.hint.hidden = true;
+  };
+
+  /* The ring and the line go at the next tap. While a part of the page is asked for, a tap anywhere in one picks it. */
+  var quickBaseTap = onTap;
+  onTap = function (e) {
+    var kind = quick.point;
+    var t = e.target;
+    if (!kind || !t || !t.closest || t === ui.host || t.closest("#hl-edit-host")) { quickBaseTap(e); return; }
+    var wrap = kind === "section" && pageEl && !session && !t.hasAttribute("data-hl-strip") ? t.closest("[data-hl-b]") : null;
+    quickEnd();
+    if (wrap && pageEl.contains(wrap)) {
+      e.preventDefault();
+      e.stopPropagation();
+      openThing(sectionCtx(wrap, wrap.getAttribute("data-hl-b")));
+      return;
+    }
+    quickBaseTap(e);
+  };
+
+  var quickBaseBuild = buildUi;
+  buildUi = function () {
+    quickBaseBuild();
+    var ring = el("style", "");
+    ring.textContent = "[data-hl-point]{outline:3px solid " + C.acc + "!important;outline-offset:3px!important;box-shadow:0 0 0 6px " + C.white + "!important}" +
+      "[data-hl-point][data-hl-b]{outline-offset:-3px!important;box-shadow:inset 0 0 0 6px " + C.white + "!important}";
+    document.head.appendChild(ring);
+    ui.root.appendChild(el("style", "", ".quick button.act{height:auto;line-height:1.35;padding-top:8px;padding-bottom:8px;text-wrap:balance}" +
+      ".quick button.qmore{justify-content:center;font-weight:600}" +
+      ".quick .qelse{margin:10px 0 0;padding-top:8px;border-top:1px solid " + C.line + "}" +
+      /* The narrowest phones: the words in the empty ask box stay whole. */
+      "@media (max-width:359px){.linerow textarea{padding-left:8px;padding-right:2px}.linerow textarea::placeholder{font-size:.8125rem}}"));
+    ui.point = el("p", "ol");
+    ui.point.setAttribute("role", "status");
+    ui.over.appendChild(ui.point);
+    /* A button of the bar is a tap too; on the way down, so the button that starts a pointing does not end it. */
+    ui.root.addEventListener("click", quickEnd, true);
+  };
+
+  /* ---------- a job that arrives with the page: the owner home's link, or one kept from the page before ---------- */
+
+  /* Read once, when the editor starts: the fragment leaves the address, and the kept job leaves the tab. */
+  function quickArrival() {
+    var kept = null;
+    try {
+      kept = JSON.parse(sessionStorage.getItem(QUICK_KEY) || "null");
+      sessionStorage.removeItem(QUICK_KEY);
+    } catch (e) { kept = null; }
+    if (location.hash.indexOf("#hl-job=") === 0) {
+      var m = /^#hl-job=([a-z0-9-]+)(?:&date=(\\d{4}-\\d{2}-\\d{2}))?$/.exec(location.hash);
+      window.history.replaceState(window.history.state, "", location.pathname + location.search);
+      return m ? { id: m[1], date: m[2] || "" } : null;
+    }
+    return kept && kept.path === pagePath ? { id: kept.id, date: "" } : null;
+  }
+  function quickArrive(wanted) {
+    if (dead || session || sh.open) return;
+    if (wanted.id === "changes") { openChanges(); return; }
+    if (wanted.id === "list") { openSheet(quickCtx(), "quick"); return; }
+    /* "closure": the hours, until the screen for one day is built; the date stays on the context for it. */
+    var job = wanted.id === "closure" ? { id: "closure", go: { screen: "business", focus: "/hours" } } : quickJob(wanted.id);
+    if (!job) return;
+    hintDone();
+    if (quickAway(job)) return;
+    if (job.go.point) { quickPoint(job); return; }
+    var ctx = quickCtx();
+    ctx.date = wanted.date;
+    openSheet(ctx, "quick");
+    sh.lastJob = job.id;
+    quickRun(job);
+  }
+  var quickBaseStart = start;
+  start = function () {
+    quick.arrive = quickArrival();
+    quickBaseStart();
+  };
+  var quickBaseBegin = begin;
+  begin = function (res) {
+    quickBaseBegin(res);
+    var wanted = quick.arrive;
+    quick.arrive = null;
+    if (wanted) window.setTimeout(function () { quickArrive(wanted); }, 60);
+  };
+`;

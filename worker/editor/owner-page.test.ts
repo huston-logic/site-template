@@ -32,7 +32,8 @@ const pages = {
 test("home: the Quick changes card, escaped, above the tiles and only while Edit mode is on", () => {
   const jobs = [{ id: "new-page", words: 'Make a <new> "page"', go: { screen: "new-page" as const } }, { id: "services", words: "A service", go: { add: "services" as const }, where: { page: "/what we do", block: 1 } }];
   const home = renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true, jobs });
-  assert.ok(home.indexOf("What do you want to do?") < home.indexOf('<ul class="tiles'));
+  assert.ok(home.indexOf("Edit this site") < home.indexOf("What do you want to do?"));
+  assert.ok(home.indexOf("What do you want to do?") < home.indexOf("Your guide"));
   assert.match(home, /<a class="btn" href="\/owner\/edit\?job=new-page">Make a &lt;new&gt; &quot;page&quot;<\/a>/);
   assert.match(home, /href="\/owner\/edit\?to=%2Fwhat%20we%20do&amp;job=services">A service</);
   assert.match(home, /href="\/owner\/edit\?job=list">More</);

@@ -137,7 +137,11 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
   const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}), ...(ctx.kv ? { kv: ctx.kv } : {}), ...(ctx.now ? { now: ctx.now } : {}) }, owner, {
     notFound: () => message("Page not found", "There is nothing at this address.", 404),
-    crossSite: (to) => html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link: { href: to === null ? "/owner/edit" : `/owner/edit?to=${encodeURIComponent(to)}`, label: "Open Edit mode" } }), 403),
+    crossSite: (to, job) => {
+      const query = [to === null ? "" : `to=${encodeURIComponent(to)}`, job].filter((part) => part !== "").join("&");
+      const link = { href: query === "" ? "/owner/edit" : `/owner/edit?${query}`, label: "Open Edit mode" };
+      return html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link }), 403);
+    },
   });
   if (edit) return edit;
   const owned = await ownerPages(request, path, url, ctx, base, message);

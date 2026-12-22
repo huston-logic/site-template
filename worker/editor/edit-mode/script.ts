@@ -856,7 +856,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return known[e.page] ? e.page + e.pointer : null;
   }
   function ingest(res) {
-    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "collections", "uploads", "business"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "collections", "uploads", "business", "jobs"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
     edits = {};
@@ -1247,13 +1247,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* With no change left the bar has no Undo, but the last step (a Take back, say) can still be undone from Your changes. */
     ui.hundo2 = button("Undo", "act", function () { closeSheet({}); stepHistory("undo"); });
     /* The page's own jobs (Business, Style, another page) without tapping a thing first. */
-    ui.more = button("More", "", function () {
+    ui.more = button("Quick changes", "", function () {
       if (!st || dead) return;
       var open = function () {
         var ctx = lineCtx();
         /* Focus comes back to the button that was pressed. */
         ctx.node = ui.more;
-        openSheet(ctx);
+        openSheet(ctx, "quick");
       };
       /* Words being typed are kept first, as Done keeps them. */
       if (session && session.card) cardDone(open);
@@ -1261,7 +1261,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       else open();
     });
     ui.more.setAttribute("aria-haspopup", "dialog");
-    /* More first, then the count, Undo and Publish; everything else is in Your changes, one tap from the count. */
+    /* Quick changes first, then the count, Undo and Publish; everything else is in Your changes, one tap from the count. */
     row.insertBefore(ui.more, ui.count);
     [ui.hundo, ui.exit, ui.review].forEach(function (b) { row.appendChild(b); });
     ui.acts = el("div", "listacts");
@@ -2208,7 +2208,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function openSheet(ctx, first) {
     if (session) return;
     if (ctx.kind === "text" && !first) first = "more";
-    if (ctx.bare) first = "more";
+    if (ctx.bare && first !== "quick") first = "more";
     clearHover();
     if (showBefore && !ctx.list) toggleBefore();
     var was = sh.open;
@@ -2237,6 +2237,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     hintPlace();
     if (first === "goes") { sh.base = "goes"; linkView(ctx); }
     else if (first === "ask") askScreen(ctx);
+    else if (first === "quick") quickView(ctx);
     else if (first) moreView(ctx);
     else renderMain();
   }
@@ -3142,6 +3143,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ctx.kind === "text" && lookable(slot)) row(body, "How it looks", "looks", function () { lookView(ctx); });
     if (ctx.kind === "photo" && FILES_ON) row(body, "Pick from your files", "pick", function () { filesView(ctx, slot); }, filesOn() ? "" : NO_UPLOADS);
     addRows(ctx).forEach(function (a) { row(body, a.label, a.key, a.run, a.why); });
+    moreTiles(ctx, body);
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var key = sh.keepFocus;
+    sh.keepFocus = "";
+    showView({ id: "more", title: "More", nodes: [body, err], focus: key ? body.querySelector('[data-act="' + key + '"]') : null });
+    sh.err = err;
+  }
+  /* The tiles and the way to Huston Logic: the foot of More, and of Quick changes (build 12). */
+  function moreTiles(ctx, body) {
     var grid = el("div", "tiles");
     if (BOOT.catalog && !CAT.data && !CAT.loading) loadCatalog().catch(function () {});
     if (BOOT.catalog && ctx.piece) addTile(grid, "Piece", "piece", "piece", function () { pieceView(ctx.piece); });
@@ -3153,12 +3164,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (BOOT.catalog) addTile(grid, "Catalog", "catalog", "catalog", function () { catalogView(ctx); });
     body.appendChild(grid);
     sendRow(body, ctx);
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
-    var key = sh.keepFocus;
-    sh.keepFocus = "";
-    showView({ id: "more", title: "More", nodes: [body, err], focus: key ? body.querySelector('[data-act="' + key + '"]') : null });
-    sh.err = err;
   }
   /* What the tapped section can take one more of, straight from More: a team member, a question. A refused one is under New, with its reason. */
   function addRows(ctx) {

@@ -151,7 +151,7 @@ export function quickJobs(view: SiteView, order?: readonly string[]): QuickJob[]
 }
 
 /** How many jobs the owner page offers before "More". */
-export const CARD_JOBS = 6;
+export const CARD_JOBS = 4;
 export const quickCardJobs = <T>(jobs: readonly T[]): T[] => jobs.slice(0, CARD_JOBS);
 
 /** The order list from the order file, or undefined (the jobs file's own order) when there is none or it is not one. */

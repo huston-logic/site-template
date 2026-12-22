@@ -388,7 +388,7 @@ test("the bar: More, the count, Undo and Publish, never more than two rows; the 
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
   await expect(bar.getByText("No changes yet")).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveText(["More", "Exit"]);
+  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "Exit"]);
   const rows = (): Promise<number> => bar.getByRole("button").evaluateAll((all) => new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size);
   expect(await rows()).toBe(1);
   await activate(page, headline(page), touch);
@@ -396,7 +396,7 @@ test("the bar: More, the count, Undo and Publish, never more than two rows; the 
   await box.press("Control+A");
   await page.keyboard.type("One change");
   await page.keyboard.press("Enter");
-  await expect(bar.getByRole("button")).toHaveText(["More", "1 change", "Undo", "Publish"]);
+  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
   await axeClean(page);
   for (const width of touch ? [390, 320] : [1280]) {
     await page.setViewportSize({ width, height: 844 });

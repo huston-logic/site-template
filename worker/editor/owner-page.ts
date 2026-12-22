@@ -253,13 +253,13 @@ progress{width:100%;height:.75rem;accent-color:${green}}
 .files{display:flex;flex-wrap:wrap;gap:.75rem;list-style:none;margin:0 0 1rem}
 .files li{width:9rem}
 .files p{margin:.25rem 0 0;font-weight:600;font-size:.875rem;overflow-wrap:anywhere}
-.quick-card{margin-bottom:.75rem}
+.quick-card{margin:.75rem 0}
 .quick{display:grid;grid-template-columns:1fr;gap:.5rem;list-style:none}
-@media (min-width:40rem){.quick{grid-template-columns:1fr 1fr}.quick-card{margin-bottom:1rem}}
+@media (min-width:40rem){.quick{grid-template-columns:1fr 1fr}.quick-card{margin:1rem 0}}
 .quick li{display:flex}
 .quick .btn{width:100%;justify-content:flex-start;padding:.625rem .875rem}
 .tiles{display:grid;grid-template-columns:1fr;gap:.75rem;margin:0}
-@media (min-width:40rem){.tiles{grid-template-columns:1fr 1fr;gap:1rem}}
+@media (min-width:40rem){.tiles{grid-template-columns:1fr 1fr;gap:1rem}.tiles.lead{grid-template-columns:1fr}.tiles.rest{grid-template-columns:1fr 1fr 1fr}}
 .tile{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:5.5rem;transition:border-color .15s,background-color .15s}
 .tile:hover{border-color:${ink}}
 .tile:focus-within{outline:3px solid ${rust};outline-offset:2px}
@@ -476,14 +476,19 @@ const HOME_SCREEN_TIP = `<details class="tip">
 </details>
 `;
 
-function homeTiles(editMode: boolean): string {
+/** The four tiles. With a Quick changes card, "Edit this site" comes first and full width, then the card, then the other three. */
+function homeTiles(editMode: boolean, quick: string): string {
   const tile = (href: string, name: string, line: string, tone?: string): string => `<li class="card tile"${tone ? ` data-tone="${tone}"` : ""}><h2><a href="${e(href)}">${e(name)}</a></h2><p>${e(line)}</p></li>`;
-  return `<ul class="tiles plain" role="list">
-${editMode ? tile("/owner/edit", "Edit this site", "Change words and photos right on your pages, then publish with one button.", "lead") : tile("#waiting", "Edit this site", "Edit mode isn't on for this site yet.", "quiet")}
-${tile("/owner/guide", "Your guide", "How your site works and how to change it.")}
-${tile("/owner/notes", "Your notes", "A short note on your site each month.")}
-${tile("/owner/connections", "Connections", "What is connected to your site.")}
+  const list = (kind: string, items: string): string => `<ul class="tiles ${kind}plain" role="list">
+${items}
 </ul>`;
+  const first = editMode ? tile("/owner/edit", "Edit this site", "Change words and photos right on your pages, then publish with one button.", "lead") : tile("#waiting", "Edit this site", "Edit mode isn't on for this site yet.", "quiet");
+  const rest = `${tile("/owner/guide", "Your guide", "How your site works and how to change it.")}
+${tile("/owner/notes", "Your notes", "A short note on your site each month.")}
+${tile("/owner/connections", "Connections", "What is connected to your site.")}`;
+  if (quick === "") return list("", `${first}\n${rest}`);
+  return `${list("lead ", first)}
+${quick}${list("rest ", rest)}`;
 }
 
 /** "What do you want to do?": the most common jobs as plain links into Edit mode, then the whole list. Nothing when there is no job to offer. */
@@ -518,11 +523,10 @@ export function renderOwnerHome(data: HomeData): string {
       : data.changes.length === 0
         ? `<p class="quiet">No changes yet.</p>`
         : `<div class="panel"><ol class="list" role="list">${data.changes.map(changeItem).join("\n")}</ol></div>`;
-  const tiles = homeTiles(data.editMode === true);
-  const quick = data.editMode === true ? quickCard(data.jobs ?? []) : "";
+  const tiles = homeTiles(data.editMode === true, data.editMode === true ? quickCard(data.jobs ?? []) : "");
   const ask = data.ask ? askSection(data.ask) : "";
   const body = `<h1>Your site</h1>
-${quick}${tiles}
+${tiles}
 ${HOME_SCREEN_TIP}<div class="split">
 <div>
 <div class="sec">

@@ -138,9 +138,9 @@ test("the fragment the editor's page reads: a known job, list, changes, or closu
   assert.ok(JOB_DATE_RE.test("2026-12-24"));
 });
 
-test("the owner page offers the first six", () => {
+test("the owner page offers the first four", () => {
   const jobs = quickJobs(view(starter));
-  assert.deepEqual(quickCardJobs(jobs), jobs.slice(0, 6));
+  assert.deepEqual(quickCardJobs(jobs), jobs.slice(0, 4));
 });
 
 test("the module reads no file and no environment, so the Worker, the build and the tests can all use it", () => {

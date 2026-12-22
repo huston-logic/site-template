@@ -80,6 +80,13 @@ test("an unknown job, one the site cannot do, or a bad date is dropped and Edit 
   const crossed = await request(r, "/owner/edit?job=new-page", { "sec-fetch-site": "cross-site" });
   assert.equal(crossed.status, 403);
   assert.equal(crossed.headers.get("set-cookie"), null);
+  // Its one link keeps the checked job and date, so the tap from there lands where the first link meant.
+  const link = async (query: string) => /<a[^>]* href="([^"]*)"[^>]*>Open Edit mode<\/a>/.exec(await (await request(r, `/owner/edit${query}`, { "sec-fetch-site": "cross-site" })).text())?.[1]?.replaceAll("&amp;", "&");
+  assert.equal(await link("?job=new-page"), "/owner/edit?job=new-page");
+  assert.equal(await link("?to=%2Fshop&job=closure&date=2026-12-24"), "/owner/edit?to=%2Fshop&job=closure&date=2026-12-24");
+  assert.equal(await link("?job=closure&date=2026-02-30"), "/owner/edit?job=closure");
+  assert.equal(await link("?job=nope&date=2026-12-24"), "/owner/edit");
+  assert.equal(await link("?to=%2F%2Fevil.test&job=%22%3E%3Cb%3E"), "/owner/edit");
 });
 
 test("when the site cannot be read, a job is dropped and Edit mode still opens; list needs no reading", async () => {
@@ -91,16 +98,17 @@ test("when the site cannot be read, a job is dropped and Edit mode still opens; 
   assert.equal(await location(r, "?job=list"), "/#hl-job=list");
 });
 
-test("the owner page offers the first six jobs as links above the tiles, then More", async () => {
+test("the owner page offers Edit this site, the first four jobs and More, then the other tiles", async () => {
   const r = await rigWith();
   const page = await (await request(r, "/owner")).text();
-  const card = page.slice(page.indexOf('<h2 id="quick-title">'), page.indexOf('<ul class="tiles'));
+  const card = page.slice(page.indexOf('<h2 id="quick-title">'), page.indexOf('<ul class="tiles rest'));
+  assert.ok(page.indexOf(">Edit this site</a>") < page.indexOf('<h2 id="quick-title">'));
   assert.ok(card.startsWith('<h2 id="quick-title">What do you want to do?</h2>'));
   const links = [...card.matchAll(/<a class="btn" href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1].replaceAll("&amp;", "&"), m[2]]);
   const offered = await stateJobs(r);
-  assert.equal(links.length, 7);
-  assert.deepEqual(links.slice(0, 6).map(([href]) => new URL(href, RIG_SITE).searchParams.get("job")), offered.slice(0, 6).map((job) => job.id));
-  assert.deepEqual(links[6], ["/owner/edit?job=list", "More"]);
+  assert.equal(links.length, 5);
+  assert.deepEqual(links.slice(0, 4).map(([href]) => new URL(href, RIG_SITE).searchParams.get("job")), offered.slice(0, 4).map((job) => job.id));
+  assert.deepEqual(links[4], ["/owner/edit?job=list", "More"]);
   assert.doesNotMatch(card, /gallery-photos|swap-photo/);
   assert.doesNotMatch(page, /<script(?! src="\/owner\/uploads\.js")/);
 });

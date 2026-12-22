@@ -34,7 +34,7 @@ export const CEILINGS: Record<string, Ceiling> = {
   "hide-and-show": within(3),
   "areas-served": within(4),
   "menu-links": within(4),
-  "new-page": over(6, "More in the bar, New, Page, the title box, the description box, Make the page"),
+  "new-page": over(6, "Quick changes, More things, the job, the title box, the description box, Make the page"),
   "about-story": within(2),
   hiring: cannot('no "We\'re hiring" section on the sample page yet'),
   "before-and-after": cannot("no before-and-after section on the sample page yet"),

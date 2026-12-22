@@ -21,12 +21,12 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.setViewportSize(isTouch(testInfo) ? { width: 390, height: 844 } : { width: 1280, height: 800 });
 });
 
-test("More starts with the part of the page itself; from the bar it has no such group, and focus comes back to More", async ({ page, browserName }, testInfo) => {
+test("More starts with Quick changes and the part of the page; from the bar there is no such group, and focus comes back to the button", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const bar = await open(page, browserName, ["highlights", "faq"]);
   const words = partHeading({ heading: (await heading(page, "faq").innerText()).trim() });
   const more = await openMore(page, heading(page, "faq"), touch);
-  await expect(more.locator(".sbody > div > *").first()).toHaveAttribute("aria-labelledby", "hl-part-label");
+  await expect(more.locator(".sbody > div > *").nth(1)).toHaveAttribute("aria-labelledby", "hl-part-label");
   await expect(part(page).locator(".partsub")).toHaveText(`\u201c${words}\u201d`);
   await expect(part(page).getByRole("button")).toHaveText(["Move up", "Move down", "Hide", "Remove", "How this part looks"]);
   await expect(tile(more, "Section")).toHaveCount(0);
@@ -35,12 +35,12 @@ test("More starts with the part of the page itself; from the bar it has no such 
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toBeVisible();
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
-  await activate(page, barButton(bar, "More"), touch);
-  await expect(sheet(page, "More")).toBeVisible();
-  await expect(part(page)).toHaveCount(0);
+  await activate(page, barButton(bar, "Quick changes"), touch);
+  await expect(sheet(page, "What do you want to do?")).toBeVisible();
+  await expect(sheet(page, "What do you want to do?").getByRole("group", { name: "This part of the page" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.sheet")).toBeHidden();
-  await expect.poll(() => focused(page)).toBe("More");
+  await expect.poll(() => focused(page)).toBe("Quick changes");
 });
 
 test("what cannot change is named by where it is, and a form with its own Save has no Ask and More", async ({ page, browserName }, testInfo) => {
@@ -129,8 +129,8 @@ test("a title of two lines keeps clear of the handle", async ({ page, browserNam
   await open(page, browserName, ["highlights"]);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 700 });
-    await activate(page, barButton(page.getByRole("region", { name: "Edit mode" }), "More"), true);
-    const dlg = await openScreen(page, sheet(page, "More"), "Send this to Huston Logic", true);
+    await activate(page, barButton(page.getByRole("region", { name: "Edit mode" }), "Quick changes"), true);
+    const dlg = await openScreen(page, sheet(page, "What do you want to do?"), "Send this to Huston Logic", true);
     const gap = await dlg.evaluate((d) => {
       const head = d.querySelector(".shead")!.getBoundingClientRect();
       const range = document.createRange();
