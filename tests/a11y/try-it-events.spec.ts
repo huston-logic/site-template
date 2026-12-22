@@ -65,7 +65,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await form.getByLabel("Day", { exact: true }).fill("2099-06-05");
     await form.getByLabel("Time (optional)", { exact: true }).fill("19:00");
     await form.getByLabel("A line about it", { exact: true }).fill("Bring a friend and make a bowl.");
-    await activate(page, form.getByRole("button", { name: "Add this event", exact: true }), touch);
+    await activate(page, form.getByRole("button", { name: "Save", exact: true }), touch);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await bar.getByRole("button", { name: /changes/ }).innerText()).not.toBe(before);
 

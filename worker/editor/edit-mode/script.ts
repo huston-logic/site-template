@@ -1945,7 +1945,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A card comes up over the page: what closes it, and staying in the part of the screen the keyboard leaves. */
   function cardUp(d) {
-    d.addEventListener("cancel", function (e) { e.preventDefault(); cardCancel(); });
+    /* The phone's file chooser, closed with nothing picked, says "cancel" too, from inside the card. */
+    d.addEventListener("cancel", function (e) { if (e.target !== d) return; e.preventDefault(); cardCancel(); });
     /* A tap outside saves, as Done does, and opens nothing. The press must start outside too: a selection dragged out of the box is not a tap. */
     var outside = function (e) {
       var r = d.getBoundingClientRect();
@@ -2122,7 +2123,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     d.addEventListener("close", function () { if (!d.open) teardown({}); });
     /* Escape closes here, at once, like every other way out: the dialog's own close fires "close" a moment later, and a
        key pressed in that moment lost its focus to focusBack. */
-    d.addEventListener("cancel", function (e) { e.preventDefault(); closeSheet({}); });
+    d.addEventListener("cancel", function (e) { if (e.target !== d) return; e.preventDefault(); closeSheet({}); });
     d.addEventListener("click", function (e) {
       if (e.target !== d) return;
       var r = d.getBoundingClientRect();
@@ -5919,17 +5920,18 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function filesOn() {
     return !!BOOT.uploadsOn && !!st && Array.isArray(st.uploads);
   }
-  function chooseFile(accept, onFile) {
+  /* host: the card the file is for; without one it is for the open sheet. */
+  function chooseFile(accept, onFile, host) {
     if (sh.file) sh.file.remove();
     var input = el("input", "");
     input.setAttribute("type", "file");
     input.setAttribute("accept", accept);
     input.setAttribute("tabindex", "-1");
     input.hidden = true;
-    sh.body.appendChild(input);
+    (host || sh.body).appendChild(input);
     sh.file = input;
     input.addEventListener("change", function () {
-      if (!input.files || !input.files[0] || !sh.open) return;
+      if (!input.files || !input.files[0] || !(host ? host.isConnected : sh.open)) return;
       onFile(input);
     });
     input.click();

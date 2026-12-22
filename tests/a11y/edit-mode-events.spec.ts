@@ -60,7 +60,7 @@ test.describe("the events page ask, signed in, at 390 wide", () => {
     await form.getByLabel("Time (optional)", { exact: true }).fill("19:00");
     await form.getByLabel("A line about it", { exact: true }).fill("Bring a friend and make a bowl.");
     await axeClean(page);
-    await activate(page, form.getByRole("button", { name: "Add this event", exact: true }), touch);
+    await activate(page, form.getByRole("button", { name: "Save", exact: true }), touch);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(bar.getByText("5 changes", { exact: true })).toBeVisible();
 

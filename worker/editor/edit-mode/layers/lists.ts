@@ -32,8 +32,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   function listsPageCss() {
     return "[data-hl-standin]{font-style:italic;opacity:.8}" +
-      "[data-hl-newdoc]{cursor:pointer}" +
-      "[data-hl-newdoc]:not([data-hl-off])::before{content:'New, not published';display:block;width:fit-content;margin:0 0 8px;padding:4px 10px;border-radius:999px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.white + ";background:" + C.acc + "}" +
+      "[data-hl-newdoc]{cursor:pointer;position:relative}" +
+      "[data-hl-newdoc]:not([data-hl-off])::before{content:'New, not published';position:absolute;z-index:4;left:0;bottom:calc(100% - 10px);max-width:calc(100% - 48px);padding:3px 10px;border-radius:10px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.white + ";background:" + C.acc + "}" +
       "[data-hl-newdoc] [role=button]:focus-visible{outline:3px solid " + C.acc + ";outline-offset:3px}";
   }
 
@@ -57,7 +57,10 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     return made;
   }
   function putAfter(node, key) {
-    return putHost(itemHost(node, key), node.nextSibling, node.parentNode);
+    var made = itemHost(node, key);
+    /* In a grid it has a row of its own: half a phone's width is too narrow for its words. */
+    made.outer.style.gridColumn = "1 / -1";
+    return putHost(made, node.nextSibling, node.parentNode);
   }
   /* The list as the last answer has it: a sheet that stays open after a change holds the one from before. */
   function freshList(list) {
@@ -151,6 +154,12 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   /* Show before is the page as it was, so none of it shows there. */
   function furnitureShown() {
     fur.hosts.forEach(function (h) { h.outer.style.display = showBefore ? "none" : "block"; });
+    handlesShown();
+  }
+  /* The dots are for a page at rest: while words are typed or the sheet is up they are out of the way. */
+  function handlesShown() {
+    var away = !!session || sh.open;
+    fur.hosts.forEach(function (h) { if (h.corner) h.outer.style.visibility = away ? "hidden" : ""; });
   }
   function drawList(list) {
     var wrap = wrapOf(String(list.block));
@@ -191,6 +200,11 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (item && !docIsOut(item.key)) addHandle({ el: n, list: null, ref: null, doc: item, sectionKey: key, word: cap(c.word), name: cap(c.word) + " " + (i + 1) });
     });
     var last = lastOf(els);
+    /* The design's own examples stand in a new part only until it has something of its own. */
+    if (fresh) els.forEach(function (n) {
+      if (((st && st.items) || []).some(function (it) { return it.kind === c.kind; })) n.setAttribute("data-hl-item", "hidden");
+      else n.removeAttribute("data-hl-item");
+    });
     ((st && st.items) || []).filter(function (it) { return it.kind === c.kind; }).forEach(function (it, i) {
       var n = drawDoc(els, it);
       var after = last || lastOf(Array.prototype.slice.call(wrap.querySelectorAll("[data-hl-f]")));
@@ -297,6 +311,11 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     c.setAttribute("data-hl-item", "new");
     var first = places["/name"] || places["/title"];
     if (first && words1[first === places["/name"] ? "/name" : "/title"]) {
+      /* A heading stays a heading: the words inside it are the button. */
+      var inside = el("span", "");
+      while (first.firstChild) inside.appendChild(first.firstChild);
+      first.appendChild(inside);
+      first = inside;
       first.setAttribute("tabindex", "0");
       first.setAttribute("role", "button");
       first.setAttribute("aria-label", it.name + ", new, not published. Change it");
@@ -327,6 +346,28 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   positionMarks = function () {
     listsBaseMarks();
     positionHandles();
+  };
+
+  var listsBaseUpdate = update;
+  update = function () {
+    listsBaseUpdate();
+    handlesShown();
+  };
+  var listsBaseOpen = openSheet;
+  openSheet = function (ctx, first) {
+    listsBaseOpen(ctx, first);
+    handlesShown();
+  };
+  var listsBaseTeardown = teardown;
+  teardown = function (opts) {
+    listsBaseTeardown(opts);
+    handlesShown();
+  };
+  /* Back to normal before focus goes to the dots the sheet was opened from. */
+  var listsBaseBack = focusBack;
+  focusBack = function () {
+    handlesShown();
+    listsBaseBack();
   };
 
   /* ---------- which item is under a tap, and the item's own sheet ---------- */
@@ -457,7 +498,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var live = el("div", "sr");
     live.setAttribute("aria-live", "polite");
     session = { slot: slot, raw: null, saving: false, card: d, ta: spec.first, err: err, acts: acts, live: live, done: done, measure: true, off: [], sel: null, finish: spec.finish, cancel: spec.cancel || null };
-    [lab].concat(spec.nodes, [err, acts], spec.quiet ? [quietRow(null, leaveWords)] : [], [live]).forEach(function (n) { d.appendChild(n); });
+    session.quiet = spec.quiet ? quietRow(null, leaveWords) : el("div", "");
+    [lab].concat(spec.nodes, [err, acts, session.quiet, live]).forEach(function (n) { d.appendChild(n); });
     d.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.isComposing && e.target.tagName === "INPUT") { e.preventDefault(); cardDone(); }
     });
@@ -556,12 +598,14 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
         acts.appendChild(button("Fix it", "", function () {
           ask.hidden = true;
           s.acts.hidden = false;
+          s.quiet.hidden = false;
           box.focus({ preventScroll: true });
           box.select();
         }));
         ask.appendChild(acts);
         ask.hidden = false;
         s.acts.hidden = true;
+        s.quiet.hidden = true;
         s.err.textContent = "";
         s.measure = true;
         cardPlace();
@@ -737,7 +781,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (f.kind === "image") Array.prototype.forEach.call(n.querySelectorAll("img"), function (i) { i.removeAttribute("srcset"); i.removeAttribute("sizes"); i.style.visibility = "hidden"; });
       else standIn(n, f);
     });
-    photos.forEach(function (f) {
+    list.fields.forEach(function (f) {
+      /* Two lines that go by the same word (a step's two) are told apart by the names their changes go by. */
       var row = "";
       slots.forEach(function (s) { if (s.full.indexOf("/blocks/" + list.block + "/content" + list.pointer + "/") === 0 && s.full.slice(-f.name.length - 1) === "/" + f.name && s.field.row) row = s.field.row; });
       pend.names[f.name] = row.indexOf(", ") > 0 ? cap(row.split(", ")[1]) : f.word;
@@ -769,7 +814,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     else if (step.line.kind === "date") dateStep(step.line, word);
     else {
       var slot = pendSlot(step.line);
-      var label = step.line.word + (step.line.required ? "" : " (optional)");
+      var twice = pend.list.fields.filter(function (f) { return f.word === step.line.word; }).length > 1;
+      var label = (twice ? pend.names[step.line.name] : step.line.word) + (step.line.required ? "" : " (optional)");
       var sign = step.line.word === "Price" ? neighborSign() : null;
       if (sign) {
         var was = HLPrice.parsePrice(slot.field.value);
@@ -946,7 +992,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
               alt.focus({ preventScroll: true });
             }
           }, thumb, note, { id: null });
-        });
+        }, s.card);
       });
       nodes.push(box);
       return { f: f, choose: choose, alt: alt };

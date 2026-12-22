@@ -28,7 +28,7 @@ test("adding, taking out and a new address send nothing anywhere", async ({ page
   const bar = page.getByRole("region", { name: "Edit mode demo" });
   await expect(bar.getByText("No changes yet", { exact: true })).toBeVisible({ timeout: 15_000 });
   const dlg = await openSheet(page, item(page, "item:team/ann"), touch);
-  await press(dlg.getByRole("button", { name: "Take out this team member" }), touch);
+  await press(dlg.locator('[data-act="doc-out"]'), touch);
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   expectNoWrites(seen);
 });
