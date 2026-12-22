@@ -114,31 +114,39 @@ describe("something that has ended or passed", () => {
     assert.equal(found[0].note, "The event 'Spring open house' is over and still shows.");
   });
 
-  test("a passed date in a page's words", () => {
-    const [nudge, ...rest] = nudgesFor(input({ texts: [text("Open house March 3")] }));
+  test("a passed date in a page's words, when its year is written", () => {
+    const [nudge, ...rest] = nudgesFor(input({ texts: [text("Open house March 3, 2026")] }));
     assert.equal(rest.length, 0);
-    assert.equal(nudge.question, "Your Home page says 'Open house March 3'. That date has passed.");
-    assert.equal(nudge.note, "The Home page says 'Open house March 3'. That date has passed.");
+    assert.equal(nudge.question, "Your Home page says 'Open house March 3, 2026'. That date has passed.");
+    assert.equal(nudge.note, "The Home page says 'Open house March 3, 2026'. That date has passed.");
     assert.deepEqual(nudge.answers, [{ id: "show", label: "Show me" }, { id: "not-now", label: "Not now" }]);
     assert.deepEqual(nudge.data, { page: "/", pointer: "/blocks/0/content/intro", date: "2026-03-03" });
   });
 
-  test("March 3 read in December is next year's; today is not passed; a run still on is not passed", () => {
-    assert.deepEqual(questions({ today: "2026-12-10", country: "ZZ", texts: [text("Open house March 3")] }), []);
-    assert.deepEqual(questions({ texts: [text("Open house March 10")] }), []);
-    assert.deepEqual(questions({ texts: [text("Sale March 3 to 12")] }), []);
+  test("today is not passed, and a run still on is not passed", () => {
+    assert.deepEqual(questions({ texts: [text("Open house March 10, 2026")] }), []);
+    assert.deepEqual(questions({ texts: [text("Sale March 3 to 12, 2026")] }), []);
+    assert.deepEqual(questions({ today: "2026-03-05", texts: [text("Open house March 14, 2026 - 1 to 4 pm")] }), []);
+  });
+
+  test("a date with no year is never passed: it may be true every year", () => {
+    const today = "2026-12-26";
+    for (const words of ["We are closed July 4 every year.", "We are closed on July 4 and December 25.", "Open house December 20", "Open house March 14 - 1 to 4 pm"]) {
+      for (const day of [today, "2026-07-05", "2026-03-20"]) assert.deepEqual(questions({ today: day, country: "ZZ", texts: [text(words)] }), [], `${words} on ${day}`);
+    }
+    assert.deepEqual(questions({ today, country: "ZZ", texts: [text("We are closed on July 4 and December 25.", "/visit", "Visit"), text("Open house December 20, 2026")] }), ["Your Home page says 'Open house December 20, 2026'. That date has passed."], "it does not hold back one that has passed");
   });
 
   test("a date that tells history is left alone", () => {
-    for (const words of ["Open since March 3, 2026", "Last updated: March 3, 2026", "Effective March 3", "We opened our doors on June 1, 1998", "A flood hit on March 3, 2019"]) assert.deepEqual(questions({ texts: [text(words)] }), [], words);
+    for (const words of ["Open since March 3, 2026", "Last updated: March 3, 2026", "Effective March 3, 2026", "We opened our doors on June 1, 1998", "A flood hit on March 3, 2019"]) assert.deepEqual(questions({ texts: [text(words)] }), [], words);
   });
 
   test("long words are cut around the date, bold marks go, and the last full stop goes", () => {
-    const long = `We have so much to tell you about this spring and the shop. ${"Our **open house** on March 3 is for everyone"}, with cake, music and a tour of the workshop for anybody who wants one.`;
+    const long = `We have so much to tell you about this spring and the shop. ${"Our **open house** on March 3, 2026 is for everyone"}, with cake, music and a tour of the workshop for anybody who wants one.`;
     const [question] = questions({ texts: [text(long)] });
     const said = /says '(.*)'\. That date has passed\.$/.exec(question)?.[1] ?? "";
-    assert.ok(said.includes("March 3") && said.length <= 62 && !said.includes("**"), said);
-    assert.deepEqual(questions({ texts: [text("Open house March 3.")] }), ["Your Home page says 'Open house March 3'. That date has passed."]);
+    assert.ok(said.includes("March 3, 2026") && said.length <= 62 && !said.includes("**"), said);
+    assert.deepEqual(questions({ texts: [text("Open house March 3, 2026.")] }), ["Your Home page says 'Open house March 3, 2026'. That date has passed."]);
   });
 });
 
@@ -177,7 +185,7 @@ describe("order and picking", () => {
       today,
       notice: { text: "Closed Monday", endsOn: "2026-12-01" },
       events: [{ name: "Fair", end: "2026-12-05T12:00" }],
-      texts: [text("Open house December 3")],
+      texts: [text("Open house December 3, 2026")],
       draft: { count: 2, lastChange: "2026-12-01T00:00:00.000Z" },
       gallery: { page: "/work" },
       facts: { firstSeen: "2026-01-01" },
