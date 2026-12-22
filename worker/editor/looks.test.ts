@@ -192,9 +192,9 @@ test("the route answers with what is dead and how many it left out, and logs cou
   let done: Awaited<ReturnType<typeof send>> | undefined;
   const lines = await logged(async () => void (done = await send(rig, { links: [link(200), link(410), link(404), "/about", link(200)] })));
   assert.equal(done?.status, 200);
-  assert.deepEqual(done?.body, { ok: true, dead: [{ href: link(410), why: "gone" }, { href: link(404), why: "gone" }], skipped: 0 });
+  assert.deepEqual(done?.body, { ok: true, dead: [{ href: link(410), why: "gone" }, { href: link(404), why: "gone" }], skipped: 0, words: [] });
   assert.equal(calls.length, 3);
-  assert.deepEqual(lines.map((line) => JSON.parse(line) as unknown), [{ event: "looks_checked", checked: 3, dead: 2, skipped: 0 }]);
+  assert.deepEqual(lines.map((line) => JSON.parse(line) as unknown), [{ event: "looks_checked", checked: 3, dead: 2, skipped: 0, words: 0 }]);
 });
 
 test("more than 40 links, a list that is not one and a body over the cap are refused in words, with nothing asked", async () => {

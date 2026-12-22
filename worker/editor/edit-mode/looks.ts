@@ -1,9 +1,11 @@
 // POST /owner/edit/looks (build 12, "Pristine by construction"): which of the owner's outside links no longer answer. Only an
 // https address on a public name is ever asked (src/pristine/links.ts), a redirect is never followed, and nothing but the
-// request itself and a plain User-Agent is sent. No GitHub call, and the log holds counts only.
+// request itself and a plain User-Agent is sent. The answer also carries what is worth a warning about the draft's words
+// (drafts.ts, `editWords`). The log holds counts only.
 import { checkable } from "../../../src/pristine/links.ts";
 import { log } from "../../env.ts";
 import { jsonResponse } from "../../http.ts";
+import type { DraftWord } from "./drafts.ts";
 
 /** At most this many addresses are asked in one request, so at most twice as many calls go out. */
 const MAX_LINKS = 10;
@@ -47,11 +49,11 @@ export async function checkLinks(links: readonly string[], fetcher: typeof fetch
 }
 
 /** The route's answer. `fetcher` defaults to the runtime's own `fetch`. */
-export async function postLooks(body: Record<string, unknown>, fetcher: typeof fetch = (input, init) => fetch(input, init)): Promise<Response> {
+export async function postLooks(body: Record<string, unknown>, draftWords: () => Promise<DraftWord[]>, fetcher: typeof fetch = (input, init) => fetch(input, init)): Promise<Response> {
   const { links } = body;
   if (!Array.isArray(links) || !links.every((link): link is string => typeof link === "string")) return jsonResponse(400, { ok: false, message: "Say which links to check." });
   if (links.length > MAX_SENT) return jsonResponse(400, { ok: false, message: `Check at most ${MAX_SENT} links at a time.` });
-  const { checked, dead, skipped } = await checkLinks(links, fetcher);
-  log("looks_checked", { checked, dead: dead.length, skipped });
-  return jsonResponse(200, { ok: true, dead, skipped });
+  const [{ checked, dead, skipped }, words] = await Promise.all([checkLinks(links, fetcher), draftWords()]);
+  log("looks_checked", { checked, dead: dead.length, skipped, words: words.length });
+  return jsonResponse(200, { ok: true, dead, skipped, words });
 }

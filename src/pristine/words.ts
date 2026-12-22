@@ -79,7 +79,7 @@ export function wordsWarnings(text: string, word: string, keep: readonly string[
   const found: WordsWarning[] = [];
   const placeholder = text.match(PLACEHOLDER)?.[0];
   if (placeholder !== undefined) found.push({ id: "placeholder", line: `This still says ${placeholder}.` });
-  if (ZERO_PRICE.test(text.replace(/\*\*/g, "").trim())) found.push({ id: "zero-price", line: "This price still says $00." });
+  if (ZERO_PRICE.test(text.replace(/\*\*/g, "").trim())) found.push({ id: "zero-price", line: "This price is still the example's. Type the real one." });
   const calm = allCapitals(text) ? sentenceCase(text, keep) : text;
   // Nothing to change (a name the site itself writes in capitals) is nothing to say.
   if (calm !== text) found.push({ id: "caps", line: "This is all capitals. It reads as shouting.", fix: { label: "Use normal capitals", value: calm } });

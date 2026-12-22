@@ -27,7 +27,7 @@ import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwa
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
-import { tidyWords } from "../../../src/pristine/words.ts";
+import { tidyWords, wordsWarnings, type WordsWarning } from "../../../src/pristine/words.ts";
 import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
 import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/edit-mode/looks.ts";
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
@@ -46,6 +46,7 @@ import {
   applyLayoutAction,
   countChanges,
   editIsLive,
+  foldedContent,
   entryViews,
   isNatural,
   isNewEntry,
@@ -99,7 +100,7 @@ import {
 const DRAFT_TTL = 2_592_000;
 const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const NAME_MAX = 60;
-const NOT_A_PHONE = "That doesn't look like a phone number. Use 7 to 20 digits, spaces and + ( ) - . only, like 555 0142.";
+const NOT_A_PHONE = "That doesn't look like a phone number. Use numbers, like 555 0142.";
 const PUBLISHING = "Wait until your last publish is live, then change the sections.";
 const UPLOAD_SRC_RE = /^upload:[a-z0-9]{8}$/;
 const SUMMARY_MAX = 100;
@@ -159,6 +160,49 @@ interface Draft {
   top?: HistoryTop;
   /** When each row of the change list was last made, by row id (build 9, F2), so the list shows the newest first. */
   stamps?: Record<string, number>;
+}
+
+/** One thing worth a line about the draft's words: where it is, what the owner calls it, the words, and the warning. */
+export type DraftWord = { page: string; pointer: string; word: string; text: string } & WordsWarning;
+
+/** Words the draft holds; `fixable` says whether the draft route can take new ones at this place. */
+type Worded = { page: string; pointer: string; word: string; text: string; fixable: boolean };
+
+/** Pointers whose text is an address or a choice, never words to read. */
+const NOT_WORDS_RE = /\/(href|style|variant|url|serviceArea)$/;
+
+/** Every piece of text the draft would put on the site: the words changed, and what new sections and items hold. */
+function draftWords(registry: readonly AnyBlockDefinition[], draft: Draft): Worded[] {
+  const found: Worded[] = [];
+  const add = (page: string, pointer: string, word: string, text: unknown, fixable = true): void => {
+    if (typeof text === "string" && text !== "" && !NOT_WORDS_RE.test(pointer)) found.push({ page, pointer, word, text, fixable });
+  };
+  for (const edit of draft.edits) {
+    // The brand, the voice and the prices hold nothing a visitor reads as words; a new section's edits are read with the section.
+    if (edit.page === BRAND_TARGET || edit.page === VOICE_KEY || edit.page === PRICING_KEY || newBlockPointer(edit.pointer) !== null || !isLive(edit, draft)) continue;
+    // The whole address is one edit of several lines.
+    if (Array.isArray(edit.value)) {
+      if (edit.pointer === "/address") for (const line of edit.value) add(edit.page, edit.pointer, edit.label, line, false);
+    } else add(edit.page, edit.pointer, edit.label, edit.value);
+  }
+  for (const [page, entries] of Object.entries(draft.layouts)) {
+    for (const entry of entries) {
+      if (!isNewEntry(entry) || entry.removed === true) continue;
+      const content = foldedContent(entry, page, draft.edits);
+      for (const field of fieldsOf(registry, { type: entry.type, content })?.fields ?? []) {
+        if (field.kind === "text") add(page, `/blocks/@${entry.id}/content${field.pointer}`, field.word ?? "Words", valueAt(content, field.pointer));
+      }
+    }
+  }
+  for (const [key, entry] of Object.entries(draft.items)) {
+    if (!isAdded(entry)) continue;
+    const page = `item:${key}`;
+    for (const field of docEditableFields(page, entry.added)) {
+      // Only a new catalog piece takes changes before it is published.
+      if (field.kind === "text") add(page, field.pointer, field.word ?? "Words", valueAt(entry.added, field.pointer), isCatalogKey(page));
+    }
+  }
+  return found;
 }
 
 /** `label` is the definition's own name, for the AI; `word` (and `row` inside a list) is what the owner reads. */
@@ -509,6 +553,8 @@ export type DraftKv = Pick<KVNamespace, "get" | "put" | "delete">;
 
 export interface DraftDeps {
   kv: DraftKv;
+  /** `src/content/business.json` as published, or null when it cannot be read: one file, for the name the capitals fix keeps. */
+  readBusiness: () => Promise<unknown>;
   registry: readonly AnyBlockDefinition[];
   uploadsOn: boolean;
   /** The site's brand is set by Huston Logic (`fixedBrand`): the Style screen says so, and the build refuses every brand edit. */
@@ -580,6 +626,8 @@ export interface DraftMethods {
    * business details. `page` and `pointer` name the place being changed, which is left out (build 10, E1). At most SAME_MAX places are
    * listed; `total` counts them all.
    */
+  /** What is worth a line about the draft's words, capitals last. It reads the business file only when a fix needs the name. */
+  editWords(owner: Owner): Promise<DraftWord[]>;
   editSame(owner: Owner, input: { value: unknown; page: unknown; pointer: unknown }): Promise<ToolResult<{ places: SamePlace[]; total: number } | { problems: string[] } | null>>;
   /**
    * Saves one value in every place of `targets` as one step of history, all or none (build 10, E1). Each target must hold exactly the words
@@ -1627,7 +1675,7 @@ class BufferedKv {
   }
 }
 
-type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels" | "planOutline" | "planApply" | "editSame" | "editSaveGroup">;
+type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels" | "planOutline" | "planApply" | "editSame" | "editSaveGroup" | "editWords">;
 
 interface Built {
   methods: DraftMethods;
@@ -3135,6 +3183,29 @@ function build(deps: DraftDeps): Built {
         return { text: "The site's outline.", data: { pages, draftEdits: draft.edits, uploads: withUsage(uploads, snapshot, draft) } };
       }, null),
     planApply: (owner, label, run) => applyAsOne(owner, label, run, true),
+    async editWords(owner) {
+      const draft = await load(owner);
+      const worded = draftWords(registry, draft);
+      const warningsFor = (keep: readonly string[]): { entry: Worded; warning: WordsWarning }[] => worded.flatMap((entry) => wordsWarnings(entry.text, entry.word, keep).map((warning) => ({ entry, warning })));
+      let warned = warningsFor([]);
+      let named = true;
+      if (warned.some(({ warning }) => warning.fix !== undefined)) {
+        let name: unknown = heldAndDraft(draft).filter((edit) => edit.page === BUSINESS_KEY && edit.pointer === "/name").pop()?.value;
+        if (typeof name !== "string") {
+          const business = await guarded<unknown>(async () => ({ text: "The business file.", data: await deps.readBusiness() }), null);
+          name = !business.isError && isObject(business.data) ? business.data.name : undefined;
+        }
+        named = typeof name === "string";
+        if (typeof name === "string") warned = warningsFor([name]);
+      }
+      return warned
+        .sort((a, b) => Number(a.warning.id === "caps") - Number(b.warning.id === "caps"))
+        .map(({ entry: { fixable, ...place }, warning }) => {
+          const { fix, ...line } = warning;
+          // Without the name a fix could rewrite it, so the line is shown alone.
+          return { ...place, ...line, ...(fix !== undefined && fixable && named ? { fix } : {}) };
+        });
+    },
     editSame: (owner, input) =>
       guarded<{ places: SamePlace[]; total: number } | { problems: string[] }>(async () => {
         const wanted = sameWords(input.value);

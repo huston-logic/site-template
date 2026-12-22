@@ -4,6 +4,7 @@ import { DEFAULT_FORM_SETTINGS } from "../../src/forms/schema.ts";
 import { BRAND_FIXED_MESSAGE } from "../../src/settings/brand-fixed.ts";
 import { todayIn } from "../../src/settings/notice.ts";
 import { log } from "../env.ts";
+import { settingsPath } from "../../src/collections/site-validate.ts";
 import { pageValueFor, uploadRepoPath } from "../uploads/paths.ts";
 import { ownerKey } from "./owner-id.ts";
 import type { UploadRecord } from "../uploads/types.ts";
@@ -588,6 +589,14 @@ export function createEditor(deps: EditorDeps): Editor {
     photoBytes: config.uploads.maxPhotoBytes,
     today,
     readSite: () => site.read(),
+    readBusiness: async () => {
+      const text = await github.fileAt("main", settingsPath("business"));
+      try {
+        return text === null ? null : (JSON.parse(text) as unknown);
+      } catch {
+        return null;
+      }
+    },
     build: buildForDrafts,
     discardProposal: (id) => editor.discard(id),
     changes,

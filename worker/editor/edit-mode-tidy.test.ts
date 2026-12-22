@@ -77,7 +77,7 @@ test("a button's address is not tidied as words are", async () => {
 });
 
 test("a phone number that is not one is refused in the owner's words, with nothing saved", async () => {
-  const words = "That doesn't look like a phone number. Use 7 to 20 digits, spaces and + ( ) - . only, like 555 0142.";
+  const words = "That doesn't look like a phone number. Use numbers, like 555 0142.";
   for (const typed of ["call us", "12345", "555 0142 ext 2", "555\u20130142"]) {
     const t = site();
     const refused = await save(t, "settings:business", "/phone", typed);
