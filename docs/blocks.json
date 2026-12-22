@@ -1914,6 +1914,435 @@
         "intro": "A sentence about what is coming up.",
         "emptyText": "No events yet"
       }
+    },
+    {
+      "type": "offer",
+      "title": "Special offer",
+      "description": "An offer with a last day: a small line, a headline, a line of text and an optional button. After its last day the section is left out of the page.",
+      "source": "library",
+      "variants": [
+        {
+          "name": "panel",
+          "description": "The offer sits on a tinted panel across the column. On wide screens the button is on the right; on phones it is under the text.",
+          "default": true
+        },
+        {
+          "name": "plain",
+          "description": "The offer sits on the page with no panel, left-aligned, with the button under the text.",
+          "default": false
+        }
+      ],
+      "placement": {
+        "position": "any",
+        "maxPerPage": 2,
+        "rhythm": "section",
+        "joinsHero": false
+      },
+      "motion": {
+        "entrance": "default",
+        "reason": null,
+        "signature": null
+      },
+      "fixedAnchor": null,
+      "interactive": null,
+      "fields": [
+        {
+          "name": "eyebrow",
+          "kind": "text",
+          "label": "Small heading",
+          "required": false,
+          "max": 40
+        },
+        {
+          "name": "heading",
+          "kind": "text",
+          "label": "Headline",
+          "required": true,
+          "max": 80
+        },
+        {
+          "name": "body",
+          "kind": "text",
+          "label": "Paragraph",
+          "required": false,
+          "max": 240
+        },
+        {
+          "name": "action",
+          "kind": "action",
+          "label": "Button",
+          "required": false,
+          "labelMax": 32
+        },
+        {
+          "name": "endsOn",
+          "kind": "date",
+          "label": "Last day",
+          "help": "The last day the offer shows. Leave empty for an offer with no end.",
+          "required": false
+        }
+      ],
+      "example": {
+        "eyebrow": "A small line above it",
+        "heading": "A headline for a limited offer",
+        "body": "One or two plain sentences that say what the offer is and who it is for.",
+        "action": {
+          "label": "A short button label",
+          "href": "/contact"
+        }
+      }
+    },
+    {
+      "type": "before-after",
+      "title": "Before and after",
+      "description": "Pairs of photos that show a change: one before, one after, with a short line under each pair. The photos sit side by side; nothing slides.",
+      "source": "library",
+      "variants": [
+        {
+          "name": "side-by-side",
+          "description": "The two photos of a pair sit beside each other on every screen.",
+          "default": true
+        },
+        {
+          "name": "stacked",
+          "description": "The two photos of a pair sit beside each other on wide screens and tablets, and one above the other on phones, where each is larger.",
+          "default": false
+        }
+      ],
+      "placement": {
+        "position": "any",
+        "maxPerPage": 2,
+        "rhythm": "section",
+        "joinsHero": false
+      },
+      "motion": {
+        "entrance": "default",
+        "reason": null,
+        "signature": null
+      },
+      "fixedAnchor": null,
+      "interactive": null,
+      "fields": [
+        {
+          "name": "heading",
+          "kind": "text",
+          "label": "Headline",
+          "required": true,
+          "max": 90
+        },
+        {
+          "name": "intro",
+          "kind": "text",
+          "label": "Paragraph",
+          "required": false,
+          "max": 240
+        },
+        {
+          "name": "beforeWord",
+          "kind": "text",
+          "label": "Word over the first photo",
+          "required": true,
+          "max": 20
+        },
+        {
+          "name": "afterWord",
+          "kind": "text",
+          "label": "Word over the second photo",
+          "required": true,
+          "max": 20
+        },
+        {
+          "name": "pairs",
+          "kind": "list",
+          "label": "Pairs",
+          "required": true,
+          "items": {
+            "min": 1,
+            "max": 6
+          },
+          "of": {
+            "kind": "object",
+            "label": "Pair",
+            "required": true,
+            "fields": [
+              {
+                "name": "before",
+                "kind": "image",
+                "label": "Photo before",
+                "help": "Cropped to a 4 by 3 shape, the same as the photo after.",
+                "required": true,
+                "shape": "4:3"
+              },
+              {
+                "name": "after",
+                "kind": "image",
+                "label": "Photo after",
+                "help": "Cropped to a 4 by 3 shape, the same as the photo before.",
+                "required": true,
+                "shape": "4:3"
+              },
+              {
+                "name": "caption",
+                "kind": "text",
+                "label": "Caption",
+                "required": false,
+                "max": 140
+              }
+            ]
+          }
+        }
+      ],
+      "example": {
+        "heading": "A short heading that names the change",
+        "intro": "A sentence that says what the photos show.",
+        "beforeWord": "Before",
+        "afterWord": "After",
+        "pairs": [
+          {
+            "before": {
+              "src": "/images/examples/window-light.jpg",
+              "alt": "Abstract still life: a round stool and a plant pot beneath a bright window"
+            },
+            "after": {
+              "src": "/images/examples/vase-and-pears.jpg",
+              "alt": "Abstract still life: a pale vase and two pears in soft window light"
+            },
+            "caption": "A short line that says what changed in the first pair."
+          },
+          {
+            "before": {
+              "src": "/images/examples/candle-and-plate.jpg",
+              "alt": "Abstract still life: a candle in front of a plate, with a long soft shadow"
+            },
+            "after": {
+              "src": "/images/examples/bowl-and-lemons.jpg",
+              "alt": "Abstract still life: a shallow bowl with three lemons on a pale table"
+            },
+            "caption": "A short line that says what changed in the second pair."
+          }
+        ]
+      }
+    },
+    {
+      "type": "hiring",
+      "title": "We're hiring",
+      "description": "Open jobs: a headline, a line of text, a list of jobs with a title and a line each, and one button. Hide the section when nothing is open.",
+      "source": "library",
+      "variants": [
+        {
+          "name": "list",
+          "description": "One row per job, divided by soft lines. On wide screens the headline and the button sit beside the rows; on phones the button is under them.",
+          "default": true
+        },
+        {
+          "name": "cards",
+          "description": "The jobs are cards, two across on wide screens and tablets and one across on phones, with the button under them.",
+          "default": false
+        }
+      ],
+      "placement": {
+        "position": "any",
+        "maxPerPage": 1,
+        "rhythm": "section",
+        "joinsHero": false
+      },
+      "motion": {
+        "entrance": "default",
+        "reason": null,
+        "signature": null
+      },
+      "fixedAnchor": null,
+      "interactive": null,
+      "fields": [
+        {
+          "name": "heading",
+          "kind": "text",
+          "label": "Headline",
+          "required": true,
+          "max": 80
+        },
+        {
+          "name": "intro",
+          "kind": "text",
+          "label": "Paragraph",
+          "required": false,
+          "max": 300
+        },
+        {
+          "name": "jobs",
+          "kind": "list",
+          "label": "Jobs",
+          "required": true,
+          "items": {
+            "min": 1,
+            "max": 10
+          },
+          "of": {
+            "kind": "object",
+            "label": "Job",
+            "required": true,
+            "fields": [
+              {
+                "name": "title",
+                "kind": "text",
+                "label": "Name",
+                "required": true,
+                "max": 80
+              },
+              {
+                "name": "detail",
+                "kind": "text",
+                "label": "Line under the name",
+                "required": false,
+                "max": 200
+              }
+            ]
+          }
+        },
+        {
+          "name": "action",
+          "kind": "action",
+          "label": "Button",
+          "required": false,
+          "labelMax": 32
+        }
+      ],
+      "example": {
+        "heading": "A short headline that says you are hiring",
+        "intro": "One or two plain sentences about working here.",
+        "jobs": [
+          {
+            "title": "The name of the first job",
+            "detail": "A line with the hours, the place and what the work is."
+          },
+          {
+            "title": "The name of the second job",
+            "detail": "A line with the hours, the place and what the work is."
+          }
+        ],
+        "action": {
+          "label": "Ask about a job",
+          "href": "/contact"
+        }
+      }
+    },
+    {
+      "type": "price-list",
+      "title": "Price list",
+      "description": "A heading and a list of things with a price each, such as services, a menu or a price list. Each has a name, an optional line and a price.",
+      "source": "library",
+      "variants": [
+        {
+          "name": "list",
+          "description": "One column of rows: the name and its line on the left, the price on the right, with soft dividers. On wide screens the headline sits beside the rows.",
+          "default": true
+        },
+        {
+          "name": "two-column",
+          "description": "The rows sit in two columns on wide screens and tablets, read down one and then the other, and in one column on phones.",
+          "default": false
+        }
+      ],
+      "placement": {
+        "position": "any",
+        "maxPerPage": 4,
+        "rhythm": "section",
+        "joinsHero": false
+      },
+      "motion": {
+        "entrance": "default",
+        "reason": null,
+        "signature": null
+      },
+      "fixedAnchor": null,
+      "interactive": null,
+      "fields": [
+        {
+          "name": "heading",
+          "kind": "text",
+          "label": "Headline",
+          "required": true,
+          "max": 90
+        },
+        {
+          "name": "intro",
+          "kind": "text",
+          "label": "Paragraph",
+          "required": false,
+          "max": 240
+        },
+        {
+          "name": "items",
+          "kind": "list",
+          "label": "Items",
+          "required": true,
+          "items": {
+            "min": 1,
+            "max": 30
+          },
+          "of": {
+            "kind": "object",
+            "label": "Item",
+            "required": true,
+            "fields": [
+              {
+                "name": "name",
+                "kind": "text",
+                "label": "Name",
+                "required": true,
+                "max": 60
+              },
+              {
+                "name": "detail",
+                "kind": "text",
+                "label": "Line under the name",
+                "required": false,
+                "max": 140
+              },
+              {
+                "name": "price",
+                "kind": "text",
+                "label": "Price",
+                "required": true,
+                "max": 24
+              }
+            ]
+          }
+        },
+        {
+          "name": "note",
+          "kind": "text",
+          "label": "Line at the end",
+          "required": false,
+          "max": 160
+        }
+      ],
+      "example": {
+        "heading": "A short heading for the price list",
+        "intro": "A sentence that says what the prices cover.",
+        "items": [
+          {
+            "name": "A short name for the first thing",
+            "detail": "A line that says what is included.",
+            "price": "$00"
+          },
+          {
+            "name": "A short name for the second thing",
+            "price": "$00.00"
+          },
+          {
+            "name": "A short name for the third thing",
+            "detail": "A line that says what is included.",
+            "price": "from $00"
+          },
+          {
+            "name": "A longer name for the fourth thing, with one more detail",
+            "detail": "A line that says what is included, and what a visitor should know before asking.",
+            "price": "$000"
+          }
+        ],
+        "note": "A small line about the prices, such as what is extra."
+      }
     }
   ],
   "collections": [
@@ -2508,7 +2937,7 @@
         }
       ],
       "colorFormat": "#rrggbb",
-      "contrastRule": "Every foreground and background pair the design puts together must keep its contrast: 16 text pairs need 4.5 to 1, and 7 pairs (large text, icons, control edges, the focus ring) need 3 to 1. A color that fails is refused with the nearest one that works.",
+      "contrastRule": "Every foreground and background pair the design puts together must keep its contrast: 16 text pairs need 4.5 to 1, and 8 pairs (large text, icons, control edges, the focus ring) need 3 to 1. A color that fails is refused with the nearest one that works.",
       "fonts": {
         "display": [
           {
