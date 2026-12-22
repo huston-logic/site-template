@@ -190,7 +190,7 @@ test("unknown path is 404 and a wrong method is 405", async () => {
   assert.equal((await call(ctx, "/owner/discard", { method: "DELETE" })).status, 405);
 });
 
-test("a POST needs the site's own Origin, a same-origin fetch, a form body and at most 8 KB", async () => {
+test("a POST needs the site's own Origin, or null with the browser's same-origin mark, a form body and at most 8 KB", async () => {
   const fake = fakeEditor();
   const ctx = context(fake.editor, fakeOAuth().oauth);
   const form = { proposal: "p1" };
