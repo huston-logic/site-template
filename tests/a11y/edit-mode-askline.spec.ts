@@ -55,7 +55,7 @@ test("the line is on the Ask screen only, with the right words and sizes", async
   // More and its screens never show it.
   const more = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
   await expect(l.box).toHaveCount(0);
-  for (const name of ["Section", "Style"]) {
+  for (const name of ["New", "Style"]) {
     await activate(page, tile(more, name), touch);
     await expect(sheet(page, name)).toBeVisible();
     await expect(l.box).toHaveCount(0);

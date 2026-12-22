@@ -22,16 +22,14 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
     const dlg = await openMore(page, headline(page), touch, HEADLINE_LABEL);
-    await expect(tile(dlg, "Section")).toBeFocused();
-    for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
+    await expect(dlg.locator(".sbody :focus")).toHaveCount(1);
+    for (const name of ["Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
     await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toHaveCount(0);
     await expect(dlg.getByText("About this headline", { exact: true })).toBeHidden();
-    // The tiles fit without scrolling, and the sheet is about half the screen at most.
-    const fits = await dlg.locator(".sbody").evaluate((n) => n.scrollHeight <= n.clientHeight + 1);
-    expect(fits).toBe(true);
+    // The sheet is about half the screen at most; what does not fit scrolls, or shows with a tap on the handle.
     expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
-    for (const name of ["Section", "Switch page", "New", "Style"]) expect((await tile(dlg, name).boundingBox())!.height).toBeGreaterThanOrEqual(64);
+    for (const name of ["Switch page", "New", "Style"]) expect((await tile(dlg, name).boundingBox())!.height).toBeGreaterThanOrEqual(64);
     await axeClean(page);
     // Back leaves More, and a tap on the words is typing.
     await press(tile(dlg, "Back"), touch);
@@ -83,12 +81,11 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await fresh.scrollIntoViewIfNeeded();
     const before = await order(page);
     await openMore(page, fresh, touch);
-    const screen = await openScreen(page, sheet(page), "Section", touch);
+    const screen = sheet(page);
     await axeClean(page);
     await screen.getByRole("button", { name: "Move down" }).click();
     await expect.poll(() => order(page)).not.toEqual(before);
-    await screen.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(tile(sheet(page), "Section")).toBeFocused();
+    await expect(screen.getByRole("button", { name: "Move down" })).toBeFocused();
   });
 
   test("Page: another page is one tap away and the draft count survives; This page's details are one form", async ({ page }, testInfo) => {
@@ -181,7 +178,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const img = page.locator("#fixed-test-img");
     await img.scrollIntoViewIfNeeded();
     await (touch ? img.tap() : img.click());
-    const dlg = sheet(page, "Photo");
+    const dlg = sheet(page, "Part of the design");
     await expect(tile(dlg, "Choose a photo")).toHaveCount(0);
     const send = await openScreen(page, dlg, "Send this to Huston Logic", touch);
     await expect(send.getByText("Huston Logic reads it and replies. Nothing on your site changes.")).toBeVisible();
@@ -306,7 +303,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     // Take out the first question: it folds to a strip, and Take back unfolds it.
     await questions.nth(0).scrollIntoViewIfNeeded();
     const q = await openSheet(page, questions.nth(0), touch, "Question");
-    const section = await openScreen(page, q, "Section", touch);
+    const section = q;
     await press(section.getByRole("button", { name: "Take out this item" }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
@@ -327,17 +324,17 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     // Taking out the new question goes straight away; the list never goes below its minimum.
     await questions.nth(2).scrollIntoViewIfNeeded();
     const n = await openSheet(page, questions.nth(2), touch, "Question");
-    const s2 = await openScreen(page, n, "Section", touch);
+    const s2 = n;
     await press(s2.getByRole("button", { name: "Take out this item" }), touch);
     await expect(questions).toHaveCount(2);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await questions.nth(0).scrollIntoViewIfNeeded();
     const a = await openSheet(page, questions.nth(0), touch, "Question");
-    const s3 = await openScreen(page, a, "Section", touch);
+    const s3 = a;
     await s3.getByRole("button", { name: "Take out this item" }).click();
     await questions.nth(1).scrollIntoViewIfNeeded();
     const b = await openSheet(page, questions.nth(1), touch, "Question");
-    const s4 = await openScreen(page, b, "Section", touch);
+    const s4 = b;
     const last = s4.getByRole("button", { name: "Take out this item" });
     await expect(last).toHaveAttribute("aria-disabled", "true");
     await expect(s4.getByText(/needs at least 1 question/)).toBeVisible();

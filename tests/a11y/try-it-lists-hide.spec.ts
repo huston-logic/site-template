@@ -32,12 +32,12 @@ test.describe("lists and hiding in try-it mode, at 390 wide", () => {
     await expect(steps(page)).toHaveCount(STEPS + 2);
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await steps(page).nth(0).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
-    const out = await openScreen(page, await openSheet(page, steps(page).nth(0), touch), "Section", touch);
+    const out = await openSheet(page, steps(page).nth(0), touch);
     await press(out.getByRole("button", { name: "Take out this item" }), touch);
     await expect(page.getByRole("group", { name: /^Item taken out, not published/ })).toBeVisible();
     await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
     await steps(page).nth(1).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
-    const hide = await openScreen(page, await openSheet(page, steps(page).nth(1), touch), "Section", touch);
+    const hide = await openSheet(page, steps(page).nth(1), touch);
     await press(hide.getByRole("button", { name: "Hide this item" }), touch);
     const strip = page.getByRole("group", { name: /^Hidden, not published: / });
     await expect(strip).toBeVisible();
@@ -58,7 +58,7 @@ test.describe("lists and hiding in try-it mode, at 390 wide", () => {
     const before = await questions(page).allInnerTexts();
     expect(before).toHaveLength(2);
     await questions(page).nth(0).scrollIntoViewIfNeeded();
-    const section = await openScreen(page, await openSheet(page, questions(page).nth(0), touch, "Question"), "Section", touch);
+    const section = await openSheet(page, questions(page).nth(0), touch, "Question");
     await expect(section.getByRole("button", { name: "Move this item up" })).toHaveAttribute("aria-disabled", "true");
     await press(section.getByRole("button", { name: "Move this item down" }), touch);
     await expect(questions(page)).toHaveText([before[1]!, before[0]!]);
@@ -78,8 +78,8 @@ test.describe("lists and hiding in try-it mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     const heading = page.locator('[data-block="highlights"] [data-hl-f="/heading"]').first();
     await heading.scrollIntoViewIfNeeded();
-    const section = await openScreen(page, await openSheet(page, heading, touch), "Section", touch);
-    await press(section.getByRole("button", { name: "Hide this section" }), touch);
+    const section = await openSheet(page, heading, touch);
+    await press(section.getByRole("button", { name: "Hide", exact: true }), touch);
     const strip = page.getByRole("group", { name: /^Hidden, not published: / });
     await expect(strip).toBeVisible();
     await expect(page.locator('[data-block="highlights"]')).toBeHidden();
@@ -90,8 +90,8 @@ test.describe("lists and hiding in try-it mode, at 390 wide", () => {
     await expect(page.locator('[data-block="highlights"]')).toBeVisible();
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const title = page.locator(HEADLINE.selector).first();
-    const top = await openScreen(page, await openSheet(page, title, touch), "Section", touch);
-    await expect(top.getByRole("button", { name: "Hide this section" })).toHaveAttribute("aria-disabled", "true");
+    const top = await openSheet(page, title, touch);
+    await expect(top.getByRole("button", { name: "Hide", exact: true })).toHaveAttribute("aria-disabled", "true");
     expectNoWrites(seen);
   });
 });

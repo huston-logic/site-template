@@ -107,7 +107,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     const fixed = page.locator("#fixed-test-img");
     await fixed.scrollIntoViewIfNeeded();
     await press(fixed, touch);
-    const why = sheet(page, "Photo");
+    const why = sheet(page, "Part of the design");
     await expect(why).toBeVisible();
     await expect(why.getByText("This photo is part of the section's design, so it can't be changed here.")).toBeVisible();
     await expect(tile(why, "Choose a photo")).toHaveCount(0);
@@ -143,7 +143,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     // Section: Move (the new section went in right after the top one, so it moves down one).
     const before2 = await order(page);
     const mv = await openSheet(page, fresh, touch);
-    const secScreen = await openScreen(page, mv, "Section", touch);
+    const secScreen = mv;
     await press(secScreen.getByRole("button", { name: "Move down", exact: true }), touch);
     await expect(bar.getByText(/^Moved “.+” down, now section \d+ of \d+$/)).toBeAttached();
     expect(await order(page)).not.toEqual(before2);

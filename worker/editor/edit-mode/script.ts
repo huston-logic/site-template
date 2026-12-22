@@ -131,6 +131,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function afterClose() {
     if (pendingReload && !session && openDialogs === 0) location.reload();
     showSaved();
+    showAlso();
   }
   function api(method, url, body) {
     var init = { method: method, credentials: "same-origin", headers: { accept: "application/json" } };
@@ -372,7 +373,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         else restoreText(slot);
         if (changed && value === "") slot.node.setAttribute("data-hl-empty", "");
         else slot.node.removeAttribute("data-hl-empty");
-      } else paintImage(slot, value);
+      } else { paintImage(slot, value); namePhoto(slot); }
       slot.painted = changed;
     }
     mark(slot, edits[slot.full] ? "draft" : pubs[slot.full] ? "publishing" : "");
@@ -892,21 +893,19 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button[aria-current=page]{opacity:1}",
       "button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid " + A + ";outline-offset:3px}",
       "[hidden]{display:none!important}",
-      ".sr,.err:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
+      ".sr,.err:empty,.ol:empty,.bar .going:empty,.linestatus:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
       ".bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:" + C.white + ";color:" + C.ink + ";border-top:2px solid " + A + ";padding:8px 12px calc(8px + env(safe-area-inset-bottom));font:16px/1.4 system-ui,sans-serif}",
       /* One line at a time above the bar, for what just happened. It takes no room from the page. */
       ".over{position:absolute;left:0;right:0;bottom:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0 8px 8px;pointer-events:none}",
       ".ol{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;max-width:100%;margin:0;padding:6px 12px;border:1px solid " + C.edge + ";border-radius:12px;background:" + C.white + ";color:" + C.ink + ";box-shadow:0 2px 10px rgba(31,27,45,.25)}",
       "p.ol{display:block}",
       "p.ol.err{margin:0;border-color:" + C.warn + "}",
-      ".ol:empty{display:none}",
       ".ol p{margin:0}",
       ".bar .note{min-width:0}",
       ".bar .last{margin-left:auto}",
       ".bar .ends{display:flex;gap:8px}",
       ".bar button{white-space:nowrap}",
       ".bar .going{flex:1 1 100%}",
-      ".bar .going:empty{display:none}",
       ".listacts{margin:12px 0 0}",
       ".listacts button{display:flex;width:100%;margin:0 0 6px;border-color:" + C.line + "}",
       ".title:focus{outline:none}",
@@ -985,13 +984,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".peektext{flex:1;min-width:0;margin:0;font-weight:600;overflow-wrap:anywhere}",
       "dialog.sheet.in{transform:none}",
       "dialog.sheet::backdrop{background:rgba(31,27,45,.12)}",
-      ".shead{position:relative;flex:none;display:flex;align-items:center;gap:4px;min-height:52px;padding:8px 4px 0 16px;touch-action:none;cursor:grab}",
-      ".grab{position:absolute;left:50%;top:6px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:" + C.edge + "}",
+      ".shead{position:relative;flex:none;display:flex;align-items:center;gap:4px;min-height:60px;padding:16px 4px 0 16px;touch-action:none;cursor:grab}",
+      /* The handle: a small bar to look at, a full-size button to press. It lies over the title's row, never over Back or Close. */
+      "button.grab{position:absolute;left:50%;top:0;width:64px;height:44px;margin-left:-32px;padding:0;border:0;background:transparent;touch-action:none;cursor:grab}",
+      "button.grab:active{transform:none;filter:none}",
+      "button.grab:focus-visible{outline-offset:-3px}",
+      ".grab::before{content:\"\";position:absolute;left:50%;top:6px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:" + C.edge + "}",
       ".shead h2{flex:0 1 auto;min-width:0;margin:0;font-size:1.125rem;line-height:1.25;overflow-wrap:anywhere}",
       ".sclose{flex:none;margin-left:auto;border-color:transparent;background:transparent;color:" + A + "}",
       "button.backbtn{flex:none;display:inline-flex;align-items:center;gap:2px;margin-left:-12px;padding:8px 10px 8px 6px;border-color:transparent;background:transparent;color:" + A + "}",
       ".stitle{flex:none;padding:0 16px}",
-      ".ssub{margin:0 0 4px;color:" + C.muted + "}",
+      ".ssub,.partsub{margin:0 0 4px;color:" + C.muted + "}",
       /* The ask line (build 11): one box above every screen of the sheet. */
       ".askline{flex:none;padding:0 16px 6px;border-bottom:1px solid " + C.line + "}",
       ".chiphead{display:flex;align-items:center;gap:4px;min-height:44px;color:" + C.ink + "}",
@@ -1003,7 +1006,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button.mic[aria-pressed=true]{background:" + C.ink + ";color:" + C.white + ";border-color:" + C.ink + "}",
       ".askline button.primary{flex:none}",
       ".linestatus{margin:4px 0 0;color:" + C.ink + "}",
-      ".linestatus:empty,.linenote:empty{display:none}",
+      ".linenote:empty{display:none}",
       ".linenote{margin:6px 0 0;color:" + C.ink + "}",
       ".linecount{margin:2px 0 0;color:" + C.muted + ";font-size:.9375rem}",
       ".linecount:empty{display:none}",
@@ -1023,11 +1026,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button.quietbtn{flex:1 1 0;border-color:transparent;background:transparent;color:" + C.muted + ";font-weight:600}",
       ".tb .quietrow{margin:0;padding:0;border:0}",
       ".pframe{height:132px;max-width:100%;margin:0 auto 10px;overflow:hidden;border-radius:12px;background:" + C.soft + "}",
-      ".pframe.small{height:60px}",
+      ".pframe.small{height:44px;margin-bottom:6px}",
       ".pframe img{display:block;width:100%;height:100%;object-fit:cover}",
       ".stillfits{margin:0 0 8px}",
       ".stillfits p{margin:0;overflow-wrap:anywhere}",
       ".stillfits p:first-child{font-weight:600}",
+      ".stillfits p.help{line-height:1.3}",
       ".sbody.slide>*{animation:hl-slide 220ms cubic-bezier(.22,1,.36,1) both}",
       "@keyframes hl-slide{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}",
       ".snote{margin:2px 0 8px;color:" + C.ink + "}",
@@ -1126,7 +1130,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       /* On a computer (wide, a mouse): the sheet is a side panel on the right, and the page keeps its width minus the panel (PANEL_QUERY). */
       "@media " + PANEL_QUERY + "{dialog.sheet{inset:0 0 0 auto;margin:0 0 0 auto;width:24rem;max-width:24rem;height:100vh;height:100dvh;max-height:none;padding:0;border-radius:0;box-shadow:-6px 0 30px rgba(31,27,45,.28);transform:translateX(100%)}dialog.sheet.in{transform:none}dialog.sheet.peek{height:auto}.grab{display:none}.shead{cursor:default;touch-action:auto}dialog.sheet::backdrop{background:transparent}}",
       /* The touch card: fixed to the top of the screen while typing. */
-      "dialog.card{position:fixed;inset:auto;top:calc(8px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;width:min(36rem,calc(100vw - 16px));max-height:none;padding:12px;border:2px solid " + A + ";border-radius:16px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(31,27,45,.3)}",
+      "dialog.card{position:fixed;inset:auto;top:calc(8px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;width:min(36rem,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;padding:12px;border:2px solid " + A + ";border-radius:16px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(31,27,45,.3)}",
       "dialog.card::backdrop{background:transparent}",
       "dialog.card .ed{font-size:16px;min-height:4.5rem;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + ";overflow-wrap:anywhere;outline:none}",
       "dialog.card .ed:focus-visible{outline:3px solid " + A + ";outline-offset:3px}",
@@ -1232,7 +1236,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.discard = button("Discard all changes", "act", function () { closeSheet({}); askDiscard(); });
     ui.undo = button("Undo last change", "act", function () { closeSheet({}); undoLast(); });
     ui.hundo = button("Undo", "hbtn", function () { stepHistory("undo"); });
-    ui.hredo = button("Redo", "act", function () { stepHistory("redo").then(function () { if (sh.open && sh.view === "changes") changesView(); }); });
+    ui.hredo = button("Redo", "act", function () { stepHistory("redo").then(redone); });
     ui.hundo.hidden = true;
     ui.hredo.hidden = true;
     ui.exit = button("Exit", "last", exitEdit);
@@ -1242,7 +1246,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* The page's own jobs (Business, Style, another page) without tapping a thing first. */
     ui.more = button("More", "", function () {
       if (!st || dead) return;
-      var open = function () { openSheet(lineCtx()); };
+      var open = function () {
+        var ctx = lineCtx();
+        /* Focus comes back to the button that was pressed. */
+        ctx.node = ui.more;
+        openSheet(ctx);
+      };
       /* Words being typed are kept first, as Done keeps them. */
       if (session && session.card) cardDone(open);
       else if (session) finishEdit(true, open);
@@ -1264,7 +1273,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.good.setAttribute("role", "status");
     ui.saved = el("p", "ol");
     ui.saved.setAttribute("role", "status");
-    [ui.alert, ui.good, ui.saved].forEach(function (n) { ui.over.appendChild(n); });
+    ui.old = el("div", "ol");
+    ui.old.setAttribute("role", "status");
+    [ui.old, ui.alert, ui.good, ui.saved].forEach(function (n) { ui.over.appendChild(n); });
     ui.sr = el("div", "sr");
     ui.sr.setAttribute("aria-live", "polite");
     bar.appendChild(ui.sr);
@@ -1357,6 +1368,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function toggleBefore() {
     showBefore = !showBefore;
     ui.toggle.textContent = showBefore ? "Show my changes" : "Show before";
+    /* The page looks as if the changes were gone: one line says why, with the way back. */
+    clear(ui.old);
+    if (showBefore) {
+      ui.old.appendChild(el("p", "", "Showing your site as it was."));
+      ui.old.appendChild(button("Show my changes", "", function () {
+        toggleBefore();
+        (ui.changesBtn.hidden ? ui.heading : ui.changesBtn).focus({ preventScroll: true });
+      }));
+    }
+    fitBody();
     paintAll();
   }
 
@@ -1704,7 +1725,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var lim = session.lim;
     var max = room(session.slot);
     var left = max - readRaw(wordsNode()).length;
-    lim.count.textContent = lettersLeft(left);
+    /* Nobody counts the letters of a phone number or an email address: there the count shows only when it is too long. */
+    var quiet = left >= 0 && (session.slot.field.word === "Phone number" || session.slot.field.word === "Email address");
+    lim.count.textContent = quiet ? "" : lettersLeft(left);
+    lim.count.hidden = quiet;
     lim.count.classList.toggle("bad", left < 0);
     if (left < 0) session.done.setAttribute("aria-disabled", "true"); else session.done.removeAttribute("aria-disabled");
     if (lim.over.hidden !== left >= 0) {
@@ -1715,7 +1739,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     /* The count is read out when it turns, not at every letter. */
     var state = left < 0 ? "over" : left === 0 ? "none" : left <= max * 0.2 ? "low" : "";
-    if (state !== lim.state && state !== "") announce(lettersLeft(left) + ".");
+    if (state !== lim.state && state !== "" && !quiet) announce(lettersLeft(left) + ".");
     lim.state = state;
   }
   function putWords(raw) {
@@ -1922,6 +1946,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lineHide(true);
     openDialogs += 1;
     d.showModal();
+    if (vv) d.style.maxHeight = Math.max(120, Math.floor(vv.height) - 16) + "px";
     ta.focus({ preventScroll: true });
     setOffsets(ta, ta.textContent.length, ta.textContent.length);
     cardPaint();
@@ -1950,7 +1975,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function cardPlace() {
     if (!session || !session.card) return;
     var vv = window.visualViewport;
-    if (vv) session.card.style.transform = "translateY(" + vv.offsetTop + "px)";
+    if (vv) {
+      session.card.style.transform = "translateY(" + vv.offsetTop + "px)";
+      /* Never taller than what the keyboard leaves of the screen: a longer card scrolls inside itself, so Done can always be reached. */
+      session.card.style.maxHeight = Math.max(120, Math.floor(vv.height) - 16) + "px";
+    }
     if (session.pinned === undefined) session.pinned = pinned(session.slot.node);
     if (session.pinned) return;
     var cr = session.card.getBoundingClientRect();
@@ -2047,8 +2076,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var d = el("dialog", "sheet");
     d.setAttribute("aria-labelledby", "hl-sheet-title");
     var head = el("div", "shead");
-    var grab = el("span", "grab");
-    grab.setAttribute("aria-hidden", "true");
+    var grab = sh.grab = button("", "grab", null);
+    grab.setAttribute("aria-label", "Make this bigger");
     head.appendChild(grab);
     sh.back = button("", "backbtn", function () { backToMain(); });
     sh.back.appendChild(icon("back"));
@@ -2088,7 +2117,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     });
     head.addEventListener("pointerdown", function (e) {
       if (panelMode()) return;
-      if (e.target.closest && e.target.closest("button")) return;
+      var on = e.target.closest ? e.target.closest("button") : null;
+      if (on && on !== grab) return;
+      sh.swiped = false;
       sh.drag = { y: e.clientY, t: Date.now(), dy: 0 };
       if (head.setPointerCapture) head.setPointerCapture(e.pointerId);
       d.style.transition = "none";
@@ -2108,18 +2139,24 @@ export const RAW_SCRIPT = String.raw`"use strict";
       else {
         d.style.transform = "";
         sh.tapped = g.dy < 6;
+        sh.swiped = !sh.tapped;
       }
     };
     /* On the click, not on the lift: a sheet that shrank first would leave the click on the page behind it, which closes the sheet. */
-    head.addEventListener("click", function () {
-      if (sh.tapped) sheetTall();
+    head.addEventListener("click", function (e) {
+      /* The handle is a button too: Enter, Space and a screen reader's press come with no drag before them. */
+      if (sh.tapped || (e.target === grab && !sh.swiped)) sheetTall();
       sh.tapped = false;
+      sh.swiped = false;
     });
+    d.addEventListener("focusin", grabState);
     head.addEventListener("pointerup", drop);
     head.addEventListener("pointercancel", function () { if (sh.drag) sh.drag.dy = Math.max(6, sh.drag.dy); drop(); });
     /* A swipe on the sheet never moves the page behind it: where the body has nothing to scroll, the swipe does nothing. */
     d.addEventListener("touchmove", function (e) {
       var b = sh.body;
+      /* Two fingers, or a page already zoomed in: the owner is zooming or moving about, which is never held back. */
+      if (e.touches.length > 1 || (window.visualViewport && window.visualViewport.scale > 1)) return;
       if (e.target.closest && e.target.closest("textarea")) return;
       if (!b.contains(e.target) || b.scrollHeight <= b.clientHeight) { if (e.cancelable) e.preventDefault(); }
     }, { passive: false });
@@ -2131,7 +2168,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (cls.contains("tall")) cls.remove("tall");
     else if (sh.body.scrollHeight > sh.body.clientHeight + 1) cls.add("tall");
     else return;
+    grabState();
     reveal();
+  }
+  /* The handle is offered to a keyboard and a screen reader only while there is more to show, or a tall sheet to put back. */
+  function grabState() {
+    var tall = sh.dlg.classList.contains("tall");
+    var can = tall || sh.body.scrollHeight > sh.body.clientHeight + 1;
+    sh.grab.setAttribute("aria-expanded", String(tall));
+    if (can || ui.root.activeElement === sh.grab) { sh.grab.removeAttribute("aria-hidden"); sh.grab.removeAttribute("tabindex"); }
+    else { sh.grab.setAttribute("aria-hidden", "true"); sh.grab.setAttribute("tabindex", "-1"); }
   }
   function setTarget(node) {
     clearTarget();
@@ -2251,6 +2297,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function reveal() {
     if (!sh.open || !sh.ctx) return;
     window.requestAnimationFrame(function () {
+      if (sh.open) grabState();
       var n = sh.ctx && sh.ctx.mark;
       if (!sh.open || !n || !n.isConnected) return;
       var avail = panelMode() ? window.innerHeight - ui.bar.offsetHeight : window.innerHeight - sh.dlg.offsetHeight;
@@ -2409,7 +2456,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.sub.textContent = spec.sub || "";
     sh.sub.hidden = !spec.sub;
     spec.nodes.forEach(function (n) { sh.body.appendChild(n); });
-    if (main) sh.body.appendChild(quietRow(function () { return sh.ctx; }));
+    /* A form with its own Save ends there: Ask or More under it would leave with nothing saved. */
+    if (main && !spec.form) sh.body.appendChild(quietRow(function () { return sh.ctx; }));
     sh.body.scrollTop = 0;
     if (!again) announce(spec.title);
     reveal();
@@ -2601,7 +2649,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ctx.kind = "page";
       ctx.mark = t.closest("a,button,img,p,h1,h2,h3,h4,h5,h6,li,span") || t;
       ctx.heading = "This page";
-      ctx.note = EVERY_PAGE;
+      ctx.note = placeWord(ctx.mark) === DESIGN_PART ? (t.tagName === "IMG" ? FIXED_PHOTO : FIXED_WORDS) : EVERY_PAGE;
     }
     if (wrap && ctx.kind !== "page") {
       /* Everything changeable under the finger: each marked field it is inside, a link around it that is not the button's own, then the section. The row shows only when there is more than one thing besides the section. */
@@ -2763,9 +2811,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ctx.kind === "page") return { block: null, text: "About the whole page" };
     return { block: n, section: n !== null, text: n === null ? "About the whole page" : "About " + PART.toLowerCase() + (ctx.sectionName ? ": " + ctx.sectionName : "") };
   }
+  var DESIGN_PART = "Part of the design";
+  /* Where a thing on every page is: what comes before the page's own part, or after it. Anything inside it is part of the design. */
+  function placeWord(node) {
+    var main = document.querySelector("main");
+    if (!main || main.contains(node)) return DESIGN_PART;
+    return main.compareDocumentPosition(node) & 2 ? "Top of every page" : "Bottom of every page";
+  }
   /* The small heading of the tiles: one or two words for what was tapped. */
   function headWord(ctx) {
-    if (ctx.kind === "page") return "Edit";
+    if (ctx.kind === "fixed") return DESIGN_PART;
+    if (ctx.kind === "page") return ctx.mark ? placeWord(ctx.mark) : "This page";
     if (ctx.kind === "section") return PART;
     var w = String(ctx.heading).replace(/^(This|These) /, "");
     return w.charAt(0).toUpperCase() + w.slice(1);
@@ -2773,7 +2829,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* What a request to Huston Logic says was tapped: the heading word and the section's name. */
   function whatOf(ctx) {
     if (ctx.kind === "section") return PART + (ctx.sectionName ? ": " + ctx.sectionName : "");
-    return headWord(ctx) + (ctx.sectionName ? ", in " + ctx.sectionName : "");
+    return (ctx.kind === "fixed" ? ctx.heading : headWord(ctx)) + (ctx.sectionName ? ", in " + ctx.sectionName : "");
   }
   /* A thing that cannot change here: no hero tile, one plain line, and a way to ask Huston Logic. */
   function unchangeable(ctx) {
@@ -2907,11 +2963,53 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     var e = entryByKey(ctx.sectionKey);
     if (!e || e.removed || !st || !st.layout) { body.appendChild(el("p", "snote", "This section can't change here.")); return; }
+    partPairs(body, e);
+  }
+  /* The four things every part of the page can do, each off with its reason where it cannot. */
+  function partPairs(body, e) {
     var why = lay.frozen ? FROZEN : "";
     pairs(body, [
       [["Move up", "up", function () { moveSection(e, "up"); }, why || e.up], ["Move down", "down", function () { moveSection(e, "down"); }, why || e.down]],
       [["Hide", "hide", function () { toggleSection(e, true, true); }, why || hideWhyOf(e)], ["Remove", "remove", function () { removeSection(e); }, why || e.keep]]
     ]);
+  }
+  /* The first thing in More: the part of the page the tapped thing sits in, by the words at its top, with its four buttons and its design. From the part's own sheet, which has the four, only its design. */
+  function partGroup(body, ctx) {
+    var e = ctx.sectionKey !== null && !ctx.bare ? entryByKey(ctx.sectionKey) : null;
+    if (!e || e.removed || !st || !st.layout) return;
+    var designs = /^\d+$/.test(String(ctx.sectionKey));
+    if (ctx.kind === "section" && !designs) return;
+    var group = el("div", "grp");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-labelledby", "hl-part-label");
+    var head = el("h3", "part", PART);
+    head.id = "hl-part-label";
+    group.appendChild(head);
+    if (ctx.sectionName) group.appendChild(el("p", "partsub", ctx.sectionName));
+    if (ctx.kind !== "section") partPairs(group, e);
+    if (designs) addAct(group, DESIGN_ROW, function () { sh.tile = "design"; designView(ctx); }, lay.frozen ? FROZEN : "", "design");
+    body.appendChild(group);
+  }
+  var DESIGN_ROW = "How this part looks";
+  /* What can be done with the one item under the tap: a question, a step, a team member. */
+  function itemRows(host, ctx) {
+    var inItem = itemOf(ctx.slot);
+    var why = lay.frozen ? FROZEN : "";
+    if (inItem) {
+      var itemWhy = why || (inItem.list.canRemove ? "" : "This section needs at least " + inItem.list.min + " " + (inItem.list.min === 1 ? itemOne(inItem.list) : itemMany(inItem.list)) + ", so this one can't be taken out.");
+      addAct(host, "Take out this item", function () { removeItem(inItem.list, inItem.ref); }, itemWhy, "item-out");
+      addAct(host, "Move this item up", function () { moveItem(inItem.list, inItem.ref, "up"); }, moveWhy(inItem.list, inItem.ref, "up"), "item-up");
+      addAct(host, "Move this item down", function () { moveItem(inItem.list, inItem.ref, "down"); }, moveWhy(inItem.list, inItem.ref, "down"), "item-down");
+      if (typeof inItem.ref === "number") addAct(host, "Hide this item", function () { toggleItem(inItem.list, inItem.ref, true, true); }, why, "item-hide");
+    }
+    var docItem = docItemOf(ctx.slot) || ctx.outDoc;
+    if (docItem && docIsOut(docItem.key)) {
+      addAct(host, "Take back this " + docItem.word, function () { restoreDoc(docItem); }, why, "doc-back");
+    } else if (docItem) {
+      addAct(host, "Take out this " + docItem.word, function () { takeOutDoc(docItem, ctx.sectionKey); }, why, "doc-out");
+      var docLink = docLinkOf(docItem);
+      if (docLink) addAct(host, "Change the " + (docLink.kind === "video" ? "video" : "episode") + " address", function () { sh.tile = "doc-link"; docLinkView(docItem, docLink); }, "", "doc-link");
+    }
   }
   function hideWhyOf(e) {
     return e.isNew ? "This new section isn't published yet, so it can't be hidden. Remove it instead." : e.keep;
@@ -2932,19 +3030,23 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var note = el("p", "help");
     note.setAttribute("role", "status");
     var err = sh.err;
+    /* Off while a chosen photo goes in: what they save would be lost under it, or go on the photo before. */
+    var small = [];
     var choose = button("Choose a photo", picked ? "act big" : "primary big", null);
     choose.setAttribute("data-act", "choose");
     if (BOOT.uploadsOn) {
       choose.addEventListener("click", function () {
         if (choose.getAttribute("aria-disabled") === "true") return;
         sh.lastAct = "choose";
-        chooseFile("image/*", function (input) { placePhoto(ctx, input, note, err, busyOf(choose)); });
+        chooseFile("image/*", function (input) { placePhoto(ctx, input, note, err, function (on) { [choose].concat(small).forEach(function (b) { busyOf(b)(on); }); }); });
       });
     }
     if (picked) {
       var ask = el("div", "stillfits");
       ask.appendChild(el("p", "", "Does the description still fit?"));
+      ask.id = "hl-still-fits";
       ask.appendChild(el("p", "said", "\u201c" + cutWords(cur.alt, 90) + "\u201d"));
+      ask.appendChild(el("p", "help", "It is read aloud to people who can't see the photo."));
       body.appendChild(ask);
     }
     body.appendChild(choose);
@@ -2960,8 +3062,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* One under the other: side by side, "Choose what shows" would wrap on a phone. */
     var row = el("div", "");
     var go = function (label, key, primary, run) {
-      var b = button(label, primary ? "primary act mid" : "act mid", function () { sh.lastAct = key; sh.tile = key; run(); });
+      var b = button(label, primary ? "primary act mid" : "act mid", function () { if (b.getAttribute("aria-disabled") === "true") return; sh.lastAct = key; sh.tile = key; run(); });
       b.setAttribute("data-act", key);
+      if (picked && key === "describe") b.setAttribute("aria-describedby", "hl-still-fits");
+      small.push(b);
       row.appendChild(b);
     };
     go("Choose what shows", "focus", false, function () { focusView(slot); });
@@ -2971,20 +3075,24 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* A chosen file goes on the page as soon as it is in, with the description and the crop the old photo had. One with no description that says something goes on to Describe it. */
   function placePhoto(ctx, input, note, err, busy) {
     var slot = ctx.slot;
-    var old = shown(slot) || {};
     var chosen = { id: null };
     var here = function () { return sh.open && sh.ctx === ctx && sh.view === "main"; };
+    /* A photo can take a while. An error is said on the photo's screen, or in the bar when the owner has gone on. */
+    var tell = function (text) { if (here() || !text) err.textContent = text || ""; else say(text); };
     var ctl = {
-      error: function (text) { err.textContent = text || ""; },
+      error: tell,
       busy: busy,
       close: function () { closeSheet({}); },
       done: function (rec) {
+        /* As they are now, not as they were when the upload began. */
+        var old = shown(slot) || {};
         var describe = function () {
           if (here()) pickDescribe(slot, rec);
           else say(PHOTO_WORDS);
         };
         if (String(old.alt || "").trim() === "") { describe(); return; }
         savePhoto(slot, { src: "upload:" + rec.id, alt: old.alt, focus: old.focus || "center" }, err, busy, {
+          tell: tell,
           done: function () {
             if (!here()) return;
             sh.picked = slot.full;
@@ -3010,7 +3118,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var slot = ctx.slot;
     var enter = function (key, run) { return function () { sh.tile = key; run(); }; };
     var row = function (host, label, key, run, why) { addAct(host, label, enter(key, run), why || "", key); };
+    partGroup(body, ctx);
     if (ctx.alts) body.appendChild(altRow(ctx));
+    itemRows(body, ctx);
     if (slot && slot.target === "settings:business") body.appendChild(el("p", "snote", EVERY_LINE));
     if (ctx.kind === "piece" && ctx.href) row(body, "Go to this page", "go", function () { leaveTo(ctx.href); });
     if (ctx.kind === "text" && lookable(slot)) row(body, "How it looks", "looks", function () { lookView(ctx); });
@@ -3019,8 +3129,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var grid = el("div", "tiles");
     if (BOOT.catalog && !CAT.data && !CAT.loading) loadCatalog().catch(function () {});
     if (BOOT.catalog && ctx.piece) addTile(grid, "Piece", "piece", "piece", function () { pieceView(ctx.piece); });
-    var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
-    if (entry && !entry.removed && st && st.layout) addTile(grid, "Section", "section", "section", function () { sectionView(ctx); });
     addTile(grid, "Switch page", "page", "page", function () { pageView(ctx); });
     if ((st && st.layout) || BOOT.catalog) addTile(grid, "New", "new", "new", function () { newView(ctx); });
     if (FILES_ON) addTile(grid, "Files", "files", "files", function () { filesView(ctx); });
@@ -3672,38 +3780,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     host.appendChild(url);
     host.appendChild(acts);
     showView({ id: "goes", title: "Change where it goes", sub: quoted(slot), nodes: [go, host, err] });
-  }
-  function sectionView(ctx, focusKey) {
-    var host = el("div", "");
-    var e = entryByKey(ctx.sectionKey);
-    var inItem = itemOf(ctx.slot);
-    if (inItem) {
-      var itemWhy = lay.frozen ? FROZEN : inItem.list.canRemove ? "" : "This section needs at least " + inItem.list.min + " " + (inItem.list.min === 1 ? itemOne(inItem.list) : itemMany(inItem.list)) + ", so this one can't be taken out.";
-      addAct(host, "Take out this item", function () { removeItem(inItem.list, inItem.ref); }, itemWhy, "item-out");
-      addAct(host, "Move this item up", function () { moveItem(inItem.list, inItem.ref, "up"); }, moveWhy(inItem.list, inItem.ref, "up"), "item-up");
-      addAct(host, "Move this item down", function () { moveItem(inItem.list, inItem.ref, "down"); }, moveWhy(inItem.list, inItem.ref, "down"), "item-down");
-      if (typeof inItem.ref === "number") addAct(host, "Hide this item", function () { toggleItem(inItem.list, inItem.ref, true, true); }, lay.frozen ? FROZEN : "", "item-hide");
-    }
-    var docItem = docItemOf(ctx.slot) || ctx.outDoc;
-    if (docItem && docIsOut(docItem.key)) {
-      addAct(host, "Take back this " + docItem.word, function () { restoreDoc(docItem); }, lay.frozen ? FROZEN : "", "doc-back");
-    } else if (docItem) {
-      var docWhy = lay.frozen ? FROZEN : "";
-      addAct(host, "Take out this " + docItem.word, function () { takeOutDoc(docItem, ctx.sectionKey); }, docWhy, "doc-out");
-      var docLink = docLinkOf(docItem);
-      if (docLink) addAct(host, "Change the " + (docLink.kind === "video" ? "video" : "episode") + " address", function () { docLinkView(docItem, docLink); }, "", "doc-link");
-    }
-    if (e && !e.removed && st.layout) {
-      var why = lay.frozen ? FROZEN : "";
-      if (/^\d+$/.test(String(ctx.sectionKey))) addAct(host, "Design", function () { designView(ctx); }, why, "design");
-      addAct(host, "Move up", function () { moveSection(e, "up"); }, why || e.up, "up");
-      addAct(host, "Move down", function () { moveSection(e, "down"); }, why || e.down, "down");
-      addAct(host, "Hide this section", function () { toggleSection(e, true, true); }, why || hideWhyOf(e), "hide");
-      addAct(host, "Remove", function () { removeSection(e); }, why || e.keep, "remove");
-    } else if (!inItem && !docItem) host.appendChild(el("p", "snote", "This section can't change here."));
-    var nodes = screenNodes(host);
-    showView({ id: "section", title: "Section", sub: ctx.sectionName, nodes: nodes, focus: focusKey ? host.querySelector('[data-act="' + focusKey + '"]') : null });
-    sh.err = nodes[1];
   }
   function newView(ctx) {
     var host = el("div", "");
@@ -5276,7 +5352,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else { facts.concat(voices)[0].err.textContent = NETWORK; }
       });
     };
-    showView({ id: "business", title: "Business", sub: "Facts the site shows, and how it sounds", nodes: nodes });
+    showView({ id: "business", title: "Business", sub: "Facts the site shows, and how it sounds", nodes: nodes, form: true });
   }
 
   /* ---------- the Style screen: colors, fonts and the logo ---------- */
@@ -5817,7 +5893,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     host.appendChild(saveErr);
     /* A drawing file (SVG) is only ever added by Huston Logic: the tips above point at this row. */
     sendRow(host, ctx);
-    showView({ id: "logo", title: "Logo", nodes: [host], focus: pick });
+    showView({ id: "logo", title: "Logo", nodes: [host], focus: pick, form: true });
     sh.err = saveErr;
   }
   /* ---------- Files: the upload inbox, and the same list as a picker for a photo (build 6, PR 2) ---------- */
@@ -6113,20 +6189,36 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   var SAME_MAX = 40;
   var SAME_ERR = "That could not be changed everywhere. Try again.";
-  function dropAlso() {
+  /* waiting: an offer not shown yet goes too. A tap takes away only one that shows. */
+  function dropAlso(waiting) {
+    if (waiting) ui.alsoWaits = null;
     if (!ui.also) return;
+    var held = ui.also.contains(ui.root.activeElement);
     ui.also.remove();
     ui.also = null;
     fitBody();
+    if (held) (ui.hundo.hidden || ui.hundo.disabled ? ui.heading : ui.hundo).focus({ preventScroll: true });
+  }
+  /* Behind an open sheet or card nobody could press it, so like the saved line it waits until that is closed. */
+  function showAlso() {
+    if (!ui.alsoWaits) return;
+    window.setTimeout(function () {
+      if (!ui.alsoWaits || session || sh.open || dead) return;
+      dropAlso();
+      ui.also = ui.alsoWaits;
+      ui.alsoWaits = null;
+      ui.over.appendChild(ui.also);
+      fitBody();
+      announce(ui.also.firstChild.textContent);
+    }, 0);
   }
   /* The words (or a button's look) that were just replaced: where else they still stand exactly, offered in one quiet line above the bar. It goes at the next tap. */
   function offerSame(target, old, next) {
-    dropAlso();
+    dropAlso(true);
     var oldText = typeof old === "string" ? old.trim() : "";
     if (oldText === "" || typeof next !== "string" || next.trim() === "" || oldText === next.trim()) return;
     api("POST", "/owner/edit/same", { value: oldText, page: target.page, pointer: target.pointer }).then(function (res) {
-      if (!res || !res.ok || !Array.isArray(res.places) || res.places.length === 0 || res.total > SAME_MAX || session || dead) return;
-      dropAlso();
+      if (!res || !res.ok || !Array.isArray(res.places) || res.places.length === 0 || res.total > SAME_MAX || dead) return;
       var places = res.places;
       var one = places.length === 1;
       var box = el("div", "ol");
@@ -6143,10 +6235,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       go.setAttribute("data-act", "also");
       box.appendChild(p);
       box.appendChild(go);
-      ui.also = box;
-      ui.over.appendChild(box);
-      fitBody();
-      announce(p.textContent);
+      ui.alsoWaits = box;
+      showAlso();
     }).catch(function () { /* the save itself is done; the offer is only a help */ });
   }
   /* All or none, as one step the editor can undo. Answers the reason when it was refused. */
@@ -6441,6 +6531,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function takeBackRow(row, btn) {
     if (btn.getAttribute("aria-disabled") === "true") return;
     btn.setAttribute("aria-disabled", "true");
+    dropAlso(true);
     var gone = row.back.route === "page/drop" && row.back.body.path === pagePath;
     api("POST", "/owner/edit/" + row.back.route, row.back.body).then(function (res) {
       if (!res.ok) { btn.removeAttribute("aria-disabled"); sheetSay(words(res.problems, res.message || "That could not be taken back.")); return null; }
@@ -6496,6 +6587,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function stepHistory(action) {
     if (session || lay.busy || ui.stepping) return Promise.resolve({ ok: false, message: "One moment, then try again." });
     ui.stepping = true;
+    dropAlso(true);
     var result = { ok: false, message: "" };
     say("");
     if (showBefore) toggleBefore();
@@ -6519,7 +6611,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
         say(text, true);
         afterStep(pressed);
       });
-    }).catch(function (err) { failed(err); }).then(function () { ui.stepping = false; return result; });
+    }).catch(function (err) { if (!isSignin(err)) result.message = NETWORK; failed(err); }).then(function () { ui.stepping = false; return result; });
+  }
+  /* Redo is pressed in Your changes: the list is drawn again there, and what happened is said there too, where the owner is looking. */
+  function redone(result) {
+    if (!sh.open || sh.view !== "changes") return;
+    changesView();
+    sh.err.className = result.ok ? "err note" : "err";
+    sheetSay(result.ok ? result.text : result.message);
   }
   function reviewDraft() {
     say("");
@@ -6629,13 +6728,19 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* ---------- photos ---------- */
 
   /* A photo is a slot the keyboard can reach; Enter or Space (like a tap) opens the sheet for it. */
+  /* The picture's own words are lost inside a button, so its name carries them. */
+  function namePhoto(slot) {
+    var value = shown(slot);
+    var alt = value && typeof value.alt === "string" ? value.alt.trim() : "";
+    slot.node.setAttribute("aria-label", "Change photo" + (slot.field.row ? ": " + slot.field.row : "") + (alt ? ". " + alt : ""));
+  }
   function makePhotoSlot(slot) {
     var node = slot.node;
     node.setAttribute("data-hl-editable", "");
     node.setAttribute("data-hl-photo", "");
     node.setAttribute("tabindex", "0");
     node.setAttribute("role", "button");
-    node.setAttribute("aria-label", "Change photo" + (slot.field.row ? ": " + slot.field.row : ""));
+    namePhoto(slot);
     node.setAttribute("aria-describedby", "hl-edit-photo-hint");
     node.addEventListener("keydown", function (e) {
       if (session) return;
@@ -6678,12 +6783,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* then (a photo just chosen): the sheet stays, done runs once it is saved, and refused may take a refusal over by answering true. */
   function savePhoto(slot, value, err, busy, then) {
     busy(true);
-    err.textContent = "";
+    var tell = (then && then.tell) || function (text) { err.textContent = text; };
+    tell("");
     api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: value }).then(function (res) {
       busy(false);
       if (!res.ok) {
         var no = words(res.problems, res.message || "That could not be saved.");
-        if (!then || !then.refused(no)) err.textContent = no;
+        if (!then || !then.refused(no)) tell(no);
         return;
       }
       var before = beforeOf(slot);
@@ -6701,7 +6807,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (then) then.done();
     }).catch(function (e) {
       busy(false);
-      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(NETWORK);
     });
   }
   function busyOf(button2) {
@@ -7093,7 +7199,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var at = typeof res.position === "number" ? res.position : sectionNo(e.key);
       var of = typeof res.total === "number" ? res.total : liveEntries().length;
       announce("Moved " + nameOf(e) + " " + dir + ", now section " + at + " of " + of);
-      if (sh.open && sh.view === "section") sectionView(sh.ctx, dir);
+      if (sh.open && sh.view === "more") { sh.keepFocus = dir; moreView(sh.ctx); }
       else if (sh.open && sh.view === "main" && sh.ctx.kind === "section") { sh.keepFocus = dir; renderMain(); }
     }, sheetSay);
   }
@@ -7655,7 +7761,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     loadPieces().then(function (pieces) {
       if (!sh.open) return;
       var offered = pieces.filter(function (p) { return p.type === e.type; });
-      if (offered.length < 2) { showView({ id: "design", title: "Design", sub: ctx.sectionName, nodes: [el("p", "snote", "This section has only one design here.")] }); return; }
+      if (offered.length < 2) { showView({ id: "design", title: DESIGN_ROW, sub: ctx.sectionName, nodes: [el("p", "snote", "This section has only one design here.")] }); return; }
       var now = edits[ptr] ? edits[ptr].value : e.variant;
       var intro = el("p", "help", "Choose how this section looks. The page shows the new design once you publish.");
       var ul = el("ul", "picks");
@@ -7689,7 +7795,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (!firstPick) firstPick = pick;
         fillPicture(pic, p);
       });
-      showView({ id: "design", title: "Design", sub: ctx.sectionName, nodes: [intro, ul, err], focus: firstPick });
+      showView({ id: "design", title: DESIGN_ROW, sub: ctx.sectionName, nodes: [intro, ul, err], focus: firstPick });
       sh.err = err;
     });
   }

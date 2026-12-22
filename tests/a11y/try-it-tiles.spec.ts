@@ -22,8 +22,8 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await headline(page).scrollIntoViewIfNeeded();
     await openMore(page, headline(page), touch);
     const dlg = sheet(page, "More");
-    await expect(tile(dlg, "Section")).toBeFocused();
-    for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
+    await expect(dlg.locator(".sbody :focus")).toHaveCount(1);
+    for (const name of ["Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
     expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
     await axeClean(page);
@@ -123,7 +123,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const img = page.locator("#fixed-test-img");
     await img.scrollIntoViewIfNeeded();
     await press(img, touch);
-    const send = await openScreen(page, sheet(page, "Photo"), "Send this to Huston Logic", touch);
+    const send = await openScreen(page, sheet(page, "Part of the design"), "Send this to Huston Logic", touch);
     await expect(send.getByText("On your own site, this sends your request to Huston Logic.")).toBeVisible();
     await send.getByLabel("What would you like Huston Logic to do?").fill("Change this picture, please.");
     await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
@@ -233,7 +233,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
 
     await questions.nth(0).scrollIntoViewIfNeeded();
     const q = await openSheet(page, questions.nth(0), touch, "Question");
-    const section = await openScreen(page, q, "Section", touch);
+    const section = q;
     await press(section.getByRole("button", { name: "Take out this item" }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
@@ -251,13 +251,13 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     // The list's own minimum holds: at one question left, Take out says why.
     await questions.nth(2).scrollIntoViewIfNeeded();
     const n = await openSheet(page, questions.nth(2), touch, "Question");
-    await press((await openScreen(page, n, "Section", touch)).getByRole("button", { name: "Take out this item" }), touch);
+    await press(n.getByRole("button", { name: "Take out this item" }), touch);
     await questions.nth(0).scrollIntoViewIfNeeded();
     const a = await openSheet(page, questions.nth(0), touch, "Question");
-    await (await openScreen(page, a, "Section", touch)).getByRole("button", { name: "Take out this item" }).click();
+    await a.getByRole("button", { name: "Take out this item" }).click();
     await questions.nth(1).scrollIntoViewIfNeeded();
     const b = await openSheet(page, questions.nth(1), touch, "Question");
-    const s4 = await openScreen(page, b, "Section", touch);
+    const s4 = b;
     await expect(s4.getByRole("button", { name: "Take out this item" })).toHaveAttribute("aria-disabled", "true");
     await expect(s4.getByText(/needs at least 1 question/)).toBeVisible();
     await page.keyboard.press("Escape");

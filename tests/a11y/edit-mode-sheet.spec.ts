@@ -54,8 +54,8 @@ test.describe("the tap sheet on the home page", () => {
     const dlg = await openMore(page, node, mobile, HEADLINE_LABEL);
     await expect(node).toHaveAttribute("data-hl-target", "");
     // More is the tiles; the ask line is not on it.
-    await expect(tile(dlg, "Section")).toBeFocused();
-    for (const name of ["Section", "Switch page", "New", "Files", "Style", "Business"]) await expect(tile(dlg, name)).toBeVisible();
+    await expect(dlg.locator(".sbody :focus")).toHaveCount(1);
+    for (const name of ["Switch page", "New", "Files", "Style", "Business"]) await expect(tile(dlg, name)).toBeVisible();
     for (const name of ["Text", "Button", "Image"]) await expect(tile(dlg, name)).toHaveCount(0);
     await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toHaveCount(0);
     await expect(dlg.getByRole("button", { name: "Close" })).toBeVisible();
@@ -121,7 +121,7 @@ test.describe("the tap sheet on the home page", () => {
     const img = page.locator("#fixed-test-img");
     await img.scrollIntoViewIfNeeded();
     await press(img, mobile);
-    let dlg = sheet(page, "Photo");
+    let dlg = sheet(page, "Part of the design");
     await expect(dlg).toBeVisible();
     await expect(dlg.getByText("This photo is part of the section's design, so it can't be changed here.")).toBeVisible();
     // Nothing to change: one way to ask Huston Logic, then Ask and More.
@@ -131,7 +131,7 @@ test.describe("the tap sheet on the home page", () => {
     await axeClean(page);
     await press(tile(dlg, "More"), mobile);
     dlg = sheet(page, "More");
-    await expect(tile(dlg, "Section")).toBeVisible();
+    await expect(tile(dlg, "How this part looks")).toBeVisible();
     await press(tile(dlg, "Switch page"), mobile);
     await expect(sheet(page, "Switch page")).toBeVisible();
     await axeClean(page);
@@ -139,7 +139,7 @@ test.describe("the tap sheet on the home page", () => {
     await expect(dlg).toBeHidden();
   });
 
-  test("New: add a section from the picker; Section: move it from its own screen, and Back returns to the tiles", async ({ page }, testInfo) => {
+  test("New: add a section from the picker; More starts with the part itself: move it from there", async ({ page }, testInfo) => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
@@ -162,11 +162,11 @@ test.describe("the tap sheet on the home page", () => {
     const added = await order(page);
     expect(added.length).toBe(before.length + 1);
 
-    // Any words in the new section lead to its tiles; Section has Move up and Move down.
+    // Any words in the new section lead to More, which starts with the section itself: Move up and Move down.
     const fresh = page.locator('[data-hl-sect="new"] [data-hl-f]').first();
     await fresh.scrollIntoViewIfNeeded();
     const dlg = await openMore(page, fresh, mobile);
-    const screen = await openScreen(page, dlg, "Section", mobile);
+    const screen = dlg;
     // The section was added right after the top one, so it can go down but not up.
     await expect(screen.getByRole("button", { name: "Move up" })).toHaveAttribute("aria-disabled", "true");
     await screen.getByRole("button", { name: "Move down" }).click();
@@ -174,9 +174,6 @@ test.describe("the tap sheet on the home page", () => {
     // The screen stays open on the moved section, with focus still on Move down.
     await expect(screen.getByRole("button", { name: "Move down" })).toBeFocused();
     expect(await order(page)).not.toEqual(added);
-    // Back returns to the tiles, with focus on the Section tile.
-    await screen.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(tile(dlg, "Section")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
     // A section added in this draft and moved is still one change.

@@ -14,13 +14,15 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 const EDITOR_WORDS = new Set([
   "Done", "Bold", "Cancel", "Ask", "More", "Back", "Close", "Shorten it for me",
   "Choose a photo", "Choose what shows", "Describe it", "Pick from your files",
-  "Move up", "Move down", "Hide", "Remove", "Hide this section", "Hide this item", "Take out this item", "Take back", "Put them back in order", "Design", "Change the video address",
-  "Section", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send this to Huston Logic", "Item in this list", "Save facts", "Save voice", "Edit", "Logo",
+  "Move up", "Move down", "Hide", "Remove", "Hide this item", "Take out this item", "Take back", "Put them back in order", "How this part looks", "Change the video address",
+  "Section", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send this to Huston Logic", "Item in this list", "Save facts", "Save voice", "Logo",
 ]);
 /** Buttons that carry a word of the list, or the owner's own words. */
 const PATTERNS = [/^Where it goes: \S/, /^(?:Add an? |New |Take out this )(.+)$/, /^(.+) \u201c.+\u201d$/, /^This card's link$/];
 /** The one place that shows a design by its title: there the titles are the choices. */
 const PICKER = "Add a section";
+/** The designs one section has: there the designs' names are the choices. */
+const DESIGNS = "How this part looks";
 
 const words = new Set([...OWNER_WORDS, ...EDITOR_WORDS]);
 const lower = new Set(OWNER_WORDS.map((word) => word.toLowerCase()));
@@ -71,7 +73,7 @@ function problems(where: string, s: Surface | null): string[] {
   if (!s) return [`${where}: nothing opened`];
   const out: string[] = [];
   if (!known(s.title)) out.push(`${where}: the title "${s.title}" is on neither list`);
-  if (s.title !== "Switch page" && s.title !== "Files") for (const b of s.buttons) if (!known(b)) out.push(`${where}, ${s.title}: the button "${b}" is on neither list`);
+  if (s.title !== "Switch page" && s.title !== "Files" && s.title !== DESIGNS) for (const b of s.buttons) if (!known(b)) out.push(`${where}, ${s.title}: the button "${b}" is on neither list`);
   for (const b of s.wrapped) out.push(`${where}, ${s.title}: the button "${b}" takes two lines`);
   // A title of ours is found alone, or after "in", "after" or a colon: inside a sentence its words are plain English.
   for (const text of s.texts) for (const name of OURS) if (text === name || new RegExp(`(?:: |, in |^in |after |^About )${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.?$`, "i").test(text)) out.push(`${where}, ${s.title}: "${text}" shows our own name "${name}"`);
@@ -132,7 +134,7 @@ test("every section's sheet, its Ask, its More and the screens there never show 
     await press("Back");
     await press("More");
     await see(type);
-    for (const tile of ["Section", "New"]) {
+    for (const tile of ["How this part looks", "New"]) {
       await press(tile);
       await see(`${type}, More`);
       if (tile === "New" && i === 1) {

@@ -200,7 +200,7 @@ function tapping(data: GuideData, o: GuideOptions): string {
     parts.push(`<h3>Change a photo</h3><p>Photos need uploads, and your site does not have uploads yet. To change a photo now, send it to Huston Logic (section 6).</p>`);
   }
   parts.push(`<h3>Change a button</h3>${ol(["Tap the button and type its new words, then press Done.", "To change where it goes, tap it, choose More, then Where it goes."])}${shot(o, "button", "The More screen of a button, with Where it goes.", "Tap a button, then More.")}`);
-  parts.push(`<h3>Move, add or take out a section</h3>${ol(["Tap the empty space of the section.", "Press Move up, Move down, Hide or Remove.", "To add one, choose More, then New, then Section, and pick a design."])}${shot(o, "section", "The Section screen with Move up, Move down, Hide and Remove.", "Tap the empty space of a section.")}`);
+  parts.push(`<h3>Move, add or take out a section</h3>${ol(["Tap the empty space of the section.", "Press Move up, Move down, Hide or Remove.", "To add one, choose More, then New, then Section, and pick a design."])}${shot(o, "section", "The sheet for a part of the page, with Move up, Move down, Hide and Remove.", "Tap the empty space of a section.")}`);
   const menuLine = data.limits.fixedMenu
     ? "Your menu is part of your site's design. A new page does not appear in it until Huston Logic adds it."
     : "A page you add can show in the menu.";

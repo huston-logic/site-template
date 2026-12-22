@@ -13,11 +13,8 @@ const FAQ_PART = ADD.part;
 
 const secondOf = (page: Page): Locator => page.locator(SECOND_TEXT.selector).first();
 
-/** Opens the sheet on a thing and its Section screen (Move up, Move down, Remove). */
-async function sectionRows(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
-  const dlg = await openMore(page, thing, touch);
-  return openScreen(page, dlg, "Section", touch);
-}
+/** Opens More on a thing: it starts with the part of the page the thing is in (Move up, Move down, Hide, Remove). */
+const sectionRows = openMore;
 
 /** Opens the sheet on a thing and its New screen (Section, Page). */
 async function newRows(page: Page, thing: Locator, touch: boolean): Promise<Locator> {

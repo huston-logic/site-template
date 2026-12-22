@@ -49,7 +49,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const bar = await ready(page);
     const hero = headline(page);
     const dlg = await clickMore(page, hero);
-    await expect(tile(dlg, "Section")).toBeFocused();
+    await expect(dlg.locator(".sbody :focus")).toHaveCount(1);
     await expectPanel(page, hero);
     // The page keeps its width minus the panel: nothing scrolls sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -131,7 +131,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await page.keyboard.press("Enter");
     const dlg = sheet(page, "More");
     await expect(dlg).toBeVisible();
-    await expect(tile(dlg, "Section")).toBeFocused();
+    await expect(dlg.locator(".sbody :focus")).toHaveCount(1);
     // Tab walks the panel's tiles in reading order and stays inside it.
     let found = false;
     for (let i = 0; i < 14 && !found; i++) {
@@ -264,7 +264,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const img = page.locator("#fixed-test-img");
     await img.scrollIntoViewIfNeeded();
     await img.click();
-    await tile(sheet(page, "Photo"), "Send this to Huston Logic").click();
+    await tile(sheet(page, "Part of the design"), "Send this to Huston Logic").click();
     const send = sheet(page, "Send this to Huston Logic");
     await send.getByLabel("What would you like Huston Logic to do?").fill("Please change this picture to our shop front.");
     await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
@@ -350,7 +350,7 @@ test.describe("the demo on a computer, at 1280 wide", () => {
     const img = page.locator("#fixed-test-img");
     await img.scrollIntoViewIfNeeded();
     await img.click();
-    await tile(sheet(page, "Photo"), "Send this to Huston Logic").click();
+    await tile(sheet(page, "Part of the design"), "Send this to Huston Logic").click();
     const send = sheet(page, "Send this to Huston Logic");
     await send.getByLabel("What would you like Huston Logic to do?").fill("Change this picture, please.");
     await send.getByRole("button", { name: "Send this to Huston Logic" }).click();

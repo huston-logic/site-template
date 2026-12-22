@@ -63,7 +63,7 @@ test("a section shows Move, Hide and Remove, and More the tiles", async ({ page,
   await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Ask", "More"]);
   await axeClean(page);
   await press(tile(dlg, "More"), touch);
-  for (const name of ["Section", "Switch page", "New", "Files", "Style", "Business"]) await expect(tile(sheet(page, "More"), name)).toBeVisible();
+  for (const name of ["Switch page", "New", "Files", "Style", "Business"]) await expect(tile(sheet(page, "More"), name)).toBeVisible();
   await press(tile(sheet(page, "More"), "Back"), touch);
   await expect(sheet(page, "This part of the page")).toBeVisible();
   await expect(tile(sheet(page, "This part of the page"), "More")).toBeFocused();

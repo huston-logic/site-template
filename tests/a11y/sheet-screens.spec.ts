@@ -142,7 +142,6 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
   await fixed.evaluate((n) => n.remove());
   // The tiles' own screens, from the words.
   dlg = await openSheet(page, t.words, true);
-  await openScreen(page, dlg, "Section", true);
   await snap("11-section");
   await sheet(page).getByRole("button", { name: "Back", exact: true }).tap();
   const pages = await openScreen(page, dlg, "Switch page", true);
@@ -191,7 +190,7 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
   await expect(newScreen.getByRole("button", { name: "Item in this list" })).toBeVisible();
   await snap("23-new-item");
   await sheet(page).getByRole("button", { name: "Back", exact: true }).tap();
-  const section = await openScreen(page, dlg, "Section", true);
+  const section = dlg;
   await snap("24-section-item");
   await section.getByRole("button", { name: "Take out this item" }).tap();
   const strip = page.getByRole("group", { name: /^Item taken out, not published/ });

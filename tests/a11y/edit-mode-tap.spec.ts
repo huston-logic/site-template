@@ -81,7 +81,7 @@ test.describe("one tap on words, signed in", () => {
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const dlg = await openMore(page, headline(page), touch, HEADLINE_LABEL);
     await axeClean(page);
-    for (const name of ["Section", "Switch page", "New", "Files", "Style", "Business"]) {
+    for (const name of ["Switch page", "New", "Files", "Style", "Business"]) {
       const screen = await openScreen(page, dlg, name, touch);
       await expect(screen.getByRole("textbox", { name: "Ask for a change" })).toHaveCount(0);
       await press(screen.getByRole("button", { name: "Back", exact: true }), touch);
@@ -173,7 +173,7 @@ test.describe("one tap on everything else, signed in", () => {
     const img = page.locator("#fixed-test-img");
     await img.scrollIntoViewIfNeeded();
     await press(img, touch);
-    const dlg = sheet(page, "Photo");
+    const dlg = sheet(page, "Part of the design");
     await expect(dlg.getByText("This photo is part of the section's design, so it can't be changed here.")).toBeVisible();
     await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Send this to Huston Logic", "Ask", "More"]);
     if (touch) await allShown(dlg);
