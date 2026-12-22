@@ -53,8 +53,12 @@ export function tryItDocs(items: readonly TryItItemFile[], business: unknown, sh
   const detailsBlock = shown.blockTypes.has("business-details");
   const details = docOf(BUSINESS_KEY, business, (pointer) => detailsBlock || FOOTER_FIELDS.includes(pointer));
   if (details !== null) out.push(details);
-  // The announcement is there even while it is empty, so a visitor can try adding one.
-  if (hours !== undefined) out.push({ key: NOTICE_KEY, fields: docEditableFields(NOTICE_KEY, hours.notice).map((field) => ({ ...field, value: valueAt(hours.notice, field.pointer) ?? (field.kind === "date" ? null : "") })) });
+  // The announcement is there even while it is empty, so a visitor can try adding one. One whose last day has passed shows on no page, so it is served empty.
+  if (hours !== undefined) {
+    const endsOn = valueAt(hours.notice, "/endsOn");
+    const notice = typeof endsOn === "string" && endsOn < hours.today ? { text: "", endsOn: null } : hours.notice;
+    out.push({ key: NOTICE_KEY, fields: docEditableFields(NOTICE_KEY, notice).map((field) => ({ ...field, value: valueAt(notice, field.pointer) ?? (field.kind === "date" ? null : "") })) });
+  }
   // The Business screen reads the voice and the facts from here (build 8): the voice is a document of its own, the facts ride on one entry that has no fields.
   if (voice !== undefined) {
     const doc = docEditableFields(VOICE_KEY, voice);
