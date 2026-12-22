@@ -113,7 +113,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const wrap = page.locator(`[data-block="${SECOND_TEXT.block}"]`).first();
     const at = (await wrap.boundingBox())!;
     await page.mouse.click(at.x + 3, at.y + 3);
-    await expect(sheet(page, "Section")).toBeVisible();
+    await expect(sheet(page, "This part of the page")).toBeVisible();
     await expect(page.locator("dialog.sheet")).toHaveCount(1);
     await expect(wrap).toHaveAttribute("data-hl-target", "");
   });
@@ -172,9 +172,9 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await page.keyboard.type("Call me now");
     await page.keyboard.press("Enter");
     await expect(label).toContainText("Call me now");
-    const dlg = await clickMore(page, label);
+    await label.click();
+    await page.getByRole("region", { name: "Edit text" }).getByRole("button", { name: /^Where it goes: / }).click();
     await expectPanel(page, label);
-    await tile(dlg, "Where it goes").click();
     const goes = sheet(page, "Change where it goes");
     await expect(goes.getByText(`Goes to: ${before}`)).toBeVisible();
     const target = goes.getByRole("button", { name: OTHER_PAGE.name, exact: true }).first();

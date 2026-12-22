@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
-import { assets, axeClean, headline, HEADLINE_BLOCK_TITLE, HEADLINE_LABEL, JPEG, makeRig, openScreen, order, pageFiles, press, routeOwner, sheet, startWords, tile, type OwnerRig, webkitHeaders, withHeadline, blocksHydrated, openAsk, openMore, openChooser } from "./edit-sheet-support";
+import { assets, axeClean, headline, HEADLINE_LABEL, JPEG, makeRig, openScreen, order, pageFiles, press, routeOwner, sheet, startWords, tile, type OwnerRig, webkitHeaders, withHeadline, blocksHydrated, openAsk, openMore, openChooser } from "./edit-sheet-support";
 
 // Edit mode build 5 in a real browser (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md), as the sheet shows it since
 // build 6 (big one-word tiles, a screen for each): one tap opens one sheet from the bottom; words are typed in a card at the top on a touch screen and in place with a mouse; photos, sections, the page and the
@@ -257,7 +257,7 @@ test.describe("the tap sheet on the home page", () => {
     await mark.focus();
     await expect(mark).toBeFocused();
     await page.keyboard.press("Enter");
-    const view = sheet(page, "Section");
+    const view = sheet(page, "This part of the page");
     await expect(view).toBeVisible();
     // The section's own screen: move, hide and remove, then Ask and More.
     for (const name of ["Move up", "Move down", "Hide", "Remove", "Ask", "More"]) await expect(tile(view, name)).toBeVisible();
@@ -328,14 +328,14 @@ test.describe("the tap sheet on the home page", () => {
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     await openAsk(page, headline(page), mobile);
     const ask = sheet(page);
-    await expect(ask.getByText(`About: this ${HEADLINE_LABEL.toLowerCase()}`)).toBeVisible();
+    await expect(ask.getByText(`About this ${HEADLINE_LABEL.toLowerCase()}`)).toBeVisible();
     // On a touch screen the box waits for a tap, so the keyboard does not cover the screen.
     if (mobile) await expect(ask.getByRole("textbox")).not.toBeFocused();
     else await expect(ask.getByRole("textbox")).toBeFocused();
     await axeClean(page);
     await ask.getByRole("textbox").fill("which days");
     await ask.getByRole("button", { name: "Send", exact: true }).click();
-    await expect(sheet(page, "Something else").getByText(`About: This ${HEADLINE_LABEL.toLowerCase()}, in ${HEADLINE_BLOCK_TITLE}`)).toBeVisible();
+    await expect(sheet(page, "Something else").getByText(new RegExp(`^About this ${HEADLINE_LABEL.toLowerCase()}, in “.+”$`))).toBeVisible();
     await expect(ask.getByText("Which days are you closed?")).toBeVisible();
     await ask.getByRole("textbox").fill("Dec 24 and 25");
     await ask.getByRole("button", { name: "Send", exact: true }).click();

@@ -40,6 +40,7 @@ export const OWNER_WORDS: readonly string[] = [
   "Team member",
   "Section",
   "Page",
+  "This part of the page",
 ];
 
 /** A text this long or longer reads as a paragraph when nothing else names it. */
@@ -140,6 +141,22 @@ export const aThing = (word: string): string => `${/^[aeiou]/i.test(word) ? "an"
 
 /** The thing at the start of a sentence: "This headline", "These words". */
 export const thisThing = (word: string): string => `${word === "Words" || word === "Hours" ? "These" : "This"} ${word.toLowerCase()}`;
+
+/** How a section is named to its owner: never by the design's own title ("Hero", "Highlights"), but by the words at its top. */
+export const PART = "This part of the page";
+const PART_LETTERS = 40;
+
+/** A section's own heading as an owner reads it: no bold marks, on one line, cut at 40 letters; "" for a section with none. */
+export function partHeading(content: unknown): string {
+  if (typeof content !== "object" || content === null) return "";
+  const { title, heading } = content as Record<string, unknown>;
+  const words = [heading, title].find((value): value is string => typeof value === "string" && value.trim() !== "");
+  const line = (words ?? "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  return line.length > PART_LETTERS ? `${line.slice(0, PART_LETTERS).trimEnd()}\u2026` : line;
+}
+
+/** A section in the middle of a sentence: 'this part of the page: \u201cWhat the bakery makes\u201d'. */
+export const partOfPage = (heading: string): string => (heading === "" ? PART.charAt(0).toLowerCase() + PART.slice(1) : `${PART.charAt(0).toLowerCase()}${PART.slice(1)}: \u201c${heading}\u201d`);
 
 /** Why a spot is short, in one line. */
 export function whyShort(word: string, max: number): string {

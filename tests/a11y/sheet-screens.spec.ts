@@ -109,7 +109,10 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
     await snap("05-button-looks");
     await looks.getByRole("button", { name: "Back", exact: true }).tap();
   }
-  await openScreen(page, dlg, "Where it goes", true, "Change where it goes");
+  await leave();
+  await startWords(page, t.button, true);
+  await page.getByRole("button", { name: /^Where it goes: / }).tap();
+  await expect(sheet(page, "Change where it goes")).toBeVisible();
   await snap("06-link-screen");
   await leave();
   // A photo: its own screen, and its description.

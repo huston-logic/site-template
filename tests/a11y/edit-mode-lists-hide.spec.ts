@@ -164,6 +164,6 @@ test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () 
     await press(bar.getByRole("button", { name: "1 unpublished change" }), touch);
     const list = sheet(page, "Your changes");
     await expect(list.getByRole("listitem")).toHaveCount(1);
-    await expect(list.getByRole("listitem").first()).toContainText("Hidden:");
+    await expect(list.getByRole("listitem").first()).toContainText("Hid this part of the page: ");
   });
 });

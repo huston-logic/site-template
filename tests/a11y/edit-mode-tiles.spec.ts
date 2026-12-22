@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders, openMore } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders, openMore, startWords } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
 // the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send this to Huston Logic. Every
@@ -26,7 +26,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
     await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toHaveCount(0);
-    await expect(dlg.getByText("About: this headline", { exact: true })).toBeHidden();
+    await expect(dlg.getByText("About this headline", { exact: true })).toBeHidden();
     // The tiles fit without scrolling, and the sheet is about half the screen at most.
     const fits = await dlg.locator(".sbody").evaluate((n) => n.scrollHeight <= n.clientHeight + 1);
     expect(fits).toBe(true);
@@ -55,8 +55,9 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(label).toContainText("Call me now");
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
 
-    const dlg = await openMore(page, label, touch, "Button");
-    const goes = await openScreen(page, dlg, "Where it goes", touch, "Change where it goes");
+    await startWords(page, label, touch);
+    await press(page.getByRole("button", { name: /^Where it goes: / }), touch);
+    const goes = sheet(page, "Change where it goes");
     await expect(goes.getByText(`Goes to: ${before}`)).toBeVisible();
     await axeClean(page);
     // A bad address is refused in words; a page of the site is saved.

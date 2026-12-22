@@ -4,7 +4,7 @@ import type { AnyBlockDefinition } from "../../../src/blocks/schema.ts";
 import { docEditableFields } from "../../../src/edit-mode/doc-fields.ts";
 import { blockFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
 import { ITEM_WORD } from "../../../src/edit-mode/item-forms.ts";
-import { changeName, itemWords, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { changeName, itemWords, partHeading, partOfPage, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { listPages } from "../../../src/edit-mode/site-view.ts";
 import { isObject } from "../json.ts";
 import { deepEqual } from "../operations.ts";
@@ -65,9 +65,9 @@ export function undoRows(now: Sides, then: Sides, registry: readonly AnyBlockDef
 
   function sectionRows(where: string, a: Record<string, unknown>, b: Record<string, unknown>): void {
     const definition = registry.find((entry) => entry.type === a.type);
-    const title = definition?.title ?? "a section";
-    if ((a.hidden === true) !== (b.hidden === true)) add(b.hidden === true ? `Hidden: ${title}` : `Shown again: ${title}`, where);
-    if (a.variant !== b.variant) add(`Design of ${title}: as it was`, where);
+    const part = partOfPage(partHeading(b.content));
+    if ((a.hidden === true) !== (b.hidden === true)) add(b.hidden === true ? `Hides ${part}` : `Shows again ${part}`, where);
+    if (a.variant !== b.variant) add(`Design as it was for ${part}`, where);
     if (!definition) return;
     const moved = new Set<string>();
     for (const spec of listSpecs(definition)) {
@@ -94,16 +94,15 @@ export function undoRows(now: Sides, then: Sides, registry: readonly AnyBlockDef
     if (live(a) !== live(b)) return add(live(b) ? `Page back on the site: ${where}` : `Page taken off the site: ${where}`, where);
     for (const [pointer, word] of [["/title", "Title for search"], ["/description", "Description for search"], ["/menu/label", "Name in the menu"]] as const) addValue(word, where, valueAt(a, pointer), valueAt(b, pointer));
     const [was, will] = [blocksOf(a), blocksOf(b)];
-    const titleOf = (type: unknown): string => registry.find((entry) => entry.type === type)?.title ?? "a section";
     // Sections are matched by type, in order: the first FAQ with the first FAQ.
     const left = [...will];
     const pairs: [Record<string, unknown>, Record<string, unknown>][] = [];
     for (const block of was) {
       const at = left.findIndex((other) => other.type === block.type);
-      if (at === -1) add(`Removed section: ${titleOf(block.type)}`, where);
+      if (at === -1) add(`Takes out ${partOfPage(partHeading(block.content))}`, where);
       else pairs.push([block, left.splice(at, 1)[0]]);
     }
-    for (const block of left) add(`Section back: ${titleOf(block.type)}`, where);
+    for (const block of left) add(`Puts back ${partOfPage(partHeading(block.content))}`, where);
     const order = pairs.map(([, other]) => will.indexOf(other));
     if (order.some((place, at) => at > 0 && place < order[at - 1])) add("Sections: back in the order they had", where);
     for (const [from, to] of pairs) sectionRows(where, from, to);

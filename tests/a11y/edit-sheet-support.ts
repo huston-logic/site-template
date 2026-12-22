@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { partHeading } from "../../src/edit-mode/owner-words";
 import { deflateSync } from "node:zlib";
 import { siteConfig } from "../../site.config";
 import { registry } from "../../src/blocks/definitions";
@@ -234,7 +235,7 @@ export const OPTIONAL_LINE: TappableText | null = (() => {
 })();
 
 /** The next thing on Home with words of its own: the first later section's first required text field (the template's highlights heading). */
-const homeBlocks = (homeFile.blocks ?? []) as { type: string; variant?: string }[];
+const homeBlocks = (homeFile.blocks ?? []) as { type: string; variant?: string; content?: unknown }[];
 const secondBlock = homeBlocks.slice(1).find((b) => textFieldsOf(b.type).some(([, f]) => f.required !== false));
 if (!secondBlock) throw new Error("src/content/pages/home.json needs a second section with a required text field for the specs to tap.");
 export const SECOND_TEXT: TappableText = firstTextOf(secondBlock.type);
@@ -243,6 +244,9 @@ export const SECOND_LABEL = SECOND_TEXT.label;
 export const HOME_LAST: string = String(homeBlocks[homeBlocks.length - 1]?.type);
 /** Where that section sits on Home (0 is the top one), and its title as the sheet names it. */
 export const SECOND_INDEX = homeBlocks.indexOf(secondBlock);
+/** How the editor names a Home section: its own heading in quotes, cut at 40 letters. */
+const partName = (content: unknown): string => { const words = partHeading(content); return words === "" ? "this part of the page" : `\u201c${words}\u201d`; };
+export const SECOND_PART: string = partName(secondBlock.content);
 export const SECOND_TITLE: string = registry.find((d) => d.type === secondBlock.type)?.title ?? secondBlock.type;
 /** A section the specs add to Home: the first of these library sections that the picker still offers there (not on Home already, or allowed more than once). */
 const homeTypes = homeBlocks.map((b) => b.type);
@@ -251,7 +255,9 @@ const addType = ["faq", "prose", "highlights", "steps"].find((type) => {
   return !!def && (!homeTypes.includes(type) || def.placement.maxPerPage > 1);
 });
 if (!addType) throw new Error("Every library section the specs add is already on Home at its limit.");
-export const ADD = { type: addType, title: registry.find((d) => d.type === addType)!.title };
+export const ADD = { type: addType, title: registry.find((d) => d.type === addType)!.title, part: partName(registry.find((d) => d.type === addType)!.example) };
+/** Words for a RegExp, taken as they are. */
+export const asText = (words: string): string => words.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /** How the sheet names a design: the variant's name in words (the Design screen's own rule). */
 export const designName = (variant: string): string => variant.charAt(0).toUpperCase() + variant.slice(1).replace(/-/g, " ");

@@ -26,9 +26,8 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     }
     await page.keyboard.press("Enter");
   }
-  const question = (page: Page): Locator => page.getByRole("dialog", { name: "Change it everywhere?" });
 
-  test("Everywhere changes both places in the tab as one Undo step, and nothing is sent", async ({ page }, testInfo) => {
+  test("the other place is offered after the save and changed in the tab as one Undo step, and nothing is sent", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     await page.goto("/?try-it");
@@ -36,41 +35,20 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const box = await startWords(page, headline(page), touch);
     await typeWords(page, box, touch, "Welcome in");
-    const ask = question(page);
-    await expect(ask.getByText("These words are in 1 other place:")).toBeVisible();
-    await expect(ask.getByRole("listitem")).toHaveText([`${OTHER_PAGE.text.label} on ${OTHER_PAGE.name}`]);
-    for (const name of ["Just this one", "Everywhere it appears (2 places)", "Keep editing"]) {
-      expect((await ask.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    }
-    await axeClean(page);
-    await activate(page, ask.getByRole("button", { name: "Everywhere it appears (2 places)", exact: true }), touch);
+    const go = page.getByRole("button", { name: "Change it too", exact: true });
+    await expect(bar.locator(".over").getByText("Also in 1 other place. Change that too?")).toBeVisible();
     await expect(headline(page)).toHaveText("Welcome in");
+    await axeClean(page);
+    await activate(page, go, touch);
     await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
-    const undo = bar.getByRole("button", { name: /^Undo: everywhere: .+ → Welcome in/ });
-    await expect(undo).toBeVisible();
     // The other page carries the change when the visitor goes there (the tab's draft moves with them).
     await page.goto(`${OTHER_PAGE.path}?try-it`);
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("2 changes, only in this tab")).toBeVisible();
     await expect(page.locator(OTHER_PAGE.text.selector).first()).toHaveText("Welcome in");
     await page.goto("/?try-it");
-    await activate(page, page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: /^Undo: everywhere/ }), touch);
-    await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
+    await activate(page, page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: /^Undo: / }), touch);
+    await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("1 change, only in this tab")).toBeVisible();
     expectNoWrites(seen);
-  });
-
-  test("Just this one changes one place, and Keep editing changes nothing", async ({ page }, testInfo) => {
-    const touch = isTouch(testInfo);
-    await page.goto("/?try-it");
-    const bar = page.getByRole("region", { name: "Edit mode demo" });
-    await expect(bar.getByText("No changes yet")).toBeVisible();
-    const box = await startWords(page, headline(page), touch);
-    await typeWords(page, box, touch, "Welcome in");
-    await activate(page, question(page).getByRole("button", { name: "Keep editing", exact: true }), touch);
-    await expect(bar.getByText("No changes yet")).toBeVisible();
-    await page.keyboard.press("Enter");
-    await activate(page, question(page).getByRole("button", { name: "Just this one", exact: true }), touch);
-    await expect(headline(page)).toHaveText("Welcome in");
-    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
   });
 
   test("the medium sample says its reach, switches it, and still plays on this page", async ({ page }, testInfo) => {

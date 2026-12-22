@@ -6,7 +6,7 @@ import { collections } from "../collections/definitions.ts";
 import { VOICE_FIELDS } from "../settings/voice.ts";
 import { docEditableFields } from "./doc-fields.ts";
 import { blockFields, type EditableField } from "./fields.ts";
-import { OWNER_WORDS, aThing, changeName, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort } from "./owner-words.ts";
+import { OWNER_WORDS, aThing, changeName, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage } from "./owner-words.ts";
 
 const text = (pointer: string, more: Partial<Parameters<typeof ownerWord>[0]> = {}): string => ownerWord({ kind: "text", pointer, label: "A label", ...more });
 const wordOf = (fields: EditableField[], pointer: string): string | undefined => fields.find((field) => field.pointer === pointer)?.word;
@@ -113,4 +113,13 @@ test("the sentences", () => {
   for (const word of ["Headline", "Small heading", "Title"]) assert.equal(whyShort(word, 90), "Headlines stay short so they fit on a phone.");
   assert.equal(whyShort("Button", 30), "Buttons stay short so they fit on one line.");
   assert.equal(whyShort("Paragraph", 300), "This spot holds 300 letters, so the page keeps its shape.");
+});
+
+test("a section is named by the words at its top, never by its design's title", () => {
+  assert.equal(partHeading({ heading: "What the bakery makes" }), "What the bakery makes");
+  assert.equal(partHeading({ title: "Fresh **bread**\n daily" }), "Fresh bread daily");
+  assert.equal(partHeading({ heading: "A heading that is quite a lot longer than forty letters" }), "A heading that is quite a lot longer tha\u2026");
+  for (const none of [{}, null, { heading: " " }, { items: [] }]) assert.equal(partHeading(none), "");
+  assert.equal(partOfPage("Our menu"), "this part of the page: \u201cOur menu\u201d");
+  assert.equal(partOfPage(""), "this part of the page");
 });

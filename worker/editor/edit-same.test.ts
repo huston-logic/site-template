@@ -153,7 +153,7 @@ test("a long step name is cut, and a group save leaves no 'last ask' behind", as
   assert.equal(state.draft.lastAsk, null);
 });
 
-test("a group save is all or none: a place that is not holding the words, a place that refuses, a duplicate or one place is refused and nothing is stored", async () => {
+test("a group save is all or none: a place that is not holding the words, a place that refuses, a duplicate or no place is refused and nothing is stored", async () => {
   const t = make();
   const none = async (result: { isError?: boolean; text: string }, why: string) => {
     assert.equal(result.isError, true, why);
@@ -165,7 +165,7 @@ test("a group save is all or none: a place that is not holding the words, a plac
   await none(await group(t, [...everyPlace, { page: "/alpha", pointer: "/blocks/0/content/title" }], "Reserve"), "a place that holds other words (a headline)");
   await none(await group(t, everyPlace, "x".repeat(300)), "words too long for the places");
   await none(await group(t, [everyPlace[0], everyPlace[0]], "Reserve"), "the same place twice");
-  await none(await group(t, [everyPlace[0]], "Reserve"), "one place is not a group");
+  await none(await group(t, [], "Reserve"), "no place is not a group");
   await none(await group(t, everyPlace, 5), "not text");
   await none(await group(t, "alpha", "Reserve"), "targets that are not a list");
   await none(await group(t, everyPlace, "Reserve", "  "), "no old words");

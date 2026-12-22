@@ -37,7 +37,7 @@ test("the line is on the Ask screen only, with the right words and sizes", async
   const l = line(page);
   await expect(l.box).toBeVisible();
   await expect(l.box).toHaveAttribute("placeholder", "Ask for a change…");
-  await expect(dlg.getByText("About: this headline", { exact: true })).toBeVisible();
+  await expect(dlg.getByText("About this headline", { exact: true })).toBeVisible();
   // On a touch screen the box waits for a tap: the keyboard would cover the screen.
   if (touch) await expect(l.box).not.toBeFocused();
   else await expect(l.box).toBeFocused();
@@ -71,7 +71,7 @@ test("the chip says what was tapped, the clear button asks about the whole page 
   const dlg = await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   const l = line(page);
   await activate(page, l.clear, touch);
-  await expect(dlg.getByText("About: the whole page", { exact: true })).toBeVisible();
+  await expect(dlg.getByText("About the whole page", { exact: true })).toBeVisible();
   await expect(l.clear).toHaveCount(0);
   await expect(l.box).toBeFocused();
   await page.keyboard.press("Escape");
@@ -80,7 +80,7 @@ test("the chip says what was tapped, the clear button asks about the whole page 
   // The section the second text sits in is named by its own word.
   const second = page.locator(SECOND_TEXT.selector).first();
   await openAsk(page, second, touch);
-  await expect(sheet(page).getByText(/^About: this /)).toBeVisible();
+  await expect(sheet(page).getByText(/^About this /)).toBeVisible();
   await expect(l.clear).toBeVisible();
 });
 
@@ -309,7 +309,7 @@ test("the box is described by its chip and its Enter hint, and a free take-out n
   const { bar, rig } = await start(page, context, browserName, touch);
   const second = page.locator(SECOND_TEXT.selector).first();
   await openAsk(page, second, touch);
-  await expect(line(page).box).toHaveAccessibleDescription(/About: .*Enter sends\. Shift\+Enter starts a new line\./);
+  await expect(line(page).box).toHaveAccessibleDescription(/About .*Enter sends\. Shift\+Enter starts a new line\./);
   await line(page).box.fill("take this out");
   await activate(page, line(page).send, touch);
   await expect(sheet(page)).toBeHidden();
@@ -329,7 +329,7 @@ test("while a question back waits the chip cannot be cleared, and says why", asy
   if (touch) await line(page).clear.tap({ force: true });
   else await activate(page, line(page).clear, touch);
   await expect(line(page).status).toHaveText("Answer the question first, then change what the ask is about.");
-  await expect(sheet(page).getByText("About: this headline", { exact: true })).toBeVisible();
+  await expect(sheet(page).getByText("About this headline", { exact: true })).toBeVisible();
 });
 
 test("a microphone that is still starting when the sheet closes never listens afterwards", async ({ page, context, browserName }, testInfo) => {

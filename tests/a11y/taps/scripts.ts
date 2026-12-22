@@ -141,8 +141,7 @@ export const SCRIPTS: Record<string, JobScript> = {
   // To one of the site's pages. A web address instead (a booking service) takes a tap into the box and "Use this address": one more.
   "book-now": async (d, page) => {
     await d.tap(field(page, "hero", "/action/label"));
-    await d.tap(press(page, "More"));
-    await d.tap(press(page, "Where it goes"));
+    await d.tap(sheet(page).getByRole("button", { name: /^Where it goes: / }));
     await d.tap(sheet(page).getByRole("group", { name: "One of your pages" }).getByRole("button").first());
   },
   "social-links": async (d, page) => {

@@ -585,7 +585,7 @@ test("one page too big for the outline is cut by whole sections, stays valid JSO
 
 test("the outline marks a hidden section and a list's hidden items, and numbers items in the owner's order", () => {
   const field = (pointer: string, value: string) => ({ pointer, kind: "text" as const, label: pointer, max: 90, min: 1, required: true, value });
-  const entry = (key: string, type: string, hidden = false) => ({ key, type, variant: "default", title: type, isNew: false, removed: false, moved: false, hidden, fileHidden: hidden, keep: null, up: null, down: null });
+  const entry = (key: string, type: string, hidden = false) => ({ key, type, variant: "default", title: type, heading: "", isNew: false, removed: false, moved: false, hidden, fileHidden: hidden, keep: null, up: null, down: null });
   const ctx = buildPlanContext(
     {
       pages: [

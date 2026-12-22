@@ -282,14 +282,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return n;
   }
   function tryPlace(e) {
-    return { key: e.key, from: e.from, type: e.type, variant: e.variant, title: e.title, position: e.position, maxPerPage: e.maxPerPage, keep: e.keep || null, isNew: !!e.isNew, removed: false };
+    return { key: e.key, from: e.from, type: e.type, variant: e.variant, title: e.title, position: e.position, maxPerPage: e.maxPerPage, keep: e.keep || null, heads: e.heads || {}, isNew: !!e.isNew, removed: false };
   }
   /* The page's sections in this tab's order, from the page file's layout the first time the page is asked about. */
   function tryEnsure(page) {
     if (!page || !Array.isArray(page.layout)) return null;
     if (!T.lay[page.path]) {
       T.lay[page.path] = page.layout.map(function (l) {
-        var placed = tryPlace({ key: String(l.index), from: l.index, type: l.type, variant: l.variant, title: l.title, position: l.position, maxPerPage: l.maxPerPage, keep: l.keep });
+        var placed = tryPlace({ key: String(l.index), from: l.index, type: l.type, variant: l.variant, title: l.title, position: l.position, maxPerPage: l.maxPerPage, keep: l.keep, heads: tryHeads(((page.blocks || []).filter(function (b) { return b.index === l.index; })[0] || {}).fields) });
         placed.fileHidden = l.hidden === true;
         return placed;
       });
@@ -331,6 +331,21 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     for (var at = best; at !== -1; at = previous[at]) out[order[at]] = true;
     return out;
   }
+  /* A section's own heading as this tab has it: the draft's words, else the page file's, else (a section added here) the design's example. */
+  function tryHeading(path, e) {
+    var words = "";
+    ["title", "heading"].forEach(function (name) {
+      var edit = T.edits[tryEditKey("/blocks/" + e.key + "/content/" + name, path)];
+      var v = edit ? edit.value : e.heads ? e.heads[name] : "";
+      if (typeof v === "string" && v.trim() !== "") words = v;
+    });
+    return cutPart(words);
+  }
+  function tryHeads(fields) {
+    var out = {};
+    (fields || []).forEach(function (f) { if ((f.pointer === "/title" || f.pointer === "/heading") && typeof f.value === "string") out[f.pointer.slice(1)] = f.value; });
+    return out;
+  }
   function tryEntries(path) {
     var list = T.lay[path] || [];
     var live = list.filter(function (e) { return !e.removed; });
@@ -342,7 +357,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var keep = i === 0 ? TOP_WHY : e.isNew ? null : e.keep;
       var gone = T.edits[tryEditKey("/blocks/" + e.key + "/hidden", path)];
       var fileHidden = !e.isNew && e.fileHidden === true;
-      return { key: e.key, type: e.type, variant: e.variant, title: e.title, isNew: e.isNew, removed: e.removed, moved: !e.isNew && !e.removed && !staying[e.from], hidden: !e.isNew && (gone ? gone.value === true : fileHidden), fileHidden: fileHidden, keep: keep, up: lim.up, down: lim.down };
+      return { key: e.key, type: e.type, variant: e.variant, title: e.title, heading: tryHeading(path, e), isNew: e.isNew, removed: e.removed, moved: !e.isNew && !e.removed && !staying[e.from], hidden: !e.isNew && (gone ? gone.value === true : fileHidden), fileHidden: fileHidden, keep: keep, up: lim.up, down: lim.down };
     });
   }
   function tryLayoutOf(path) {
@@ -532,7 +547,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (typeof piece.maxPerPage === "number" && same >= piece.maxPerPage) return tryRefuse("This page already has the most of that section it can hold.");
       var id = "t" + String(T.nextId).padStart(5, "0");
       T.nextId += 1;
-      list.splice(at + 1, 0, tryPlace({ key: "@" + id, type: piece.type, variant: piece.variant, title: piece.title, position: piece.position, maxPerPage: piece.maxPerPage, isNew: true }));
+      list.splice(at + 1, 0, tryPlace({ key: "@" + id, type: piece.type, variant: piece.variant, title: piece.title, position: piece.position, maxPerPage: piece.maxPerPage, heads: tryHeads(piece.fields), isNew: true }));
       return tryLayoutAnswer(path, { id: "@" + id });
     });
   }
@@ -559,7 +574,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       T.nextId += 1;
       T.pages[path] = { path: path, name: b.name.trim(), title: b.title.trim(), description: b.description.trim(), menu: b.menu === true };
       T.order.push(path);
-      T.lay[path] = [tryPlace({ key: "@" + id, type: hero.type, variant: hero.variant, title: hero.title, position: hero.position, maxPerPage: hero.maxPerPage, isNew: true })];
+      T.lay[path] = [tryPlace({ key: "@" + id, type: hero.type, variant: hero.variant, title: hero.title, position: hero.position, maxPerPage: hero.maxPerPage, heads: { title: b.name.trim() }, isNew: true })];
       return { ok: true, count: tryCount(), path: path };
     });
   }
@@ -1054,7 +1069,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (wanted === true && view.keep) return tryRefuse(view.keep);
       var current = view.fileHidden ? true : null;
       if (wanted === current) delete T.edits[tryEditKey(body.pointer)];
-      else T.edits[tryEditKey(body.pointer)] = { page: path, pointer: body.pointer, value: wanted, before: current, label: view.title };
+      else T.edits[tryEditKey(body.pointer)] = { page: path, pointer: body.pointer, value: wanted, before: current, label: partWords(view.heading) };
       return { ok: true, count: tryCount() };
     }
     var found = null;
@@ -1159,7 +1174,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var wanted = trySameWords(body.was);
     var targets = Array.isArray(body.targets) ? body.targets : [];
     var seen = {};
-    var ok = wanted !== null && typeof body.value === "string" && targets.length >= 2 && targets.length <= TRY_SAME_MAX && targets.every(function (t) {
+    var ok = wanted !== null && typeof body.value === "string" && targets.length >= 1 && targets.length <= TRY_SAME_MAX && targets.every(function (t) {
       if (!t || typeof t.page !== "string" || typeof t.pointer !== "string" || seen[t.page + "|" + t.pointer]) return false;
       seen[t.page + "|" + t.pointer] = true;
       return true;
@@ -1405,6 +1420,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   function tryEditWords(e) {
     var v = e.value;
+    if (/^\/blocks\/\d+\/hidden$/.test(String(e.pointer))) return (v === true ? "Hid " : "Showed again ") + e.label;
     if (TRY_HIDDEN.test(String(e.pointer))) return v === true ? "Hidden: " + e.label : "Shown again: " + e.label;
     if (typeof v === "string") return v.trim() === "" ? e.label + ": removed" : e.label + ": " + tryQuote(v);
     if (v === null) return e.label + ": removed";
@@ -1475,9 +1491,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var here = path === pagePath;
         var base = { id: "s:" + path + "|" + e.key, where: tryWhere(path), href: path };
         if (v.isNew) {
-          if (!v.removed) add(Object.assign(base, { text: "Added section: " + v.title, target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "remove", block: e.key } } : null }));
-        } else if (v.removed) add(Object.assign(base, { text: "Removed section: " + v.title, target: null, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
-        else if (v.moved) add(Object.assign(base, { text: "Moved section: " + v.title, target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } : null }));
+          if (!v.removed) add(Object.assign(base, { text: "Added " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "remove", block: e.key } } : null }));
+        } else if (v.removed) add(Object.assign(base, { text: "Removed " + partWords(v.heading), target: null, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
+        else if (v.moved) add(Object.assign(base, { text: "Moved " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } : null }));
       });
     });
     Object.keys(T.items).forEach(function (k) {
@@ -1597,8 +1613,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (b.action === "reset-order") return "put the " + one + "s back in order on " + where;
       var entries = res && res.layout ? res.layout.entries : [];
       var key = b.action === "add" ? res.id : b.block;
-      var title = "a section";
-      entries.forEach(function (x) { if (x.key === key) title = x.title; });
+      var title = partWords("");
+      entries.forEach(function (x) { if (x.key === key) title = partWords(x.heading); });
       if (b.action === "add") return "added " + title + " on " + where;
       if (b.action === "remove") return "removed " + title + " from " + where;
       if (b.action === "restore") return "put back " + title + " on " + where;
@@ -2346,7 +2362,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryEditsToSend() {
     return Object.keys(T.edits).filter(function (k) { return T.edits[k].page === pagePath && /^\/blocks\/\d+\//.test(T.edits[k].pointer) && !/\/@\d+(\/|$)/.test(T.edits[k].pointer); }).slice(0, 200).map(function (k) {
       var v = T.edits[k].value;
-      return { pointer: T.edits[k].pointer, value: typeof v === "string" ? v : { alt: v.alt } };
+      return { pointer: T.edits[k].pointer, value: typeof v === "string" || v === null ? v : { alt: v.alt } };
     });
   }
   function tryAskSend(body) {
@@ -2380,7 +2396,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           method: "POST",
           credentials: "same-origin",
           headers: { accept: "application/json", "content-type": "application/json" },
-          body: JSON.stringify(Object.assign({ page: body.page, suggest: { pointer: body.pointer, style: body.style }, edits: tryEditsToSend(), token: token }, tryContext(got[1])))
+          body: JSON.stringify(Object.assign({ page: body.page, suggest: typeof body.typed === "string" ? { pointer: body.pointer, style: body.style, typed: body.typed } : { pointer: body.pointer, style: body.style }, edits: tryEditsToSend(), token: token }, tryContext(got[1])))
         }).then(function (response) {
           return response.json().catch(function () { return null; });
         }).then(function (answer) {
@@ -2803,6 +2819,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return wrap;
     }
     SAMPLES = samplesNode;
+    /* "Shorten it for me" with no AI: one prepared answer, the words cut at a word so they fit. */
+    SHORTEN = function (slot, typed) {
+      var plain = String(typed).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+      var max = room(slot);
+      var cut = plain.slice(0, max + 1);
+      var at = cut.lastIndexOf(" ");
+      var fit = plain.length <= max ? plain : (at > 0 ? cut.slice(0, at) : plain.slice(0, max)).replace(/[\s,;:.\u2013\u2014-]+$/, "");
+      return Promise.resolve({ ok: true, outcome: "options", options: [fit], sample: true });
+    };
     /* The line is live: a free command runs in this tab, and anything else is answered with the samples under it. */
     EXTRA.noAsk = "On your own site, this asks the AI. Try a sample below.";
     trySample = function () {

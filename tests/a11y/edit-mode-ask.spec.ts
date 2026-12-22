@@ -51,7 +51,7 @@ test("the ask view in the sheet is accessible, and the keyboard alone can open, 
   await page.keyboard.press("Enter");
   const view = sheet(page);
   await expect(view).toBeVisible();
-  await expect(view.getByText(`About: this ${HEADLINE_LABEL.toLowerCase()}`)).toBeVisible();
+  await expect(view.getByText(`About this ${HEADLINE_LABEL.toLowerCase()}`)).toBeVisible();
   await view.getByLabel("Ask for a change").focus();
   await expect(view.getByRole("button", { name: "Speak your ask", exact: true })).toBeVisible();
   await expect(view.locator("#hl-line-status")).toHaveAttribute("role", "status");

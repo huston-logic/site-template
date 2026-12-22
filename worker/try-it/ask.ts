@@ -7,7 +7,7 @@ import { log, resolveMode, type ContactEnv } from "../env.ts";
 import { ASK_LIMITS, ASK_TOOLS, SUGGEST_STYLES, SUGGEST_TOOLS, type SuggestStyle } from "../editor/edit-mode/ask/contract.ts";
 import { buildPrompt, type AskContext, type AskField } from "../editor/edit-mode/ask/prompt.ts";
 import { callAsk } from "../editor/edit-mode/ask/provider.ts";
-import { buildSuggestPrompt, checkedOptions, suggestTools, type SuggestField } from "../editor/edit-mode/ask/suggest.ts";
+import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "../editor/edit-mode/ask/suggest.ts";
 import type { Edit } from "../editor/edit-mode/drafts.ts";
 import { aiVoice, cutFacts } from "../../src/edit-mode/ai-context.ts";
 import { EMPTY_LINE, changeName, tooLong } from "../../src/edit-mode/owner-words.ts";
@@ -207,6 +207,8 @@ function parseEdits(edits: unknown): TryItEdit[] | null {
   for (const edit of edits) {
     if (!isObject(edit) || typeof edit.pointer !== "string") return null;
     const value = edit.value;
+    // Something taken out (a day, say) is no field of the page's words, so it says nothing here.
+    if (value === null) continue;
     if (typeof value === "string") list.push({ pointer: edit.pointer, value });
     else if (isObject(value) && typeof value.alt === "string") list.push({ pointer: edit.pointer, value: { alt: value.alt } });
     else return null;
@@ -240,6 +242,7 @@ interface SuggestBody {
   page: string;
   pointer: string;
   style: SuggestStyle;
+  typed: string | undefined;
   edits: TryItEdit[];
   context: AskContext;
   token: string;
@@ -248,13 +251,14 @@ interface SuggestBody {
 function parseSuggestBody(raw: Record<string, unknown>): SuggestBody | null {
   const { page, suggest, edits, token } = raw;
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page) || !isObject(suggest) || "ask" in raw) return null;
-  const { pointer, style } = suggest;
+  const { pointer, style, typed } = suggest;
+  if (typed !== undefined && typeof typed !== "string") return null;
   if (typeof pointer !== "string" || !/^\/blocks\/\d+\/content\/.+/.test(pointer) || typeof style !== "string" || !(SUGGEST_STYLES as readonly string[]).includes(style)) return null;
   const list = parseEdits(edits);
   if (list === null || typeof token !== "string" || token.length > MAX_TOKEN) return null;
   const context = parseContext(raw);
   if (context === null) return null;
-  return { page, pointer, style: style as SuggestStyle, edits: list, context, token };
+  return { page, pointer, style: style as SuggestStyle, typed, edits: list, context, token };
 }
 
 async function loadPage(env: ContactEnv, url: URL, path: string): Promise<TryItPage | null> {
@@ -372,7 +376,7 @@ async function suggestion(raw: Record<string, unknown>, env: ContactEnv, url: UR
   if (found.kind !== "text") return reply(400, "bad", WORDS.suggestNotText);
   const edited = draftEdits.find((edit) => edit.pointer === body.pointer);
   const value = edited ? edited.value : found.value;
-  const current = typeof value === "string" ? value : "";
+  const current = typedWords(body.typed, found.max) ?? (typeof value === "string" ? value : "");
   if (current.trim() === "") return reply(400, "bad", WORDS.suggestEmpty);
   const field: SuggestField = { label: found.label, max: found.max, min: found.min, current };
   const prompt = buildSuggestPrompt({ style: body.style, field, voice: null, context: body.context });

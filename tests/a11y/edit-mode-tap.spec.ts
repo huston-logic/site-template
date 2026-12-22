@@ -143,9 +143,11 @@ test.describe("one tap on everything else, signed in", () => {
     await wrap.scrollIntoViewIfNeeded();
     const at = { position: { x: 4, y: 4 } };
     await (touch ? wrap.tap(at) : wrap.click(at));
-    const dlg = sheet(page, "Section");
+    const dlg = sheet(page, "This part of the page");
     await expect(dlg).toBeVisible();
-    await expect(dlg.getByText("Questions and answers", { exact: true })).toBeVisible();
+    // Its own heading, never the design's title.
+    await expect(dlg.locator(".ssub")).toHaveText(/^\u201c.+\u201d$/);
+    await expect(dlg.getByText("Questions and answers")).toHaveCount(0);
     await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Ask", "More"]);
     if (touch) await allShown(dlg);
     await axeClean(page);
@@ -259,5 +261,120 @@ test.describe("one tap on everything else, signed in", () => {
     await handle();
     await expect.poll(height).toBeGreaterThan(844 * 0.75);
     await axeClean(page);
+  });
+});
+
+test.describe("typing, signed in", () => {
+  const start = async (page: Page, context: Parameters<typeof ownerSession>[1], browserName: string, touch: boolean, ai?: Record<string, never>): Promise<{ bar: Locator; box: Locator }> => {
+    await ownerSession(page, context, browserName, withHeadline(pageFiles(), WORDS), { assets, ...(ai ? { ai } : {}) });
+    await page.goto("/");
+    const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await activate(page, headline(page), touch);
+    return { bar, box: await typingBox(page, touch) };
+  };
+  const done = (page: Page): Locator => page.getByRole("button", { name: "Done", exact: true });
+  const LONG = "Fresh bread baked every morning ".repeat(12).trim();
+
+  test("the count shows from the first letter, past the limit it says how many too many, and Done says why it cannot save", async ({ page, context, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    const { bar, box } = await start(page, context, browserName, touch);
+    await expect(page.getByText(/^\d+ letters left$/)).toBeVisible();
+    // A long paste goes in whole; nothing is cut and nothing is lost.
+    await box.press("Control+A");
+    await box.evaluate((node, text) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, LONG);
+    await expect(box).toHaveText(LONG);
+    await expect(page.getByText(/^\d+ letters too many$/)).toBeVisible();
+    await expect(page.getByText("Headlines stay short so they fit on a phone.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Shorten it for me" })).toHaveCount(0);
+    await expect(done(page)).toHaveAttribute("aria-disabled", "true");
+    await axeClean(page);
+    await done(page).dispatchEvent("click");
+    await expect(page.getByRole("alert").filter({ hasText: "Too long to save. Shorten it, or tap Cancel." })).toBeVisible();
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    // A tap outside does not lose them either.
+    if (touch) await page.touchscreen.tap(195, 700);
+    else await page.mouse.click(1240, 500);
+    await expect(box).toHaveText(LONG);
+    // Selecting all and typing over always works.
+    await box.press("Control+A");
+    await page.keyboard.type("Warm bread");
+    await expect(done(page)).not.toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByText("Headlines stay short so they fit on a phone.")).toBeHidden();
+    await press(done(page), touch);
+    await expect(headline(page)).toHaveText("Warm bread");
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+  });
+
+  test("a tap outside saves and opens nothing; Cancel and Escape drop the words", async ({ page, context, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    const { bar, box } = await start(page, context, browserName, touch);
+    await box.press("Control+A");
+    await page.keyboard.type("Not this");
+    await press(page.getByRole("button", { name: "Cancel", exact: true }), touch);
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await activate(page, headline(page), touch);
+    await typingBox(page, touch);
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("Nor this");
+    await page.keyboard.press("Escape");
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await activate(page, headline(page), touch);
+    await typingBox(page, touch);
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("Saved by a tap outside");
+    if (touch) await page.touchscreen.tap(195, 700);
+    else await page.mouse.click(1240, 500);
+    await expect(headline(page)).toHaveText("Saved by a tap outside");
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(page.locator("[contenteditable]")).toHaveCount(0);
+    await noSheet(page);
+  });
+
+  test("Where it goes saves the button's words first, then shows where it goes", async ({ page, context, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    const { bar } = await start(page, context, browserName, touch);
+    await page.keyboard.press("Escape");
+    const label = page.locator('main a [data-hl-f$="/label"]').first();
+    await activate(page, label, touch);
+    await typingBox(page, touch);
+    const goes = page.getByRole("button", { name: /^Where it goes: \S/ });
+    expect((await goes.boundingBox())!.height).toBeLessThan(60);
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("Come and see");
+    await press(goes, touch);
+    await expect(sheet(page, "Change where it goes")).toBeVisible();
+    await expect(tile(sheet(page), "Back")).toHaveCount(0);
+    await expect(label).toContainText("Come and see");
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await axeClean(page);
+  });
+
+  test("Shorten it for me asks once, about the typed words, and a version picked goes in the box, not on the site", async ({ page, context, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    const asks = watchAsks(page);
+    const { bar, box } = await start(page, context, browserName, touch, {});
+    await box.press("Control+A");
+    await page.keyboard.insertText(LONG);
+    expect(asks).toEqual([]);
+    await expect(page.getByText("uses 1 ask", { exact: true })).toBeVisible();
+    const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/suggest");
+    await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
+    expect((await sent).postDataJSON()).toMatchObject({ style: "shorter", typed: LONG });
+    const versions = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");
+    await expect(versions.first()).toBeVisible();
+    expect(await versions.count()).toBeLessThanOrEqual(3);
+    await axeClean(page);
+    const words = (await versions.first().textContent())!;
+    await press(versions.first(), touch);
+    await expect(box).toHaveText(words);
+    await expect(bar.getByText("No unpublished changes")).toBeVisible();
+    await press(done(page), touch);
+    await expect(headline(page)).toHaveText(words);
+    expect(asks).toHaveLength(1);
   });
 });

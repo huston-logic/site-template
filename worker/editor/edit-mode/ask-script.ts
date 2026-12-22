@@ -57,8 +57,8 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
   }
 
   /* One suggestion: the AI offers options for one field; nothing is saved until the owner picks one. */
-  function askSuggest(slot, style) {
-    return api("POST", "/owner/edit/ask/suggest", { page: pagePath, pointer: slot.full, style: style }).then(function (res) {
+  function askSuggest(slot, style, typed) {
+    return api("POST", "/owner/edit/ask/suggest", typeof typed === "string" ? { page: pagePath, pointer: slot.full, style: style, typed: typed } : { page: pagePath, pointer: slot.full, style: style }).then(function (res) {
       if (res && res.credits) { ask.credits = res.credits; askRender(); }
       return res;
     });
@@ -510,7 +510,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       });
     }
     ask.go = send;
-    var title = aim.block === null && aim.text.indexOf("whole page") >= 0 ? "Change this page" : aim.text === "About: this section" ? "Change this section" : "Something else";
+    var title = aim.block === null && aim.text.indexOf("whole page") >= 0 ? "Change this page" : aim.section ? PART : "Something else";
     return {
       id: "ask",
       title: title,

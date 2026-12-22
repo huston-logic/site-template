@@ -10,7 +10,7 @@ import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc
 import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
 import { blockFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
-import { EMPTY_LINE, UNFIT, aThing, changeName, itemWords, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { EMPTY_LINE, UNFIT, aThing, changeName, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
 import { ITEM_ADD, ITEM_LINK, ITEM_WORD, TESTIMONIAL_WHY, linkProblem, newItemFor } from "../../../src/edit-mode/item-forms.ts";
@@ -1144,7 +1144,7 @@ function locateHidden(registry: readonly AnyBlockDefinition[], snapshot: Snapsho
       const keep = mustKeep({ page, type: definition.type, index: place === -1 ? index : place, contactPath, catalogPath });
       if (keep !== null) return { ok: false, problem: keep };
     }
-    return { ok: true, field: { pointer, kind: "text", label: definition.title, max: 1, min: 0, required: false }, current, value: wanted };
+    return { ok: true, field: { pointer, kind: "text", label: partOfPage(partHeading(block.content)), max: 1, min: 0, required: false }, current, value: wanted };
   }
   const list = itemMatch?.[2] ?? "";
   const at = Number(itemMatch?.[3]);
@@ -1440,6 +1440,7 @@ function whereWords(target: string, names: ReadonlyMap<string, string>): string 
 /** The words of one edit's value, for the change list: what it was changed to. */
 function editText(edit: Edit): string {
   const value = edit.value;
+  if (isPageTarget(edit.page) && HIDDEN_RE.test(edit.pointer)) return value === true ? `Hid ${edit.label}` : `Showed again ${edit.label}`;
   if (isPageTarget(edit.page) && isHiddenPointer(edit.pointer)) return value === true ? `Hidden: ${edit.label}` : `Shown again: ${edit.label}`;
   if (typeof value === "string") return value.trim() === "" ? `${edit.label}: removed` : `${edit.label}: ${quote(value)}`;
   if (value === null) return `${edit.label}: removed`;
@@ -1806,7 +1807,7 @@ function build(deps: DraftDeps): Built {
       if (isObject(block) && typeof block.variant === "string") return block.variant;
       return registry.find((def) => def.type === liveTypes[i])?.variants[0]?.name ?? "default";
     });
-    const ctx: LayoutContext = { page: path, registry, liveKinds: liveKindsOf(snapshot), contactPath: CONTACT_PATH, catalogPath: catalogPathOf(snapshot), liveTypes, liveVariants, liveHidden: blocks.map((block) => isObject(block) && block.hidden === true), edits: draft.edits };
+    const ctx: LayoutContext = { page: path, registry, liveKinds: liveKindsOf(snapshot), contactPath: CONTACT_PATH, catalogPath: catalogPathOf(snapshot), liveTypes, liveVariants, liveContents: blocks.map((block) => (isObject(block) ? block.content : null)), liveHidden: blocks.map((block) => isObject(block) && block.hidden === true), edits: draft.edits };
     return { ctx, entries: own(draft.layouts, path) ?? (isNew ? [] : naturalEntries(blocks.length)), isNew };
   }
 
@@ -2094,12 +2095,12 @@ function build(deps: DraftDeps): Built {
       const moved = movedFrom(entries);
       for (const entry of entries) {
         const key = keyOf(entry);
-        const title = view?.entries.find((item) => item.key === key)?.title ?? (isNewEntry(entry) ? (registry.find((def) => def.type === entry.type)?.title ?? "a section") : "a section");
+        const part = partOfPage(view?.entries.find((item) => item.key === key)?.heading ?? "");
         const base = { id: `s:${page}|${key}`, where: where(page), href: page };
         if (isNewEntry(entry)) {
-          if (entry.removed !== true) add({ ...base, text: `Added section: ${title}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "remove", block: key } } });
-        } else if (entry.removed === true) add({ ...base, text: `Removed section: ${title}`, target: null, back: { route: "layout", body: { page, action: "restore", block: key } } });
-        else if (moved.has(entry.from)) add({ ...base, text: `Moved section: ${title}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "move", block: key, to: backPlace(entries, entry) } } });
+          if (entry.removed !== true) add({ ...base, text: `Added ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "remove", block: key } } });
+        } else if (entry.removed === true) add({ ...base, text: `Removed ${part}`, target: null, back: { route: "layout", body: { page, action: "restore", block: key } } });
+        else if (moved.has(entry.from)) add({ ...base, text: `Moved ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "move", block: key, to: backPlace(entries, entry) } } });
       }
     }
     for (const [page, byKey] of Object.entries(draft.lists)) {
@@ -2214,7 +2215,7 @@ function build(deps: DraftDeps): Built {
     const entries = isObject(shown.layout) && Array.isArray(shown.layout.entries) ? shown.layout.entries : [];
     const key = input.action === "add" ? shown.id : input.block;
     const found = entries.find((entry): entry is Record<string, unknown> => isObject(entry) && entry.key === key);
-    const title = found && typeof found.title === "string" ? found.title : "a section";
+    const title = partOfPage(found && typeof found.heading === "string" ? found.heading : "");
     if (input.action === "add") return `added ${title} on ${where}`;
     if (input.action === "remove") return `removed ${title} from ${where}`;
     if (input.action === "restore") return `put back ${title} on ${where}`;
@@ -3135,7 +3136,7 @@ function build(deps: DraftDeps): Built {
       const targets = Array.isArray(input.targets) ? input.targets : [];
       const picked = targets.filter((entry): entry is { page: string; pointer: string } => isObject(entry) && targetOk(entry.page) && typeof entry.pointer === "string");
       const keys = new Set(picked.map((entry) => `${entry.page}\n${entry.pointer}`));
-      if (wanted === null || typeof input.value !== "string" || picked.length < 2 || picked.length !== targets.length || keys.size !== picked.length || picked.length > SAME_MAX) return problemsOf(["Say which words, and the places to change."]);
+      if (wanted === null || typeof input.value !== "string" || picked.length < 1 || picked.length !== targets.length || keys.size !== picked.length || picked.length > SAME_MAX) return problemsOf(["Say which words, and the places to change."]);
       return guarded<EditSaveData | { problems: string[] }>(async () => {
         const holding = new Set(placesHolding(await deps.readSite(), await load(owner), wanted).map((place) => `${place.page}\n${place.pointer}`));
         if (picked.some((entry) => !holding.has(`${entry.page}\n${entry.pointer}`))) return problemsOf(["Those words have changed since you looked. Try again."]);

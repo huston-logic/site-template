@@ -15,9 +15,9 @@ const texts = (now: Parameters<typeof sides>[0], then: Parameters<typeof sides>[
 test("sections, their order, their items and a hide are named by their section and item words", () => {
   const prose = { type: "prose", content: { heading: "About", paragraphs: [{ text: "One." }] } };
   assert.deepEqual(texts({ pages: { "/help": page([hero, faq(["A?", "B?"])]) } }, { pages: { "/help": page([hero, faq(["A?"])]) } }), ["Takes out 1 question"]);
-  assert.deepEqual(texts({ pages: { "/help": page([hero]) } }, { pages: { "/help": page([hero, prose]) } })[0]?.startsWith("Section back: "), true);
+  assert.deepEqual(texts({ pages: { "/help": page([hero]) } }, { pages: { "/help": page([hero, prose]) } }), ["Puts back this part of the page: \u201cAbout\u201d"]);
   assert.deepEqual(texts({ pages: { "/help": page([hero, prose, faq(["A?"])]) } }, { pages: { "/help": page([hero, faq(["A?"]), prose]) } }), ["Sections: back in the order they had"]);
-  assert.match(texts({ pages: { "/help": page([hero, { ...prose, hidden: true }]) } }, { pages: { "/help": page([hero, prose]) } })[0] ?? "", /^Shown again: /);
+  assert.match(texts({ pages: { "/help": page([hero, { ...prose, hidden: true }]) } }, { pages: { "/help": page([hero, prose]) } })[0] ?? "", /^Shows again this part of the page: \u201cAbout\u201d$/);
 });
 
 test("a page, an item, the business facts, the brand and a form each say what comes back; nothing goes unsaid", () => {

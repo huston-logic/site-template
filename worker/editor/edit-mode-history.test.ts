@@ -317,7 +317,7 @@ test("the change list: newest first, plain words, the page, and a take-back requ
   assert.equal(rows.at(-1)?.href, "/help");
   assert.equal(rows.at(-1)?.target, TITLE);
   assert.ok(rows.every((row) => row.back !== null), "every row can be taken back");
-  assert.match(rows.map((row) => row.text).join("|"), /Removed section: /);
+  assert.match(rows.map((row) => row.text).join("|"), /Removed this part of the page: \u201c/);
 
   // Take back each row through the route it names; each is one step and the count goes down one at a time.
   let left = s.draft.count;
@@ -345,7 +345,7 @@ test("a moved section's row puts it back where it was", async () => {
   const t = make();
   ok(await layout(t, { action: "move", block: "2", direction: "up" }));
   const rows = (await state(t)).draft.changes ?? [];
-  const moved = rows.find((row) => row.text.startsWith("Moved section"));
+  const moved = rows.find((row) => row.text.startsWith("Moved this part of the page"));
   assert.ok(moved?.back);
   ok(await layout(t, moved.back.body));
   assert.equal((await state(t)).draft.count, 0);

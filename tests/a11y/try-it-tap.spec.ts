@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openChooser, openMore, openThing, openTryDemo, PNG, press, sheet, tile, typingBox, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openChooser, openThing, openTryDemo, PNG, press, sheet, tile, typingBox, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 2, in try-it mode (no sign-in): the same taps as edit-mode-tap.spec.ts, answered in the tab. Nothing is sent.
 const demoBar = (page: Page) => page.getByRole("region", { name: "Edit mode demo" });
@@ -59,23 +59,47 @@ test("a section shows Move, Hide and Remove, and More the tiles", async ({ page,
   await wrap.scrollIntoViewIfNeeded();
   const at = { position: { x: 4, y: 4 } };
   await (touch ? wrap.tap(at) : wrap.click(at));
-  const dlg = sheet(page, "Section");
+  const dlg = sheet(page, "This part of the page");
   await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Ask", "More"]);
   await axeClean(page);
   await press(tile(dlg, "More"), touch);
   for (const name of ["Section", "Switch page", "New", "Files", "Style", "Business"]) await expect(tile(sheet(page, "More"), name)).toBeVisible();
   await press(tile(sheet(page, "More"), "Back"), touch);
-  await expect(sheet(page, "Section")).toBeVisible();
-  await expect(tile(sheet(page, "Section"), "More")).toBeFocused();
+  await expect(sheet(page, "This part of the page")).toBeVisible();
+  await expect(tile(sheet(page, "This part of the page"), "More")).toBeFocused();
   expectNoWrites(seen);
 });
 
-test("a button's words are typed at once, and More has where it goes", async ({ page }, testInfo) => {
+test("a button's words are typed at once, with where it goes beside Done", async ({ page }, testInfo) => {
   const touch = isTouch(testInfo);
   await page.goto("/?try-it");
   await expect(demoBar(page).getByText("No changes yet")).toBeVisible();
   const label = page.locator('main a [data-hl-f$="/label"]').first();
-  const dlg = await openMore(page, label, touch, "Button");
-  await expect(tile(dlg, "Where it goes")).toBeVisible();
+  await activate(page, label, touch);
+  await typingBox(page, touch);
   await axeClean(page);
+  await press(page.getByRole("button", { name: /^Where it goes: / }), touch);
+  await expect(sheet(page, "Change where it goes")).toBeVisible();
+});
+
+test("words that are too long: one prepared shorter version, marked Sample", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const seen = watch(page);
+  await page.goto("/?try-it");
+  await expect(demoBar(page).getByText("No changes yet")).toBeVisible();
+  await activate(page, headline(page), touch);
+  const box = await typingBox(page, touch);
+  await box.press("Control+A");
+  await page.keyboard.insertText("Fresh bread baked every morning ".repeat(8));
+  await expect(page.getByText(/^\d+ letters too many$/)).toBeVisible();
+  await expect(page.getByText("Sample", { exact: true })).toBeVisible();
+  await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
+  const shorter = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");
+  await expect(shorter).toHaveCount(1);
+  await axeClean(page);
+  await press(shorter, touch);
+  await expect(page.getByText(/^(\d+ letters?|No letters) left$/)).toBeVisible();
+  await press(page.getByRole("button", { name: "Done" }), touch);
+  await expect(headline(page)).toHaveText(/^Fresh bread baked/);
+  expectNoWrites(seen);
 });

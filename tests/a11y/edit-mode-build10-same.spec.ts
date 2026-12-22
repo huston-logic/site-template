@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, HEADLINE_RAW, OTHER_PAGE, SECOND_TEXT, isTouch, ownerSession, pageFiles, sheet, startWords, openAsk } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, HEADLINE_RAW, OTHER_PAGE, isTouch, ownerSession, pageFiles, sheet, startWords, openAsk } from "./edit-sheet-support";
 
 // Edit mode, build 10 (PR C) in a real browser at 390 wide, signed in as the owner, over the Worker's real routes and the editor's fakes:
-// "Just this one, or everywhere" (E1), a medium ask's reach (E2) and the optional note before a request goes (B1).
+// the same words elsewhere (E1, an offer after the save since build 12), a medium ask's reach (E2) and the optional note before a request goes (B1).
 // The built Home headline: Contact's is made the same words in the rig, which is what the editor reads (the built page itself is not rewritten).
 const SAME = HEADLINE_RAW;
 
@@ -30,114 +30,74 @@ async function typeWords(page: Page, box: Locator, touch: boolean, text: string)
   }
   await page.keyboard.press("Enter");
 }
-const question = (page: Page): Locator => page.getByRole("dialog", { name: "Change it everywhere?" });
+const BAR = "Edit mode";
+const also = (page: Page): Locator => page.getByRole("region", { name: BAR }).locator(".over").getByText("Also in 1 other place. Change that too?");
+const changeToo = (page: Page): Locator => page.getByRole("button", { name: "Change it too", exact: true });
 
-test.describe("just this one, or everywhere, signed in, at 390 wide", () => {
+test.describe("the same words elsewhere, signed in, at 390 wide", () => {
   test.beforeEach(async ({ page, context, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await ownerSession(page, context, browserName, twoPlaces(), { assets });
   });
 
-  test("the question lists the other places; Everywhere changes them all as one step, one row each, and one Undo takes them back", async ({ page }, testInfo) => {
+  test("the words are saved at once; one quiet line offers the other place, and changing it is one Undo step", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
     await expect(headline(page)).toHaveText(SAME);
     const box = await startWords(page, headline(page), touch);
     await typeWords(page, box, touch, "Welcome in");
-
-    const ask = question(page);
-    await expect(ask).toBeVisible();
-    await expect(ask.getByText("These words are in 1 other place:")).toBeVisible();
-    await expect(ask.getByRole("listitem")).toHaveText([`${OTHER_PAGE.text.label} on ${OTHER_PAGE.name}`]);
-    for (const name of ["Just this one", "Everywhere it appears (2 places)", "Keep editing"]) {
-      const b = ask.getByRole("button", { name, exact: true });
-      await expect(b).toBeVisible();
-      expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    }
-    await expect(ask.getByRole("button", { name: "Just this one", exact: true })).toBeFocused();
-    await axeClean(page);
-
-    await activate(page, ask.getByRole("button", { name: "Everywhere it appears (2 places)", exact: true }), touch);
-    await expect(ask).toBeHidden();
     await expect(headline(page)).toHaveText("Welcome in");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(also(page)).toBeVisible();
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    expect((await changeToo(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await axeClean(page);
+    await activate(page, changeToo(page), touch);
+    await expect(also(page)).toHaveCount(0);
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
-    const undo = bar.getByRole("button", { name: /^Undo: everywhere: .+ \u2192 Welcome in/ });
-    await expect(undo).toBeVisible();
-    // Both places are rows of the change list.
+    await expect(bar.getByText("Changed in the other place too.")).toBeVisible();
+    // Both places are rows of the change list; one Undo takes the second back and leaves the first.
     await activate(page, bar.getByRole("button", { name: "2 unpublished changes" }), touch);
-    const list = sheet(page, "Your changes");
-    await expect(list.getByRole("listitem")).toHaveCount(2);
-    await expect(list.getByText(OTHER_PAGE.name, { exact: true })).toBeVisible();
+    await expect(sheet(page, "Your changes").getByRole("listitem")).toHaveCount(2);
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
-
-    await activate(page, undo, touch);
-    await expect(headline(page)).toHaveText(SAME);
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
-    // The other page was put back too.
-    await page.goto(OTHER_PAGE.path);
-    await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
+    await activate(page, bar.getByRole("button", { name: /^Undo: / }), touch);
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await expect(headline(page)).toHaveText("Welcome in");
   });
 
-  test("Everywhere is saved on the other page too, and shows there", async ({ page }, testInfo) => {
+  test("the other page has the new words too", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await ready(page);
     const box = await startWords(page, headline(page), touch);
     await typeWords(page, box, touch, "Come on in");
-    await activate(page, question(page).getByRole("button", { name: /^Everywhere it appears/ }), touch);
-    await expect(headline(page)).toHaveText("Come on in");
+    await activate(page, changeToo(page), touch);
+    const bar = page.getByRole("region", { name: BAR });
+    await expect(bar.getByText("2 unpublished changes")).toBeVisible();
     await page.goto(OTHER_PAGE.path);
-    const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
     await expect(page.locator(OTHER_PAGE.text.selector).first()).toHaveText("Come on in");
-    await expect(bar.getByRole("button", { name: /^Undo: everywhere: / })).toBeVisible();
   });
 
-  test("Just this one changes only this place, and Keep editing saves nothing and stays in the words", async ({ page }, testInfo) => {
+  test("the line goes at the next tap and changes nothing; words that stand nowhere else are not asked about", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
     let box = await startWords(page, headline(page), touch);
     await typeWords(page, box, touch, "Welcome in");
-    await activate(page, question(page).getByRole("button", { name: "Keep editing", exact: true }), touch);
-    await expect(question(page)).toBeHidden();
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
-    // Still typing: the words are there, and Escape closes the editing without a change.
-    if (touch) await expect(page.getByRole("dialog").locator("[contenteditable]")).toHaveText("Welcome in");
-    else await expect(page.locator("[contenteditable]")).toHaveText("Welcome in");
-    await page.keyboard.press("Enter");
-    await expect(question(page)).toBeVisible();
-    await activate(page, question(page).getByRole("button", { name: "Just this one", exact: true }), touch);
-    await expect(headline(page)).toHaveText("Welcome in");
+    await expect(also(page)).toBeVisible();
+    if (touch) await page.touchscreen.tap(195, 420);
+    else await page.mouse.click(195, 420);
+    await expect(also(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[contenteditable]")).toHaveCount(0);
+    await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
-    await expect(bar.getByRole("button", { name: /^Undo: headline on Home/ })).toBeVisible();
-
-    // The old words now stand in one place only, so a second change is saved without asking.
+    const asked = page.waitForResponse((r) => new URL(r.url()).pathname === "/owner/edit/same");
     box = await startWords(page, headline(page), touch);
     await typeWords(page, box, touch, "Welcome back");
-    await expect(question(page)).toHaveCount(0);
     await expect(headline(page)).toHaveText("Welcome back");
-  });
-
-  test("Escape on the question keeps editing, and words that stand nowhere else are saved without asking", async ({ page }, testInfo) => {
-    const touch = isTouch(testInfo);
-    const bar = await ready(page);
-    const box = await startWords(page, headline(page), touch);
-    await typeWords(page, box, touch, "Welcome in");
-    await expect(question(page)).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(question(page)).toBeHidden();
-    await expect(bar.getByText("No unpublished changes")).toBeVisible();
-  });
-
-  test("a change on a page whose words stand nowhere else is not asked about", async ({ page }, testInfo) => {
-    const touch = isTouch(testInfo);
-    const bar = await ready(page, );
-    const other = page.locator(SECOND_TEXT.selector).first();
-    await other.scrollIntoViewIfNeeded();
-    const box = await startWords(page, other, touch);
-    await typeWords(page, box, touch, "Things we do");
-    await expect(question(page)).toHaveCount(0);
-    await expect(bar.getByText("1 unpublished change")).toBeVisible();
+    await asked;
+    await expect(also(page)).toHaveCount(0);
   });
 });
 

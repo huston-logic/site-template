@@ -244,6 +244,8 @@ export interface SuggestRequest {
   /** /blocks/<n or @id>/content<field>: a text field of a section on that page. */
   pointer: string;
   style: SuggestStyle;
+  /** The words in the box, not saved yet ("Shorten it for me"); at most twice what the field holds is read. Without it the words are the draft's. */
+  typed?: string;
 }
 
 export type SuggestOutcome = "options" | "cannot" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";

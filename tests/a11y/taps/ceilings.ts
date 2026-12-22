@@ -27,7 +27,7 @@ export const CEILINGS: Record<string, Ceiling> = {
   "add-event": over(6, "the section's heading, More, Add an event, the Place box, the Description box, Add this event"),
   "price-list-item": cannot("no menu or price-list section"),
   "button-words": within(2),
-  "book-now": over(4, "the button, More, Where it goes, a page"),
+  "book-now": within(3),
   "social-links": within(4),
   "add-video": over(5, "the section's heading, More, Add a video, the Video address box, Add this video"),
   "replace-pdf": cannot("no PDF on the sample page, and a button cannot go to a file the owner adds"),
