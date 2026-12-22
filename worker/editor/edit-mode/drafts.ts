@@ -1,14 +1,16 @@
 // Edit mode's drafts (design E5 and E6): the owner's unpublished edits, kept in KV between taps and devices. A draft is a
 // list of edits, never a proposal: each save runs the editor's own build (the same operations, validator and change list as
 // the chat tools) and stores nothing but the draft. Review stores an ordinary proposal; publishing goes through the editor.
-import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
+import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition, type BodyPart } from "../../../src/blocks/schema.ts";
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
-import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
+import { MENU_LABEL_MAX, validateFields } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
 import { blocksShowHours, businessState, googleProfile, type BusinessState } from "../../../src/edit-mode/business-state.ts";
 import { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
 import { isAnnouncementDay, isAnnouncementWords, onItsOwn, partLine, partsOf, takenBack } from "../../../src/edit-mode/day-off.ts";
-import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
+import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, docFieldsAndBody, parseDocKey, pieceWholeField, type EditableBody } from "../../../src/edit-mode/doc-fields.ts";
+import { bodyProblems, sameBody } from "../../../src/edit-mode/post-body.ts";
+import { collectionFor } from "../../../src/collections/definitions.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
@@ -176,6 +178,8 @@ export interface EditorDoc {
   fields: (EditableDocField & { value: unknown })[];
   /** A video's or an episode's address (build 9, T2): the screen that changes it checks the address on the embed allowlist. */
   link?: { pointer: string; label: string; kind: "video" | "audio"; value: string; max: number };
+  /** A post's body (build 12): the whole list of parts as the site has it, changed whole at `/body` on the screen of its own. */
+  body?: EditableBody & { value: unknown };
   /** A catalog piece with the draft applied (catalog editing): the fields that are not words, for the Piece screen. */
   piece?: { status: "live" | "draft" | "archived"; available: boolean; photos: unknown[]; filters: Record<string, unknown>; price: unknown; shown: string; options: string[]; priced: string[] };
 }
@@ -1204,6 +1208,23 @@ function isCatalogKey(target: string): boolean {
   return doc?.type === "item" && doc.kind === "catalog";
 }
 
+const ANY_FILE = { imageExists: () => true, fileExists: () => true };
+
+/** The collection's rules for a post's body, apart from what only the whole site can say (a page a link names, a photo's file): the build checks those. */
+const bodyIsSound = (value: unknown): value is BodyPart[] => {
+  const field = collectionFor("posts")?.fields.body;
+  return field !== undefined && validateFields({ body: field }, { body: value }, "", { repo: ANY_FILE, pages: null }).length === 0;
+};
+
+/** A post's body, changed whole (build 12). The same words written another way (a lone text in a list) are no change. */
+function locateBody(field: EditableBody, value: unknown, current: unknown): Located {
+  const problems = bodyProblems(value);
+  if (problems.length > 0) return { ok: false, problem: problems.join(" ") };
+  const shaped: EditableText = { pointer: field.pointer, kind: "text", label: field.label, max: field.maxChars, min: 1, required: true };
+  const unchanged = bodyIsSound(value) && bodyIsSound(current) && sameBody(value, current);
+  return { ok: true, field: shaped, current, value: unchanged ? current : value };
+}
+
 const PIECE_NOT_YET = "There is no piece at that address.";
 
 /** A catalog piece's photos, filter values or availability, changed whole (catalog editing, P1 and P2). */
@@ -1356,6 +1377,7 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
     const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
     if (!found || found.kind === "date") return { ok: false, problem: CANNOT };
     const current = valueAt(doc, pointer);
+    if (found.kind === "body") return locateBody(found, value, current);
     // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
     if (named?.type === "item" && named.kind === "catalog" && found.kind === "text") return checkedText(found, value, current);
     const checked = checkedField(found, value, current);
@@ -1641,6 +1663,7 @@ function editText(edit: Edit, today: string): string {
   if (isPageTarget(edit.page) && isHiddenPointer(edit.pointer)) return value === true ? `Hidden: ${edit.label}` : `Shown again: ${edit.label}`;
   if (typeof value === "string") return value.trim() === "" ? `${edit.label}: removed` : `${edit.label}: ${quote(value)}`;
   if (value === null) return `${edit.label}: removed`;
+  if (edit.pointer === "/body" && Array.isArray(value)) return `${edit.label} changed`;
   if (isObject(value) && typeof value.src === "string") {
     const was = isObject(edit.before) ? edit.before : {};
     if (value.src !== was.src) return `${edit.label}: new photo`;
@@ -2710,20 +2733,20 @@ function build(deps: DraftDeps): Built {
             if (!targetOk(key) || key === NOTICE_KEY) continue;
             const addedPiece = isCatalogKey(key) ? draft.items[key.slice("item:".length)] : undefined;
             const doc = addedPiece && isAdded(addedPiece) ? addedPiece.added : rootOf(snapshot, key);
-            const fields = docEditableFields(key, doc);
+            const { fields, body } = docFieldsAndBody(key, doc);
             const named = parseDocKey(key);
             const rule = named?.type === "item" ? ITEM_LINK[named.kind] : undefined;
             const url = isObject(doc) && doc.status === "live" ? valueAt(doc, "/url") : undefined;
             const link = rule && typeof url === "string" ? { pointer: "/url", label: rule.label, kind: rule.kind, max: rule.max, value: heldAndDraft(draft).find((edit) => edit.page === key && edit.pointer === "/url")?.value ?? url } : undefined;
             const piece = isCatalogKey(key) && isObject(doc) ? pieceOf(snapshot, draft, key, doc) : undefined;
-            if (fields.length > 0 || link || piece) docs.push({ key, fields: fields.map((field) => ({ ...field, value: valueAt(doc, field.pointer) ?? missingValue(key, field.pointer) })), ...(link ? { link: { ...link, value: String(link.value) } } : {}), ...(piece ? { piece } : {}) });
+            if (fields.length > 0 || body || link || piece) docs.push({ key, fields: fields.map((field) => ({ ...field, value: valueAt(doc, field.pointer) ?? missingValue(key, field.pointer) })), ...(link ? { link: { ...link, value: String(link.value) } } : {}), ...(body ? { body: { ...body, value: valueAt(doc, body.pointer) } } : {}), ...(piece ? { piece } : {}) });
           }
         }
         // The announcement comes along on every page that can be edited, so one can be added where none shows. On a page with nothing else to
         // edit it comes only when the page shows it: the editor says "This page can't be edited here." when no page and no document came.
         if (snapshot !== null && (found !== null || newPage !== undefined || docs.length > 0 || docKeys.includes(NOTICE_KEY))) {
           const notice = rootOf(snapshot, NOTICE_KEY);
-          const fields = docEditableFields(NOTICE_KEY, notice);
+          const { fields } = docFieldsAndBody(NOTICE_KEY, notice);
           if (fields.length > 0) docs.push({ key: NOTICE_KEY, fields: fields.map((field) => ({ ...field, value: valueAt(notice, field.pointer) ?? missingValue(NOTICE_KEY, field.pointer) })) });
         }
         const businessNow = snapshot === null ? null : withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft));

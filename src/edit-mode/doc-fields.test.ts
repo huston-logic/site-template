@@ -16,9 +16,10 @@ test("parseDocKey reads item and settings keys and refuses everything else", () 
   assert.ok(MAX_DOC_KEYS >= 10);
 });
 
-test("a live post offers its title, summary and photo, with the collection's limits, and not its body or date", () => {
+test("a live post offers its title, summary, photo and body, with the collection's limits, and not its date", () => {
   const fields = docEditableFields("item:posts/hello", post);
-  assert.deepEqual(fields.map((f) => f.pointer), ["/title", "/description", "/image"]);
+  assert.deepEqual(fields.map((f) => f.pointer), ["/title", "/description", "/image", "/body"]);
+  assert.deepEqual(fields[3], { pointer: "/body", kind: "body", label: "Post body", required: true, maxParts: 200, maxChars: 40000 });
   assert.deepEqual(fields[0], { pointer: "/title", kind: "text", label: "Title", max: 90, min: 1, required: true, word: "Title" });
   assert.deepEqual(fields[1], { pointer: "/description", kind: "text", label: "Summary", max: 170, min: 1, required: true, word: "Summary" });
   assert.equal(fields[2].kind, "image");
@@ -27,7 +28,7 @@ test("a live post offers its title, summary and photo, with the collection's lim
 
 test("only fields the document holds are offered: a post with no photo offers no photo", () => {
   const bare = { ...post, image: undefined };
-  assert.deepEqual(docEditableFields("item:posts/hello", bare).map((f) => f.pointer), ["/title", "/description"]);
+  assert.deepEqual(docEditableFields("item:posts/hello", bare).map((f) => f.pointer), ["/title", "/description", "/body"]);
 });
 
 test("a draft or archived item, an unknown key and a document that is not an object offer nothing", () => {

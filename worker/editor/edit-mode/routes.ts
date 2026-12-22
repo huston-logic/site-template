@@ -2,7 +2,7 @@
 // while Edit mode is off. JSON in and out, never cached; a POST must come from this site's own page.
 import type { EditorConfig } from "../../config.ts";
 import { BASE_HEADERS, jsonResponse } from "../../http.ts";
-import { readBody } from "../../read-body.ts";
+import { readBytes } from "../../read-body.ts";
 import { catalogWords } from "../../../src/content/catalog.ts";
 import { MAX_DOC_KEYS } from "../../../src/edit-mode/doc-fields.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
@@ -34,8 +34,11 @@ export const PIECES_PATH = "/_sections/pieces.json";
 const MAX_BODY = 16 * 1024;
 /** A price change sends whole parts of the pricing table (a catalog of hundreds of pieces has hundreds of amounts), so its routes take more. */
 const MAX_CATALOG_BODY = 512 * 1024;
+/** A post's whole body, or a new post with one (build 12): the size a proposal already may have. Nothing else on their routes may be bigger than MAX_BODY. */
+const MAX_POST_BODY = 64 * 1024;
 const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
+const TOO_BIG = "That is too much to send at once.";
 const NOT_FOUND = "There is nothing at this address.";
 
 const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "closure", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
@@ -70,15 +73,24 @@ function answer(result: ToolResult, extra: Record<string, unknown> = {}): Respon
   return jsonResponse(200, { ok: true, ...(isObject(result.data) ? result.data : {}), ...extra });
 }
 
-async function readJson(request: Request, config: EditorConfig, max = MAX_BODY): Promise<Record<string, unknown> | Response> {
+/** Whether a request to `draft` or `layout` is one of the two that carry a whole post. */
+function holdsPost(name: string, body: Record<string, unknown>): boolean {
+  if (name === "draft") return body.pointer === "/body" && typeof body.page === "string" && body.page.startsWith("item:posts/") && body.targets === undefined;
+  return name === "layout" && body.action === "add-doc" && body.kind === "posts";
+}
+
+/** `wide` lets the few requests it names be bigger than `max`, up to its own size: what a request is can only be told once it is read. */
+async function readJson(request: Request, config: EditorConfig, max = MAX_BODY, wide?: { max: number; allows: (body: Record<string, unknown>) => boolean }): Promise<Record<string, unknown> | Response> {
   const site = request.headers.get("Sec-Fetch-Site");
   if (request.headers.get("Origin") !== config.siteUrl || (site !== null && site !== "same-origin")) return no(403, "That didn't come from this site's own page.");
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return no(415, "That wasn't sent the way this page sends it.");
-  if (Number(request.headers.get("content-length") ?? 0) > max) return no(413, "That is too much to send at once.");
-  const raw = await readBody(request, max);
-  if (raw === null) return no(413, "That is too much to send at once.");
+  const most = wide?.max ?? max;
+  if (Number(request.headers.get("content-length") ?? 0) > most) return no(413, TOO_BIG);
+  const raw = await readBytes(request, most);
+  if (raw === null) return no(413, TOO_BIG);
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(raw));
+    if (raw.byteLength > max && !(isObject(parsed) && wide?.allows(parsed))) return no(413, TOO_BIG);
     if (isObject(parsed)) return parsed;
   } catch {
     // Falls through to the same refusal.
@@ -283,7 +295,8 @@ export async function handleEditMode(
   const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;
   if (!POSTS.has(sub) && !ask) return no(404, NOT_FOUND);
   if (method !== "POST") return no(405, "That is not something this page does.", {});
-  const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY);
+  const wide = sub === "draft" || sub === "layout" ? { max: MAX_POST_BODY, allows: (sent: Record<string, unknown>) => holdsPost(sub, sent) } : undefined;
+  const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY, wide);
   if (body instanceof Response) return body;
   return ask ? postAsk(sub, body, ask, owner, ctx.editor) : post(sub, body, ctx, owner);
 }

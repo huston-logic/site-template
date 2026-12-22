@@ -24,6 +24,13 @@ test("holds only live items and the values a visitor can already see", () => {
   assert.ok(!JSON.stringify(docs).includes("Not yet") && !JSON.stringify(docs).includes("Gone"));
 });
 
+test("a post carries its body under its own key, apart from the fields tapped on the page", () => {
+  const body = [{ type: "paragraph", text: "Words." }];
+  const [doc] = tryItDocs([{ kind: "posts", slug: "out", data: { status: "live", title: "Out now", description: "Read me.", body } }], null, both);
+  assert.deepEqual(doc.fields.map((f) => f.pointer), ["/title", "/description"]);
+  assert.deepEqual(doc.body, { pointer: "/body", kind: "body", label: "Post body", required: true, maxParts: 200, maxChars: 40000, value: body });
+});
+
 test("the business entry leaves out an empty email and a blank address line, and keeps the line's place in the file", () => {
   const [details] = tryItDocs([], business, both);
   assert.equal(details.key, "settings:business");

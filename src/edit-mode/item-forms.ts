@@ -1,7 +1,9 @@
 // Adding and taking out collection items by tapping (Edit mode build 9, T1): the short form each kind offers, the item it makes and the
 // words that go with it. Import-free apart from the embed allowlist, so the Worker, the demo (scripts/brand-judge.mjs flattens it into
 // `window.HLItems`) and the tests share one set of rules. Single-line imports only: the flattening drops them.
+import type { BodyPart } from "../blocks/schema.ts";
 import { parseAudioUrl, parseVideoUrl } from "../blocks/embeds.ts";
+import { bodyProblems } from "./post-body.ts";
 
 export type ItemKindWord = "posts" | "team" | "videos" | "episodes" | "testimonials" | "events";
 
@@ -151,7 +153,8 @@ function eventParts(given: Record<string, unknown>, kept: Record<string, string>
 /**
  * The item a filled form makes, as `add_item` takes it. `today` is YYYY-MM-DD, `nextOrder` the place after the last item of a
  * kind that is listed by order, `taken` the slugs the kind already holds. Nothing is invented: an optional answer left empty is
- * left out. An event may give its whole `start` in place of the form's day and time, as a plan does.
+ * left out. An event may give its whole `start` in place of the form's day and time, as a plan does. A post's `body` is its first
+ * paragraph or its whole list of parts, and it may bring an `image` (build 12); the site's checks judge both.
  */
 export function newItemFor(kind: string, values: unknown, today: string, nextOrder: number, taken: ReadonlySet<string>, options: AddOptions = {}): NewItem {
   const form = addFormFor(kind, options);
@@ -161,6 +164,11 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   const problems: string[] = [];
   const kept: Record<string, string> = {};
   for (const field of form.fields) {
+    const raw = given[field.name];
+    if (kind === "posts" && field.name === "body" && Array.isArray(raw)) {
+      problems.push(...bodyProblems(raw));
+      continue;
+    }
     const text = typed(given[field.name]);
     if (text === "") {
       if (field.optional !== true && !(field.name === "day" && wholeStart)) problems.push(`Fill in "${field.label}".`);
@@ -182,7 +190,10 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   const slug = slugFrom(kept[nameFieldOf(kind)], kind, taken);
   const status = "live";
   const line = kept.description === undefined ? {} : { description: kept.description };
-  if (kind === "posts") return { ok: true, slug, item: { status, title: kept.title, ...line, date: today, body: [{ type: "paragraph", text: kept.body }] } };
+  if (kind === "posts") {
+    const body = Array.isArray(given.body) ? (given.body as BodyPart[]) : [{ type: "paragraph", text: kept.body }];
+    return { ok: true, slug, item: { status, title: kept.title, ...line, date: today, ...(given.image === undefined || given.image === null ? {} : { image: given.image }), body } };
+  }
   if (kind === "events") return { ok: true, slug, item: { status, name: kept.name, ...event, ...line } };
   if (kind === "team") return { ok: true, slug, item: { status, name: kept.name, role: kept.role, order: nextOrder } };
   if (kind === "testimonials") return { ok: true, slug, item: { status, quote: kept.quote, name: kept.name, ...(kept.role === undefined ? {} : { role: kept.role }), order: nextOrder } };
