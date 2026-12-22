@@ -3282,12 +3282,16 @@ function build(deps: DraftDeps): Built {
       return [{ data, event: { name: String(name.name ?? ""), end, item: key, page: listedOn } }];
     });
     if (over.length === 0) return [];
-    // A page is made once, at the build: an event that ended before the live build was made is not on it, whatever its file says.
-    const waited = (await deps.builtMoments?.()) ?? null;
-    const zone = deps.timeZone ?? "UTC";
-    const shows = (data: unknown): boolean => waited === null || moments({ notice: null, specialHours: [], events: [data], pages: [], registry: [], timeZone: zone }, 0).some((moment) => waited.includes(moment));
-    return over.filter(({ data }) => shows(data)).map(({ event }) => event);
+    const waited = await buildWaited();
+    return over.filter(({ data }) => stillBuilt(waited, { events: [data] })).map(({ event }) => event);
   }
+
+  /** What the live pages were still waiting for when they were made; nothing when that cannot be read, so the owner is never told of a thing that may be gone. */
+  const buildWaited = async (): Promise<readonly number[]> => (await deps.builtMoments?.()) ?? [];
+
+  /** Whether the live pages still hold this ended thing. A page is made once, at the build: what ended before that is not on it, whatever its file says. */
+  const stillBuilt = (waited: readonly number[], what: { notice?: unknown; events?: readonly unknown[] }): boolean =>
+    moments({ notice: what.notice ?? null, specialHours: [], events: what.events ?? [], pages: [], registry: [], timeZone: deps.timeZone ?? "UTC" }, 0).some((moment) => waited.includes(moment));
 
   const sameWords = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" && value.trim().length <= SAME_WORDS_MAX ? value.trim() : null);
   const cutWords = (text: string): string => {
@@ -3317,11 +3321,14 @@ function build(deps: DraftDeps): Built {
         // The change list's own times, else the newest step's: when the owner last changed the draft.
         const times = [...Object.values(draft.stamps ?? {}), Date.parse(draft.top?.undo?.at ?? "")].filter((time) => time > 0);
         const gallery = pageWith("gallery");
+        const notice = withDraftEdits(rootOf(snapshot, NOTICE_KEY), NOTICE_KEY, edits);
+        const ended = isObject(notice) && isDay(notice.endsOn) && notice.endsOn < today;
         const site: NudgeSite = {
           today,
           now: (deps.now?.() ?? new Date()).toISOString(),
           business: withDraftEdits(rootOf(snapshot, BUSINESS_KEY), BUSINESS_KEY, edits),
-          notice: withDraftEdits(rootOf(snapshot, NOTICE_KEY), NOTICE_KEY, edits),
+          notice: ended && !stillBuilt(await buildWaited(), { notice }) ? null : notice,
+          showsHours: showsHours(snapshot, draft),
           events: await eventsShown(snapshot, draft, pageWith("event-list"), today),
           // A policy's dates are meant to be in the past.
           texts: sections.filter((section) => section.type !== "legal-sections").flatMap(({ page, texts }) => texts.flatMap(({ pointer, value }) => (typeof value === "string" ? [{ page: page.path, pageName: page.name, pointer, text: value }] : []))),

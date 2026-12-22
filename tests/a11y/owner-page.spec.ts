@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { siteConfig } from "../../site.config";
 import { nudgesFor, pickNudges } from "../../src/nudges/rules";
+import { UPLOADS_SCRIPT } from "../../worker/editor/uploads-script";
 import { renderConfirm, renderConnections, renderConsent, renderMessage, renderOwnerHome, renderRemoveConfirm, type PageBase, type UploadsSection } from "../../worker/editor/owner-page";
 
 // Same tag set as site.a11y.spec.ts.
@@ -34,6 +35,7 @@ const nudges = pickNudges(
 );
 
 const states: Record<string, string> = {
+  "home after a saved answer": renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true, uploads, saved: true, nudges: nudges.slice(1) }),
   "home with questions": renderOwnerHome({ ...base, proposals: [proposal], changes: [], editMode: true, uploads, nudges }),
   "home with items": renderOwnerHome({
     ...base,
@@ -102,6 +104,25 @@ test("the questions: two cards above the tiles, 44px buttons that say what they 
   const last = (await cards.last().boundingBox())!;
   const tile = (await page.locator(".tile").first().boundingBox())!;
   expect(tile.y - (last.y + last.height)).toBeGreaterThanOrEqual(16);
+});
+
+test("the saved line: above the questions, and said once, so a reload does not repeat it", async ({ page }) => {
+  // The home as the Worker answers it: the line only with the flag in the address, and the page's own script.
+  await page.route("https://example.test/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/owner/uploads.js") return route.fulfill({ contentType: "application/javascript", body: UPLOADS_SCRIPT });
+    if (url.pathname !== "/owner") return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ contentType: "text/html", body: renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true, nudges, saved: url.searchParams.get("saved") === "draft" }) });
+  });
+  await page.goto("https://example.test/owner?saved=draft");
+  const line = page.getByRole("status").filter({ hasText: "Saved, not published. Choose Edit this site to publish it." });
+  await expect(line).toBeVisible();
+  const heading = (await page.getByRole("heading", { name: "A quick question" }).boundingBox())!;
+  expect((await line.boundingBox())!.y).toBeLessThan(heading.y);
+  await expect(page).toHaveURL("https://example.test/owner");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "A quick question" })).toBeVisible();
+  await expect(line).toHaveCount(0);
 });
 
 test.describe("the home tiles", () => {

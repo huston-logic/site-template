@@ -9,21 +9,27 @@ import type { Owner, ToolResult } from "../types.ts";
 import type { ClosureSaveData, DraftKv, DraftMethods } from "./drafts.ts";
 
 /** What the site and the owner's draft give the rules; the country and the memory are added here. */
-export type NudgeSite = Omit<NudgeInput, "country" | "facts">;
+export type NudgeSite = Omit<NudgeInput, "country" | "facts"> & {
+  /** Whether a live page shows the opening hours; without one a closure is said by the announcement (`saveClosure`). */
+  showsHours: boolean;
+};
 
 export const NUDGE_SITE_KEY = "nudge:site";
 export const nudgeOwnerKey = async (owner: Owner): Promise<string> => `nudge:${await ownerKey(owner.email)}`;
 /** "Not now" hides a question for this many days. */
 export const NOT_NOW_DAYS = 30;
 const SETTLED = "That question is already settled.";
+const NOT_KEPT = "That wasn't saved. Try again in a moment.";
 
-/** Where the browser goes to carry out an answer: a screen, a page and the thing on it, and the job (src/edit-mode/jobs.ts) that opens the same place. */
+/** Where the browser goes to carry out an answer: a screen, a page and the thing on it, and the job that opens the same place: one of src/edit-mode/jobs.ts, or "changes" (the change list) or "closure" (Closed or different hours, on `date`). */
 export interface NudgeGo {
-  screen?: "changes" | "announcement" | "hours";
+  screen?: "changes" | "announcement" | "hours" | "closure";
   page?: string;
   /** On `page`, a pointer in the page file; else the full key of a document's field ("settings:notice/text", "item:events/<slug>/name"). */
   pointer?: string;
   job?: string;
+  /** With "closure": the day to fill in, YYYY-MM-DD. */
+  date?: string;
 }
 
 export type NudgeReply =
@@ -38,6 +44,9 @@ function parseFacts(value: unknown): NudgeFacts | null {
   return { firstSeen: value.firstSeen, ...(isDay(value.hoursOk) ? { hoursOk: value.hoursOk } : {}), ...(isDay(value.lastPhoto) ? { lastPhoto: value.lastPhoto } : {}), ...(openOn.length > 0 ? { openOn } : {}) };
 }
 
+/** Whether an announcement is on the site, or is about to be: it has words, and its last day, if any, has not passed. */
+const announcing = ({ notice, today }: NudgeSite): boolean => isObject(notice) && typeof notice.text === "string" && notice.text.trim() !== "" && !(isDay(notice.endsOn) && notice.endsOn < today);
+
 /** What `nudge:site` becomes when a photo goes into a gallery on `today`; null when it already says so. */
 export function withPhotoDay(stored: unknown, today: string): NudgeFacts | null {
   const facts = parseFacts(stored) ?? { firstSeen: today };
@@ -48,7 +57,7 @@ const parseSnoozes = (value: unknown): Record<string, string> => (isObject(value
 
 function goFor(nudge: Nudge, answer: NudgeAnswer): NudgeGo {
   const { page, pointer, item } = nudge.data ?? {};
-  if (answer === "publish") return { screen: "changes" };
+  if (answer === "publish") return { screen: "changes", job: "changes" };
   if (answer === "change-hours") return { screen: "hours", job: "regular-hours" };
   if (answer === "add-photos") return { page, job: "gallery-photos" };
   if (nudge.id.startsWith("ended:notice:")) return { screen: "announcement", pointer: "settings:notice/text", job: "announcement" };
@@ -57,8 +66,8 @@ function goFor(nudge: Nudge, answer: NudgeAnswer): NudgeGo {
 }
 
 export interface NudgeDesk {
-  /** The questions to show this owner now, at most two. Remembers the day the first time it runs on a site. */
-  list(owner: Owner): Promise<ToolResult<Nudge[] | null>>;
+  /** The questions to show this owner now, at most two, and how many of their changes are not published. Remembers the day the first time it runs on a site. */
+  list(owner: Owner): Promise<ToolResult<{ nudges: Nudge[]; waiting: number } | null>>;
   answer(owner: Owner, id: unknown, answer: unknown): Promise<NudgeReply>;
 }
 
@@ -80,7 +89,7 @@ export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethod
       if (!seen.ok) return { text: seen.message, data: null, isError: true };
       // Two pages opened in the same second may both write it, and KV can refuse the second: the first one stands.
       if (seen.fresh) await remember(seen.facts).catch(() => undefined);
-      return { text: "The site's questions.", data: pickNudges(every(seen.site, seen.facts), seen.snoozes, seen.site.today) };
+      return { text: "The site's questions.", data: { nudges: pickNudges(every(seen.site, seen.facts), seen.snoozes, seen.site.today), waiting: seen.site.draft?.count ?? 0 } };
     },
 
     async answer(owner, id, answer) {
@@ -95,34 +104,44 @@ export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethod
       if (nudge === undefined || offered === undefined) return { ok: false, settled: true, message: SETTLED, nudges: pickNudges(every(site, facts), snoozes, today) };
       const data = nudge.data ?? {};
 
+      if (offered.id === "closed" && !site.showsHours && announcing(site)) {
+        // The announcement is the only place such a site can say it, and there is one: the closure screen shows what would be replaced first.
+        return { ok: true, nudges: pickNudges(every(site, facts), snoozes, today), go: { screen: "closure", job: "closure", date: data.date } };
+      }
+
       if (offered.id === "closed") {
         const saved = await editor.saveClosure(owner, { entry: { from: data.date, to: data.date, label: data.name, closed: true }, announce: null });
         if (saved.isError || saved.data === null || "problems" in saved.data) {
           const problems = saved.data !== null && "problems" in saved.data ? saved.data.problems : [saved.text];
           return { ok: false, settled: false, message: saved.text, problems };
         }
-        if (fresh) await remember(facts);
+        // The closure is saved, so nothing after this may turn the answer into an error.
+        if (fresh) await remember(facts).catch(() => undefined);
         // The draft has just changed, so the site is looked at again; the question answered is left out whatever that read says.
-        const after = await editor.nudgeSite(owner);
-        const rest = after.isError || after.data === null ? every(site, facts) : every(after.data, facts);
+        const after = await editor.nudgeSite(owner).catch(() => null);
+        const rest = after === null || after.isError || after.data === null ? every(site, facts) : every(after.data, facts);
         return { ok: true, closure: saved.data, nudges: pickNudges(rest.filter((entry) => entry.id !== nudge.id), snoozes, today) };
       }
 
-      let changed = fresh;
+      const recorded = offered.id === "open" || offered.id === "hours-ok" || offered.id === "not-now";
       if (offered.id === "open") {
         // Last year's answers are over.
         facts = { ...facts, openOn: [...(facts.openOn ?? []).filter((entry) => entry.slice(-4) >= today.slice(0, 4)), `${data.holiday}:${data.date.slice(0, 4)}`] };
-        changed = true;
       } else if (offered.id === "hours-ok") {
         facts = { ...facts, hoursOk: today };
-        changed = true;
       } else if (offered.id === "not-now") {
         snoozes = { ...Object.fromEntries(Object.entries(snoozes).filter(([, last]) => last >= today)), [nudge.id]: dayAfter(today, NOT_NOW_DAYS) };
-        await kv.put(seen.snoozeKey, JSON.stringify(snoozes), { expirationTtl: (NOT_NOW_DAYS + 2) * 86_400 });
       }
-      if (changed) await remember(facts);
+      // KV refuses a second write to a key within a second, so a quick second answer can be lost: the owner is told, never shown an error page.
+      try {
+        if (offered.id === "not-now") await kv.put(seen.snoozeKey, JSON.stringify(snoozes), { expirationTtl: (NOT_NOW_DAYS + 2) * 86_400 });
+        else if (recorded) await remember(facts);
+      } catch {
+        return { ok: false, settled: false, message: NOT_KEPT, problems: [NOT_KEPT] };
+      }
+      // The first day alone can wait for the next look.
+      if (fresh && facts === seen.facts) await remember(facts).catch(() => undefined);
       const nudges = pickNudges(every(site, facts), snoozes, today);
-      const recorded = offered.id === "open" || offered.id === "hours-ok" || offered.id === "not-now";
       return { ok: true, nudges, ...(recorded ? {} : { go: goFor(nudge, offered.id) }) };
     },
   };
