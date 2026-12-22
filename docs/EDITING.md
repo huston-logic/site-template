@@ -682,10 +682,11 @@ A tap budget is the most taps a common job may take, from "Edit mode is open" to
 
 The harness (the test code that does each job and counts) is in `tests/a11y/taps/`, with the tests in `tests/a11y/tap-budgets.spec.ts`. It does each job on the sample page in the demo, on a phone-sized screen.
 
-- Every tap goes through one counting driver (`driver.ts`), so a job script cannot miscount. The scripts are in `scripts.ts`. A job with no script is not run.
+- Every tap goes through one counting driver (`driver.ts`), so a job script cannot miscount. The scripts are in `scripts.ts`, one for every job; a build without the sample page fails them.
+- A job counts as done only when its effect is there: after its last tap a script checks the words or the photo on the page, or, where nothing is drawn before publishing, the words in the demo's draft.
 - A **screen** is a sheet, card or dialog the owner had to read. Its **choices** are the things on it that can be pressed.
 - A job the editor cannot do is recorded as "cannot be done", not as a failure.
-- A tier 1 job may also have a sentence, typed into the ask line. The harness records whether that alone saved the change. If it did, the job counts as within budget.
+- A tier 1 job may also have a sentence, typed into the ask line. The harness records whether that alone saved the change (in `report:taps`, and in the tests where the job's ceiling says `sentence: true`). If it did, the job counts as within budget.
 
 `npm run report:taps` runs every job and prints a table: job, tier, budget, taps, screens, most choices on one screen and result. It needs `npm run build` first and a Chrome. It uses `/usr/bin/google-chrome` when that is there (as in a cloud session); `PW_CHROME` names another. `npm run report:taps -- --json` prints the same as data.
 
@@ -695,7 +696,8 @@ Each job has a ceiling, the most taps it may take now, in `tests/a11y/taps/ceili
 
 - it takes more taps than its ceiling;
 - it can now be done and still has no ceiling ("lower the ceiling");
-- it had a ceiling and can no longer be done.
+- it had a ceiling and can no longer be done;
+- its ceiling says `sentence: true` (a tier 1 job that meets its budget by one sentence) and the sentence did not save the change. Such a job's taps may be above its budget.
 
 Every ceiling above its budget, and every job with no ceiling, needs a written reason. A pull request that makes a job shorter lowers its ceiling in the same change, so no later build can make a common change slower. The tests run in CI's `a11y` job, in the phone project only.
 
@@ -713,7 +715,7 @@ curl -s --noproxy '*' "http://127.0.0.1:4830/shot?id=hurried-1-1"
 curl -s --noproxy '*' -X POST http://127.0.0.1:4830/end -d '{"id":"hurried-1-1","outcome":"done","note":"..."}'
 ```
 
-The `outcome` is `done` or `gave-up`. Each session writes to `out-sim/<name>/`: the screenshots, `log.jsonl` (one line per action), and at the end `draft.json` and `summary.json`. The rig blocks outside addresses and answers a file chooser with a sample photo.
+The `outcome` is `done` or `gave-up`. Each session writes to `out-sim/<name>/`: the screenshots, `log.jsonl` (one line per action), and at the end `draft.json` and `summary.json`. The rig blocks outside addresses and answers a file chooser with a sample photo. It refuses a request from a web page or under another host's name.
 
 #### A round
 
