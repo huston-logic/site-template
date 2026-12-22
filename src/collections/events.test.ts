@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatEventWhen, nowIn, upcomingEvents, whenWords } from "../blocks/event-time.ts";
+import { formatEventWhen, movedEnd, nowIn, upcomingEvents, whenWords } from "../blocks/event-time.ts";
 import type { Context } from "../blocks/validate.ts";
 import { collectionFor } from "./definitions.ts";
 import { sortItems, validateItems } from "./validate.ts";
@@ -14,6 +14,18 @@ const event = (slug: string, data: Record<string, unknown> = {}): ItemFile => ({
   data: { status: "live", name: "Open studio", start: "2026-05-01T18:30", place: "The shop", description: "Come and see.", ...data },
 });
 const has = (problems: string[], text: string) => assert.ok(problems.some((p) => p.includes(text)), `${text} in ${JSON.stringify(problems)}`);
+
+describe("an event moved to another day", () => {
+  it("keeps its length: the end moves with the start", () => {
+    assert.equal(movedEnd("2026-12-26T18:30", "2027-01-08T10:00", "2026-12-26T20:00"), "2027-01-08T11:30");
+    assert.equal(movedEnd("2026-12-26T18:30", "2026-12-26T23:30", "2026-12-26T20:00"), "2026-12-27T01:00");
+    assert.equal(movedEnd("2026-12-26T18:30", "2026-12-20T18:30", "2026-12-28T09:05"), "2026-12-22T09:05");
+  });
+  it("moves by whole days when either start has no time", () => {
+    assert.equal(movedEnd("2026-12-26T18:30", "2026-12-28", "2026-12-26T20:00"), "2026-12-28T20:00");
+    assert.equal(movedEnd("2026-12-26", "2027-01-02T09:00", "2026-12-26T20:00"), "2027-01-02T20:00");
+  });
+});
 
 describe("events collection", () => {
   it("passes a good event, with and without an end and a link", () => {

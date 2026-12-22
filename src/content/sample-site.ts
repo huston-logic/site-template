@@ -43,6 +43,9 @@ const business: BusinessData = {
 
 const notice: NoticeData = { text: "Now taking holiday orders", endsOn: null };
 
+/** The offer's last day in the data is only a stand-in: `sampleBlocks` works out the one a page shows. */
+const OFFER_ENDS = "2099-01-15";
+
 const blocks: BlockInstance[] = [
   {
     type: "hero",
@@ -51,6 +54,15 @@ const blocks: BlockInstance[] = [
       title: "Fresh bread, baked every morning",
       intro: "Loaves, pastries and birthday cakes, made by hand on Example Street.",
       action: { label: "Order a cake", href: CONTACT_PATH },
+    },
+  },
+  {
+    type: "offer",
+    content: {
+      eyebrow: "This month only",
+      heading: "Two rye loaves for the price of one",
+      body: "Say the word at the counter, any weekday before noon.",
+      endsOn: OFFER_ENDS,
     },
   },
   {
@@ -77,6 +89,19 @@ const blocks: BlockInstance[] = [
     },
   },
   {
+    type: "price-list",
+    content: {
+      heading: "Bread and cake prices",
+      items: [
+        { name: "Sourdough loaf", detail: "Baked every morning.", price: "$7.50" },
+        { name: "Seeded rye", detail: "Dark, with caraway.", price: "$8.00" },
+        { name: "Cinnamon roll", price: "$4.25" },
+        { name: "Birthday cake", detail: "Serves twelve. Pick a flavor and a name for the top.", price: "from $45" },
+      ],
+      note: "Ask at the counter about large orders.",
+    },
+  },
+  {
     type: "gallery",
     content: {
       heading: "From the shop",
@@ -87,6 +112,19 @@ const blocks: BlockInstance[] = [
         { image: photos.candle, caption: "Ready for a birthday." },
         { image: photos.pot },
         { image: photos.vase, caption: "The table by the window." },
+      ],
+    },
+  },
+  {
+    type: "before-after",
+    content: {
+      heading: "The shop, before and after",
+      intro: "A new window and a fresh coat of paint.",
+      beforeWord: "Before",
+      afterWord: "After",
+      pairs: [
+        { before: photos.pot, after: photos.vase, caption: "The table by the window." },
+        { before: photos.candle, after: photos.bowl, caption: "The counter where the tarts sit." },
       ],
     },
   },
@@ -107,6 +145,18 @@ const blocks: BlockInstance[] = [
   { type: "video-list", content: { heading: "Watch the bakers at work", intro: "Two short sample videos." } },
   { type: "latest-posts", content: { heading: "News from the bakery" } },
   { type: "business-details", content: { heading: "Visit the shop" } },
+  {
+    type: "hiring",
+    content: {
+      heading: "Come and bake with us",
+      intro: "Two jobs are open at the shop. No experience is needed for the first.",
+      jobs: [
+        { title: "Counter helper", detail: "Mornings, Thursday to Saturday." },
+        { title: "Early baker", detail: "Five days a week, from four in the morning." },
+      ],
+      action: { label: "Ask about a job", href: CONTACT_PATH },
+    },
+  },
   {
     type: "closing-cta",
     content: {
@@ -184,4 +234,10 @@ export const sampleSite: {
 /** The sample events with their days worked out from `today` (YYYY-MM-DD): the first a week ahead, then every two weeks. */
 export function sampleEvents(today: string): LoadedItem[] {
   return shiftSampleEvents(items.events, today);
+}
+
+/** The sample page's sections, the offer's last day three weeks after `today` (YYYY-MM-DD), so it is always ahead. */
+export function sampleBlocks(today: string): BlockInstance[] {
+  const ends = new Date(Date.parse(`${today}T00:00:00Z`) + 21 * 86_400_000).toISOString().slice(0, 10);
+  return blocks.map((block) => (block.type === "offer" ? { ...block, content: { ...(block.content as Record<string, unknown>), endsOn: ends } } : block));
 }

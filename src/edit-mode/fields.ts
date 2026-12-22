@@ -1,5 +1,5 @@
 // What Edit mode may change in one block (design E4): every text field, every button's label, every image and every day, inside
-// objects and lists, where the content holds a value. Import-free apart from the block schema's types and the owner words, so the Worker,
+// objects and lists, where the content holds a value (a section's own optional day also where it holds none). Import-free apart from the block schema's types and the owner words, so the Worker,
 // the content check and tests share it. Pointers are RFC 6901, relative to the block's `content`.
 import type { Field, Fields, ImageShape } from "../blocks/schema.ts";
 import { distinctNames, ownerNames, type OwnerNames } from "./owner-words.ts";
@@ -54,7 +54,7 @@ function walk(field: Field, value: unknown, pointer: string, label: string, out:
       return;
     case "date":
     case "datetime":
-      if (typeof value === "string") out.push({ pointer, kind: field.kind, label, required, ...(field.kind === "datetime" && field.dayAlone ? { dayAlone: true as const } : {}) });
+      if (typeof value === "string" || value === undefined) out.push({ pointer, kind: field.kind, label, required, ...(field.kind === "datetime" && field.dayAlone ? { dayAlone: true as const } : {}) });
       return;
     case "object":
       if (isRecord(value)) walkFields(field.fields, value, pointer, `${label}: `, out);
@@ -71,7 +71,8 @@ function walk(field: Field, value: unknown, pointer: string, label: string, out:
 
 function walkFields(fields: Fields, content: Record<string, unknown>, base: string, prefix: string, out: EditableField[]): void {
   for (const [name, field] of Object.entries(fields)) {
-    if (content[name] === undefined) continue;
+    // A section with no last day yet can be given one: its day is offered with no value.
+    if (content[name] === undefined && !(base === "" && field.kind === "date" && field.required === false)) continue;
     walk(field, content[name], `${base}/${escape(name)}`, `${prefix}${field.label}`, out);
   }
 }

@@ -44,7 +44,7 @@ export function EventListBlock({ content, variant, anchor, headingId, items }: B
               const when = formatEventWhen(start, itemText(item.data, "end"));
               return (
                 <li key={item.slug} className={cards ? "rounded-card border border-hairline p-6" : "border-t border-hairline py-8"} {...docMark(itemKey("events", item.slug))}>
-                  <p className="text-label text-ink-2">
+                  <p className="text-label text-ink-2" {...field("/start")}>
                     <time dateTime={start}>{when}</time>
                   </p>
                   <h3 className="mt-1 font-ui text-item font-semibold" {...field("/name")}>

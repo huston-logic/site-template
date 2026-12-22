@@ -88,3 +88,14 @@ export function shiftSampleEvents<T extends { data: Record<string, unknown> }>(i
     return { ...item, data: { ...item.data, start: `${dayText(first)}${start.slice(10)}`, ...(end === "" ? {} : { end: `${dayText(first + gap)}${end.slice(10)}` }) } };
   });
 }
+
+const minutes = (iso: string): number => dayNumber(iso) * 1440 + (isDayAlone(iso) ? 0 : Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16)));
+
+/** The end of an event whose start moves from `was` to `now`: it moves along, so the event is as long as before. A start with no time, before or after, moves it by whole days. */
+export function movedEnd(was: string, now: string, end: string): string {
+  const timed = !isDayAlone(was) && !isDayAlone(now);
+  const at = minutes(end) + (timed ? minutes(now) - minutes(was) : (dayNumber(now) - dayNumber(was)) * 1440);
+  const inDay = ((at % 1440) + 1440) % 1440;
+  const two = (n: number): string => String(n).padStart(2, "0");
+  return `${dayText(Math.floor(at / 1440))}T${two(Math.floor(inDay / 60))}:${two(inDay % 60)}`;
+}

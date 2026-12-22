@@ -66,7 +66,7 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
     }
     const fields = blockFields(type, definition.fields, block["content"]);
     if (fields.length === 0) return;
-    blocks.push({ index, type, fields: fields.map((field) => ({ ...field, value: valueAt(block["content"], field.pointer) })) });
+    blocks.push({ index, type, fields: fields.map((field) => ({ ...field, value: valueAt(block["content"], field.pointer) ?? null })) });
   });
   // A page with nothing to change gets no file, so the demo says the page can't be edited here.
   const extra = { ...(lists.length > 0 ? { lists } : {}), ...(collections.length > 0 ? { collections } : {}) };

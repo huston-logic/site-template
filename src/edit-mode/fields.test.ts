@@ -9,6 +9,7 @@ test("every registered block's example lists fields whose pointers resolve to th
     const fields = editableFields(def.fields as Fields, def.example);
     for (const f of fields) {
       const value = valueAt(def.example, f.pointer);
+      if (f.kind === "date" && !f.required && value === undefined) continue;
       if (f.kind !== "image") assert.equal(typeof value, "string", `${def.type} ${f.pointer}`);
       else assert.equal(typeof (value as { src?: unknown }).src, "string", `${def.type} ${f.pointer}`);
       assert.ok(f.label.length > 0, `${def.type} ${f.pointer} has a label`);
@@ -34,7 +35,7 @@ test("text, button labels and images inside lists and objects, with limits and l
   ]);
 });
 
-test("a day is offered where the content holds one, wherever it stands, and an ask is never offered it", () => {
+test("a day is offered where the content holds one, a section's own optional day also where it holds none, and an ask is never offered it", () => {
   const fields: Fields = {
     endsOn: { kind: "date", label: "Last day", required: false },
     other: { kind: "date", label: "Other", required: false },
@@ -45,6 +46,7 @@ test("a day is offered where the content holds one, wherever it stands, and an a
   const found = editableFields(fields, { endsOn: "2026-12-26", start: "2026-12-26", end: "2026-12-26T18:00", items: [{ day: "2026-12-25" }] });
   assert.deepEqual(found, [
     { pointer: "/endsOn", kind: "date", label: "Last day", required: false },
+    { pointer: "/other", kind: "date", label: "Other", required: false },
     { pointer: "/start", kind: "datetime", label: "Starts", required: true, dayAlone: true },
     { pointer: "/end", kind: "datetime", label: "Ends", required: true },
     { pointer: "/items/0/day", kind: "date", label: "Closings 1: Day", required: true },

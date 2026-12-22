@@ -29,6 +29,7 @@ const files = (): Record<string, string> => ({
       { type: "event-list", content: { heading: "Coming up", emptyText: "No events yet" } },
       { type: "testimonials", content: { heading: "Kind words" } },
       { type: "team", variant: "grid", content: { heading: "The team" } },
+      { type: "offer", content: { heading: "A free coffee" } },
     ],
   }),
   "src/content/collections/events/open-evening.json": json({ status: "live", name: "Open evening", start: "2026-12-26T18:30", end: "2026-12-26T20:00", place: "At the shop", description: "Come in." }),
@@ -193,8 +194,8 @@ test("an event's day takes a day alone or a day and a time, and its end is never
   assert.equal((await state(t)).draft.changes?.[0].text, "Date: Saturday, December 26, 5:00 PM");
   ok(await save(t, key, "/start", "2026-12-26"));
   assert.equal((await state(t)).draft.changes?.[0].text, "Date: Saturday, December 26");
+  assert.equal((await state(t)).draft.changes?.[0].was, "Saturday, December 26, 6:30 PM");
   const late = "The end can't be before the start.";
-  assert.deepEqual(problems(await save(t, key, "/start", "2026-12-27")), [late]);
   assert.deepEqual(problems(await save(t, key, "/end", "2026-12-25T20:00")), [late]);
   for (const bad of ["", null, "2026-13-01", "2026-12-26T25:00", "2026-12-26 18:00"]) assert.deepEqual(problems(await save(t, key, "/start", bad)), ["Pick a day."], String(bad));
   assert.deepEqual(problems(await save(t, key, "/end", "2026-12-26")), ["Pick a time too."]);
@@ -204,6 +205,35 @@ test("an event's day takes a day alone or a day and a time, and its end is never
   const event = JSON.parse((await publish(t))["src/content/collections/events/open-evening.json"]) as Record<string, unknown>;
   assert.equal(event.start, "2026-12-27T09:00");
   assert.equal("end" in event, false);
+});
+
+test("an event moved to another day takes its end along, as one change", async () => {
+  const t = make();
+  const key = "item:events/open-evening";
+  // An end the owner set is the owner's: the start is judged against it.
+  ok(await save(t, key, "/end", "2026-12-28T20:00"));
+  assert.deepEqual(problems(await save(t, key, "/start", "2026-12-29")), ["The end can't be before the start."]);
+  ok(await save(t, key, "/end", "2026-12-26T20:00"));
+  ok(await save(t, key, "/start", "2027-01-08T10:00"));
+  const s = await state(t);
+  assert.deepEqual([s.draft.count, s.draft.changes?.map((row) => row.text)], [1, ["Date: Friday, January 8, 2027, 10:00 AM"]]);
+  const event = JSON.parse((await publish(t))["src/content/collections/events/open-evening.json"]) as Record<string, unknown>;
+  assert.deepEqual([event.start, event.end], ["2027-01-08T10:00", "2027-01-08T11:30"]);
+});
+
+test("an offer with no last day can be given one, and taking it back leaves none", async () => {
+  const t = make();
+  const pointer = "/blocks/7/content/endsOn";
+  const field = async () => (await state(t)).page?.blocks.find((block) => block.index === 7)?.fields.find((entry) => entry.pointer === "/endsOn");
+  assert.deepEqual([(await field())?.kind, (await field())?.value ?? null], ["date", null]);
+  ok(await save(t, "/help", pointer, "2026-12-30"));
+  const s = await state(t);
+  assert.equal(s.draft.changes?.[0].text, "Date: Wednesday, December 30");
+  assert.equal(s.draft.edits[0].before, null);
+  ok(await save(t, "/help", pointer, null));
+  assert.equal((await state(t)).draft.count, 0);
+  ok(await save(t, "/help", pointer, "2026-12-30"));
+  assert.equal(blocksOf(await publish(t))[7].content.endsOn, "2026-12-30");
 });
 
 test("an event is added with a name and a day, and its form opens again with what it holds", async () => {

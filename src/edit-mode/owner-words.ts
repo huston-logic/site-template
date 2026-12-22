@@ -34,6 +34,7 @@ export const OWNER_WORDS: readonly string[] = [
   "Post",
   "Step",
   "Service",
+  "Job",
   "Item",
   "Pair",
   "Event",
@@ -92,7 +93,7 @@ const ITEM_BY_TYPE: Record<string, string | undefined> = {
   prose: "Paragraph",
   "photo-text": "Paragraph",
   "price-list": "Item",
-  hiring: "Item",
+  hiring: "Job",
   "before-after": "Pair",
   posts: "Post",
   team: "Team member",
@@ -107,6 +108,7 @@ const CHANGE_AS: Record<string, Record<string, string | undefined> | undefined> 
   "before-after": { before: "Photo before", after: "Photo after", beforeWord: "Words over the photo before", afterWord: "Words over the photo after" },
   steps: { lead: "First words" },
   testimonials: { role: "Role", organization: "Business" },
+  events: { end: "End date" },
   "settings:business": { address: "Address, line #" },
 };
 

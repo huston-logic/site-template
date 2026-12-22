@@ -9,7 +9,7 @@ import { businessState, type BusinessState } from "../../../src/edit-mode/busine
 import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
 import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
-import { whenWords } from "../../../src/blocks/event-time.ts";
+import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { EMPTY_LINE, UNFIT, aThing, changeName, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
@@ -939,7 +939,8 @@ function checkedField(field: EditableField, value: unknown, current: unknown): L
     const long = tooLong(field.word ?? field.label, shaped.value.length, field.max);
     if (long !== null) return { ok: false, problem: long };
   }
-  return { ok: true, field, current, value: shaped.value };
+  // An optional day that is not there yet has no value to go back to; null is what a stored draft can hold.
+  return { ok: true, field, current: current === undefined && field.kind === "date" ? null : current, value: shaped.value };
 }
 
 /** A live page's own search title and description and menu name (design D7). */
@@ -1196,11 +1197,18 @@ function locateHidden(registry: readonly AnyBlockDefinition[], snapshot: Snapsho
   return { ok: true, field: { pointer, kind: "text", label: `${spec.itemWord} ${at + 1}`, max: 1, min: 0, required: false }, current, value: wanted };
 }
 
+/** Where an event's end goes when only its start is changed: it moves along, so the owner picks one day. Null when it has no end, or an end of its own in the draft. */
+function endMovedWith(page: string, start: unknown, doc: unknown, edits: readonly Edit[]): string | null {
+  if (parseDocKey(page)?.type !== "item" || !isObject(doc) || typeof start !== "string" || typeof doc.start !== "string" || typeof doc.end !== "string") return null;
+  return edits.some((edit) => edit.page === page && edit.pointer === "/end") ? null : movedEnd(doc.start, start, doc.end);
+}
+
 /** Whether an event, with the draft's edits and this one, would end before it starts. */
 function endsTooSoon(page: string, pointer: string, value: unknown, doc: unknown, edits: readonly Edit[]): boolean {
   if (pointer !== "/start" && pointer !== "/end") return false;
   const event = withDraftEdits(doc, page, [...edits]);
-  const { start, end } = { ...(isObject(event) ? event : {}), [pointer.slice(1)]: value } as { start?: unknown; end?: unknown };
+  const moved = pointer === "/start" ? endMovedWith(page, value, doc, edits) : null;
+  const { start, end } = { ...(isObject(event) ? event : {}), ...(moved === null ? {} : { end: moved }), [pointer.slice(1)]: value } as { start?: unknown; end?: unknown };
   return typeof start === "string" && typeof end === "string" && end < start;
 }
 
@@ -1358,8 +1366,11 @@ function setOperation(edit: Edit): unknown {
  * page's removes, moves and inserts, then each new page. Words typed in a removed section, and in a new section (folded into its
  * block instead), make no `set`.
  */
-export function operationsFor(content: Content, firstMenuOrder = 10): unknown[] {
-  const sets = content.edits.filter((edit) => newBlockPointer(edit.pointer) === null && !isAddedItemPointer(edit.pointer) && isLive(edit, content)).map(setOperation);
+export function operationsFor(content: Content, firstMenuOrder = 10, liveDoc: (target: string) => unknown = () => undefined): unknown[] {
+  const sets = content.edits.filter((edit) => newBlockPointer(edit.pointer) === null && !isAddedItemPointer(edit.pointer) && isLive(edit, content)).flatMap((edit) => {
+    const end = edit.pointer === "/start" ? endMovedWith(edit.page, edit.value, liveDoc(edit.page), content.edits) : null;
+    return end === null ? [setOperation(edit)] : [setOperation(edit), setOperation({ ...edit, pointer: "/end", value: end })];
+  });
   // Items in a list are addressed by their original place, so they go right after the sets and before any section is removed or moved.
   const items = listOperations(listsOf(content), content.layouts, (page) => has(content.pages, page), content.edits);
   return [...sets, ...items, ...itemOperations(content.items ?? {}), ...structuralOperations(content.layouts, content.pages, content.edits, firstMenuOrder)];
@@ -1482,11 +1493,14 @@ function whereWords(target: string, names: ReadonlyMap<string, string>): string 
   return doc?.name === "voice" ? "Your voice" : doc?.name === "pricing" ? "Your prices" : "Your business facts";
 }
 
+/** Whether a value of an edit is a day, written the way a date is stored. */
+const isDateEdit = (edit: Edit, value: unknown): value is string => typeof value === "string" && /\bdate$/i.test(edit.label) && (isDay(value) || isDayAndTime(value));
+
 /** The words of one edit's value, for the change list: what it was changed to. `today` leaves this year out of a day. */
 function editText(edit: Edit, today: string): string {
   const value = edit.value;
   if (isPageTarget(edit.page) && HIDDEN_RE.test(edit.pointer)) return value === true ? `Hid ${edit.label}` : `Showed again ${edit.label}`;
-  if (typeof value === "string" && /\bdate$/i.test(edit.label) && (isDay(value) || isDayAndTime(value))) return `${edit.label}: ${whenWords(value, today)}`;
+  if (isDateEdit(edit, value)) return `${edit.label}: ${whenWords(value, today)}`;
   if (isPageTarget(edit.page) && isHiddenPointer(edit.pointer)) return value === true ? `Hidden: ${edit.label}` : `Shown again: ${edit.label}`;
   if (typeof value === "string") return value.trim() === "" ? `${edit.label}: removed` : `${edit.label}: ${quote(value)}`;
   if (value === null) return `${edit.label}: removed`;
@@ -1735,7 +1749,7 @@ function build(deps: DraftDeps): Built {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Open Your changes, tap Discard all changes, and make your other changes again.`);
         continue;
       }
-      if (!publishing && !deepEqual(VARIANT_RE.test(edit.pointer) && isPageTarget(edit.page) ? variantNow(registry, snapshot, edit.page, edit.pointer) : isHiddenPointer(edit.pointer) && isPageTarget(edit.page) ? hiddenNow(snapshot, edit.page, edit.pointer) : STYLE_RE.test(edit.pointer) && edit.before === "" ? liveValue(snapshot, edit.page, edit.pointer) ?? "" : liveValue(snapshot, edit.page, edit.pointer), edit.before)) {
+      if (!publishing && !deepEqual((VARIANT_RE.test(edit.pointer) && isPageTarget(edit.page) ? variantNow(registry, snapshot, edit.page, edit.pointer) : isHiddenPointer(edit.pointer) && isPageTarget(edit.page) ? hiddenNow(snapshot, edit.page, edit.pointer) : STYLE_RE.test(edit.pointer) && edit.before === "" ? liveValue(snapshot, edit.page, edit.pointer) ?? "" : liveValue(snapshot, edit.page, edit.pointer)) ?? null, edit.before ?? null)) {
         problems.push(`"${edit.label}" on ${whereIs(edit.page)} has changed since you edited it. Open Your changes, tap Discard all changes, and make that change again.`);
       }
     }
@@ -1776,7 +1790,7 @@ function build(deps: DraftDeps): Built {
    * part to put right.
    */
   async function problemsWith(owner: Owner, snapshot: Snapshot, content: Content, detail = false): Promise<string[] | null> {
-    const operations = operationsFor(content, firstMenuOrder(snapshot));
+    const operations = operationsFor(content, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
     if (operations.length > MAX_OPERATIONS) {
       return [`You have ${MAX_OPERATIONS} unpublished changes, the most one publish can hold. Review and publish these first, then keep going.`];
     }
@@ -2172,7 +2186,7 @@ function build(deps: DraftDeps): Built {
     for (const edit of draft.edits) {
       if (!isLive(edit, draft) || covered.includes(edit)) continue;
       const onPage = isPageTarget(edit.page);
-      const was = wasWords(edit.before, edit.value);
+      const was = wasWords(isDateEdit(edit, edit.before) ? whenWords(edit.before, today) : edit.before, edit.value);
       add({ ...(was === undefined ? {} : { was }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, today), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
     if (draft.look && covered.length > 0) add({ id: "look", text: `Look: ${draft.look.name}`, where: where(BRAND_TARGET), href: null, target: null, back: { route: "revert", body: { page: BRAND_TARGET, pointer: "/look" } } });
@@ -3061,7 +3075,7 @@ function build(deps: DraftDeps): Built {
         const snapshot = await deps.readSite();
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
-        const operations = operationsFor(draft, firstMenuOrder(snapshot));
+        const operations = operationsFor(draft, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
         if (operations.length === 0) return fail(NO_DRAFT, null);
         await dropReview(draft);
         await write(owner, draft);

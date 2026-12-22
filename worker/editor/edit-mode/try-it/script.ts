@@ -112,7 +112,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var whole = function (n) { return typeof n === "number" && n >= 0 && Math.floor(n) === n; };
         var fieldOk = function (f, id) {
           if (!f || typeof f.pointer !== "string" || f.pointer.indexOf("/@" + id + "/") < 0) return false;
-          if (f.kind === "text") return typeof f.value === "string";
+          if (f.kind === "text" || f.kind === "date") return typeof f.value === "string";
           if (f.kind !== "image") return false;
           var src = f.value && typeof f.value === "object" ? f.value.src : null;
           return typeof src === "string" && (/^upload:t\d+$/.test(src) || /^\/[A-Za-z0-9._\/-]+$/.test(src));
@@ -137,6 +137,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         Object.keys(v.added).forEach(function (f) {
           var x = v.added[f];
           if ((typeof x === "string" && x.length <= 700) || typeof x === "number") kept[f] = x;
+          /* A new post's first paragraph. */
+          else if (f === "body" && Array.isArray(x) && x.length === 1 && x[0] && typeof x[0].text === "string" && x[0].text.length <= 700) kept.body = [{ type: "paragraph", text: x[0].text }];
         });
         T.dx[k] = { added: kept };
       });
@@ -400,7 +402,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return Promise.all([tryPage(), tryDocs()]).then(function (got) {
       var page = got[0];
       var docs = got[1];
-      var cols = (page && page.collections ? page.collections : []).concat(tryAddedCollections(pagePath));
+      var cols = (page && page.collections ? page.collections.map(function (c) { return tryCollection(page, c); }) : []).concat(tryAddedCollections(pagePath));
+      var may = { reviews: tryReviews(page) };
       var answer = function (key, word) { return { ok: true, count: tryCount(), item: key, word: word }; };
       var cap = function (word, next) { return "One publish can change at most 10 items. Publish these first, then " + next + " " + word + "."; };
       var touched = tryTouched();
@@ -410,6 +413,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         cols.forEach(function (c) { if (c.kind === kind) col = c; });
         if (!col) return tryRefuse("That can't be added on this page.");
         if (!col.canAdd) return tryRefuse(col.why || "That can't be added here.");
+        if (kind === "testimonials" && body.consent !== true) return tryRefuse(H.consentWhy);
         var takenSet = new Set();
         document.querySelectorAll('[data-hl-doc^="item:' + kind + '/"]').forEach(function (n) { takenSet.add(String(n.getAttribute("data-hl-doc")).split("/")[1]); });
         Object.keys(T.dx).forEach(function (k) { if (k.indexOf(kind + "/") === 0) takenSet.add(k.split("/")[1]); });
@@ -418,11 +422,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var top = 0;
         docs.forEach(function (d) { if (d && String(d.key).indexOf("item:" + kind + "/") === 0 && typeof d.order === "number" && d.order > top) top = d.order; });
         Object.keys(T.dx).forEach(function (k) { if (k.indexOf(kind + "/") === 0 && T.dx[k].added && typeof T.dx[k].added.order === "number" && T.dx[k].added.order > top) top = T.dx[k].added.order; });
-        var made = H.newItemFor(kind, body.values, tryToday(), Math.min(top + 1, 999), takenSet);
+        var made = H.newItemFor(kind, body.values, tryToday(), Math.min(top + 1, 999), takenSet, may);
         if (!made.ok) return tryRefuse(made.problems);
         T.dx[kind + "/" + made.slug] = { added: made.item };
         return answer(kind + "/" + made.slug, col.word);
       }
+      if (body.action === "change-doc") return tryChangeDoc(String(body.key || ""), body, may, answer);
       var key = String(body.item || "");
       var kindOf = key.split("/")[0];
       var word = H.words[kindOf];
@@ -439,6 +444,40 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (!here || here.added) return tryRefuse("That " + word + " isn't taken out.");
       delete T.dx[key];
       return answer(key, word);
+    });
+  }
+  /* Whether this demo site lets an owner add a review: the sample page's own file says so. */
+  function tryReviews(page) {
+    return !!(page && page.site && page.site.can && page.site.can.reviews === true);
+  }
+  /* A section's collection as the owner sees it: a review can be added only where the site allows it. */
+  function tryCollection(page, c) {
+    if (c.kind !== "testimonials" || !tryReviews(page) || !window.HLItems) return c;
+    var out = Object.assign({}, c, { canAdd: true, fields: window.HLItems.reviewForm.fields });
+    delete out.why;
+    return out;
+  }
+  /* An item added in this tab gets its form's new answers: the Worker's own rule keeps what the form does not ask for. */
+  function tryChangeDoc(key, body, may, answer) {
+    var H = window.HLItems;
+    var kind = key.split("/")[0];
+    var here = T.dx[key];
+    if (!here || !here.added) return tryRefuse("That one is already on your site. Tap its words to change them.");
+    var made = H.changedItem(kind, here.added, body.values, may);
+    if (!made.ok) return tryRefuse(made.problems);
+    var vouched = ["quote", "name"].every(function (k) { return made.item[k] === here.added[k]; });
+    if (kind === "testimonials" && !vouched && body.consent !== true) return tryRefuse(H.consentWhy);
+    T.dx[key] = { added: made.item };
+    return answer(key, H.words[kind]);
+  }
+  /* The items added in this tab, each with the answers that fill its form again. */
+  function tryAddedItems() {
+    var H = window.HLItems;
+    if (!H) return [];
+    return Object.keys(T.dx).filter(function (k) { return T.dx[k].added; }).map(function (k) {
+      var kind = k.split("/")[0];
+      var item = T.dx[k].added;
+      return { key: k, kind: kind, word: H.words[kind], name: item.name || item.title || k.split("/")[1], values: H.formValuesOf(kind, item) };
     });
   }
   /* The sections the visitor added in this tab that list a collection (the events list), so New offers Add an event there too. */
@@ -491,7 +530,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* add, move, remove and restore on a section list, with the placement rules the build would apply, in plain words. */
   function tryLayout(body) {
-    if (body && (body.action === "add-doc" || body.action === "remove-doc" || body.action === "restore-doc")) return tryDocAction(body);
+    if (body && (body.action === "add-doc" || body.action === "change-doc" || body.action === "remove-doc" || body.action === "restore-doc")) return tryDocAction(body);
     var path = body && body.page;
     if (typeof path !== "string" || path !== pagePath) return Promise.resolve(tryRefuse("That isn't this page."));
     return tryPage().then(function (page) {
@@ -775,9 +814,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       res.collections = page && Array.isArray(page.collections) ? page.collections.map(function (c) {
         var out = [];
         Object.keys(T.dx).forEach(function (k) { if (T.dx[k].out && k.indexOf(c.kind + "/") === 0) out.push(k); });
-        return Object.assign({}, c, { out: out });
+        return Object.assign({}, tryCollection(page, c), { out: out });
       }).concat(tryAddedCollections(page ? page.path : "")) : tryAddedCollections(page ? page.path : "");
       res.uploads = T.files.map(tryUpload);
+      res.items = tryAddedItems();
+      res.can = { reviews: tryReviews(page) };
     }
     if (docs !== undefined) res.docs = docs;
     if (extra) { res.pages = extra.pages; res.meta = extra.meta; res.brand = extra.brand; if (extra.business) res.business = extra.business; }
@@ -819,6 +860,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (blank) return { value: "" };
       if (value.length < field.min) return { problems: [thing + (many ? " need" : " needs") + " at least " + plural(field.min, "letter") + "."] };
       return { value: value };
+    }
+    if (field.kind === "date" || field.kind === "datetime") {
+      var H = window.HLItems;
+      if (value === null && !field.required) return { value: null };
+      if (!H || typeof value !== "string") return { problems: [H ? H.pickDay : "That can't be changed in the demo."] };
+      if (H.isDay(value)) return field.kind === "date" || field.dayAlone === true ? { value: value } : { problems: ["Pick a time too."] };
+      return field.kind === "datetime" && H.isDayAndTime(value) ? { value: value } : { problems: [H.pickDay] };
     }
     if (!value || typeof value !== "object" || Array.isArray(value)) return { problems: [thing + " takes a picture with a description."] };
     var src = value.src;
@@ -1311,6 +1359,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         }) };
       }),
       canAdd: shown < list.max,
+      needsPhoto: list.needsPhoto === true,
+      fields: list.fields || [],
       canRemove: tryShownRefs(list, d).filter(function (r) { return !tryItemHidden(list, r); }).length > list.min
     };
   }
@@ -1322,6 +1372,33 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (!gone) out.push(tryListView(page, l));
     });
     return out;
+  }
+  /* A whole new item as the visitor filled it in: each line by the demo's own check, and its photos. */
+  function tryNewItem(page, list, id, place, content) {
+    var out = [];
+    var known = [];
+    page.blocks.forEach(function (b) { if (b.index === list.block) known = b.fields; });
+    var problem = "";
+    (list.fields || []).forEach(function (f) {
+      if (problem) return;
+      var v = content[f.name];
+      var given = !(v === undefined || v === null || (typeof v === "string" && v.trim() === ""));
+      if (!given) {
+        if (f.kind === "image" && (f.required || list.needsPhoto)) problem = "Choose a photo first.";
+        else if (f.required) problem = f.kind === "date" ? window.HLItems.pickDay : "This line can't be empty.";
+        return;
+      }
+      /* The same place in an item the page has gives the line its name and its limits. */
+      var like = null;
+      known.forEach(function (k) { var m = ITEM_F.exec(k.pointer); if (m && m[1] === list.pointer && m[3] === "/" + f.name) like = k; });
+      var field = Object.assign({ label: f.word, word: f.word, max: f.max, min: 1, altMax: BOOT.altMax }, like || {}, { kind: f.kind, required: f.required, pointer: list.pointer + "/@" + id + "/" + f.name });
+      field.row = like && like.row ? like.row.replace(/ \d+(?=,|$)/, " " + place) : list.itemWord + " " + place + ", " + tryLower(f.word);
+      var checked = tryCheck(Object.assign({}, field, { value: null }), v);
+      if (checked.problems) { problem = checked.problems[0]; return; }
+      field.value = checked.value;
+      out.push(field);
+    });
+    return problem ? { problem: problem } : { fields: out };
   }
   function tryListAction(page, body) {
     var list = null;
@@ -1378,6 +1455,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       d.nextId += 1;
       var place = refs.length + 1;
       if (d.order) d.order.push("@" + id);
+      if (body.content !== undefined) {
+        var whole = tryNewItem(page, list, id, place, body.content);
+        if (whole.problem) { d.nextId -= 1; if (d.order) d.order.pop(); return tryRefuse(whole.problem); }
+        d.added.push({ id: id, fields: whole.fields });
+        return answer("@" + id);
+      }
       var from = tryItemFields(page, list, refs[refs.length - 1]);
       d.added.push({ id: id, fields: from.map(function (f) {
         var copy = Object.assign({}, f);
@@ -1431,10 +1514,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (T.names[target]) return T.names[target];
     return target === "/" ? "Home" : tryUpper(target.split("/").pop().replace(/-/g, " "));
   }
+  function tryIsDay(e, v) {
+    var H = window.HLItems;
+    return !!H && typeof v === "string" && /\bdate$/i.test(String(e.label)) && (H.isDay(v) || H.isDayAndTime(v));
+  }
   function tryEditWords(e) {
     var v = e.value;
     if (/^\/blocks\/\d+\/hidden$/.test(String(e.pointer))) return (v === true ? "Hid " : "Showed again ") + e.label;
     if (TRY_HIDDEN.test(String(e.pointer))) return v === true ? "Hidden: " + e.label : "Shown again: " + e.label;
+    if (tryIsDay(e, v)) return e.label + ": " + HLWhen.whenWords(v, tryToday());
     if (typeof v === "string") return v.trim() === "" ? e.label + ": removed" : e.label + ": " + tryQuote(v);
     if (v === null) return e.label + ": removed";
     if (v && typeof v === "object" && typeof v.src === "string") {
@@ -1466,6 +1554,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var photo = e.before && e.value && typeof e.before === "object" && typeof e.value === "object" && e.before.src === e.value.src;
     var old = photo ? e.before.alt : e.before;
     if (typeof old !== "string" || old === (photo ? e.value.alt : e.value)) return undefined;
+    if (tryIsDay(e, old)) return HLWhen.whenWords(old, tryToday());
     var one = old.replace(/\s+/g, " ").trim();
     return one === "" ? undefined : one.length > 120 ? one.slice(0, 119).trimEnd() + "…" : one;
   }
@@ -1611,10 +1700,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return lead + label + " on " + where;
     }
     if (name === "layout") {
-      if (b.action === "add-doc" || b.action === "remove-doc" || b.action === "restore-doc") {
-        var dword = (window.HLItems && window.HLItems.words[String(b.kind || String(b.item || "").split("/")[0])]) || "item";
+      if (b.action === "add-doc" || b.action === "change-doc" || b.action === "remove-doc" || b.action === "restore-doc") {
+        var dword = (window.HLItems && window.HLItems.words[String(b.kind || String(b.item || b.key || "").split("/")[0])]) || "item";
         var dname = String(b.item || "").split("/")[1] || (res && res.item ? String(res.item).split("/")[1] : "");
         if (b.action === "add-doc") return "added " + dword + " " + (res && res.item ? String(res.item).split("/")[1] : "");
+        if (b.action === "change-doc") return "changed " + dword + ": " + ((T.dx[b.key] && T.dx[b.key].added && (T.dx[b.key].added.name || T.dx[b.key].added.title)) || "");
         return (b.action === "remove-doc" ? "took out " : "put back ") + dword + " " + dname;
       }
       var one = tryLower((res && res.list && res.list.itemWord) || "Item");
@@ -2207,6 +2297,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       ui.slot.hidden = true;
       return loadPieces().then(function () {
         applyLayout();
+        applyLists();
         collect();
         paintAll();
         update();
