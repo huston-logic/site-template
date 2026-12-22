@@ -99,7 +99,7 @@ export async function captureShots({ outDir, browser, baseUrl }) {
   };
   /** The quiet More button: under the words being typed, or on the thing's own screen. */
   const more = async () => {
-    await page.locator('[data-act="more"]:visible').last().tap({ timeout: 6000 });
+    await page.locator('[data-act="more"]').filter({ visible: true }).last().tap({ timeout: 6000 });
     await dialog().waitFor({ timeout: 6000 });
   };
   const onHeadlineTile = (label) => async () => {

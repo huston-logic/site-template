@@ -32,7 +32,7 @@ test("a photo: one change as soon as it is chosen, and its Ask has no headline s
   await expect(demoBar(page).getByText("No changes yet")).toBeVisible();
   const holder = page.locator('[data-block="photo-text"] [data-hl-f="/image"]');
   const dlg = await openThing(page, holder, touch, "Photo");
-  await expect(dlg.locator("[data-act]:visible")).toHaveText(["Choose a photo", "Choose what shows", "Describe it", "Ask", "More"]);
+  await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Choose a photo", "Choose what shows", "Describe it", "Ask", "More"]);
   await axeClean(page);
   await openChooser(page, dlg, touch, { name: "team.png", mimeType: "image/png", buffer: PNG });
   await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
@@ -60,7 +60,7 @@ test("a section shows Move, Hide and Remove, and More the tiles", async ({ page,
   const at = { position: { x: 4, y: 4 } };
   await (touch ? wrap.tap(at) : wrap.click(at));
   const dlg = sheet(page, "Section");
-  await expect(dlg.locator("[data-act]:visible")).toHaveText(["Move up", "Move down", "Hide", "Remove", "Ask", "More"]);
+  await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Ask", "More"]);
   await axeClean(page);
   await press(tile(dlg, "More"), touch);
   for (const name of ["Section", "Switch page", "New", "Files", "Style", "Business"]) await expect(tile(sheet(page, "More"), name)).toBeVisible();

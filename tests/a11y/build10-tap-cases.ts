@@ -92,7 +92,7 @@ export function registerCases(mode: Mode): void {
       await press(more.getByRole("button", { name: /^Button/ }), touch);
       await expect(page.locator("dialog.sheet")).toBeHidden();
       await typingBox(page, touch);
-      await press(page.locator('[data-act="more"]:visible'), touch);
+      await press(page.locator('[data-act="more"]').filter({ visible: true }), touch);
       await expect(sheet(page, "More").getByRole("group", { name: "Something else here?" }).getByRole("button", { name: /^Paragraph/ })).toBeVisible();
     });
 

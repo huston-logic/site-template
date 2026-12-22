@@ -713,7 +713,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
     const openSheet = async (which = "more") => {
       await toTop();
       await tapQuiet(headline);
-      await tapQuiet(page.locator(`[data-act="${which}"]:visible`).last());
+      await tapQuiet(page.locator(`[data-act="${which}"]`).filter({ visible: true }).last());
       await page.locator("dialog.sheet[open]").waitFor({ timeout: 8000 });
       await settle(800);
     };

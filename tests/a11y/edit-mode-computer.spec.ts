@@ -14,7 +14,7 @@ const green = (page: Page): Promise<string> => page.evaluate(() => getComputedSt
 /** A click on a thing, then More: beside the words being typed in place, or at the end of the thing's own screen. */
 async function clickMore(page: Page, thing: Locator): Promise<Locator> {
   await thing.click();
-  await page.locator('[data-act="more"]:visible').last().click();
+  await page.locator('[data-act="more"]').filter({ visible: true }).last().click();
   const dlg = sheet(page, "More");
   await expect(dlg).toBeVisible();
   await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);

@@ -114,7 +114,7 @@ test.describe("one tap on everything else, signed in", () => {
     const holder = page.locator('[data-block="photo-text"] [data-hl-f="/image"]');
     const alt = (await holder.locator("img").getAttribute("alt"))!;
     const dlg = await openThing(page, holder, touch, "Photo");
-    await expect(dlg.locator("[data-act]:visible")).toHaveText(["Choose a photo", "Choose what shows", "Describe it", "Ask", "More"]);
+    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Choose a photo", "Choose what shows", "Describe it", "Ask", "More"]);
     await expect(tile(dlg, "Choose a photo")).toBeFocused();
     if (touch) await allShown(dlg);
     await axeClean(page);
@@ -146,7 +146,7 @@ test.describe("one tap on everything else, signed in", () => {
     const dlg = sheet(page, "Section");
     await expect(dlg).toBeVisible();
     await expect(dlg.getByText("Questions and answers", { exact: true })).toBeVisible();
-    await expect(dlg.locator("[data-act]:visible")).toHaveText(["Move up", "Move down", "Hide", "Remove", "Ask", "More"]);
+    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Ask", "More"]);
     if (touch) await allShown(dlg);
     await axeClean(page);
     await press(tile(dlg, "Hide"), touch);
@@ -173,7 +173,7 @@ test.describe("one tap on everything else, signed in", () => {
     await press(img, touch);
     const dlg = sheet(page, "Photo");
     await expect(dlg.getByText("This photo is part of the section's design, so it can't be changed here.")).toBeVisible();
-    await expect(dlg.locator("[data-act]:visible")).toHaveText(["Send this to Huston Logic", "Ask", "More"]);
+    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Send this to Huston Logic", "Ask", "More"]);
     if (touch) await allShown(dlg);
     await axeClean(page);
   });
