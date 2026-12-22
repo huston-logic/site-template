@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseClosure } from "./closure-sentence.ts";
+import { specialHoursProblems } from "./special-hours.ts";
+
+/** A Wednesday. */
+const TODAY = "2026-12-23";
+const closed = (from: string, to = from) => ({ entry: { from, to, closed: true } });
+const open = (from: string, opens: string, closes: string, to = from) => ({ entry: { from, to, opens, closes } });
+const GONE = { ask: "That date doesn't exist." };
+
+const TABLE: [string, unknown][] = [
+  ["closed friday", closed("2026-12-25")],
+  ["Closed Friday.", closed("2026-12-25")],
+  ["closed on friday", closed("2026-12-25")],
+  ["closed this fri", closed("2026-12-25")],
+  ["we're closed friday", closed("2026-12-25")],
+  ["We’re closed Friday, please!", closed("2026-12-25")],
+  ["please say we are closed friday", null],
+  ["we are closed on december 24", closed("2026-12-24")],
+  ["the shop is closed dec 24", closed("2026-12-24")],
+  ["Please, the shop is closed Dec. 24th", closed("2026-12-24")],
+  ["closed 12/24", closed("2026-12-24")],
+  ["closed on 1/2", closed("2027-01-02")],
+  ["closed today", closed("2026-12-23")],
+  ["closed wednesday", closed("2026-12-23")],
+  ["closed tuesday", closed("2026-12-29")],
+  ["closed tomorrow", closed("2026-12-24")],
+  ["closed tomorrow for the holiday", closed("2026-12-24")],
+  ["closed friday for a family wedding", closed("2026-12-25")],
+  ["closed december 24 to 26", closed("2026-12-24", "2026-12-26")],
+  ["closed december 24-26", closed("2026-12-24", "2026-12-26")],
+  ["closed dec 24 through dec 26", closed("2026-12-24", "2026-12-26")],
+  ["closed 12/24 to 12/26", closed("2026-12-24", "2026-12-26")],
+  ["closed december 30 to january 2", closed("2026-12-30", "2027-01-02")],
+  ["closed december 24 and 25", closed("2026-12-24", "2026-12-25")],
+  ["closed monday and tuesday", closed("2026-12-28", "2026-12-29")],
+  ["closed today and tomorrow", closed("2026-12-23", "2026-12-24")],
+  ["closed december 22", closed("2027-12-22")],
+  ["closed december 21 to 27", closed("2026-12-21", "2026-12-27")],
+  ["open friday 10 to 2", open("2026-12-25", "10:00", "14:00")],
+  ["open friday 10am to 2:30pm", open("2026-12-25", "10:00", "14:30")],
+  ["We're open Friday from 10 a.m. to 2 p.m.", open("2026-12-25", "10:00", "14:00")],
+  ["open on december 24 9-1", open("2026-12-24", "09:00", "13:00")],
+  ["open december 24 to 26 10 to 2", open("2026-12-24", "10:00", "14:00", "2026-12-26")],
+  ["open saturday 1 to 5", open("2026-12-26", "13:00", "17:00")],
+  ["open saturday 1 to 5pm", open("2026-12-26", "13:00", "17:00")],
+  ["open saturday 12 to 4", open("2026-12-26", "12:00", "16:00")],
+  ["open saturday 9 to noon", open("2026-12-26", "09:00", "12:00")],
+  // A date that is not on the calendar asks; nothing is guessed.
+  ["closed february 30", GONE],
+  ["closed 13/1", GONE],
+  ["closed 11/31", GONE],
+  ["closed december 30 to 32", GONE],
+  // Everything below is for the ordinary ask.
+  ["closed", null],
+  ["closed for christmas", null],
+  ["closed fridays", null],
+  ["closed every friday", null],
+  ["closed next friday", null],
+  ["closed friday morning", null],
+  ["closed friday at 3", null],
+  ["closed friday for lunch", null],
+  ["closed december 24 for 3 days", null],
+  ["closed until friday", null],
+  ["closed friday and monday", null],
+  ["closed december 24 and january 2", null],
+  ["closed monday to friday", null],
+  ["closed december 26 to 24", null],
+  ["closed january 5 to january 2", null],
+  ["we're not closed friday", null],
+  ["are we closed friday", null],
+  ["closed friday and make the headline shorter", null],
+  ["closed the week of the 4th", null],
+  ["open friday", null],
+  ["open friday 7 to 11pm", null],
+  ["open friday 25 to 26", null],
+  ["open friday 5pm to 3pm", null],
+  ["open friday 10:75 to 2", null],
+  ["open the contact page", null],
+  ["make the headline shorter", null],
+  ["", null],
+];
+
+for (const [sentence, wanted] of TABLE) {
+  test(`"${sentence}"`, () => {
+    const got = parseClosure(sentence, TODAY);
+    assert.deepEqual(got, wanted);
+    if (got !== null && "entry" in got) assert.deepEqual(specialHoursProblems([got.entry], TODAY), []);
+  });
+}
+
+test("a day already past this year means next year, on the last day of a year too", () => {
+  assert.deepEqual(parseClosure("closed january 1", "2026-12-31"), closed("2027-01-01"));
+  assert.deepEqual(parseClosure("closed december 31", "2026-12-31"), closed("2026-12-31"));
+  assert.deepEqual(parseClosure("closed feb 29", "2027-12-01"), closed("2028-02-29"));
+  assert.deepEqual(parseClosure("closed feb 29", "2026-12-23"), GONE);
+});
