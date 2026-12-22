@@ -1471,3 +1471,50 @@ Pairs of photos that show a change: one before, one after, with a short line und
   ]
 }
 ```
+
+## We're hiring (`hiring`)
+
+Open jobs: a headline, a line of text, a list of jobs with a title and a line each, and one button. Hide the section when nothing is open.
+
+**Where it can go:** anywhere, once.
+
+**Variants** (set with `variant`; the first is used when it is left out):
+
+- `list` (default): One row per job, divided by soft lines. On wide screens the headline and the button sit beside the rows; on phones the button is under them.
+- `cards`: The jobs are cards, two across on wide screens and tablets and one across on phones, with the button under them.
+
+**Fields** (inside `content`):
+
+| Field | What it is | Required | Limits |
+| --- | --- | --- | --- |
+| `heading` | Headline | yes | up to 80 characters |
+| `intro` | Paragraph | no | up to 300 characters |
+| `jobs` | Jobs | yes | 1 to 10 items |
+| `jobs[].title` | Name | yes | up to 80 characters |
+| `jobs[].detail` | Line under the name | no | up to 200 characters |
+| `action` | Button | no | button words up to 32 characters, a link, and optionally its look (button or link) |
+
+**Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
+
+**Example:**
+
+```json
+{
+  "heading": "A short headline that says you are hiring",
+  "intro": "One or two plain sentences about working here.",
+  "jobs": [
+    {
+      "title": "The name of the first job",
+      "detail": "A line with the hours, the place and what the work is."
+    },
+    {
+      "title": "The name of the second job",
+      "detail": "A line with the hours, the place and what the work is."
+    }
+  ],
+  "action": {
+    "label": "Ask about a job",
+    "href": "/contact"
+  }
+}
+```

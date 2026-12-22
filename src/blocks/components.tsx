@@ -27,6 +27,7 @@ import { VideoListBlock } from "./library/video-list/VideoListBlock";
 import { PriceListBlock } from "./library/price-list/PriceListBlock";
 import { OfferBlock } from "./library/offer/OfferBlock";
 import { BeforeAfterBlock } from "./library/before-after/BeforeAfterBlock";
+import { HiringBlock } from "./library/hiring/HiringBlock";
 import type { BlockComponent } from "./types";
 
 export type { BlockComponent, BlockProps } from "./types";
@@ -61,5 +62,6 @@ export const blockComponents: Record<string, BlockComponent> = {
   "price-list": PriceListBlock,
   offer: OfferBlock,
   "before-after": BeforeAfterBlock,
+  hiring: HiringBlock,
   ...siteBlockComponents,
 };

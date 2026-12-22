@@ -29,6 +29,7 @@ import { videoListDefinition } from "./library/video-list/definition.ts";
 import { priceListDefinition } from "./library/price-list/definition.ts";
 import { offerDefinition } from "./library/offer/definition.ts";
 import { beforeAfterDefinition } from "./library/before-after/definition.ts";
+import { hiringDefinition } from "./library/hiring/definition.ts";
 import type { AnyBlockDefinition } from "./schema.ts";
 
 export const libraryBlocks: AnyBlockDefinition[] = [
@@ -60,6 +61,7 @@ export const libraryBlocks: AnyBlockDefinition[] = [
   priceListDefinition,
   offerDefinition,
   beforeAfterDefinition,
+  hiringDefinition,
 ];
 
 export const registry: AnyBlockDefinition[] = [...libraryBlocks, ...siteBlocks];
