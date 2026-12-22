@@ -43,6 +43,8 @@ export interface DocumentChange {
   pages: ReadonlyMap<string, unknown>;
   /** Today's date, YYYY-MM-DD, in the site's time zone. */
   today: string;
+  /** Things with a last day come off the site on their own (worker/timed.ts). Missing means at the next publish. */
+  timedAuto?: boolean;
   /** The site's payments currency; amounts in the booking section use its symbol. Missing or null reads as "$". */
   currency?: PaymentCurrency | null;
 }
@@ -507,7 +509,7 @@ function brandSection(old: Record<string, unknown>, now: Record<string, unknown>
   return lines.join("\n");
 }
 
-function noticeSection(old: Record<string, unknown>, now: Record<string, unknown>, today: string, ctx: Ctx): string {
+function noticeSection(old: Record<string, unknown>, now: Record<string, unknown>, today: string, timedAuto: boolean, ctx: Ctx): string {
   const lines = ["Notice:"];
   const entries: Entry[] = [];
   diffValue(nothing(old), nothing(now), NOTICE_FIELDS, [], entries, ctx);
@@ -516,7 +518,7 @@ function noticeSection(old: Record<string, unknown>, now: Record<string, unknown
   const endsOn = typeof now.endsOn === "string" ? now.endsOn : null;
   if (text === "") lines.push("  The notice comes down: it no longer shows on any page.");
   else if (endsOn !== null && endsOn < today) lines.push("  This notice will not show: its end date has passed.");
-  else if (endsOn !== null) lines.push(`  The notice shows above the header on every page. Shows through ${endsOn}; it comes down at the first publish after that date.`);
+  else if (endsOn !== null) lines.push(`  The notice shows above the header on every page. Shows through ${endsOn}; ${timedAuto ? "it comes down on its own after that day." : "it comes down at the first publish after that date."}`);
   else lines.push("  The notice shows above the header on every page.");
   return lines.join("\n");
 }
@@ -576,7 +578,7 @@ export function documentSections(change: DocumentChange, ctx: Ctx, registry: rea
     else if (name === "gift-cards") sections.push(giftCardsSection(old, now, ctx));
     else if (name === "booking") sections.push(bookingSection(old, now, change.currency ? SYMBOLS[change.currency] : "$"));
     else if (name === "voice") sections.push(voiceSection(old, now, ctx));
-    else sections.push(noticeSection(old, now, change.today, ctx));
+    else sections.push(noticeSection(old, now, change.today, change.timedAuto === true, ctx));
   }
   const notes = [...emptyListNotes(change, registry), ...formNotes(change)];
   if (notes.length > 0) sections.push(notes.join("\n"));

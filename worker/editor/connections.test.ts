@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { comesDownOnItsOwn } from "../timed.ts";
 import { connectionRows, presentSecretNames, type ConnectionsConfig } from "./connections.ts";
 
 const off: ConnectionsConfig = { destination: "sheet", sheetWriter: "apps-script", payments: null, booking: null, editor: { ask: { enabled: false } } };
@@ -31,16 +32,18 @@ test("payments, booking and the ask box need their setting and their secrets", (
   assert.equal(by(connectionRows(off, new Set(["ANTHROPIC_API_KEY"])), "Ask box")?.connected, false);
 });
 
-test("comes down on its own: connected only with the setting and the hook, never showing the address", () => {
+test("comes down on its own: connected only when the timer would really post, and the address never shows", () => {
   const on = { ...off, timed: { rebuild: true } };
-  const hook = presentSecretNames({ REBUILD_HOOK_URL: "https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/0123456789abcdef" });
-  const row = (config: ConnectionsConfig, present: Set<string>) => by(connectionRows(config, present), "Comes down on its own");
-  assert.equal(row(off, new Set())?.connected, false);
-  assert.equal(row(off, hook)?.connected, false);
-  assert.equal(row(off, hook)?.line, "Not turned on for this site.");
-  assert.equal(row(on, new Set())?.connected, false);
-  assert.equal(row(on, hook)?.connected, true);
-  assert.ok(!JSON.stringify(connectionRows(on, hook)).includes("cloudflare.com"));
+  const HOOK = "https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/0123456789abcdef";
+  const row = (config: ConnectionsConfig, hook?: string) => by(connectionRows(config, new Set(), comesDownOnItsOwn(config, hook === undefined ? {} : { REBUILD_HOOK_URL: hook })), "Comes down on its own");
+  assert.equal(row(off, HOOK)?.connected, false);
+  assert.equal(row(off, HOOK)?.line, "Not turned on for this site.");
+  assert.equal(row(on, HOOK)?.connected, true);
+  for (const hook of [undefined, "", `${HOOK}/`, `${HOOK}?x=1`, "https://example.test/hook"]) {
+    assert.equal(row(on, hook)?.connected, false, String(hook));
+    assert.equal(row(on, hook)?.line, "Not set up yet. Huston Logic connects it.");
+  }
+  assert.ok(!JSON.stringify(row(on, HOOK)).includes("cloudflare.com"));
 });
 
 test("the Google rows: Connected only with the setting and the service account secret, never showing an id", () => {

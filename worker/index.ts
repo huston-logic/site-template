@@ -12,6 +12,7 @@ import { editorActive, isEditorPath, missingBindings } from "./editor/gate.ts";
 import { plainText } from "./http.ts";
 import { handleMcp } from "./editor/mcp.ts";
 import { handleOwner } from "./editor/owner-routes.ts";
+import { comesDownOnItsOwn } from "./timed.ts";
 
 type ProviderEnv = EditorEnv & { OAUTH_PROVIDER?: OAuthHelpers };
 
@@ -68,6 +69,7 @@ function createProvider(origin: string): OAuthProvider<ProviderEnv> {
           ...(env.EDITOR_KV ? { kv: env.EDITOR_KV } : {}),
           connections: workerConfig,
           secrets: presentSecretNames(env),
+          timedAuto: comesDownOnItsOwn(workerConfig, env),
           ...(env.EDITOR_RATE_LIMIT ? { rateLimit: env.EDITOR_RATE_LIMIT } : {}),
         });
       },

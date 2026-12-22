@@ -303,6 +303,7 @@ export function createEditor(deps: EditorDeps): Editor {
         touchedPages: touched.pages,
         pages: after,
         today: today(),
+        timedAuto: deps.timedAuto === true,
         currency,
         formSettings,
         ...(extra.removedFromPages ? { removedFromPages: extra.removedFromPages } : {}),

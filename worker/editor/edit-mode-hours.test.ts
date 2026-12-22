@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { BUSINESS_KEY, NOTICE_KEY } from "../../src/edit-mode/doc-keys.ts";
 import type { SpecialHours } from "../../src/settings/special-hours.ts";
 import { operationsFor, type ClosureSaveData, type EditStateData } from "./edit-mode/drafts.ts";
-import { seedSite, TEST_NOW } from "./test-support.ts";
+import { makeTestEditor, seedSite, TEST_NOW } from "./test-support.ts";
 import { OWNER, makeUploadsEditor, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
@@ -153,6 +153,79 @@ describe("a draft edit on the announcement", () => {
     ok(await t.editor.editRevert(owner, { page: NOTICE_KEY, pointer: "/text" }));
     assert.equal((await state(t)).draft.count, 0);
   });
+});
+
+describe("taking back the announcement's words", () => {
+  const takeBack = async (t: UploadsEditor): Promise<void> => {
+    t.kv.resetRequest();
+    ok(await t.editor.editRevert(owner, { page: NOTICE_KEY, pointer: "/text" }));
+  };
+  const left = async (t: UploadsEditor): Promise<unknown[]> => (await state(t)).draft.edits.filter((edit) => edit.page === NOTICE_KEY).map((edit) => [edit.pointer, edit.value]);
+
+  test("over an announcement whose day has passed: the cleared day goes too, so the old words stay hidden", async () => {
+    const t = make({ notice: { text: "Closed July 4.", endsOn: day(-20) } });
+    ok(await save(t, NOTICE_KEY, "/text", "Open again."));
+    assert.equal((await left(t)).length, 2);
+    await takeBack(t);
+    assert.deepEqual(await left(t), []);
+  });
+
+  test("after a closure that announced itself: the closure's day goes too, and the closure stays", async () => {
+    const t = make({ notice: { text: "Spring sale", endsOn: null } });
+    ok(await closure(t, { entry: closed(day(3)), announce: {} }));
+    // Words typed over the closure's are still the same row.
+    ok(await save(t, NOTICE_KEY, "/text", "Closed for a day."));
+    await takeBack(t);
+    assert.deepEqual(await left(t), []);
+    assert.deepEqual((await state(t)).draft.edits.map((edit) => edit.pointer), ["/specialHours"]);
+  });
+
+  test("a last day the owner set alone stays, before new words, after a closure's, and back from under a closure's", async () => {
+    const before = make({ notice: { text: "Spring sale", endsOn: null } });
+    ok(await save(before, NOTICE_KEY, "/endsOn", day(9)));
+    ok(await save(before, NOTICE_KEY, "/text", "Summer sale"));
+    await takeBack(before);
+    assert.deepEqual(await left(before), [["/endsOn", day(9)]]);
+
+    const after = make({ notice: { text: "Spring sale", endsOn: null } });
+    ok(await closure(after, { entry: closed(day(3)), announce: {} }));
+    ok(await save(after, NOTICE_KEY, "/endsOn", day(8)));
+    await takeBack(after);
+    assert.deepEqual(await left(after), [["/endsOn", day(8)]]);
+
+    const under = make({ notice: { text: "Spring sale", endsOn: null } });
+    ok(await save(under, NOTICE_KEY, "/endsOn", day(9)));
+    ok(await closure(under, { entry: closed(day(3)), announce: {} }));
+    ok(await closure(under, { entry: closed(day(5)), announce: {} }));
+    await takeBack(under);
+    assert.deepEqual(await left(under), [["/endsOn", day(9)]]);
+  });
+
+  test("the link is kept through Undo and Redo", async () => {
+    const t = make({ notice: { text: "Spring sale", endsOn: null } });
+    ok(await closure(t, { entry: closed(day(3)), announce: {} }));
+    for (const step of ["undo", "redo"]) {
+      t.kv.resetRequest();
+      ok(await t.editor.editHistory(owner, step));
+    }
+    await takeBack(t);
+    assert.deepEqual(await left(t), []);
+  });
+});
+
+test("the review says how an announcement comes down: at the next publish, or on its own where the site rebuilds itself", async () => {
+  const review = async (timedAuto: boolean): Promise<string> => {
+    const t = makeTestEditor({ config: { editMode: true }, deps: { timedAuto } });
+    ok(await t.editor.editSave(owner, { page: NOTICE_KEY, pointer: "/text", value: "Closed Monday." }));
+    ok(await t.editor.editSave(owner, { page: NOTICE_KEY, pointer: "/endsOn", value: day(4) }));
+    const done = await t.editor.editReview(owner);
+    ok(done);
+    return (done.data as { changeList: string }).changeList;
+  };
+  assert.ok((await review(false)).includes(`Shows through ${day(4)}; it comes down at the first publish after that date.`));
+  const auto = await review(true);
+  assert.ok(auto.includes(`Shows through ${day(4)}; it comes down on its own after that day.`), auto);
+  assert.ok(!auto.includes("first publish"));
 });
 
 describe("days off and different hours on the draft route", () => {

@@ -104,6 +104,8 @@ export interface Edit {
   value: unknown;
   before: unknown;
   label: string;
+  /** Only on the announcement's last day, when it was set by the save that set the words (a closure's day, or a passed day cleared): taking the words back takes it back too. `own` is the last day the owner had set alone before that, which then returns. */
+  withWords?: { own: { value: unknown } | null };
 }
 
 /** One pointer the last ask touched, with the edit it replaced (null when the draft had none there). */
@@ -623,7 +625,9 @@ const problemsOf = (problems: string[]): ToolResult<{ problems: string[] }> => f
 function parseEdit(value: unknown): Edit | null {
   if (!isObject(value) || typeof value.page !== "string" || typeof value.pointer !== "string" || typeof value.label !== "string") return null;
   if (!("value" in value) || !("before" in value)) return null;
-  return { page: value.page, pointer: value.pointer, value: value.value, before: value.before, label: value.label };
+  const mark = isObject(value.withWords) ? value.withWords : null;
+  const withWords = mark === null ? {} : { withWords: { own: isObject(mark.own) && "value" in mark.own ? { value: mark.own.value } : null } };
+  return { page: value.page, pointer: value.pointer, value: value.value, before: value.before, label: value.label, ...withWords };
 }
 
 function parseEdits(value: unknown): Edit[] | null {
@@ -1031,6 +1035,15 @@ function locateNotice(snapshot: Snapshot, pointer: string, value: unknown, today
   return { ok: true, field: { pointer, kind: "text", label: field.label, max: 10, min: 0, required: false }, current, value };
 }
 
+const isLastDay = (edit: Edit): boolean => edit.page === NOTICE_KEY && edit.pointer === "/endsOn";
+
+/** `next` with its last-day edit marked as made by the save that set the words; `edits` is the draft before that save. */
+function markLastDay(edits: readonly Edit[], next: Edit[]): Edit[] {
+  const was = edits.find(isLastDay);
+  const own = was === undefined ? null : was.withWords ? was.withWords.own : { value: was.value };
+  return next.map((edit) => (isLastDay(edit) ? { ...edit, withWords: { own } } : edit));
+}
+
 /** An edit to the announcement, already located, with what follows from it: taking it down drops a new last day, and new words drop a last day that has passed (or they would never show). */
 function withNoticeEdit(snapshot: Snapshot, held: Edit[], edits: Edit[], pointer: string, located: Extract<Located, { ok: true }>, today: string): Edit[] {
   const next = withEdit(edits, held, NOTICE_KEY, pointer, located);
@@ -1039,7 +1052,7 @@ function withNoticeEdit(snapshot: Snapshot, held: Edit[], edits: Edit[], pointer
   const { endsOn } = noticeWith(snapshot, [...held, ...next]);
   if (endsOn === null || endsOn >= today) return next;
   const cleared = locateNotice(snapshot, "/endsOn", null, today);
-  return cleared.ok ? withEdit(next, held, NOTICE_KEY, "/endsOn", cleared) : next;
+  return cleared.ok ? markLastDay(edits, withEdit(next, held, NOTICE_KEY, "/endsOn", cleared)) : next;
 }
 
 /** The business facts that are more than one line of text: opening hours, special hours, social links, the service area and the whole address. */
@@ -2598,6 +2611,7 @@ function build(deps: DraftDeps): Built {
             if (!located.ok) return problemsOf([located.problem]);
             edits = withNoticeEdit(snapshot, held, edits, pointer, located, today);
           }
+          edits = markLastDay(draft.edits, edits);
         }
 
         const touched = [[BUSINESS_KEY, SPECIAL_POINTER], [NOTICE_KEY, "/text"], [NOTICE_KEY, "/endsOn"]].map(([page, pointer]) => {
@@ -2651,9 +2665,16 @@ function build(deps: DraftDeps): Built {
         return { text: countText(draft), data: { count: countOf(draft) } };
       }
       if (input.page === BRAND_TARGET && typeof input.pointer === "string" && isLookPointer(input.pointer)) delete draft.look;
-      // Words written where there was no announcement: their last day goes back with them.
-      const wasNone = input.page === NOTICE_KEY && input.pointer === "/text" && draft.edits.some((edit) => edit.page === NOTICE_KEY && edit.pointer === "/text" && edit.before === "");
-      const edits = draft.edits.filter((edit) => !(edit.page === input.page && (edit.pointer === input.pointer || (wasNone && edit.pointer === "/endsOn"))));
+      // The announcement's words take the last day that came in with them back too, and any last day where there was no announcement before.
+      const words = input.page === NOTICE_KEY && input.pointer === "/text" ? draft.edits.find((edit) => edit.page === NOTICE_KEY && edit.pointer === "/text") : undefined;
+      const edits = draft.edits.flatMap((edit) => {
+        if (edit.page === input.page && edit.pointer === input.pointer) return [];
+        if (words === undefined || !isLastDay(edit)) return [edit];
+        if (words.before === "") return [];
+        if (edit.withWords === undefined) return [edit];
+        const { page, pointer, before, label, withWords } = edit;
+        return withWords.own === null ? [] : [{ page, pointer, value: withWords.own.value, before, label }];
+      });
       const hadAsk = draft.lastAsk !== undefined;
       forgetAsk(draft, input.page, input.pointer);
       if (edits.length !== draft.edits.length || hadAsk !== (draft.lastAsk !== undefined)) {
