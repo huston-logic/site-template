@@ -30,7 +30,7 @@ export type NudgeInput = {
   country: string;
   /** business.json, with the owner's draft applied when there is one. */
   business: unknown;
-  /** notice.json, the same way. */
+  /** notice.json, the same way; null once it has ended and the live pages no longer show it. */
   notice: unknown;
   /** The live events that are still in the site's list: `end` is the end, or the start when there is none. `item` ("events/<slug>") and `page` (where the list is) are passed on in the nudge's data. */
   events: { name: string; end: string; item?: string; page?: string }[];
@@ -137,8 +137,9 @@ function nudgeEnded({ today, notice, events, texts }: NudgeInput): Nudge[] {
     out.push({ id: `ended:event:${item ?? name}:${end}`, question: `Your ${over}`, note: `The ${over}`, answers: takeDown, data: { name, ...(item === undefined ? {} : { item }), ...(page === undefined ? {} : { page }) } });
   }
   for (const { page, pageName, pointer, text } of texts) {
-    for (const { words, date } of datesInWords(text, today)) {
-      if (date >= today || date < dayAfter(today, -NUDGE_PASSED_DAYS) || NUDGE_HISTORY_RE.test(text.slice(0, text.indexOf(words)))) continue;
+    for (const { words, date, hasYear } of datesInWords(text, today)) {
+      // With no year the words may be true every year ("We are closed July 4"), so they are never called passed.
+      if (!hasYear || date >= today || date < dayAfter(today, -NUDGE_PASSED_DAYS) || NUDGE_HISTORY_RE.test(text.slice(0, text.indexOf(words)))) continue;
       const says = `${pageName} page says '${nudgeQuote(text, words)}'. That date has passed.`;
       out.push({ id: `passed:${page}:${pointer}:${date}`, question: `Your ${says}`, note: `The ${says}`, answers: [{ id: "show", label: "Show me" }, NUDGE_NOT_NOW], data: { page, pointer, date } });
     }

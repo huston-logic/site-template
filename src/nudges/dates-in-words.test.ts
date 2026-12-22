@@ -42,7 +42,28 @@ describe("datesInWords", () => {
       ["Closed December 24 and 25", "December 24 and 25", "2026-12-25"],
       ["June 1 through October 31", "June 1 through October 31", "2026-10-31"],
     ];
-    for (const [text, words, date] of table) assert.deepEqual(datesInWords(text, TODAY), [{ words, date }], text);
+    for (const [text, words, date] of table) assert.deepEqual(datesInWords(text, TODAY).map((found) => [found.words, found.date]), [[words, date]], text);
+  });
+
+  test("a second number that is not after the first is no run: the first day stands alone", () => {
+    const table: [string, string, string][] = [
+      ["Open house March 14 - 1 to 4 pm", "March 14", "2026-03-14"],
+      ["June 14 - 3 bedroom home tour", "June 14", "2026-06-14"],
+      ["March 14, 2026 - 1 to 4 pm", "March 14, 2026", "2026-03-14"],
+      ["March 14 and 3 other days", "March 14", "2026-03-14"],
+      ["March 14 - 14", "March 14", "2026-03-14"],
+      ["Open house March 14 - 16", "March 14 - 16", "2026-03-16"],
+    ];
+    for (const [text, words, date] of table) assert.deepEqual(datesInWords(text, "2026-03-05").map((found) => [found.words, found.date]), [[words, date]], text);
+  });
+
+  test("each says whether its year is written", () => {
+    const table: [string, boolean][] = [
+      ["March 3", false], ["March 3 to 5", false], ["July 4 every year", false],
+      ["March 3, 2026", true], ["March 3 to 5, 2026", true], ["December 24, 2026 to January 2", true], ["3/3/2026", true],
+    ];
+    for (const [text, hasYear] of table) assert.deepEqual(datesInWords(text, "2026-03-05").map((found) => found.hasYear), [hasYear], text);
+    assert.deepEqual(datesInWords("March 3, or in full March 3, 2026", "2026-03-05"), [{ words: "March 3, 2026", date: "2026-03-03", hasYear: true }], "written both ways, the one with the year stands");
   });
 
   test("numbers, times, prices, phone numbers and ordinary words are not dates", () => {
