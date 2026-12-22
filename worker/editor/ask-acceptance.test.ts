@@ -122,7 +122,7 @@ test("tapped on a photo marks its description field, with the pointer the page's
 
 test("several fields in one ask are saved together", async () => {
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
-  const done = await ask(rig, { ask: "say we're closed Dec 24 and 25" });
+  const done = await ask(rig, { ask: "say I'm away Dec 24 and 25" });
   assert.equal(done.body.outcome, "done");
   assert.equal(done.body.count, 2);
   assert.deepEqual((await draftOf(rig)).edits.map((edit) => [edit.pointer, edit.value]), [
@@ -378,7 +378,7 @@ test("a bad ask is refused before the AI and costs nothing", async () => {
 test("Drop last ask puts the words back; a tap edit after an ask is not put back", async () => {
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
   await post(rig, "/owner/edit/draft", { page: "/", pointer: TITLE, value: "My own headline" });
-  await ask(rig, { ask: "say we're closed Dec 24 and 25" });
+  await ask(rig, { ask: "say I'm away Dec 24 and 25" });
   assert.equal((await draftOf(rig)).edits[0].value, "Closed December 24 and 25");
   const dropped = await post<{ ok: boolean; count: number; message: string }>(rig, "/owner/edit/ask/drop", {});
   assert.equal(dropped.status, 200);
@@ -389,7 +389,7 @@ test("Drop last ask puts the words back; a tap edit after an ask is not put back
   assert.equal((await post(rig, "/owner/edit/ask/drop", {})).status, 400);
 
   rig.clock.advance(60_000);
-  await ask(rig, { ask: "say we're closed Dec 24 and 25" });
+  await ask(rig, { ask: "say I'm away Dec 24 and 25" });
   await post(rig, "/owner/edit/draft", { page: "/", pointer: INTRO, value: "Tapped after the ask" });
   assert.deepEqual((await stateOf(rig)).ask?.lastAsk, { count: 1 });
   await post(rig, "/owner/edit/ask/drop", {});

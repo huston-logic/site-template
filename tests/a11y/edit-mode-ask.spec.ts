@@ -4,7 +4,7 @@ import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, ownerSes
 // The ask box in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md, A12), as the sheet shows it since
 // build 12: tap (or Enter on) the words, then Ask under them. The built site, every /owner/** request answered by
 // the real Worker route code over the editor's fakes, with a scripted fake AI. The fake answers by keyword: "shorter" changes the
-// headline, "closed" changes two fields, "which" asks a question back (its answer changes the headline), "new page" or "add a
+// headline, "away" changes two fields, "which" asks a question back (its answer changes the headline), "new page" or "add a
 // section" needs Huston Logic, "break" is unusable.
 type RigAi = { monthlyCredits?: number; dailyCredits?: number };
 
@@ -122,7 +122,7 @@ test("a change comes back as a draft on the page, and Drop last ask puts the ori
 
 test("an ask that changes two fields says so", async ({ page, context, browserName }, testInfo) => {
   const bar = await start(page, context, browserName);
-  await ask(page, "we are closed Christmas", isTouch(testInfo));
+  await ask(page, "say I am away over Christmas", isTouch(testInfo));
   await expect(headline(page)).toHaveText("Closed December 24 and 25");
   await expect(page.getByText("We reopen on the 26th.")).toBeVisible();
   await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
