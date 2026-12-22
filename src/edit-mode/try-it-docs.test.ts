@@ -60,3 +60,14 @@ test("catalog pieces are never served as documents: the example catalog has its 
   const docs = tryItDocs([{ kind: "catalog", slug: "ring", data: { status: "live", name: "A ring", description: "Made to order.", order: 1 } }], null, both);
   assert.deepEqual(docs, []);
 });
+
+test("with the hours part: the announcement is there even while it is empty, and the facts say what the hours screens need", () => {
+  const open = { opens: "09:00", closes: "17:00" };
+  const hours = { monday: open, tuesday: open, wednesday: open, thursday: open, friday: open, saturday: "closed", sunday: "closed" };
+  const file = { ...business, hours, specialHours: [{ from: "2026-12-24", to: "2026-12-26", closed: true }, { from: "2026-11-26", to: "2026-11-26", closed: true }], listings: ["https://www.google.com/maps/place/acme"] };
+  const docs = tryItDocs([], file, both, {}, { notice: { text: "", endsOn: null }, today: "2026-12-01", hoursOnPage: true, timedAuto: true });
+  assert.deepEqual(docs.map((d) => d.key), ["settings:business", "settings:notice", "settings:voice", "facts:business"]);
+  assert.deepEqual(docs[1].fields.map((f) => [f.pointer, f.kind, f.value]), [["/text", "text", ""], ["/endsOn", "date", null]]);
+  assert.deepEqual(docs[3].business?.specialRows, [{ days: "Thursday, December 24 to Saturday, December 26", time: "closed" }]);
+  assert.deepEqual(docs[3].site, { showsHours: true, google: "https://www.google.com/maps/place/acme", timed: { auto: true } });
+});

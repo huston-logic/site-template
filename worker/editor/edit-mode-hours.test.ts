@@ -1,0 +1,263 @@
+// Edit mode, build 12, PR 4: days off and different hours, the announcement as a document, and the closure route. The browser side is
+// Task 6's (tests/a11y); these run the real routes over the editor's fakes.
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { BUSINESS_KEY, NOTICE_KEY } from "../../src/edit-mode/doc-keys.ts";
+import type { SpecialHours } from "../../src/settings/special-hours.ts";
+import { operationsFor, type ClosureSaveData, type EditStateData } from "./edit-mode/drafts.ts";
+import { seedSite, TEST_NOW } from "./test-support.ts";
+import { OWNER, makeUploadsEditor, type UploadsEditor } from "./uploads-test-support.ts";
+
+const owner = { email: OWNER };
+/** Today on the test clock, and days counted from it, so no date here goes stale. */
+const day = (n: number): string => new Date(Date.parse(TEST_NOW) + n * 86_400_000).toISOString().slice(0, 10);
+const TODAY = day(0);
+const closed = (from: string, to = from): SpecialHours => ({ from, to, closed: true });
+const open = { opens: "09:00", closes: "17:00" };
+const week = { monday: open, tuesday: open, wednesday: open, thursday: open, friday: open, saturday: "closed", sunday: "closed" };
+const business = { name: "Ridgeline", phone: "555 0142", email: "", address: [], hours: week, social: [], listings: ["https://www.yelp.com/biz/ridgeline", "https://g.page/ridgeline"], staffedLocation: false };
+const visit = { path: "/visit", title: "Visit the shop", description: "Where the shop is and when it is open, all in one place.", status: "live", blocks: [{ type: "hero", content: { title: "Visit" } }, { type: "business-details", content: { heading: "Find us" } }] };
+const file = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+
+interface Site {
+  business?: unknown;
+  notice?: unknown;
+  /** The page with the business details section; null leaves it out. */
+  page?: unknown;
+}
+const make = (site: Site = {}): UploadsEditor => {
+  const t = makeUploadsEditor({
+    github: seedSite({
+      "src/content/business.json": file(site.business ?? business),
+      "src/content/notice.json": file(site.notice ?? { text: "", endsOn: null }),
+      ...(site.page === null ? {} : { "src/content/pages/visit.json": file(site.page ?? visit) }),
+    }),
+    config: { editMode: true },
+  });
+  t.kv.strict = true;
+  return t;
+};
+const save = async (t: UploadsEditor, page: string, pointer: string, value: unknown) => {
+  t.kv.resetRequest();
+  return t.editor.editSave(owner, { page, pointer, value });
+};
+const closure = async (t: UploadsEditor, input: Parameters<UploadsEditor["editor"]["saveClosure"]>[1]) => {
+  t.kv.resetRequest();
+  return t.editor.saveClosure(owner, input);
+};
+const state = async (t: UploadsEditor, path = "/", docs: string[] = []): Promise<EditStateData> => {
+  t.kv.resetRequest();
+  const result = await t.editor.editState(owner, path, docs);
+  assert.ok(result.data, result.text);
+  return result.data;
+};
+const ok = (result: { isError?: boolean; text: string }): void => assert.equal(result.isError, undefined, result.text);
+const problems = (result: { data: unknown }): string[] => (result.data as { problems: string[] }).problems;
+const operations = async (t: UploadsEditor): Promise<unknown[]> => operationsFor({ edits: (await state(t)).draft.edits, layouts: {}, pages: {} });
+const rows = async (t: UploadsEditor): Promise<string[]> => ((await state(t)).draft.changes ?? []).map((row) => row.text);
+const noticeSet = (pointer: string, value: unknown) => ({ op: "set", settings: "notice", pointer, value });
+
+describe("the announcement in the state answer", () => {
+  test("is there while it is empty, on a page that did not ask for it, with its words and its last day", async () => {
+    const doc = (await state(make())).docs?.find((entry) => entry.key === NOTICE_KEY);
+    assert.deepEqual(doc, { key: NOTICE_KEY, fields: [
+      { pointer: "/text", kind: "text", label: "Announcement", max: 120, min: 0, required: false, value: "" },
+      { pointer: "/endsOn", kind: "date", label: "Last day", required: false, value: null },
+    ] });
+  });
+
+  test("an address that has no page still says nothing can be edited there, unless the page shows the announcement", async () => {
+    assert.deepEqual((await state(make(), "/nowhere")).docs, []);
+    assert.deepEqual((await state(make(), "/nowhere", [NOTICE_KEY])).docs?.map((doc) => doc.key), [NOTICE_KEY]);
+    assert.equal((await state(make(), "/", [NOTICE_KEY, NOTICE_KEY])).docs?.length, 1);
+  });
+});
+
+describe("a draft edit on the announcement", () => {
+  test("new words become one set, and keep a link that is there", async () => {
+    const t = make({ notice: { text: "Spring sale", link: { label: "See the services", href: "/services" }, endsOn: null } });
+    ok(await save(t, NOTICE_KEY, "/text", "  Closed Monday.  "));
+    assert.deepEqual(await operations(t), [noticeSet("/text", "Closed Monday.")]);
+    assert.deepEqual(await rows(t), ["Announcement: Closed Monday."]);
+    assert.equal((await state(t)).draft.count, 1);
+  });
+
+  test("the last day takes today or later, or nothing; a past day, a day that is not real and a day with no words are refused", async () => {
+    const t = make({ notice: { text: "Closed soon.", endsOn: null } });
+    ok(await save(t, NOTICE_KEY, "/endsOn", TODAY));
+    ok(await save(t, NOTICE_KEY, "/endsOn", day(3)));
+    assert.deepEqual(await operations(t), [noticeSet("/endsOn", day(3))]);
+    assert.match((await rows(t))[0], /^Announcement: last day [A-Z][a-z]+ \d+$/);
+    assert.deepEqual(problems(await save(t, NOTICE_KEY, "/endsOn", day(-1))), ["Pick today or a later day."]);
+    assert.deepEqual(problems(await save(t, NOTICE_KEY, "/endsOn", "2027-02-30")), ["Pick a real day."]);
+    ok(await save(t, NOTICE_KEY, "/endsOn", null));
+    assert.equal((await state(t)).draft.count, 0);
+    assert.deepEqual(problems(await save(make(), NOTICE_KEY, "/endsOn", day(3))), ["Write the announcement first, then pick its last day."]);
+  });
+
+  test("emptying the words is one change that takes down the words, the link and the last day, and it publishes", async () => {
+    const t = make({ notice: { text: "Spring sale", link: { label: "See the services", href: "/services" }, endsOn: day(9) } });
+    ok(await save(t, NOTICE_KEY, "/endsOn", day(5)));
+    ok(await save(t, NOTICE_KEY, "/text", ""));
+    assert.deepEqual(await rows(t), ["Announcement taken down"]);
+    assert.equal((await state(t)).draft.count, 1);
+    assert.deepEqual(await operations(t), [noticeSet("/text", ""), noticeSet("/link", null), noticeSet("/endsOn", null)]);
+    assert.deepEqual(problems(await save(t, NOTICE_KEY, "/endsOn", day(5))), ["Write the announcement first, then pick its last day."]);
+    t.kv.strict = false;
+    const review = await t.editor.editReview(owner);
+    ok(review);
+    const proposal = (review.data as { proposal: string }).proposal;
+    const published = await t.editor.publish(proposal, "Yes", owner);
+    ok(published);
+    const change = (published.data as { change: number }).change;
+    await t.editor.editPublished(owner, proposal, change);
+    const pull = t.github.pulls.find((entry) => entry.number === change);
+    assert.ok(pull);
+    assert.deepEqual(JSON.parse((await t.github.fileAt(pull.headSha, "src/content/notice.json")) ?? "null"), { text: "", endsOn: null });
+    // While it publishes, a new announcement starts from none, and nothing is called stale.
+    ok(await save(t, NOTICE_KEY, "/text", "Open again."));
+    ok(await save(t, NOTICE_KEY, "/endsOn", day(4)));
+    ok(await save(t, "/", "/blocks/0/content/title", "A headline"));
+  });
+
+  test("taking down null works too, and Undo brings the announcement back", async () => {
+    const t = make({ notice: { text: "Spring sale", endsOn: null } });
+    ok(await save(t, NOTICE_KEY, "/text", null));
+    assert.equal((await state(t)).history.undo, "took the announcement down");
+    t.kv.resetRequest();
+    ok(await t.editor.editHistory(owner, "undo"));
+    assert.equal((await state(t)).draft.count, 0);
+  });
+
+  test("new words over an announcement whose last day has passed drop that day, or they would never show", async () => {
+    const t = make({ notice: { text: "Closed for the storm", endsOn: day(-20) } });
+    ok(await save(t, NOTICE_KEY, "/text", "Open again."));
+    assert.deepEqual(await operations(t), [noticeSet("/text", "Open again."), noticeSet("/endsOn", null)]);
+  });
+
+  test("words over 120 letters, on two lines, or with < or [[ are refused in plain words", async () => {
+    const t = make();
+    assert.match(problems(await save(t, NOTICE_KEY, "/text", "x".repeat(121)))[0], /up to 120/);
+    assert.match(problems(await save(t, NOTICE_KEY, "/text", "one\ntwo"))[0], /one line/);
+    assert.match(problems(await save(t, NOTICE_KEY, "/text", "<b>Hi</b>"))[0], /can't have </);
+    assert.match(problems(await save(t, NOTICE_KEY, "/text", "[[Holiday]]"))[0], /placeholder/);
+    assert.equal(problems(await save(t, NOTICE_KEY, "/link", null)).length, 1);
+    assert.equal((await state(t)).draft.count, 0);
+  });
+
+  test("taking back the first words of an announcement takes its last day back with them", async () => {
+    const t = make();
+    ok(await save(t, NOTICE_KEY, "/text", "Closed Monday."));
+    ok(await save(t, NOTICE_KEY, "/endsOn", day(2)));
+    t.kv.resetRequest();
+    ok(await t.editor.editRevert(owner, { page: NOTICE_KEY, pointer: "/text" }));
+    assert.equal((await state(t)).draft.count, 0);
+  });
+});
+
+describe("days off and different hours on the draft route", () => {
+  test("the whole list is saved, sorted, without the ended ones, and removed when it is empty", async () => {
+    const ended = closed(day(-9), day(-8));
+    const t = make({ business: { ...business, specialHours: [ended, closed(day(20))] } });
+    ok(await save(t, BUSINESS_KEY, "/specialHours", [closed(day(20)), ended]));
+    assert.equal((await state(t)).draft.count, 0, "dropping an ended entry alone is no change");
+    ok(await save(t, BUSINESS_KEY, "/specialHours", [closed(day(20)), { from: day(6), to: day(6), opens: "09:00", closes: "13:00" }]));
+    assert.deepEqual(await operations(t), [{ op: "set", settings: "business", pointer: "/specialHours", value: [{ from: day(6), to: day(6), opens: "09:00", closes: "13:00" }, closed(day(20))] }]);
+    const s = await state(t);
+    assert.deepEqual(s.business?.facts.specialHours.map((entry) => entry.from), [day(6), day(20)]);
+    assert.equal(s.business?.specialRows[0].time, "9 am to 1 pm");
+    assert.match((await rows(t))[0], /^Different hours [A-Z][a-z]+, [A-Z][a-z]+ \d+: 9 am to 1 pm$/);
+    ok(await save(t, BUSINESS_KEY, "/specialHours", []));
+    assert.deepEqual(await operations(t), [{ op: "set", settings: "business", pointer: "/specialHours", value: null }]);
+    assert.match((await rows(t))[0], /^Took off the different hours for /);
+  });
+
+  test("a list that breaks the rules is refused in the owner's words", async () => {
+    const t = make();
+    for (const [bad, words] of [
+      [[closed(day(5)), closed(day(5))], /You already have different hours for/],
+      [[closed(day(5), day(4))], /last day is before the first/],
+      [[{ from: day(5), to: day(5), opens: "13:00", closes: "09:00" }], /closes at or before it opens/],
+      [[closed(day(401))], /no more than a year ahead/],
+      ["closed", /must be a list/],
+    ] as const) assert.match(problems(await save(t, BUSINESS_KEY, "/specialHours", bad))[0], words);
+    ok(await save(t, BUSINESS_KEY, "/specialHours", [closed(day(400))]));
+  });
+});
+
+describe("saveClosure", () => {
+  const good = (result: Awaited<ReturnType<typeof closure>>): ClosureSaveData => {
+    ok(result);
+    return result.data as ClosureSaveData;
+  };
+
+  test("a site that shows its hours: the closure alone, unless the owner asks to say so; one step each", async () => {
+    const t = make();
+    const plain = good(await closure(t, { entry: closed(day(3)) }));
+    assert.equal(plain.announced, false);
+    assert.equal(plain.text, null);
+    assert.equal(plain.showsHours, true);
+    assert.equal(plain.count, 1);
+    assert.match(plain.closure, /^closed [A-Z][a-z]+, /);
+    assert.equal((await state(t)).history.undo, plain.closure);
+    const said = good(await closure(t, { entry: { from: day(8), to: day(9), opens: "10:00", closes: "14:00" }, announce: { text: "Short days next week." } }));
+    assert.equal(said.text, "Short days next week.");
+    const s = await state(t);
+    assert.deepEqual(s.draft.edits.map((edit) => [edit.page, edit.pointer]), [[BUSINESS_KEY, "/specialHours"], [NOTICE_KEY, "/text"], [NOTICE_KEY, "/endsOn"]]);
+    assert.equal(s.draft.edits[2].value, day(9));
+    t.kv.resetRequest();
+    ok(await t.editor.editHistory(owner, "undo"));
+    const back = await state(t);
+    assert.deepEqual(back.draft.edits.map((edit) => edit.pointer), ["/specialHours"]);
+    assert.deepEqual(back.draft.edits[0].value, [closed(day(3))]);
+  });
+
+  test("a site that shows no hours always announces it, in the standard words, and Undo takes both parts back", async () => {
+    for (const site of [{ page: null }, { business: { ...business, hours: null } }, { page: { ...visit, blocks: [visit.blocks[0], { ...visit.blocks[1], hidden: true }] } }]) {
+      const t = make(site);
+      const done = good(await closure(t, { entry: closed(day(3)) }));
+      assert.equal(done.announced, true);
+      assert.equal(done.showsHours, false);
+      assert.match(done.text ?? "", /^Closed [A-Z][a-z]+, [A-Z][a-z]+ \d+\.$/);
+      assert.equal((await state(t)).showsHours, false);
+      t.kv.resetRequest();
+      ok(await t.editor.editHistory(owner, "undo"));
+      assert.equal((await state(t)).draft.count, 0);
+    }
+  });
+
+  test("changing an entry's dates replaces it; the same days replace themselves; an overlap is refused and nothing is saved", async () => {
+    const t = make({ business: { ...business, specialHours: [closed(day(3), day(5)), closed(day(9))] } });
+    good(await closure(t, { entry: closed(day(4), day(6)), replaces: { from: day(3), to: day(5) } }));
+    assert.deepEqual((await state(t)).business?.facts.specialHours, [closed(day(4), day(6)), closed(day(9))]);
+    good(await closure(t, { entry: { from: day(9), to: day(9), opens: "09:00", closes: "12:00" } }));
+    assert.equal((await state(t)).business?.facts.specialHours.length, 2);
+    assert.match(problems(await closure(t, { entry: closed(day(6), day(7)) }))[0], /You already have different hours for/);
+    assert.equal((await state(t)).business?.facts.specialHours.length, 2);
+  });
+
+  test("a closure that has ended, a broken one and announcement words that cannot be saved change nothing at all", async () => {
+    const t = make();
+    assert.deepEqual(problems(await closure(t, { entry: closed(day(-3), day(-1)) })), ["Pick today or a later day."]);
+    assert.equal(problems(await closure(t, { entry: "closed friday" })).length, 1);
+    assert.match(problems(await closure(t, { entry: closed(day(3)), announce: { text: "x".repeat(121) } }))[0], /up to 120/);
+    assert.equal((await state(t)).draft.count, 0);
+    good(await closure(t, { entry: closed(TODAY) }));
+  });
+
+  test("the same closure again changes nothing and makes no step", async () => {
+    const t = make();
+    good(await closure(t, { entry: closed(day(3)) }));
+    const at = (await state(t)).history.undoAt;
+    assert.deepEqual(good(await closure(t, { entry: closed(day(3)) })).changed, []);
+    assert.equal((await state(t)).history.undoAt, at);
+  });
+});
+
+test("the state says whether hours show, where the Google profile is, and whether things come down on their own", async () => {
+  const s = await state(make());
+  assert.equal(s.showsHours, true);
+  assert.equal(s.google, "https://g.page/ridgeline");
+  assert.deepEqual(s.timed, { auto: false });
+  assert.equal((await state(make({ business: { ...business, listings: ["https://notgoogle.com/x"] } }))).google, "https://business.google.com/");
+});

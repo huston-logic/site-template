@@ -48,12 +48,12 @@ interface Sent {
   tools: { name: string; input_schema: { properties: Record<string, { enum?: string[] }> } }[];
 }
 
-test("the request offers six tools, the numbered sections and the sections that can be added, as data", async () => {
+test("the request offers eight tools, the numbered sections and the sections that can be added, as data", async () => {
   const r = await rig();
   r.queue.push(() => toolReply("cannot_do_here", { reason: "Not something I can do." }));
   await ask(r, "do something odd");
   const body = r.requests[0] as Sent;
-  assert.deepEqual(body.tools.map((t) => t.name), ["change_text", "ask_owner", "cannot_do_here", "add_section", "move_section", "remove_section", "size_up"]);
+  assert.deepEqual(body.tools.map((t) => t.name), ["change_text", "ask_owner", "cannot_do_here", "add_section", "move_section", "remove_section", "size_up", "special_hours"]);
   const add = body.tools[3].input_schema.properties;
   assert.ok(add.type.enum?.includes("faq") && add.type.enum?.includes("steps"));
   assert.equal(add.type.enum?.includes("hero"), false);

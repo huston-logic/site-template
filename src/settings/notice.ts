@@ -11,12 +11,14 @@ export type NoticeData = {
 };
 
 const WHERE = "notice.json";
+/** The most letters an announcement takes. */
+export const NOTICE_MAX = 120;
 
 /** The plain names of the notice fields, shared by the validator's messages and the editor's change list. */
 export const NOTICE_LABELS = { text: "Notice text", link: "Notice link", linkText: "Link text", linkHref: "Link", endsOn: "Last day it shows" } as const;
 
 const FIELDS: Fields = {
-  text: { kind: "text", label: NOTICE_LABELS.text, max: 120, min: 0 },
+  text: { kind: "text", label: NOTICE_LABELS.text, max: NOTICE_MAX, min: 0 },
   link: {
     kind: "object",
     label: NOTICE_LABELS.link,
