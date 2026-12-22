@@ -25,24 +25,20 @@ export function PriceListBlock({ content, variant, anchor, headingId }: BlockPro
           ) : null}
         </div>
         <div className={columns ? "mt-10" : ""}>
-          <ul role="list" className={columns && content.items.length > 1 ? "gap-x-12 md:columns-2 lg:gap-x-16" : ""}>
+          <ul role="list" className={columns ? (content.items.length > 1 ? "gap-x-12 md:columns-2 lg:gap-x-16" : "max-w-faq") : "border-b border-hairline"}>
             {content.items.map((item, index) => (
               <li key={index} className="flex break-inside-avoid flex-wrap items-baseline justify-end gap-x-6 gap-y-1 border-t border-hairline py-5">
-                <div className="min-w-0 flex-1 basis-40">
-                  <p className="font-ui text-item font-semibold wrap-anywhere" {...field(`/items/${index}/name`)}>
-                    <Text>{item.name}</Text>
-                  </p>
-                  {item.detail ? (
-                    <p className="mt-1 text-list text-ink-2" {...field(`/items/${index}/detail`)}>
-                      <Text>{item.detail}</Text>
-                    </p>
-                  ) : null}
-                </div>
-                <p className="shrink-0 text-right font-ui text-item font-medium tabular-nums">
-                  <span className="whitespace-nowrap" {...field(`/items/${index}/price`)}>
-                    <Text>{item.price}</Text>
-                  </span>
+                <p className="min-w-0 flex-1 basis-40 font-ui text-item font-semibold wrap-anywhere" {...field(`/items/${index}/name`)}>
+                  <Text>{item.name}</Text>
                 </p>
+                <p className="shrink-0 whitespace-nowrap font-ui text-item font-medium tabular-nums" {...field(`/items/${index}/price`)}>
+                  <Text>{item.price}</Text>
+                </p>
+                {item.detail ? (
+                  <p className="basis-full text-list text-ink-2" {...field(`/items/${index}/detail`)}>
+                    <Text>{item.detail}</Text>
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>

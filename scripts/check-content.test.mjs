@@ -593,7 +593,7 @@ test("registry problems: the real registry has none", async () => {
   assert.deepEqual(validateRegistry(registry), []);
   assert.deepEqual(
     libraryBlocks.map((def) => def.type),
-    ["hero", "highlights", "prose", "faq", "closing-cta", "contact-form", "form", "steps", "legal-sections", "video", "video-grid", "photo-text", "gallery", "latest-posts", "post-index", "business-details", "video-list", "episode-list", "testimonials", "team", "catalog", "quote-builder", "gift-card", "booking", "event-list"],
+    ["hero", "highlights", "prose", "faq", "closing-cta", "contact-form", "form", "steps", "legal-sections", "video", "video-grid", "photo-text", "gallery", "latest-posts", "post-index", "business-details", "video-list", "episode-list", "testimonials", "team", "catalog", "quote-builder", "gift-card", "booking", "event-list", "price-list", "offer", "before-after", "hiring"],
   );
 });
 
@@ -607,7 +607,8 @@ test("every library example validates", async () => {
     assert.ok(def.description.length > 20 && def.variants.every((v) => v.description.length > 0), `${def.type} describes itself`);
     const text = JSON.stringify(def.example);
     assert.ok(!text.includes("[["), `${def.type} example has no placeholder`);
-    assert.ok(!/\$\d/.test(text), `${def.type} example has no price`);
+    // A price list is a list of prices, so its example shows plainly made-up ones (build 12, PR 4b); no other example may.
+    if (def.type !== "price-list") assert.ok(!/\$\d/.test(text), `${def.type} example has no price`);
   }
 });
 
