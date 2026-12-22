@@ -121,6 +121,7 @@ const PHOTO_GONE = "One of those photos isn't in your uploads any more. Add it a
 const DESCRIBE_UNUSABLE = "The assistant couldn't describe these photos. Write a few words for each.";
 const NO_NOTES = "Type your notes first, then tidy them up.";
 const TITLE_TOO_LONG = `A title can have at most ${ASK_LIMITS.maxTidyTitleChars} letters.`;
+const TIDY_STRAY = "The assistant added a web address that isn't in your notes, so its post wasn't used and no asks were spent. Try again, or write it by hand.";
 const TIDY_UNFIT = "The assistant's post didn't fit your site's rules. Try again, or write it by hand.";
 
 const overMessage = (word: { plural: string }): string => `One publish can change at most ${BASE_PIECES_MAX} ${possessive(word.plural)} own prices, so Huston Logic will make this change for you.`;
@@ -413,14 +414,15 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /**
    * One paid call that saves nothing (describe, tidy): takes all of its credits just before it, gives them back only when no answer came,
-   * and reads the answer with `read`, where null is an answer that can't be used (the credits are kept: the AI answered).
+   * and reads the answer with `read`, where null is an answer that can't be used (the credits are kept: the AI answered)
+   * and `giveBack` one we withhold from the owner for their safety, with the words that say so (the credits go back; the cost still counts).
    */
   async function paid(
     owner: Owner,
     name: "describe" | "tidy",
     call: Omit<ProviderInput, "apiKey" | "model" | "fieldIds" | "fetch">,
     unusable: string,
-    read: (input: unknown) => { message: string; descriptions?: PhotoDescription[]; post?: TidyPost } | null,
+    read: (input: unknown) => { message: string; descriptions?: PhotoDescription[]; post?: TidyPost } | { giveBack: string } | null,
   ): Promise<{ status: number; body: DescribeAnswer & TidyAnswer }> {
     const cost = ASK_COSTS[name];
     const taken = await meter.take(await ownerKey(owner.email), cost);
@@ -441,6 +443,11 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       if (made === null) {
         log(`${name}_unusable`);
         return failed(200, "unusable", unusable);
+      }
+      if ("giveBack" in made) {
+        log(`${name}_withheld`);
+        await meter.refund(taken.charged);
+        return failed(200, "unusable", made.giveBack);
       }
       await meter.recordEnd("done");
       return { status: 200, body: { ok: true, outcome: "done", ...made, credits: await meter.credits() } };
@@ -488,6 +495,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const call = { ...prompt, tools: tidyTools(), forceTool: TIDY_TOOL, maxTokens: ASK_LIMITS.maxTidyOutputTokens, timeoutMs: ASK_LIMITS.tidyTimeoutMs };
     return paid(owner, "tidy", call, TIDY_UNFIT, (input) => {
       const post = readPost(input, notes);
+      if (post === "stray-address") return { giveBack: TIDY_STRAY };
       return post === null ? null : { post, message: "Here is your post. Read it through before you save it." };
     });
   }

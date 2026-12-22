@@ -299,7 +299,7 @@ export interface PhotoDescription {
 /**
  * The answers to POST /owner/edit/ask/describe and /owner/edit/ask/tidy. HTTP 200 for done and unusable (the AI answered, so the credits
  * are used); 400 for a request refused before the AI (no credit used); 429 for no-credits and too-fast; 502 for unavailable (the credits
- * were given back). Nothing is saved. `message` is always plain words.
+ * were given back). One unusable answer gives them back too: a post withheld because it names a web address the notes do not hold. Nothing is saved. `message` is always plain words.
  */
 export type ExtraOutcome = "done" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";
 
