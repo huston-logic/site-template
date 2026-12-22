@@ -126,15 +126,13 @@ test("a long post ends its change list with the preview line, and a short one do
   assert.ok(proposed.text.includes("Words that go on. ".repeat(100).trim()), "the whole body is shown, never cut");
 });
 
-test("a post's change list names a long body's old and new parts in full", async () => {
+test("a post's change list names only the part of the body that changed, as it was and as it is now", async () => {
   const t = site();
   const ai = aiApp(t);
   await publishAndMerge(t, ai, proposalId(await propose(ai, "Draft a post", [addItem("posts", "new-inspection-service", post())])));
   const proposed = await propose(ai, "Fix a sentence", [{ op: "set", item: "posts/new-inspection-service", pointer: "/body/1/text", value: "We look at the roof and the walls." }]);
-  assert.match(proposed.text, /Post, was:/);
-  assert.match(proposed.text, /Post, now:/);
-  assert.ok(proposed.text.includes('Part 2 (paragraph): "We look at the roof, the walls and the foundation, and we write down what we find."'));
-  assert.ok(proposed.text.includes('Part 2 (paragraph): "We look at the roof and the walls."'));
+  assert.ok(proposed.text.includes('  Post:\n    Part 2 (paragraph), was: "We look at the roof, the walls and the foundation, and we write down what we find."\n    Part 2 (paragraph), now: "We look at the roof and the walls."'), proposed.text);
+  assert.doesNotMatch(proposed.text, /Part [134]/);
 });
 
 test("a draft post cannot be saved with a status the editor does not allow, or a slug that is taken", async () => {

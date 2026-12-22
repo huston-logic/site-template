@@ -1,6 +1,6 @@
 // The change list's sections for collection items and the three settings files. Like change-list.ts, it is built from the
-// real before and after values (never from the operations), prints every value as quoted plain text, and never cuts an
-// item short: the owner reads every field and every body part.
+// real before and after values (never from the operations) and prints every value as quoted plain text. A new item is shown
+// whole. A changed post body shows only the parts that differ, each cut around what changed, and says so when changed words are cut.
 import type { AnyBlockDefinition, Field } from "../../src/blocks/schema.ts";
 import { CONTRAST_PAIRS, type ColorToken } from "../../src/brand/contrast-pairs.ts";
 import { CURATED_FONTS, FONT_ROLES, type FontRole } from "../../src/brand/fonts.ts";
@@ -101,6 +101,89 @@ function partLines(part: Part, n: number, ctx: Ctx): string[] {
 
 const bodyLines = (body: unknown, ctx: Ctx): string[] => parts(body).flatMap((part, i) => partLines(part, i + 1, ctx));
 
+/** A part of a changed body shows at most this many letters. */
+const PART_MAX = 300;
+/** The words kept before the first change in a part that is cut. */
+const PART_LEAD = 60;
+/** Ends the body's rows when some changed words are not in them. */
+export const CUT_LINE = 'Some changed words are cut short here with "…": offer the owner the preview link.';
+
+/** A part on one row: what it is, and its words (quoted when shown, unless they already hold their own quotes). */
+function partRow(part: Part, ctx: Ctx): { kind: string; words: string; bare: boolean } {
+  if (part.type === "heading") return { kind: `heading, level ${String(part.level)}`, words: inlineText(part.text), bare: true };
+  if (part.type === "paragraph") return { kind: "paragraph", words: inlineText(part.text), bare: true };
+  const [first, ...items] = partLines(part, 1, ctx);
+  const head = /^Part 1 \(([^)]*)\): ?/.exec(first);
+  return { kind: head?.[1] ?? "part", words: [first.slice(head?.[0].length ?? 0), ...items.map((item) => item.trim())].filter((line) => line !== "").join("; "), bare: false };
+}
+
+/** The longest run of pairs that match, in order, as [place in a, place in b]. */
+function matches<T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean): [number, number][] {
+  const best = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) best[i][j] = same(a[i], b[j]) ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+  const out: [number, number][] = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (same(a[i], b[j])) out.push([i++, j++]);
+    else if (best[i + 1][j] >= best[i][j + 1]) i += 1;
+    else j += 1;
+  }
+  return out;
+}
+
+const lowHalf = (words: string, at: number): boolean => /[\udc00-\udfff]/.test(words.charAt(at));
+
+/** Words cut to PART_MAX letters around the change that starts at `from` and ends at `to`; `hidden` when some of that change is cut off. */
+function excerpt(words: string, from: number, to: number): { words: string; hidden: boolean } {
+  if (words.length <= PART_MAX) return { words, hidden: false };
+  let start = Math.max(0, Math.min(from - PART_LEAD, words.length - PART_MAX));
+  let end = Math.min(words.length, start + PART_MAX);
+  // Never half of an emoji.
+  if (lowHalf(words, start)) start -= 1;
+  if (lowHalf(words, end)) end -= 1;
+  return { words: `${start > 0 ? "…" : ""}${words.slice(start, end)}${end < words.length ? "…" : ""}`, hidden: to > end };
+}
+
+/** What changed in a post's body, one row for each part taken out or added and two for each part changed, in order. */
+export function bodyChanges(was: unknown, now: unknown, ctx: Ctx): string[] {
+  const before = parts(was).map((part) => partRow(part, ctx));
+  const after = parts(now).map((part) => partRow(part, ctx));
+  type Row = (typeof before)[number];
+  const out: string[] = [];
+  let hidden = false;
+  const show = (row: Row, from: number, to: number): string => {
+    const cut = excerpt(row.words, from, to);
+    hidden ||= cut.hidden;
+    return row.bare ? quote(cut.words) : cut.words;
+  };
+  const takesOut = (at: number) => void out.push(`Takes out part ${at + 1} (${before[at].kind}): ${show(before[at], 0, before[at].words.length)}`);
+  const adds = (at: number) => void out.push(`Adds part ${at + 1} (${after[at].kind}): ${show(after[at], 0, after[at].words.length)}`);
+  const changes = (i: number, j: number): void => {
+    const [old, next] = [before[i], after[j]];
+    const least = Math.min(old.words.length, next.words.length);
+    let head = 0;
+    while (head < least && old.words[head] === next.words[head]) head += 1;
+    let tail = 0;
+    while (tail < least - head && old.words[old.words.length - 1 - tail] === next.words[next.words.length - 1 - tail]) tail += 1;
+    out.push(`Part ${i + 1} (${old.kind}), was: ${show(old, head, old.words.length - tail)}`, `Part ${j + 1} (${next.kind}), now: ${show(next, head, next.words.length - tail)}`);
+  };
+  let [i, j] = [0, 0];
+  const same = (a: Row, b: Row): boolean => a.kind === b.kind && a.words === b.words;
+  const family = (row: Row): string => row.kind.split(/[ ,]/)[0].replace(/^(numbered|bulleted)$/, "list");
+  for (const [keptOld, keptNew] of [...matches(before, after, same), [before.length, after.length] as const]) {
+    // Between two parts that stayed, parts of one kind are read as changed; the rest were taken out or added.
+    const [fromOld, fromNew] = [i, j];
+    const pairs = matches(before.slice(i, keptOld), after.slice(j, keptNew), (a, b) => family(a) === family(b));
+    for (const [x, y] of [...pairs, [keptOld - fromOld, keptNew - fromNew] as const]) {
+      while (i < fromOld + x) takesOut(i++);
+      while (j < fromNew + y) adds(j++);
+      if (i < keptOld && j < keptNew) changes(i++, j++);
+    }
+    [i, j] = [keptOld + 1, keptNew + 1];
+  }
+  if (out.length === 0) return ["No words change."];
+  return hidden ? [...out, CUT_LINE] : out;
+}
+
 function fieldsWithoutBody(def: CollectionDefinition): Field {
   const rest = Object.fromEntries(Object.entries(def.fields as Record<string, Field>).filter(([name]) => name !== "body"));
   return { kind: "object", label: "", fields: rest };
@@ -185,8 +268,7 @@ function itemSection(key: string, old: unknown, now: unknown, ctx: Ctx, pricing:
     diffValue(withoutStatusAndBody(old), withoutStatusAndBody(now), objectDef, [], entries, ctx);
     lines.push(...render(entries));
     if (hasBody && !deepEqual(old.body, now.body)) {
-      lines.push("  Post, was:", ...bodyLines(old.body, ctx).map((line) => `    ${line}`));
-      lines.push("  Post, now:", ...bodyLines(now.body, ctx).map((line) => `    ${line}`));
+      lines.push("  Post:", ...bodyChanges(old.body, now.body, ctx).map((line) => `    ${line}`));
     }
   }
   if (kind === "catalog" && pricing !== null && (!isObject(old) || !deepEqual(old.price, now.price))) {
