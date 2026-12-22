@@ -74,7 +74,7 @@ test("every word and link of the frame is the sample's, and no placeholder shows
   await expect(page.locator('[data-block="latest-posts"] article')).toHaveCount(2);
 });
 
-test("the demo starts, and each kind of thing opens a sheet that can change it", async ({ page }, testInfo) => {
+test("the demo starts, and each kind of thing opens what can change it", async ({ page }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);
   await startDemo(page, SAMPLE_PATH);
@@ -105,10 +105,11 @@ test("the hours come from the sample business, and a change to them shows on the
   const touch = isTouch(testInfo);
   await startDemo(page, SAMPLE_PATH);
   const hours = details(page).locator('[data-hl-f="/hours"]');
-  // The editor has no slot for the hours themselves yet (a tap on them says so), so the way to them is the Business screen.
+  // A tap on the hours opens the Business screen, scrolled to them.
   await press(hours.locator("dd").first(), touch);
-  await expect(sheet(page)).toBeVisible();
-  const view = await openScreen(page, sheet(page), "Business", touch);
+  const view = sheet(page, "Business");
+  await expect(view).toBeVisible();
+  await expect(view.getByText("Opening hours", { exact: true })).toBeInViewport();
   await expect(view.getByLabel("Monday opens", { exact: true })).toHaveValue("08:00");
   await expect(view.getByLabel("Saturday closes", { exact: true })).toHaveValue("13:00");
   await view.getByLabel("Saturday closes", { exact: true }).fill("15:00");

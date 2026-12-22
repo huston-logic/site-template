@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders, openMore } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
 // the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send this to Huston Logic. Every
@@ -18,27 +18,25 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     return bar;
   };
 
-  test("a headline opens the tiles: Text, the grid, the ask row; Text opens the top card", async ({ page }, testInfo) => {
+  test("a headline is typed at once; its More is the tiles, without the ask line", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
-    await headline(page).scrollIntoViewIfNeeded();
-    await (touch ? headline(page).tap() : headline(page).click());
-    const dlg = sheet(page, HEADLINE_LABEL);
-    await expect(dlg).toBeVisible();
-    await expect(tile(dlg, "Text")).toBeFocused();
+    const dlg = await openMore(page, headline(page), touch, HEADLINE_LABEL);
+    await expect(tile(dlg, "Section")).toBeFocused();
     for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
-    await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toBeVisible();
-    await expect(dlg.getByText("About: this headline", { exact: true })).toBeVisible();
-    await expect(dlg.getByText("This headline", { exact: true })).toHaveCount(0);
+    await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toHaveCount(0);
+    await expect(dlg.getByText("About: this headline", { exact: true })).toBeHidden();
     // The tiles fit without scrolling, and the sheet is about half the screen at most.
     const fits = await dlg.locator(".sbody").evaluate((n) => n.scrollHeight <= n.clientHeight + 1);
     expect(fits).toBe(true);
     expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
-    for (const name of ["Text", "Section", "Switch page", "New", "Style"]) expect((await tile(dlg, name).boundingBox())!.height).toBeGreaterThanOrEqual(64);
+    for (const name of ["Section", "Switch page", "New", "Style"]) expect((await tile(dlg, name).boundingBox())!.height).toBeGreaterThanOrEqual(64);
     await axeClean(page);
-    // With the ask box off, Text goes straight to typing.
-    await (touch ? tile(dlg, "Text").tap() : tile(dlg, "Text").click());
+    // Back leaves More, and a tap on the words is typing.
+    await press(tile(dlg, "Back"), touch);
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+    await press(headline(page), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     if (touch) await expect(page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox")).toBeFocused();
     else await expect(page.locator("[contenteditable]")).toBeFocused();
@@ -57,12 +55,8 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(label).toContainText("Call me now");
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
 
-    await (touch ? label.tap() : label.click());
-    const dlg = sheet(page, "Button");
-    await expect(dlg).toBeVisible();
-    const screen = await openScreen(page, dlg, "Button", touch);
-    await (touch ? screen.getByRole("button", { name: "Change where it goes" }).tap() : screen.getByRole("button", { name: "Change where it goes" }).click());
-    const goes = sheet(page, "Change where it goes");
+    const dlg = await openMore(page, label, touch, "Button");
+    const goes = await openScreen(page, dlg, "Where it goes", touch, "Change where it goes");
     await expect(goes.getByText(`Goes to: ${before}`)).toBeVisible();
     await axeClean(page);
     // A bad address is refused in words; a page of the site is saved.
@@ -81,14 +75,14 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await ready(page);
     // The template's page cannot move its middle section, so one is added first (New, then Section).
-    await (touch ? headline(page).tap() : headline(page).click());
+    await openMore(page, headline(page), touch);
     const add = await openScreen(page, sheet(page), "New", touch);
     await add.getByRole("button", { name: "Section", exact: true }).click();
     await sheet(page, "Add a section").getByRole("button", { name: /^Questions and answers/ }).click();
     const fresh = page.locator('[data-hl-sect="new"] [data-hl-f]').first();
     await fresh.scrollIntoViewIfNeeded();
     const before = await order(page);
-    await (touch ? fresh.tap() : fresh.click());
+    await openMore(page, fresh, touch);
     const screen = await openScreen(page, sheet(page), "Section", touch);
     await axeClean(page);
     await screen.getByRole("button", { name: "Move down" }).click();
@@ -102,7 +96,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const bar = await ready(page);
     await changeWords(page, headline(page), touch, "A headline for the tour");
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
-    await (touch ? headline(page).tap() : headline(page).click());
+    await openMore(page, headline(page), touch);
     const pages = await openScreen(page, sheet(page), "Switch page", touch);
     await expect(pages.locator('[aria-current="page"]')).toHaveCount(1);
     await axeClean(page);
@@ -115,7 +109,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(bar.getByText("2 unpublished changes")).toBeVisible();
 
-    await (touch ? headline(page).tap() : headline(page).click());
+    await openMore(page, headline(page), touch);
     const again = await openScreen(page, sheet(page), "Switch page", touch);
     await again.getByRole("button", { name: OTHER_PAGE.name, exact: true }).click();
     await expect(page).toHaveURL(otherPageUrl("$"));
@@ -127,12 +121,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const bar = await ready(page);
     const phone = page.locator('footer [data-hl-doc="settings:business"] [data-hl-f="/phone"]');
     await phone.scrollIntoViewIfNeeded();
-    const dlg = await (async () => {
-      await (touch ? phone.tap() : phone.click());
-      const d = sheet(page, "Phone number");
-      await expect(d).toBeVisible();
-      return d;
-    })();
+    const dlg = await openMore(page, phone, touch, "Phone number");
     await expect(dlg.getByText(EVERY)).toBeVisible();
     await axeClean(page);
     await page.keyboard.press("Escape");
@@ -146,7 +135,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
   test("Style: a color changes the page at once, an unreadable one is refused in words, and the review shows the preview", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
-    await (touch ? headline(page).tap() : headline(page).click());
+    await openMore(page, headline(page), touch);
     const style = await openScreen(page, sheet(page), "Style", touch);
     if (await brandFixedRefusal(style)) return;
     await expect(style.getByText(EVERY)).toBeVisible();
@@ -193,7 +182,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await img.scrollIntoViewIfNeeded();
     await (touch ? img.tap() : img.click());
     const dlg = sheet(page, "Photo");
-    await expect(tile(dlg, "Image")).toHaveCount(0);
+    await expect(tile(dlg, "Choose a photo")).toHaveCount(0);
     const send = await openScreen(page, dlg, "Send this to Huston Logic", touch);
     await expect(send.getByText("Huston Logic reads it and replies. Nothing on your site changes.")).toBeVisible();
     await axeClean(page);
@@ -208,7 +197,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
     const before = await order(page);
-    await (touch ? headline(page).tap() : headline(page).click());
+    await openMore(page, headline(page), touch);
     const view = await openScreen(page, sheet(page), "New", touch);
     await axeClean(page);
     await view.getByRole("button", { name: "Section", exact: true }).click();
@@ -267,8 +256,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     const img = holder.locator("img");
     const alt = await img.getAttribute("alt");
     const sheetNow = await openSheet(page, holder, touch, "Photo");
-    const image = await openScreen(page, sheetNow, "Image", touch);
-    await press(image.getByRole("button", { name: "Pick from your files" }), touch);
+    await press(sheetNow.getByRole("button", { name: "Pick from your files" }), touch);
     const picker = sheet(page, "Pick from your files");
     await expect(picker.getByRole("button", { name: "team", exact: true })).toBeVisible();
     await expect(picker.getByText("menu", { exact: true })).toHaveCount(0);

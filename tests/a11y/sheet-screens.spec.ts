@@ -4,7 +4,7 @@ import { siteConfig } from "../../site.config";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
-import { assets, brandFixedRefusal, chooseFile, headline, HEADLINE, HEADLINE_LABEL, JPEG, makeRig, openScreen, openSheet, ownerSession, pageFiles, PNG, routeOwner, sheet, tile, type OwnerRig, webkitHeaders, blocksHydrated } from "./edit-sheet-support";
+import { assets, brandFixedRefusal, chooseFile, headline, HEADLINE, HEADLINE_LABEL, JPEG, makeRig, openScreen, openSheet, ownerSession, pageFiles, PNG, routeOwner, sheet, tile, type OwnerRig, webkitHeaders, blocksHydrated, openAsk, openThing, startWords } from "./edit-sheet-support";
 
 // The pictures for the pull request: the tile sheet at 390 by 844, at twice the pixels, one PNG per screen, on a light and on a dark
 // section, for the owner and for the demo, saved to docs/proposals/edit-mode-tile-screens/ (or SHEET_SCREENS_DIR). Only with SHEET_SCREENS=1, in Chromium, so CI never runs it:
@@ -89,31 +89,34 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
   };
-  // Words: the tiles, and with the ask box on the Text screen and the ask.
+  // Words: the card they are typed in, More, and with the ask box on the ask.
+  await startWords(page, t.words, true);
+  await snap("01-card-text");
+  await page.keyboard.press("Escape");
   let dlg = await openSheet(page, t.words, true);
-  await snap("01-tiles-text");
-  if (ask) {
-    const text = await openScreen(page, dlg, "Text", true);
-    await snap("02-text-screen");
-    await text.getByRole("button", { name: "Rewrite it for me" }).tap();
-    await expect(sheet(page)).toBeVisible();
-    await snap("03-ask");
-  }
+  await snap("02-more-text");
   await leave();
-  // A button: its tiles, its screen, and where it goes.
+  if (ask) {
+    await openAsk(page, t.words, true);
+    await snap("03-ask");
+    await leave();
+  }
+  // A button: its More, how it looks, and where it goes.
   dlg = await openSheet(page, t.button, true);
-  await snap("04-tiles-button");
-  const buttonScreen = await openScreen(page, dlg, "Button", true);
-  await snap("05-button-screen");
-  await buttonScreen.getByRole("button", { name: "Change where it goes" }).tap();
-  await expect(sheet(page, "Change where it goes")).toBeVisible();
+  await snap("04-more-button");
+  if ((await tile(dlg, "How it looks").count()) > 0) {
+    const looks = await openScreen(page, dlg, "How it looks", true);
+    await snap("05-button-looks");
+    await looks.getByRole("button", { name: "Back", exact: true }).tap();
+  }
+  await openScreen(page, dlg, "Where it goes", true, "Change where it goes");
   await snap("06-link-screen");
   await leave();
-  // A photo: its tiles and screen.
-  dlg = await openSheet(page, t.photo, true);
-  await snap("07-tiles-photo");
-  await openScreen(page, dlg, "Image", true);
-  await snap("08-image-screen");
+  // A photo: its own screen, and its description.
+  dlg = await openThing(page, t.photo, true);
+  await snap("07-photo");
+  await openScreen(page, dlg, "Describe it", true);
+  await snap("08-describe");
   await leave();
   // A fixed image: nothing to change here, so the way to ask.
   await page.evaluate((host) => {
@@ -128,8 +131,8 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
     wrap.prepend(img);
   }, t.fixedHost);
   const fixed = page.locator("#fixed-test-img");
-  dlg = await openSheet(page, fixed, true);
-  await snap("09-tiles-fixed");
+  dlg = await openThing(page, fixed, true);
+  await snap("09-fixed");
   await openScreen(page, dlg, "Send this to Huston Logic", true);
   await snap("10-send");
   await leave();
@@ -174,8 +177,7 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
   await snap("21-files");
   await leave();
   dlg = await openSheet(page, t.photo, true);
-  const image = await openScreen(page, dlg, "Image", true);
-  await image.getByRole("button", { name: "Pick from your files" }).tap();
+  await dlg.getByRole("button", { name: "Pick from your files" }).tap();
   await expect(sheet(page, "Pick from your files").getByRole("button").nth(2)).toBeVisible();
   await snap("22-picker");
   await leave();
@@ -240,9 +242,8 @@ test("the demo's tiles and screens, light and dark", async ({ page, browserName 
   await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
   // The ask box shows once the demo's status has come back.
   await expect.poll(async () => {
-    const dlg = await openSheet(page, targets(page, "light").words, true);
-    await tile(dlg, "Text").tap();
-    const there = await sheet(page, "Text").count();
+    const dlg = await openAsk(page, targets(page, "light").words, true);
+    const there = await dlg.getByRole("group", { name: /^Or pick one/ }).count();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
     return there;
@@ -266,8 +267,6 @@ test("the owner's hint, the top card and the live celebration", async ({ page, c
   await shot(page, "00-hint.png");
   const hero = headline(page);
   await hero.tap();
-  await sheet(page, HEADLINE_LABEL).getByRole("button", { name: "Text", exact: true }).tap();
-  await sheet(page, "Text").getByRole("button", { name: "Change the words", exact: true }).tap();
   const box = page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox");
   await expect(box).toBeFocused();
   await box.fill("Warm bread, every morning");

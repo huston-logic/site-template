@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, openScreen, openSheet, ownerSession, sheet } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, ownerSession, sheet, openAsk } from "./edit-sheet-support";
 
 // Big builds (design 2026-12-13-edit-mode-big-asks-design.md, B9), off by default, in a real browser at 390 wide, signed in as the owner.
 // The Worker runs with the rig's scripted fake AI ("calculator" is a big ask) and a mock build runner: no real build exists yet.
@@ -22,11 +22,8 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
 }
 
 async function bigAsk(page: Page, touch: boolean): Promise<Locator> {
-  const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
-  const text = await openScreen(page, dlg, "Text", touch);
-  await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   const view = sheet(page);
-  await expect(view).toBeVisible();
   await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
   await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
   await expect(view.getByText("This needs Huston Logic to build.")).toBeVisible();

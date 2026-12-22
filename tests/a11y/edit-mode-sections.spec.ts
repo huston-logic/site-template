@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_TEXT, SECOND_TITLE, sheet, SITE, type OwnerRig } from "./edit-sheet-support";
+import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_TEXT, SECOND_TITLE, sheet, SITE, type OwnerRig, openMore } from "./edit-sheet-support";
 
 // Edit mode's sections and new pages in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S9), at
 // phone width, as the sheet shows them since build 5: a tap on a section's words opens the sheet, whose "This section" and "This page"
@@ -12,31 +12,19 @@ const secondOf = (page: Page): Locator => page.locator(SECOND_TEXT.selector).fir
 
 /** Opens the sheet on a thing and its Section screen (Move up, Move down, Remove). */
 async function sectionRows(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
-  await thing.scrollIntoViewIfNeeded();
-  await activate(page, thing, touch);
-  const dlg = sheet(page);
-  await expect(dlg).toBeVisible();
-  await expect(dlg.locator(":focus")).toHaveCount(1);
+  const dlg = await openMore(page, thing, touch);
   return openScreen(page, dlg, "Section", touch);
 }
 
 /** Opens the sheet on a thing and its New screen (Section, Page). */
 async function newRows(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
-  await thing.scrollIntoViewIfNeeded();
-  await activate(page, thing, touch);
-  const dlg = sheet(page);
-  await expect(dlg).toBeVisible();
-  await expect(dlg.locator(":focus")).toHaveCount(1);
+  const dlg = await openMore(page, thing, touch);
   return openScreen(page, dlg, "New", touch);
 }
 
 /** Opens the sheet on a thing and its Page screen (your pages, this page's details). */
 async function pageRows(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
-  await thing.scrollIntoViewIfNeeded();
-  await activate(page, thing, touch);
-  const dlg = sheet(page);
-  await expect(dlg).toBeVisible();
-  await expect(dlg.locator(":focus")).toHaveCount(1);
+  const dlg = await openMore(page, thing, touch);
   return openScreen(page, dlg, "Switch page", touch);
 }
 

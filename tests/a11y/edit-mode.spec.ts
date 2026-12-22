@@ -3,7 +3,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { editableFields } from "../../src/edit-mode/fields";
-import { activate, axeClean, changeWords, chooseFile, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openScreen, openSheet, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, routeOwner, sheet, startWords, type OwnerRig, webkitHeaders, blocksHydrated } from "./edit-sheet-support";
+import { activate, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openScreen, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, routeOwner, sheet, startWords, type OwnerRig, webkitHeaders, blocksHydrated, openThing, openChooser } from "./edit-sheet-support";
 
 // Edit mode in a real browser: the built site, with every /owner/** request answered by the real Worker route code over the
 // editor's fakes (a fake sign-in, fake GitHub, KV and uploads). Since build 5 every change starts with a tap (or Enter) on the thing,
@@ -44,7 +44,7 @@ test.describe("Edit mode on the home page", () => {
     await expect(node).toHaveAttribute("tabindex", "0");
     const original = await node.innerText();
 
-    // Tap (or Enter) opens the sheet; Change the words starts the edit: in the top card on a touch screen, in place with the keyboard.
+    // Tap (or Enter) starts the edit: in the top card on a touch screen, in place with the keyboard.
     const box = await startWords(page, node, touch);
     await axeClean(page);
     if (touch) {
@@ -160,17 +160,15 @@ test.describe("Edit mode on a photo", () => {
     const holder = page.locator('[data-block="photo-text"] [data-hl-f="/image"]');
     await expect(holder).toHaveAttribute("tabindex", "0");
     await expect(page.locator("button[aria-label^='Change photo']")).toHaveCount(0);
-    await openSheet(page, holder, touch, "Photo");
+    await openThing(page, holder, touch, "Photo");
     // The sheet is one dialog whose name follows its screen, so it is found by role alone from here on.
     const dlg = sheet(page);
     await axeClean(page);
-    await openScreen(page, dlg, "Image", touch);
-
-    const chooser = page.waitForEvent("filechooser");
-    await press(dlg.getByRole("button", { name: "Take or choose a photo" }), touch);
-    await chooseFile(page, await chooser, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
-    await expect(dlg.getByText("Photo added.")).toBeVisible();
+    await openChooser(page, dlg, touch, { name: "team.jpg", mimeType: "image/jpeg", buffer: Buffer.from(JPEG) });
+    await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
+    await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await axeClean(page);
+    await openScreen(page, dlg, "Describe it", touch);
 
     // The description is required.
     const description = dlg.getByLabel("Describe the photo");
@@ -187,8 +185,7 @@ test.describe("Edit mode on a photo", () => {
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
 
     // The crop is its own row: Choose what shows.
-    await openSheet(page, holder, touch, "Photo");
-    await openScreen(page, dlg, "Image", touch);
+    await openThing(page, holder, touch, "Photo");
     await press(dlg.getByRole("button", { name: "Choose what shows" }), touch);
     await axeClean(page);
     await dlg.getByLabel("Top").check();

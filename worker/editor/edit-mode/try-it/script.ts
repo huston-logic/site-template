@@ -2521,7 +2521,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var SAMPLE_CONNECT = /\s+(?:a|an|the|and|or|of|to|for|with|in|on|at|by|your|our|my|that|is|are)$/i;
     var SAMPLE_SHORT = "Short and clear";
     var SAMPLE_CREDITS = 5;
-    var SAMPLE_LINE = "On your own site you type or speak anything here.";
     var SAMPLE_WORDS = {
       heading: ["Welcome. Glad you're here.", "Glad you're here"],
       text: ["I'm glad you're here. Tell me what you need and I'll help you find the next step.", "I'm glad you're here. Tell me what you need.", "Tell me what you need."],
@@ -2564,8 +2563,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       while (SAMPLE_CONNECT.test(out)) out = out.replace(SAMPLE_CONNECT, "");
       return out.split(" ").length >= 2 && out.length < plain.length ? out : null;
     }
-    function sampleSmall() {
-      var h = sampleHeading();
+    /* The page's headline, or the headline that was tapped. */
+    function sampleSmall(slot) {
+      var h = slot ? (sampleSlots().indexOf(slot) >= 0 ? slot : null) : sampleHeading();
       if (!h) return null;
       var value = sampleShorter(shown(h));
       if (!value || !sampleFits(h, value)) return null;
@@ -2764,66 +2764,50 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       nodes.push(acts);
       showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: null });
     }
-    /* The sample asks sit right under the greyed-out line on the first sheet, as compact buttons (build 11, A8). */
-    function samplesNode() {
-      var small = sampleSmall();
+    /* The sample asks under the line on the Ask screen: first the ones about the thing that was tapped (each says what it fits), then the ones about the whole page. */
+    function samplesNode(ctx) {
+      var slot = ctx && ctx.slot;
+      var isA = ctx && ctx.piece ? "piece" : slot && ctx.kind === "text" ? fieldName(slot).kind : ctx ? ctx.kind : "";
+      var small = isA === "headline" ? sampleSmall(slot) : null;
       var medium = sampleMedium();
       var us = sampleUs();
       var events = sampleEvents();
       var prices = samplePrices();
+      var all = [
+        { sample: small, key: "sample-small", fits: ["headline"], run: function () { samplePlay(small, true); } },
+        { sample: prices, key: "sample-prices", fits: ["piece"], run: function () { samplePriceSay(prices); } },
+        { sample: medium, key: "sample-medium", fits: ["whole"], run: function () { sampleSayBack(medium, null, "build"); } },
+        { sample: us, key: "sample-us", fits: ["whole"], run: function () { sampleSayBack(us, null, "send"); } },
+        { sample: events, key: "sample-events", fits: ["whole"], run: function () { sampleSayBack(events, null, "build"); } }
+      ].filter(function (x) { return !!x.sample; });
       var wrap = el("div", "samples");
-      var lead = el("p", "cl", "Try a sample:");
-      lead.id = "hl-samples-label";
-      wrap.appendChild(lead);
-      /* One row that scrolls sideways, so the tiles below stay on the screen. Every chip is a button, so the keyboard reaches the row. */
-      var row = el("div", "samplerow");
-      row.setAttribute("role", "group");
-      row.setAttribute("aria-labelledby", "hl-samples-label");
-      var add = function (sample, key, run) {
-        var b = button(sample.ask, "samplechip", null);
-        b.setAttribute("data-act", key);
-        b.setAttribute("data-sample", "1");
-        b.addEventListener("click", function () { sh.lastAct = key; run(); });
-        row.appendChild(b);
-        return b;
+      var group = function (words, id, list) {
+        if (list.length === 0) return;
+        var label = el("p", "cl", words);
+        var row = el("div", "samplerow");
+        row.setAttribute("role", "group");
+        label.id = id;
+        row.setAttribute("aria-labelledby", id);
+        wrap.appendChild(label);
+        list.forEach(function (x) {
+          var b = button(x.sample.ask, "samplechip", function () { sh.lastAct = x.key; sh.tile = x.key; x.run(); });
+          b.setAttribute("data-act", x.key);
+          b.setAttribute("data-sample", "1");
+          row.appendChild(b);
+        });
+        wrap.appendChild(row);
       };
-      if (small) add(small, "sample-small", function () { samplePlay(small, true); });
-      if (medium) add(medium, "sample-medium", function () { sampleSayBack(medium, null, "build"); });
-      add(us, "sample-us", function () { sampleSayBack(us, null, "send"); });
-      add(events, "sample-events", function () { sampleSayBack(events, null, "build"); });
-      if (prices) add(prices, "sample-prices", function () { samplePriceSay(prices); });
-      wrap.appendChild(row);
+      group("Try a sample:", "hl-samples-label", all.filter(function (x) { return x.fits.indexOf(isA) >= 0; }));
+      group("For the whole page:", "hl-samples-whole", all.filter(function (x) { return x.fits.indexOf("whole") >= 0; }));
       wrap.appendChild(el("p", "help", "These are prepared answers, not a live AI. Nothing is sent or saved."));
       return wrap;
     }
     SAMPLES = samplesNode;
-    /* The line is greyed out (a disabled box, a microphone that says it is off) with what it will do on the owner's own site. */
-    var sampleBaseBuildUi = buildUi;
-    buildUi = function () {
-      sampleBaseBuildUi();
-      line.box.disabled = true;
-      line.off = true;
-      line.offWords = SAMPLE_LINE;
-      linePaintSend();
-      /* Send and the microphone stay on the keyboard's path, switched off in words: they say what the demo's note says. */
-      line.mic.setAttribute("aria-disabled", "true");
-      line.mic.setAttribute("aria-describedby", "hl-line-demo");
-      var note = el("p", "linenote", SAMPLE_LINE);
-      note.id = "hl-line-demo";
-      line.status.parentNode.insertBefore(note, line.status);
-      line.box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-demo");
-    };
+    /* The line is live: a free command runs in this tab, and anything else is answered with the samples under it. */
+    EXTRA.noAsk = "On your own site, this asks the AI. Try a sample below.";
     trySample = function () {
       var small = sampleSmall();
       if (small) samplePlay(small, false);
-    };
-    askRowsOk = function () { return !!st && !!st.page && !noAskHere && !T.noEdit; };
-    suggestOk = function () { return false; };
-    /* "Rewrite it for me" and the ask rows lead to the samples: back to the tiles, with the cursor on the first sample. */
-    askAbout = function () {
-      if (!sh.open) return;
-      sh.keepFocus = sampleSmall() ? "sample-small" : sampleMedium() ? "sample-medium" : "sample-us";
-      renderMain();
     };
   }
 
@@ -2855,10 +2839,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var ctx = slot ? ctxFor(slot.node) : null;
       if (!ctx) return;
       slot.node.scrollIntoView({ block: "center", behavior: "auto" });
-      openSheet(ctx);
-      if (ctx.kind === "text") textView(ctx);
+      openThing(ctx);
     } else if (step === "style") {
-      openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Style", note: "", sectionKey: null, sectionName: "", href: "" });
+      openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Style", note: "", sectionKey: null, sectionName: "", href: "", bare: true });
       styleView(sh.ctx);
     } else if (step === "sample" && trySample) trySample();
   }

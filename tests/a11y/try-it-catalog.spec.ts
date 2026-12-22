@@ -35,10 +35,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await page.goto("/blocks?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    const dlg = await openAt(page, card(page, FIRST.slug), touch);
-    await expect(dlg.locator(".tiles button").first()).toHaveAccessibleName("Piece");
-    await expect(tile(dlg, "Catalog")).toBeVisible();
-    await activate(page, tile(dlg, "Piece"), touch);
+    await openAt(page, card(page, FIRST.slug), touch);
     const view = sheet(page, PIECE);
     await expect(view).toBeVisible();
     await expect(nameLine(view)).toHaveText(FIRST_NAME);
@@ -59,15 +56,13 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
 
     await page.reload();
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
-    const back = await openAt(page, card(page, FIRST.slug), touch);
-    await activate(page, tile(back, "Piece"), touch);
+    await openAt(page, card(page, FIRST.slug), touch);
     const kept = sheet(page, PIECE);
     await expect(nameLine(kept)).toHaveText("Tall jug, tried here");
     await expect(kept.getByText("Not available right now", { exact: true })).toBeVisible();
     // The example's own unavailable piece can be made available again.
     await page.keyboard.press("Escape");
-    const other = await openAt(page, card(page, UNAVAILABLE.slug), touch);
-    await activate(page, tile(other, "Piece"), touch);
+    await openAt(page, card(page, UNAVAILABLE.slug), touch);
     const free = sheet(page, PIECE);
     await press(free.getByRole("button", { name: "Mark available" }), touch);
     await expect(free.getByRole("button", { name: "Mark unavailable" })).toBeVisible();
@@ -80,7 +75,8 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const dlg = await openAt(page, card(page, FIRST.slug), touch);
-    await activate(page, tile(dlg, "Catalog"), touch);
+    await activate(page, tile(dlg, "More"), touch);
+    await activate(page, tile(sheet(page, "More"), "Catalog"), touch);
     const list = sheet(page, "Your pieces");
     await expect(list.getByText("Nothing here.")).toBeVisible();
     await axeClean(page);
@@ -107,7 +103,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await press(piece.getByRole("button", { name: "Hide from the site" }), touch);
     await expect(piece.getByText("Hidden from your site")).toBeVisible();
     await press(piece.getByRole("button", { name: "Back" }), touch);
-    await activate(page, tile(sheet(page), "Catalog"), touch);
+    await activate(page, tile(sheet(page, "More"), "Catalog"), touch);
     const again = sheet(page, "Your pieces");
     await expect(again.getByRole("button", { name: "Tried bowl" })).toHaveAccessibleDescription("Hidden");
   });
@@ -118,8 +114,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     // The demo is ready (its tap listener is attached) once the bar says so; a tap before that follows the card's own link.
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    const dlg = await openAt(page, card(page, FIRST.slug), touch);
-    await activate(page, tile(dlg, "Piece"), touch);
+    await openAt(page, card(page, FIRST.slug), touch);
     const view = sheet(page, PIECE);
     await expect(nameLine(view)).toHaveText(FIRST_NAME);
     const prices = view.getByRole("group", { name: "Prices" });
@@ -134,8 +129,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await page.reload();
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
-    const back = await openAt(page, card(page, FIRST.slug), touch);
-    await activate(page, tile(back, "Piece"), touch);
+    await openAt(page, card(page, FIRST.slug), touch);
     await expect(sheet(page, PIECE).getByText("Visitors see: $70 to $90").first()).toBeVisible();
   });
 
@@ -159,7 +153,8 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await page.goto("/blocks?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    const dlg = await openAt(page, card(page, piece.slug), touch);
+    const dlg = sheet(page, "Ask");
+    await activate(page, tile(await openAt(page, card(page, piece.slug), touch), "Ask"), touch);
     await expect(dlg.getByRole("group", { name: "Try a sample:" }).getByRole("button", { name: asked, exact: true })).toBeVisible();
     await activate(page, dlg.getByRole("button", { name: asked, exact: true }), touch);
 
@@ -177,8 +172,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
 
     const open = async (): Promise<Locator> => {
-      const first = await openAt(page, card(page, piece.slug), touch);
-      await activate(page, tile(first, "Piece"), touch);
+      await openAt(page, card(page, piece.slug), touch);
       const view = sheet(page, PIECE);
       await expect(view).toBeVisible();
       await expect(nameLine(view)).toHaveText(name);

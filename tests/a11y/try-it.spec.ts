@@ -4,7 +4,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
-import { activate, axeClean, chooseFile, expectNoWrites, headline as heroHeadline, HEADLINE_LABEL, isTouch, openScreen, openSheet, OTHER_PAGE, otherPageUrl, PNG, press, sheet, startWords, tile, watch, webkitHeaders, blocksHydrated } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, headline as heroHeadline, HEADLINE_LABEL, isTouch, openScreen, OTHER_PAGE, otherPageUrl, PNG, press, sheet, startWords, watch, webkitHeaders, blocksHydrated, openAsk, openThing, openChooser } from "./edit-sheet-support";
 
 // Try-it mode in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T12): the built site, opened the
 // way a visitor opens it. Nothing here is signed in, and no request may go to the owner's routes or write anything.
@@ -143,17 +143,16 @@ test("a photo is read in the browser, shown on the page, and put back by Reset",
   // when the edit ends.
   await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
 
-  // The photo is tapped like the words: the sheet, then Swap photo; the old "Change photo" button and dialog are gone.
+  // The photo is tapped like the words: one big button, Choose a photo; the old "Change photo" button and dialog are gone.
   await expect(page.locator("button[aria-label^='Change photo']")).toHaveCount(0);
-  await openSheet(page, holder, touch, "Photo");
+  await openThing(page, holder, touch, "Photo");
   const dlg = sheet(page);
   await axeClean(page);
-  await openScreen(page, dlg, "Image", touch);
-  const chooser = page.waitForEvent("filechooser");
-  await press(dlg.getByRole("button", { name: "Take or choose a photo" }), touch);
-  await chooseFile(page, await chooser, { name: "team.png", mimeType: "image/png", buffer: PNG });
-  await expect(dlg.getByText("Photo added. It stays in this browser.")).toBeVisible();
+  await openChooser(page, dlg, touch, { name: "team.png", mimeType: "image/png", buffer: PNG });
+  await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
+  await expect(img).toHaveAttribute("alt", originalAlt!);
   await axeClean(page);
+  await openScreen(page, dlg, "Describe it", touch);
   await dlg.getByLabel("Describe the photo").fill("A tiny test picture");
   await press(dlg.getByRole("button", { name: "Save" }), touch);
   await expect(dlg).toBeHidden();
@@ -162,8 +161,7 @@ test("a photo is read in the browser, shown on the page, and put back by Reset",
   await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
 
   // Which part to keep when it is cropped is its own row.
-  await openSheet(page, holder, touch, "Photo");
-  await openScreen(page, dlg, "Image", touch);
+  await openThing(page, holder, touch, "Photo");
   await press(dlg.getByRole("button", { name: "Choose what shows" }), touch);
   await dlg.getByLabel("Top").check();
   await press(dlg.getByRole("button", { name: "Save" }), touch);
@@ -181,9 +179,8 @@ test("a photo is read in the browser, shown on the page, and put back by Reset",
   await expect(img).toHaveAttribute("src", /^data:image\/png/);
 
   // The description is required; leaving the view without saving keeps the saved one.
-  await openSheet(page, holder, touch, "Photo");
-  await openScreen(page, dlg, "Image", touch);
-  await press(dlg.getByRole("button", { name: "Change its description" }), touch);
+  await openThing(page, holder, touch, "Photo");
+  await press(dlg.getByRole("button", { name: "Describe it" }), touch);
   await expect(dlg.getByLabel("Describe the photo")).toHaveValue("A tiny test picture");
   await dlg.getByLabel("Describe the photo").fill("");
   await press(dlg.getByRole("button", { name: "Save" }), touch);
@@ -227,14 +224,13 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await page.goto("/?try-it");
   const bar = page.getByRole("region", { name: "Edit mode demo" });
   await expect(bar).toBeVisible();
-  // The bar has no Ask button and no credits line any more: asking is the ask line at the top of the sheet.
+  // The bar has no Ask button and no credits line any more: asking is the Ask screen of whatever was tapped.
   await expect(bar.getByRole("button", { name: "Ask", exact: true })).toHaveCount(0);
   const headline = heroHeadline(page);
   await expect.poll(async () => {
-    // Once the demo's status has come back, the Text tile opens the Text screen (with Rewrite it for me); until then it types at once.
-    const dlg = await openSheet(page, headline, touch, HEADLINE_LABEL);
-    await activate(page, tile(dlg, "Text"), touch);
-    const there = await sheet(page, "Text").count();
+    // Once the demo's status has come back, Ask has the suggestions under its line.
+    const dlg = await openAsk(page, headline, touch, HEADLINE_LABEL);
+    const there = await dlg.getByRole("group", { name: "Or pick one (each uses 1 ask):" }).count();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(headline).not.toHaveAttribute("data-hl-target", /.*/);
@@ -242,7 +238,7 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   }).toBe(1);
   await axeClean(page);
 
-  await openSheet(page, headline, touch, HEADLINE_LABEL);
+  await openAsk(page, headline, touch, HEADLINE_LABEL);
   const dialog = sheet(page);
   await expect(dialog).toBeVisible();
   await axeClean(page);
@@ -261,9 +257,9 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await axeClean(page);
 
   // The demo's asks are used up for today: the sheet says when they are back and offers none.
-  const again = await openSheet(page, headline, touch, HEADLINE_LABEL);
-  await expect(again.getByText("Suggestions are back tomorrow.")).toBeVisible();
-  await expect(again.getByRole("group", { name: "Suggestions" })).toHaveCount(0);
+  const again = await openAsk(page, headline, touch, HEADLINE_LABEL);
+  await expect(again.getByText("Asks are back tomorrow.")).toBeVisible();
+  await expect(again.getByRole("group", { name: /^Or pick one/ })).toHaveCount(0);
   await axeClean(page);
   await page.keyboard.press("Escape");
   await expect(again).toBeHidden();

@@ -27,54 +27,48 @@ const cannot = (reason: string): JobScript => async () => {
   throw new CannotDo(reason);
 };
 
-/** Words: tap them, Text, Change the words, type over them, Done. */
+/** Words: tap them, type over them, Done. */
 async function words(d: TapDriver, page: Page, thing: Locator, text: string): Promise<void> {
   await d.tap(thing);
-  await d.tap(press(page, "Text"));
-  await d.tap(press(page, "Change the words"));
   await d.type(text, { replace: true });
   await d.tap(press(page, "Done"));
   await d.expectShown(thing, text);
 }
 
-/** A photo: tap it, Image, choose a file, Save. */
+/** A photo: tap it, choose a file. It is saved as soon as it is chosen. */
 async function photo(d: TapDriver, page: Page, thing: Locator): Promise<void> {
   await d.tap(thing);
-  await d.tap(press(page, "Image"));
-  await d.pickFile(press(page, "Take or choose a photo"), samplePhoto());
-  await d.tap(press(page, "Save"));
+  await d.pickFile(press(page, "Choose a photo"), samplePhoto());
   await d.expectPhoto(thing);
 }
 
-/** A new item at the end of a list section: tap the section's heading, New, Item in this list. Returns the new item. */
-async function addListItem(d: TapDriver, page: Page, block: string): Promise<Locator> {
-  await d.tap(field(page, block, "/heading"));
-  await d.tap(press(page, "New"));
-  await d.tap(press(page, "Item in this list"));
+/** A new item at the end of a list section: tap the section's heading, More, Add a ... Returns the new item. */
+async function addListItem(d: TapDriver, page: Page, block: string, row: string): Promise<Locator> {
+  await openAddForm(d, page, block, row);
   const item = page.locator(`[data-block="${block}"] [data-hl-item="new"]`);
   await expect(item).toHaveCount(1);
   return item;
 }
 
-/** A new team member, event, video or post: tap the section's heading, New, Add a ... */
+/** A new team member, event, video or post: tap the section's heading, More, Add a ... */
 async function openAddForm(d: TapDriver, page: Page, block: string, row: string): Promise<void> {
   await d.tap(field(page, block, "/heading"));
-  await d.tap(press(page, "New"));
+  await d.tap(press(page, "More"));
   await d.tap(press(page, row));
 }
 
-/** The Business screen, from a tap on `thing`. */
-async function business(d: TapDriver, page: Page, thing: Locator): Promise<void> {
-  await d.tap(thing);
-  await d.tap(press(page, "Business"));
+/** More from the bar: what is for the whole site or page, with nothing tapped first. */
+async function barMore(d: TapDriver, page: Page, tile: string): Promise<void> {
+  await d.tap(page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: "More", exact: true }));
+  await d.tap(press(page, tile));
 }
 
 export const SCRIPTS: Record<string, JobScript> = {
   // The hours note is a standing line that never comes down and leaves the hours themselves saying open: no owner's "closed Friday".
   "closed-day": cannot("Hours are weekly only and the announcement cannot be edited: there is nowhere to say one day is different."),
-  // Tapping the hours says they "can't be changed here"; the Business tile on that same sheet is the way.
+  // A tap on the hours opens them.
   "regular-hours": async (d, page) => {
-    await business(d, page, field(page, "business-details", "/hours"));
+    await d.tap(field(page, "business-details", "/hours"));
     await d.setDate(sheet(page).getByLabel("Monday opens", { exact: true }), "07:30");
     await d.tap(press(page, "Save facts"));
     await d.expectShown(field(page, "business-details", "/hours"), "7:30");
@@ -83,24 +77,19 @@ export const SCRIPTS: Record<string, JobScript> = {
   "fix-words": (d, page) => words(d, page, headline(page), "Fresh bread, every morning"),
   "swap-photo": (d, page) => photo(d, page, page.locator("main [data-hl-photo]").first()),
   "change-price": cannot("The sample page has no price, and no section has a price to change."),
-  // The phone number (the part named first). For a business detail, Text opens the words at once.
-  "contact-details": async (d, page) => {
-    await d.tap(field(page, "business-details", "/phone"));
-    await d.tap(press(page, "Text"));
-    await d.type("(555) 010-0199", { replace: true });
-    await d.tap(press(page, "Done"));
-    await d.expectShown(field(page, "business-details", "/phone"), "(555) 010-0199");
-  },
+  // The phone number (the part named first).
+  "contact-details": (d, page) => words(d, page, field(page, "business-details", "/phone"), "(555) 010-0199"),
   // One photo and its caption (the new item copies both from the last photo).
   "gallery-photos": async (d, page) => {
-    const item = await addListItem(d, page, "gallery");
+    const item = await addListItem(d, page, "gallery", "Add a photo");
     await photo(d, page, item.locator("[data-hl-photo]"));
+    await d.tap(press(page, "Close"));
     await words(d, page, item.locator('[data-hl-f$="/caption"]'), "A tray of warm rolls.");
   },
   "add-review": cannot('"Add a review" is switched off: new reviews need the client\'s written OK first.'),
   // Adds a service: its name and its words.
   services: async (d, page) => {
-    const item = await addListItem(d, page, "highlights");
+    const item = await addListItem(d, page, "highlights", "Add an item");
     await words(d, page, item.locator('[data-hl-f$="/title"]'), "Wedding cakes");
     await words(d, page, item.locator('[data-hl-f$="/body"]'), "Tiered cakes, tasted and planned with you.");
   },
@@ -116,7 +105,7 @@ export const SCRIPTS: Record<string, JobScript> = {
   },
   "special-offer": cannot("There is no offer section and nothing on a page has a last day."),
   "question-answer": async (d, page) => {
-    const item = await addListItem(d, page, "faq");
+    const item = await addListItem(d, page, "faq", "Add a question");
     await words(d, page, item.locator('[data-hl-f$="/question"]'), "Do you deliver?");
     await words(d, page, item.locator('[data-hl-f$="/answer"]'), "Yes, within Sample City.");
   },
@@ -148,23 +137,16 @@ export const SCRIPTS: Record<string, JobScript> = {
   },
   "price-list-item": cannot("There is no menu or price-list section."),
   // The button's words.
-  "button-words": async (d, page) => {
-    await d.tap(field(page, "hero", "/action/label"));
-    await d.tap(press(page, "Button"));
-    await d.tap(press(page, "Change the words"));
-    await d.type("Order today", { replace: true });
-    await d.tap(press(page, "Done"));
-    await d.expectShown(field(page, "hero", "/action/label"), "Order today");
-  },
+  "button-words": (d, page) => words(d, page, field(page, "hero", "/action/label"), "Order today"),
   // To one of the site's pages. A web address instead (a booking service) takes a tap into the box and "Use this address": one more.
   "book-now": async (d, page) => {
     await d.tap(field(page, "hero", "/action/label"));
-    await d.tap(press(page, "Button"));
-    await d.tap(press(page, "Change where it goes"));
+    await d.tap(press(page, "More"));
+    await d.tap(press(page, "Where it goes"));
     await d.tap(sheet(page).getByRole("group", { name: "One of your pages" }).getByRole("button").first());
   },
   "social-links": async (d, page) => {
-    await business(d, page, headline(page));
+    await barMore(d, page, "Business");
     await d.tap(box(page, "Instagram"));
     await d.type("https://www.instagram.com/example.bakery", { replace: true });
     await d.tap(press(page, "Save facts"));
@@ -182,9 +164,8 @@ export const SCRIPTS: Record<string, JobScript> = {
   "replace-pdf": cannot("The sample page has no PDF, and a button can only go to a page or a web address, not to a file the owner adds."),
   // Hide, then Show again. Showing it again takes the count back to none, so the save is checked between the two.
   "hide-and-show": async (d, page) => {
-    await d.tap(field(page, "highlights", "/heading"));
-    await d.tap(press(page, "Section"));
-    await d.tap(press(page, "Hide this section"));
+    await d.tap(page.locator('[data-block="highlights"]'), { at: { x: 4, y: 4 } });
+    await d.tap(press(page, "Hide"));
     expect(await d.saved(), "hiding the section saved a change").toBe(true);
     const show = page.getByRole("button", { name: /^Show again:/ });
     await d.tap(show);
@@ -192,7 +173,7 @@ export const SCRIPTS: Record<string, JobScript> = {
   },
   // The service area is a Business fact. It is on no page yet, so the owner sees nothing change.
   "areas-served": async (d, page) => {
-    await business(d, page, headline(page));
+    await barMore(d, page, "Business");
     await d.tap(box(page, "Service area"));
     await d.type("Sample City, Northside and Riverside", { replace: true });
     await d.tap(press(page, "Save facts"));
@@ -200,16 +181,14 @@ export const SCRIPTS: Record<string, JobScript> = {
   },
   // Renames this page's menu link (the part named first). The row puts the cursor in the box.
   "menu-links": async (d, page) => {
-    await d.tap(headline(page));
-    await d.tap(press(page, "Switch page"));
+    await barMore(d, page, "Switch page");
     await d.tap(sheet(page).getByRole("button", { name: /^Name in the menu:/ }));
     await d.type("Our bakery", { replace: true });
     await d.tap(press(page, "Save"));
     await d.expectDrafted("Our bakery");
   },
   "new-page": async (d, page) => {
-    await d.tap(headline(page));
-    await d.tap(press(page, "New"));
+    await barMore(d, page, "New");
     await d.tap(press(page, "Page"));
     await d.type("Catering");
     await d.tap(box(page, /^Title for search/));
@@ -230,14 +209,12 @@ export const SCRIPTS: Record<string, JobScript> = {
   "gift-card-amounts": cannot("Gift cards are off on the sample site, and the editor has no screen for their amounts."),
   // A ready-made look: colors and fonts together.
   "logo-colors": async (d, page) => {
-    await d.tap(headline(page));
-    await d.tap(press(page, "Style"));
+    await barMore(d, page, "Style");
     await d.tap(sheet(page).getByRole("button", { name: /Try the look/ }).first());
   },
   // The title for search (the part named first). The row puts the cursor in the box.
   "search-text": async (d, page) => {
-    await d.tap(headline(page));
-    await d.tap(press(page, "Switch page"));
+    await barMore(d, page, "Switch page");
     await d.tap(sheet(page).getByRole("button", { name: /^Title for search:/ }));
     await d.type("Example Bakery | Fresh bread in Sample City", { replace: true });
     await d.tap(press(page, "Save"));

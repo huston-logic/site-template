@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, openSheet, order, ownerSession, SECOND_TEXT, sheet, tile, type OwnerRig } from "./edit-sheet-support";
+import { activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, openSheet, order, ownerSession, SECOND_TEXT, sheet, tile, type OwnerRig, openAsk, startWords } from "./edit-sheet-support";
 
-// Ask from anywhere (Edit mode, build 11): one line at the top of every screen of the sheet, signed in as the owner, at 390 wide on a
+// Ask from anywhere (Edit mode, build 11): one line, on the Ask screen of whatever was tapped (build 12), signed in as the owner, at 390 wide on a
 // phone and at 1280 on a desktop. The built site, every /owner/** request answered by the real Worker routes over the editor's fakes,
 // with the rig's scripted fake AI ("shorter" changes the headline, "make over" is a medium ask that is said back first).
 type Anthropic = { messages: { content: string }[]; system: { text: string }[] };
@@ -30,16 +30,17 @@ const line = (page: Page) => {
   };
 };
 
-test("the line is there at the top of the first sheet and of every screen, with the right words and sizes", async ({ page, context, browserName }, testInfo) => {
+test("the line is on the Ask screen only, with the right words and sizes", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await start(page, context, browserName, touch);
-  const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  const dlg = await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   const l = line(page);
   await expect(l.box).toBeVisible();
   await expect(l.box).toHaveAttribute("placeholder", "Ask for a change…");
   await expect(dlg.getByText("About: this headline", { exact: true })).toBeVisible();
-  // Focus stays where it was before the line: on the first tile.
-  await expect(tile(dlg, "Text")).toBeFocused();
+  // On a touch screen the box waits for a tap: the keyboard would cover the screen.
+  if (touch) await expect(l.box).not.toBeFocused();
+  else await expect(l.box).toBeFocused();
   for (const control of [l.mic, l.send, l.clear]) {
     const box = (await control.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
@@ -48,25 +49,26 @@ test("the line is there at the top of the first sheet and of every screen, with 
   expect((await l.box.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(touch ? 844 * 0.56 : 720);
   await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(dlg).toBeHidden();
 
-  // The line stays across the screens: Section, Style, Back to the tiles.
+  // More and its screens never show it.
+  const more = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await expect(l.box).toHaveCount(0);
   for (const name of ["Section", "Style"]) {
-    await activate(page, tile(dlg, name), touch);
+    await activate(page, tile(more, name), touch);
     await expect(sheet(page, name)).toBeVisible();
-    await expect(l.box).toBeVisible();
-    await expect(l.send).toBeVisible();
-    await expect(l.mic).toBeVisible();
+    await expect(l.box).toHaveCount(0);
+    await expect(l.mic).toHaveCount(0);
     await activate(page, sheet(page, name).getByRole("button", { name: "Back", exact: true }), touch);
-    await expect(sheet(page, HEADLINE_LABEL)).toBeVisible();
+    await expect(sheet(page, "More")).toBeVisible();
   }
-  await activate(page, tile(dlg, "Style"), touch);
-  await axeClean(page);
 });
 
 test("the chip says what was tapped, the clear button asks about the whole page instead, and a page tap starts there", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await start(page, context, browserName, touch);
-  const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  const dlg = await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   const l = line(page);
   await activate(page, l.clear, touch);
   await expect(dlg.getByText("About: the whole page", { exact: true })).toBeVisible();
@@ -75,9 +77,9 @@ test("the chip says what was tapped, the clear button asks about the whole page 
   await page.keyboard.press("Escape");
   await expect(dlg).toBeHidden();
 
-  // The section the second text sits in is "this section" once the section itself is tapped through the tiles' own sheet.
+  // The section the second text sits in is named by its own word.
   const second = page.locator(SECOND_TEXT.selector).first();
-  await openSheet(page, second, touch);
+  await openAsk(page, second, touch);
   await expect(sheet(page).getByText(/^About: this /)).toBeVisible();
   await expect(l.clear).toBeVisible();
 });
@@ -89,7 +91,7 @@ test("a tap, then an ask about it: the fake AI sees which field was tapped, and 
   page.on("request", (request) => {
     if (request.method() === "POST" && new URL(request.url()).pathname === "/owner/edit/ask") posted.push(request.postDataJSON() as Record<string, unknown>);
   });
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   const l = line(page);
   await l.box.fill("make this shorter");
   await activate(page, l.send, touch);
@@ -104,7 +106,7 @@ test("a tap, then an ask about it: the fake AI sees which field was tapped, and 
   expect(first.system[0]!.text).toContain('"tapped": true');
 
   // The whole page instead: no block, no tapped field, nothing marked in the page data.
-  const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  const dlg = await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await activate(page, line(page).clear, touch);
   await line(page).box.fill("make this shorter");
   await activate(page, line(page).send, touch);
@@ -120,7 +122,7 @@ test("a small ask applies at once with the note, and Undo takes it back", async 
   const touch = isTouch(testInfo);
   const { bar } = await start(page, context, browserName, touch);
   const original = await headline(page).innerText();
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await line(page).box.fill("make this shorter");
   if (touch) await line(page).send.tap();
   else await line(page).box.press("Enter");
@@ -138,7 +140,7 @@ test("a medium ask is said back first, the line waits read-only, and nothing cha
   const touch = isTouch(testInfo);
   await start(page, context, browserName, touch);
   const original = await headline(page).innerText();
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await line(page).box.fill("make over the home page");
   await activate(page, line(page).send, touch);
   const view = sheet(page);
@@ -162,7 +164,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   const before = await credits(page);
 
   // Undo, from the line: the typed words go back.
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await line(page).box.fill("undo");
   await activate(page, line(page).send, touch);
   await expect(headline(page)).toHaveText(original);
@@ -170,7 +172,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await expect(sheet(page)).toBeHidden();
   await expect(bar.getByText(/^Undid: .*\. Done\. That one didn't use a credit\.$/)).toBeVisible();
   // With nothing left to undo it says why, still free.
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await line(page).box.fill("undo");
   await activate(page, line(page).send, touch);
   await expect(line(page).status).toHaveText("There is nothing to undo.");
@@ -179,7 +181,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
 
   // Hide this: the tapped section goes, the sheet closes and the bar says it was free.
   const second = page.locator(SECOND_TEXT.selector).first();
-  await openSheet(page, second, touch);
+  await openAsk(page, second, touch);
   await line(page).box.fill("Please hide this.");
   await activate(page, line(page).send, touch);
   await expect(sheet(page)).toBeHidden();
@@ -187,7 +189,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toBeVisible();
 
   // Show it again, from a sheet opened on something else: the last thing hidden comes back.
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   // The chip is the headline, which is not hidden: it says so. With the chip cleared, the last thing hidden comes back.
   await line(page).box.fill("show it again");
   await activate(page, line(page).send, touch);
@@ -207,7 +209,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
 test("a command that does not apply to the whole page falls through to the ask box, and 'switch to' needs a page the site has", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const { rig } = await start(page, context, browserName, touch);
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await activate(page, line(page).clear, touch);
   await line(page).box.fill("hide this");
   await activate(page, line(page).send, touch);
@@ -215,21 +217,22 @@ test("a command that does not apply to the whole page falls through to the ask b
   await expect.poll(() => rig.requests.length).toBe(1);
   expect(rig.requests[0]!.messages[0]!.content).toContain("<owner_ask>\"hide this\"</owner_ask>");
   // And a page the site does not have is not a command either: the same words go to the ask box.
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await line(page).box.fill("switch to a page that is not there");
   await activate(page, line(page).send, touch);
   await expect.poll(() => rig.requests.length).toBe(2);
 });
 
-test("the line steps aside while the typing card is open and is back when the sheet opens again", async ({ page, context, browserName }, testInfo) => {
+test("the line is not in the way while words are typed, and Ask always starts with it empty", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await start(page, context, browserName, touch);
   // On a touch screen the words are typed in a card fixed to the top; with a mouse they are typed in place. Either way the line is not in the way.
-  const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  const dlg = await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await expect(line(page).box).toBeVisible();
-  await activate(page, tile(dlg, "Text"), touch);
-  await activate(page, sheet(page, "Text").getByRole("button", { name: "Change the words", exact: true }), touch);
+  await line(page).box.fill("half an ask");
+  await activate(page, dlg.getByRole("button", { name: "Back", exact: true }), touch);
   await expect(page.locator("dialog.sheet")).toBeHidden();
+  await startWords(page, headline(page), touch);
   await expect(line(page).box).toBeHidden();
   if (touch) {
     const card = page.getByRole("dialog").filter({ has: page.locator("[contenteditable]") });
@@ -240,7 +243,7 @@ test("the line steps aside while the typing card is open and is back when the sh
   } else {
     await page.keyboard.press("Escape");
   }
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await expect(line(page).box).toBeVisible();
   await expect(line(page).box).toHaveValue("");
 });
@@ -248,7 +251,7 @@ test("the line steps aside while the typing card is open and is back when the sh
 test("with no way to listen the microphone says to use the keyboard's, and a real result fills the box", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await start(page, context, browserName, touch);
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await page.evaluate(() => {
     Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true });
     Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true });
@@ -290,7 +293,7 @@ test("Move this down from the line says why when the section cannot move (the te
   const { rig } = await start(page, context, browserName, touch);
   const before = await order(page);
   const second = page.locator(SECOND_TEXT.selector).first();
-  await openSheet(page, second, touch);
+  await openAsk(page, second, touch);
   await line(page).box.fill("move this down");
   await activate(page, line(page).send, touch);
   // The reason is the Section screen's own for its Move down button, said in the line; no AI is asked and nothing moves.
@@ -305,7 +308,7 @@ test("the box is described by its chip and its Enter hint, and a free take-out n
   const touch = isTouch(testInfo);
   const { bar, rig } = await start(page, context, browserName, touch);
   const second = page.locator(SECOND_TEXT.selector).first();
-  await openSheet(page, second, touch);
+  await openAsk(page, second, touch);
   await expect(line(page).box).toHaveAccessibleDescription(/About: .*Enter sends\. Shift\+Enter starts a new line\./);
   await line(page).box.fill("take this out");
   await activate(page, line(page).send, touch);
@@ -317,7 +320,7 @@ test("the box is described by its chip and its Enter hint, and a free take-out n
 test("while a question back waits the chip cannot be cleared, and says why", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await start(page, context, browserName, touch);
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await line(page).box.fill("which days");
   await activate(page, line(page).send, touch);
   await expect(sheet(page).getByText("Which days are you closed?")).toBeVisible();
@@ -343,7 +346,7 @@ test("a microphone that is still starting when the sheet closes never listens af
     }
     Object.defineProperty(window, "SpeechRecognition", { value: Slow, configurable: true });
   });
-  await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await activate(page, line(page).mic, touch);
   await page.keyboard.press("Escape");
   await expect(sheet(page)).toBeHidden();

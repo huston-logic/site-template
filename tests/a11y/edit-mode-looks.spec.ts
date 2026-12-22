@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, headline, HEADLINE_LABEL, isTouch, openScreen, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, sheet } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, headline, isTouch, openScreen, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, sheet, openMore } from "./edit-sheet-support";
 
 // Edit mode build 8, looks (docs/superpowers/specs/2026-12-13-edit-mode-build-8-design.md, L1 to L5), as the owner sees them at 390
 // wide: the Looks group on the Style screen, a look trying on every page, Take it back, and the review's one "New look:" line.
@@ -32,8 +32,8 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText(/No unpublished changes|unpublished change/)).toBeVisible();
     await headline(page).scrollIntoViewIfNeeded();
-    await press(headline(page), touch);
-    const style = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
+    await openMore(page, headline(page), touch);
+    const style = await openScreen(page, sheet(page, "More"), "Style", touch);
     return { bar, style };
   };
 
@@ -86,8 +86,8 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await bar.getByRole("button", { name: "Show before" }).click();
     await expect.poll(() => green(page)).toBe(brand);
 
-    await press(headline(page), touch);
-    const pages = await openScreen(page, sheet(page, HEADLINE_LABEL), "Switch page", touch);
+    await openMore(page, headline(page), touch);
+    const pages = await openScreen(page, sheet(page, "More"), "Switch page", touch);
     await press(pages.getByRole("button", { name: OTHER_PAGE.name, exact: true }), touch);
     await expect(page).toHaveURL(otherPageUrl());
     await expect.poll(() => green(page)).toBe(brand);
@@ -97,8 +97,8 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     // The editor is ready (and has read the draft) once the bar shows the count; a tap before that opens no sheet.
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await headline(page).scrollIntoViewIfNeeded();
-    await press(headline(page), touch);
-    const again = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
+    await openMore(page, headline(page), touch);
+    const again = await openScreen(page, sheet(page, "More"), "Style", touch);
     if (await brandFixedRefusal(again)) return;
     await press(again.getByRole("button", { name: "Take it back" }), touch);
     await expect(bar.getByText("No unpublished changes")).toBeVisible();

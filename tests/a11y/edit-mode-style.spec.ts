@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type FileChooser, type Locator, type Page } from "@playwright/test";
 import { LOGO_WORDS } from "../../src/edit-mode/logo-rules";
-import { assets, axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, headline, HEADLINE_LABEL, isTouch, makePng, openScreen, ownerSession, press, sheet, SVG, tile } from "./edit-sheet-support";
+import { assets, axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, headline, isTouch, makePng, openScreen, ownerSession, press, sheet, SVG, tile, openMore } from "./edit-sheet-support";
 
 // Edit mode build 7 (docs/superpowers/specs/2026-12-12-edit-mode-build-7-design.md, E1 to E3, E5), as the owner sees it at 390 wide:
 // the Logo screen, fonts that show at once, approved colors first with a warning for the others, an unreadable color with its
@@ -38,8 +38,8 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText(/No unpublished changes|unpublished change/)).toBeVisible();
     await headline(page).scrollIntoViewIfNeeded();
-    await press(headline(page), touch);
-    const style = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
+    await openMore(page, headline(page), touch);
+    const style = await openScreen(page, sheet(page, "More"), "Style", touch);
     return { bar, style };
   };
   const chooseLogo = async (page: Page, logo: Locator, file: { name: string; mimeType: string; buffer: Buffer }, touch: boolean): Promise<void> => {
@@ -93,8 +93,8 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await bar.getByRole("button", { name: "Show before" }).click();
     await expect(header.locator("img")).toHaveCount(1);
     // The logo is a draft: the owner can go back to the business name.
-    await press(headline(page), touch);
-    const again = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
+    await openMore(page, headline(page), touch);
+    const again = await openScreen(page, sheet(page, "More"), "Style", touch);
     if (await brandFixedRefusal(again)) return;
     await expect(again.getByRole("button", { name: "Logo: Acme Plumbing" })).toBeVisible();
     const logo2 = await openLogo(again, page, touch);
@@ -162,8 +162,8 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await bar.getByRole("button", { name: "Show before" }).click();
     await expect.poll(() => page.locator("h1").first().evaluate((h) => getComputedStyle(h).fontFamily)).toContain("HL Edit Manrope");
     // The body font and the accent font show at once too.
-    await press(headline(page), touch);
-    const again = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
+    await openMore(page, headline(page), touch);
+    const again = await openScreen(page, sheet(page, "More"), "Style", touch);
     if (await brandFixedRefusal(again)) return;
     await press(again.getByRole("button", { name: /^Body:/ }), touch);
     await press(sheet(page, "Body font").getByRole("button", { name: "Lora", exact: true }), touch);
@@ -229,11 +229,8 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText(/No unpublished changes|unpublished change/)).toBeVisible();
-    await headline(page).focus();
-    await page.keyboard.press("Enter");
-    const dlg = sheet(page, HEADLINE_LABEL);
-    await expect(dlg).toBeVisible();
-    await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
+    // Enter on the headline puts the cursor in its words; More is one of the buttons that go with them, reached and pressed by keyboard.
+    const dlg = await openMore(page, headline(page), false);
     await tile(dlg, "Style").focus();
     await page.keyboard.press("Enter");
     const style = sheet(page, "Style");
@@ -281,8 +278,8 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await expect(name).toContainText("Acme Plumbing");
     // A logo draft replaces the words; taking the logo back shows the changed name again.
-    await press(headline(page), touch);
-    const style = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
+    await openMore(page, headline(page), touch);
+    const style = await openScreen(page, sheet(page, "More"), "Style", touch);
     if (await brandFixedRefusal(style)) return;
     const logo = await openLogo(style, page, touch);
     await chooseLogo(page, logo, { name: "logo.png", mimeType: "image/png", buffer: makePng(600, 200) }, touch);
@@ -290,8 +287,8 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await press(logo.getByRole("button", { name: "Use this logo" }), touch);
     await expect(page.locator('header a[href="/"] img')).toHaveCount(1);
     await page.keyboard.press("Escape");
-    await press(headline(page), touch);
-    const again = await openScreen(page, sheet(page, HEADLINE_LABEL), "Style", touch);
+    await openMore(page, headline(page), touch);
+    const again = await openScreen(page, sheet(page, "More"), "Style", touch);
     if (await brandFixedRefusal(again)) return;
     const logo2 = await openLogo(again, page, touch);
     await press(logo2.getByRole("button", { name: "Use my business name instead" }), touch);
@@ -304,8 +301,8 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText(/No unpublished changes|unpublished change/)).toBeVisible();
-    await press(headline(page), touch);
-    const meta = await openScreen(page, sheet(page, HEADLINE_LABEL), "Switch page", touch);
+    await openMore(page, headline(page), touch);
+    const meta = await openScreen(page, sheet(page, "More"), "Switch page", touch);
     await press(meta.getByRole("button", { name: /^Title for search:/ }), touch);
     const view = sheet(page, "This page");
     await expect(view).toBeVisible();

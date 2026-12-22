@@ -65,9 +65,9 @@ export class TapDriver {
 
   constructor(private readonly page: Page) {}
 
-  async tap(target: Locator): Promise<void> {
+  async tap(target: Locator, { at }: { at?: { x: number; y: number } } = {}): Promise<void> {
     await this.act(async () => {
-      await target.tap({ timeout: ACTION_TIMEOUT });
+      await target.tap({ timeout: ACTION_TIMEOUT, position: at });
       this.taps += 1;
     });
   }

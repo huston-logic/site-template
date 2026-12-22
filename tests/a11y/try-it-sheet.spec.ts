@@ -4,7 +4,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
-import { activate, axeClean, changeWords, chooseFile, expectNoWrites, headline as heroHeadline, HEADLINE_LABEL, isTouch, openScreen, openSheet, order, PNG, press, sheet, tile, watch, webkitHeaders, blocksHydrated } from "./edit-sheet-support";
+import { activate, axeClean, changeWords, expectNoWrites, HEADLINE_LABEL, isTouch, openScreen, openSheet, order, PNG, press, sheet, tile, watch, webkitHeaders, blocksHydrated, openAsk, openThing, openChooser, headline as heroHeadline } from "./edit-sheet-support";
 
 // Try-it mode with the tap sheet (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md, P10): the walk a visitor makes with
 // no sign-in (no hl_edit cookie; "/?try-it") at 390 wide: tap the words and change them (in the top card on a touch screen, in place with
@@ -72,11 +72,8 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     // Tap a headline, change the words.
     const hero = heroHeadline(page);
     const original = await hero.innerText();
-    const top = await openSheet(page, hero, touch, HEADLINE_LABEL);
-    await axeClean(page);
-    // The Text screen offers the sample asks beside the words.
-    await press(tile(top, "Text"), touch);
-    await press(sheet(page, "Text").getByRole("button", { name: "Change the words", exact: true }), touch);
+    await press(hero, touch);
+    await expect(page.locator("dialog.sheet")).toBeHidden();
     if (touch) {
       // The top card.
       const card = page.getByRole("dialog", { name: HEADLINE_LABEL });
@@ -114,7 +111,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     const why = sheet(page, "Photo");
     await expect(why).toBeVisible();
     await expect(why.getByText("This photo is part of the section's design, so it can't be changed here.")).toBeVisible();
-    await expect(tile(why, "Image")).toHaveCount(0);
+    await expect(tile(why, "Choose a photo")).toHaveCount(0);
     await expect(why.getByRole("button", { name: "Send this to Huston Logic" })).toBeVisible();
     await axeClean(page);
     await page.keyboard.press("Escape");
@@ -172,7 +169,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     expect(seen.some((r) => new URL(r.url()).origin !== new URL(page.url()).origin)).toBe(false);
   });
 
-  test("Swap photo reads the picture in the browser and shows it; the description is required; Reset puts it back", async ({ page }, testInfo) => {
+  test("Choose a photo reads the picture in the browser and puts it on the page at once; the description is required; Reset puts it back", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const contents = showcaseContents();
     const hero = contents[0];
@@ -201,15 +198,15 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     const holder = page.locator('[data-block="photo-text"] [data-hl-f="/image"]');
     const img = holder.locator("img");
     const originalSrc = await img.getAttribute("src");
-    await openSheet(page, holder, touch, "Photo");
     const dlg = sheet(page);
+    await openThing(page, holder, touch, "Photo");
     await axeClean(page);
-    await openScreen(page, dlg, "Image", touch);
-    const chooser = page.waitForEvent("filechooser");
-    await press(dlg.getByRole("button", { name: "Take or choose a photo" }), touch);
-    await chooseFile(page, await chooser, { name: "team.png", mimeType: "image/png", buffer: PNG });
-    await expect(dlg.getByText("Photo added. It stays in this browser.")).toBeVisible();
+    await openChooser(page, dlg, touch, { name: "team.png", mimeType: "image/png", buffer: PNG });
+    await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
+    await expect(img).toHaveAttribute("src", /^data:image\/png/);
+    await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
     await axeClean(page);
+    await openScreen(page, dlg, "Describe it", touch);
     // The description is required.
     await dlg.getByLabel("Describe the photo").fill("");
     await press(dlg.getByRole("button", { name: "Save" }), touch);
@@ -259,10 +256,8 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     const hero = heroHeadline(page);
     // The chips show once the demo's status has come back.
     await expect.poll(async () => {
-      const dlg = await openSheet(page, hero, touch, HEADLINE_LABEL);
-      // Once the demo's status has come back, Text opens a screen with the suggestions; until then it types at once.
-      await activate(page, tile(dlg, "Text"), touch);
-      const there = await sheet(page, "Text").getByRole("group", { name: "Suggestions" }).count();
+      const dlg = await openAsk(page, hero, touch, HEADLINE_LABEL);
+      const there = await dlg.getByRole("group", { name: "Or pick one (each uses 1 ask):" }).count();
       if (there === 0) {
         await page.keyboard.press("Escape");
         await expect(page.locator("dialog.sheet")).toBeHidden();
@@ -270,7 +265,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
       }
       return there;
     }).toBe(1);
-    const dlg = sheet(page, "Text");
+    const dlg = sheet(page, "Ask");
     await axeClean(page);
 
     // A refusal is said in words, with a way back.
@@ -281,8 +276,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     await press(refused.getByRole("button", { name: "Back" }), touch);
 
     // Options are picked from; the pick is a change in this tab.
-    await openScreen(page, sheet(page, HEADLINE_LABEL), "Text", touch);
-    await press(sheet(page, "Text").getByRole("button", { name: "Shorter" }), touch);
+    await press(sheet(page, "Ask").getByRole("button", { name: "Shorter" }), touch);
     const view = sheet(page, "Shorter");
     await expect(view.getByText("Pick one")).toBeVisible();
     await expect(view.locator("button.opt2")).toHaveCount(3);

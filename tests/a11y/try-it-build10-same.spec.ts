@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, headline, HEADLINE_RAW, isTouch, OTHER_PAGE, openSheet, sheet, startWords, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, headline, HEADLINE_RAW, isTouch, OTHER_PAGE, sheet, startWords, watch, webkitHeaders, openAsk } from "./edit-sheet-support";
 
 // Try-it mode, build 10 (PR C) at 390 wide, no sign-in: "just this one, or everywhere" reads the build's own page files in the browser,
 // the medium sample says its reach and switches it, and the request step has the optional note. Nothing is sent or saved.
@@ -73,22 +73,13 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     await expect(bar.getByText("1 change, only in this tab")).toBeVisible();
   });
 
-  async function openAsk(page: Page, touch: boolean): Promise<Locator> {
-    const dlg = await openSheet(page, headline(page), touch);
-    await activate(page, dlg.getByRole("button", { name: /^(Text|Button)$/ }), touch);
-    await activate(page, dlg.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
-    const ask = sheet(page);
-    await expect(ask).toBeVisible();
-    return ask;
-  }
-
   test("the medium sample says its reach, switches it, and still plays on this page", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    const ask = await openAsk(page, touch);
+    const ask = await openAsk(page, headline(page), touch);
     await activate(page, ask.getByRole("button", { name: /^Make the whole page friendlier/ }), touch);
     const say = sheet(page, "Sample answer");
     await expect(say.getByText("Reach: this page")).toBeVisible();
@@ -112,7 +103,7 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    const ask = await openAsk(page, touch);
+    const ask = await openAsk(page, headline(page), touch);
     await activate(page, ask.getByRole("button", { name: /^Add online booking with payments/ }), touch);
     const say = sheet(page, "Sample answer");
     await activate(page, say.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);

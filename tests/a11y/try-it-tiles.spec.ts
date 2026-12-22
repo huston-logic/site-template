@@ -1,5 +1,5 @@
 import { expect, test, type Route } from "@playwright/test";
-import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, expectNoWrites, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, openTryDemo, order, OTHER_PAGE, otherPageUrl, PDF, photoPage, PNG, press, sheet, tile, watch, webkitHeaders } from "./edit-sheet-support";
+import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, expectNoWrites, headline, isTouch, openScreen, openSheet, openTryDemo, order, OTHER_PAGE, otherPageUrl, PDF, photoPage, PNG, press, sheet, tile, watch, webkitHeaders, openMore } from "./edit-sheet-support";
 import { registry } from "../../src/blocks/definitions";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
 
@@ -13,16 +13,16 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await webkitHeaders(page, browserName);
   });
 
-  test("a headline opens the tiles, Text types at once, and nothing is sent", async ({ page }, testInfo) => {
+  test("a headline's More is the tiles, its words are typed at once, and nothing is sent", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await headline(page).scrollIntoViewIfNeeded();
-    await press(headline(page), touch);
-    const dlg = sheet(page, HEADLINE_LABEL);
-    await expect(tile(dlg, "Text")).toBeFocused();
+    await openMore(page, headline(page), touch);
+    const dlg = sheet(page, "More");
+    await expect(tile(dlg, "Section")).toBeFocused();
     for (const name of ["Section", "Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
     expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
@@ -39,7 +39,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await changeWords(page, headline(page), touch, "Words that travel");
-    await press(headline(page), touch);
+    await openMore(page, headline(page), touch);
     const pages = await openScreen(page, sheet(page), "Switch page", touch);
     await expect(pages.locator('[aria-current="page"]')).toHaveCount(1);
     await axeClean(page);
@@ -52,7 +52,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await form.getByRole("button", { name: "Save" }).click();
     await expect(bar.getByText("2 changes, only in this tab")).toBeVisible();
 
-    await press(headline(page), touch);
+    await openMore(page, headline(page), touch);
     const again = await openScreen(page, sheet(page), "Switch page", touch);
     await again.getByRole("button", { name: OTHER_PAGE.name, exact: true }).click();
     await expect(page).toHaveURL(otherPageUrl("\\?try-it"));
@@ -64,14 +64,12 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 
-  test("a footer phone shows the every-page line on its tile screen", async ({ page }, testInfo) => {
+  test("a footer phone shows the every-page line under More", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.goto("/?try-it");
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
     const phone = page.locator('footer [data-hl-f="/phone"]');
-    await phone.scrollIntoViewIfNeeded();
-    await press(phone, touch);
-    const dlg = sheet(page, "Phone number");
+    const dlg = await openMore(page, phone, touch, "Phone number");
     await expect(dlg.getByText(EVERY)).toBeVisible();
     await axeClean(page);
   });
@@ -82,7 +80,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    await press(headline(page), touch);
+    await openMore(page, headline(page), touch);
     const style = await openScreen(page, sheet(page), "Style", touch);
     if (await brandFixedRefusal(style)) return;
     await expect(style.getByText(EVERY)).toBeVisible();
@@ -101,7 +99,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(fonts.getByText("New fonts show on the page once published.")).toHaveCount(0);
     await axeClean(page);
     await fonts.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(tile(sheet(page, HEADLINE_LABEL), "Style")).toBeFocused();
+    await expect(tile(sheet(page, "More"), "Style")).toBeFocused();
     expectNoWrites(seen);
   });
 
@@ -141,7 +139,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const before = await order(page);
-    await press(headline(page), touch);
+    await openMore(page, headline(page), touch);
     const view = await openScreen(page, sheet(page), "New", touch);
     await axeClean(page);
     await view.getByRole("button", { name: "Section", exact: true }).click();
@@ -185,8 +183,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const img = holder.locator("img");
     const alt = await img.getAttribute("alt");
     const sheetNow = await openSheet(page, holder, touch, "Photo");
-    const image = await openScreen(page, sheetNow, "Image", touch);
-    await press(image.getByRole("button", { name: "Pick from your files" }), touch);
+    await press(sheetNow.getByRole("button", { name: "Pick from your files" }), touch);
     const picker = sheet(page, "Pick from your files");
     await expect(picker.getByText("menu.pdf")).toHaveCount(0);
     await axeClean(page);

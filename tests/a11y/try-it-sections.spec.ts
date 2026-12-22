@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, ADD, axeClean, HEADLINE, HOME_LAST, isTouch, NEW_PAGE_HEADLINE, openScreen, order, OTHER_PAGE, press, SECOND_INDEX, SECOND_TEXT, sheet, SITE, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, ADD, axeClean, HEADLINE, HOME_LAST, isTouch, NEW_PAGE_HEADLINE, openScreen, order, OTHER_PAGE, press, SECOND_INDEX, SECOND_TEXT, sheet, SITE, watch, webkitHeaders, openMore } from "./edit-sheet-support";
 
 // Sections in try-it mode (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S11), at phone width, as the sheet shows
 // them since build 5: add a section from the picker, move it, remove one and take it back, make a new page and go back, and Reset
@@ -8,11 +8,7 @@ import { activate, ADD, axeClean, HEADLINE, HOME_LAST, isTouch, NEW_PAGE_HEADLIN
 const secondOf = (page: Page): Locator => page.locator(SECOND_TEXT.selector).first();
 
 async function openOn(page: Page, thing: Locator, touch: boolean, tileName: string): Promise<Locator> {
-  await thing.scrollIntoViewIfNeeded();
-  await activate(page, thing, touch);
-  const dlg = sheet(page);
-  await expect(dlg).toBeVisible();
-  await expect(dlg.locator(":focus")).toHaveCount(1);
+  const dlg = await openMore(page, thing, touch);
   return openScreen(page, dlg, tileName, touch);
 }
 /** Opens the sheet on a thing and its Section screen (Move up, Move down, Remove). */

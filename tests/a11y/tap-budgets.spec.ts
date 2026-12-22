@@ -24,10 +24,9 @@ const report = (id: string, result: TapResult): void => {
 async function trySentence(page: Page, sentence: string): Promise<boolean> {
   const start = (await page.evaluate(readCount)) ?? 0;
   await page.locator("main [data-hl-f]").first().tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Ask", exact: true }).tap();
   const box = page.getByRole("dialog").getByRole("textbox", { name: "Ask for a change" });
   await expect(box).toBeVisible();
-  // With no ask box (today's demo) the line is greyed out.
-  if (!(await box.isEditable())) return false;
   await box.fill(sentence);
   await page.getByRole("dialog").getByRole("button", { name: "Send", exact: true }).tap();
   return expect
@@ -43,27 +42,24 @@ test("typing, a file pick, a date and a scroll are not taps", async ({ page, bro
   const press = (name: string) => page.getByRole("dialog").getByRole("button", { name, exact: true });
 
   await d.tap(page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'));
-  await d.tap(press("Text"));
-  await d.tap(press("Change the words"));
-  expect(d.result().taps).toBe(3);
+  expect(d.result().taps).toBe(1);
   await d.type("A new heading", { replace: true });
-  expect(d.result().taps).toBe(3);
+  expect(d.result().taps).toBe(1);
   await d.tap(press("Done"));
   expect(await d.saved()).toBe(true);
-  expect(d.result()).toMatchObject({ taps: 4, done: true });
+  expect(d.result()).toMatchObject({ taps: 2, done: true });
 
   const screens = d.result().screens.length;
   await d.scrollTo(page.locator("main [data-hl-photo]").first());
-  expect(d.result()).toMatchObject({ taps: 4 });
+  expect(d.result()).toMatchObject({ taps: 2 });
   expect(d.result().screens).toHaveLength(screens);
 
   await d.tap(page.locator("main [data-hl-photo]").first());
-  await d.tap(press("Image"));
-  await d.pickFile(press("Take or choose a photo"), samplePhoto());
-  expect(d.result().taps).toBe(7);
+  await d.pickFile(press("Choose a photo"), samplePhoto());
+  expect(d.result().taps).toBe(4);
 
   const result = d.result();
-  expect(result.screens.length).toBeGreaterThan(2);
+  expect(result.screens.length).toBeGreaterThan(1);
   expect(result.choices).toHaveLength(result.screens.length);
   for (const n of result.choices) expect(n).toBeGreaterThan(0);
   // A screen is one title: it is not counted again while it stays.
@@ -89,10 +85,10 @@ test("a screen opened again is counted again, and only a date or time box takes 
   test.skip(testInfo.project.name !== PHONE, "phone only");
   await openTryDemo(page, browserName, ["photo-text"]);
   const d = new TapDriver(page);
-  const heading = page.locator('[data-block="photo-text"] [data-hl-f="/heading"]');
-  await d.tap(heading);
+  const photo = page.locator("main [data-hl-photo]").first();
+  await d.tap(photo);
   await d.tap(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }));
-  await d.tap(heading);
+  await d.tap(photo);
   const { screens } = d.result();
   expect(screens).toHaveLength(2);
   expect(screens[1]).toBe(screens[0]);
@@ -111,12 +107,13 @@ test("a change that is not on the page is not proven", async ({ page, browserNam
   const heading = page.locator('[data-block="photo-text"] [data-hl-f="/heading"]');
   const photo = page.locator("main [data-hl-photo]").first();
   await d.tap(photo);
-  await d.tap(press("Image"));
-  await d.pickFile(press("Take or choose a photo"), samplePhoto());
-  // Picked and not yet saved: neither the page nor the draft has it.
-  await expect(d.expectPhoto(photo)).rejects.toThrow("picked photo");
-  await d.tap(press("Save"));
+  await d.pickFile(press("Choose a photo"), samplePhoto());
+  // Saved as soon as it is picked.
   await d.expectPhoto(photo);
+  // Undone: the page no longer shows it, and the check says so.
+  await d.tap(press("Close"));
+  await d.tap(page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: /^Undo/ }).first());
+  await expect(d.expectPhoto(photo)).rejects.toThrow("picked photo");
   await expect(d.expectShown(heading, "Words nobody typed")).rejects.toThrow("does not show");
   await expect(d.expectDrafted("Words nobody typed")).rejects.toThrow("does not hold");
 });

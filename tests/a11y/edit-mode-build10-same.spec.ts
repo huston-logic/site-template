@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, HEADLINE_RAW, OTHER_PAGE, SECOND_TEXT, isTouch, openScreen, openSheet, ownerSession, pageFiles, sheet, startWords } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, HEADLINE_RAW, OTHER_PAGE, SECOND_TEXT, isTouch, ownerSession, pageFiles, sheet, startWords, openAsk } from "./edit-sheet-support";
 
 // Edit mode, build 10 (PR C) in a real browser at 390 wide, signed in as the owner, over the Worker's real routes and the editor's fakes:
 // "Just this one, or everywhere" (E1), a medium ask's reach (E2) and the optional note before a request goes (B1).
@@ -150,9 +150,7 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
   async function sayBack(page: Page, words: string, touch: boolean): Promise<Locator> {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
-    const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
-    const text = await openScreen(page, dlg, "Text", touch);
-    await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
+    await openAsk(page, headline(page), touch, HEADLINE_LABEL);
     const view = sheet(page);
     await view.getByLabel("Ask for a change").fill(words);
     await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
@@ -201,9 +199,7 @@ test.describe("the note before a request goes, signed in, at 390 wide", () => {
   async function bigAsk(page: Page, touch: boolean): Promise<Locator> {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
-    const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
-    const text = await openScreen(page, dlg, "Text", touch);
-    await activate(page, text.getByRole("button", { name: "Rewrite it for me", exact: true }), touch);
+    await openAsk(page, headline(page), touch, HEADLINE_LABEL);
     const view = sheet(page);
     await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
     await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
@@ -251,7 +247,7 @@ test.describe("the note on the sheet's own Send screen, signed in, at 390 wide",
   async function sendScreen(page: Page, touch: boolean): Promise<Locator> {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No unpublished changes")).toBeVisible();
-    const dlg = await openSheet(page, headline(page), touch, HEADLINE_LABEL);
+    const dlg = await openAsk(page, headline(page), touch, HEADLINE_LABEL);
     // The ask box is off: the words typed in the line are offered to Huston Logic, with the words filled in.
     await dlg.getByLabel("Ask for a change").fill("Please add a gallery.");
     await activate(page, dlg.getByRole("button", { name: "Send", exact: true }), touch);

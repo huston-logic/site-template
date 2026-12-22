@@ -71,7 +71,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* The ask box (ask-script.ts) plugs in here when it is spliced in; with it off nothing about it shows. */
   var ASKHOOK = null;
   /* Try-it mode's layer plugs in here: extra nodes for a view that waits on the server, and what to do when that view is left. */
-  var EXTRA = { nodes: function () { return []; }, leave: function () {}, fileOnly: false, ownerHome: true, filesLine: "Your AI can see these files and their descriptions when you ask it to use them." };
+  var EXTRA = { nodes: function () { return []; }, leave: function () {}, fileOnly: false, noAsk: "", ownerHome: true, filesLine: "Your AI can see these files and their descriptions when you ask it to use them." };
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -743,7 +743,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         return false;
       });
     });
-    openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Send this to Huston Logic", note: "", sectionKey: null, sectionName: "", href: "" });
+    openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Send this to Huston Logic", note: "", sectionKey: null, sectionName: "", href: "", bare: true });
     showView({ id: "tour-send", title: "Send this to Huston Logic", nodes: [step.node, status], focus: null });
     step.open();
   }
@@ -967,9 +967,24 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".linecount:empty{display:none}",
       ".samples{margin:0 0 8px}",
       ".samples .cl{margin:0 0 4px}",
-      ".samplerow{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;-webkit-overflow-scrolling:touch}",
-      "button.samplechip{flex:none;white-space:nowrap;min-height:44px;margin:0;padding:6px 14px;border-radius:999px;font-size:.9375rem;font-weight:400;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
-      ".sbody{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 16px 12px;-webkit-overflow-scrolling:touch}",
+      ".samplerow{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 10px}",
+      "button.samplechip{text-align:left;min-height:44px;margin:0;padding:6px 14px;border-radius:999px;font-size:.9375rem;font-weight:400;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
+      ".sbody{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 16px 12px;-webkit-overflow-scrolling:touch}",
+      /* The handle's tap: a sheet with more than it shows grows (build 12). */
+      "dialog.sheet.tall{max-height:85vh;max-height:85dvh}",
+      ".pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
+      ".pair button.act{justify-content:center;text-align:center;margin:0}",
+      "button.act.primary{background:" + A + ";border-color:" + A + ";color:" + C.white + "}",
+      "button.big,button.act.big{display:block;width:100%;min-height:52px;margin:0 0 8px;font-size:1.0625rem;text-align:center}",
+      ".quietrow{display:flex;justify-content:center;gap:8px;margin:4px 0 0;padding:4px 0 0;border-top:1px solid " + C.line + "}",
+      "button.quietbtn{flex:1 1 0;border-color:transparent;background:transparent;color:" + C.muted + ";font-weight:600}",
+      ".tb .quietrow{margin:0;padding:0;border:0}",
+      ".pframe{height:152px;max-width:100%;margin:0 auto 10px;overflow:hidden;border-radius:12px;background:" + C.soft + "}",
+      ".pframe.small{height:104px}",
+      ".pframe img{display:block;width:100%;height:100%;object-fit:cover}",
+      ".stillfits{margin:0 0 8px}",
+      ".stillfits p{margin:0;overflow-wrap:anywhere}",
+      ".stillfits p:first-child{font-weight:600}",
       ".sbody.slide>*{animation:hl-slide 220ms cubic-bezier(.22,1,.36,1) both}",
       "@keyframes hl-slide{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}",
       ".snote{margin:2px 0 8px;color:" + C.ink + "}",
@@ -1118,7 +1133,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     document.head.appendChild(style);
     var hints = el("div", "");
     hints.hidden = true;
-    [["hl-edit-hint", "Press Enter for ways to change this"], ["hl-edit-photo-hint", "Press Enter to change this photo"], ["hl-edit-draft", "Unpublished change"], ["hl-edit-publishing", "Change being published"]].forEach(function (pair) {
+    [["hl-edit-hint", "Press Enter to change this"], ["hl-edit-photo-hint", "Press Enter to change this photo"], ["hl-edit-draft", "Unpublished change"], ["hl-edit-publishing", "Change being published"]].forEach(function (pair) {
       var d = el("div", "", pair[1]);
       d.id = pair[0];
       hints.appendChild(d);
@@ -1169,7 +1184,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.hundo.hidden = true;
     ui.hredo.hidden = true;
     ui.exit = button("Exit", "", exitEdit);
-    [ui.toggle, ui.hundo, ui.hredo, ui.undo, ui.discard, ui.review, ui.exit].forEach(function (b) { row.appendChild(b); });
+    /* The page's own jobs (Business, Style, another page) without tapping a thing first. */
+    ui.more = button("More", "", function () { if (st && !session && !dead) openSheet(lineCtx()); });
+    ui.more.setAttribute("aria-haspopup", "dialog");
+    [ui.toggle, ui.hundo, ui.hredo, ui.undo, ui.discard, ui.review, ui.more, ui.exit].forEach(function (b) { row.appendChild(b); });
     bar.appendChild(row);
     ui.alert = el("p", "err");
     ui.alert.setAttribute("role", "alert");
@@ -1248,6 +1266,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ui[p[0]].setAttribute("title", full);
     });
     ui.review.disabled = n === 0 || !!session;
+    ui.more.hidden = !st || dead;
+    ui.more.disabled = !!session;
     ui.discard.hidden = n === 0;
     ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length + Object.keys(brandEdits).length === 0;
     ui.undo.hidden = !(st && n === 0 && st.undoable);
@@ -1446,12 +1466,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!blank && raw.length < field.min) return "Use at least " + plural(field.min, "character") + ".";
     return "";
   }
-  function finishEdit(save) {
+  function finishEdit(save, next) {
     if (!session || session.saving) return;
     var slot = session.slot;
     if (!save) { endEdit(); return; }
     var raw = readRaw(slot.node);
-    if (raw === session.raw) { endEdit(); return; }
+    if (raw === session.raw) { endEdit(); if (next) next(); return; }
     var problem = checkWords(slot, raw);
     if (problem) { toolbarError(problem); return; }
     toolbarError("");
@@ -1462,6 +1482,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       endEdit();
       pop(slot.node);
       announce(CHANGED);
+      if (next) next();
     }).catch(function (err) {
       if (session) session.saving = false;
       failed(err, toolbarError);
@@ -1490,6 +1511,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ui.tbBold) tb.appendChild(ui.tbBold);
     tb.appendChild(button("Done", "primary", function () { finishEdit(true); }));
     tb.appendChild(button("Cancel", "", function () { finishEdit(false); }));
+    tb.appendChild(quietRow(null, leaveWords));
     tb.appendChild(ui.tbErr);
     tb.addEventListener("mousedown", function (e) { if (e.target.tagName === "BUTTON") e.preventDefault(); });
     tb.addEventListener("keydown", function (e) {
@@ -1623,7 +1645,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     live.setAttribute("aria-live", "polite");
     [lab, ta, count, err].forEach(function (n) { d.appendChild(n); });
     if (row) d.appendChild(row);
-    [acts, live].forEach(function (n) { d.appendChild(n); });
+    [acts, quietRow(null, leaveWords), live].forEach(function (n) { d.appendChild(n); });
     d.addEventListener("mousedown", function (e) { if (e.target.closest && e.target.closest("button")) e.preventDefault(); });
     session = { slot: slot, raw: raw, saving: false, level: 0, limitShown: false, card: d, ta: ta, count: count, err: err, live: live, measure: true, off: [], good: raw, sel: null, fmt: fmt, row: row };
     var node = slot.node;
@@ -1782,11 +1804,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     cardPaint();
     cardPlace();
   }
-  function cardDone() {
+  function cardDone(next) {
     if (!session || !session.card || session.saving) return;
     var slot = session.slot;
     var raw = readRaw(session.ta);
-    if (raw === session.raw) { closeCard(); return; }
+    if (raw === session.raw) { closeCard(); if (next) next(); return; }
     var problem = checkWords(slot, raw);
     if (problem) { session.err.textContent = problem; session.ta.focus({ preventScroll: true }); return; }
     session.err.textContent = "";
@@ -1798,6 +1820,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       closeCard();
       pop(slot.node);
       announce(CHANGED);
+      if (next) next();
     }).catch(function (err) {
       s.saving = false;
       if (isSignin(err)) { closeCard(); signedOut(); } else s.err.textContent = NETWORK;
@@ -1889,11 +1912,33 @@ export const RAW_SCRIPT = String.raw`"use strict";
       d.style.transition = "";
       var fast = g.dy > 20 && g.dy / Math.max(1, Date.now() - g.t) > 0.6;
       if (g.dy > 80 || fast) closeSheet({});
-      else d.style.transform = "";
+      else {
+        d.style.transform = "";
+        sh.tapped = g.dy < 6;
+      }
     };
+    /* On the click, not on the lift: a sheet that shrank first would leave the click on the page behind it, which closes the sheet. */
+    head.addEventListener("click", function () {
+      if (sh.tapped) sheetTall();
+      sh.tapped = false;
+    });
     head.addEventListener("pointerup", drop);
-    head.addEventListener("pointercancel", drop);
+    head.addEventListener("pointercancel", function () { if (sh.drag) sh.drag.dy = Math.max(6, sh.drag.dy); drop(); });
+    /* A swipe on the sheet never moves the page behind it: where the body has nothing to scroll, the swipe does nothing. */
+    d.addEventListener("touchmove", function (e) {
+      var b = sh.body;
+      if (e.target.closest && e.target.closest("textarea")) return;
+      if (!b.contains(e.target) || b.scrollHeight <= b.clientHeight) { if (e.cancelable) e.preventDefault(); }
+    }, { passive: false });
     ui.root.appendChild(d);
+  }
+  /* A tap on the handle: a sheet whose content is cut off grows, and the next tap puts it back. */
+  function sheetTall() {
+    var cls = sh.dlg.classList;
+    if (cls.contains("tall")) cls.remove("tall");
+    else if (sh.body.scrollHeight > sh.body.clientHeight + 1) cls.add("tall");
+    else return;
+    reveal();
   }
   function setTarget(node) {
     clearTarget();
@@ -1913,8 +1958,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function panelRoom(on) {
     document.documentElement.style.paddingRight = on && panelMode() ? "24rem" : "";
   }
-  function openSheet(ctx) {
+  /* first is "more" or "ask" when the sheet is asked for that screen (from the words being typed); a sheet with no tap behind it (ctx.bare) starts at More. */
+  function openSheet(ctx, first) {
     if (session) return;
+    if (ctx.kind === "text" && !first) first = "more";
+    if (ctx.bare) first = "more";
     clearHover();
     if (showBefore) toggleBefore();
     var was = sh.open;
@@ -1935,7 +1983,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.keepFocus = "";
     sh.lastAct = "";
     sh.tile = "";
-    renderMain();
+    sh.mainId = "";
+    sh.picked = "";
+    /* More and Ask opened straight away have no screen under them: Back closes the sheet. */
+    sh.alone = !!first;
+    sh.dlg.classList.remove("tall");
+    if (first === "ask") askScreen(ctx);
+    else if (first) moreView(ctx);
+    else renderMain();
   }
   /* A sheet closes for one of: its Close button, Escape (the dialog's own), the phone's Back (popstate), a swipe down or a tap on the page behind it. */
   function closeSheet(opts) {
@@ -1953,6 +2008,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.dlg.classList.remove("in");
     sh.dlg.style.transform = "";
     sh.dlg.style.transition = "";
+    sh.dlg.classList.remove("tall");
     sh.drag = null;
     openDialogs -= 1;
     if (!opts.keepRoom) panelRoom(false);
@@ -1990,8 +2046,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     closeSheet({ keepHistory: true, noFocus: true, keepRoom: true });
     var t = document.elementFromPoint(x, y);
     var ctx = t && t !== ui.host ? ctxFor(t) : null;
-    if (ctx) openSheet(ctx);
-    else { panelRoom(false); dropHistory(); }
+    if (ctx && ctx.kind !== "text") { openSheet(ctx); return; }
+    panelRoom(false);
+    dropHistory();
+    if (ctx) openThing(ctx);
   }
   /* The tapped thing sits above the sheet, whatever the sheet's height. */
   function reveal() {
@@ -2122,12 +2180,20 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (f && f.isConnected) f.focus({ preventScroll: true });
     bringIntoView(sh.shown);
   }
-  /* Back from a screen: always to the tiles (two levels, never more), with focus on the tile that opened the screen. */
+  /* Back: from More or Ask to the thing's own screen (or out, when there is none); from any other screen to the one it was opened from. */
   function backToMain() {
+    if (sh.view === "more" || sh.view === "asks") {
+      if (sh.alone) { closeSheet({}); return; }
+      sh.keepFocus = sh.view === "more" ? "more" : "ask";
+      renderMain();
+      return;
+    }
     sh.keepFocus = sh.tile || "";
-    renderMain();
+    if (sh.base === "more") moreView(sh.ctx);
+    else if (sh.base === "ask") askScreen(sh.ctx);
+    else renderMain();
   }
-  /* Shows one screen in the sheet in place of the tiles (never a second dialog); Back returns to the tiles. A screen shown again in place (after a move, say) does not slide in a second time. */
+  /* Shows one screen in the sheet in place of the one before (never a second dialog). The screen a tap opens (sh.mainId) has no Back and ends with the quiet row. A screen shown again in place (after a move, say) does not slide in a second time. */
   function showView(spec) {
     endPeek(false);
     leaveView();
@@ -2135,17 +2201,20 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.view = spec.id;
     sh.leave = spec.onLeave || null;
     sh.err = null;
-    lineHide(false);
+    var main = sh.base === "main" && sh.mainId === spec.id;
+    lineHide(!lineHere());
     lineLive(spec.id !== "ask");
     lineSay("");
     sh.n = 0;
     clear(sh.body);
     sh.body.classList.toggle("slide", !again);
-    sh.back.hidden = false;
+    sh.back.hidden = main || (spec.id === "more" && !!sh.ctx.bare);
     sh.title.textContent = spec.title;
     sh.sub.textContent = spec.sub || "";
     sh.sub.hidden = !spec.sub;
     spec.nodes.forEach(function (n) { sh.body.appendChild(n); });
+    if (main) sh.body.appendChild(quietRow(function () { return sh.ctx; }));
+    sh.body.scrollTop = 0;
     if (!again) announce(spec.title);
     reveal();
     var f = spec.focus || sh.body.querySelector("button:not([aria-disabled=true]),input,textarea,select") || sh.back;
@@ -2230,7 +2299,21 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return w === "" ? word : word + " “" + w + "”";
   }
 
-  /* Names a tapped element and what the sheet will say about it; null means the tap is left alone (a summary that is not a field). */
+  /* A control of the site itself (the header's Menu button, a question's arrow, a form's box): it does what it does for a visitor. */
+  var CONTROLS = "button,summary,input,select,textarea,label,audio,video,[role=button]:not([data-hl-editable])";
+  /* The site's own control under the tap, or null. slot is the marked field under the same point: words or a photo inside a control are still edited. */
+  function siteControl(t, slot) {
+    var control = t.closest(CONTROLS);
+    if (control && !(slot && control.contains(slot.node))) return control;
+    /* A player's cover is a link with no words; its round play button plays, and so does the whole cover where it holds no photo to change. */
+    var link = t.closest("a[href]");
+    if (!link || sameSite(link) || link.textContent.trim() !== "" || !link.closest("[data-hl-b]")) return null;
+    var first = t.firstElementChild;
+    var onIcon = !!t.closest("svg") || (!!first && first.tagName.toLowerCase() === "svg");
+    return !slot || onIcon ? link : null;
+  }
+
+  /* Names a tapped element and what the sheet will say about it; null means the tap is left alone (a control of the site, a summary that is not a field). */
   function ctxFor0(t) {
     if (!t || !t.closest) return null;
     var chain = markChain(t);
@@ -2238,6 +2321,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     for (var i = 0; i < chain.length; i++) {
       if (!holdsOther(chain[i].node, t)) { slot = chain[i]; break; }
     }
+    if (siteControl(t, slot)) return null;
     var wrap = pageEl ? t.closest("[data-hl-b]") : null;
     if (wrap && !pageEl.contains(wrap)) wrap = null;
     var key = wrap ? wrap.getAttribute("data-hl-b") : null;
@@ -2279,7 +2363,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     var link = t.closest("a[href]");
     var sameLink = link && sameSite(link) ? link : null;
-    if (slot) ctx = slotCtx(slot);
+    var hours = t.closest('[data-hl-doc="settings:business"] [data-hl-f="/hours"]');
+    if (link && link.hasAttribute("data-hl-logo") && link.querySelector("img") && brandOf()) {
+      ctx.kind = "logo";
+      ctx.mark = link;
+      ctx.node = link;
+      ctx.heading = "This logo";
+    } else if (hours && st && st.business) {
+      ctx.kind = "hours";
+      ctx.mark = hours;
+      ctx.heading = "These hours";
+    } else if (slot) ctx = slotCtx(slot);
     else if (t.closest("summary")) return null;
     else if (sameLink) ctx = linkCtx(sameLink);
     else if (wrap) {
@@ -2334,14 +2428,25 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var m = n ? /^item:catalog\/([a-z0-9-]+)$/.exec(String(n.getAttribute("data-hl-doc"))) : null;
     if (!m) return c;
     c.piece = m[1];
-    if (c.kind === "page") c.note = "";
-    if (c.kind === "link" || c.kind === "page") c.heading = "This " + catWord();
+    /* Words of the piece are typed like any others; anything else of it opens the piece's own screen. */
+    if (c.kind !== "text" && c.kind !== "logo") {
+      c.kind = "piece";
+      c.note = "";
+      c.heading = "This " + catWord();
+    }
     if (c.alts) c.alts.forEach(function (a) { if (a.ctx) a.ctx.piece = m[1]; });
     return c;
   }
   function openFor(slot) {
     var ctx = ctxFor(slot.node);
-    if (ctx) openSheet(ctx);
+    if (ctx) openThing(ctx);
+  }
+  /* The one way in for a tap, a key press or a link into the demo: words start typing at once, and everything else opens the sheet on its own screen (build 12). */
+  function openThing(ctx) {
+    if (session) return;
+    clearHover();
+    if (ctx.kind === "text") changeWords(ctx.slot, ctx);
+    else openSheet(ctx);
   }
   /* With a mouse, the thing a click would pick is outlined before the click (never a change to the site's own styles: one attribute the editor's style reads). */
   var hovered = null;
@@ -2359,7 +2464,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     clearHover();
     if (mark && mark.setAttribute) { mark.setAttribute("data-hl-hover", ""); hovered = mark; }
   }
-  /* The one click listener: a tap on the page opens the sheet for what is under the finger. */
+  /* The one click listener: a tap on the page opens what is under the finger. */
   /* Leaving the page from the sheet: its pushed history entry is replaced by the target, so Back from there returns to this page. */
   function leaveTo(href) {
     var replace = sh.pushed;
@@ -2386,7 +2491,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!ctx) return;
     e.preventDefault();
     e.stopPropagation();
-    openSheet(ctx);
+    openThing(ctx);
   }
 
   /* ---------- the sheet's first screen: the tiles (build 6) ---------- */
@@ -2468,7 +2573,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function creditNote(parent) {
     var c = askCredits();
-    if (askOn() && !noAskHere && c && !askLeft() && st && st.page) parent.appendChild(el("p", "quiet", "Suggestions are back " + c.renews + "."));
+    if (askOn() && !noAskHere && c && !askLeft() && st && st.page) parent.appendChild(el("p", "quiet", "Asks are back " + c.renews + "."));
   }
   /* More than one changeable thing under the tap: the others, in plain words. Tapping one re-opens the sheet on it (build 10, T3). */
   function altRow(ctx) {
@@ -2480,48 +2585,229 @@ export const RAW_SCRIPT = String.raw`"use strict";
     group.appendChild(lab);
     ctx.alts.forEach(function (a, i) {
       if (a.ctx === ctx) return;
-      var b = button(a.name, "act", function () { openSheet(a.ctx); });
+      var b = button(a.name, "act", function () { openThing(a.ctx); });
       b.setAttribute("data-act", "alt-" + i);
       group.appendChild(b);
     });
     return group;
+  }
+  /* ---------- the screen a tap opens: what can be done with that one thing, then Ask and More (build 12) ---------- */
+
+  /* Ask and More, the quiet pair at the end of every thing's own screen and under the words being typed. ctxNow answers what they are about; leave runs first when words are being typed. */
+  function quietRow(ctxNow, leave) {
+    var row = el("div", "quietrow");
+    [["ask", "Ask"], ["more", "More"]].forEach(function (pair) {
+      var b = button(pair[1], "quietbtn", function () {
+        if (leave) { leave(pair[0]); return; }
+        if (pair[0] === "ask") askScreen(ctxNow());
+        else moreView(ctxNow());
+      });
+      b.setAttribute("data-act", pair[0]);
+      row.appendChild(b);
+    });
+    return row;
+  }
+  /* Buttons side by side; each [label, key, run, reason]. A reason switches its button off, and one reason shared by several is said once, under the last row. */
+  function pairs(host, rows) {
+    var said = {};
+    rows.forEach(function (items) {
+      var row = el("div", "pair");
+      items.forEach(function (it) {
+        var b = button(it[0], "act", null);
+        b.setAttribute("data-act", it[1]);
+        if (it[3]) {
+          if (!said[it[3]]) {
+            sh.n = (sh.n || 0) + 1;
+            said[it[3]] = el("p", "why", it[3]);
+            said[it[3]].id = "hl-why-" + sh.n;
+          }
+          b.setAttribute("aria-disabled", "true");
+          b.setAttribute("aria-describedby", said[it[3]].id);
+          b.addEventListener("click", function () { announce(it[3]); });
+        } else b.addEventListener("click", function () { sh.lastAct = it[1]; sh.tile = it[1]; it[2](); });
+        row.appendChild(b);
+      });
+      host.appendChild(row);
+    });
+    Object.keys(said).forEach(function (k) { host.appendChild(said[k]); });
   }
   function renderMain() {
     var ctx = sh.ctx;
     if (!ctx) return;
     endPeek(false);
     leaveView();
+    sh.base = "main";
     sh.view = "main";
     sh.n = 0;
-    lineHide(false);
-    lineLive(true);
+    lineHide(true);
     clear(sh.body);
     sh.body.classList.remove("slide");
     sh.back.hidden = true;
     sh.title.textContent = headWord(ctx);
-    sh.sub.textContent = "";
-    sh.sub.hidden = true;
-    var body = sh.body;
-    var slot = ctx.slot;
-    if (SAMPLES) {
-      var sampleNode = SAMPLES();
-      if (sampleNode) body.appendChild(sampleNode);
+    sh.sub.textContent = ctx.kind === "section" ? ctx.sectionName : "";
+    sh.sub.hidden = sh.sub.textContent === "";
+    sh.err = el("p", "err");
+    sh.err.setAttribute("role", "alert");
+    /* Three things have a screen of their own already: it is the thing's screen, with the quiet row under it. */
+    if (ctx.kind === "logo") {
+      var fixed = brandOf().fixed;
+      sh.mainId = fixed ? "style" : "logo";
+      if (fixed) styleView(ctx); else logoView(ctx);
+      return;
     }
+    if (ctx.kind === "piece") {
+      sh.mainId = "piece";
+      pieceView(ctx.piece);
+      return;
+    }
+    if (ctx.kind === "hours") {
+      sh.mainId = "business";
+      businessView(ctx);
+      var hoursBox = sh.body.querySelector("#hl-biz-nohours");
+      if (hoursBox) {
+        /* The sheet's own body is scrolled, never the sheet: its heading and Close stay where they are. */
+        sh.body.scrollTop += (hoursBox.closest("fieldset,[role=group]") || hoursBox).getBoundingClientRect().top - sh.body.getBoundingClientRect().top;
+        hoursBox.focus({ preventScroll: true });
+      }
+      return;
+    }
+    var body = sh.body;
     if (ctx.note) body.appendChild(el("p", "snote", ctx.note));
-    if (slot && slot.target === "settings:business") body.appendChild(el("p", "snote", EVERY_LINE));
-    if (ctx.kind === "section" && ctx.mark && ctx.mark.querySelectorAll && Array.prototype.some.call(ctx.mark.querySelectorAll("img"), function (i) { return !i.closest("[data-hl-f]"); })) {
+    if (ctx.kind === "photo") photoMain(body, ctx);
+    else if (ctx.kind === "section") sectionMain(body, ctx);
+    else if (ctx.kind === "link") addAct(body, "Go to this page", function () { leaveTo(ctx.href); }, "", "go");
+    else if (ctx.kind === "outdoc") addAct(body, "Take back", function () { restoreDoc(ctx.outDoc); }, lay.frozen ? FROZEN : "", "doc-back");
+    else sendRow(body, ctx);
+    body.appendChild(sh.err);
+    body.appendChild(quietRow(function () { return sh.ctx; }));
+    body.scrollTop = 0;
+    reveal();
+    var f = sh.keepFocus ? body.querySelector('[data-act="' + sh.keepFocus + '"]') : null;
+    sh.keepFocus = "";
+    if (!f) f = body.querySelector("button:not([aria-disabled=true])");
+    if (sh.open && f && f.isConnected) f.focus({ preventScroll: true });
+  }
+  function sendRow(parent, ctx) {
+    var send = button("Send this to Huston Logic", "act askrow", function () { sh.lastAct = "send"; sh.tile = "send"; sendView(ctx); });
+    send.setAttribute("data-act", "send");
+    parent.appendChild(send);
+  }
+  /* A section: move it, hide it, take it out. Its design and the rest are under More. */
+  function sectionMain(body, ctx) {
+    if (ctx.mark && ctx.mark.querySelectorAll && Array.prototype.some.call(ctx.mark.querySelectorAll("img"), function (i) { return !i.closest("[data-hl-f]"); })) {
       body.appendChild(el("p", "snote", "Some photos in this section are part of its design and can't be changed here."));
     }
-    if (ctx.kind === "text") {
-      if (fieldName(slot).kind === "button") addTile(body, "Button", "button", "hero", function () { buttonView(ctx); }, true);
-      else addTile(body, "Text", "text", "hero", function () { if (askRowsOk() && !isDoc(slot)) textView(ctx); else changeWords(slot); }, true);
-    } else if (ctx.kind === "photo") {
-      addTile(body, "Image", "image", "hero", function () { imageView(ctx); }, true);
-    } else if (ctx.kind === "link") {
-      addAct(body, "Go to this page", function () { leaveTo(ctx.href); }, "", "go");
-    } else if (ctx.kind === "outdoc") {
-      addAct(body, "Take back this " + ctx.outDoc.word, function () { restoreDoc(ctx.outDoc); }, lay.frozen ? FROZEN : "", "doc-back");
+    var e = entryByKey(ctx.sectionKey);
+    if (!e || e.removed || !st || !st.layout) { body.appendChild(el("p", "snote", "This section can't change here.")); return; }
+    var why = lay.frozen ? FROZEN : "";
+    pairs(body, [
+      [["Move up", "up", function () { moveSection(e, "up"); }, why || e.up], ["Move down", "down", function () { moveSection(e, "down"); }, why || e.down]],
+      [["Hide", "hide", function () { toggleSection(e, true, true); }, why || hideWhyOf(e)], ["Remove", "remove", function () { removeSection(e); }, why || e.keep]]
+    ]);
+  }
+  function hideWhyOf(e) {
+    return e.isNew ? "This new section isn't published yet, so it can't be hidden. Remove it instead." : e.keep;
+  }
+  /* A photo: as it shows, one big button, and its two smaller ones. After a pick the screen asks whether the old description still fits. */
+  function photoMain(body, ctx) {
+    var slot = ctx.slot;
+    var cur = shown(slot) || {};
+    var picked = sh.picked === slot.full;
+    var frame = el("div", picked ? "pframe small" : "pframe");
+    frame.style.aspectRatio = String(slot.field.shape || "4:3").replace(":", " / ");
+    var img = el("img", "");
+    img.setAttribute("alt", String(cur.alt || ""));
+    img.setAttribute("src", previewUrl(cur.src));
+    img.style.objectPosition = cur.focus || "center";
+    frame.appendChild(img);
+    body.appendChild(frame);
+    var note = el("p", "help");
+    note.setAttribute("role", "status");
+    var err = sh.err;
+    var choose = button("Choose a photo", picked ? "act big" : "primary big", null);
+    choose.setAttribute("data-act", "choose");
+    if (BOOT.uploadsOn) {
+      choose.addEventListener("click", function () {
+        if (choose.getAttribute("aria-disabled") === "true") return;
+        sh.lastAct = "choose";
+        chooseFile("image/*", function (input) { placePhoto(ctx, input, note, err, busyOf(choose)); });
+      });
     }
+    if (picked) {
+      var ask = el("div", "stillfits");
+      ask.appendChild(el("p", "", "Does the description still fit?"));
+      ask.appendChild(el("p", "said", "\u201c" + cutWords(cur.alt, 90) + "\u201d"));
+      body.appendChild(ask);
+    }
+    body.appendChild(choose);
+    if (!BOOT.uploadsOn) {
+      var off = el("p", "why", NO_UPLOADS);
+      off.id = "hl-why-choose";
+      choose.setAttribute("aria-disabled", "true");
+      choose.setAttribute("aria-describedby", off.id);
+      choose.addEventListener("click", function () { announce(NO_UPLOADS); });
+      body.appendChild(off);
+    }
+    body.appendChild(note);
+    var row = el("div", "pair");
+    var go = function (label, key, primary, run) {
+      var b = button(label, primary ? "primary act" : "act", function () { sh.lastAct = key; sh.tile = key; run(); });
+      b.setAttribute("data-act", key);
+      row.appendChild(b);
+    };
+    go("Choose what shows", "focus", false, function () { focusView(slot); });
+    go("Describe it", "describe", picked, function () { altView(slot); });
+    body.appendChild(row);
+  }
+  /* A chosen file goes on the page as soon as it is in, with the description and the crop the old photo had. One with no description that says something goes on to Describe it. */
+  function placePhoto(ctx, input, note, err, busy) {
+    var slot = ctx.slot;
+    var old = shown(slot) || {};
+    var chosen = { id: null };
+    var here = function () { return sh.open && sh.ctx === ctx && sh.view === "main"; };
+    var ctl = {
+      error: function (text) { err.textContent = text || ""; },
+      busy: busy,
+      close: function () { closeSheet({}); },
+      done: function (rec) {
+        var describe = function () {
+          if (here()) pickDescribe(slot, rec);
+          else say(PHOTO_WORDS);
+        };
+        if (String(old.alt || "").trim() === "") { describe(); return; }
+        savePhoto(slot, { src: "upload:" + rec.id, alt: old.alt, focus: old.focus || "center" }, err, busy, {
+          done: function () {
+            if (!here()) return;
+            sh.picked = slot.full;
+            sh.keepFocus = "describe";
+            renderMain();
+          },
+          refused: function (text) {
+            if (text !== PHOTO_WORDS) return false;
+            describe();
+            return true;
+          }
+        });
+      }
+    };
+    upload(input, ctl, document.createElement("img"), note, chosen);
+  }
+
+  /* ---------- More: everything else, on the big tiles (build 6's first screen) ---------- */
+
+  function moreView(ctx) {
+    sh.base = "more";
+    var body = el("div", "");
+    var slot = ctx.slot;
+    var enter = function (key, run) { return function () { sh.tile = key; run(); }; };
+    var row = function (host, label, key, run, why) { addAct(host, label, enter(key, run), why || "", key); };
+    if (ctx.alts) body.appendChild(altRow(ctx));
+    if (slot && slot.target === "settings:business") body.appendChild(el("p", "snote", EVERY_LINE));
+    if (ctx.kind === "piece" && ctx.href) row(body, "Go to this page", "go", function () { leaveTo(ctx.href); });
+    if (ctx.kind === "text" && linkable(slot)) row(body, "Where it goes", "goes", function () { linkView(ctx); });
+    if (ctx.kind === "text" && lookable(slot)) row(body, "How it looks", "looks", function () { lookView(ctx); });
+    if (ctx.kind === "photo" && FILES_ON) row(body, "Pick from your files", "pick", function () { filesView(ctx, slot); }, filesOn() ? "" : NO_UPLOADS);
+    addRows(ctx).forEach(function (a) { row(body, a.label, a.key, a.run, a.why); });
     var grid = el("div", "tiles");
     if (BOOT.catalog && !CAT.data && !CAT.loading) loadCatalog().catch(function () {});
     if (BOOT.catalog && ctx.piece) addTile(grid, "Piece", "piece", "piece", function () { pieceView(ctx.piece); });
@@ -2534,21 +2820,52 @@ export const RAW_SCRIPT = String.raw`"use strict";
     addTile(grid, "Business", "business", "business", function () { businessView(ctx); });
     if (BOOT.catalog) addTile(grid, "Catalog", "catalog", "catalog", function () { catalogView(ctx); });
     body.appendChild(grid);
-    if (ctx.alts) body.appendChild(altRow(ctx));
-    if (unchangeable(ctx)) {
-      var send = button("Send this to Huston Logic", "act askrow", function () { sh.lastAct = "send"; sendView(ctx); });
-      send.setAttribute("data-act", "send");
-      body.appendChild(send);
-    }
-    creditNote(body);
-    sh.err = el("p", "err");
-    sh.err.setAttribute("role", "alert");
-    body.appendChild(sh.err);
-    reveal();
-    var f = sh.keepFocus ? body.querySelector('[data-act="' + sh.keepFocus + '"]') : null;
+    sendRow(body, ctx);
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var key = sh.keepFocus;
     sh.keepFocus = "";
-    if (!f) f = body.querySelector("button:not([data-sample])") || body.querySelector("button");
-    if (sh.open && f && f.isConnected) f.focus({ preventScroll: true });
+    showView({ id: "more", title: "More", nodes: [body, err], focus: key ? body.querySelector('[data-act="' + key + '"]') : null });
+    sh.err = err;
+  }
+  /* What the tapped section can take one more of, straight from More: a team member, a question. A refused one is under New, with its reason. */
+  function addRows(ctx) {
+    var out = [];
+    if (lay.frozen) return out;
+    collectionsOf(ctx.sectionKey).forEach(function (c) {
+      if (c.canAdd) out.push({ label: "Add " + withA(c.word), key: "add-one", why: "", run: function () { addDocView(c); } });
+    });
+    listsOf(ctx.sectionKey).forEach(function (l) {
+      if (l.canAdd) out.push({ label: "Add " + withA(itemOne(l)), key: "add-" + l.pointer.slice(1), why: "", run: function () { addItem(l); } });
+    });
+    return out;
+  }
+  function lookView(ctx) {
+    var errBox = { n: null };
+    var host = el("div", "");
+    host.appendChild(lookGroup(ctx.slot, errBox));
+    var nodes = screenNodes(host);
+    errBox.n = nodes[1];
+    showView({ id: "look", title: "How it looks", sub: quoted(ctx.slot), nodes: nodes });
+  }
+
+  /* ---------- Ask: the one screen with the ask line, and under it only what fits the thing (build 12) ---------- */
+
+  function askScreen(ctx) {
+    sh.base = "ask";
+    var body = el("div", "");
+    if (SAMPLES) {
+      var samples = SAMPLES(ctx);
+      if (samples) body.appendChild(samples);
+    } else if (ctx.kind === "text" && suggestOk(ctx.slot)) suggestChips(body, ctx);
+    creditNote(body);
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var key = sh.keepFocus;
+    sh.keepFocus = "";
+    /* On a touch screen the box is not focused for the owner: the keyboard would cover the screen. */
+    showView({ id: "asks", title: "Ask", nodes: [body, err], focus: (key ? body.querySelector('[data-act="' + key + '"]') : null) || (useCard() ? sh.back : line.box) });
+    sh.err = err;
   }
   function suggestChips(parent, ctx) {
     var kind = fieldName(ctx.slot).kind;
@@ -2557,25 +2874,19 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var group = el("div", "chipgroup");
     group.setAttribute("role", "group");
     group.setAttribute("aria-labelledby", "hl-chips-label");
-    var lab = el("p", "cl", "Suggestions");
+    var lab = el("p", "cl", "Or pick one (each uses 1 ask):");
     lab.id = "hl-chips-label";
     group.appendChild(lab);
     var chips = el("div", order.length === 4 ? "chips four" : "chips");
     order.forEach(function (style) {
-      var chip = button(all[style], "chip", function () { sh.lastAct = "chip-" + style; suggestView(ctx, style, all[style]); });
+      var chip = button(all[style], "chip", function () { sh.lastAct = "chip-" + style; sh.tile = "chip-" + style; suggestView(ctx, style, all[style]); });
       chip.setAttribute("data-act", "chip-" + style);
       chips.appendChild(chip);
     });
     group.appendChild(chips);
     parent.appendChild(group);
   }
-  /* "Rewrite it for me" and the ask rows: the chip already says what the ask is about, so the line only needs the cursor. */
-  function askAbout(aim) {
-    if (!ASKHOOK) return;
-    lineFocus("Type or speak what you want, then press Send.");
-  }
-
-  /* ---------- the ask line: one box above every screen of the sheet (build 11) ---------- */
+  /* ---------- the ask line: one box, on the Ask screen and the screen of what came back (build 11, moved in build 12) ---------- */
 
   /*HL_FREE*/
   var LINE_PLACE = "Ask for a change…";
@@ -2589,9 +2900,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var ANSWER_FIRST = "Answer the question first, then change what the ask is about.";
   var LINE_HINT = "Enter sends. Shift+Enter starts a new line.";
   var BUSY_WORDS = "One moment, then try again.";
-  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, locked: false, spent: false, answering: false, max: 1000, lastHidden: null, off: false, offWords: "", attempt: 0, mute: false, hint: null };
-  /* The demo's layer greys the line out and shows its sample asks under it (it sets line.off and SAMPLES). */
-    /* Sample asks that sit under the line on the first sheet: a function that returns their node, or null (only the demo sets it). */
+  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, locked: false, spent: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, hint: null };
+  /* Sample asks that sit under the line on the Ask screen: a function of what was tapped that returns their node, or null (only the demo sets it). */
   var SAMPLES = null;
 
   function buildAskLine() {
@@ -2643,7 +2953,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A sheet opened with no tap behind it (the bar's count) still has a context. */
   function lineCtx() {
-    return { node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "This page", note: "", sectionKey: null, sectionName: "", href: "" };
+    return { node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "This page", note: "", sectionKey: null, sectionName: "", href: "", bare: true };
+  }
+  /* The line is on two screens only: Ask, and what came back from it. */
+  function lineHere() {
+    return sh.view === "asks" || sh.view === "ask";
   }
   function lineHide(on) {
     if (on) lineStopMic();
@@ -2700,10 +3014,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A busy or used-up Send keeps focus and says why (aria-disabled, described by the ask screen's status), instead of dropping focus as a disabled button does. */
   function linePaintSend() {
-    var off = line.busy || line.locked || line.off || line.spent;
+    var off = line.busy || line.locked || line.spent;
     if (off) line.send.setAttribute("aria-disabled", "true"); else line.send.removeAttribute("aria-disabled");
-    if (line.off) line.send.setAttribute("aria-describedby", "hl-line-demo");
-    else if (line.busy || line.spent) line.send.setAttribute("aria-describedby", "hl-ask-status");
+    if (line.busy || line.spent) line.send.setAttribute("aria-describedby", "hl-ask-status");
     else line.send.removeAttribute("aria-describedby");
     /* The chip cannot change while a question back or a say-back is waiting: the button says so instead of dropping focus. */
     var held = line.locked || line.answering;
@@ -2785,16 +3098,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.box.readOnly = false;
     linePaintSend();
     lineSay("");
-    lineHide(false);
+    lineHide(true);
     lineLive(true);
   }
-  /* "Rewrite it for me" and "Ask for a change" go to the line: the chip is already for what was tapped, so the box only needs the cursor. */
-  function lineFocus(say) {
-    if (!sh.line || !sh.open) return;
-    if (say) lineSay(say);
-    line.box.focus({ preventScroll: true });
-  }
-
   /* ---------- the microphone: the browser listens, the editor never records (build 11, M1 to M3) ---------- */
 
   function micHelp() {
@@ -2812,7 +3118,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (r) { try { r.abort(); } catch (e) { /* already over */ } }
   }
   function lineMic() {
-    if (line.off) { lineSay(line.offWords); return; }
     if (line.locked) return;
     if (line.listening && line.rec) {
       try { line.rec.stop(); } catch (e) { lineStopMic(); }
@@ -2850,7 +3155,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     };
     var begin = function () {
       /* The check may have taken a moment: only the newest press, with the sheet still open and the line still usable, goes on. */
-      if (attempt !== line.attempt || line.rec !== null || !sh.open || line.off || line.locked) return;
+      if (attempt !== line.attempt || line.rec !== null || !sh.open || line.locked) return;
       base = line.box.value;
       line.rec = mine;
       line.listening = true;
@@ -2873,7 +3178,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* ---------- sending the line: free commands first, then the ask box ---------- */
 
   function lineSend() {
-    if (line.off) { lineSay(line.offWords); return; }
     if (line.busy || line.locked) return;
     lineStopMic();
     var text = line.box.value.trim();
@@ -2889,7 +3193,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (cmd && freeRun(cmd)) return;
     }
     if (!askRowsOk()) {
-      if (!ASKHOOK) {
+      if (EXTRA.noAsk) lineSay(EXTRA.noAsk);
+      else if (!ASKHOOK) {
         lineSay(NO_ASKBOX);
         line.us.hidden = false;
       } else if (askOn() && !askLeft()) {
@@ -2989,7 +3294,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var e = t.section;
     var sname = nameOf(e);
     if (name === "hide") {
-      var hideWhy = e.isNew ? "This new section isn't published yet, so it can't be hidden. Remove it instead." : e.keep;
+      var hideWhy = hideWhyOf(e);
       return hideWhy ? freeWhy(hideWhy) : freeAct(function () { return toggleSection(e, true, true); }, "Hid the section: " + sname + ".");
     }
     if (name === "up" || name === "down") return e[name] ? freeWhy(e[name]) : freeAct(function () { return moveSection(e, name); }, "Moved the section " + sname + " " + name + ".");
@@ -3025,49 +3330,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   /* ---------- the screens: one for each tile ---------- */
 
-  function screenNodes(host, ctx, askLabel) {
-    creditNote(host);
+  function screenNodes(host) {
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     return [host, err];
   }
-  /* Text, with the ask box on: the words, the suggestions and the free rewrite. With the box off the Text tile types at once. */
-  function textView(ctx) {
-    var slot = ctx.slot;
-    var host = el("div", "");
-    addAct(host, "Change the words", function () { changeWords(slot); }, "", "words");
-    if (suggestOk(slot)) suggestChips(host, ctx);
-    if (askRowsOk() && !isDoc(slot)) addAct(host, "Rewrite it for me", function () { askAbout(aimFor(ctx)); }, "", "else");
-    showView({ id: "text", title: "Text", sub: quoted(slot), nodes: screenNodes(host, ctx) });
-  }
-  function imageView(ctx) {
-    var ps = ctx.slot;
-    var host = el("div", "");
-    if (BOOT.uploadsOn) addAct(host, "Take or choose a photo", function () { swapPhoto(ps); }, "", "swap");
-    else addAct(host, "Take or choose a photo", null, "Photo uploads aren't set up on this site yet.", "swap");
-    if (FILES_ON) {
-      if (filesOn()) addAct(host, "Pick from your files", function () { filesView(ctx, ps); }, "", "files");
-      else addAct(host, "Pick from your files", null, NO_UPLOADS, "files");
-    }
-    addAct(host, "Choose what shows", function () { focusView(ps); }, "", "focus");
-    addAct(host, "Change its description", function () { altView(ps); }, "", "alt");
-    showView({ id: "image", title: "Image", sub: quoted(ps), nodes: screenNodes(host, ctx) });
-  }
   function linkable(slot) {
     return /\/label$/.test(String(slot.ptr)) && slot.target === pagePath && slot.hrefOrig !== null;
-  }
-  function buttonView(ctx) {
-    var slot = ctx.slot;
-    var host = el("div", "");
-    addAct(host, "Change the words", function () { changeWords(slot); }, "", "words");
-    if (linkable(slot)) addAct(host, "Change where it goes", function () { linkView(ctx); }, "", "goes");
-    var errBox = { n: null };
-    if (lookable(slot)) host.appendChild(lookGroup(slot, errBox));
-    if (suggestOk(slot)) suggestChips(host, ctx);
-    if (askRowsOk() && !isDoc(slot)) addAct(host, "Rewrite it for me", function () { askAbout(aimFor(ctx)); }, "", "else");
-    var nodes = screenNodes(host, ctx);
-    errBox.n = nodes[1];
-    showView({ id: "button", title: "Button", sub: quoted(slot), nodes: nodes });
   }
   /* The button looks this site has, each shown at once when picked. */
   function lookGroup(slot, errBox) {
@@ -3229,10 +3498,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (/^\d+$/.test(String(ctx.sectionKey))) addAct(host, "Design", function () { designView(ctx); }, why, "design");
       addAct(host, "Move up", function () { moveSection(e, "up"); }, why || e.up, "up");
       addAct(host, "Move down", function () { moveSection(e, "down"); }, why || e.down, "down");
-      addAct(host, "Hide this section", function () { toggleSection(e, true, true); }, why || (e.isNew ? "This new section isn't published yet, so it can't be hidden. Remove it instead." : e.keep), "hide");
+      addAct(host, "Hide this section", function () { toggleSection(e, true, true); }, why || hideWhyOf(e), "hide");
       addAct(host, "Remove", function () { removeSection(e); }, why || e.keep, "remove");
     } else if (!inItem && !docItem) host.appendChild(el("p", "snote", "This section can't change here."));
-    var nodes = screenNodes(host, ctx, "Ask for a change to this section");
+    var nodes = screenNodes(host);
     showView({ id: "section", title: "Section", sub: ctx.sectionName, nodes: nodes, focus: focusKey ? host.querySelector('[data-act="' + focusKey + '"]') : null });
     sh.err = nodes[1];
   }
@@ -3264,7 +3533,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var noItems = why || (l.canAdd ? "" : "This section can show at most " + l.max + " " + itemMany(l) + ". Take one out before adding another.");
       addAct(host, label, function () { addItem(l); }, noItems, "item-" + l.pointer.slice(1));
     });
-    var nodes = screenNodes(host, ctx);
+    var nodes = screenNodes(host);
     showView({ id: "new", title: "New", nodes: nodes });
     sh.err = nodes[1];
   }
@@ -4369,7 +4638,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       host.appendChild(meta);
     }
     if (EXTRA.ownerHome) addAct(host, "Owner home", function () { leaveTo("/owner"); }, "", "owner-home");
-    var nodes = screenNodes(host, ctx, "Ask for a change to this page");
+    var nodes = screenNodes(host);
     showView({ id: "page", title: "Switch page", nodes: nodes });
     sh.err = nodes[1];
   }
@@ -5124,7 +5393,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     if (!b) host.appendChild(el("p", "snote", "Colors and fonts can't be changed on this page."));
-    else if (b.fixed) host.appendChild(el("p", "snote", "Your brand is set by Huston Logic."));
+    else if (b.fixed) {
+      host.appendChild(el("p", "snote", "Your brand is set by Huston Logic."));
+      sendRow(host, ctx);
+    }
     else {
       yourStyle(host, b);
       host.appendChild(el("p", "snote", EVERY_LINE));
@@ -5343,12 +5615,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
       host.appendChild(none);
     }
     host.appendChild(saveErr);
-    var tail = el("div", "");
-    showView({ id: "logo", title: "Logo", nodes: [host, tail], focus: pick });
+    /* A drawing file (SVG) is only ever added by Huston Logic: the tips above point at this row. */
+    sendRow(host, ctx);
+    showView({ id: "logo", title: "Logo", nodes: [host], focus: pick });
     sh.err = saveErr;
   }
   /* ---------- Files: the upload inbox, and the same list as a picker for a photo (build 6, PR 2) ---------- */
 
+  /* The Worker's sentence for a description that says nothing (own-rules.ts). */
+  var PHOTO_WORDS = "Say what the photo shows in a few words, like 'A baker shaping loaves'.";
   var NO_UPLOADS = "Photo uploads aren't set up on this site yet.";
   var FILE_TYPES = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
   function filesOn() {
@@ -5445,7 +5720,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var title = pickSlot ? "Pick from your files" : "Files";
     if (!filesOn()) {
       host.appendChild(el("p", "snote", NO_UPLOADS));
-      var off = screenNodes(host, ctx);
+      var off = screenNodes(host);
       showView({ id: "files", title: title, nodes: off });
       sh.err = off[1];
       return;
@@ -5492,7 +5767,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
         fillFiles(listHost, null, null);
       }).catch(function () { /* the list stays as it was */ });
     }
-    creditNote(host);
     showView({ id: pickSlot ? "pick" : "files", title: title, sub: pickSlot ? quoted(pickSlot) : "", nodes: [host, err], focus: pickSlot ? first : addBtn });
     sh.err = err;
   }
@@ -5558,7 +5832,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       Promise.resolve(go(note)).then(function (ok) {
         busy = false;
         buttons.forEach(function (b) { b.removeAttribute("aria-disabled"); });
-        if (ok) { wrap.hidden = true; ta.value = ""; count.textContent = ""; level = 0; lineHide(false); }
+        if (ok) { wrap.hidden = true; ta.value = ""; count.textContent = ""; level = 0; lineHide(!lineHere()); }
       });
     }
     var sendNow = button("Send", "primary", function () { run(ta.value.trim()); });
@@ -5690,13 +5964,23 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   /* ---------- words: the card on a touch screen, in place with a mouse and keyboard ---------- */
 
-  function changeWords(slot) {
+  /* ctx is what the tap was about: Ask and More under the words open on it. */
+  function changeWords(slot, ctx) {
     var card = useCard();
     /* The edit starts before a waiting reload may run, so the tap is not lost. */
     closeSheet({ noFocus: true, quiet: true });
     if (card) openCard(slot);
     else startEdit(slot);
+    if (session) session.ctx = ctx || ctxFor(slot.node);
     afterClose();
+  }
+  /* Ask and More under the words: the words are saved first, as Done saves them. Words that cannot be saved stay where they are, with the reason. */
+  function leaveWords(which) {
+    if (!session) return;
+    var ctx = session.ctx;
+    var next = function () { if (ctx) openSheet(ctx, which); };
+    if (session.card) cardDone(next);
+    else finishEdit(true, next);
   }
 
   /* ---------- suggestions: the AI proposes, the owner picks, nothing is saved until then ---------- */
@@ -5991,7 +6275,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (showBefore) toggleBefore();
     refresh().then(function () {
       if (sh.open) return;
-      openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Your changes", note: "", sectionKey: null, sectionName: "", href: "" });
+      openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Your changes", note: "", sectionKey: null, sectionName: "", href: "", bare: true });
       changesView();
     }).catch(function (err) { failed(err); });
   }
@@ -6186,24 +6470,30 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return "";
   }
   /* Saves a photo value in build 1's shape: { src, alt, focus }. */
-  function savePhoto(slot, value, err, busy) {
+  /* then (a photo just chosen): the sheet stays, done runs once it is saved, and refused may take a refusal over by answering true. */
+  function savePhoto(slot, value, err, busy, then) {
     busy(true);
     err.textContent = "";
     api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: value }).then(function (res) {
       busy(false);
-      if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); return; }
+      if (!res.ok) {
+        var no = words(res.problems, res.message || "That could not be saved.");
+        if (!then || !then.refused(no)) err.textContent = no;
+        return;
+      }
       var before = beforeOf(slot);
       var shownValue = { src: value.src, alt: value.alt };
       if (value.focus !== "center" || before.focus) shownValue.focus = value.focus;
       if (same(shownValue, before)) delete edits[slot.full];
       else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: shownValue, before: before, label: changeName(slot.field) };
       st.draft.count = res.count;
-      closeSheet({ noFocus: true });
+      if (!then) closeSheet({ noFocus: true });
       paintSame(slot);
       update();
-      slot.node.focus({ preventScroll: true });
+      if (!then) slot.node.focus({ preventScroll: true });
       pop(slot.node);
       announce(CHANGED);
+      if (then) then.done();
     }).catch(function (e) {
       busy(false);
       if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
@@ -6214,52 +6504,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (on) button2.setAttribute("aria-disabled", "true");
       else button2.removeAttribute("aria-disabled");
     };
-  }
-  /* The file chooser opens inside the tap that asked for it; the rest of the swap waits for the file. */
-  function swapPhoto(slot) {
-    if (sh.file) sh.file.remove();
-    var input = el("input", "");
-    input.setAttribute("type", "file");
-    input.setAttribute("accept", "image/*");
-    input.setAttribute("tabindex", "-1");
-    input.hidden = true;
-    sh.body.appendChild(input);
-    sh.file = input;
-    input.addEventListener("change", function () {
-      if (!input.files || !input.files[0] || !sh.open) return;
-      swapView(slot, input);
-    });
-    input.click();
-  }
-  function swapView(slot, input) {
-    var current = shown(slot);
-    var chosen = { id: null };
-    var prev = el("img", "prev");
-    prev.setAttribute("alt", "");
-    prev.setAttribute("src", previewUrl(current.src));
-    var note = el("p", "help");
-    note.setAttribute("role", "status");
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
-    var block = altBlock(slot, current.alt);
-    var save = button("Save", "primary", null);
-    var uploading = false;
-    var ctl = {
-      error: function (text) { err.textContent = text || ""; },
-      busy: function (on) { uploading = on; },
-      close: function () { closeSheet({}); }
-    };
-    save.addEventListener("click", function () {
-      if (save.getAttribute("aria-disabled") === "true") return;
-      if (!chosen.id) { err.textContent = uploading ? "The photo is still being added." : "Choose a photo first."; return; }
-      var text = needAlt(block.alt, err);
-      if (!text) return;
-      savePhoto(slot, { src: "upload:" + chosen.id, alt: text, focus: current.focus || "center" }, err, busyOf(save));
-    });
-    var acts = el("div", "acts");
-    acts.appendChild(save);
-    showView({ id: "swap", title: "Swap photo", sub: quoted(slot), nodes: [prev, note].concat(block.nodes, [err, acts]), focus: block.alt });
-    upload(input, ctl, prev, note, chosen);
   }
   function focusView(slot) {
     var current = shown(slot);
@@ -6298,7 +6542,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     });
     var acts = el("div", "acts");
     acts.appendChild(save);
-    showView({ id: "alt", title: "Change its description", sub: quoted(slot), nodes: block.nodes.concat([err, acts]), focus: block.alt });
+    showView({ id: "alt", title: "Describe it", sub: quoted(slot), nodes: block.nodes.concat([err, acts]), focus: block.alt });
   }
   function isPdf(file) {
     return /pdf/i.test(file.type || "") || /\.pdf$/i.test(file.name || "");
@@ -6645,6 +6889,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var of = typeof res.total === "number" ? res.total : liveEntries().length;
       announce("Moved " + nameOf(e) + " " + dir + ", now section " + at + " of " + of);
       if (sh.open && sh.view === "section") sectionView(sh.ctx, dir);
+      else if (sh.open && sh.view === "main" && sh.ctx.kind === "section") { sh.keepFocus = dir; renderMain(); }
     }, sheetSay);
   }
   function removeSection(e) {
@@ -7564,7 +7809,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function noEdit() {
     say("");
     dead = true;
-    [ui.toggle, ui.review, ui.discard, ui.undo].forEach(function (b) { b.hidden = true; });
+    [ui.toggle, ui.review, ui.discard, ui.undo, ui.more].forEach(function (b) { b.hidden = true; });
     ui.countText.textContent = "This page can't be edited here.";
     ui.changesBtn.hidden = true;
   }

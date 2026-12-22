@@ -52,11 +52,9 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
 const PIECE = /^Piece$/;
 const nameLine = (view: Locator): Locator => view.locator(".pname");
 
-/** Taps a gallery card (or, on a piece's own page, its heading) and opens the Piece screen from the first tile. */
+/** Taps a gallery card (or, on a piece's own page, its heading) and its Piece screen is what opens. */
 async function openPiece(page: Page, thing: Locator, touch: boolean, name: string): Promise<Locator> {
-  const dlg = await openAt(page, thing, touch);
-  await expect(dlg.locator(".tiles button").first()).toHaveAccessibleName("Piece");
-  await activate(page, tile(dlg, "Piece"), touch);
+  await openAt(page, thing, touch);
   const view = sheet(page, PIECE);
   await expect(view).toBeVisible();
   await expect(nameLine(view)).toHaveText(name);
@@ -74,7 +72,7 @@ async function openAt(page: Page, thing: Locator, touch: boolean): Promise<Locat
 const card = (page: Page, slug: string): Locator => page.locator(`[data-hl-doc="item:catalog/${slug}"]`).first();
 const photoAlts = (view: Locator): Promise<string[]> => view.locator(".frows img").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("alt") ?? ""));
 
-test("a card opens the Piece tile first; its screen is axe-clean with big targets, and the name changes", async ({ page, context, browserName }, testInfo) => {
+test("a card opens its Piece screen; it is axe-clean with big targets, and the name changes", async ({ page, context, browserName }, testInfo) => {
   const { bar, touch } = await start(page, context, browserName, testInfo);
   const view = await openPiece(page, card(page, FIRST.slug), touch, FIRST_NAME);
   await expect(view.getByText("Visitors see:")).toBeVisible();
@@ -175,9 +173,8 @@ test("a hidden piece is found under Catalog, Not on your site, and shown again; 
   await expect(view.getByText("Hidden from your site")).toBeVisible();
   await expect(view.getByRole("button", { name: "Show on the site again" })).toBeFocused();
   await expect(bar.getByText("1 unpublished change")).toBeVisible();
-  await press(view.getByRole("button", { name: "Back" }), touch);
-  const dlg = sheet(page);
-  await activate(page, tile(dlg, "Catalog"), touch);
+  await press(tile(view, "More"), touch);
+  await activate(page, tile(sheet(page, "More"), "Catalog"), touch);
   const list = sheet(page, "Your pieces");
   await expect(list).toBeVisible();
   await expect(list.getByRole("button", { name: "New piece" })).toBeVisible();
@@ -195,7 +192,8 @@ test("a hidden piece is found under Catalog, Not on your site, and shown again; 
 test("New, Piece: a short form with a photo starts a draft, and Show on the site makes it ready", async ({ page, context, browserName }, testInfo) => {
   const { bar, touch } = await start(page, context, browserName, testInfo);
   const dlg = await openAt(page, card(page, FIRST.slug), touch);
-  await activate(page, tile(dlg, "New"), touch);
+  await activate(page, tile(dlg, "More"), touch);
+  await activate(page, tile(sheet(page, "More"), "New"), touch);
   const menu = sheet(page, "New");
   await activate(page, menu.getByRole("button", { name: "Piece", exact: true }), touch);
   const form = sheet(page, "New piece");
@@ -308,7 +306,8 @@ test("a piece's amount shows the new visitor price and saves as one step with Un
 test("the Prices screen: a change that moves ten or more prices warns and says how many, and still saves", async ({ page, context, browserName }, testInfo) => {
   const { bar, touch } = await start(page, context, browserName, testInfo);
   const dlg = await openAt(page, card(page, FIRST.slug), touch);
-  await activate(page, tile(dlg, "Catalog"), touch);
+  await activate(page, tile(dlg, "More"), touch);
+  await activate(page, tile(sheet(page, "More"), "Catalog"), touch);
   const list = sheet(page, "Your pieces");
   await activate(page, list.getByRole("button", { name: "Prices", exact: true }), touch);
   const view = sheet(page, "Prices");
@@ -357,7 +356,8 @@ test("a bulk price ask is said back with the Worker's lines and a warning, and B
   // Asking is offered only on a page the site holds as a file; the showcase is code, so its HTML is served at the catalog page's address.
   await page.route("**/catalog", async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/blocks", route.request().url()).href }) }));
   const { bar, touch } = await start(page, context, browserName, testInfo, "/catalog", {});
-  const dlg = await openAt(page, card(page, FIRST.slug), touch);
+  const dlg = sheet(page, "Ask");
+  await activate(page, tile(await openAt(page, card(page, FIRST.slug), touch), "Ask"), touch);
   await dlg.getByRole("textbox", { name: "Ask for a change" }).fill("raise every small size price by 5%");
   await activate(page, dlg.getByRole("button", { name: "Send", exact: true }), touch);
   const say = sheet(page);

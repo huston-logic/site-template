@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, expectNoWrites, expectShortened, headline, HEADLINE_LABEL, HEADLINE_RAW, OTHER_PAGE, otherPageUrl, ownerSession, SECOND_TEXT, sheet, tile, watch, webkitHeaders } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, expectNoWrites, expectShortened, headline, HEADLINE_RAW, OTHER_PAGE, otherPageUrl, ownerSession, SECOND_TEXT, sheet, tile, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 10, add-on C: the editor on a computer, at 1280 wide with a mouse and a keyboard (no touch). The sheet is a side
 // panel on the right (24rem, full height), the page keeps its width minus the panel, a hover outlines what a click would pick, and
@@ -10,6 +10,16 @@ test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false });
 const PANEL = 24 * 16;
 const hex = (rgb: string): string => "#" + (rgb.match(/\d+/g) ?? []).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
 const green = (page: Page): Promise<string> => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hl-green").trim());
+
+/** A click on a thing, then More: beside the words being typed in place, or at the end of the thing's own screen. */
+async function clickMore(page: Page, thing: Locator): Promise<Locator> {
+  await thing.click();
+  await page.locator('[data-act="more"]:visible').last().click();
+  const dlg = sheet(page, "More");
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
+  return dlg;
+}
 
 /** The sheet is a panel on the right edge, narrow, full height, and the thing it is about stays in view to its left. */
 async function expectPanel(page: Page, thing: Locator): Promise<void> {
@@ -35,19 +45,19 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     return bar;
   };
 
-  test("a click opens a side panel that never covers the thing, and typing in place is saved", async ({ page }) => {
+  test("a click on words types in place and is saved; More opens a side panel that never covers the thing", async ({ page }) => {
     const bar = await ready(page);
     const hero = headline(page);
-    await hero.click();
-    const dlg = sheet(page, HEADLINE_LABEL);
-    await expect(dlg).toBeVisible();
-    await expect(tile(dlg, "Text")).toBeFocused();
+    const dlg = await clickMore(page, hero);
+    await expect(tile(dlg, "Section")).toBeFocused();
     await expectPanel(page, hero);
     // The page keeps its width minus the panel: nothing scrolls sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await axeClean(page);
 
-    await tile(dlg, "Text").click();
+    await dlg.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+    await hero.click();
     await expect(page.locator("dialog.sheet")).toBeHidden();
     const field = page.locator("[contenteditable]");
     await expect(field).toBeFocused();
@@ -79,37 +89,49 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await headline(page).scrollIntoViewIfNeeded();
     await hero.hover();
     await hero.click();
-    await expect(sheet(page, HEADLINE_LABEL)).toBeVisible();
+    await expect(page.locator("[contenteditable]")).toBeFocused();
     await expect(page.locator("[data-hl-hover]")).toHaveCount(0);
   });
 
-  test("a click on the page behind the panel opens it again for what is under the mouse, with the page still in place", async ({ page }) => {
+  test("a click on the page behind the panel closes it and opens what is under the mouse, with the page still in place", async ({ page }) => {
     await ready(page);
     const hero = headline(page);
-    await hero.click();
-    await expect(sheet(page, HEADLINE_LABEL)).toBeVisible();
+    await clickMore(page, hero);
     const second = page.locator(SECOND_TEXT.selector).first();
     await second.scrollIntoViewIfNeeded();
     const where = (await second.boundingBox())!;
     await page.mouse.click(where.x + 4, where.y + 4);
-    await expect(second).toHaveAttribute("data-hl-target", "");
-    await expect(hero).not.toHaveAttribute("data-hl-target", "");
-    await expect(sheet(page)).toBeVisible();
-    await expect(page.locator("dialog.sheet")).toHaveCount(1);
-    await expectPanel(page, second);
-    await page.keyboard.press("Escape");
+    // Words are typed at once: the panel goes and the page has its full width back.
     await expect(page.locator("dialog.sheet")).toBeHidden();
+    await expect(second).toHaveAttribute("data-hl-editing", "");
+    await expect(hero).not.toHaveAttribute("data-hl-target", "");
+    expect(await page.evaluate(() => document.documentElement.style.paddingRight)).toBe("");
+    await page.keyboard.press("Escape");
     await expect(second).toBeFocused();
+    // A section behind the panel opens in the same one panel.
+    await clickMore(page, hero);
+    const wrap = page.locator(`[data-block="${SECOND_TEXT.block}"]`).first();
+    const at = (await wrap.boundingBox())!;
+    await page.mouse.click(at.x + 3, at.y + 3);
+    await expect(sheet(page, "Section")).toBeVisible();
+    await expect(page.locator("dialog.sheet")).toHaveCount(1);
+    await expect(wrap).toHaveAttribute("data-hl-target", "");
   });
 
-  test("the keyboard alone: Enter opens the panel, Tab reaches a tile, Escape returns to the thing", async ({ page }) => {
+  test("the keyboard alone: Enter types, Tab reaches More and a tile, Escape returns to the thing", async ({ page }) => {
     const bar = await ready(page);
     const hero = headline(page);
     await hero.focus();
     await page.keyboard.press("Enter");
-    const dlg = sheet(page, HEADLINE_LABEL);
+    await expect(page.locator("[contenteditable]")).toBeFocused();
+    // Tab goes from the words to their own buttons, More the last of them.
+    const more = page.getByRole("region", { name: "Edit text" }).getByRole("button", { name: "More", exact: true });
+    for (let i = 0; i < 8 && !(await more.evaluate((n) => (n.getRootNode() as ShadowRoot).activeElement === n)); i++) await page.keyboard.press("Tab");
+    await expect(more).toBeFocused();
+    await page.keyboard.press("Enter");
+    const dlg = sheet(page, "More");
     await expect(dlg).toBeVisible();
-    await expect(tile(dlg, "Text")).toBeFocused();
+    await expect(tile(dlg, "Section")).toBeFocused();
     // Tab walks the panel's tiles in reading order and stays inside it.
     let found = false;
     for (let i = 0; i < 14 && !found; i++) {
@@ -125,8 +147,6 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(hero).toBeFocused();
     // Enter on it again and type with no mouse at all.
-    await page.keyboard.press("Enter");
-    await expect(tile(sheet(page, HEADLINE_LABEL), "Text")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.locator("[contenteditable]")).toBeFocused();
     await page.keyboard.press("Control+A");
@@ -147,18 +167,14 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const link = page.locator('main a:has([data-hl-f$="/label"])').first();
     const before = await link.getAttribute("href");
     await label.click();
-    const dlg = sheet(page, "Button");
-    await expectPanel(page, label);
-    await tile(dlg, "Button").click();
-    const screen = sheet(page, "Button");
-    await screen.getByRole("button", { name: "Change the words" }).click();
+    await expect(page.locator("[contenteditable]")).toBeFocused();
     await page.keyboard.press("Control+A");
     await page.keyboard.type("Call me now");
     await page.keyboard.press("Enter");
     await expect(label).toContainText("Call me now");
-    await label.click();
-    await tile(sheet(page, "Button"), "Button").click();
-    await sheet(page, "Button").getByRole("button", { name: "Change where it goes" }).click();
+    const dlg = await clickMore(page, label);
+    await expectPanel(page, label);
+    await tile(dlg, "Where it goes").click();
     const goes = sheet(page, "Change where it goes");
     await expect(goes.getByText(`Goes to: ${before}`)).toBeVisible();
     const target = goes.getByRole("button", { name: OTHER_PAGE.name, exact: true }).first();
@@ -171,9 +187,9 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
   test("Switch page, Style with Looks (try, then take back), Undo and Redo", async ({ page }) => {
     const bar = await ready(page);
     const original = await green(page);
-    await headline(page).click();
+    await clickMore(page, headline(page));
     const style = await (async () => {
-      await tile(sheet(page, HEADLINE_LABEL), "Style").click();
+      await tile(sheet(page, "More"), "Style").click();
       return sheet(page, "Style");
     })();
     await expectPanel(page, headline(page));
@@ -187,15 +203,15 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await expect.poll(() => green(page)).toBe(brand);
     await page.keyboard.press("Escape");
 
-    await headline(page).click();
-    await tile(sheet(page, HEADLINE_LABEL), "Switch page").click();
+    await clickMore(page, headline(page));
+    await tile(sheet(page, "More"), "Switch page").click();
     await sheet(page, "Switch page").getByRole("button", { name: OTHER_PAGE.name, exact: true }).click();
     await expect(page).toHaveURL(otherPageUrl());
     await expect(bar.getByText("1 unpublished change")).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
 
-    await headline(page).click();
-    await tile(sheet(page, HEADLINE_LABEL), "Style").click();
+    await clickMore(page, headline(page));
+    await tile(sheet(page, "More"), "Style").click();
     await sheet(page, "Style").getByRole("button", { name: "Take it back" }).click();
     await expect(bar.getByText("No unpublished changes")).toBeVisible();
     await expect.poll(() => green(page)).toBe(original);
@@ -205,7 +221,6 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const hero = headline(page);
     const was = await hero.innerText();
     await hero.click();
-    await tile(sheet(page, HEADLINE_LABEL), "Text").click();
     await page.keyboard.press("Control+A");
     await page.keyboard.type("Redo me");
     await page.keyboard.press("Enter");
@@ -224,8 +239,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const bar = await ready(page);
     const hero = headline(page);
     await hero.click();
-    await tile(sheet(page, HEADLINE_LABEL), "Text").click();
-    await sheet(page, "Text").getByRole("button", { name: "Rewrite it for me", exact: true }).click();
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
     const view = sheet(page);
     await expect(view).toBeVisible();
     await expectPanel(page, hero);
@@ -274,12 +288,11 @@ test.describe("the demo on a computer, at 1280 wide", () => {
     await hero.hover();
     await expect(hero).toHaveAttribute("data-hl-hover", "");
 
-    await hero.click();
+    await clickMore(page, hero);
     await expectPanel(page, hero);
     await axeClean(page);
-    await tile(sheet(page, HEADLINE_LABEL), "Text").click();
-    // The demo's Text screen offers "Change the words" (type in place) and "Rewrite it for me" (the samples).
-    await sheet(page, "Text").getByRole("button", { name: "Change the words", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await hero.click();
     await expect(page.locator("[contenteditable]")).toBeFocused();
     await page.keyboard.press("Control+A");
     await page.keyboard.type("Demo on a computer");
@@ -293,30 +306,29 @@ test.describe("the demo on a computer, at 1280 wide", () => {
 
     // A look, then Switch page keeps it, then Take it back.
     const original = await green(page);
-    await hero.click();
-    await tile(sheet(page, HEADLINE_LABEL), "Style").click();
+    await clickMore(page, hero);
+    await tile(sheet(page, "More"), "Style").click();
     if (await brandFixedRefusal(sheet(page, "Style"))) return;
     const offer = sheet(page, "Style").getByRole("group", { name: "Looks" }).getByRole("button", { name: /^Try the look / }).first();
     const brand = hex(await offer.locator(".lk-eye").evaluate((n) => getComputedStyle(n).color));
     await offer.click();
     await expect.poll(() => green(page)).toBe(brand);
     await page.keyboard.press("Escape");
-    await hero.click();
-    await tile(sheet(page, HEADLINE_LABEL), "Switch page").click();
+    await clickMore(page, hero);
+    await tile(sheet(page, "More"), "Switch page").click();
     await sheet(page, "Switch page").getByRole("button", { name: "About", exact: true }).click();
     await expect(page).toHaveURL(/\/about/);
     await expect(bar.getByText(/change.*only in this tab/)).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
-    await headline(page).click();
-    await tile(sheet(page, HEADLINE_LABEL), "Style").click();
+    await clickMore(page, headline(page));
+    await tile(sheet(page, "More"), "Style").click();
     await sheet(page, "Style").getByRole("button", { name: "Take it back" }).click();
     await expect.poll(() => green(page)).toBe(original);
     await page.keyboard.press("Escape");
 
     // A sample ask.
     await headline(page).click();
-    await tile(sheet(page, HEADLINE_LABEL), "Text").click();
-    await sheet(page, "Text").getByRole("button", { name: "Rewrite it for me", exact: true }).click();
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
     const ask = sheet(page);
     await ask.getByRole("button", { name: /^Make this headline shorter/ }).click();
     await expectShortened(headline(page), HEADLINE_RAW);

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { axeClean, CARD_PARTS, HEADLINE, HEADLINE_LABEL, isTouch, openSheet, ownerSession, press, sheet, startWords, tile } from "./edit-sheet-support";
+import { axeClean, CARD_PARTS, HEADLINE, HEADLINE_LABEL, isTouch, openSheet, ownerSession, press, sheet, startWords, tile, typingBox } from "./edit-sheet-support";
 
 // Edit mode build 10, PR A (T1 to T4, T6): tapping what was meant, "Something else here?", a button's look, and Format in the typing
 // card, by tapping at 390 wide. Owner and demo run the same checks. Nothing is published; the demo writes nothing anywhere.
@@ -78,25 +78,22 @@ export function registerCases(mode: Mode): void {
     };
     const hero = (page: Page, pointer: string): Locator => page.locator(`[data-block="${HEADLINE.block}"] [data-hl-f="${pointer}"]`).first();
 
-    test("a heading inside a link-wrapped card is Text, not the button around it, and the other things there are one tap away", async ({ page, context, browserName }, testInfo) => {
+    test("a heading inside a link-wrapped card is its own words, not the button around it, and the other things there come first under More", async ({ page, context, browserName }, testInfo) => {
       if (!(await start(page, context, browserName, true, testInfo))) return;
       const touch = isTouch(testInfo);
-      // The intro sits inside a link whose mark is the button's: the innermost mark wins, so it opens as the paragraph's own Text.
+      // The intro sits inside a link whose mark is the button's: the innermost mark wins, so the paragraph's own words are the ones to type.
       const dlg = await openSheet(page, hero(page, "/intro"), touch, "Paragraph");
-      await expect(tile(dlg, "Text")).toBeVisible();
       const more = dlg.getByRole("group", { name: "Something else here?" });
       await expect(more).toBeVisible();
       await expect(more.getByRole("button")).toHaveText([/^Button/, /^This section$/]);
       await within(page);
       await axeClean(page);
-      // Choosing another thing re-opens the sheet on it (one level), and its own row lists the others.
+      // Choosing another thing is the same as tapping it: the button's words are ready to type, and its More lists the others.
       await press(more.getByRole("button", { name: /^Button/ }), touch);
-      const button = sheet(page, "Button");
-      await expect(button).toBeVisible();
-      await expect(button.getByRole("group", { name: "Something else here?" }).getByRole("button", { name: /^Paragraph/ })).toBeVisible();
-      await press(button.getByRole("button", { name: "Button", exact: true }), touch);
-      await expect(sheet(page, "Button")).toBeVisible();
-      await expect(sheet(page, "Button").getByRole("button", { name: "Change the words" })).toBeVisible();
+      await expect(page.locator("dialog.sheet")).toBeHidden();
+      await typingBox(page, touch);
+      await press(page.locator('[data-act="more"]:visible'), touch);
+      await expect(sheet(page, "More").getByRole("group", { name: "Something else here?" }).getByRole("button", { name: /^Paragraph/ })).toBeVisible();
     });
 
     test("words in a wrapper that no field marks are not the wrapper's own: the card's link opens, and the button around them is listed", async ({ page, context, browserName }, testInfo) => {
@@ -104,18 +101,18 @@ export function registerCases(mode: Mode): void {
       const touch = isTouch(testInfo);
       const dlg = await tapOpen(page, page.getByRole("heading", { name: "Accelerated Websites" }), touch, "Link");
       await expect(dlg.getByRole("button", { name: "Go to this page" })).toBeVisible();
-      const more = dlg.getByRole("group", { name: "Something else here?" });
+      await press(tile(dlg, "More"), touch);
+      const more = sheet(page, "More").getByRole("group", { name: "Something else here?" });
       await expect(more.getByRole("button")).toHaveText([/^Button/, /^This section$/]);
       await press(more.getByRole("button", { name: /^Button/ }), touch);
-      await expect(sheet(page, "Button")).toBeVisible();
-      await expect(tile(sheet(page, "Button"), "Button")).toBeVisible();
+      await expect(page.locator("dialog.sheet")).toBeHidden();
+      await typingBox(page, touch);
     });
 
-    test("a headline inside a link is its own Text, and the card's link is listed as This card's link", async ({ page, context, browserName }, testInfo) => {
+    test("a headline inside a link is its own words, and the card's link is listed as This card's link", async ({ page, context, browserName }, testInfo) => {
       if (!(await start(page, context, browserName, true, testInfo))) return;
       const touch = isTouch(testInfo);
       const dlg = await openSheet(page, hero(page, "/title"), touch, HEADLINE_LABEL);
-      await expect(tile(dlg, "Text")).toBeVisible();
       const more = dlg.getByRole("group", { name: "Something else here?" });
       await expect(more.getByRole("button")).toHaveText([/^This card's link$/, /^This section$/]);
       await press(more.getByRole("button", { name: "This card's link" }), touch);
@@ -139,8 +136,8 @@ export function registerCases(mode: Mode): void {
       const was = (await link.getAttribute("class")) ?? "";
       expect(was).toContain("bg-ink");
       const dlg = await openSheet(page, hero(page, "/action/label"), touch, "Button");
-      await press(tile(dlg, "Button"), touch);
-      const screen = sheet(page, "Button");
+      await press(tile(dlg, "How it looks"), touch);
+      const screen = sheet(page, "How it looks");
       const styles = screen.getByRole("group", { name: "Style" });
       await expect(styles.getByRole("button")).toHaveText(["Button", "Text link"]);
       await expect(styles.getByRole("button", { name: "Button" })).toHaveAttribute("aria-pressed", "true");

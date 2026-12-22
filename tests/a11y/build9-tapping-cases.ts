@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { item, YOUTUBE } from "./build9-tapping-support";
-import { axeClean, DESIGNED, designName, isTouch, openSheet, ownerSession, press, SECOND_TEXT, sheet, tile } from "./edit-sheet-support";
+import { axeClean, DESIGNED, designName, isTouch, openSheet, ownerSession, press, SECOND_TEXT, sheet, tile, openThing } from "./edit-sheet-support";
 
 // Edit mode build 9, PR 3 (T1, T2): add and take out collection items, a section's design and a video's address, by tapping.
 // Owner and demo run the same checks at 390 wide. Nothing is published; the demo writes nothing anywhere.
@@ -87,11 +87,11 @@ export function registerCases(mode: Mode): void {
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.locator('[data-hl-doc="item:team/ann"]')).toHaveAttribute("data-hl-docout", "");
       await expect(page.locator("#hl-edit-host")).toBeAttached();
-      dlg = await openSheet(page, item(page, "item:team/ann"), touch);
-      await expect(dlg.getByRole("button", { name: "Take back this team member" })).toBeVisible();
+      dlg = await openThing(page, item(page, "item:team/ann"), touch);
+      await expect(dlg.getByRole("button", { name: "Take back", exact: true })).toBeVisible();
       await expect(dlg.getByRole("button", { name: "Text", exact: true })).toHaveCount(0);
       await axeClean(page);
-      await press(dlg.getByRole("button", { name: "Take back this team member" }), touch);
+      await press(dlg.getByRole("button", { name: "Take back", exact: true }), touch);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.locator('[data-hl-doc="item:team/ann"]')).not.toHaveAttribute("data-hl-docout", "");
       await expect(bar(page).getByText(mode.ready, { exact: true })).toBeVisible();
