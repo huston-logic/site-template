@@ -5,6 +5,7 @@ import { escapeHtml } from "../html.ts";
 import type { ConnectionRow } from "./connections.ts";
 import type { AskUsage } from "./edit-mode/ask/contract.ts";
 import type { ChangeView, ProposalView, UploadView } from "./views.ts";
+import type { Nudge } from "../../src/nudges/rules.ts";
 import { AGENCY_NAME } from "./words.ts";
 
 export type { ChangeView, ProposalView, UploadView };
@@ -56,6 +57,8 @@ export interface HomeData extends PageBase {
   editMode?: boolean;
   /** The ask box's month so far, only while the box is on: counts and an estimate, never words. */
   ask?: { usage: AskUsage; monthlyCredits: number };
+  /** The site's questions (src/nudges/), at most two; with none the page has no card. */
+  nudges?: Nudge[];
 }
 
 export interface ConnectionsData extends PageBase {
@@ -271,7 +274,7 @@ progress{width:100%;height:.75rem;accent-color:${green}}
 `;
 }
 
-function layout({ title, siteName, email, theme, body, wide }: { title: string; siteName: string; email?: string; theme: ThemeColors; body: string; wide?: boolean }): string {
+function layout({ title, siteName, email, theme, body, wide, css = "" }: { title: string; siteName: string; email?: string; theme: ThemeColors; body: string; wide?: boolean; css?: string }): string {
   const cls = wide ? "wrap wide" : "wrap";
   return `<!doctype html>
 <html lang="en">
@@ -280,7 +283,7 @@ function layout({ title, siteName, email, theme, body, wide }: { title: string; 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>${e(title)} | ${e(siteName)}</title>
-<style>${styles(theme)}</style>
+<style>${styles(theme)}${css}</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -300,7 +303,7 @@ ${wide ? body : `<div class="sheet">\n${body}\n</div>`}
 `;
 }
 
-const wrap = (base: PageBase, title: string, body: string, wide = false): string => layout({ title, siteName: base.siteName, email: base.email, theme: base.theme, body, wide });
+const wrap = (base: PageBase, title: string, body: string, wide = false, css = ""): string => layout({ title, siteName: base.siteName, email: base.email, theme: base.theme, body, wide, css });
 
 function postForm(action: string, fields: Record<string, string>, label: string, primary: boolean): string {
   const hidden = Object.entries(fields)
@@ -478,6 +481,32 @@ ${tile("/owner/connections", "Connections", "What is connected to your site.")}
 </ul>`;
 }
 
+/** Sent only with the card, so a home with no question is the same page as before. */
+const NUDGE_CSS = ".questions{margin:0 0 2rem}\n.questions h3{font-size:1.1875rem}\n";
+
+/** "A quick question": each answer is its own small form, so it works with no script. The first answer is the likely one. */
+function nudgeCard(nudges: readonly Nudge[]): string {
+  if (nudges.length === 0) return "";
+  const item = ({ id, question, answers, data }: Nudge): string => {
+    const lines = data?.hours === undefined ? "" : `\n<p class="muted">${data.hours.split("\n").map(e).join("<br>")}</p>`;
+    const forms = answers
+      .map(
+        (answer, at) =>
+          `<form method="post" action="/owner/nudge"><input type="hidden" name="nudge" value="${e(id)}"><input type="hidden" name="answer" value="${e(answer.id)}"><button class="btn${at === 0 ? " primary" : ""}" type="submit" aria-label="${e(`${answer.label}: ${question}`)}">${e(answer.label)}</button></form>`,
+      )
+      .join("");
+    return `<li class="card wait">
+<h3>${e(question)}</h3>${lines}
+<div class="actions">${forms}</div>
+</li>`;
+  };
+  return `<h2>A quick question</h2>
+<ul class="list questions" role="list">
+${nudges.map(item).join("\n")}
+</ul>
+`;
+}
+
 export function renderOwnerHome(data: HomeData): string {
   const waiting =
     data.proposals === null
@@ -494,7 +523,7 @@ export function renderOwnerHome(data: HomeData): string {
   const tiles = homeTiles(data.editMode === true);
   const ask = data.ask ? askSection(data.ask) : "";
   const body = `<h1>Your site</h1>
-${tiles}
+${nudgeCard(data.nudges ?? [])}${tiles}
 ${HOME_SCREEN_TIP}<div class="split">
 <div>
 <div class="sec">
@@ -521,7 +550,7 @@ ${ask}<div class="sec">
 </div>
 </div>`;
   const script = data.uploads && !data.uploads.notSetUp ? `\n<script src="/owner/uploads.js" defer></script>` : "";
-  return wrap(data, "Owner page", body + script, true);
+  return wrap(data, "Owner page", body + script, true, data.nudges && data.nudges.length > 0 ? NUDGE_CSS : "");
 }
 
 function confirmFiles(proposal: ProposalView): string {

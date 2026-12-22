@@ -26,16 +26,16 @@ export interface TimedDeps {
   scheduledTime: number;
 }
 
-/** The build's moments; none when the file is missing or is not one this code wrote. */
-async function readNext(assets: TimedDeps["assets"], siteUrl: string): Promise<number[]> {
+/** The build's moments; null when the file is missing or is not one this code wrote. */
+export async function readMoments(assets: { fetch(request: Request): Promise<Response> } | undefined, siteUrl: string): Promise<number[] | null> {
   try {
     const response = await assets?.fetch(new Request(new URL(TIMED_PATH, siteUrl)));
-    if (!response?.ok) return [];
+    if (!response?.ok) return null;
     const data: unknown = await response.json();
     const next = typeof data === "object" && data !== null && "v" in data && data.v === 1 && "next" in data ? data.next : null;
-    return Array.isArray(next) ? next.filter((moment): moment is number => typeof moment === "number" && Number.isFinite(moment)) : [];
+    return Array.isArray(next) ? next.filter((moment): moment is number => typeof moment === "number" && Number.isFinite(moment)) : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -45,7 +45,7 @@ export async function runTimed(deps: TimedDeps): Promise<void> {
   if (config.timed?.rebuild !== true || !env.REBUILD_HOOK_URL) return;
   const { siteUrl } = config.editor;
   if (resolveMode(env.SITE_ENV, new URL(siteUrl).hostname, config.workerName, config.previewHostSuffix) !== "production") return;
-  if (!rebuildDue(await readNext(deps.assets, siteUrl), deps.scheduledTime)) return;
+  if (!rebuildDue((await readMoments(deps.assets, siteUrl)) ?? [], deps.scheduledTime)) return;
   if (!isRebuildHook(env.REBUILD_HOOK_URL)) {
     deps.log("rebuild_bad_hook");
     return;

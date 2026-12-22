@@ -208,6 +208,10 @@ export interface RigOptions {
   bigRunner?: MockRunner;
   /** This site's own settings that change what the editor may do (site.config.ts); the browser specs pass them so the rig is the site's editor. Default: both off. */
   site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean };
+  /** Turns the site's questions on (src/nudges/), with this country's holidays ("US" when it names none). Off when absent. */
+  nudges?: { country?: string };
+  /** The editor's clock (ISO; default TEST_NOW). It stands still; `t.now.value` moves it. */
+  now?: string;
   /** Makes the fake KV refuse a second write to one key within a request, as Workers KV can. */
   strictKv?: boolean;
   /** The Worker's static assets; with none, Edit mode's section pieces are not found. */
@@ -240,8 +244,9 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
   const ask = { ...DEFAULT_ASK_SETTINGS, enabled: ai !== undefined, ...(ai?.monthlyCredits !== undefined ? { monthlyCredits: ai.monthlyCredits } : {}), ...(ai?.dailyCredits !== undefined ? { dailyCredits: ai.dailyCredits } : {}), ...(ai?.bigAsks ? { bigAsks: { perMonth: ai.bigAsks.perMonth, selfServe: ai.bigAsks.selfServe === true } } : {}) };
   const t = makeUploadsEditor({
     github: new FakeGitHub({ ...files, ...pages }),
-    config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, catalog: options.site?.catalog === true, ask, workersSubdomain: "rig-account", fixedBrand: options.site?.fixedBrand === true, fixedMenu: options.site?.fixedMenu === true },
+    config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, catalog: options.site?.catalog === true, nudges: { enabled: options.nudges !== undefined, country: options.nudges?.country ?? "US" }, ask, workersSubdomain: "rig-account", fixedBrand: options.site?.fixedBrand === true, fixedMenu: options.site?.fixedMenu === true },
   });
+  if (options.now !== undefined) t.now.value = new Date(options.now);
   if (options.strictKv === true) t.kv.strict = true;
   const requests: unknown[] = [];
   const apiKeys: (string | null)[] = [];

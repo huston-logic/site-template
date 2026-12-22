@@ -22,7 +22,7 @@ import type { PriceItem } from "../../../src/catalog/schema.ts";
 import { priceImpact, type Impact, type ImpactItem } from "../price-impact.ts";
 import { SLUG_RE } from "../../../src/collections/schema.ts";
 import { MAX_ITEM_OPTIONS, type CatalogSettings, type PricingTable } from "../../../src/catalog/schema.ts";
-import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type Swatch } from "../../../src/edit-mode/site-view.ts";
+import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type PageEntry, type Swatch } from "../../../src/edit-mode/site-view.ts";
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
@@ -34,6 +34,8 @@ import { isObject } from "../json.ts";
 import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
 import { mustKeep } from "../../../src/edit-mode/sections.ts";
 import { ownerKey } from "../owner-id.ts";
+import { moments } from "../../../src/timed/moments.ts";
+import { NUDGE_SITE_KEY, withPhotoDay, type NudgeSite } from "./nudges.ts";
 import type { Snapshot } from "../site-reader.ts";
 import { GITHUB_DOWN, type ChangeView, type Owner, type ToolResult } from "../types.ts";
 import { emptyHistory, lowerFirst, nextLabels, parseHistory, parseStamps, parseTop, pushed, quote, topOf, trimmedHistory, upperFirst, type ChangeRow, type History, type HistoryLabels, type HistoryTop } from "./history.ts";
@@ -545,6 +547,13 @@ export interface DraftDeps {
   today?: () => string;
   /** `timed.rebuild` is on and the deploy hook is set (worker/timed.ts): things with a last day come down on their own. */
   timedAuto?: boolean;
+  /** The site's questions are on (`editor.editMode.nudges`): a photo saved in a gallery is remembered for them. */
+  nudges?: boolean;
+  /** The clock and time zone behind `today`. Defaults to the real time and UTC. */
+  now?: () => Date;
+  timeZone?: string;
+  /** The moments the live build was still waiting for when it was made (/_timed.json); null when that is not known. */
+  builtMoments?: () => Promise<number[] | null>;
   /** Catalog editing is on (`editor.editMode.catalog`): catalog pieces are draft targets and the catalog routes answer. */
   catalog?: boolean;
 }
@@ -563,6 +572,8 @@ export interface DraftMethods {
   historyLabels(owner: Owner): Promise<HistoryLabels>;
   /** Undo or Redo the newest step of the draft's history (build 9, F1). `expect` is the stamp (`undoAt` or `redoAt`) of the step the owner saw; another step on top is refused. */
   editHistory(owner: Owner, action: unknown, expect?: unknown): Promise<ToolResult<HistoryData | { problems: string[] } | null>>;
+  /** What the site's questions look at (src/nudges/rules.ts): the live site with the owner's draft applied, from one read of the site. */
+  nudgeSite(owner: Owner): Promise<ToolResult<NudgeSite | null>>;
   /** What the AI is told about the business and its voice: the site's settings with the owner's draft applied, each null when there is nothing to say. */
   aiContext(owner: Owner): Promise<{ voice: Record<string, string> | null; facts: Record<string, unknown> | null }>;
   /** Puts back what the last ask replaced (no build needed: it only restores earlier draft edits). */
@@ -1686,7 +1697,7 @@ class BufferedKv {
   }
 }
 
-type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels" | "planOutline" | "planApply" | "editSame" | "editSaveGroup">;
+type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels" | "nudgeSite" | "planOutline" | "planApply" | "editSame" | "editSaveGroup">;
 
 interface Built {
   methods: DraftMethods;
@@ -2194,6 +2205,26 @@ function build(deps: DraftDeps): Built {
     return rows.reverse().sort((a, b) => b.at - a.at);
   }
 
+  /** Remembers the day an upload went into a gallery, for the question about new photos: one read and one write, only when that happened. */
+  async function notePhoto(store: BufferedKv, snapshot: Snapshot | null, before: Draft, after: Draft): Promise<void> {
+    if (deps.nudges !== true) return;
+    const sectionType = (page: string, key: string): unknown => {
+      if (key.startsWith("@")) return own(after.layouts, page)?.filter(isNewEntry).find((entry) => `@${entry.id}` === key)?.type;
+      const block = snapshot === null ? undefined : livePage(snapshot, page)?.blocks[Number(key)];
+      return isObject(block) ? block.type : undefined;
+    };
+    const srcOf = (value: unknown): unknown => (isObject(value) ? value.src : undefined);
+    const added = after.edits.some((edit) => {
+      const src = srcOf(edit.value);
+      const key = /^\/blocks\/([^/]+)\/content\//.exec(edit.pointer)?.[1];
+      if (!isPageTarget(edit.page) || key === undefined || typeof src !== "string" || !UPLOAD_SRC_RE.test(src)) return false;
+      return srcOf(edited(before, edit.page, edit.pointer)?.value) !== src && sectionType(edit.page, key) === "gallery";
+    });
+    if (!added) return;
+    const next = withPhotoDay(await store.get(NUDGE_SITE_KEY), todayNow());
+    if (next !== null) await store.put(NUDGE_SITE_KEY, JSON.stringify(next));
+  }
+
   /**
    * Records one step of history for a draft-changing call: the draft as it was before, labelled in plain words. Nothing is recorded if the call changed nothing or failed.
    * The call runs against a buffered copy of the store, so the draft key and the history key are each put once.
@@ -2230,6 +2261,7 @@ function build(deps: DraftDeps): Built {
         after.top = topOf(kept);
         await scoped.write(owner, after);
         await scoped.saveHistory(owner, kept);
+        await notePhoto(buffer, seen, before, after);
       }
     }
     await buffer.flush();
@@ -3175,13 +3207,14 @@ function build(deps: DraftDeps): Built {
     const out = build({ ...deps, kv: flat as unknown as DraftKv, readSite: async () => snapshot });
     await out.write(owner, after);
     await out.saveHistory(owner, kept);
+    await notePhoto(flat, snapshot, start, after);
     await flat.flush();
     return { text: countText(after), data: { value: done.value, count: countOf(after) } };
   }
 
-  /** Every text place on the live pages (as the draft has it) and in the business details that holds exactly `wanted`, the place being changed included. */
-  function placesHolding(snapshot: Snapshot, draft: Draft, wanted: string): SamePlace[] {
-    const places: SamePlace[] = [];
+  /** Every section a visitor can see on the live pages as the draft leaves them, with its text fields and their words: nothing hidden or taken out. */
+  function shownSections(snapshot: Snapshot, draft: Draft): { page: PageEntry; type: string; content: unknown; texts: { field: EditableText; pointer: string; value: unknown }[] }[] {
+    const sections: ReturnType<typeof shownSections> = [];
     for (const entry of listPages(snapshot.pages.values())) {
       const page = snapshot.pages.get(entry.path);
       const blocks = isObject(page) && Array.isArray(page.blocks) ? page.blocks : [];
@@ -3198,6 +3231,7 @@ function build(deps: DraftDeps): Built {
           return edit ? edit.value === true : fileValue === true;
         };
         if (hiddenAt(`/blocks/${index}/hidden`, isObject(block) ? block.hidden : undefined)) return;
+        const texts: { field: EditableText; pointer: string; value: unknown }[] = [];
         for (const field of found.fields) {
           if (field.kind !== "text") continue;
           const pointer = `/blocks/${index}/content${field.pointer}`;
@@ -3205,17 +3239,28 @@ function build(deps: DraftDeps): Built {
           if (inEntry && hiddenAt(`/blocks/${index}/content${inEntry[1]}/${inEntry[2]}/hidden`, valueAt(content, `${inEntry[1]}/${inEntry[2]}/hidden`))) continue;
           if (listed.some((list) => list.block === index && list.removed.some((key) => field.pointer.startsWith(`${list.pointer}/${key}/`)))) continue;
           const edit = heldAndDraft(draft).filter((item) => item.page === entry.path && item.pointer === pointer).pop();
-          const value = edit ? edit.value : valueAt(content, field.pointer);
-          if (typeof value === "string" && value.trim() === wanted) places.push({ page: entry.path, pointer, label: field.label, where: entry.name });
-          // A button's look is held next to its label; an absent look never matches (build 10: Everywhere for a look).
-          if (ACTION_STYLES.some((style) => style === wanted) && field.pointer.endsWith("/label") && field.label.endsWith(BUTTON_TEXT)) {
-            const stylePointer = `${pointer.slice(0, -"/label".length)}/style`;
-            const styleEdit = heldAndDraft(draft).filter((item) => item.page === entry.path && item.pointer === stylePointer).pop();
-            const stored = styleEdit ? styleEdit.value : valueAt(content, `${field.pointer.slice(0, -"/label".length)}/style`);
-            if (stored === wanted) places.push({ page: entry.path, pointer: stylePointer, label: `${field.label.slice(0, -BUTTON_TEXT.length)}: look`, where: entry.name });
-          }
+          texts.push({ field, pointer, value: edit ? edit.value : valueAt(content, field.pointer) });
         }
+        sections.push({ page: entry, type: found.type, content, texts });
       });
+    }
+    return sections;
+  }
+
+  /** Every text place on the live pages (as the draft has it) and in the business details that holds exactly `wanted`, the place being changed included. */
+  function placesHolding(snapshot: Snapshot, draft: Draft, wanted: string): SamePlace[] {
+    const places: SamePlace[] = [];
+    for (const { page: entry, content, texts } of shownSections(snapshot, draft)) {
+      for (const { field, pointer, value } of texts) {
+        if (typeof value === "string" && value.trim() === wanted) places.push({ page: entry.path, pointer, label: field.label, where: entry.name });
+        // A button's look is held next to its label; an absent look never matches (build 10: Everywhere for a look).
+        if (ACTION_STYLES.some((style) => style === wanted) && field.pointer.endsWith("/label") && field.label.endsWith(BUTTON_TEXT)) {
+          const stylePointer = `${pointer.slice(0, -"/label".length)}/style`;
+          const styleEdit = heldAndDraft(draft).filter((item) => item.page === entry.path && item.pointer === stylePointer).pop();
+          const stored = styleEdit ? styleEdit.value : valueAt(content, `${field.pointer.slice(0, -"/label".length)}/style`);
+          if (stored === wanted) places.push({ page: entry.path, pointer: stylePointer, label: `${field.label.slice(0, -BUTTON_TEXT.length)}: look`, where: entry.name });
+        }
+      }
     }
     const business = withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft));
     for (const field of docEditableFields(BUSINESS_KEY, business)) {
@@ -3224,6 +3269,24 @@ function build(deps: DraftDeps): Built {
       if (typeof value === "string" && value.trim() === wanted) places.push({ page: BUSINESS_KEY, pointer: field.pointer, label: field.label, where: "Your business details" });
     }
     return places;
+  }
+
+  /** The events a visitor still sees although they are over: live, not taken out, listed on a page, and still in the build that is live. */
+  async function eventsShown(snapshot: Snapshot, draft: Draft, listedOn: string | undefined, today: string): Promise<NudgeSite["events"]> {
+    if (listedOn === undefined) return [];
+    const over = [...snapshot.items].flatMap(([key, data]) => {
+      if (!key.startsWith("events/") || !isObject(data) || data.status !== "live" || has(draft.items, key)) return [];
+      const end = typeof data.end === "string" && data.end !== "" ? data.end : data.start;
+      if (typeof end !== "string" || end.slice(0, 10) >= today) return [];
+      const name = withDraftEdits(data, `item:${key}`, heldAndDraft(draft)) as Record<string, unknown>;
+      return [{ data, event: { name: String(name.name ?? ""), end, item: key, page: listedOn } }];
+    });
+    if (over.length === 0) return [];
+    // A page is made once, at the build: an event that ended before the live build was made is not on it, whatever its file says.
+    const waited = (await deps.builtMoments?.()) ?? null;
+    const zone = deps.timeZone ?? "UTC";
+    const shows = (data: unknown): boolean => waited === null || moments({ notice: null, specialHours: [], events: [data], pages: [], registry: [], timeZone: zone }, 0).some((moment) => waited.includes(moment));
+    return over.filter(({ data }) => shows(data)).map(({ event }) => event);
   }
 
   const sameWords = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" && value.trim().length <= SAME_WORDS_MAX ? value.trim() : null);
@@ -3243,6 +3306,29 @@ function build(deps: DraftDeps): Built {
           ...Object.entries(draft.pages).map(([path, info]) => outlinePage(snapshot, draft, path, info.name, true)),
         ];
         return { text: "The site's outline.", data: { pages, draftEdits: draft.edits, uploads: withUsage(uploads, snapshot, draft) } };
+      }, null),
+    nudgeSite: (owner) =>
+      guarded<NudgeSite | null>(async () => {
+        const [snapshot, draft] = await Promise.all([deps.readSite(), load(owner)]);
+        const today = todayNow();
+        const edits = heldAndDraft(draft);
+        const sections = shownSections(snapshot, draft);
+        const pageWith = (type: string): string | undefined => sections.find((section) => section.type === type)?.page.path;
+        // The change list's own times, else the newest step's: when the owner last changed the draft.
+        const times = [...Object.values(draft.stamps ?? {}), Date.parse(draft.top?.undo?.at ?? "")].filter((time) => time > 0);
+        const gallery = pageWith("gallery");
+        const site: NudgeSite = {
+          today,
+          now: (deps.now?.() ?? new Date()).toISOString(),
+          business: withDraftEdits(rootOf(snapshot, BUSINESS_KEY), BUSINESS_KEY, edits),
+          notice: withDraftEdits(rootOf(snapshot, NOTICE_KEY), NOTICE_KEY, edits),
+          events: await eventsShown(snapshot, draft, pageWith("event-list"), today),
+          // A policy's dates are meant to be in the past.
+          texts: sections.filter((section) => section.type !== "legal-sections").flatMap(({ page, texts }) => texts.flatMap(({ pointer, value }) => (typeof value === "string" ? [{ page: page.path, pageName: page.name, pointer, text: value }] : []))),
+          gallery: gallery === undefined ? null : { page: gallery },
+          ...(times.length === 0 ? {} : { draft: { count: countOf(draft), lastChange: new Date(Math.max(...times)).toISOString() } }),
+        };
+        return { text: "What the site's questions look at.", data: site };
       }, null),
     planApply: (owner, label, run) => applyAsOne(owner, label, run, true),
     editSame: (owner, input) =>
