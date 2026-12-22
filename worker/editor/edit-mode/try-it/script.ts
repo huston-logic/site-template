@@ -2245,9 +2245,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     ui.heading.classList.remove("sr");
     ui.row.insertBefore(ui.heading, ui.row.firstChild);
     ui.discard.textContent = "Reset";
-    ui.reset = button("Reset", "last", function () { askDiscard(); });
+    ui.reset = button("Reset", "", function () { askDiscard(); });
     ui.exit.classList.remove("last");
-    ui.row.insertBefore(ui.reset, ui.exit);
+    /* The two stay side by side where the row wraps. */
+    var ends = el("span", "ends last");
+    ui.row.insertBefore(ends, ui.exit);
+    ends.appendChild(ui.reset);
+    ends.appendChild(ui.exit);
     if (!BOOT.ask) ui.slot.hidden = true;
     var hint = document.getElementById("hl-edit-draft");
     if (hint) hint.textContent = "Changed in this demo, not saved";

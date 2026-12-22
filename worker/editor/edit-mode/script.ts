@@ -899,6 +899,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".ol p{margin:0}",
       ".bar .note{min-width:0}",
       ".bar .last{margin-left:auto}",
+      ".bar .ends{display:flex;gap:8px}",
       ".bar button{white-space:nowrap}",
       ".bar .going{flex:1 1 100%}",
       ".bar .going:empty{display:none}",
