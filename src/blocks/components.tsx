@@ -25,6 +25,7 @@ import { VideoBlock } from "./library/video/VideoBlock";
 import { VideoGridBlock } from "./library/video-grid/VideoGridBlock";
 import { VideoListBlock } from "./library/video-list/VideoListBlock";
 import { PriceListBlock } from "./library/price-list/PriceListBlock";
+import { OfferBlock } from "./library/offer/OfferBlock";
 import type { BlockComponent } from "./types";
 
 export type { BlockComponent, BlockProps } from "./types";
@@ -57,5 +58,6 @@ export const blockComponents: Record<string, BlockComponent> = {
   "gift-card": GiftCardBlock,
   booking: BookingBlock,
   "price-list": PriceListBlock,
+  offer: OfferBlock,
   ...siteBlockComponents,
 };

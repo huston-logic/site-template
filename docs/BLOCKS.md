@@ -363,7 +363,7 @@ The colors, fonts and logo. src/app/palette.css and src/lib/fonts.ts are generat
 - **accent:** `rust`. The accent color is `rust`.
 - **neutrals:** `silver`, `silver2`, `white`, `ink`, `ink2`, `line`. Text and background colors that Huston Logic sets; they are not changed by chat.
 
-**Contrast rule.** Every foreground and background pair the design puts together must keep its contrast: 16 text pairs need 4.5 to 1, and 7 pairs (large text, icons, control edges, the focus ring) need 3 to 1. A color that fails is refused with the nearest one that works.
+**Contrast rule.** Every foreground and background pair the design puts together must keep its contrast: 16 text pairs need 4.5 to 1, and 8 pairs (large text, icons, control edges, the focus ring) need 3 to 1. A color that fails is refused with the nearest one that works.
 
 **Fonts** (`fonts`). Each role takes one of its listed fonts, by id. The first of each role is the template default.
 
@@ -1371,5 +1371,42 @@ A heading and a list of things with a price each, such as services, a menu or a 
     }
   ],
   "note": "A small line about the prices, such as what is extra."
+}
+```
+
+## Special offer (`offer`)
+
+An offer with a last day: a small line, a headline, a line of text and an optional button. After its last day the section is left out of the page.
+
+**Where it can go:** anywhere, up to 2 times.
+
+**Variants** (set with `variant`; the first is used when it is left out):
+
+- `panel` (default): The offer sits on a tinted panel across the column. On wide screens the button is on the right; on phones it is under the text.
+- `plain`: The offer sits on the page with no panel, left-aligned, with the button under the text.
+
+**Fields** (inside `content`):
+
+| Field | What it is | Required | Limits |
+| --- | --- | --- | --- |
+| `eyebrow` | Small heading | no | up to 40 characters |
+| `heading` | Headline | yes | up to 80 characters |
+| `body` | Paragraph | no | up to 240 characters |
+| `action` | Button | no | button words up to 32 characters, a link, and optionally its look (button or link) |
+| `endsOn` | Last day. The last day the offer shows. Leave empty for an offer with no end. | no | a date, YYYY-MM-DD |
+
+**Motion:** Rises gently into place as it scrolls into view (it shows at once for visitors who prefer reduced motion).
+
+**Example:**
+
+```json
+{
+  "eyebrow": "A small line above it",
+  "heading": "A headline for a limited offer",
+  "body": "One or two plain sentences that say what the offer is and who it is for.",
+  "action": {
+    "label": "A short button label",
+    "href": "/contact"
+  }
 }
 ```

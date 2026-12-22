@@ -2032,6 +2032,83 @@
         ],
         "note": "A small line about the prices, such as what is extra."
       }
+    },
+    {
+      "type": "offer",
+      "title": "Special offer",
+      "description": "An offer with a last day: a small line, a headline, a line of text and an optional button. After its last day the section is left out of the page.",
+      "source": "library",
+      "variants": [
+        {
+          "name": "panel",
+          "description": "The offer sits on a tinted panel across the column. On wide screens the button is on the right; on phones it is under the text.",
+          "default": true
+        },
+        {
+          "name": "plain",
+          "description": "The offer sits on the page with no panel, left-aligned, with the button under the text.",
+          "default": false
+        }
+      ],
+      "placement": {
+        "position": "any",
+        "maxPerPage": 2,
+        "rhythm": "section",
+        "joinsHero": false
+      },
+      "motion": {
+        "entrance": "default",
+        "reason": null,
+        "signature": null
+      },
+      "fixedAnchor": null,
+      "interactive": null,
+      "fields": [
+        {
+          "name": "eyebrow",
+          "kind": "text",
+          "label": "Small heading",
+          "required": false,
+          "max": 40
+        },
+        {
+          "name": "heading",
+          "kind": "text",
+          "label": "Headline",
+          "required": true,
+          "max": 80
+        },
+        {
+          "name": "body",
+          "kind": "text",
+          "label": "Paragraph",
+          "required": false,
+          "max": 240
+        },
+        {
+          "name": "action",
+          "kind": "action",
+          "label": "Button",
+          "required": false,
+          "labelMax": 32
+        },
+        {
+          "name": "endsOn",
+          "kind": "date",
+          "label": "Last day",
+          "help": "The last day the offer shows. Leave empty for an offer with no end.",
+          "required": false
+        }
+      ],
+      "example": {
+        "eyebrow": "A small line above it",
+        "heading": "A headline for a limited offer",
+        "body": "One or two plain sentences that say what the offer is and who it is for.",
+        "action": {
+          "label": "A short button label",
+          "href": "/contact"
+        }
+      }
     }
   ],
   "collections": [
@@ -2626,7 +2703,7 @@
         }
       ],
       "colorFormat": "#rrggbb",
-      "contrastRule": "Every foreground and background pair the design puts together must keep its contrast: 16 text pairs need 4.5 to 1, and 7 pairs (large text, icons, control edges, the focus ring) need 3 to 1. A color that fails is refused with the nearest one that works.",
+      "contrastRule": "Every foreground and background pair the design puts together must keep its contrast: 16 text pairs need 4.5 to 1, and 8 pairs (large text, icons, control edges, the focus ring) need 3 to 1. A color that fails is refused with the nearest one that works.",
       "fonts": {
         "display": [
           {
