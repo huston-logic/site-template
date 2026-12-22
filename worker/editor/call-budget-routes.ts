@@ -199,6 +199,25 @@ export const scenarios: Scenario[] = [
     run: (w, upload) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/photos", content: { image: { src: `upload:${String(upload)}`, alt: "The shop front in the morning" } } }),
     ok: jsonOk,
   },
+  {
+    name: "POST /owner/edit/layout (ten new list items with uploaded photos)",
+    prep: async (w) => {
+      const gallery = { type: "gallery", content: { heading: "Around the shop", photos: [1, 2].map((n) => ({ image: { src: "/images/team.png", alt: `Customers browsing the shelves, view ${n}` } })) } };
+      w.github.commitToMain({ "src/content/pages/page-5.json": JSON.stringify({ ...JSON.parse(w.github.filesOn("main")["src/content/pages/page-5.json"]), blocks: [{ type: "hero", content: { title: "Page 5 headline" } }, gallery] }) });
+      const ids: string[] = [];
+      for (let n = 1; n <= 10; n += 1) {
+        const form = new FormData();
+        form.append("file", new File([JPEG], `loaf-${n}.jpg`, { type: "image/jpeg" }));
+        await w.quietly(() => w.owner("POST", "/owner/uploads", form, { accept: "application/json" }));
+      }
+      const listed = await w.quietly(() => w.mcp("list_uploads"));
+      for (const found of (listed.body as { text: string }).text.matchAll(/^([a-z0-9]{8}): /gm)) ids.push(found[1]);
+      if (ids.length !== 10) throw new Error(`prep: expected 10 uploads, found ${ids.length}`);
+      return ids;
+    },
+    run: (w, ids) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/photos", items: (ids as string[]).map((id, i) => ({ image: { src: `upload:${id}`, alt: `The shop front in the morning, view ${i + 1}` } })) }),
+    ok: jsonOk,
+  },
   { name: "POST /owner/edit/layout (a new event)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-doc", kind: "events", values: { name: "Bread fair", day: "2026-06-05" } }), ok: jsonOk },
   { name: "POST /owner/edit/layout (a new review)", world: { reviews: true }, prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-doc", kind: "testimonials", values: { quote: "The best rye in town.", name: "Jo Park" }, consent: true }), ok: jsonOk },
   {
