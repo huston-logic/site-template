@@ -18,6 +18,7 @@ import { EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, ite
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
+import { FILES_FULL, itemsThatFit, NEW_FILES_PER_PUBLISH, newFiles, overFiles } from "./files-cap.ts";
 import { CONSENT_WHY, END_TOO_SOON, ITEM_LINK, ITEM_WORD, PICK_DAY, TESTIMONIAL_WHY, addFormFor, changedItem, formValuesOf, isDayAndTime, linkProblem, newItemFor, type AddField, type NewItem } from "../../../src/edit-mode/item-forms.ts";
 import { countItemChanges, isAdded, isStatusChange, itemOperations, parseItemKey, parseItems, type Items } from "./items.ts";
 import { amountStep, catalogSettingsOf, checkAvailable, checkFilters, checkOptions, checkPhotos, checkPrice, checkPricingPart, groupIdsOf, newPieceFor, pricingOf, visitorPrice } from "./catalog-pieces.ts";
@@ -262,6 +263,8 @@ export interface EditStateData {
   items?: AddedItemView[];
   /** The owner's upload inbox, newest first; null while uploads are off or cannot be read. Absent from a status answer. */
   uploads?: StateUpload[] | null;
+  /** The new uploaded files the draft would add to the site, and the most one publish carries. */
+  files: { held: number; max: number };
   /** The brand with the draft's brand edits applied. Absent from a status answer; null when the site's brand file cannot be read. */
   brand?: BrandState | null;
   /** The documents asked for with `docs`, only those that are live and have editable fields, and always the announcement (`settings:notice`, empty or not) on a page that can be edited; absent from a status answer. */
@@ -381,6 +384,10 @@ export interface LayoutSaveData {
   added?: number;
   left?: number;
   max?: number;
+  /** With `left` above 0: which limit stopped the batch, the list's room or the publish's files ("list" when both did at once). */
+  why?: "list" | "files";
+  /** `add-item` with `items`: the draft's new files after it. */
+  files?: { held: number; max: number };
   /** `remove-item` with `batch`: how many were taken back. */
   removed?: number;
 }
@@ -1975,6 +1982,9 @@ function build(deps: DraftDeps): Built {
       return [`One publish can change at most ${MAX_PAGES} pages, counting new pages. Publish these first, then change the next page.`];
     }
     if (operations.length === 0) return null;
+    const files = newFiles(operations, snapshot.items);
+    // The stored draft is read again only when the total is past the limit, to see whether this change is what adds a file.
+    if (files.size > NEW_FILES_PER_PUBLISH && overFiles(draftFiles(snapshot, await load(owner)), files)) return [FILES_FULL];
     const outcome = await deps.build(summaryFor(content), operations, owner, snapshot);
     return outcome.ok ? null : detail ? outcome.problems : ownerProblems(outcome);
   }
@@ -1997,6 +2007,9 @@ function build(deps: DraftDeps): Built {
       uploadName: (src) => uploads?.find((upload) => `upload:${upload.id}` === src)?.name,
     };
   }
+
+  const draftFiles = (snapshot: Snapshot | null, content: Content): Set<string> => newFiles(operationsFor(content), snapshot?.items);
+  const filesState = (snapshot: Snapshot | null, content: Content): { held: number; max: number } => ({ held: draftFiles(snapshot, content).size, max: NEW_FILES_PER_PUBLISH });
 
   async function dropReview(draft: Draft): Promise<void> {
     if (draft.review !== undefined) await deps.discardProposal(draft.review);
@@ -2218,31 +2231,53 @@ function build(deps: DraftDeps): Built {
       const current = listDraftFor(draft.lists, page, action.block, action.list);
       const shown = shownItems(liveList, current, page, action.block, action.list, draft.edits);
       const example = isObject(definition.example) ? definition.example[spec.name] : undefined;
-      const result = applyListAction(current, action, spec, liveList, shown, example);
+      let result = applyListAction(current, action, spec, liveList, shown, example);
       if (!result.ok) return problemsOf([result.problem]);
 
-      const key = listKey(action.block, action.list);
-      const onPage = { ...(own(draft.lists, page) ?? {}) };
-      if (result.draft === null) delete onPage[key];
-      else onPage[key] = result.draft;
-      const lists: Lists = { ...draft.lists };
-      if (Object.keys(onPage).length === 0) delete lists[page];
-      else lists[page] = onPage;
-      const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists, items: draft.items });
-      if (problems) return problemsOf(problems);
+      // A batch is cut to what one publish can carry: the first that fit go in, as with the list's own room.
+      let why: "list" | "files" | undefined;
+      let left = result.left ?? 0;
+      let none = false;
+      if (result.added !== undefined && action.action === "add-item" && Array.isArray(action.items)) {
+        const batch = result.draft?.added.slice(-result.added).map((item) => item.content) ?? [];
+        const fit = itemsThatFit(draftFiles(snapshot, draft), batch);
+        if (left > 0) why = "list";
+        if (fit < batch.length) {
+          why = "files";
+          left = action.items.length - fit;
+          none = fit === 0;
+          if (!none) {
+            result = applyListAction(current, { ...action, items: action.items.slice(0, fit) }, spec, liveList, shown, example);
+            if (!result.ok) return problemsOf([result.problem]);
+          }
+        }
+      }
 
-      await dropReview(draft);
-      draft.lists = lists;
-      pruneEdits(draft);
-      await write(owner, draft);
+      // With no room for even the first, nothing is stored.
+      if (!none) {
+        const key = listKey(action.block, action.list);
+        const onPage = { ...(own(draft.lists, page) ?? {}) };
+        if (result.draft === null) delete onPage[key];
+        else onPage[key] = result.draft;
+        const lists: Lists = { ...draft.lists };
+        if (Object.keys(onPage).length === 0) delete lists[page];
+        else lists[page] = onPage;
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists, items: draft.items });
+        if (problems) return problemsOf(problems);
+
+        await dropReview(draft);
+        draft.lists = lists;
+        pruneEdits(draft);
+        await write(owner, draft);
+      }
       const layout = layoutView(snapshot, draft, page);
       const list = listViews((livePage(snapshot, page)?.blocks ?? []), registry, page, draft.lists, draft.layouts, draft.edits, false).find((entry) => entry.block === action.block && entry.pointer === action.list);
       if (!layout || !list) return problemsOf(["That list can't be changed here."]);
       const counts = {
-        ...(result.added === undefined ? {} : { added: result.added, left: result.left, max: spec.field.max }),
+        ...(result.added === undefined ? {} : { added: none ? 0 : result.added, left, max: spec.field.max, ...(why ? { why } : {}), files: filesState(snapshot, draft) }),
         ...(result.removed === undefined ? {} : { removed: result.removed }),
       };
-      return { text: countText(draft), data: { count: countOf(draft), layout, list, ...(result.id === undefined ? {} : { id: result.id }), ...counts } };
+      return { text: countText(draft), data: { count: countOf(draft), layout, list, ...(result.id === undefined || none ? {} : { id: result.id }), ...counts } };
     }, { problems: [GITHUB_DOWN] });
   }
 
@@ -2809,6 +2844,7 @@ function build(deps: DraftDeps): Built {
           today: todayNow(),
           draft: { edits: draft.edits, count: countOf(draft), review: draft.review ?? null, published: draft.published ?? null, lastAsk, ...(snapshot === null ? {} : { changes: rowsOf(snapshot, draft) }) },
           history: nextLabels(draft.top),
+          files: filesState(snapshot, draft),
           publishedDone,
           change: latest ? { change: latest.change, state: latest.state, title: latest.title } : null,
           undoable: latest !== undefined && latest.state !== "stopped",
@@ -2998,6 +3034,7 @@ function build(deps: DraftDeps): Built {
         const undone = await stepHistory(owner, "undo");
         return undone.isError || !undone.data || !("count" in undone.data) ? fail(undone.text, null) : { text: undone.text, data: { count: undone.data.count } };
       }
+      const stored = structuredClone(draft);
       let edits = draft.edits;
       for (const { page, pointer, prior } of draft.lastAsk.items) {
         const at = edits.findIndex((edit) => edit.page === page && edit.pointer === pointer);
@@ -3011,6 +3048,8 @@ function build(deps: DraftDeps): Built {
         if (layout.base === null) delete draft.base[layout.page];
         else draft.base[layout.page] = layout.base;
       }
+      // Bringing back what the ask replaced may bring back a file the owner has since used the room of.
+      if (overFiles(draftFiles(null, stored), draftFiles(null, { ...draft, edits }))) return fail(FILES_FULL, null);
       await dropReview(draft);
       delete draft.lastAsk;
       draft.edits = edits;
