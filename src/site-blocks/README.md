@@ -57,6 +57,8 @@ import { field } from "@/edit-mode/markers";
 - `Button` and `TextLink` take `mark` for a button's label (`mark={field("/action/label")}`), `Photo` takes `mark` for an
   image field, and `HeroContent` takes `marks={{ eyebrow, title, intro }}`. To mark text that shares its element with
   other things, wrap it in `Marked` (`@/edit-mode/Marked`), which adds a `span` only when a mark is present.
+- The owner reads a plain word for each field, never its `label`. Add `word` to a field, or `itemWord` to a list, only where the rule
+  picks a wrong one; it must be one of `OWNER_WORDS` (docs/EDITING.md, "Owner words").
 - Marks add nothing to a production build with Edit mode off: `field()` returns an empty object, so the HTML is
   unchanged. They are attributes only and never change how the page looks.
 - Mark every text field, every button label and every image field the block shows, including those inside lists and
