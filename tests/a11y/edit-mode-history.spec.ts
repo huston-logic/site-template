@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, ownerSession, otherPageUrl, OTHER_PAGE, press, SECOND_LABEL, SECOND_TEXT, sheet, openThing, fromChanges, closeChanges } from "./edit-sheet-support";
+import { activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, ownerSession, otherPageUrl, OTHER_PAGE, press, SECOND_LABEL, SECOND_TEXT, sheet, openMore, fromChanges, closeChanges } from "./edit-sheet-support";
 
 // Edit mode, build 9 (F1 and F2) in a real browser at 390 wide, signed in as the owner: Undo and Redo for unpublished changes, named
 // by their step, and the bar's count as a button that opens the change list in the sheet (newest first, a link per row that outlines
@@ -161,10 +161,10 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     // The editor boots after load: wait for its bar before the first tap.
     await expect(bar.getByText(/No changes yet|\d+ changes?/).first()).toBeVisible();
     const before = await page.locator("[data-hl-page] > [data-hl-b]").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-block")));
-    // Remove a section from its own sheet.
+    // Remove a section from the top of More.
     const target = highlights(page);
     await target.scrollIntoViewIfNeeded();
-    const section = await openThing(page, target, touch);
+    const section = await openMore(page, target, touch);
     await press(section.getByRole("button", { name: "Remove", exact: true }), touch);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: /^Undo: removed .* from Home$/ })).toBeVisible();

@@ -1026,7 +1026,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button.quietbtn{flex:1 1 0;border-color:transparent;background:transparent;color:" + C.muted + ";font-weight:600}",
       ".tb .quietrow{margin:0;padding:0;border:0}",
       ".pframe{height:132px;max-width:100%;margin:0 auto 10px;overflow:hidden;border-radius:12px;background:" + C.soft + "}",
-      ".pframe.small{height:44px;margin-bottom:6px}",
+      ".pframe.small{height:40px;margin-bottom:4px}",
       ".pframe img{display:block;width:100%;height:100%;object-fit:cover}",
       ".stillfits{margin:0 0 8px}",
       ".stillfits p{margin:0;overflow-wrap:anywhere}",
