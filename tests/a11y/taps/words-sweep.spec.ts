@@ -47,7 +47,8 @@ const read = (page: Page): Promise<Surface | null> =>
     const line = (node: Element | null | undefined): string => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
     const shown = (node: Element): boolean => node.getClientRects().length > 0;
     const buttons = [...open.querySelectorAll("button")].filter(shown);
-    const wrapped = buttons.filter((b) => {
+    // A sample ask is a sentence to send, not a label: it may take two lines.
+    const wrapped = buttons.filter((b) => !b.hasAttribute("data-sample")).filter((b) => {
       const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const range = document.createRange();
@@ -67,6 +68,15 @@ const read = (page: Page): Promise<Surface | null> =>
     const labelled = root.getElementById(open.getAttribute("aria-labelledby") ?? "");
     return { title: line(labelled), sub: line(open.querySelector(".ssub")), buttons: buttons.map((b) => b.getAttribute("aria-label") ?? line(b)), wrapped: wrapped.map(line), texts };
   });
+
+/** The open screen at 390 wide, and at 320 the buttons that take two lines there. */
+async function look(page: Page): Promise<Surface | null> {
+  const wide = await read(page);
+  await page.setViewportSize({ width: 320, height: 844 });
+  const narrow = await read(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  return wide && { ...wide, wrapped: [...wide.wrapped, ...(narrow?.wrapped ?? []).map((name) => `${name} (at 320)`)] };
+}
 
 /** What is wrong with one screen, in words that say where it is. */
 function problems(where: string, s: Surface | null): string[] {
@@ -102,7 +112,7 @@ test("every marked thing on the sample page reads in plain words, with no button
     const where = await thing.evaluate((node) => `${node.closest("[data-block]")?.getAttribute("data-block") ?? "frame"} ${node.getAttribute("data-hl-f")}`);
     await thing.tap();
     await expect(page.locator("dialog[open]")).toHaveCount(1);
-    found.push(...problems(where, await read(page)));
+    found.push(...problems(where, await look(page)));
     tapped += 1;
     await close(page);
   }
@@ -117,7 +127,7 @@ test("every section's sheet, its Ask, its More and the screens there never show 
   const total = await sections.count();
   expect(total).toBeGreaterThan(8);
   const found: string[] = [];
-  const see = async (where: string): Promise<void> => { found.push(...problems(where, await read(page))); };
+  const see = async (where: string): Promise<void> => { found.push(...problems(where, await look(page))); };
   const press = (name: string): Promise<void> => page.locator("dialog[open]").getByRole("button", { name, exact: true }).tap();
   for (let i = 0; i < total; i++) {
     const wrap = sections.nth(i);
@@ -129,7 +139,7 @@ test("every section's sheet, its Ask, its More and the screens there never show 
     if (sub !== "") expect(sub, type).toMatch(/^\u201c.+\u201d$/);
     await press("Ask");
     // The demo's sample asks are sentences, not names: only the title, the chip and our own names are looked at.
-    const ask = (await read(page))!;
+    const ask = (await look(page))!;
     found.push(...problems(type, { ...ask, buttons: [], wrapped: ask.wrapped }));
     await press("Back");
     await press("More");

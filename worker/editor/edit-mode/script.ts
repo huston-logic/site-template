@@ -1013,10 +1013,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".samples{margin:0 0 8px}",
       ".samples .cl{margin:0 0 4px}",
       ".samplerow{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 10px}",
-      "button.samplechip{text-align:left;min-height:44px;margin:0;padding:6px 14px;border-radius:999px;font-size:.9375rem;font-weight:400;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
+      "button.samplechip{text-align:left;min-height:44px;margin:0;padding:8px 16px;border-radius:22px;font-size:.9375rem;line-height:1.35;font-weight:400;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
       ".sbody{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 16px 12px;-webkit-overflow-scrolling:touch}",
       /* The handle's tap: a sheet with more than it shows grows (build 12). */
       "dialog.sheet.tall{max-height:85vh;max-height:85dvh}",
+      /* The screen a tap opens is as tall as what it holds, in whatever font the owner's device has: only one taller than the screen scrolls. */
+      "dialog.sheet.own{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}",
       ".pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
       ".pair button.act{justify-content:center;text-align:center;margin:0}",
       "button.act.mid{justify-content:center;text-align:center}",
@@ -1128,7 +1130,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "[aria-invalid=true]{border-color:" + C.warn + ";border-width:2px}",
       ".fdesc,.fused{font-size:.9375rem;color:" + C.ink + "}",
       /* On a computer (wide, a mouse): the sheet is a side panel on the right, and the page keeps its width minus the panel (PANEL_QUERY). */
-      "@media " + PANEL_QUERY + "{dialog.sheet{inset:0 0 0 auto;margin:0 0 0 auto;width:24rem;max-width:24rem;height:100vh;height:100dvh;max-height:none;padding:0;border-radius:0;box-shadow:-6px 0 30px rgba(31,27,45,.28);transform:translateX(100%)}dialog.sheet.in{transform:none}dialog.sheet.peek{height:auto}.grab{display:none}.shead{cursor:default;touch-action:auto}dialog.sheet::backdrop{background:transparent}}",
+      "@media " + PANEL_QUERY + "{dialog.sheet{inset:0 0 0 auto;margin:0 0 0 auto;width:24rem;max-width:24rem;height:100vh;height:100dvh;max-height:none;padding:0;border-radius:0;box-shadow:-6px 0 30px rgba(31,27,45,.28);transform:translateX(100%)}dialog.sheet.own{max-height:none}dialog.sheet.in{transform:none}dialog.sheet.peek{height:auto}.grab{display:none}.shead{cursor:default;touch-action:auto}dialog.sheet::backdrop{background:transparent}}",
       /* The touch card: fixed to the top of the screen while typing. */
       "dialog.card{position:fixed;inset:auto;top:calc(8px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;width:min(36rem,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;padding:12px;border:2px solid " + A + ";border-radius:16px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(31,27,45,.3)}",
       "dialog.card::backdrop{background:transparent}",
@@ -1508,6 +1510,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       else if (e.key === "Tab" && !e.shiftKey && ui.tbFirst) { e.preventDefault(); ui.tbFirst.focus(); }
       else if ((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "B")) { e.preventDefault(); makeBold(); }
       else if ((e.ctrlKey || e.metaKey) && (e.key === "i" || e.key === "I" || e.key === "u" || e.key === "U")) e.preventDefault();
+    });
+    /* Letting go of Space (or Enter) in words inside a summary or a button presses it, in some browsers. It has no part in typing. */
+    node.addEventListener("keyup", function (e) {
+      if (session && session.slot === slot && (e.key === " " || e.key === "Enter")) e.preventDefault();
     });
     node.addEventListener("beforeinput", function (e) {
       if (!session || session.slot !== slot) return;
@@ -2451,6 +2457,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.n = 0;
     clear(sh.body);
     sh.body.classList.toggle("slide", !again);
+    sh.dlg.classList.toggle("own", main);
     sh.back.hidden = main || (spec.id === "more" && !!sh.ctx.bare) || (sh.base === "goes" && spec.id === "goes");
     sh.title.textContent = spec.title;
     sh.sub.textContent = spec.sub || "";
@@ -2733,6 +2740,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var link = t.closest("a[href]");
     if (dead || !st) { fullNavigation(e, link); return; }
     if (session) {
+      /* A click no pointer made (a key's, a script's) is never a tap outside. Typing a Space in a question clicks the summary around it in some browsers: the words stay open, and the answer neither opens nor closes. */
+      if (e.detail === 0) { e.preventDefault(); e.stopPropagation(); return; }
       /* A click outside saves, as Done does, and opens nothing; a selection dragged out of the words is not a click. */
       e.preventDefault();
       if (session.card || session.slot.node.contains(t)) return;
@@ -2906,6 +2915,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lineHide(true);
     clear(sh.body);
     sh.body.classList.remove("slide");
+    sh.dlg.classList.add("own");
     sh.back.hidden = true;
     sh.title.textContent = headWord(ctx);
     sh.sub.textContent = ctx.kind === "section" ? ctx.sectionName : "";

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, CARD_PARTS, HEADLINE, ownerSession, fromChanges, isTouch, JPEG, chooseFile, openMore, openOwnerDemo, openScreen, openThing, press, sheet, tile, typingBox } from "./edit-sheet-support";
+import { activate, assets, axeClean, CARD_PARTS, HEADLINE, ownerSession, fromChanges, isTouch, JPEG, chooseFile, openMore, openOwnerDemo, openScreen, openTryDemo, openThing, press, sheet, tile, typingBox } from "./edit-sheet-support";
 import { partHeading } from "../../src/edit-mode/owner-words";
 import { openSample } from "./taps/driver";
 
@@ -281,4 +281,68 @@ test("the handle is a button: Enter makes the sheet taller and says so, and it i
   await page.setViewportSize({ width: 390, height: 1400 });
   const photo = await openThing(page, page.locator('[data-block="photo-text"] [data-hl-f="/image"]'), true, "Photo");
   await expect(photo.getByRole("button", { name: "Make this bigger" })).toHaveCount(0);
+});
+
+for (const mode of [{ name: "signed in", bar: "Edit mode", open: openOwnerDemo }, { name: "in the demo", bar: "Edit mode demo", open: openTryDemo }]) {
+  test(`${mode.name}: a click no pointer made, as a typed Space makes in a question, never ends the words or opens the answer`, async ({ page, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await mode.open(page, browserName, ["faq"]);
+    const bar = page.getByRole("region", { name: mode.bar });
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    const question = page.locator('[data-block="faq"] summary [data-hl-f$="/question"]').first();
+    const details = page.locator('[data-block="faq"] details').first();
+    const isOpen = (): Promise<boolean> => details.evaluate((d) => (d as HTMLDetailsElement).open);
+    const before = await isOpen();
+    await activate(page, question, touch);
+    const box = await typingBox(page, touch);
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type("Do ");
+    await details.locator("summary").evaluate((s) => (s as HTMLElement).click());
+    await expect(box).toBeFocused();
+    expect(await box.evaluate((n) => (n.textContent ?? "").replace(/\u00a0/g, " "))).toBe("Do ");
+    expect(await isOpen()).toBe(before);
+    // Letting go of Space and Enter is held back on the words, so a browser that presses the summary then never does.
+    if (!touch) {
+      expect(await question.evaluate((n) => [" ", "Enter"].map((key) => n.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true, cancelable: true }))))).toEqual([false, false]);
+    }
+    await page.keyboard.type("you deliver?");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[contenteditable]")).toHaveCount(0);
+    await expect(question).toHaveText("Do you deliver?");
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+    expect(await isOpen()).toBe(before);
+    if (touch) return;
+    // A real click outside still saves and closes.
+    await activate(page, question, false);
+    await typingBox(page, false);
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type("Do you bake to order?");
+    await page.locator('[data-block="faq"]').click({ position: { x: 4, y: 4 } });
+    await expect(page.locator("[contenteditable]")).toHaveCount(0);
+    await expect(question).toHaveText("Do you bake to order?");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+}
+
+test("the screen a tap opens shows all it holds, whatever the font", async ({ page, browserName }, testInfo) => {
+  test.skip(!isTouch(testInfo), "a sheet from the bottom only");
+  await openSample(page, browserName);
+  const body = page.locator("dialog.sheet .sbody");
+  const all = async (what: string): Promise<void> => {
+    await expect(page.locator("dialog.sheet")).toBeVisible();
+    expect(await body.evaluate((n) => n.scrollHeight - n.clientHeight), what).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+  };
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator("main [data-hl-photo]").first().tap();
+    await all(`photo, ${width}`);
+    await page.locator('main [data-block="highlights"]').tap({ position: { x: 3, y: 6 } });
+    await all(`part, ${width}`);
+    await page.locator('main [data-block="hero"]').tap({ position: { x: 3, y: 6 } });
+    await all(`top part, with its reasons, ${width}`);
+    await page.locator("body footer").tap({ position: { x: 150, y: 60 } });
+    await all(`cannot change, ${width}`);
+  }
 });

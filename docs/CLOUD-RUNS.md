@@ -26,6 +26,7 @@ for the cloud only; CLAUDE.md still wins on rules.
 | Browsers | Chromium (`/opt/pw-browsers`) and Google Chrome are preinstalled; never install another. |
 | `npm run report:changes -- --all` | Works with the preinstalled Chromium. |
 | `npx playwright test` (the a11y suite) | The repo's Playwright wants a newer Chromium build (1254) than the one preinstalled (1243). Set `PW_CHROME=/usr/bin/google-chrome`. `PW_PORT=<port>` gives each checkout its own preview server, so two worktrees can run the suite at once. `PW_NO_CAP=1` lifts the 13-minute cap on the whole run, for a shared machine. CI sets none of these and installs its own browser. |
+| The editor's font | The editor is set in `system-ui`, the owner's own system font: Inter here, DejaVu Sans (wider, taller) on CI. On Linux `playwright.config.ts` starts the browser with `tests/a11y/ci-fonts.conf`, which makes it DejaVu Sans here too, so a layout that fits here fits on CI. |
 | The pre-commit hook | Runs `npm run check:fast`; a failing check stops the commit. Never use `--no-verify`. |
 | `gh pr ...` and `gh issue ...` | Fail: GraphQL is refused. Use `gh api` REST calls (`repos/huston-logic/site-template/pulls`, `.../check-runs`). |
 | Queueing auto-merge | `gh api -X PUT repos/huston-logic/site-template/pulls/<n>/ccr/auto_merge -f merge_method=squash`. It worked in this run (`{"enabled":true}`). If the repo's hook blocks it, leave the PR open and say "PR #N ready for auto-merge". |
