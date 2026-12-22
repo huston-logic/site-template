@@ -10,6 +10,7 @@ import { callAsk } from "../editor/edit-mode/ask/provider.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, type SuggestField } from "../editor/edit-mode/ask/suggest.ts";
 import type { Edit } from "../editor/edit-mode/drafts.ts";
 import { aiVoice, cutFacts } from "../../src/edit-mode/ai-context.ts";
+import { EMPTY_LINE, changeName, tooLong } from "../../src/edit-mode/owner-words.ts";
 import { VOICE_KEYS, VOICE_MAX } from "../../src/settings/voice-keys.ts";
 import { isObject } from "../editor/json.ts";
 import {
@@ -278,10 +279,10 @@ function draftEditsOf(page: TryItPage, edits: TryItEdit[]): Edit[] | null {
     const field = byPointer.get(edit.pointer);
     if (!field || seen.has(edit.pointer) || !editFits(field, edit.value)) return null;
     seen.add(edit.pointer);
-    if (field.kind === "text") out.push({ page: page.path, pointer: edit.pointer, value: edit.value, before: field.value, label: field.label });
+    if (field.kind === "text") out.push({ page: page.path, pointer: edit.pointer, value: edit.value, before: field.value, label: changeName(field) });
     else {
       const alt = isObject(edit.value) ? edit.value.alt : "";
-      out.push({ page: page.path, pointer: edit.pointer, value: isObject(field.value) ? { ...field.value, alt } : { alt }, before: field.value, label: field.label });
+      out.push({ page: page.path, pointer: edit.pointer, value: isObject(field.value) ? { ...field.value, alt } : { alt }, before: field.value, label: changeName(field) });
     }
   }
   return out;
@@ -301,7 +302,7 @@ function parseChanges(input: unknown, offered: Map<string, AskField>): { changes
     if (!isObject(change) || Object.keys(change).length !== 2 || typeof change.field !== "string" || typeof change.text !== "string") return null;
     const field = offered.get(change.field);
     if (!field) problems.push("That named something that is not on this page.");
-    else if (seen.has(field.id)) problems.push(`${field.label} was changed twice.`);
+    else if (seen.has(field.id)) problems.push("The same thing was changed twice.");
     else {
       seen.add(field.id);
       changes.push({ field, text: change.text.trim() });
@@ -315,11 +316,12 @@ function problemsOf(changes: { field: AskField; text: string }[], pageFields: Ma
   const problems: string[] = [];
   for (const { field, text } of changes) {
     const page = pageFields.get(field.pointer);
-    const label = field.label;
+    const label = page === undefined ? "That" : changeName(page);
     const image = field.kind === "image";
-    if (text === "" && (image || field.required)) problems.push(`${label} can't be left empty.`);
-    else if (text !== "" && page?.kind === "text" && text.length < page.min) problems.push(`${label} needs at least ${page.min} characters.`);
-    if (text.length > field.max) problems.push(`${label} is over its ${field.max}-character limit.`);
+    const long = image && text.length > field.max ? `This photo's description is ${text.length} letters. It fits ${field.max}.` : tooLong(page?.word ?? "Words", text.length, field.max);
+    if (text === "" && (image || field.required)) problems.push(image ? "This photo needs a description." : EMPTY_LINE);
+    else if (text !== "" && page?.kind === "text" && text.length < page.min) problems.push(`${label} needs at least ${page.min} letters.`);
+    if (long !== null) problems.push(long);
     if (LINE_BREAK.test(text)) problems.push(`${label} can't have line breaks.`);
     if (text.includes("[[") || text.includes("]]")) problems.push(`${label} can't have double brackets.`);
     if (text.includes("<")) problems.push(`${label} can't have the < sign.`);

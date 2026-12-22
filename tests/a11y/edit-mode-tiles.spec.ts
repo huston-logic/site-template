@@ -356,7 +356,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await axeClean(page);
   });
 
-  test("a refused add shows its reason in the screen", async ({ page, browserName }, testInfo) => {
+  test("a refused add says so in the screen, in one plain line", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.setViewportSize({ width: 390, height: 844 });
     // The Worker's copy holds a [[placeholder]] question, which a copied question must refuse.
@@ -369,7 +369,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     const dlg = await openSheet(page, question, touch, "Question");
     const add = await openScreen(page, dlg, "New", touch);
     await press(add.getByRole("button", { name: "Item in this list" }), touch);
-    await expect(add.getByRole("alert")).toContainText("placeholder");
+    await expect(add.getByRole("alert")).toHaveText("Something in this change doesn't fit. Send this to Huston Logic.");
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(0);
   });
 });

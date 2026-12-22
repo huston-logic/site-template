@@ -64,7 +64,7 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     await axeClean(page);
 
     // A row is a link to its page: here it closes the sheet, scrolls the changed thing into view and outlines it.
-    await press(list.getByRole("link", { name: new RegExp(`^${HEADLINE_LABEL}: `) }), touch);
+    await press(list.getByRole("link", { name: new RegExp(`^${HEADLINE_LABEL}: ${NEW_HEADLINE}`) }), touch);
     await expect(list).toBeHidden();
     await expect(hero).toHaveAttribute("data-hl-found", "");
     await axeClean(page);
@@ -119,7 +119,7 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     await expect(review).toBeVisible();
     await expect(review.getByRole("list", { name: "What will change" }).getByRole("listitem")).toHaveCount(1);
     await expect(review.getByRole("list", { name: "What will change" })).toContainText(`${HEADLINE_LABEL}: ${NEW_HEADLINE}`);
-    // Review keeps the old and new words and Publish; the rows have no Take back there.
+    // Review shows the rows and Publish; the rows have no Take back there.
     await expect(review.getByRole("button", { name: "Publish" })).toBeVisible();
     await expect(review.getByRole("button", { name: /^Take back/ })).toHaveCount(0);
     await axeClean(page);
