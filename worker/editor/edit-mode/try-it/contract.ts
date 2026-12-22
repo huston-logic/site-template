@@ -155,11 +155,11 @@ export interface TryItAskStatus {
   maxAskChars: number;
 }
 
-/** One of the visitor's current words: a text field's words, or a photo's description only (never its picture). */
+/** One of the visitor's current words: a text field's words, or a photo's description only (never its picture). A day (null when taken out) may be sent and is not read. */
 export interface TryItEdit {
   /** The full pointer: /blocks/<n>/content<field>. */
   pointer: string;
-  value: string | { alt: string };
+  value: string | { alt: string } | null;
 }
 
 /** POST /api/try-it/ask: JSON, same origin, at most TRY_IT_LIMITS.maxBodyBytes. */

@@ -127,6 +127,8 @@ function readPage(value: unknown): TryItPage | null {
       if (!isObject(field) || typeof field.pointer !== "string" || typeof field.label !== "string" || typeof field.required !== "boolean") return null;
       if (field.kind === "text" && typeof field.max === "number" && typeof field.min === "number") fields.push(field as unknown as TryItField);
       else if (field.kind === "image" && typeof field.altMax === "number") fields.push(field as unknown as TryItField);
+      // A day is no words: it is carried here, and buildPrompt never offers it (isAskable).
+      else if (field.kind === "date" || field.kind === "datetime") fields.push(field as unknown as TryItField);
       else return null;
     }
     blocks.push({ index: block.index, type: block.type, fields });
@@ -208,7 +210,7 @@ function parseEdits(edits: unknown): TryItEdit[] | null {
   for (const edit of edits) {
     if (!isObject(edit) || typeof edit.pointer !== "string") return null;
     const value = edit.value;
-    if (typeof value === "string") list.push({ pointer: edit.pointer, value });
+    if (typeof value === "string" || value === null) list.push({ pointer: edit.pointer, value });
     else if (isObject(value) && typeof value.alt === "string") list.push({ pointer: edit.pointer, value: { alt: value.alt } });
     else return null;
   }
@@ -278,8 +280,11 @@ function draftEditsOf(page: TryItPage, edits: TryItEdit[]): Edit[] | null {
   const out: Edit[] = [];
   for (const edit of edits) {
     const field = byPointer.get(edit.pointer);
-    if (!field || seen.has(edit.pointer) || !editFits(field, edit.value)) return null;
+    if (!field || seen.has(edit.pointer)) return null;
     seen.add(edit.pointer);
+    // A day the visitor changed is nothing the AI is shown, so it neither matters nor stops the ask.
+    if (field.kind === "date" || field.kind === "datetime") continue;
+    if (!editFits(field, edit.value)) return null;
     if (field.kind === "text") out.push({ page: page.path, pointer: edit.pointer, value: edit.value, before: field.value, label: changeName(field) });
     else {
       const alt = isObject(edit.value) ? edit.value.alt : "";
