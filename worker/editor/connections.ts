@@ -34,7 +34,6 @@ export const WATCHED_SECRETS = [
   "PAYPAL_CLIENT_ID",
   "PAYPAL_CLIENT_SECRET",
   "ANTHROPIC_API_KEY",
-  "REBUILD_HOOK_URL",
 ] as const;
 
 /** Builds the set of secret names that exist and are non-empty strings. Never reads a value out of this function. */
@@ -58,12 +57,13 @@ const has = (present: Set<string>, names: string[]): boolean => names.every((nam
 
 const NOT_SET_UP = "Not set up yet. Huston Logic connects it.";
 
-export function connectionRows(config: ConnectionsConfig, present: Set<string>): ConnectionRow[] {
+/** `timedAuto` is the timer's own test of the deploy hook (`comesDownOnItsOwn`, worker/timed.ts), so the row never promises what the timer would refuse. */
+export function connectionRows(config: ConnectionsConfig, present: Set<string>, timedAuto = false): ConnectionRow[] {
   const forms = has(present, formSecrets(config));
   const payments = config.payments !== null && has(present, paymentSecrets(config));
   const booking = config.booking !== null && present.has("GOOGLE_SERVICE_ACCOUNT_KEY");
   const ask = config.editor.ask.enabled && present.has("ANTHROPIC_API_KEY");
-  const timed = config.timed?.rebuild === true && present.has("REBUILD_HOOK_URL");
+  const timed = config.timed?.rebuild === true && timedAuto;
   const reports = config.reports ?? null;
   return [
     { name: "Form messages", connected: forms, line: forms ? "Messages from your contact form reach you." : "Not set up yet. Huston Logic connects it." },
