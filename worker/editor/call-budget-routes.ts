@@ -101,6 +101,23 @@ const sixPhotos = async (w: World): Promise<string[]> => {
   return [...(listed.body as { text: string }).text.matchAll(/^([a-z0-9]{8}): /gm)].map((m) => m[1]);
 };
 
+/** A reviewed Edit mode draft with 12 new photos: ten added to a gallery and two put in the place of its own. */
+const fullDraft = async (w: World): Promise<string> => {
+  const gallery = { type: "gallery", content: { heading: "Around the shop", photos: [1, 2].map((n) => ({ image: { src: "/images/team.png", alt: `Customers browsing the shelves, view ${n}` } })) } };
+  w.github.commitToMain({ "src/content/pages/page-5.json": JSON.stringify({ ...JSON.parse(w.github.filesOn("main")["src/content/pages/page-5.json"]), blocks: [{ type: "hero", content: { title: "Page 5 headline" } }, gallery] }) });
+  for (let i = 0; i < 12; i++) await uploaded(w);
+  const listed = await w.quietly(() => w.mcp("list_uploads"));
+  const ids = [...(listed.body as { text: string }).text.matchAll(/^([a-z0-9]{8}): /gm)].map((m) => m[1]);
+  if (ids.length !== 12) throw new Error(`prep: expected 12 uploads, found ${ids.length}`);
+  const image = (i: number) => ({ src: `upload:${ids[i]}`, alt: `The shop front in the morning, view ${i + 1}` });
+  const added = await w.quietly(() => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/photos", items: ids.slice(0, 10).map((_, i) => ({ image: image(i) })) }));
+  if (!jsonOk(added)) throw new Error(`prep: add failed: ${JSON.stringify(added.body).slice(0, 300)}`);
+  for (const at of [0, 1]) await w.quietly(() => draft(w, PAGE, `/blocks/1/content/photos/${at}/image`, image(10 + at) as unknown as string));
+  const reviewed = await w.quietly(() => w.owner("POST", "/owner/edit/review", {}));
+  if (!jsonOk(reviewed)) throw new Error(`prep: review failed: ${JSON.stringify(reviewed.body).slice(0, 300)}`);
+  return id(reviewed, "proposal");
+};
+
 /** Words the scripted AI answers with a one-line change. */
 const askWords = (w: World, words: string, page = PAGE) => w.owner("POST", "/owner/edit/ask", { page, block: null, ask: words });
 
@@ -255,6 +272,7 @@ export const scenarios: Scenario[] = [
 
   { name: "POST /owner/edit/undo (merged change touching 20 files)", prep: bigChangeMerged, run: (w) => w.owner("POST", "/owner/edit/undo", {}), ok: jsonOk },
   { name: "POST /owner/edit/publish (3 uploaded photos)", prep: proposeWithPhotos, run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }), ok: jsonOk },
+  { name: "POST /owner/edit/publish (12 new photos, the most a draft holds)", prep: fullDraft, run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }), ok: jsonOk },
 
   // ------------------------------------------------------------------------------------------------- the ask box (the scripted AI)
   { name: "POST /owner/edit/ask", run: (w) => askWords(w, "Please change the headline."), ok: jsonOk },
