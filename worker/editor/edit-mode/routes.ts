@@ -295,7 +295,7 @@ export async function handleEditMode(
     if (sub === "nudges") {
       if (method !== "GET") return no(405, "That is not something this page does.");
       const asked = await desk.list(owner);
-      return asked.isError ? no(400, asked.text) : jsonResponse(200, { ok: true, nudges: asked.data });
+      return asked.isError || asked.data === null ? no(400, asked.text) : jsonResponse(200, { ok: true, nudges: asked.data.nudges });
     }
   }
   if (sub === "catalog" || sub.startsWith("catalog/")) {

@@ -62,6 +62,8 @@ export interface HomeData extends PageBase {
   ask?: { usage: AskUsage; monthlyCredits: number };
   /** The site's questions (src/nudges/), at most two; with none the page has no card. */
   nudges?: Nudge[];
+  /** An answer on this page has just made a draft (`/owner?saved=draft`): one line says it is not published. */
+  saved?: boolean;
 }
 
 export interface ConnectionsData extends PageBase {
@@ -516,6 +518,9 @@ ${link("/owner/edit?job=list", "More things you can do")}
 /** Sent only with the card, so a home with no question is the same page as before. */
 const NUDGE_CSS = ".questions{margin:0 0 2rem}\n.questions h3{font-size:1.1875rem}\n";
 
+/** Said once: uploads.js takes the flag out of the address, so a reload does not repeat it. */
+const SAVED_NOTE = `<p class="results" id="saved-note" role="status">Saved, not published. Choose Edit this site to publish it.</p>\n`;
+
 /** "A quick question": each answer is its own small form, so it works with no script. The first answer is the likely one. */
 function nudgeCard(nudges: readonly Nudge[]): string {
   if (nudges.length === 0) return "";
@@ -555,7 +560,7 @@ export function renderOwnerHome(data: HomeData): string {
   const tiles = homeTiles(data.editMode === true, data.editMode === true ? quickCard(data.jobs ?? []) : "");
   const ask = data.ask ? askSection(data.ask) : "";
   const body = `<h1>Your site</h1>
-${nudgeCard(data.nudges ?? [])}${tiles}
+${data.saved ? SAVED_NOTE : ""}${nudgeCard(data.nudges ?? [])}${tiles}
 ${HOME_SCREEN_TIP}<div class="split">
 <div>
 <div class="sec">
@@ -581,7 +586,7 @@ ${ask}<div class="sec">
 </div>
 </div>
 </div>`;
-  const script = data.uploads && !data.uploads.notSetUp ? `\n<script src="/owner/uploads.js" defer></script>` : "";
+  const script = data.saved || (data.uploads && !data.uploads.notSetUp) ? `\n<script src="/owner/uploads.js" defer></script>` : "";
   return wrap(data, "Owner page", body + script, true, data.nudges && data.nudges.length > 0 ? NUDGE_CSS : "");
 }
 

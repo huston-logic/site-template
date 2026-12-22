@@ -1,9 +1,11 @@
-// The script behind the owner page's upload form, served at /owner/uploads.js. Progressive enhancement: without it the
+// The script behind the owner page's upload form (and the one-time "saved" line), served at /owner/uploads.js. Progressive enhancement: without it the
 // plain form posts every chosen file in one request. Plain ES2020, no libraries, no inline handlers; names from the
 // server go in through textContent and setAttribute, never as HTML. Keep this file free of backticks and dollar-brace.
 
 export const UPLOADS_SCRIPT = String.raw`"use strict";
 (function () {
+  // "Saved, not published." is said once: a reload or a kept address must not say it again.
+  if (document.getElementById("saved-note")) window.history.replaceState(null, "", "/owner");
   var form = document.getElementById("upload-form");
   var input = document.getElementById("upload-files");
   var grid = document.getElementById("upload-grid");

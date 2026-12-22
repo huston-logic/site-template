@@ -11,7 +11,7 @@ import { connectionRows, type ConnectionsConfig } from "./connections.ts";
 import { ownerFromRequest } from "./access.ts";
 import type { AskService } from "./edit-mode/ask/service.ts";
 import { handleEditMode, nudgesOf } from "./edit-mode/routes.ts";
-import type { NudgeGo } from "./edit-mode/nudges.ts";
+import type { NudgeReply } from "./edit-mode/nudges.ts";
 import { ownerFileHeaders, ownerFileTarget, readOwnerAsset } from "./owner-files.ts";
 import { ownerKey } from "./owner-id.ts";
 import { postUploads, uploadsAsset, uploadsJson } from "./owner-uploads.ts";
@@ -191,7 +191,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     };
     const ask = config.editMode && config.ask.enabled && ctx.ask ? { usage: await ctx.ask.usage(), monthlyCredits: config.ask.monthlyCredits } : undefined;
     return html(
-      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(asked?.data ? { nudges: asked.data } : {}), ...(ask ? { ask } : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
+      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(ask ? { ask } : {}), ...(asked?.data ? { nudges: asked.data.nudges } : {}), ...(asked?.data && asked.data.waiting > 0 && results === undefined && url.searchParams.get("saved") === "draft" ? { saved: true } : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
       status,
       pageHeaders(undefined, HOME_CSP),
     );
@@ -269,17 +269,19 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     const reply = await nudges.answer(owner, field("nudge"), field("answer"));
     // A settled question (a stale page, a second press) goes back to the page, which no longer asks it.
     if (!reply.ok && !reply.settled) return message("Could not save", reply.message, 400);
-    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: nudgeTarget(reply.ok ? reply.go : undefined) } });
+    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: nudgeTarget(reply) } });
   }
 
   return connect(request, ctx, base, form, owner.email, message);
 }
 
-/** Where an answer on the owner home leads: Edit mode at the job or the page it opens, or back to the home when it is done. */
-function nudgeTarget(go: NudgeGo | undefined): string {
-  if (go === undefined) return "/owner";
-  if (go.job !== undefined) return `/owner/edit?job=${encodeURIComponent(go.job)}`;
-  return go.page === undefined ? "/owner/edit" : `/owner/edit?to=${encodeURIComponent(go.page)}`;
+/** Where an answer on the owner home leads: Edit mode, at the page and the job it opens, or back to the home, which says when the answer made a draft. */
+function nudgeTarget(reply: NudgeReply): string {
+  if (!reply.ok) return "/owner";
+  const { go, closure } = reply;
+  if (go === undefined) return closure === undefined ? "/owner" : "/owner?saved=draft";
+  const query = [["to", go.page], ["job", go.job], ["date", go.date]].flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`]));
+  return `/owner/edit${query.length > 0 ? `?${query.join("&")}` : ""}`;
 }
 
 const NOT_READY = {

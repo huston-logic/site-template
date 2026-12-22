@@ -41,7 +41,9 @@ interface Site {
   ask(email?: string): Promise<Nudge[]>;
   answer(id: string, answer: string, email?: string, extra?: object): Promise<Answer>;
   json(path: string, body: unknown): Promise<Answer>;
-  home(email?: string): Promise<string>;
+  home(email?: string, query?: string): Promise<string>;
+  /** Sets the live build's own list of moments (_timed.json): what its pages were still waiting for when they were made. Null: no such file. */
+  built(next: number[] | null): void;
   tap(fields: Record<string, string>, headers?: Record<string, string>): Promise<Response>;
   stored(key: string): unknown;
 }
@@ -66,7 +68,10 @@ async function make(files: Record<string, string>, now: string, options: { nudge
       return body.nudges;
     },
     answer: (id, answer, email = OWNER, extra = {}) => json("/owner/edit/nudge", { id, answer, ...extra }, email),
-    home: async (email = OWNER) => (await send("GET", "/owner", email)).text(),
+    built: (next) => {
+      rig.t.assets.fetch = async (request) => (next !== null && request.url.endsWith("/_timed.json") ? Response.json({ v: 1, zone: "UTC", next }) : new Response("", { status: 404 }));
+    },
+    home: async (email = OWNER, query = "") => (await send("GET", `/owner${query}`, email)).text(),
     tap: (fields, headers = {}) => send("POST", "/owner/nudge", OWNER, { origin: RIG_SITE, "content-type": "application/x-www-form-urlencoded", ...headers }, new URLSearchParams(fields).toString()),
     stored: (key) => {
       const entry = rig.t.kv.store.get(key);
@@ -119,18 +124,23 @@ describe("the read", () => {
   test("a passed date in a live page's words; the owner's own draft of those words counts; a policy page does not", async () => {
     const words = (text: string) => page("/visit", "Visit", 1, [{ type: "prose", content: { heading: "News", paragraphs: [{ text }] } }]);
     const policy = page("/terms", "Terms", 2, [{ type: "legal-sections", content: { sections: [{ heading: "Orders", body: "Orders after March 1, 2026 follow these terms." }] } }]);
-    const site = await make({ "src/content/pages/visit.json": words("Open house March 3"), "src/content/pages/terms.json": policy }, QUIET);
+    const site = await make({ "src/content/pages/visit.json": words("Open house March 3, 2026"), "src/content/pages/terms.json": policy }, QUIET);
     const [nudge, ...rest] = await site.ask();
     assert.equal(rest.length, 0);
-    assert.equal(nudge.question, "Your Visit page says 'Open house March 3'. That date has passed.");
+    assert.equal(nudge.question, "Your Visit page says 'Open house March 3, 2026'. That date has passed.");
     const pointer = nudge.data?.pointer ?? "";
     assert.deepEqual((await site.answer(nudge.id, "show")).body.go, { page: "/visit", pointer });
-    assert.equal((await site.json("/owner/edit/draft", { page: "/visit", pointer, value: "Open house April 3" })).status, 200);
+    assert.equal((await site.json("/owner/edit/draft", { page: "/visit", pointer, value: "Open house April 3, 2026" })).status, 200);
     assert.deepEqual(await site.ask(), []);
   });
 
-  test("an ended announcement, until the draft takes it down", async () => {
-    const site = await make({ "src/content/notice.json": file({ text: "Closed for the week", endsOn: "2026-03-08" }) }, QUIET);
+  test("an ended announcement, only while the live build still shows it, until the draft takes it down", async () => {
+    const notice = { text: "Closed for the week", endsOn: "2026-03-08" };
+    const site = await make({ "src/content/notice.json": file(notice) }, QUIET);
+    assert.deepEqual(await site.ask(), [], "no list to read: never say what may be untrue");
+    site.built([]);
+    assert.deepEqual(await site.ask(), [], "built after it ended: it is already gone");
+    site.built(moments({ notice, specialHours: [], events: [], pages: [], registry: [], timeZone: "UTC" }, 0));
     const [nudge] = await site.ask();
     assert.equal(nudge.question, "Your announcement ended on March 8 and still shows.");
     assert.deepEqual((await site.answer(nudge.id, "show")).body.go, { screen: "announcement", pointer: "settings:notice/text", job: "announcement" });
@@ -141,15 +151,12 @@ describe("the read", () => {
   test("an event that is over, only while the live build still lists it", async () => {
     const files = { "src/content/pages/events.json": events, "src/content/collections/events/open-house.json": event("2026-03-08T18:00", { end: "2026-03-08T20:00" }) };
     const site = await make(files, QUIET);
+    assert.deepEqual(await site.ask(), [], "no list to read: never say what may be untrue");
+    site.built(moments({ notice: null, specialHours: [], events: [JSON.parse(files["src/content/collections/events/open-house.json"])], pages: [], registry: [], timeZone: "UTC" }, 0));
     const [nudge] = await site.ask();
     assert.equal(nudge.question, "Your event 'Open house' is over and still shows.");
     assert.deepEqual((await site.answer(nudge.id, "show")).body.go, { page: "/events", pointer: "item:events/open-house/name" });
-    // The build's own list of moments (_timed.json) says what the live pages were made with.
-    const built = (next: number[]) => ({ fetch: async (request: Request) => (request.url.endsWith("/_timed.json") ? Response.json({ v: 1, zone: "UTC", next }) : new Response("", { status: 404 })) });
-    const over = moments({ notice: null, specialHours: [], events: [JSON.parse(files["src/content/collections/events/open-house.json"])], pages: [], registry: [], timeZone: "UTC" }, 0);
-    site.rig.t.assets.fetch = built(over).fetch;
-    assert.equal((await site.ask()).length, 1, "built before it ended: it still shows");
-    site.rig.t.assets.fetch = built([]).fetch;
+    site.built([]);
     assert.deepEqual(await site.ask(), [], "built after it ended: it is already gone");
     const none = await make({ "src/content/collections/events/open-house.json": event("2026-03-08T18:00") }, QUIET);
     assert.deepEqual(await none.ask(), [], "no page lists events");
@@ -167,7 +174,8 @@ describe("the read", () => {
     real(25);
     const [nudge] = await waiting();
     assert.equal(nudge.question, "You have 1 change waiting to be published.");
-    assert.deepEqual((await site.answer("draft", "publish")).body.go, { screen: "changes" });
+    assert.deepEqual((await site.answer("draft", "publish")).body.go, { screen: "changes", job: "changes" });
+    assert.equal((await site.tap({ nudge: "draft", answer: "publish" })).headers.get("location"), "/owner/edit?job=changes");
   });
 
   test("GitHub down is an answer in plain words, and nothing is remembered", async () => {
@@ -217,6 +225,60 @@ describe("the answers", () => {
     assert.equal(done.body.announced, true);
     assert.equal(done.body.text, "Closed Thursday, November 26.");
     assert.equal((await draftOf(site)).count, 3);
+  });
+
+  test("where an announcement is showing, on a site with no hours, Yes saves nothing and opens the closure screen on that day", async () => {
+    const noHours = file({ ...business, hours: null });
+    for (const endsOn of [null, "2026-12-24", "2026-11-18"]) {
+      const site = await make({ "src/content/business.json": noHours, "src/content/notice.json": file({ text: "Holiday sale: 20% off", endsOn }) }, WEDNESDAY);
+      const done = await site.answer(THANKS, "closed");
+      assert.equal(done.status, 200);
+      assert.deepEqual(done.body.go, { screen: "closure", job: "closure", date: "2026-11-26" });
+      assert.equal("closure" in done.body, false);
+      assert.equal(done.body.nudges?.[0].id, THANKS, "nothing is settled yet");
+      assert.equal((await draftOf(site)).count, 0);
+      assert.equal((await site.tap({ nudge: THANKS, answer: "closed" })).headers.get("location"), "/owner/edit?job=closure&date=2026-11-26");
+      assert.equal((await draftOf(site)).count, 0);
+    }
+    // With hours on a page the announcement is left alone, so one tap is enough; one that has ended is no longer showing.
+    const hours = await make({ ...WITH_HOURS, "src/content/notice.json": file({ text: "Holiday sale: 20% off", endsOn: null }) }, WEDNESDAY);
+    assert.equal((await hours.answer(THANKS, "closed")).body.announced, false);
+    const ended = await make({ "src/content/business.json": noHours, "src/content/notice.json": file({ text: "Fall sale", endsOn: "2026-11-17" }) }, WEDNESDAY);
+    assert.equal((await ended.answer(THANKS, "closed")).body.announced, true);
+  });
+
+  test("an announcement still in the draft counts as showing", async () => {
+    const site = await make({ "src/content/business.json": file({ ...business, hours: null }) }, WEDNESDAY);
+    assert.equal((await site.json("/owner/edit/draft", { page: "settings:notice", pointer: "/text", value: "Holiday sale" })).status, 200);
+    assert.equal((await site.answer(THANKS, "closed")).body.closure, undefined);
+  });
+
+  test("a write KV refuses: a saved closure stands, and an answer that was not kept says so", async () => {
+    const refuse = (site: Site, prefix: string): void => {
+      const put = site.rig.t.kv.put.bind(site.rig.t.kv);
+      site.rig.t.kv.put = async (key, value, options) => {
+        if (key.startsWith(prefix)) throw new Error("KV PUT failed: 429 Too Many Requests");
+        return put(key, value, options);
+      };
+    };
+    const saved = await make(WITH_HOURS, WEDNESDAY);
+    refuse(saved, "nudge:site");
+    assert.equal((await saved.answer(THANKS, "closed")).status, 200);
+    assert.equal((await draftOf(saved)).count, 1);
+    for (const answer of ["not-now", "open"]) {
+      const site = await make(WITH_HOURS, WEDNESDAY);
+      refuse(site, "nudge:");
+      const lost = await site.answer(THANKS, answer);
+      assert.equal(lost.status, 400);
+      assert.equal(lost.body.message, "That wasn't saved. Try again in a moment.");
+      assert.match(await (await site.tap({ nudge: THANKS, answer })).text(), /That wasn(?:'|&#39;)t saved\. Try again in a moment\./);
+      assert.equal((await site.ask()).length, 1);
+    }
+    // The first day not being kept loses nothing: the answer itself was.
+    const first = await make(WITH_HOURS, WEDNESDAY);
+    refuse(first, "nudge:site");
+    assert.equal((await first.answer(THANKS, "not-now")).status, 200);
+    assert.deepEqual(await first.ask(), []);
   });
 
   test("No, open as usual is remembered for the site, for that year", async () => {
@@ -355,21 +417,39 @@ describe("the owner home's card", () => {
     const site = await make(WITH_HOURS, WEDNESDAY);
     const done = await site.tap({ nudge: THANKS, answer: "closed" });
     assert.equal(done.status, 303);
-    assert.equal(done.headers.get("location"), "/owner");
+    assert.equal(done.headers.get("location"), "/owner?saved=draft");
     assert.equal((await draftOf(site)).count, 1);
-    assert.doesNotMatch(await site.home(), /A quick question/);
+    const home = await site.home(OWNER, "?saved=draft");
+    assert.match(home, /<p class="results" id="saved-note" role="status">Saved, not published\. Choose Edit this site to publish it\.<\/p>/);
+    assert.ok(home.indexOf("Saved, not published.") < home.indexOf('class="tiles'));
+    assert.doesNotMatch(home, /A quick question/);
+    assert.doesNotMatch(await site.home(), /Saved, not published/);
+    assert.doesNotMatch(await site.home(OWNER, "?saved=Buy+now"), /Saved, not published|Buy now/, "only the one fixed token is read");
     // A second press of a stale page's button goes home too: the question is settled.
     assert.equal((await site.tap({ nudge: THANKS, answer: "closed" })).headers.get("location"), "/owner");
     assert.equal((await draftOf(site)).count, 1);
   });
 
   test("an answer that opens something goes to Edit mode, at the job or the page", async () => {
-    const words = page("/visit", "Visit", 1, [{ type: "prose", content: { heading: "News", paragraphs: [{ text: "Open house March 3" }] } }]);
+    const words = page("/visit", "Visit", 1, [{ type: "prose", content: { heading: "News", paragraphs: [{ text: "Open house March 3, 2026" }] } }]);
     const site = await make({ "src/content/business.json": file(business), "src/content/pages/visit.json": words }, QUIET);
     const [nudge] = await site.ask();
     assert.equal((await site.tap({ nudge: nudge.id, answer: "show" })).headers.get("location"), "/owner/edit?to=%2Fvisit");
     site.rig.t.now.value = new Date("2026-09-20T18:00:00.000Z");
     assert.equal((await site.tap({ nudge: "hours", answer: "change-hours" })).headers.get("location"), "/owner/edit?job=regular-hours");
+  });
+
+  test("photos: the gallery's page and the job", async () => {
+    const site = await make({ "src/content/pages/work.json": work }, QUIET);
+    await site.ask();
+    site.rig.t.now.value = new Date("2026-06-28T18:00:00.000Z");
+    assert.equal((await site.tap({ nudge: "photos", answer: "add-photos" })).headers.get("location"), "/owner/edit?to=%2Fwork&job=gallery-photos");
+  });
+
+  test("the saved line needs something waiting, so a kept address never says it falsely, and an answer that only records has none", async () => {
+    const site = await make(WITH_HOURS, WEDNESDAY);
+    assert.doesNotMatch(await site.home(OWNER, "?saved=draft"), /Saved, not published/);
+    assert.equal((await site.tap({ nudge: THANKS, answer: "open" })).headers.get("location"), "/owner");
   });
 
   test("a closure that cannot be saved says why", async () => {
