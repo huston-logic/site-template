@@ -71,3 +71,9 @@ test("with the hours part: the announcement is there even while it is empty, and
   assert.deepEqual(docs[3].business?.specialRows, [{ days: "Thursday, December 24 to Saturday, December 26", time: "closed" }]);
   assert.deepEqual(docs[3].site, { showsHours: true, google: "https://www.google.com/maps/place/acme", timed: { auto: true } });
 });
+
+test("an announcement whose last day has passed is served empty: the site no longer shows its words", () => {
+  const notice = (today: string) => tryItDocs([], business, both, {}, { notice: { text: "Closed July 4.", endsOn: "2026-07-04" }, today, hoursOnPage: true, timedAuto: false }).find((d) => d.key === "settings:notice")?.fields.map((f) => f.value);
+  assert.deepEqual(notice("2026-07-04"), ["Closed July 4.", "2026-07-04"]);
+  assert.deepEqual(notice("2026-07-05"), ["", null]);
+});
