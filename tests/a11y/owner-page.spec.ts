@@ -137,9 +137,11 @@ async function serveOwner(rig: OwnerRig): Promise<{ base: string; posts: Post[];
         res.writeHead(response.status, Object.fromEntries(response.headers));
         res.end(body);
       } catch (error) {
+        // The cause goes to the test log, never into the page the browser gets.
+        console.error("serveOwner:", error);
         record(500);
         res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
-        res.end(error instanceof Error ? error.message : String(error));
+        res.end("The test server failed. The cause is in the test log.");
       }
     })();
   });
