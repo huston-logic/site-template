@@ -172,6 +172,25 @@ test("home page with nothing shows the empty states (real editor)", async () => 
   assert.match(page, /No changes yet\./);
 });
 
+test("past the limit, a request from the editor's script gets JSON saying how long to wait; a page keeps its page", async () => {
+  const limited = (at: string) => context(fakeEditor().editor, fakeOAuth().oauth, { now: () => new Date(at), rateLimit: { limit: async () => ({ success: false }) } });
+  for (const [at, wait] of [["2026-01-01T12:00:00.000Z", 60], ["2026-01-01T12:00:18.200Z", 42], ["2026-01-01T12:00:59.999Z", 1]] as const) {
+    for (const path of ["/owner/edit/status", "/owner/uploads"]) {
+      const response = await call(limited(at), path, { headers: { accept: "application/json" } });
+      assert.equal(response.status, 429);
+      assert.match(response.headers.get("content-type") ?? "", /^application\/json/);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("retry-after"), String(wait));
+      assert.deepEqual(await response.json(), { ok: false, wait, message: "Slow down for a minute, then try again." });
+    }
+  }
+  const page = await call(limited("2026-01-01T12:00:00.000Z"), "/owner", { headers: { accept: "text/html,*/*" } });
+  assert.equal(page.status, 429);
+  assert.match(page.headers.get("content-type") ?? "", /^text\/html/);
+  assert.equal(page.headers.get("retry-after"), null);
+  assert.equal((await call(limited("2026-01-01T12:00:00.000Z"), "/owner/edit/status", { headers: { accept: "application/json" }, email: null })).status, 401, "the sign-in comes first");
+});
+
 test("rate limit: keyed by the owner hash, and a refusal is 429", async () => {
   const keys: string[] = [];
   const ok = context(fakeEditor().editor, fakeOAuth().oauth, { rateLimit: { limit: async ({ key }) => (keys.push(key), { success: true }) } });
