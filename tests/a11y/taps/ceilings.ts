@@ -24,7 +24,7 @@ export const CEILINGS: Record<string, Ceiling> = {
   "special-offer": cannot("no offer section on the sample page yet"),
   "question-answer": over(7, `${addItem}; the question, Done; the answer, Done`),
   "write-post": over(6, "the section's heading, More, Add a post, the Summary box, the First paragraph box, Add this post"),
-  "add-event": over(6, "the section's heading, More, Add an event, the Place box, the Description box, Add this event"),
+  "add-event": over(6, "the section's heading, More, Add an event, the Day box, the box for a line about it, Add this event"),
   "price-list-item": cannot("no price list on the sample page yet"),
   "button-words": within(2),
   "book-now": within(3),

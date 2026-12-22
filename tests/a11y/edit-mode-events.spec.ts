@@ -56,9 +56,9 @@ test.describe("the events page ask, signed in, at 390 wide", () => {
     const form = sheet(page, "Add an event");
     await expect(form).toBeVisible();
     await form.getByLabel("Name").fill("Pottery night");
-    await form.getByLabel("Starts").fill("2099-06-05T19:00");
-    await form.getByLabel("Place").fill("The studio");
-    await form.getByLabel("Description").fill("Bring a friend and make a bowl.");
+    await form.getByLabel("Day", { exact: true }).fill("2099-06-05");
+    await form.getByLabel("Time (optional)", { exact: true }).fill("19:00");
+    await form.getByLabel("A line about it", { exact: true }).fill("Bring a friend and make a bowl.");
     await axeClean(page);
     await activate(page, form.getByRole("button", { name: "Add this event", exact: true }), touch);
     await expect(page.getByRole("dialog")).toHaveCount(0);
