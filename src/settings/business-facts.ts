@@ -23,6 +23,19 @@ export const ADDRESS_LINES_MAX = 4;
 export const ADDRESS_LINE_MAX = 80;
 export const SOCIAL_MAX = 8;
 
+/** One email address, as the business file's check reads it (business.ts). */
+export const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+
+/** 7 to 15 digits once spaces, dashes, dots, brackets and a leading + are dropped. For a warning as it is saved, never a refusal. */
+export function looksLikePhone(text: string): boolean {
+  return /^\d{7,15}$/.test(text.trim().replace(/^\+/, "").replace(/[\s\p{Pd}.()]/gu, ""));
+}
+
+/** Whether the words can be an email address. For a warning as it is saved. */
+export function looksLikeEmail(text: string): boolean {
+  return EMAIL_RE.test(text.trim());
+}
+
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));

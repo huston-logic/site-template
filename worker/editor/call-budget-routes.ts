@@ -181,6 +181,8 @@ export const scenarios: Scenario[] = [
     run: (w) => w.owner("POST", "/owner/edit/page/drop", { path: "/holiday-hours" }),
     ok: jsonOk,
   },
+  // Ten links, each refusing HEAD: the most this route ever calls.
+  { name: "POST /owner/edit/looks", run: (w) => w.owner("POST", "/owner/edit/looks", { links: Array.from({ length: 12 }, (_, i) => `https://links.example.org/${i}`) }), ok: jsonOk },
   { name: "POST /owner/edit/request", run: (w) => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE, what: "the headline" }), ok: jsonOk },
   { name: "POST /owner/edit/review", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/review", {}), ok: jsonOk },
   {

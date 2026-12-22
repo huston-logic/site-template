@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Context } from "../blocks/validate.ts";
 import { aiFacts, aiVoice, FACTS_MAX_CHARS } from "../edit-mode/ai-context.ts";
-import { checkAddress, checkHours, checkSocial, formatHours, type Hours } from "./business-facts.ts";
+import { checkAddress, checkHours, checkSocial, formatHours, looksLikeEmail, looksLikePhone, type Hours } from "./business-facts.ts";
 import { validateBusiness } from "./business.ts";
 import { VOICE_FIELDS, VOICE_KEYS, VOICE_LABELS, validateVoice } from "./voice.ts";
 import seedVoice from "../content/voice.json" with { type: "json" };
@@ -123,4 +123,14 @@ test("aiFacts: the site's own words, no links, nothing empty or placeholder, at 
   assert.ok(!JSON.stringify(facts).includes("secret-handle"));
   const huge = aiFacts({ name: "n".repeat(80), phone: "5".repeat(20), email: "e".repeat(120), address: ["a".repeat(80), "b".repeat(80), "c".repeat(80), "d".repeat(80)], serviceArea: "s".repeat(120), hours: week, hoursNote: "h".repeat(120), social: [{ network: "instagram", url: "https://instagram.com/a" }] });
   assert.ok(huge !== null && JSON.stringify(huge).length <= FACTS_MAX_CHARS);
+});
+
+test("a phone number: 7 to 15 digits once spaces, dashes, dots, brackets and a leading + are gone", () => {
+  for (const good of ["555 0142", "+1 (555) 014-2000", "555.014.2000", "01234567", "+44 20 7946 0958", "1234567", "123456789012345", " 555\u2013014\u20132000 "]) assert.equal(looksLikePhone(good), true, good);
+  for (const bad of ["", "555", "123456", "1234567890123456", "call us", "555 0142 ext 2", "555+0142123", "++1 555 0142 000", "me@example.com"]) assert.equal(looksLikePhone(bad), false, bad);
+});
+
+test("an email address: one address with a name, an @ and a dotted domain", () => {
+  for (const good of ["hello@example.com", "a.b+c@shop.co.uk", " hello@example.com "]) assert.equal(looksLikeEmail(good), true, good);
+  for (const bad of ["", "hello", "hello@", "@example.com", "hello@example", "two words@example.com", "a@b.com, c@d.com", "hello@example.com."]) assert.equal(looksLikeEmail(bad), false, bad);
 });

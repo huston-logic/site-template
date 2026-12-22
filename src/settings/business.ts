@@ -2,7 +2,7 @@ import type { Fields } from "../blocks/schema.ts";
 import type { Context } from "../blocks/validate.ts";
 import { checkFields, isRecord } from "./check.ts";
 
-import { ADDRESS_LINES_MAX, ADDRESS_LINE_MAX, SERVICE_AREA_MAX, SOCIAL_MAX, SOCIAL_NETWORKS, WEEKDAYS, checkHours, checkSocial, formatHours } from "./business-facts.ts";
+import { ADDRESS_LINES_MAX, ADDRESS_LINE_MAX, EMAIL_RE, SERVICE_AREA_MAX, SOCIAL_MAX, SOCIAL_NETWORKS, WEEKDAYS, checkHours, checkSocial, formatHours } from "./business-facts.ts";
 import type { Hours, SocialNetwork } from "./business-facts.ts";
 
 export { SOCIAL_NETWORKS, WEEKDAYS, formatHours };
@@ -28,7 +28,6 @@ const WHERE = "business.json";
 const KEYS = ["name", "phone", "email", "address", "serviceArea", "hours", "hoursNote", "social", "listings", "staffedLocation"];
 const PLACEHOLDER = /\[\[[^\]]+\]\]/;
 const PHONE_CHARS = /^[0-9 +()\-.]+$/;
-const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
 /** The plain names of the business fields, shared by the validator's messages and the editor's change list. */
 export const BUSINESS_LABELS = {

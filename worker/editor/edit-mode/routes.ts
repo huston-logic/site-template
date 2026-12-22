@@ -12,6 +12,7 @@ import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
 import { ASK_LIMITS, ASK_MARKER, type AskBoot } from "./ask/contract.ts";
 import type { AskService } from "./ask/service.ts";
 import { ASK_SCRIPT } from "./ask-script.ts";
+import { postLooks } from "./looks.ts";
 import { postRequest } from "./request.ts";
 import { EDIT_SCRIPT } from "./script.ts";
 
@@ -26,6 +27,8 @@ export interface EditRouteContext {
   /** EDITOR_KV: counts the day's requests to Huston Logic. Without it the request route is a 404. */
   kv?: KVNamespace;
   now?: () => Date;
+  /** What the link check asks outside addresses with; absent means the runtime's own `fetch`. */
+  fetch?: typeof fetch;
 }
 
 /** Where the build writes the section pieces (scripts/finish-build.mjs); the Worker answers 404 to everyone on this path. */
@@ -38,7 +41,7 @@ const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
-const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
+const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "looks", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
 const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
 
@@ -142,6 +145,8 @@ async function post(name: string, body: Record<string, unknown>, ctx: EditRouteC
 async function postRoute(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
   const { editor } = ctx;
   switch (name) {
+    case "looks":
+      return postLooks(body, ctx.fetch);
     case "request":
       return ctx.kv ? postRequest(body, typeof body.page === "string" ? sameSitePath(body.page) : null, editor, ctx.kv, owner, (ctx.now ?? (() => new Date()))()) : no(404, NOT_FOUND);
     case "draft":
