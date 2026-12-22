@@ -19,6 +19,7 @@ test("a price is read as the words around one number", () => {
     ["45€", "", 45, "€", 0, false],
     ["€ 9.99", "€ ", 9.99, "", 2, false],
     ["£30 per person", "£", 30, " per person", 0, false],
+    ["0.50 €", "", 0.5, " €", 2, false],
     ["12.50 € each", "", 12.5, " € each", 2, false],
     ["US$45", "US$", 45, "", 0, false],
     ["$00", "$", 0, "", 0, false],
@@ -32,7 +33,7 @@ test("a price is read as the words around one number", () => {
 });
 
 test("anything that is not one price is null", () => {
-  for (const text of ["$45 to $60", "$45-60", "", "Call us", "Free", "20%", "20 %", "20 percent off", "9 am", "9am", "5 p.m.", "9:30", "2026", "1999", "555 0142", "(555) 010-0199", "5550142", "+15550142", "$5k", "-$5", "-5", "$1,20", "$12.5", "$1.200", "$12.505", "A4", "1st", "24/7", "$45 €", "$ each 45", "3 for $10"]) {
+  for (const text of ["$45 to $60", "$45-60", "", "Call us", "Free", "20%", "20 %", "20 percent off", "9 am", "9am", "5 p.m.", "9:30", "2026", "1999", "555 0142", "(555) 010-0199", "5550142", "+15550142", "$5k", "-$5", "-5", "$1,20", "$12.5", "$1.200", "$12.505", "$.50", ".50 €", ".50 each", ".50", ",50 €", "A4", "1st", "24/7", "$45 €", "$ each 45", "3 for $10"]) {
     assert.equal(parsePrice(text), null, text);
   }
 });
