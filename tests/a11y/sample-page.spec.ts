@@ -38,6 +38,25 @@ test("a visitor sees the sample business everywhere, with no error and nothing t
   expect(problems).toEqual([]);
 });
 
+test("every word and link of the frame is the sample's, and no placeholder shows anywhere", async ({ page }) => {
+  await page.goto(SAMPLE_PATH);
+  // Every piece of text in the page, shown or not (a closed answer, the closed phone menu), but not the scripts' own data.
+  const unfinished = await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const found: string[] = [];
+    while (walker.nextNode()) if (!walker.currentNode.parentElement?.closest("script,style") && walker.currentNode.textContent?.includes("[[")) found.push(walker.currentNode.textContent);
+    return found;
+  });
+  expect(unfinished).toEqual([]);
+  await expect(page.locator("footer")).toContainText(sampleSite.tagline);
+  await expect(page.locator("footer")).toContainText(`${sampleSite.owner} · ${sampleSite.region}`);
+  const links = await page.locator("header a, footer a").evaluateAll((all) => all.map((link) => link.getAttribute("href") ?? ""));
+  const allowed = [SAMPLE_PATH, ...sampleSite.business.social.map((entry) => entry.url)];
+  expect(links).toContain(SAMPLE_PATH);
+  expect(links.filter((href) => !allowed.includes(href) && !/^(tel|mailto):/.test(href))).toEqual([]);
+  await expect(page.locator('[data-block="latest-posts"] article')).toHaveCount(2);
+});
+
 test("the demo starts, and each kind of thing opens a sheet that can change it", async ({ page }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);
@@ -124,7 +143,7 @@ test("the sample is a site of one page: it lists itself alone, its search text c
   const title = page.locator('[data-block="hero"] [data-hl-f="/title"]');
   await startDemo(page, SAMPLE_PATH);
   const pages = await openScreen(page, await openSheet(page, title, touch), "Switch page", touch);
-  await expect(pages.getByRole("group", { name: "Your pages" }).getByRole("button")).toHaveText([/^Sample/]);
+  await expect(pages.getByRole("group", { name: "Your pages" }).getByRole("button")).toHaveText([/^Home/]);
   await press(pages.getByRole("button", { name: /^Description for search:/ }), touch);
   const form = sheet(page, "This page");
   await expect(form.getByLabel("Description for search")).toHaveValue(sampleSite.description);

@@ -137,22 +137,28 @@ const items: Record<SampleKind, LoadedItem[]> = {
     item("videos", "icing-a-cake", { title: "Icing a cake", url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ", caption: "Another sample video.", date: "2026-02-20" }),
   ],
   posts: [
-    item("posts", "keeping-bread-fresh", {
-      title: "How to keep bread fresh", description: "Three simple ways to make a loaf last the week.", date: "2026-03-27", image: photos.bowl,
-      body: [{ type: "paragraph", text: "Keep the loaf in a paper bag, cut side down, and freeze what you will not eat in two days." }],
+    // Their cards lead to /blog/<slug> pages that do not exist: accepted, as the sample page never reaches a production build.
+    item("posts", "sample-holiday-orders", {
+      title: "Holiday orders are open", description: "Pies, rolls and iced cookies for the holidays, and how to order them.", date: "2026-03-27", image: photos.candle,
+      body: [{ type: "paragraph", text: "Call or stop in to order. Pick up any morning before the holiday." }],
     }),
-    item("posts", "choosing-a-cake", {
-      title: "Choosing a birthday cake", description: "How to pick a size and a flavor everyone will like.", date: "2026-02-20", image: photos.candle,
-      body: [{ type: "paragraph", text: "Count the guests, then pick one flavor for the children and one for everyone else." }],
+    item("posts", "sample-new-rye", {
+      title: "A new rye loaf", description: "A darker loaf with caraway seeds joins the shelf.", date: "2026-02-20", image: photos.bowl,
+      body: [{ type: "paragraph", text: "It is baked with the other loaves each morning. Ask for a taste at the counter." }],
     }),
   ],
 };
 
-/** The sample business: its page (title and description for search, and its sections), its details, its announcement and its items. */
+/** The sample business: its page (title and description for search, and its sections), its details, its announcement, its items and the words of its header and footer. */
 export const sampleSite: {
   path: typeof SAMPLE_PATH;
   title: string;
   description: string;
+  /** The page's name in the menu: the sample's one menu entry. */
+  menuLabel: string;
+  tagline: string;
+  owner: string;
+  region: string;
   business: BusinessData;
   notice: NoticeData;
   blocks: BlockInstance[];
@@ -161,6 +167,10 @@ export const sampleSite: {
   path: SAMPLE_PATH,
   title: "Example Bakery | Bread and cakes in Sample City",
   description: "Fresh bread, pastries and birthday cakes, baked every morning on Example Street in Sample City. A made-up business for trying the editor.",
+  menuLabel: "Home",
+  tagline: "Bread, pastries and cakes, baked fresh every day.",
+  owner: "A. Baker",
+  region: "Sample City",
   business,
   notice: { text: "Now taking holiday orders", endsOn: null },
   blocks,
@@ -170,10 +180,4 @@ export const sampleSite: {
 /** The sample events with their days worked out from `today` (YYYY-MM-DD): the first a week ahead, then every two weeks. */
 export function sampleEvents(today: string): LoadedItem[] {
   return shiftSampleEvents(items.events, today);
-}
-
-/** The posts the sample page lists: the site's own live ones (their pages exist), or the sample's two when it has none. */
-export function samplePosts(sitePosts: readonly LoadedItem[]): readonly LoadedItem[] {
-  const own = sitePosts.filter((post) => post.status === "live");
-  return own.length > 0 ? own : items.posts;
 }

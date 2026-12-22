@@ -311,19 +311,19 @@ test("the sample page's file carries its own documents and its own page list, wh
   assert.equal(doc("facts:business").business.hoursRows.length, 3);
   assert.ok(doc("settings:voice"));
   for (const kind of ["team", "testimonials", "events", "videos", "posts"]) for (const { slug } of sampleSite.items[kind]) assert.ok(doc(`item:${kind}/${slug}`), `${kind}/${slug}`);
-  assert.deepEqual(page.site, { pages: [{ path: "/blocks/sample", name: "Sample", title: sampleSite.title, description: sampleSite.description, menuLabel: "Sample" }], can: { reviews: true } });
+  assert.deepEqual(page.site, { pages: [{ path: "/blocks/sample", name: "Home", title: sampleSite.title, description: sampleSite.description, menuLabel: "Home" }], can: { reviews: true } });
   // The site's own files never name the sample.
   for (const name of ["docs.json", "site.json"]) assert.doesNotMatch(readFileSync(join(tryItFiles(outDir), name), "utf8"), /Example Bakery|blocks\/sample/, name);
 });
 
-test("the sample page's posts are the site's own live ones when it has any, as the page shows them", () => {
+test("the sample page's posts are its own two, never the site's", () => {
   const outDir = fakeOut();
   const contentDir = mkdtempSync(join(tmpdir(), "try-it-content-"));
   mkdirSync(join(contentDir, "collections", "posts"), { recursive: true });
   writeFileSync(join(contentDir, "collections", "posts", "out.json"), JSON.stringify({ status: "live", title: "Out now", description: "Read me.", date: "2026-03-27", body: [] }));
   writeFileSync(join(contentDir, "collections", "posts", "later.json"), JSON.stringify({ status: "draft", title: "Secret draft", description: "Soon.", date: "2026-03-27", body: [] }));
   writeTryItFiles(outDir, siteConfig, false, mkdtempSync(join(tmpdir(), "try-it-pages-")), undefined, contentDir);
-  assert.deepEqual(samplePage(outDir).docs.map((d) => d.key).filter((key) => key.startsWith("item:posts/")), ["item:posts/out"]);
+  assert.deepEqual(samplePage(outDir).docs.map((d) => d.key).filter((key) => key.startsWith("item:posts/")), ["item:posts/sample-holiday-orders", "item:posts/sample-new-rye"]);
 });
 
 test("a production build with try-it mode on has no sample page and no file for it; a preview with it on has both", () => {

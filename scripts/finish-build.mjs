@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
-import { SAMPLE_PATH, sampleEvents, samplePosts, sampleSite } from "../src/content/sample-site.ts";
+import { SAMPLE_PATH, sampleEvents, sampleSite } from "../src/content/sample-site.ts";
 import { todayIn } from "../src/settings/notice.ts";
 import { editMarkersFor } from "../src/edit-mode/build.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
@@ -96,7 +96,7 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
       items.push({ kind, slug: name.replace(/\.json$/, ""), data: JSON.parse(readFileSync(join(dir, name), "utf8")) });
     }
   }
-  if (!production) writeFileSync(join(target, "pages", `${tryItFileName(SAMPLE_PATH)}.json`), `${JSON.stringify(trySamplePage(siteConfig, registry, items))}\n`);
+  if (!production) writeFileSync(join(target, "pages", `${tryItFileName(SAMPLE_PATH)}.json`), `${JSON.stringify(trySamplePage(siteConfig, registry))}\n`);
   const businessFile = join(contentDir, "business.json");
   const business = existsSync(businessFile) ? JSON.parse(readFileSync(businessFile, "utf8")) : null;
   const voiceFile = join(contentDir, "voice.json");
@@ -112,14 +112,13 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
 /**
  * The demo's file for the sample page (src/content/sample-site.ts; docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 4.1): the
  * page like any other, plus `docs` (the sample business and items) and `site` (the sample's one page, and what the sample site
- * can do), which the demo uses there in place of docs.json and site.json. `siteItems` are the site's item files: the page lists the site's own live posts.
+ * can do), which the demo uses there in place of docs.json and site.json.
  */
-export function trySamplePage(siteConfig, registry, siteItems) {
-  const { path, title, description, blocks, business, items } = sampleSite;
-  const file = { path, title, description, status: "live", menu: { label: "Sample", order: 1, places: ["header"] }, blocks };
-  const posts = samplePosts(siteItems.filter((item) => item.kind === "posts").map(({ kind, slug, data }) => ({ kind, slug, status: data?.status, data })));
+export function trySamplePage(siteConfig, registry) {
+  const { path, title, description, menuLabel, blocks, business, items } = sampleSite;
+  const file = { path, title, description, status: "live", menu: { label: menuLabel, order: 1, places: ["header"] }, blocks };
   const events = sampleEvents(todayIn(siteConfig.business.timeZone, new Date()));
-  const shown = [...posts, ...items.team, ...items.testimonials, ...items.videos, ...events].map(({ kind, slug, status, data }) => ({ kind, slug, data: { status, ...data } }));
+  const shown = [...items.posts, ...items.team, ...items.testimonials, ...items.videos, ...events].map(({ kind, slug, status, data }) => ({ kind, slug, data: { status, ...data } }));
   return {
     ...tryItPage(file, registry, { contactPath: siteConfig.contact?.pagePath ?? "/contact", catalogPath: null }),
     docs: tryItDocs(shown, business, { blockTypes: new Set(blocks.map((block) => block.type)) }, {}),

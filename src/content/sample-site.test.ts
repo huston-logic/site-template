@@ -9,7 +9,7 @@ import type { LoadedItem } from "../collections/schema.ts";
 import { validateItems } from "../collections/validate.ts";
 import { formatHours, validateBusiness } from "../settings/business.ts";
 import { noticeShows, validateNotice } from "../settings/notice.ts";
-import { SAMPLE_PATH, samplePosts, sampleEvents, sampleSite } from "./sample-site.ts";
+import { SAMPLE_PATH, sampleEvents, sampleSite } from "./sample-site.ts";
 
 const inPublic = (path: string) => existsSync(fileURLToPath(new URL(`../../public${path}`, import.meta.url)));
 const ctx: Context = { repo: { imageExists: inPublic, fileExists: inPublic }, pages: null };
@@ -79,9 +79,7 @@ test("sampleEvents gives three valid events that start after the day it is given
   }
 });
 
-test("the posts are the site's own live ones, and the sample's only when it has none", () => {
-  const own = (slug: string, status: LoadedItem["status"]): LoadedItem => ({ kind: "posts", slug, status, data: { title: slug } });
-  assert.deepEqual(samplePosts([own("a", "live"), own("b", "draft"), own("c", "archived")]).map((post) => post.slug), ["a"]);
-  assert.equal(samplePosts([own("b", "draft")]), sampleSite.items.posts);
-  assert.equal(samplePosts([]).length, 2);
+test("no word of the sample is a placeholder, and its posts say they are samples", () => {
+  assert.doesNotMatch(JSON.stringify(sampleSite), /\[\[/);
+  assert.deepEqual(sampleSite.items.posts.map((post) => post.slug), ["sample-holiday-orders", "sample-new-rye"]);
 });
