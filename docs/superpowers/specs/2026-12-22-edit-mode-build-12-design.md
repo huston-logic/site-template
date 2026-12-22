@@ -563,43 +563,73 @@ editor that the harness measures; other ways in are named where they are shorter
 
 | # | Job | Tier | Budget | Today | Path after build 12 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Closed or different hours for a day | 1 | 2 | (PR 1) | One sentence ("We're closed Friday"). By taps: Quick changes, the job, Save (3); from the owner home: the job, Save (2); from a nudge: Yes (1) |
-| 2 | Regular hours | 1 | 2 | (PR 1) | Tap the hours, Save |
-| 3 | An announcement with an end date | 1 | 2 | (PR 1) | Tap the announcement, Done (2). A new one: Quick changes, the job, Save (3); from the owner home: the job, Save (2) |
-| 4 | Fix or change some words | 1 | 2 | (PR 1) | Tap the words, Done |
-| 5 | Swap a photo | 1 | 2 | (PR 1) | Tap the photo, Choose a photo |
-| 6 | Change a price | 1 | 2 | (PR 1) | Tap the price, Done |
-| 7 | Phone, email or address | 1 | 2 | (PR 1) | Tap it where it shows, Done |
-| 8 | Add photos to a gallery | 2 | 3 | (PR 1) | Add photos, Save |
-| 9 | Add a review (switch on) | 2 | 3 | (PR 1) | Add a review, the tick, Save |
-| 10 | Add, change or remove a service | 2 | 3 | (PR 1) | Add a service, Next, Done; remove: the handle, Remove |
-| 11 | Add or remove a team member; a bio or photo | 2 | 3 | (PR 1) | Add a team member, Save; remove: the handle, Remove; a bio: tap, Done |
-| 12 | A special offer with an end date | 2 | 3 | (PR 1) | Tap its words, Done; its last day: tap the date, Done. A new offer section: More, New, the section (3) |
-| 13 | Add a question and answer | 2 | 3 | (PR 1) | Add a question, Next, Done |
-| 14 | Write a post | 2 | 3 | (PR 1) | Add a post (or Quick changes, Write a post), Save |
-| 15 | Add an event | 2 | 3 | (PR 1) | Add an event, Save |
-| 16 | Change a menu or price-list item | 2 | 3 | (PR 1) | Tap the item's words or price, Done |
-| 17 | A button's words or where it goes | 2 | 3 | (PR 1) | Tap the button, Done; where: tap, Where it goes, a page |
-| 18 | Where "Book now" goes | 2 | 3 | (PR 1) | Tap the button, Where it goes, a page |
-| 19 | Social links | 3 | 4 | (PR 1) | Quick changes, Social links, Save |
-| 20 | Add a video by its link | 3 | 4 | (PR 1) | Add a video, Save |
-| 21 | Replace a PDF | 3 | 4 | (PR 1) | Tap the button, Where it goes, Choose a file. Not on the sample page (it has no PDF); proved on the owner rig |
-| 22 | Hide a section and bring it back | 3 | 4 | (PR 1) | Tap the section, Hide; Show again (1) |
-| 23 | Towns or areas served | 3 | 4 | (PR 1) | Quick changes, Areas served, Save |
-| 24 | Rename, add or reorder a menu link | 3 | 4 | (PR 1) | Quick changes, Menu, a name, Save |
-| 25 | A new page from a design | 3 | 4 | (PR 1) | Quick changes, New page, Save |
-| 26 | The About story | 3 | 4 | (PR 1) | Tap the words, Done |
-| 27 | "We're hiring" on and off | 3 | 4 | (PR 1) | Tap the section, Hide; Show again (1) |
-| 28 | A before-and-after pair | 3 | 4 | (PR 1) | Add a pair, pick two photos, Save |
-| 29 | Days that cannot be booked | 3 | 4 | (PR 1) | Not built here: booking is off in the template and its settings are a chat task. Quick changes shows the job only with booking on and sends it to the ask line with the words filled in |
-| 30 | A catalog piece or its price | 3 | 4 | (PR 1) | Tap the piece, the price, Save (build of 20 December) |
-| 31 | Gift card amounts | 3 | 4 | (PR 1) | As 29: shown only with gift cards on; goes to the ask line with the words filled in |
-| 32 | Logo, colors or a new look | 3 | 4 | (PR 1) | Quick changes, Colors and look, a look |
-| 33 | A page's title and description for search | 3 | 4 | (PR 1) | Quick changes, Search text, Save |
+| 1 | Closed or different hours for a day | 1 | 2 | cannot | One sentence ("We're closed Friday"). By taps: Quick changes, the job, Save (3); from the owner home: the job, Save (2); from a nudge: Yes (1) |
+| 2 | Regular hours | 1 | 2 | 3 | Tap the hours, Save |
+| 3 | An announcement with an end date | 1 | 2 | cannot | Tap the announcement, Done (2). A new one: Quick changes, the job, Save (3); from the owner home: the job, Save (2) |
+| 4 | Fix or change some words | 1 | 2 | 4 | Tap the words, Done |
+| 5 | Swap a photo | 1 | 2 | 4 | Tap the photo, Choose a photo |
+| 6 | Change a price | 1 | 2 | cannot | Tap the price, Done |
+| 7 | Phone, email or address | 1 | 2 | 3 | Tap it where it shows, Done |
+| 8 | Add photos to a gallery | 2 | 3 | 11 | Add photos, Save |
+| 9 | Add a review (switch on) | 2 | 3 | cannot | Add a review, the tick, Save |
+| 10 | Add, change or remove a service | 2 | 3 | 11 | Add a service, Next, Done; remove: the handle, Remove |
+| 11 | Add or remove a team member; a bio or photo | 2 | 3 | 5 | Add a team member, Save; remove: the handle, Remove; a bio: tap, Done |
+| 12 | A special offer with an end date | 2 | 3 | cannot | Tap its words, Done; its last day: tap the date, Done. A new offer section: More, New, the section (3) |
+| 13 | Add a question and answer | 2 | 3 | 11 | Add a question, Next, Done |
+| 14 | Write a post | 2 | 3 | 6 | Add a post (or Quick changes, Write a post), Save |
+| 15 | Add an event | 2 | 3 | 6 | Add an event, Save |
+| 16 | Change a menu or price-list item | 2 | 3 | cannot | Tap the item's words or price, Done |
+| 17 | A button's words or where it goes | 2 | 3 | 4 | Tap the button, Done; where: tap, Where it goes, a page |
+| 18 | Where "Book now" goes | 2 | 3 | 4 | Tap the button, Where it goes, a page |
+| 19 | Social links | 3 | 4 | 4 | Quick changes, Social links, Save |
+| 20 | Add a video by its link | 3 | 4 | 5 | Add a video, Save |
+| 21 | Replace a PDF | 3 | 4 | cannot | Tap the button, Where it goes, Choose a file. Not on the sample page (it has no PDF); proved on the owner rig |
+| 22 | Hide a section and bring it back | 3 | 4 | 4 | Tap the section, Hide; Show again (1) |
+| 23 | Towns or areas served | 3 | 4 | 4 | Quick changes, Areas served, Save |
+| 24 | Rename, add or reorder a menu link | 3 | 4 | 4 | Quick changes, Menu, a name, Save |
+| 25 | A new page from a design | 3 | 4 | 6 | Quick changes, New page, Save |
+| 26 | The About story | 3 | 4 | 4 | Tap the words, Done |
+| 27 | "We're hiring" on and off | 3 | 4 | cannot | Tap the section, Hide; Show again (1) |
+| 28 | A before-and-after pair | 3 | 4 | cannot | Add a pair, pick two photos, Save |
+| 29 | Days that cannot be booked | 3 | 4 | cannot | Not built here: booking is off in the template and its settings are a chat task. Quick changes shows the job only with booking on and sends it to the ask line with the words filled in |
+| 30 | A catalog piece or its price | 3 | 4 | cannot | Tap the piece, the price, Save (build of 20 December) |
+| 31 | Gift card amounts | 3 | 4 | cannot | As 29: shown only with gift cards on; goes to the ask line with the words filled in |
+| 32 | Logo, colors or a new look | 3 | 4 | 3 | Quick changes, Colors and look, a look |
+| 33 | A page's title and description for search | 3 | 4 | 4 | Quick changes, Search text, Save |
 
 Where a job cannot meet its budget by every path, the path that does is named, and the others are as short as the
 design allows. Jobs 29 and 31 are not built as screens: their features are off in the template, mocked only, and each
 has its own chat tools; they are queued.
+
+**Today's screens and choices (22 December, main).** For the jobs that can be done: taps, screens seen (each new sheet,
+card or dialog) and the most choices on one screen, from `npm run report:taps`. 21 of the 33 jobs can be done today and 7
+meet their budget (19, 22, 23, 24, 26, 32, 33), none of them in tier 1. No tier 1 job can be done by a sentence: the
+demo's ask line is off. An added list item starts as a copy of the last one, so jobs 8, 10 and 13 count replacing the
+copied words (job 8 is 7 without the new photo's caption).
+
+| # | Taps | Screens | Most choices |
+| --- | --- | --- | --- |
+| 2 | 3 | 2 | 47 |
+| 4 | 4 | 3 | 13 |
+| 5 | 4 | 3 | 13 |
+| 7 | 3 | 2 | 12 |
+| 8 | 11 | 8 | 13 |
+| 10 | 11 | 8 | 13 |
+| 11 | 5 | 3 | 13 |
+| 13 | 11 | 8 | 13 |
+| 14 | 6 | 3 | 13 |
+| 15 | 6 | 3 | 13 |
+| 17 | 4 | 2 | 13 |
+| 18 | 4 | 2 | 13 |
+| 19 | 4 | 2 | 47 |
+| 20 | 5 | 3 | 13 |
+| 22 | 4 | 2 | 13 |
+| 23 | 4 | 2 | 47 |
+| 24 | 4 | 3 | 13 |
+| 25 | 6 | 3 | 13 |
+| 26 | 4 | 3 | 13 |
+| 32 | 3 | 2 | 33 |
+| 33 | 4 | 3 | 13 |
 
 ## 12. Pull requests, in order
 
