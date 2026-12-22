@@ -61,8 +61,8 @@ describe("the announcement in the state answer", () => {
   test("is there while it is empty, on a page that did not ask for it, with its words and its last day", async () => {
     const doc = (await state(make())).docs?.find((entry) => entry.key === NOTICE_KEY);
     assert.deepEqual(doc, { key: NOTICE_KEY, fields: [
-      { pointer: "/text", kind: "text", label: "Announcement", max: 120, min: 0, required: false, value: "" },
-      { pointer: "/endsOn", kind: "date", label: "Last day", required: false, value: null },
+      { pointer: "/text", kind: "text", label: "Announcement", max: 120, min: 0, required: false, word: "Announcement", value: "" },
+      { pointer: "/endsOn", kind: "date", label: "Last day", required: false, word: "Date", row: "Last day", value: null },
     ] });
   });
 
@@ -137,7 +137,7 @@ describe("a draft edit on the announcement", () => {
 
   test("words over 120 letters, on two lines, or with < or [[ are refused in plain words", async () => {
     const t = make();
-    assert.match(problems(await save(t, NOTICE_KEY, "/text", "x".repeat(121)))[0], /up to 120/);
+    assert.match(problems(await save(t, NOTICE_KEY, "/text", "x".repeat(121)))[0], /It fits 120/);
     assert.match(problems(await save(t, NOTICE_KEY, "/text", "one\ntwo"))[0], /one line/);
     assert.match(problems(await save(t, NOTICE_KEY, "/text", "<b>Hi</b>"))[0], /can't have </);
     assert.match(problems(await save(t, NOTICE_KEY, "/text", "[[Holiday]]"))[0], /placeholder/);
@@ -313,7 +313,7 @@ describe("saveClosure", () => {
     const t = make();
     assert.deepEqual(problems(await closure(t, { entry: closed(day(-3), day(-1)) })), ["Pick today or a later day."]);
     assert.equal(problems(await closure(t, { entry: "closed friday" })).length, 1);
-    assert.match(problems(await closure(t, { entry: closed(day(3)), announce: { text: "x".repeat(121) } }))[0], /up to 120/);
+    assert.match(problems(await closure(t, { entry: closed(day(3)), announce: { text: "x".repeat(121) } }))[0], /It fits 120/);
     assert.equal((await state(t)).draft.count, 0);
     good(await closure(t, { entry: closed(TODAY) }));
   });

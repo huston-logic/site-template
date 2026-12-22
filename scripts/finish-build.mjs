@@ -21,7 +21,6 @@ import { tryItEditorJs, tryItOptionsFor } from "../worker/editor/edit-mode/try-i
 import { TRY_IT_DIR } from "../worker/editor/edit-mode/try-it/contract.ts";
 import { bookingForBuild } from "../src/booking/config.ts";
 import { paymentsForBuild } from "../src/payments/config.ts";
-import { todayIn } from "../src/settings/notice.ts";
 import { moments } from "../src/timed/moments.ts";
 import { FIXTURE_ENV, FIXTURE_TRACKING } from "../src/tracking/config.ts";
 import { brandJudgeScript, catalogScript, factsScript, itemsScript } from "./brand-judge.mjs";
