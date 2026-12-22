@@ -25,6 +25,7 @@ import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwa
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
+import { tidyWords } from "../../../src/pristine/words.ts";
 import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
 import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/edit-mode/looks.ts";
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
@@ -799,12 +800,16 @@ function normalizeImage(value: Record<string, unknown>, current: unknown): Recor
   return rest;
 }
 
+/** Words are tidied before they are judged and stored; words left exactly as they were stay as they were, however untidy. */
+const tidied = (value: string, current: unknown): string => (value === current ? value : tidyWords(value));
+
 function checkShape(field: EditableField, value: unknown, current: unknown): { ok: true; value: unknown } | { ok: false; problem: string } {
   if (field.kind === "text") {
     if (typeof value !== "string") return { ok: false, problem: `"${field.label}" takes text.` };
+    const words = field.pointer.endsWith("/href") ? value : tidied(value, current);
     // An optional line may be emptied (the editor then removes it); a required one keeps some text.
-    if (field.required && value.trim() === "") return { ok: false, problem: `"${field.label}" needs some text.` };
-    return { ok: true, value: value.trim() === "" ? "" : value };
+    if (field.required && words.trim() === "") return { ok: false, problem: `"${field.label}" needs some text.` };
+    return { ok: true, value: words.trim() === "" ? "" : words };
   }
   if (!isObject(value)) return { ok: false, problem: `"${field.label}" takes a photo with a description.` };
   const keys = Object.keys(value);
@@ -973,9 +978,10 @@ function locateFact(snapshot: Snapshot, pointer: string, value: unknown): Locate
   if (pointer === "/hours") return refuse(checkHours(value)) ?? { ok: true, field: shaped, current, value };
   if (pointer === "/social") return refuse(checkSocial(value)) ?? { ok: true, field: shaped, current, value };
   if (pointer === "/address") {
-    const bad = refuse(checkAddress(value));
+    const typed = Array.isArray(value) ? value.map((line: unknown, index) => (typeof line === "string" ? tidied(line, Array.isArray(current) ? current[index] : undefined) : line)) : value;
+    const bad = refuse(checkAddress(typed));
     if (bad) return bad;
-    const lines = (value as string[]).map((line) => line.trim()).filter((line) => line !== "");
+    const lines = (typed as string[]).map((line) => line.trim()).filter((line) => line !== "");
     return { ok: true, field: shaped, current, value: lines };
   }
   const located = checkedText(shaped, value, current);
