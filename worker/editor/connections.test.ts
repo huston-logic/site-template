@@ -5,8 +5,8 @@ import { connectionRows, presentSecretNames, type ConnectionsConfig } from "./co
 const off: ConnectionsConfig = { destination: "sheet", sheetWriter: "apps-script", payments: null, booking: null, editor: { ask: { enabled: false } } };
 const by = (rows: ReturnType<typeof connectionRows>, name: string) => rows.find((row) => row.name === name);
 
-test("six rows in a fixed order", () => {
-  assert.deepEqual(connectionRows(off, new Set()).map((row) => row.name), ["Form messages", "Google Analytics", "Google Search Console", "Payments", "Booking", "Ask box"]);
+test("seven rows in a fixed order", () => {
+  assert.deepEqual(connectionRows(off, new Set()).map((row) => row.name), ["Form messages", "Google Analytics", "Google Search Console", "Payments", "Booking", "Ask box", "Comes down on its own"]);
 });
 
 test("form messages are connected only when every secret of the destination is present", () => {
@@ -29,6 +29,18 @@ test("payments, booking and the ask box need their setting and their secrets", (
   assert.equal(by(connectionRows(off, new Set(["GOOGLE_SERVICE_ACCOUNT_KEY", "ANTHROPIC_API_KEY"])), "Booking")?.connected, false, "a key alone does not turn a feature on");
   assert.equal(by(connectionRows(on, new Set(["ANTHROPIC_API_KEY"])), "Ask box")?.connected, true);
   assert.equal(by(connectionRows(off, new Set(["ANTHROPIC_API_KEY"])), "Ask box")?.connected, false);
+});
+
+test("comes down on its own: connected only with the setting and the hook, never showing the address", () => {
+  const on = { ...off, timed: { rebuild: true } };
+  const hook = presentSecretNames({ REBUILD_HOOK_URL: "https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/0123456789abcdef" });
+  const row = (config: ConnectionsConfig, present: Set<string>) => by(connectionRows(config, present), "Comes down on its own");
+  assert.equal(row(off, new Set())?.connected, false);
+  assert.equal(row(off, hook)?.connected, false);
+  assert.equal(row(off, hook)?.line, "Not turned on for this site.");
+  assert.equal(row(on, new Set())?.connected, false);
+  assert.equal(row(on, hook)?.connected, true);
+  assert.ok(!JSON.stringify(connectionRows(on, hook)).includes("cloudflare.com"));
 });
 
 test("the Google rows: Connected only with the setting and the service account secret, never showing an id", () => {

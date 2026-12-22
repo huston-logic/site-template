@@ -232,7 +232,7 @@ export type BlockDefinition<F extends Fields = Fields> = {
   collection?: CollectionKind;
   /** A list block that shows its own empty text, so it stays on the page (and in the picker) with no items. */
   showsWhenEmpty?: true;
-  /** The name of the date field that holds the section's last day: the day after it, the build leaves the section out of the page (ends.ts). */
+  /** The name of the date field that holds the section's last day: the day after it, the build leaves the section out of the page (ends.ts), and the timer brings the page up to date (src/timed/moments.ts). */
   endsOn?: string;
   example: ContentOf<F>;
 };

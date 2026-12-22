@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { siteConfig } from "../site.config.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
 import { sampleSite } from "../src/content/sample-site.ts";
-import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, copyEditFonts, finishBuild, writeTryItFiles } from "./finish-build.mjs";
+import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, copyEditFonts, finishBuild, writeTimedFile, writeTryItFiles } from "./finish-build.mjs";
 import { headersText } from "./headers-text.mjs";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
 import { blockFields, valueAt } from "../src/edit-mode/fields.ts";
@@ -634,4 +634,44 @@ test("a build without try-it mode writes no catalog file", () => {
   const outDir = fakeOut();
   finishBuild({ outDir, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: false }) });
   assert.equal(existsSync(join(tryItFiles(outDir), "catalog.json")), false);
+});
+
+test("every build writes _timed.json: the zone and the instants ahead, from live content only", () => {
+  const outDir = fakeOut();
+  const pagesDir = mkdtempSync(join(tmpdir(), "timed-pages-"));
+  const contentDir = mkdtempSync(join(tmpdir(), "timed-content-"));
+  const put = (name, value) => writeFileSync(join(contentDir, name), JSON.stringify(value));
+  const site = { ...siteConfig, business: { ...siteConfig.business, timeZone: "America/Chicago" } };
+  const read = () => readFileSync(join(outDir, "_timed.json"), "utf8");
+  const now = new Date("2026-12-01T12:00:00Z");
+  put("notice.json", { text: "", endsOn: null });
+  put("business.json", { hours: null });
+  writeTimedFile(outDir, site, now, { pagesDir, contentDir });
+  assert.equal(read(), '{"v":1,"zone":"America/Chicago","next":[]}\n');
+
+  put("notice.json", { text: "Closed for the holidays", endsOn: "2026-12-26" });
+  put("business.json", { specialHours: [{ from: "2026-12-24", to: "2026-12-26", closed: true }, { from: "2026-12-31", to: "2026-12-31", opens: "09:00", closes: "13:00" }] });
+  mkdirSync(join(contentDir, "collections", "events"), { recursive: true });
+  put(join("collections", "events", "a.json"), { status: "live", start: "2026-12-10T18:00" });
+  put(join("collections", "events", "b.json"), { status: "draft", start: "2026-12-11T18:00" });
+  writeTimedFile(outDir, site, now, { pagesDir, contentDir });
+  assert.deepEqual(JSON.parse(read()).next.map((ms) => new Date(ms).toISOString()), ["2026-12-11T00:01:00.000Z", "2026-12-27T06:00:00.000Z", "2027-01-01T06:00:00.000Z"]);
+
+  // An announcement that has ended is left out.
+  put("notice.json", { text: "Closed for the storm", endsOn: "2026-11-30" });
+  put("business.json", {});
+  writeTimedFile(outDir, site, now, { pagesDir, contentDir });
+  assert.equal(JSON.parse(read()).next.length, 1);
+});
+
+test("finishBuild writes _timed.json on every kind of build, counted from when the pages began to be made", () => {
+  const contentDir = mkdtempSync(join(tmpdir(), "timed-content-"));
+  writeFileSync(join(contentDir, "notice.json"), JSON.stringify({ text: "Closed today", endsOn: "2026-12-26" }));
+  for (const env of [{}, { WORKERS_CI: "1", WORKERS_CI_BRANCH: "main" }]) {
+    for (const [builtFrom, next] of [["2026-12-26T23:59:00Z", [Date.parse("2026-12-27T00:00:00Z")]], ["2026-12-27T00:00:00Z", []]]) {
+      const outDir = fakeOut();
+      finishBuild({ outDir, env, productionBranch: "main", siteConfig: noTryIt(siteConfig), contentDir, builtFrom: new Date(builtFrom) });
+      assert.deepEqual(readJson(join(outDir, "_timed.json")), { v: 1, zone: siteConfig.business.timeZone, next });
+    }
+  }
 });
