@@ -57,6 +57,8 @@ export type BlockProps<C> = {
   items: readonly LoadedItem[];
   /** Business details to show instead of business.json: the /blocks showcase passes example ones. */
   business?: BusinessData;
+  /** True when the example details above are this page's own data (the sample page), so they carry Edit mode marks like the site's. */
+  marked?: boolean;
   /** The catalog the two catalog blocks read. Passed only to blocks whose collection is the catalog. */
   catalog?: CatalogView;
   /** The gift card settings the gift card block reads. Passed only to that block. */

@@ -12,21 +12,22 @@ import { contactLines, socialLinks } from "@/lib/chrome-view";
 import { getMenu } from "@/lib/pages";
 import { signInLinkFor } from "@/lib/sign-in-link";
 import { getBusiness } from "@/lib/settings";
+import type { BusinessData } from "@/settings/business";
 import { Logo } from "./Logo";
 
 const linkClass = "inline-flex min-h-11 items-center font-ui text-[16px] font-medium text-ink";
 
 /** Site footer (docs/STYLE-GUIDE.md §7.26, Rev 7.1 B10): fades in from the page, no hard edge. */
-export function Footer() {
+export function Footer({ business: own }: { business?: BusinessData }) {
   const footerLinks = getMenu("footer");
   const legalLinks = getMenu("legal");
-  const business = getBusiness();
+  const business = own ?? getBusiness();
   const { phone, email } = contactLines(business);
   const socials = socialLinks(business);
   const grid = (
     <div className="grid gap-12 md:grid-cols-[1.3fr_1fr_1fr]">
       <div>
-        <Logo size="footer" />
+        <Logo size="footer" business={own} />
         <p className="mt-5 max-w-sm font-voice text-[22px] italic leading-snug">
           <Text>{siteConfig.tagline}</Text>
         </p>

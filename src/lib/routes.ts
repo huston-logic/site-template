@@ -8,6 +8,7 @@ import { exampleCatalog } from "../catalog/example.ts";
 import { CATALOG_BLOCK, itemPathFor } from "../catalog/schema.ts";
 import { pickItems } from "../collections/pick.ts";
 import type { LoadedItem } from "../collections/schema.ts";
+import { SAMPLE_PATH } from "../content/sample-site.ts";
 import { extraPageNumbers, indexPath, postPath } from "./blog.ts";
 import { readItemFiles } from "./content-files.ts";
 import { showDrafts } from "./drafts.ts";
@@ -85,6 +86,9 @@ export const showcaseRoute = "/blocks";
 /** The same showcase under a dark fixture palette (src/brand/dark-fixture.ts), so a block that takes a color outside the checked contrast pairs fails the accessibility run. Built and removed with /blocks. */
 export const darkShowcaseRoute = `${showcaseRoute}/dark`;
 
+/** The sample business page the try-it demo edits (src/content/sample-site.ts). Built, scanned for accessibility and removed with /blocks; never indexed, never audited by Lighthouse. */
+export const sampleRoute = SAMPLE_PATH;
+
 /** Every example piece of the showcase has a page at /blocks/catalog/<slug> (built outside production, like /blocks). */
 export const showcaseItemRoutes: string[] = exampleCatalog.items.map((item) => `${showcaseRoute}/catalog/${item.slug}`);
 /** The one example item page the accessibility scan covers (the others are the same design with other data). */
@@ -113,5 +117,5 @@ export function ownerRoutes(outDir: string): string[] {
   return [...(has("guide", "index.html") ? ["/_owner/guide"] : []), ...(has("notes", "index.html") ? ["/_owner/notes"] : []), ...months.map((month) => `/_owner/notes/${month}`)];
 }
 
-/** Real pages that stay out of the sitemap (noindex): the thanks page, the showcase, one example item page, draft posts and draft catalog items. The other example item pages are `showcaseItemRoutes`. */
-export const noindexRoutes = [THANKS_PATH, ...giftCardThanks, ...bookingThanks, ...ownerRoutes(join(process.cwd(), "out")), showcaseRoute, darkShowcaseRoute, exampleItemRoute, ...blog.draftPosts, ...catalogItemRoutes.drafts];
+/** Real pages that stay out of the sitemap (noindex): the thanks page, the showcase, the sample page, one example item page, draft posts and draft catalog items. The other example item pages are `showcaseItemRoutes`. */
+export const noindexRoutes = [THANKS_PATH, ...giftCardThanks, ...bookingThanks, ...ownerRoutes(join(process.cwd(), "out")), showcaseRoute, darkShowcaseRoute, sampleRoute, exampleItemRoute, ...blog.draftPosts, ...catalogItemRoutes.drafts];

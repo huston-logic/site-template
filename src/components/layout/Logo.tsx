@@ -6,6 +6,7 @@ import { BUSINESS_KEY } from "@/edit-mode/doc-keys";
 import { docMark, field, logoMark } from "@/edit-mode/markers";
 import { logoImage } from "@/lib/chrome-view";
 import { getBrand, getBusiness } from "@/lib/settings";
+import type { BusinessData } from "@/settings/business";
 
 const sizes = {
   header: "text-[20px] md:text-[22px]",
@@ -13,8 +14,8 @@ const sizes = {
 } as const;
 
 /** The logo image from brand.json when there is one, otherwise the business name as text, linking home. The link's label carries the logo's alt text (or the name) and "home", so the image itself is decorative (alt="") and nothing is announced twice. */
-export function Logo({ size = "header" }: { size?: keyof typeof sizes }) {
-  const name = getBusiness().name;
+export function Logo({ size = "header", business }: { size?: keyof typeof sizes; business?: BusinessData }) {
+  const name = (business ?? getBusiness()).name;
   const image = logoImage(getBrand().logo, size);
   return (
     <Link

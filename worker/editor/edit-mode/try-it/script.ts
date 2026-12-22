@@ -6,6 +6,7 @@
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace, every node built with createElement and textContent.
 // Build 6 adds the Page, Style and link screens' answers (out/_try-it/site.json and brand.json) and keeps the demo's draft in the tab's
 // sessionStorage (key hl-try-draft), so a move to another page of the site keeps it; Reset and Exit clear it.
+// Build 12: a page file with its own docs or site (the sample page) stands for a site of its own, so its draft has its own key (hl-try-draft:<path>).
 // Do not write the owner routes' address in this file: a test checks the script never names it.
 
 export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, nothing saved ---------- */
@@ -187,6 +188,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   tryLoadDraft();
 
+  /* A page that stands for a site of its own (the sample page) has a draft of its own: the site's draft is put down untouched, and this page's is picked up. It runs before the first state answer, so nothing has been drawn from the site's draft. */
+  function tryOwnDraft(path) {
+    TRY_DRAFT = TRY_DRAFT + ":" + path;
+    Object.assign(T, { edits: {}, photos: {}, nextPhoto: 1, lay: {}, pages: {}, order: [], nextId: 1, files: [], items: {}, dx: {}, look: null, hist: { undo: [], redo: [] }, stamps: {}, cat: {}, pr: { table: {}, amounts: {}, exact: {} } });
+    tryLoadDraft();
+  }
+
   function tryFileName(path) {
     return path === "/" ? "home" : path.slice(1).split("/").join("--");
   }
@@ -197,18 +205,27 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     T.loading = fetch("/_try-it/pages/" + tryFileName(pagePath) + ".json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
       return response.ok ? response.json() : null;
     }).then(function (page) {
-      return page && typeof page === "object" && Array.isArray(page.blocks) ? page : null;
+      if (!page || typeof page !== "object" || !Array.isArray(page.blocks)) return null;
+      if (page.docs || page.site) tryOwnDraft(pagePath);
+      return page;
     }).catch(function () { return null; });
     return T.loading;
+  }
+  /* What the page's own file says about the whole site (docs or site), else the build's file for the site (the request given). */
+  function tryOwnOr(name, request) {
+    var shared = request.then(function (response) {
+      return response.ok ? response.json() : null;
+    }).catch(function () { return null; });
+    return Promise.all([tryPage(), shared]).then(function (got) {
+      return got[0] && got[0][name] ? got[0][name] : got[1];
+    });
   }
   /* The documents a page shows (posts, team members, the business details), once: every live one a visitor can already see. */
   function tryDocs() {
     if (T.docsLoading) return T.docsLoading;
-    T.docsLoading = fetch("/_try-it/docs.json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
-      return response.ok ? response.json() : null;
-    }).then(function (list) {
+    T.docsLoading = tryOwnOr("docs", fetch("/_try-it/docs.json", { credentials: "same-origin", headers: { accept: "application/json" } })).then(function (list) {
       return Array.isArray(list) ? list : [];
-    }).catch(function () { return []; });
+    });
     return T.docsLoading;
   }
   function tryDocFor(docs, key) {
@@ -545,8 +562,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return { ok: true, count: tryCount(), path: path };
     });
   }
-  /* A page file exists for every live page, so a candidate address that has one is taken. */
+  /* A page file exists for every live page, so a candidate address that has one is taken; a page that stands for a site of its own has that site's list. */
   function tryTaken(path) {
+    return tryPage().then(function (page) {
+      if (page && page.site) return page.site.pages.some(function (p) { return p.path === path; });
+      return tryTakenFile(path);
+    });
+  }
+  function tryTakenFile(path) {
     return fetch("/_try-it/pages/" + tryFileName(path) + ".json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
       return response.ok;
     }).catch(function () { return false; });
@@ -562,9 +585,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* The site's pages (names and search text) and the brand, once each, from the build's own files. */
   function trySite() {
     if (T.site) return T.site;
-    T.site = fetch("/_try-it/site.json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
-      return response.ok ? response.json() : null;
-    }).then(function (file) {
+    T.site = tryOwnOr("site", fetch("/_try-it/site.json", { credentials: "same-origin", headers: { accept: "application/json" } })).then(function (file) {
       var list = Array.isArray(file) ? file : file && Array.isArray(file.pages) ? file.pages : [];
       return list.filter(function (p) { return p && typeof p.path === "string"; }).map(function (p) {
         var menu = p.menuLabel || (p.menu && typeof p.menu === "object" ? p.menu.label : typeof p.menu === "string" ? p.menu : "") || "";
@@ -2134,8 +2155,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* ---------- leaving ---------- */
 
   exitEdit = function () {
-    try { sessionStorage.removeItem(TRY_FLAG); } catch (e) { /* no storage */ }
-    tryClearDraft();
+    try {
+      sessionStorage.removeItem(TRY_FLAG);
+      /* Leaving the demo clears every draft it kept, a sample page's own one too. */
+      Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf("hl-try-draft") === 0) sessionStorage.removeItem(k); });
+    } catch (e) { /* no storage */ }
     var url = new URL(location.href);
     url.searchParams.delete(TRY_PARAM);
     url.hash = "";
