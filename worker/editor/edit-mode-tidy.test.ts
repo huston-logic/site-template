@@ -75,3 +75,19 @@ test("a button's address is not tidied as words are", async () => {
   const found = await stored(t);
   assert.ok(found.length === 0 || found[0] === "/contact?topic=big  order", JSON.stringify(found));
 });
+
+test("a phone number that is not one is refused in the owner's words, with nothing saved", async () => {
+  const words = "That doesn't look like a phone number. Use 7 to 20 digits, spaces and + ( ) - . only, like 555 0142.";
+  for (const typed of ["call us", "12345", "555 0142 ext 2", "555\u20130142"]) {
+    const t = site();
+    const refused = await save(t, "settings:business", "/phone", typed);
+    assert.equal(refused.isError, true, typed);
+    assert.deepEqual((refused.data as { problems: string[] }).problems, [words], typed);
+    assert.deepEqual(await edits(t), [], typed);
+  }
+  for (const typed of ["+1 (555) 014-2000", "  555   0199 "]) {
+    const t = site();
+    const saved = await save(t, "settings:business", "/phone", typed);
+    assert.equal(saved.isError, undefined, `${typed}: ${saved.text}`);
+  }
+});
