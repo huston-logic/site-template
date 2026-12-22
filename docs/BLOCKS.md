@@ -27,6 +27,11 @@ action through `ActionLink`, which reads the owner's choice of button look (the 
 lists marks that wrap another mark or words that are not their own field, and text fields no element in the `/blocks`
 showcase marks.
 
+**Prices and days in Edit mode.** A text field that holds one price and nothing more ("$45", "from $750", "45 €") is a price to
+its owner: a tap lets them type only the number, and the words around it stay. Keep a price in a field of its own, never inside a
+sentence. A day is a `date` field, marked on the element that shows it: a tap opens a date box. An optional `date` field of the
+section itself can be given a day even while it has none.
+
 Repeated items are a list. Any items a block repeats (steps, cards, bullets, questions, logos, paragraphs) are one list field
 of objects, never numbered fields (`step1`, `step2`) and never a list of plain words. The owner can then add to the list, take
 from it, move an item up or down and hide an item or the whole section, all by tapping, with no AI. A hidden section or item

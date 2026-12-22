@@ -138,7 +138,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
 
   function drawFurniture() {
     dropFurniture();
-    if (!pageEl || !st || lay.frozen) return;
+    /* Nothing can be added or moved while a change goes live. */
+    if (!pageEl || !st || lay.frozen || (st.draft && st.draft.published)) return;
     (st.lists || []).forEach(drawList);
     pageEl.querySelectorAll("[data-hl-b]").forEach(function (wrap) {
       var key = wrap.getAttribute("data-hl-b");
@@ -411,8 +412,9 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       }
     }
     var c = listsBaseCtx(t);
-    if (!c || c.kind !== "section") return c;
-    /* Empty space inside an item is the item. */
+    /* Empty space inside an item is the item. The element around an item's lines (a list's li) is a words tag, but its space is no words. */
+    var space = c && (c.kind === "section" || (c.kind === "fixed" && c.mark && c.mark.tagName !== "IMG" && !!c.mark.querySelector("[data-hl-f]")));
+    if (!space) return c;
     var thing = thingAt(t);
     return thing ? itemCtx(thing) : c;
   };

@@ -11,6 +11,7 @@ import { checkAddress, checkHours, checkSocial, formatHours, type Hours } from "
 import { operationsFor, type EditReviewData, type EditStateData } from "./edit-mode/drafts.ts";
 import { buildPrompt } from "./edit-mode/ask/prompt.ts";
 import { buildSuggestPrompt } from "./edit-mode/ask/suggest.ts";
+import { TRY_IT_LISTS_SCRIPT } from "./edit-mode/try-it/layers/lists.ts";
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
 import { accessToken, makeOwnerRig, RIG_SITE, toolReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
 import { handleOwner } from "./owner-routes.ts";
@@ -411,7 +412,7 @@ describe("the demo's in-tab voice and facts", () => {
     const context = vm.createContext(sandbox);
     for (let tries = 0; tries < 200; tries++) {
       try {
-        vm.runInContext(TRY_IT_SCRIPT, context);
+        vm.runInContext(`${TRY_IT_SCRIPT}\n${TRY_IT_LISTS_SCRIPT}`, context);
         return context as Record<string, (...args: unknown[]) => unknown> & Record<string, unknown>;
       } catch (caught) {
         const named = /^(\w+) is not defined$/.exec(String((caught as { message?: unknown }).message));
