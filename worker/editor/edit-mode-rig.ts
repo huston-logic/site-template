@@ -173,10 +173,35 @@ function hoursReply(body: unknown, ask: string): Response {
   return toolReply("special_hours", { from, to: ask.includes("week") ? dayAfter(from, 6) : from, closed: !times, opens: null, closes: null, announce: ask.includes("top") });
 }
 
+const forced = (body: unknown, name: string): boolean => isRecord(body) && isRecord(body.tool_choice) && body.tool_choice.name === name;
+const tagOf = (body: unknown, tag: string): unknown => JSON.parse(new RegExp(`<${tag}>(.*?)</${tag}>`, "s").exec(userMessageOf(body))?.[1] ?? "null");
+
+/** The fake answer to a describe call (build 12): one sentence for each photo, by its place. */
+function describeReply(body: unknown): Response {
+  const ids = tagOf(body, "photos");
+  const places = ["first", "second", "third", "fourth", "fifth", "sixth"];
+  return toolReply("describe_photos", { descriptions: (Array.isArray(ids) ? ids : []).map((id, at) => ({ id, alt: `Fresh loaves cooling on the ${places[at]} shelf` })) });
+}
+
+/** The fake answer to a tidy call (build 12): the notes' own lines as a heading, a paragraph and a list. Notes that say "break the rules" get a title that is too long. */
+function tidyReply(body: unknown): Response {
+  const notes = String(tagOf(body, "owner_notes"));
+  const title = String(tagOf(body, "owner_title") || "My notes, tidied");
+  const lines = notes.split(/\n+/).map((line) => line.trim()).filter((line) => line !== "");
+  const none = { text: null, style: null, items: null };
+  return toolReply("write_post", {
+    title: notes.includes("break the rules") ? "x".repeat(91) : title,
+    summary: "What my notes say, in a sentence.",
+    body: [{ ...none, type: "heading", text: "The short of it" }, { ...none, type: "paragraph", text: lines[0].slice(0, 400) }, ...(lines.length > 1 ? [{ ...none, type: "list", style: "bullet", items: lines.slice(1, 31).map((line) => line.slice(0, 400)) }] : [])],
+  });
+}
+
 /** The fake AI: replies by keywords in the owner's ask, so a browser or a test can walk every outcome without a key. */
 export function scripted(body: unknown): Response {
   if (suggestTools(body)) return suggestionReply(body);
   if (planTools(body)) return planReply(body);
+  if (forced(body, "describe_photos")) return describeReply(body);
+  if (forced(body, "write_post")) return tidyReply(body);
   const ask = askTextOf(body).toLowerCase();
   // Build 9: "make over" is a medium ask (said back, then Build); "calculator" is big and "payments" needs Huston Logic.
   // Build 10 (E2): "whole site" says the plan reaches every page; the rest reach this page only.
