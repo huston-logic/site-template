@@ -100,7 +100,7 @@ test("a network failure or a wait past the limit is no-answer", async () => {
   clearTimeout(awake);
 });
 
-test("the requests of one check run together", async () => {
+test("the checks of one request run together", async () => {
   let waiting = 0;
   let most = 0;
   const together = recorded(async () => {
@@ -111,6 +111,71 @@ test("the requests of one check run together", async () => {
   });
   await checkLinks([1, 2, 3, 4].map(link), together.fetch);
   assert.equal(most, 4);
+});
+
+/**
+ * The platform's own queue: six requests may wait for their headers at once and the rest wait their turn, with their clocks
+ * already running. "hang" hosts never answer.
+ */
+function sixAtOnce(): { fetch: typeof fetch; calls: string[] } {
+  const calls: string[] = [];
+  let open = 0;
+  const queue: (() => void)[] = [];
+  const mock = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const signal = init?.signal as AbortSignal;
+    calls.push(url);
+    if (open >= 6) await new Promise<void>((resolve) => queue.push(resolve));
+    open += 1;
+    try {
+      signal.throwIfAborted();
+      // A healthy host takes a moment to answer, as a real one does.
+      if (!url.includes("hang")) await new Promise((resolve) => setTimeout(resolve, 10));
+      signal.throwIfAborted();
+      if (!url.includes("hang")) return status(200);
+      return await new Promise<Response>((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+    } finally {
+      open -= 1;
+      queue.shift()?.();
+    }
+  }) as typeof fetch;
+  return { fetch: mock, calls };
+}
+
+test("hanging hosts do not use up the other links' time: five at a time, each clock starting with its own check", async () => {
+  const hanging = Array.from({ length: 6 }, (_, i) => link(`hang-${i}`));
+  const healthy = Array.from({ length: 4 }, (_, i) => link(`ok-${i}`));
+  const platform = sixAtOnce();
+  const awake = setTimeout(() => {}, 5000);
+  const found = await checkLinks([...hanging, ...healthy], platform.fetch, 40);
+  clearTimeout(awake);
+  assert.deepEqual(found.dead, hanging.map((href) => ({ href, why: "no-answer" })));
+  assert.equal(platform.calls.length, 10);
+});
+
+test("at most five checks are out at once, and every one is made", async () => {
+  let waiting = 0;
+  let most = 0;
+  const counted = recorded(async () => {
+    most = Math.max(most, ++waiting);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    waiting -= 1;
+    return status(410);
+  });
+  const found = await checkLinks(Array.from({ length: 10 }, (_, i) => link(i)), counted.fetch);
+  assert.equal(most, 5);
+  assert.equal(found.dead.length, 10);
+});
+
+test("a GET after a refused HEAD shares the check's time limit, so one link never takes two", async () => {
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const mock = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    signals.push(init?.signal);
+    return status(init?.method === "HEAD" ? 405 : 200);
+  }) as typeof fetch;
+  await checkLinks([link("a")], mock);
+  assert.equal(signals.length, 2);
+  assert.equal(signals[0], signals[1]);
 });
 
 test("repeats are asked once, addresses that are not checkable never, and only ten are asked", async () => {

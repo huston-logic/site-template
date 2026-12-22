@@ -8,13 +8,17 @@ import { jsonResponse } from "../../http.ts";
 /** At most this many addresses are asked in one request, so at most twice as many calls go out. */
 const MAX_LINKS = 10;
 const MAX_SENT = 40;
+/** Under the platform's six connections waiting for headers, so no check spends its time limit in that queue. */
+const AT_ONCE = 5;
 const LINK_TIMEOUT_MS = 5000;
 
 export type DeadLink = { href: string; why: "gone" | "no-answer" };
 
 async function check(href: string, fetcher: typeof fetch, timeoutMs: number): Promise<DeadLink | null> {
+  // One time limit for the whole check, started when the check does: with two rounds of links, the request ends within two limits.
+  const signal = AbortSignal.timeout(timeoutMs);
   const ask = async (method: "HEAD" | "GET"): Promise<number> => {
-    const response = await fetcher(href, { method, redirect: "manual", headers: { "user-agent": "site-link-check" }, signal: AbortSignal.timeout(timeoutMs) });
+    const response = await fetcher(href, { method, redirect: "manual", headers: { "user-agent": "site-link-check" }, signal });
     // Only the status is wanted; the connection is let go at once.
     await response.body?.cancel();
     return response.status;
@@ -33,7 +37,12 @@ async function check(href: string, fetcher: typeof fetch, timeoutMs: number): Pr
 export async function checkLinks(links: readonly string[], fetcher: typeof fetch, timeoutMs = LINK_TIMEOUT_MS): Promise<{ checked: number; dead: DeadLink[]; skipped: number }> {
   const wanted = [...new Set(links)].filter(checkable);
   const asked = wanted.slice(0, MAX_LINKS);
-  const answers = await Promise.all(asked.map((href) => check(href, fetcher, timeoutMs)));
+  const answers = new Array<DeadLink | null>(asked.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (let at = next++; at < asked.length; at = next++) answers[at] = await check(asked[at], fetcher, timeoutMs);
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, asked.length) }, worker));
   return { checked: asked.length, dead: answers.filter((answer) => answer !== null), skipped: wanted.length - asked.length };
 }
 
