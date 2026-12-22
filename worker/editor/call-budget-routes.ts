@@ -94,6 +94,13 @@ const uploaded = async (w: World): Promise<string> => {
   return /^([a-z0-9]{8}): /m.exec((listed.body as { text: string }).text)?.[1] ?? "";
 };
 
+/** Six photos in the owner's inbox. */
+const sixPhotos = async (w: World): Promise<string[]> => {
+  for (let i = 0; i < 6; i++) await uploaded(w);
+  const listed = await w.quietly(() => w.mcp("list_uploads"));
+  return [...(listed.body as { text: string }).text.matchAll(/^([a-z0-9]{8}): /gm)].map((m) => m[1]);
+};
+
 /** Words the scripted AI answers with a one-line change. */
 const askWords = (w: World, words: string, page = PAGE) => w.owner("POST", "/owner/edit/ask", { page, block: null, ask: words });
 
@@ -169,6 +176,7 @@ export const scenarios: Scenario[] = [
   { name: "GET /owner/edit/state", prep: withDraft, run: (w) => w.owner("GET", `/owner/edit/state?path=${PAGE}`), ok: jsonOk },
   { name: "GET /owner/edit/state (a change in flight)", prep: async (w) => void (await openChange(w)), run: (w) => w.owner("GET", `/owner/edit/state?path=${PAGE}`), ok: jsonOk },
   { name: "POST /owner/edit/draft", prep: withDraft, run: (w) => draft(w, "/page-6", TITLE, "Another headline"), ok: jsonOk },
+  { name: "POST /owner/edit/draft (a post's body)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/draft", { page: "item:posts/item-1", pointer: "/body", value: [{ type: "paragraph", text: "New words for the whole post." }] }), ok: jsonOk },
   { name: "POST /owner/edit/same", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/same", { value: "A new headline", page: PAGE, pointer: TITLE }), ok: jsonOk },
   { name: "POST /owner/edit/revert", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/revert", { page: PAGE, pointer: TITLE }), ok: jsonOk },
   { name: "POST /owner/edit/history", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/history", { action: "undo" }), ok: jsonOk },
@@ -213,6 +221,8 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/ask", run: (w) => askWords(w, "Please change the headline."), ok: jsonOk },
   { name: "POST /owner/edit/ask/build", prep: (w) => w.quietly(() => askWords(w, "Make over the home page for me.", "/")), run: (w) => w.owner("POST", "/owner/edit/ask/build", {}), ok: jsonOk },
   { name: "POST /owner/edit/ask/suggest", run: (w) => w.owner("POST", "/owner/edit/ask/suggest", { page: PAGE, pointer: "/blocks/1/content/heading", style: "shorter" }), ok: jsonOk },
+  { name: "POST /owner/edit/ask/describe (6 photos)", prep: sixPhotos, run: (w, uploads) => w.owner("POST", "/owner/edit/ask/describe", { uploads }), ok: (a) => jsonOk(a) && (a.body as { descriptions?: unknown[] }).descriptions?.length === 6 },
+  { name: "POST /owner/edit/ask/tidy", run: (w) => w.owner("POST", "/owner/edit/ask/tidy", { title: "Holiday hours", notes: "Open late in December.\nClosed on the 25th." }), ok: jsonOk },
   { name: "POST /owner/edit/ask/drop", prep: (w) => w.quietly(() => askWords(w, "Please change the headline.")), run: (w) => w.owner("POST", "/owner/edit/ask/drop", {}), ok: jsonOk },
   // An ask the sections cannot do is held for "Send this to Huston Logic".
   { name: "POST /owner/edit/ask/send", prep: (w) => w.quietly(() => askWords(w, "I want payments on my site")), run: (w) => w.owner("POST", "/owner/edit/ask/send", {}), ok: jsonOk },

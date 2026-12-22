@@ -9,7 +9,7 @@ import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { isObject } from "../json.ts";
 import type { ThemeColors } from "../owner-page.ts";
 import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
-import { ASK_LIMITS, ASK_MARKER, type AskBoot } from "./ask/contract.ts";
+import { ASK_LIMITS, ASK_MARKER, TIDY_TOO_LONG, type AskBoot } from "./ask/contract.ts";
 import type { AskService } from "./ask/service.ts";
 import { ASK_SCRIPT } from "./ask-script.ts";
 import { postRequest } from "./request.ts";
@@ -43,7 +43,7 @@ const NOT_FOUND = "There is nothing at this address.";
 
 const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
-const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
+const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel", "ask/describe", "ask/tidy"]);
 
 /** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
 export function sameSitePath(value: string | null): string | null {
@@ -116,18 +116,17 @@ async function latestChange(editor: Editor): Promise<number | null> {
 }
 
 async function postAsk(name: string, body: Record<string, unknown>, ask: AskService, owner: Owner, editor: Editor): Promise<Response> {
-  const done =
-    name === "ask"
-      ? await ask.ask(owner, body)
-      : name === "ask/suggest"
-        ? await ask.suggest(owner, body)
-        : name === "ask/build"
-          ? await ask.build(owner, body)
-          : name === "ask/cancel"
-            ? await ask.cancel(owner)
-            : name === "ask/drop"
-              ? await ask.drop(owner)
-              : await ask.send(owner, body);
+  const routes: Record<string, () => Promise<{ status: number; body: unknown }>> = {
+    ask: () => ask.ask(owner, body),
+    "ask/suggest": () => ask.suggest(owner, body),
+    "ask/describe": () => ask.describe(owner, body),
+    "ask/tidy": () => ask.tidy(owner, body),
+    "ask/build": () => ask.build(owner, body),
+    "ask/cancel": () => ask.cancel(owner),
+    "ask/drop": () => ask.drop(owner),
+    "ask/send": () => ask.send(owner, body),
+  };
+  const done = await routes[name]();
   // An ask, a build or a drop changes the draft: the answer carries the new Undo and Redo words (build 9, F1).
   if (done.status === 200 && (name === "ask" || name === "ask/build" || name === "ask/drop") && isObject(done.body)) return jsonResponse(200, { ...done.body, history: await editor.historyLabels(owner) });
   return jsonResponse(done.status, done.body);
@@ -294,6 +293,7 @@ export async function handleEditMode(
   if (method !== "POST") return no(405, "That is not something this page does.", {});
   const wide = sub === "draft" || sub === "layout" ? { max: MAX_POST_BODY, allows: (sent: Record<string, unknown>) => holdsPost(sub, sent) } : undefined;
   const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY, wide);
-  if (body instanceof Response) return body;
+  // Notes too long for any request get the words for notes that are too long, not the words for a request that is.
+  if (body instanceof Response) return body.status === 413 && sub === "ask/tidy" ? no(400, TIDY_TOO_LONG, { outcome: "refused" }) : body;
   return ask ? postAsk(sub, body, ask, owner, ctx.editor) : post(sub, body, ctx, owner);
 }
