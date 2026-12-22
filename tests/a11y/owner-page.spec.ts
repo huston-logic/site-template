@@ -271,7 +271,7 @@ test.describe("the Quick changes card", () => {
       }
       const links = page.locator(".quick a");
       await expect(links).toHaveCount(jobs.length + 1);
-      await expect(links.last()).toHaveText("More");
+      await expect(links.last()).toHaveText("More things you can do");
       const xs = await links.evaluateAll((nodes) => new Set(nodes.map((n) => Math.round(n.getBoundingClientRect().x))).size);
       expect(xs).toBe(columns);
       for (const link of await links.all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);

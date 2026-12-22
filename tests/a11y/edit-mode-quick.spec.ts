@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, isTouch, openMore, ownerSession, press, sheet, tile, typingBox } from "./edit-sheet-support";
+import { registry } from "../../src/blocks/definitions";
+import { activate, axeClean, isTouch, openMore, openOwnerDemo, ownerSession, pageFiles, press, sheet, tile, typingBox } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3: Quick changes, for the signed-in owner over the rig, on the site's own built pages. The demo's twin is
 // try-it-quick.spec.ts.
@@ -35,14 +36,14 @@ test("the bar's Quick changes: the ask line, at most eight jobs, more, then toda
   await open(page, "/");
   await expect(bar(page).getByRole("button").first()).toHaveText("Quick changes");
   const dlg = await openList(page, touch);
-  const box = dlg.getByRole("textbox", { name: "Ask for a change" });
+  const box = dlg.getByRole("textbox", { name: "Say it in a sentence", exact: true });
   await expect(box).toHaveAttribute("placeholder", "Say it in a sentence…");
   await expect(dlg.getByRole("button", { name: "Speak your ask" })).toBeVisible();
   if (touch) await expect(box).not.toBeFocused();
   else await expect(box).toBeFocused();
   await expect(dlg.locator('[data-act^="job-"]')).toHaveCount(8);
   // Only what this site can do: the template has no gallery, no photo and no booking.
-  for (const id of ["gallery-photos", "swap-photo", "booking-days"]) await expect(job(page, id)).toHaveCount(0);
+  for (const id of ["announcement", "gallery-photos", "swap-photo", "add-review", "booking-days"]) await expect(job(page, id)).toHaveCount(0);
   await expect(dlg.getByRole("button", { name: "Back" })).toBeHidden();
   await axeClean(page);
   await activate(page, dlg.getByRole("button", { name: "More things you can do" }), touch);
@@ -107,17 +108,73 @@ test("a job with a screen opens it at its field, and Back returns to the list", 
   }
 });
 
-test("an announcement opens Ask with its first words in the box", async ({ page, context, browserName }, testInfo) => {
+test("after a tile is used, Back returns to the tile, not to the job chosen before it", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName);
   await open(page, "/");
   await openList(page, touch);
-  await choose(page, "announcement", touch);
-  const dlg = sheet(page, "Ask");
-  await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toHaveValue("Put an announcement at the top that says ");
+  await choose(page, "contact-details", touch);
+  await activate(page, sheet(page, "Business").getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(job(page, "contact-details")).toBeFocused();
+  await activate(page, tile(list(page), "Style"), touch);
+  await activate(page, sheet(page, "Style").getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(tile(list(page), "Style")).toBeFocused();
+});
+
+test("an add with nothing to add to says so, with Back to the list and a way to send it", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openOwnerDemo(page, browserName, ["video"]);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await openList(page, touch);
+  await choose(page, "add-video", touch);
+  const dlg = sheet(page, "This part of the page");
+  await expect(dlg.getByText("That can't be added here.")).toBeVisible();
+  await expect(dlg.getByRole("button", { name: "Send this to Huston Logic" })).toBeVisible();
   await axeClean(page);
   await activate(page, dlg.getByRole("button", { name: "Back", exact: true }), touch);
-  await expect(job(page, "announcement")).toBeFocused();
+  await expect(job(page, "add-video")).toBeFocused();
+});
+
+test("a job about one kind of part rings only that part", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openOwnerDemo(page, browserName, ["highlights", "offer"]);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await openList(page, touch);
+  await choose(page, "special-offer", touch);
+  await expect(page.getByText("Tap the words you want to change.")).toBeVisible();
+  expect(await page.locator('[data-block="offer"] [data-hl-point]').count()).toBeGreaterThan(0);
+  await expect(page.locator("[data-hl-point]")).toHaveCount(await page.locator('[data-block="offer"] [data-hl-point]').count());
+});
+
+test("a job about one kind of part goes to the page that has it, though this page has words of its own", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const files = pageFiles();
+  const services = JSON.parse(files["src/content/pages/services.json"]!) as { blocks: unknown[] };
+  services.blocks.splice(1, 0, { type: "offer", content: registry.find((def) => def.type === "offer")!.example });
+  await ownerSession(page, context, browserName, { ...files, "src/content/pages/services.json": JSON.stringify(services) });
+  await open(page, "/");
+  await openList(page, touch);
+  await choose(page, "special-offer", touch);
+  await expect(page).toHaveURL(/\/services\/?$/);
+  await expect(page.getByText("Tap the words you want to change.")).toBeVisible();
+});
+
+test("the pointing line never hides what the keyboard scrolls to", async ({ page, context, browserName }, testInfo) => {
+  test.skip(!isTouch(testInfo), "the narrowest phone");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await ownerSession(page, context, browserName);
+  await open(page, "/");
+  await openList(page, true);
+  await choose(page, "fix-words", true);
+  const line = page.getByText("Tap the words you want to change.");
+  await expect(line).toBeVisible();
+  const clear = (): Promise<number> => page.evaluate(() => parseFloat(document.documentElement.style.scrollPaddingBottom));
+  const top = (await line.boundingBox())!.y;
+  expect(await clear()).toBeGreaterThanOrEqual(640 - top);
+  await page.locator('[data-block="hero"] [data-hl-f="/title"]').first().tap();
+  await typingBox(page, true);
+  await page.keyboard.press("Escape");
+  await expect.poll(clear).toBeLessThan(640 - top);
 });
 
 test("an add on another page goes there, opens its Add once, and is never replayed", async ({ page, context, browserName }, testInfo) => {

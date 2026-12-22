@@ -261,7 +261,7 @@ The catalog in Edit mode has its own 5-step phone check. See "Phone check, 5 ste
 
 **Quick changes** is the first button of the bar. It opens one screen, "What do you want to do?":
 
-1. The ask line, with the placeholder "Say it in a sentence…" and the microphone. On a touch screen the box is not focused for you, so the keyboard stays down.
+1. The ask line, with the placeholder "Say it in a sentence…" (also the box's name, without the dots) and the microphone. On a touch screen the box is not focused for you, so the keyboard stays down.
 2. The jobs this site can do, in the owner's words, at most eight, then **More things you can do**, which shows the rest on the same screen.
 3. **Everything else**: the tiles (**Switch page**, **New**, **Files**, **Style**, **Business**, **Catalog** where there is one) and **Send this to Huston Logic**.
 
@@ -270,17 +270,17 @@ Choosing a job is free; it never calls AI.
 | The job | What happens |
 | --- | --- |
 | One with a screen (hours, phone, social links, areas served, colors and look, search text, menu name, new page) | The screen opens at its field. **Back** returns to Quick changes. |
-| An add (a photo, a team member, a question, a post, an event, a video) | The editor goes to the page that has it, scrolls there and opens its Add: a short form for a team member, post, event or video; the **New** screen's row for a list. Where nothing can be added yet (a review), that part of the page opens. |
-| One you point at (words, a photo, a price, a button, a part of the page) | The screen closes, the things wear a ring and one line says what to tap, for example "Tap the photo you want to change." Both go at the next tap. While a part of the page is asked for, a tap anywhere in one picks it. |
-| An announcement, days with no bookings, gift card amounts | The ask screen opens with the first words in the box, for you to finish. With no ask box on the site, **Send** says so and offers **Send this to Huston Logic**. |
+| An add (a photo, a team member, a question, a post, an event, a video) | The editor goes to the page that has it, scrolls there and opens its Add: a short form for a team member, post, event or video; the **New** screen's row for a list. A video goes to a video list before a single video. Where nothing can be added, one line says so, with **Send this to Huston Logic** and **Back**. |
+| One you point at (words, a photo, a price, a button, a part of the page) | The screen closes, the things wear a ring and one line says what to tap, for example "Tap the photo you want to change." Both go at the next tap. A special offer, a price list and "We're hiring" point only inside their own part, on the page that has it. While a part of the page is asked for, a tap anywhere in one picks it. |
+| A piece for sale or its price | The Catalog screen, a list of the pieces. |
 
-**Which jobs show.** The list is `src/edit-mode/jobs.ts`: each job has its words, what it `needs` and where it goes (`go`). `src/edit-mode/capabilities.ts` works out from the live pages and the settings what this site can do, so a site with no gallery, a fixed menu or booking off never offers that job. The Worker sends the answer in the state (`jobs`); the demo reads it from the build's `_try-it/site.json`, or the sample page's own `site`.
+**Which jobs show.** The list is `src/edit-mode/jobs.ts`: each job has its words, what it `needs` and where it goes (`go`). `src/edit-mode/capabilities.ts` works out from the live pages and the settings what this site can do, so a site with no gallery, a fixed menu or booking off never offers that job. A job that could only fill in the ask line (the announcement, booking days, gift card amounts) is not listed until something can carry it out, and **Add a review** is not listed until the reviews switch is on and the editor can add one. The Worker sends the answer in the state (`jobs`); the demo reads it from the build's `_try-it/site.json`, or the sample page's own `site`.
 
 **The order file.** `src/content/quick-changes.json` is optional: `{ "jobs": ["closed-day", "swap-photo"] }` puts the jobs in that order and leaves out the ones it does not name. An unknown or repeated id fails `npm run check:content`. It is an owner-only (tier 3) change.
 
 **Adding a job.** Add one entry to `src/edit-mode/jobs.ts` with its `needs` and `go`, its script and ceiling in `tests/a11y/taps/`, and, for a new need, the rule in `capabilities.ts`.
 
-**From the owner home.** `/owner` shows "Edit this site" first, then the card "What do you want to do?" with four jobs and **More**. A link is `/owner/edit?job=<id>` (with `to=` when the job's page is not home). `/owner/edit` checks the id and passes it on in the address as `#hl-job=<id>`, which no server sees; the editor reads it once and removes it. `job=list` opens Quick changes, `job=changes` opens Your changes, and `job=closure` (with an optional `date=YYYY-MM-DD`) opens the hours. An unknown id, or a job this site cannot do, opens Edit mode plainly. A job whose thing is on another page is kept in the tab for that one page load (`hl-edit-job`).
+**From the owner home.** `/owner` shows "Edit this site" first, then the card "What do you want to do?" with four jobs and **More things you can do**. A link is `/owner/edit?job=<id>` (with `to=` when the job's page is not home). `/owner/edit` checks the id and passes it on in the address as `#hl-job=<id>`, which no server sees; the editor reads it once and removes it. `job=list` opens Quick changes, `job=changes` opens Your changes, and `job=closure` (with an optional `date=YYYY-MM-DD`) opens the hours. An unknown id, a job this site cannot do, or one the order file leaves out, opens Edit mode plainly. A job whose thing is on another page is kept in the tab for that one page load (`hl-edit-job`).
 
 The code is `worker/editor/edit-mode/layers/quick.ts` (the demo's twin is in `try-it/layers/`). Browser tests: `tests/a11y/edit-mode-quick.spec.ts` and `try-it-quick.spec.ts`.
 

@@ -19,8 +19,13 @@ export const QUICK_SCRIPT = `
     button: "Tap the button you want to change.",
     section: "Tap the part of the page you want to hide."
   };
+  /* The label and the grey words are the same, so saying what is shown finds the box. */
+  var QUICK_NAME = "Say it in a sentence";
+  var QUICK_NONE = "That can't be added here.";
+  /* The jobs about one kind of part: they point inside it only. */
+  var QUICK_PARTS = { "hiring": "hiring", "special-offer": "offer", "price-list-item": "price-list" };
   var QUICK_FACTS = { "/phone": "Phone", "/serviceArea": "Service area", "/social": "Social links" };
-  var quick = { all: false, point: "", nodes: [], arrive: null };
+  var quick = { all: false, point: "", nodes: [], arrive: null, tile: "" };
 
   function quickList() { return st && Array.isArray(st.jobs) ? st.jobs : []; }
   function quickJob(id) { return quickList().filter(function (j) { return j.id === id; })[0] || null; }
@@ -63,6 +68,13 @@ export const QUICK_SCRIPT = `
     }
     /* Today's tiles, under their own heading: nothing that was on the bar's first screen is a tap further away. */
     var other = el("div", "grp qelse");
+    /* A tile used since the last job is where Back returns. */
+    other.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-act]");
+      if (!b) return;
+      sh.lastJob = "";
+      quick.tile = b.getAttribute("data-act");
+    }, true);
     other.setAttribute("role", "group");
     other.setAttribute("aria-labelledby", "hl-else-label");
     var head = el("h3", "part", "Everything else");
@@ -70,7 +82,7 @@ export const QUICK_SCRIPT = `
     other.appendChild(head);
     moreTiles(ctx, other);
     body.appendChild(other);
-    if (!chosen && sh.tile) chosen = other.querySelector('[data-act="' + sh.tile + '"]');
+    if (!chosen && quick.tile) chosen = other.querySelector('[data-act="' + quick.tile + '"]');
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     /* On a touch screen the box is not focused for the owner: the keyboard would cover the list. */
@@ -87,7 +99,13 @@ export const QUICK_SCRIPT = `
     var home = spec.id === "quick";
     if (sh.view === "quick" && !home) sh.quickChild = spec.id;
     quickBaseShow(spec);
-    line.box.setAttribute("placeholder", home ? QUICK_PLACE : LINE_PLACE);
+    if (home) {
+      line.box.setAttribute("placeholder", QUICK_PLACE);
+      line.label.textContent = QUICK_NAME;
+    } else if (line.label.textContent === QUICK_NAME) {
+      line.box.setAttribute("placeholder", LINE_PLACE);
+      line.label.textContent = LINE_LABEL;
+    }
     if (home) {
       /* The chip stays only when the ask is about one thing. */
       if (!line.chip.on && line.chipWrap) line.chipWrap.hidden = true;
@@ -121,6 +139,7 @@ export const QUICK_SCRIPT = `
     sh.quickFrom = false;
     sh.lastJob = "";
     quick.all = false;
+    quick.tile = "";
     quickBaseOpen(ctx, first);
   };
 
@@ -136,7 +155,7 @@ export const QUICK_SCRIPT = `
     quickBaseMore(ctx);
     if (ctx.bare) return;
     var host = sh.body.firstChild;
-    var row = button("Quick changes", "act", function () { sh.quickFrom = true; sh.tile = ""; quickView(ctx); });
+    var row = button("Quick changes", "act", function () { sh.quickFrom = true; quick.tile = ""; quickView(ctx); });
     row.setAttribute("data-act", "quick");
     host.insertBefore(row, host.firstChild);
   };
@@ -144,7 +163,7 @@ export const QUICK_SCRIPT = `
   /* ---------- choosing a job ---------- */
 
   function quickChoose(job) {
-    sh.tile = "";
+    quick.tile = "";
     sh.lastJob = job.id;
     hintDone();
     quickRun(job);
@@ -153,9 +172,11 @@ export const QUICK_SCRIPT = `
   /* The things a pointing job asks the owner to tap, on this page, by the same rule the Worker counts them with. */
   function quickThings(job) {
     var kind = job.go.point;
+    var part = QUICK_PARTS[job.id];
+    var inPart = function (n) { return !part || !!n.closest('[data-block="' + part + '"]'); };
     if (kind === "section") {
       var parts = pageEl ? Array.prototype.slice.call(pageEl.querySelectorAll("[data-hl-b]")) : [];
-      return parts.filter(function (n) { return isShowable(n) && (job.id !== "hiring" || n.getAttribute("data-block") === "hiring"); });
+      return parts.filter(function (n) { return isShowable(n) && (!part || n.getAttribute("data-block") === part); });
     }
     var found = slots.filter(function (s) {
       if (kind === "words") return s.field.kind === "text";
@@ -164,8 +185,7 @@ export const QUICK_SCRIPT = `
       if (!/\\/label$/.test(String(s.ptr)) || s.hrefOrig === null) return false;
       return job.id !== "replace-pdf" || String(s.hrefOrig).indexOf("/files/") === 0;
     }).map(function (s) { return s.node; });
-    if (job.id === "catalog-piece") found = found.concat(Array.prototype.slice.call(document.querySelectorAll('[data-hl-doc^="item:catalog/"]')));
-    return found.filter(isShowable);
+    return found.filter(function (n) { return isShowable(n) && inPart(n); });
   }
 
   /* A job whose thing is on another page goes there, and is kept for that one page load. */
@@ -187,7 +207,6 @@ export const QUICK_SCRIPT = `
     var go = job.go;
     if (go.add || go.screen === "post") quickAdd(job);
     else if (go.point) quickPoint(job);
-    else if (go.ask) quickAsk(go.ask);
     else quickScreen(go);
   }
 
@@ -224,6 +243,8 @@ export const QUICK_SCRIPT = `
   function quickScreen(go) {
     var ctx = sh.ctx;
     if (go.screen === "style") styleView(ctx);
+    /* A list of the pieces, which the keyboard and a screen reader reach, in place of rings on the cards. */
+    else if (go.screen === "catalog") catalogView(ctx);
     else if (go.screen === "menu" || go.screen === "search-text") {
       /* This page's menu name or search title, in its box; a page with neither gets the list of pages. */
       if (!quickMeta(go.screen === "menu" ? "/menu/label" : "/title")) pageView(ctx);
@@ -236,8 +257,16 @@ export const QUICK_SCRIPT = `
     }
   }
 
+  function quickNothing(cols) {
+    var told = cols.filter(function (c) { return !!c.why; })[0];
+    var send = button("Send this to Huston Logic", "act askrow", function () { sendView(sh.ctx); });
+    send.setAttribute("data-act", "send");
+    showView({ id: "quick-none", title: PART, sub: sh.ctx.sectionName, nodes: [el("p", "snote", told ? told.why : QUICK_NONE), send] });
+    sh.base = "quick";
+  }
+
   /* An add: the part of the page is brought into view, then its Add. A form for a team member, a post or an event; the New
-     screen's row for a list; where neither can add one, the part's own screen. */
+     screen's row for a list; where neither can add one, a line that says so. */
   function quickAdd(job) {
     var key = job.where ? String(job.where.block) : "";
     var wrap = key ? wrapOf(key) : null;
@@ -252,23 +281,9 @@ export const QUICK_SCRIPT = `
       newView(sh.ctx);
       var row = sh.body.querySelector('[data-act^="item-"],[data-act="doc-add"]');
       if (row) { row.scrollIntoView({ block: "nearest" }); row.focus({ preventScroll: true }); }
-    } else return;
+    } else quickNothing(cols);
     sh.quickChild = sh.view;
     sh.back.hidden = false;
-  }
-
-  /* The ask screen with the job's first words in the box, for the owner to finish. */
-  function quickAsk(words) {
-    askScreen(sh.ctx);
-    line.box.value = words.slice(0, line.max);
-    lineGrow();
-    lineCount();
-    if (!useCard()) {
-      line.box.focus({ preventScroll: true });
-      line.box.setSelectionRange(line.box.value.length, line.box.value.length);
-    }
-    /* Only the demo sets this: what Send would do on a real site, said before it is tapped. */
-    if (EXTRA.noAsk) lineSay(EXTRA.noAsk);
   }
 
   /* ---------- pointing: the sheet closes, the things wear a ring, one line says what to tap ---------- */
@@ -305,6 +320,12 @@ export const QUICK_SCRIPT = `
     var to = mark && mark.btn.isConnected ? mark.btn : !useCard() && first && first.hasAttribute("tabindex") ? first : ui.heading;
     to.focus({ preventScroll: true });
   }
+  /* The line stands above the bar, so while it shows, what the keyboard scrolls to stops above it too. */
+  var quickBaseFit = fitBody;
+  fitBody = function () {
+    quickBaseFit();
+    if (quick.point) document.documentElement.style.scrollPaddingBottom = ui.bar.offsetHeight + ui.over.offsetHeight + "px";
+  };
   var quickBaseHint = hintPlace;
   hintPlace = function () {
     quickBaseHint();

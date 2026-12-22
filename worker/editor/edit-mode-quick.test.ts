@@ -36,7 +36,7 @@ test("the state answer lists only the jobs this site can do, in the file's order
   const ids = jobs.map((job) => job.id);
   assert.deepEqual(ids, JOBS.map((job) => job.id).filter((id) => ids.includes(id)));
   for (const id of ["closed-day", "fix-words", "question-answer", "button-words", "new-page", "menu-links"]) assert.ok(ids.includes(id), id);
-  for (const id of ["gallery-photos", "swap-photo", "add-review", "write-post", "booking-days", "gift-card-amounts", "catalog-piece"]) assert.ok(!ids.includes(id), id);
+  for (const id of ["announcement", "gallery-photos", "swap-photo", "add-review", "write-post", "booking-days", "gift-card-amounts", "catalog-piece"]) assert.ok(!ids.includes(id), id);
   assert.deepEqual(jobs.find((job) => job.id === "question-answer"), { id: "question-answer", words: "Add a question and answer", go: { add: "faq" }, where: { page: "/shop", block: 1 } });
 });
 
@@ -74,9 +74,11 @@ test("an unknown job, one the site cannot do, or a bad date is dropped and Edit 
   assert.equal(await location(r, "?job=new-page&date=2026-12-24"), "/#hl-job=new-page");
   assert.equal(await location(r, "?date=2026-12-24"), "/");
   for (const bad of ["https%3A%2F%2Fevil.test%2F", "%2F%2Fevil.test", "%2Fa%5Cb", "about"]) assert.equal(await location(r, `?to=${bad}&job=list`), "/#hl-job=list", bad);
-  // A job the order file leaves out can still be linked to: the file arranges the list, it does not switch jobs off.
+  // A job the order file leaves out is not offered, so a link to it opens Edit mode plainly. So does a job that is only an ask.
   const ordered = await rigWith({ "src/content/quick-changes.json": file({ jobs: ["closed-day"] }) });
-  assert.equal(await location(ordered, "?job=new-page"), "/#hl-job=new-page");
+  assert.equal(await location(ordered, "?job=new-page"), "/");
+  assert.equal(await location(ordered, "?job=closed-day"), "/#hl-job=closed-day");
+  assert.equal(await location(r, "?job=announcement"), "/");
   const crossed = await request(r, "/owner/edit?job=new-page", { "sec-fetch-site": "cross-site" });
   assert.equal(crossed.status, 403);
   assert.equal(crossed.headers.get("set-cookie"), null);
@@ -108,7 +110,7 @@ test("the owner page offers Edit this site, the first four jobs and More, then t
   const offered = await stateJobs(r);
   assert.equal(links.length, 5);
   assert.deepEqual(links.slice(0, 4).map(([href]) => new URL(href, RIG_SITE).searchParams.get("job")), offered.slice(0, 4).map((job) => job.id));
-  assert.deepEqual(links[4], ["/owner/edit?job=list", "More"]);
+  assert.deepEqual(links[4], ["/owner/edit?job=list", "More things you can do"]);
   assert.doesNotMatch(card, /gallery-photos|swap-photo/);
   assert.doesNotMatch(page, /<script(?! src="\/owner\/uploads\.js")/);
 });

@@ -19,7 +19,8 @@ export type SiteView = {
 export type SiteFlags = Omit<SiteView["settings"], "blog">;
 
 export type Where = { page: string; block: number };
-export type Capabilities = { can: Record<Need, boolean>; where: Partial<Record<Need, Where>> };
+/** `asks`: whether a job that only fills in the ask line can be carried out. */
+export type Capabilities = { can: Record<Need, boolean>; where: Partial<Record<Need, Where>>; asks: boolean };
 /** One job as the screen gets it. */
 export type QuickJob = { id: string; words: string; go: Go; where?: Where };
 
@@ -28,6 +29,11 @@ export type QuickJob = { id: string; words: string; go: Go; where?: Where };
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the settings are read once the switch exists
 export const reviewsOn = (editMode: unknown): boolean => false;
+
+/** Nothing in the editor adds a review yet, so the review job waits for that and for the switch. */
+const REVIEW_ADD: boolean = false;
+/** The ask cannot change the announcement, booking days or gift card amounts, the things the ask-only jobs are about. */
+const ASK_CARRIES: boolean = false;
 
 /** The sections that answer a need. */
 const SECTIONS: Partial<Record<Need, readonly string[]>> = {
@@ -121,24 +127,25 @@ export function capabilities(view: SiteView): Capabilities {
     team: section("team"),
     faq: section("faq"),
     events: section("events"),
-    video: section("video"),
+    // A video list can take one more video; a single video's section cannot, so it is the second choice.
+    video: first("video", (block) => block.type === "video-list") || section("video"),
     priceList: section("priceList"),
     offer: section("offer"),
     hiring: section("hiring"),
     beforeAfter: section("beforeAfter"),
-    reviews: view.settings.reviews && section("reviews"),
+    reviews: view.settings.reviews && REVIEW_ADD && section("reviews"),
     booking: feature("booking"),
     giftCards: feature("giftCards"),
     catalog: feature("catalog"),
     blog: feature("blog"),
   };
-  return { can, where };
+  return { can, where, asks: ASK_CARRIES };
 }
 
 /** The jobs this site can do, in the file's order, or in the order list's (which also leaves out the jobs it does not name). */
 export function jobsFor(jobs: readonly Job[], caps: Capabilities, order?: readonly string[]): Job[] {
   const listed = order ? [...new Set(order)].flatMap((id) => jobs.filter((job) => job.id === id)) : [...jobs];
-  return listed.filter((job) => job.needs.every((need) => caps.can[need]));
+  return listed.filter((job) => job.needs.every((need) => caps.can[need]) && (caps.asks || !("ask" in job.go)));
 }
 
 /** The jobs as the screen gets them: each with where its thing first shows, when there is one. */

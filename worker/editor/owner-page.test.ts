@@ -36,7 +36,7 @@ test("home: the Quick changes card, escaped, above the tiles and only while Edit
   assert.ok(home.indexOf("What do you want to do?") < home.indexOf("Your guide"));
   assert.match(home, /<a class="btn" href="\/owner\/edit\?job=new-page">Make a &lt;new&gt; &quot;page&quot;<\/a>/);
   assert.match(home, /href="\/owner\/edit\?to=%2Fwhat%20we%20do&amp;job=services">A service</);
-  assert.match(home, /href="\/owner\/edit\?job=list">More</);
+  assert.match(home, /href="\/owner\/edit\?job=list">More things you can do</);
   for (const without of [{ jobs }, { editMode: true }, { editMode: true, jobs: [] }]) assert.doesNotMatch(renderOwnerHome({ ...base, proposals: [], changes: [], ...without }), /What do you want to do|quick-title/);
 });
 

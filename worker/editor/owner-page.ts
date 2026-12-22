@@ -504,7 +504,7 @@ function quickCard(jobs: QuickJob[]): string {
 <h2 id="quick-title">What do you want to do?</h2>
 <ul class="quick" role="list">
 ${jobs.map((job) => link(jobHref(job), job.words)).join("\n")}
-${link("/owner/edit?job=list", "More")}
+${link("/owner/edit?job=list", "More things you can do")}
 </ul>
 </section>
 `;

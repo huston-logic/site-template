@@ -26,14 +26,14 @@ const sample = [{ path: "/blocks/sample", title: sampleSite.title, description: 
 
 test("a starter with no gallery and no photo hides the gallery and photo jobs, and keeps the ones words alone can do", () => {
   const ids = idsOf(starter);
-  for (const hidden of ["gallery-photos", "swap-photo", "add-review", "team-member", "add-event", "add-video", "replace-pdf", "change-price", "price-list-item", "special-offer", "hiring", "before-and-after", "booking-days", "catalog-piece", "gift-card-amounts"]) assert.ok(!ids.includes(hidden), hidden);
-  for (const shown of ["closed-day", "regular-hours", "announcement", "fix-words", "contact-details", "services", "question-answer", "write-post", "button-words", "book-now", "social-links", "menu-links", "new-page", "logo-colors", "search-text", "areas-served", "about-story", "hide-and-show"]) assert.ok(ids.includes(shown), shown);
+  for (const hidden of ["gallery-photos", "swap-photo", "add-review", "team-member", "add-event", "add-video", "replace-pdf", "change-price", "price-list-item", "special-offer", "hiring", "before-and-after", "announcement", "booking-days", "catalog-piece", "gift-card-amounts"]) assert.ok(!ids.includes(hidden), hidden);
+  for (const shown of ["closed-day", "regular-hours", "fix-words", "contact-details", "services", "question-answer", "write-post", "button-words", "book-now", "social-links", "menu-links", "new-page", "logo-colors", "search-text", "areas-served", "about-story", "hide-and-show"]) assert.ok(ids.includes(shown), shown);
 });
 
-test("the sample site shows the gallery, photo and list jobs; a review only while the reviews switch is on", () => {
+test("the sample site shows the gallery, photo and list jobs; no review while nothing can add one, even with the switch on", () => {
   const ids = idsOf(sample, { reviews: true });
-  for (const shown of ["gallery-photos", "swap-photo", "add-review", "team-member", "question-answer", "add-event", "add-video", "write-post", "services"]) assert.ok(ids.includes(shown), shown);
-  assert.ok(!idsOf(sample).includes("add-review"));
+  assert.ok(!ids.includes("add-review"));
+  for (const shown of ["gallery-photos", "swap-photo", "team-member", "question-answer", "add-event", "add-video", "write-post", "services"]) assert.ok(ids.includes(shown), shown);
   assert.equal(reviewsOn({}), false);
 });
 
@@ -60,11 +60,30 @@ test("a PDF job needs a button or link to /files/", () => {
 test("booking, gift cards and the catalog need their setting and a live page that holds their section", () => {
   const pages = [page("/book", [block("booking")]), page("/gifts", [block("gift-card")]), page("/shop", [block("catalog")])];
   const on = { booking: true, giftCards: true, catalog: true };
-  for (const id of ["booking-days", "gift-card-amounts", "catalog-piece"]) {
+  for (const id of ["catalog-piece"]) {
     assert.ok(idsOf(pages, on).includes(id), id);
     assert.ok(!idsOf(pages).includes(id), `${id} with its setting off`);
     assert.ok(!idsOf(starter, on).includes(id), `${id} with no section`);
   }
+});
+
+test("a job that could only fill in the ask line is never listed: nothing can carry it out yet", () => {
+  const pages = [page("/book", [block("booking")]), page("/gifts", [block("gift-card")])];
+  const caps = capabilities(view(pages, { booking: true, giftCards: true }));
+  assert.equal(caps.asks, false);
+  const asks = JOBS.filter((job) => "ask" in job.go).map((job) => job.id);
+  assert.deepEqual(asks, ["announcement", "booking-days", "gift-card-amounts"]);
+  const listed = jobsFor(JOBS, caps).map((job) => job.id);
+  for (const id of asks) assert.ok(!listed.includes(id), id);
+  // Booking and gift cards are still things this site can do; only the job has nowhere to go.
+  assert.deepEqual([caps.can.booking, caps.can.giftCards, caps.can.announcement], [true, true, true]);
+  for (const id of asks) assert.ok(jobsFor(JOBS, { ...caps, asks: true }).some((job) => job.id === id), id);
+});
+
+test("a video job goes to a video list, which can take one more, before a single video", () => {
+  const pages = [page("/", [block("video"), block("video-grid")]), page("/films", [block("video"), block("video-list")], menu("Films", 10))];
+  assert.deepEqual(capabilities(view(pages)).where.video, { page: "/films", block: 1 });
+  assert.deepEqual(capabilities(view([pages[0]])).where.video, { page: "/", block: 0 });
 });
 
 test("where is the first such page in menu order and the section's place in the page file; hidden sections and archived pages do not count", () => {
@@ -101,7 +120,7 @@ test("a price is a price field with words in it", () => {
 test("jobs keep the file's order; an order list reorders and leaves out, and never brings back a job the site cannot do", () => {
   const all = idsOf(starter);
   assert.deepEqual(all, JOBS.map((job) => job.id).filter((id) => all.includes(id)));
-  assert.deepEqual(idsOf(starter, {}, ["new-page", "gallery-photos", "closed-day", "new-page", "not-a-job"]), ["new-page", "closed-day"]);
+  assert.deepEqual(idsOf(starter, {}, ["new-page", "gallery-photos", "announcement", "closed-day", "new-page", "not-a-job"]), ["new-page", "closed-day"]);
   assert.deepEqual(jobsFor(JOBS, capabilities(view(starter)), []), []);
 });
 

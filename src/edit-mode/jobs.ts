@@ -37,7 +37,7 @@ export type Need =
  * the nearest one there is, and the change that builds it changes this one line.
  */
 export type Go =
-  | { screen: "closure" | "hours" | "announcement" | "business" | "post" | "new-page" | "style" | "search-text" | "menu"; focus?: string }
+  | { screen: "closure" | "hours" | "announcement" | "business" | "post" | "new-page" | "style" | "search-text" | "menu" | "catalog"; focus?: string }
   | { add: Need }
   | { point: "words" | "photo" | "price" | "button" | "section" }
   | { ask: string };
@@ -86,7 +86,7 @@ export const JOBS: readonly Job[] = [
   { id: "hiring", n: 27, tier: 3, budget: 4, words: "Turn \"We're hiring\" on or off", needs: ["hiring"], go: { point: "section" } },
   { id: "before-and-after", n: 28, tier: 3, budget: 4, words: "Add a before and after pair of photos", needs: ["beforeAfter", "uploads"], go: { add: "beforeAfter" } },
   { id: "booking-days", n: 29, tier: 3, budget: 4, words: "Stop bookings on some days", needs: ["booking"], go: { ask: "Stop bookings on these days: " } },
-  { id: "catalog-piece", n: 30, tier: 3, budget: 4, words: "Change a piece for sale or its price", needs: ["catalog"], go: { point: "price" } },
+  { id: "catalog-piece", n: 30, tier: 3, budget: 4, words: "Change a piece for sale or its price", needs: ["catalog"], go: { screen: "catalog" } },
   { id: "gift-card-amounts", n: 31, tier: 3, budget: 4, words: "Change the gift card amounts", needs: ["giftCards"], go: { ask: "Change the gift card amounts to " } },
   { id: "logo-colors", n: 32, tier: 3, budget: 4, words: "Change our logo, colors or look", needs: ["brand"], go: { screen: "style" } },
   { id: "search-text", n: 33, tier: 3, budget: 4, words: "Change how a page shows in search results", needs: [], go: { screen: "search-text" } },

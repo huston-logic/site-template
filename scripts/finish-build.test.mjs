@@ -313,9 +313,11 @@ test("the sample page's file carries its own documents and its own page list, wh
   for (const kind of ["team", "testimonials", "events", "videos", "posts"]) for (const { slug } of sampleSite.items[kind]) assert.ok(doc(`item:${kind}/${slug}`), `${kind}/${slug}`);
   const { jobs, ...site } = page.site;
   assert.deepEqual(site, { pages: [{ path: "/blocks/sample", name: "Home", title: sampleSite.title, description: sampleSite.description, menuLabel: "Home" }], can: { reviews: true } });
-  // Quick changes on the sample: the gallery, photo and review jobs are offered, each with where its thing is on this page.
+  // Quick changes on the sample: the gallery, photo and question jobs are offered, each with where its thing is on this page. No review
+  // job: nothing can add a review yet, though the sample has reviews on.
   const job = (id) => jobs.find((entry) => entry.id === id);
-  for (const id of ["gallery-photos", "swap-photo", "add-review", "question-answer"]) assert.equal(job(id)?.where?.page, "/blocks/sample", id);
+  assert.equal(jobs.some((entry) => entry.id === "add-review"), false);
+  for (const id of ["gallery-photos", "swap-photo", "question-answer"]) assert.equal(job(id)?.where?.page, "/blocks/sample", id);
   assert.equal(job("booking-days"), undefined);
   // The site's own files never name the sample.
   for (const name of ["docs.json", "site.json"]) assert.doesNotMatch(readFileSync(join(tryItFiles(outDir), name), "utf8"), /Example Bakery|blocks\/sample/, name);

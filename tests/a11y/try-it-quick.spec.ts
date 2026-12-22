@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, isTouch, sheet, tile, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, isTouch, sheet, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3, in try-it mode: Quick changes on the sample business page. Nothing is sent, and no job is a dead end.
 const TITLE = "What do you want to do?";
@@ -34,8 +34,8 @@ test("every job on the sample page goes somewhere, and none sends anything", asy
   await expect(list(page).locator('[data-act^="job-"]')).toHaveCount(8);
   await activate(page, list(page).getByRole("button", { name: "More things you can do" }), touch);
   const ids = await list(page).locator('[data-act^="job-"]').evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-act")!.slice(4)));
-  for (const id of ["swap-photo", "gallery-photos", "add-review", "team-member", "write-post"]) expect(ids).toContain(id);
-  for (const id of ["change-price", "booking-days", "catalog-piece", "gift-card-amounts"]) expect(ids).not.toContain(id);
+  for (const id of ["swap-photo", "gallery-photos", "team-member", "write-post"]) expect(ids).toContain(id);
+  for (const id of ["announcement", "add-review", "change-price", "booking-days", "catalog-piece", "gift-card-amounts"]) expect(ids).not.toContain(id);
   await axeClean(page);
   await page.keyboard.press("Escape");
   for (const id of ids) {
@@ -69,12 +69,6 @@ test("each kind of job lands on its thing", async ({ page }, testInfo) => {
   await expect(job(page, "team-member")).toBeFocused();
   await page.keyboard.press("Escape");
 
-  // No review can be added yet: the reviews' own part of the page opens.
-  await openList(page, touch);
-  await choose(page, "add-review", touch);
-  await expect(tile(sheet(page, "This part of the page"), "Hide")).toBeVisible();
-  await page.keyboard.press("Escape");
-
   await openList(page, touch);
   await choose(page, "swap-photo", touch);
   await expect(page.getByText("Tap the photo you want to change.")).toBeVisible();
@@ -92,13 +86,6 @@ test("each kind of job lands on its thing", async ({ page }, testInfo) => {
   await activate(page, bar(page).getByRole("button", { name: "Quick changes", exact: true }), touch);
   await expect(page.getByText("Tap the button you want to change.")).toBeHidden();
   await expect(page.locator("[data-hl-point]")).toHaveCount(0);
-
-  // The demo's ask is off: one line says what Send does on a real site.
-  await choose(page, "announcement", touch);
-  const ask = sheet(page, "Ask");
-  await expect(ask.getByRole("textbox", { name: "Ask for a change" })).toHaveValue("Put an announcement at the top that says ");
-  await expect(ask.getByText("On your own site, this asks the AI. Try a sample below.")).toBeVisible();
-  await axeClean(page);
   expectNoWrites(seen);
 });
 

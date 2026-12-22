@@ -2426,7 +2426,9 @@ function build(deps: DraftDeps): Built {
       notice: snapshot.settings.get("notice"),
       settings: { fixedMenu: deps.fixedMenu, fixedBrand: deps.fixedBrand, uploads: deps.uploadsOn, catalog: deps.catalog === true, reviews: false, booking: false, giftCards: false, ...deps.features },
     });
-    return { list: quickJobs(view, quickOrder(snapshot.quickChanges)), doable: quickJobs(view).map((job) => job.id) };
+    const list = quickJobs(view, quickOrder(snapshot.quickChanges));
+    // A link may only name a job the list offers: the browser knows no other.
+    return { list, doable: list.map((job) => job.id) };
   }
 
   const inner: InnerMethods = {
