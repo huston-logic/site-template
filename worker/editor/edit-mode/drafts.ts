@@ -6,6 +6,7 @@ import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
 import { businessState, type BusinessState } from "../../../src/edit-mode/business-state.ts";
+import { quickJobs, quickOrder, siteViewOf, type QuickJob } from "../../../src/edit-mode/capabilities.ts";
 import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
 import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
@@ -241,6 +242,8 @@ export interface EditStateData {
   docs?: EditorDoc[];
   /** The business facts and the voice with the draft applied (build 8, V2 and V3). Absent from a status answer. */
   business?: BusinessState;
+  /** Quick changes (build 12, 8.1): the jobs this site can do, in the order to show them. Absent from a status answer. */
+  jobs?: QuickJob[];
   draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null; changes?: ChangeRow[] };
   /** What Undo and Redo would do now, in plain words (build 9, F1); null when there is nothing to undo or redo. */
   history: HistoryLabels;
@@ -513,6 +516,8 @@ export interface DraftDeps {
   /** The site's menu is code (`fixedMenu`): a page's menu name and a new page's menu entry are refused, and the sheet offers neither. */
   fixedMenu: boolean;
   readSite: () => Promise<Snapshot>;
+  /** Only the pages and settings (a partial snapshot): enough to say which jobs Quick changes offers. Defaults to `readSite`. */
+  readPagesAndSettings?: () => Promise<Snapshot>;
   build: (summary: string, operations: unknown, owner: Owner, snapshot: Snapshot) => Promise<BuildOutcome>;
   discardProposal: (id: string) => Promise<unknown>;
   /** The newest change and the change numbered `wanted`, with their states; null when GitHub cannot be reached. */
@@ -525,9 +530,13 @@ export interface DraftDeps {
   today?: () => string;
   /** Catalog editing is on (`editor.editMode.catalog`): catalog pieces are draft targets and the catalog routes answer. */
   catalog?: boolean;
+  /** Which features are set up, for the jobs Quick changes offers; missing means none of them. */
+  features?: { booking: boolean; giftCards: boolean; reviews: boolean };
 }
 
 export interface DraftMethods {
+  /** Quick changes outside the state answer (the owner page, `/owner/edit?job=`): `list` in the order to show, `doable` every id this site can do. */
+  quickJobs(): Promise<ToolResult<{ list: QuickJob[]; doable: string[] } | null>>;
   /** `path` null is the light status answer: the draft and the change states without reading the site. */
   editState(owner: Owner, path: string | null, docs?: readonly string[]): Promise<ToolResult<EditStateData | null>>;
   /** `page` is the target: a page path or a document key. */
@@ -2409,7 +2418,27 @@ function build(deps: DraftDeps): Built {
 
   const pricingRawOf = (snapshot: Snapshot, draft: Draft): unknown => withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft));
 
+  /** The jobs this site can do, from the published pages and settings (never the draft). */
+  function jobsOf(snapshot: Snapshot): { list: QuickJob[]; doable: string[] } {
+    const view = siteViewOf({
+      pages: snapshot.pages.values(),
+      business: snapshot.settings.get("business"),
+      notice: snapshot.settings.get("notice"),
+      settings: { fixedMenu: deps.fixedMenu, fixedBrand: deps.fixedBrand, uploads: deps.uploadsOn, catalog: deps.catalog === true, reviews: false, booking: false, giftCards: false, ...deps.features },
+    });
+    return { list: quickJobs(view, quickOrder(snapshot.quickChanges)), doable: quickJobs(view).map((job) => job.id) };
+  }
+
   const inner: InnerMethods = {
+    async quickJobs() {
+      // A short cut, never the way in: whatever goes wrong here, the owner page and Edit mode still open without it.
+      try {
+        return { text: "Quick changes.", isError: false, data: jobsOf(await (deps.readPagesAndSettings ?? deps.readSite)()) };
+      } catch {
+        return { text: GITHUB_DOWN, isError: true, data: null };
+      }
+    },
+
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
         const draft = await load(owner);
@@ -2459,6 +2488,7 @@ function build(deps: DraftDeps): Built {
                 page: found || newPage ? { path: path ?? "", blocks } : null,
                 docs,
                 business: businessState(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft)), withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, heldAndDraft(draft))),
+                jobs: jobsOf(snapshot).list,
                 collections: collectionViews(found?.blocks ?? [], draft, path ?? ""),
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
                 uploads: withUsage(uploads, snapshot, draft),

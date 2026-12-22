@@ -3,11 +3,12 @@
 // While payments are off it also removes the gift card thank-you page (out/gift-cards), and while booking is off the booking thank-you page (out/booking).
 // CI and preview builds keep /blocks so the accessibility and Lighthouse checks still scan it.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
+import { QUICK_CHANGES_PATH, quickJobs, quickOrder, reviewsOn, siteViewOf } from "../src/edit-mode/capabilities.ts";
 import { SAMPLE_PATH, sampleEvents, sampleSite } from "../src/content/sample-site.ts";
 import { todayIn } from "../src/settings/notice.ts";
 import { editMarkersFor } from "../src/edit-mode/build.ts";
@@ -102,12 +103,21 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   const voiceFile = join(contentDir, "voice.json");
   const voice = existsSync(voiceFile) ? JSON.parse(readFileSync(voiceFile, "utf8")) : {};
   writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business, { blockTypes }, voice))}\n`);
-  writeFileSync(join(target, "site.json"), `${JSON.stringify(tryItSite(files.map(([, file]) => file)))}\n`);
+  const pages = files.map(([, file]) => file);
+  const noticeFile = join(contentDir, "notice.json");
+  const notice = existsSync(noticeFile) ? JSON.parse(readFileSync(noticeFile, "utf8")) : null;
+  const orderFile = join(contentDir, basename(QUICK_CHANGES_PATH));
+  const order = existsSync(orderFile) ? quickOrder(JSON.parse(readFileSync(orderFile, "utf8"))) : undefined;
+  const settings = { ...tryItFlags(siteConfig), reviews: reviewsOn(siteConfig.editor?.editMode), booking: Boolean(siteConfig.booking), giftCards: Boolean(siteConfig.payments), catalog: siteConfig.editor?.editMode?.catalog?.enabled === true };
+  writeFileSync(join(target, "site.json"), `${JSON.stringify(tryItSite(pages, quickJobs(siteViewOf({ pages, business, notice, settings }), order)))}\n`);
   writeFileSync(join(target, "catalog.json"), `${JSON.stringify(tryItCatalog())}\n`);
   const brandFile = join(contentDir, "brand.json");
   const brand = existsSync(brandFile) ? tryItBrand(JSON.parse(readFileSync(brandFile, "utf8")), siteConfig.fixedBrand === true) : null;
   if (brand !== null) writeFileSync(join(target, "brand.json"), `${JSON.stringify(brand)}\n`);
 }
+
+/** What the demo shares with the real editor for Quick changes: the site's fixed parts, and photos, which stay in the browser. */
+const tryItFlags = (siteConfig) => ({ fixedMenu: siteConfig.fixedMenu === true, fixedBrand: siteConfig.fixedBrand === true, uploads: true });
 
 /**
  * The demo's file for the sample page (src/content/sample-site.ts; docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 4.1): the
@@ -119,10 +129,12 @@ export function trySamplePage(siteConfig, registry) {
   const file = { path, title, description, status: "live", menu: { label: frame.menu[0].label, order: 1, places: ["header"] }, blocks };
   const events = sampleEvents(todayIn(siteConfig.business.timeZone, new Date()));
   const shown = [...items.posts, ...items.team, ...items.testimonials, ...items.videos, ...events].map(({ kind, slug, status, data }) => ({ kind, slug, data: { status, ...data } }));
+  // The sample is its own made-up site: its reviews are on, and it sells nothing.
+  const view = siteViewOf({ pages: [file], business, notice: sampleSite.notice, settings: { ...tryItFlags(siteConfig), reviews: true, booking: false, giftCards: false, catalog: false } });
   return {
     ...tryItPage(file, registry, { contactPath: siteConfig.contact?.pagePath ?? "/contact", catalogPath: null }),
     docs: tryItDocs(shown, business, { blockTypes: new Set(blocks.map((block) => block.type)) }, {}),
-    site: { ...tryItSite([file]), can: { reviews: true } },
+    site: { ...tryItSite([file], quickJobs(view)), can: { reviews: true } },
   };
 }
 

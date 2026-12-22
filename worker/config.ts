@@ -2,6 +2,7 @@ import { siteConfig } from "../site.config.ts";
 import { buildAutoReply, type AutoReply, type AutoReplyConfig } from "../src/content/auto-reply.ts";
 import { DEFAULT_FORM_SETTINGS, type FormSettings } from "../src/forms/schema.ts";
 import type { BookingConfig } from "../src/booking/schema.ts";
+import { reviewsOn } from "../src/edit-mode/capabilities.ts";
 import type { PaymentsConfig } from "../src/payments/config.ts";
 import { DEFAULT_ASK_SETTINGS, DEFAULT_BIG_ASKS, type AskSettings, type BigAsksSettings } from "./editor/edit-mode/ask/contract.ts";
 import { DEFAULT_TRY_IT, type TryItAiSettings, type TryItSettings } from "./editor/edit-mode/try-it/contract.ts";
@@ -118,6 +119,12 @@ export interface EditorConfig {
   editMode: boolean;
   /** Catalog editing (`editor.editMode.catalog.enabled`): true only while Edit mode is on too. */
   catalog: boolean;
+  /** Booking is set up (`booking`): with a booking section on a live page, Quick changes offers its job. */
+  booking: boolean;
+  /** Payments are set up (`payments`): with a gift card section on a live page, Quick changes offers its job. */
+  giftCards: boolean;
+  /** The reviews switch: Quick changes offers "Add a review" only while it is on. */
+  reviews: boolean;
   /** The ask box (`editor.editMode.ai`), resolved: `enabled` is true only while the editor and Edit mode are on too. The Worker also needs ANTHROPIC_API_KEY. */
   ask: AskSettings;
 }
@@ -225,6 +232,9 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     fixedMenu: config.fixedMenu === true,
     editMode,
     catalog: editMode && editor?.editMode?.catalog?.enabled === true,
+    booking: Boolean(config.booking),
+    giftCards: Boolean(config.payments),
+    reviews: reviewsOn(editor?.editMode),
     ask: { ...DEFAULT_ASK_SETTINGS, ...(editor?.editMode?.ai ?? {}), bigAsks: { ...DEFAULT_BIG_ASKS, ...(editor?.editMode?.ai?.bigAsks ?? {}) }, enabled: editMode && editor?.editMode?.ai?.enabled === true },
   };
 }

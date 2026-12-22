@@ -27,6 +27,15 @@ const uploadItems: UploadsSection["items"] = [
 ];
 const uploads: UploadsSection = { items: uploadItems, limits, now: "2026-01-01T12:00:00.000Z" };
 
+const jobs = [
+  { id: "closed-day", words: "We're closed or have different hours for a day", go: { screen: "business" as const, focus: "/hours" } },
+  { id: "regular-hours", words: "Change our regular hours", go: { screen: "business" as const, focus: "/hours" } },
+  { id: "announcement", words: "Put an announcement at the top of the site", go: { ask: "Put an announcement at the top that says " } },
+  { id: "fix-words", words: "Fix or change some words", go: { point: "words" as const } },
+  { id: "swap-photo", words: "Swap a photo", go: { point: "photo" as const }, where: { page: "/about", block: 1 } },
+  { id: "change-price", words: "Change a price", go: { point: "price" as const } },
+];
+
 const states: Record<string, string> = {
   "home with items": renderOwnerHome({
     ...base,
@@ -49,6 +58,7 @@ const states: Record<string, string> = {
   "confirm with uploads": renderConfirm({ ...base, proposal: { ...proposal, uploads: [{ id: "up000002", name: "Shop front", kind: "photo" }, { id: "up000003", name: "Price sheet", kind: "pdf" }] } }),
   "remove confirm": renderRemoveConfirm({ ...base, upload: uploadItems[1] }),
   "home with tiles, Edit mode on": renderOwnerHome({ ...base, proposals: [proposal], changes: [], editMode: true }),
+  "home with the Quick changes card": renderOwnerHome({ ...base, proposals: [proposal], changes: [], editMode: true, jobs }),
   connections: renderConnections({
     ...base,
     rows: [
@@ -243,5 +253,25 @@ test("a sandboxed frame cannot post the owner's form", async ({ page }) => {
   } finally {
     hostile?.close();
     server.close();
+  }
+});
+
+test.describe("the Quick changes card", () => {
+  for (const [width, columns] of [[390, 1], [1280, 2]] as const) {
+    test(`${width} wide: ${columns} column(s), 44px targets, a visible focus ring`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.setContent(renderOwnerHome({ ...base, proposals: [], changes: [], editMode: true, jobs }));
+      await expect(page.getByRole("heading", { level: 2, name: "What do you want to do?" })).toBeVisible();
+      const links = page.locator(".quick a");
+      await expect(links).toHaveCount(jobs.length + 1);
+      await expect(links.last()).toHaveText("More");
+      const xs = await links.evaluateAll((nodes) => new Set(nodes.map((n) => Math.round(n.getBoundingClientRect().x))).size);
+      expect(xs).toBe(columns);
+      for (const link of await links.all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await expect(links.first()).toBeFocused();
+      expect(await links.first().evaluate((node) => getComputedStyle(node).outlineStyle)).toBe("solid");
+    });
   }
 });
