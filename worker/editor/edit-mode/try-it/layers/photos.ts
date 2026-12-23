@@ -5,6 +5,8 @@
 export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds the photos, so they are kept smaller here than on a site. */
   PHOTO_HEAVY = 250000;
   PHOTO_LONGEST = 1200;
+  /* The tab holds each photo itself, so that is what is shown. */
+  previewUrl = photosBasePreview;
   photosAskOk = function () { return true; };
   photosAskNote = function () { return "Sample. On your own site this uses 1 ask for up to 6 photos."; };
 
