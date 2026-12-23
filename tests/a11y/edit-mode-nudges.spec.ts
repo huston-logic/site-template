@@ -199,7 +199,8 @@ test("the question goes when the owner does the thing by hand, and comes back wi
   await page.waitForTimeout(5500);
   await expect(question(page)).toBeHidden();
   await activate(page, bar(page).getByRole("button", { name: /^Undo/ }), touch);
-  // "Undid: ..." stands until the next tap.
+  // "Undid: ..." stands until the next tap, so the tap comes after it.
+  await expect(bar(page).getByText(/^Undid: /)).toBeVisible();
   await press(special(page).or(page.locator("h1")).first(), touch);
   await expect(page.locator("dialog[open], [contenteditable]").first()).toBeVisible();
   await page.keyboard.press("Escape");

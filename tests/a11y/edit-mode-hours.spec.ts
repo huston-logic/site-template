@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { sampleSite } from "../../src/content/sample-site";
 import { holdBack, activate, axeClean, headline, isTouch, openAsk, openMore, openScreen, ownerSession, pageFiles, press, sheet, typingBox, type OwnerRig, type RigOptions } from "./edit-sheet-support";
-import { announcement, closed, closureNotice, dayAfter, days, expectFits, laterLine, openHours, SAMPLE, save, says, special, weekly } from "./hours-support";
+import { openClosure, announcement, closed, closureNotice, dayAfter, days, expectFits, laterLine, openHours, SAMPLE, save, says, special, weekly } from "./hours-support";
 
 // Edit mode build 12, PR 4 as the signed-in owner sees it, over the real Worker routes and the editor's fakes. The sample page stands in
 // for a page with hours and an announcement (the template's own site has neither): its words are the rig's business and notice files.
@@ -91,7 +91,9 @@ test("a day off is one post and one step; changed hours typed before it are kept
   // The first Escape says it is not saved, the second leaves.
   await page.keyboard.press("Escape");
   await expect(says(second, "Not saved yet.")).toBeVisible();
-  await expect(second.getByRole("button", { name: "Save", exact: true })).toBeFocused();
+  // Why it was refused stays, and the cursor is on the box it is about.
+  await expect(second.getByRole("alert")).toContainText("You already have different hours for");
+  await expect(second.locator("input[aria-invalid=true]")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.sheet")).toBeHidden();
   await activate(page, bar(page).getByRole("button", { name: /^Undo: closed / }), touch);
@@ -684,4 +686,51 @@ test("a way out pressed while a save is on its way waits for the answer, and not
   await expect(closed).toBeHidden();
   expect(pointers()).toEqual(["/address"]);
   await expect(bar(page).getByRole("button", { name: "2 changes", exact: true })).toBeVisible();
+});
+
+test("Closed or different hours: a way out pressed during Save keeps the reason Save was refused for", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { today } = await start(page, context, browserName, touch);
+  const KEEP = "Not saved yet. Press Save to keep this, or leave again to drop it.";
+  const view = await openClosure(page, touch);
+  await view.getByLabel("Which day?").fill(dayAfter(today, 40));
+  const tick = view.getByLabel("Also say so at the top of the site");
+  await tick.check();
+  const words = view.getByLabel("Announcement", { exact: true });
+  await words.fill("We are closed that day. ".repeat(8).trim());
+  const alert = view.getByRole("alert");
+
+  const answer = await holdBack(page, "**/owner/edit/closure");
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
+  await page.keyboard.press("Escape");
+  await expect(view).toBeVisible();
+  answer.letGo();
+  await expect(alert.filter({ hasText: KEEP })).toBeVisible();
+  // The site's own reason stands in front of it, and the box it is about is marked and has the cursor.
+  expect((await alert.innerText()).trim()).toMatch(/^\S.*120.*\. Not saved yet\. Press Save to keep this, or leave again to drop it\.$/);
+  await expect(words).toHaveAttribute("aria-invalid", "true");
+  await expect(words).toBeFocused();
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await page.unroute("**/owner/edit/closure");
+
+  // No connection: that is said too, and no box is wrong, so the cursor is on Save.
+  const again = await openClosure(page, touch);
+  await again.getByLabel("Which day?").fill(dayAfter(today, 40));
+  let fail = (): void => undefined;
+  const held = new Promise<void>((go) => { fail = go; });
+  await page.route("**/owner/edit/closure", async (route) => { await held; await route.abort(); });
+  await press(again.getByRole("button", { name: "Save", exact: true }), touch);
+  await page.keyboard.press("Escape");
+  fail();
+  await expect(again.getByRole("alert").filter({ hasText: KEEP })).toContainText("Couldn't reach the site");
+  await expect(again.getByRole("button", { name: "Save", exact: true })).toBeFocused();
+  // Something new typed: the old reason is no longer about it.
+  await again.getByLabel("Which day?").fill(dayAfter(today, 41));
+  await press(again.getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(again.getByRole("alert")).toHaveText(KEEP);
+  await press(again.getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(again).toBeHidden();
 });

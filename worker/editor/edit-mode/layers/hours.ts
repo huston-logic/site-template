@@ -778,6 +778,8 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     sync();
 
     var err = hrErr("hl-closure-err");
+    /* What the screen held at the last Save, while its answer can still be on the screen. */
+    var tried = null;
     var refuse = function (text) {
       hrRefuse(err, /last day/.test(text) ? last : /closes at|real times|opening/.test(text) ? closes : /announcement/i.test(text) ? say1 : first, text);
     };
@@ -785,6 +787,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       hrClear(err, [first, last, opens, closes, say1]);
       var entry = read();
       hrSettle();
+      tried = hrTyped();
       var half = [first, last].filter(hrHalf)[0];
       if (half) { hrRefuse(err, half, REAL_DAY); return; }
       var wrong = HLClosure.specialHoursProblems([entry], today);
@@ -803,10 +806,20 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var typed1 = function () { return JSON.stringify([read(), box.checked, own ? say1.value : "", hrHalf(first), hrHalf(last)]); };
     var start = typed1();
     hrHold(function () { return typed1() !== start; }, function () {
-      hrClear(err, [first, last, opens, closes, say1]);
-      err.textContent = hrStays("", NOT_KEPT);
-      save.focus({ preventScroll: true });
-      showNear(err);
+      /* Why Save was just refused stays in front, with the cursor on the box it is about; once something has changed it is no longer true. */
+      var why = tried === hrTyped() ? err.textContent : "";
+      var about = why ? [first, last, opens, closes, say1].filter(function (n) { return n.getAttribute("aria-invalid") === "true"; })[0] : null;
+      tried = null;
+      if (!why) hrClear(err, [first, last, opens, closes, say1]);
+      err.textContent = (why + " " + hrStays("", NOT_KEPT)).trim();
+      hrFit();
+      var to = about || save;
+      /* After the key press: a date box that takes the focus while Escape is still being handled gets the same Escape, and one press would leave. */
+      window.setTimeout(function () {
+        if (!sh.open || !sh.body.contains(to)) return;
+        to.focus({ preventScroll: true });
+        showNear(about || err);
+      }, 0);
     });
   }
   /* What was kept, when it comes down, and the one other place it has to be said. */
