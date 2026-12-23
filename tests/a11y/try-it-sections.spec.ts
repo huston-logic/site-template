@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { ADD, axeClean, HEADLINE, HOME_LAST, isTouch, NEW_PAGE_HEADLINE, openScreen, order, OTHER_PAGE, press, SECOND_INDEX, SECOND_TEXT, sheet, SITE, watch, webkitHeaders, openMore, asText, fromChanges } from "./edit-sheet-support";
+import { ADD, axeClean, HEADLINE, HOME_LAST, isTouch, NEW_PAGE_HEADLINE, openScreen, order, OTHER_PAGE, press, SECOND_INDEX, SECOND_TEXT, sheet, watch, webkitHeaders, openMore, asText, fromChanges } from "./edit-sheet-support";
 
 // Sections in try-it mode (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S11), at phone width, as the sheet shows
 // them since build 5: add a section from the picker, move it, remove one and take it back, make a new page and go back, and Reset

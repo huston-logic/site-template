@@ -118,7 +118,6 @@ test("a price is a price field with words in it", () => {
 });
 
 test("jobs keep the file's order; an order list reorders and leaves out, and never brings back a job the site cannot do", () => {
-  const all = idsOf(starter);
   assert.deepEqual(idsOf(starter, {}, ["new-page", "gallery-photos", "booking-days", "closed-day", "new-page", "not-a-job"]), ["new-page", "closed-day"]);
   assert.deepEqual(jobsFor(JOBS, capabilities(view(starter)), []), []);
 });

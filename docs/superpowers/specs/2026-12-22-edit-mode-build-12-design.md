@@ -631,7 +631,9 @@ job can be done by a sentence in the demo yet: its ask line runs only the free c
 
 | # | Taps | Screens | Most choices | Taps after PR 2 | Screens | Most choices | After PR 3 | Screens | Most choices |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 3 | 2 | 47 | 2 | 1 | 46 | 2 | 1 | 46 |
+| 1 | cannot | - | - | cannot | - | - | 3 | 2 | 20 |
+| 2 | 3 | 2 | 47 | 2 | 1 | 46 | 2 | 1 | 26 |
+| 3 | cannot | - | - | cannot | - | - | 2 | 1 | 6 |
 | 4 | 4 | 3 | 13 | 2 | 1 | 5 | 2 | 1 | 5 |
 | 5 | 4 | 3 | 13 | 2 | 1 | 7 | 2 | 1 | 7 |
 | 7 | 3 | 2 | 12 | 2 | 1 | 4 | 2 | 1 | 4 |
@@ -643,31 +645,21 @@ job can be done by a sentence in the demo yet: its ask line runs only the free c
 | 15 | 6 | 3 | 13 | 6 | 3 | 15 | 6 | 3 | 16 |
 | 17 | 4 | 2 | 13 | 2 | 1 | 5 | 2 | 1 | 5 |
 | 18 | 4 | 2 | 13 | 3 | 2 | 5 | 3 | 2 | 5 |
-| 19 | 4 | 2 | 47 | 4 | 2 | 47 | 4 | 2 | 47 |
+| 19 | 4 | 2 | 47 | 4 | 2 | 47 | 4 | 2 | 20 |
 | 20 | 5 | 3 | 13 | 5 | 3 | 15 | 5 | 3 | 16 |
 | 22 | 4 | 2 | 13 | 3 | 1 | 8 | 3 | 1 | 8 |
-| 23 | 4 | 2 | 47 | 4 | 2 | 47 | 4 | 2 | 47 |
+| 23 | 4 | 2 | 47 | 4 | 2 | 47 | 4 | 2 | 20 |
 | 24 | 4 | 3 | 13 | 4 | 3 | 8 | 4 | 2 | 20 |
-| 25 | 6 | 3 | 13 | 6 | 3 | 8 | 6 | 2 | 20 |
+| 25 | 6 | 3 | 13 | 6 | 3 | 8 | 4 | 2 | 20 |
 | 26 | 4 | 3 | 13 | 2 | 1 | 5 | 2 | 1 | 5 |
 | 32 | 3 | 2 | 33 | 3 | 2 | 33 | 3 | 2 | 33 |
 | 33 | 4 | 3 | 13 | 4 | 3 | 8 | 4 | 2 | 20 |
 
-After PR 3 the same 21 jobs can be done and 13 meet their budget, at the same tap counts as after PR 2: no job got longer and
-none shorter enough to lower a ceiling. 19, 23, 24, 25 and 33 are now measured by way of Quick changes (the job's words),
-32 by its Style tile under "Everything else". 25 stays at 6 (budget 4): its two search fields and "Make the page" are the
-page form's own. The tiles are on the Quick changes screen itself, under "Everything else", not behind a row: a row would
+After PR 3, with the hours screens of PR 4 and the short screens the first-time owners asked for, 23 of the 33 jobs can be
+done and 16 meet their budget. New page is 4 taps (was 6). Closed or different hours is 3 by Quick changes (the day is not a
+tap) and one sentence does it alone. 19, 23, 24, 25 and 33 are measured by way of Quick changes, 32 by its Style tile under
+"Everything else". The tiles are on the Quick changes screen itself, under "Everything else", not behind a row: a row would
 have made Style one tap longer (4 taps).
-
-**After PR 4** (22 December). The three jobs it is about, from `npm run report:taps`; 15 of the 33 jobs now meet their budget.
-
-| # | Taps | Screens | Most choices | How |
-| --- | --- | --- | --- | --- |
-| 1 | 3 | 2 | 26 | Tap the hours, A day off or different hours, Save; or the one sentence "We're closed Friday" alone, which is how it meets its budget |
-| 2 | 2 | 1 | 26 | Tap the hours, Save (46 choices before: the hours have a screen of their own) |
-| 3 | 2 | 1 | 6 | Tap the announcement, Done; its last day is in the same card |
-
-Social links and Areas served (19 and 23) keep their 4 taps; the most choices on their screen went from 47 to 29.
 
 ## 12. Pull requests, in order
 

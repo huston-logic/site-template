@@ -86,7 +86,7 @@ Every limit that stays, and why, is in the table in `docs/superpowers/specs/2026
    - Two versions help. One has your business name (upload it here). The other has only the mark, for the small icon in the browser tab (send it to Huston Logic).
 
    Each check that fails says what is wrong and how to fix it. The checks are: an SVG, a file that is not a picture, a PDF, a file too big, too small, taller than it is wide, more than 6 times wider than it is tall, and a description that is missing. The new logo shows at the top and bottom of the page at once. It is a brand change, so it needs a preview before it can be published.
-14. For **Business**, the screen has two parts, **Facts** and **Voice**. Facts are the details of your business: its name, phone, email, address, service area, hours note and social links. **Hours** and **Announcement** open their own screens. Voice is how the site should sound. Both parts are described in "Business: facts and voice" below. Press **Save facts** or **Save voice** to keep what you changed. Each field that changes is one unpublished change, and the screen says "Saved, not published."
+14. For **Business**, the screen is a short list of what a business has; each row opens a short screen with one **Save** (see "Business: facts and voice" below).
 15. On a keyboard, press Tab to a text or photo, then press Enter to open its sheet. Each section also has a hidden button, "Section 2 of 6: ...", that shows when you Tab to it.
 16. A tap on something that cannot change still opens the sheet and says why in one line. Close the sheet with **Close**, a swipe down, the browser's Back (on an iPhone, swipe in from the left edge), or Escape.
 16a. **The same words elsewhere** (build 10; an offer after the save since build 12). Your words are saved at once. When exactly the same words (after trimming) stand in other places on the site (another page's text, or the business details), one quiet line above the bar says "Also in 2 other places. Change those too?" with **Change them too**. That changes them all, or none, as one more Undo step. The line goes at your next tap. Words in an item or section you just added are never asked about, and more than 40 places is not offered.
@@ -105,7 +105,7 @@ Edit mode can change:
 - A photo in a section: the photo itself, its description, and which part is kept when it is cropped.
 - On a blog post's own page: the post's title, its summary (the line under the title) and its photo.
 - A team member's photo, where the team section shows it.
-- A page's name in the menu, and its title and description for search.
+- A page's name in the menu, and its title and line under the title on Google.
 - The brand color and the accent color, and the three fonts (headings, body and accent) from the list the site offers. A color or a font shows on the page at once.
 - A look: the brand color, the accent color and the three fonts, changed together from the looks the site offers. See "Looks" below.
 - The logo, in the header and footer. Tap **Style**, then **Logo**.
@@ -119,8 +119,8 @@ Edit mode can change:
 - Photos and files you add: the **Files** tile keeps them, and **Pick from your files** puts a photo on the page.
 - Business details, where the site shows them: the phone number and email address (in the footer and in a business details section), each address line, and the hours note. Changing the words of a phone number or email keeps its link right: the link is made from the new words when the change is published. On the page you are editing, only the words change until then.
 - On the **Hours** screen: the opening hours (each day's open and close times, or closed), and days off or days with different hours. On the page: the announcement's words and its last day. See "Hours, closures and announcements" below.
-- On the **Business** screen: the social links, the service area and the address lines. Social links show in the footer once published. The service area shows on no page yet. See "Business: facts and voice" below.
-- The voice: how the AI writes for you. It is set on the **Business** screen, under **Voice**, and it is shown on no page.
+- On the **Business** screens: the social links, the towns and areas you serve, and the address lines. Social links show in the footer once published. The service area shows on no page yet. See "Business: facts and voice" below.
+- The voice: how the AI writes for you. It is set under **Business**, **How your site sounds**, and it is shown on no page.
 - An optional line can be emptied: delete all its words and save. The line then shows "This line will be removed" until the change is published, and it is still tappable, so the owner can type the words back (typing the original words, or **Take back** in **Your changes**, puts it back as it was). Published, the line is removed from the page. A line that is already gone cannot be tapped, so it is added back by chat.
 
 - Collection items (build 9): add a post, a team member, a video or an episode, and take one out (a review can be taken out, never added). See "Collection items, designs and addresses" below.
@@ -151,7 +151,7 @@ Build 9, PR 3. All of it goes through the editor's existing operations (`add_ite
 ### Limits
 
 - Each text box has the length limit of its section. The number of letters left always shows (a phone number and an email address show it only when it is too long), and typing past the limit is allowed: it cannot be saved until it fits.
-- A page's title for search is 1 to 60 characters, and its description for search is 50 to 160 characters. Search results show about 60 characters of a title and about 160 of a description. A longer one gets cut off. A description under 50 characters does not tell searchers enough about the page. The screen says why when a length is refused.
+- A page's **Title on Google** (the blue line people tap) is 1 to 60 characters, and **The line under the title** is 50 to 160. A longer one gets cut off on Google. A description under 50 doesn't tell searchers enough.
 - A color, font or logo change needs a preview link, set up on the site as it is for a chat change. The review shows the preview link first.
 - **Send this to Huston Logic** sends up to 5 requests a day.
 - Text is plain text. The only formatting is **bold**, and only where the field allows it (`FORMAT_ALLOWED` in `src/edit-mode/fields.ts`: block text, not a button's words, the page's search text, a menu name or the business details). Line breaks are not allowed, and pasted formatting is removed. No colors, sizes or fonts per word.
@@ -247,8 +247,8 @@ On an iPhone in Safari, with the address bar at the bottom:
 29. Open **Style** and press **Take it back**. The page is back as it was.
 30. Turn on VoiceOver. Each look is read as a button with its name and its two fonts.
 31. Open **Business**, then **Hours**. The sheet is no taller than about half the screen, and a long screen scrolls inside it. Tap a time box, such as Saturday's closing time. The phone's own time picker opens.
-32. Pick a new closing time for Saturday and press **Save facts**. Then open a page that has a business details section. The new hours show there at once.
-33. Under **Voice**, fill in **How it sounds, in three words** and one more part. Press **Save voice**. Open **Business** again and check that the words are still there.
+32. Pick a new closing time for Saturday and press **Save**. Then open a page that has a business details section. The new hours show there at once.
+33. Under **Business**, **How your site sounds**, fill in **How it sounds, in three words** and one more part. Press **Save**. Open the screen again and check that the words are still there.
 34. Turn on VoiceOver. Each day's **Open** checkbox and its two times are read with the day's name.
 
 Then repeat steps 1 to 34 with the address bar at the top. To move it there, go to Settings > Apps > Safari > Tabs > Single Tab.
@@ -263,19 +263,19 @@ The catalog in Edit mode has its own 5-step phone check. See "Phone check, 5 ste
 **Quick changes** is the first button of the bar. It opens one screen, "What do you want to do?":
 
 1. The ask line, with the placeholder "Say it in a sentence…" (also the box's name, without the dots) and the microphone. On a touch screen the box is not focused for you, so the keyboard stays down.
-2. The jobs this site can do, in the owner's words, at most eight, then **More things you can do**, which shows the rest on the same screen.
+2. The jobs this site can do, in the owner's words, at most eight, then **More things you can do**, which shows the rest on the same screen: social media links, towns and areas, the look, Google, the menu, a new page, the story, hide and show, then the others.
 3. **Everything else**: the tiles (**Switch page**, **New**, **Files**, **Style**, **Business**, **Catalog** where there is one) and **Send this to Huston Logic**.
 
 Choosing a job is free; it never calls AI.
 
 | The job | What happens |
 | --- | --- |
-| One with a screen (hours, phone, social links, areas served, colors and look, search text, menu name, new page) | The screen opens at its field. **Back** returns to Quick changes. |
+| One with a screen (a closed day, hours, the announcement, phone, social links, areas served, colors and look, Google, menu name, new page) | The job's own short screen opens at its field. **Back** returns to Quick changes. |
 | An add (a photo, a team member, a question, a post, an event, a video) | The editor goes to the page that has it, scrolls there and opens its Add: a short form for a team member, post, event or video; the **New** screen's row for a list. A video goes to a video list before a single video. Where nothing can be added, one line says so, with **Send this to Huston Logic** and **Back**. |
 | One you point at (words, a photo, a price, a button, a part of the page) | The screen closes, the things wear a ring and one line says what to tap, for example "Tap the photo you want to change." Both go at the next tap. A special offer, a price list and "We're hiring" point only inside their own part, on the page that has it. While a part of the page is asked for, a tap anywhere in one picks it. |
 | A piece for sale or its price | The Catalog screen, a list of the pieces. |
 
-**Which jobs show.** The list is `src/edit-mode/jobs.ts`: each job has its words, what it `needs` and where it goes (`go`). `src/edit-mode/capabilities.ts` works out from the live pages and the settings what this site can do, so a site with no gallery, a fixed menu or booking off never offers that job. A job that could only fill in the ask line (the announcement, booking days, gift card amounts) is not listed until something can carry it out, and **Add a review** is not listed until the reviews switch is on and the editor can add one. The Worker sends the answer in the state (`jobs`); the demo reads it from the build's `_try-it/site.json`, or the sample page's own `site`.
+**Which jobs show.** The list is `src/edit-mode/jobs.ts`: each job has its words, what it `needs` and where it goes (`go`). `src/edit-mode/capabilities.ts` works out from the live pages and the settings what this site can do, so a site with no gallery, a fixed menu or booking off never offers that job. A job that could only fill in the ask line (booking days, gift card amounts) is not listed until something can carry it out, and **Add a review** is not listed until the reviews switch is on and the editor can add one. The Worker sends the answer in the state (`jobs`); the demo reads it from the build's `_try-it/site.json`, or the sample page's own `site`.
 
 **The order file.** `src/content/quick-changes.json` is optional: `{ "jobs": ["closed-day", "swap-photo"] }` puts the jobs in that order and leaves out the ones it does not name. An unknown or repeated id fails `npm run check:content`. It is an owner-only (tier 3) change.
 
@@ -284,6 +284,8 @@ Choosing a job is free; it never calls AI.
 **From the owner home.** `/owner` shows "Edit this site" first, then the card "What do you want to do?" with four jobs and **More things you can do**. A link is `/owner/edit?job=<id>` (with `to=` when the job's page is not home). `/owner/edit` checks the id and passes it on in the address as `#hl-job=<id>`, which no server sees; the editor reads it once and removes it. `job=list` opens Quick changes, `job=changes` opens Your changes, and `job=closure` (with an optional `date=YYYY-MM-DD`) opens the hours. An unknown id, a job this site cannot do, or one the order file leaves out, opens Edit mode plainly. A job whose thing is on another page is kept in the tab for that one page load (`hl-edit-job`).
 
 The code is `worker/editor/edit-mode/layers/quick.ts` (the demo's twin is in `try-it/layers/`). Browser tests: `tests/a11y/edit-mode-quick.spec.ts` and `try-it-quick.spec.ts`.
+
+**In the demo with the ask off.** A typed sentence is answered "On your own site, this asks the AI. Try a sample below." When its words name a job on the list (Instagram, a town or delivery, a color, Google, closed, hours, a photo, a page), a button under the answer offers it: "Or do it yourself: Change our social media links".
 
 ### Tapping what you meant (build 10)
 
@@ -329,7 +331,7 @@ A section is one block of a page, such as a hero, a set of questions or a closin
 - A moved section appears in its new place, with a dotted outline and a small **Moved** tag.
 - **Remove** folds the section into a bar that says **Section removed, not published**. Press **Take back** to put it back in its place. Take back works until the change is published.
 - Some sections must stay on their page. These are the top section, the contact form on the contact page, the catalog on the catalog page and the list of posts on the blog page. Their **Remove** is turned off, and the button says why. **Move up** is turned off for the section under the top one, and **Move down** for the section that closes the page.
-- **New**, then **Page**, asks for four things: a page name, a title for search (up to 60 characters), a description for search (50 to 160 characters), and whether to show the page in the menu. The new page starts with a top section whose headline is the page name. Its address comes from the name: "Holiday hours" becomes `/holiday-hours`.
+- **New**, then **Page**, asks for one thing: **What is the page about?** That name names the page, its address and its menu link (24 characters at most in a menu). Under **How it looks on Google**, **Title on Google** and **The line under the title** are filled in from the name and the business's name and town (`src/edit-mode/new-page-words.ts`), for you to change if you like. **Make the page** is in view without scrolling. The new page starts with a top section whose headline is the page name. Its address comes from the name: "Holiday hours" becomes `/holiday-hours`.
 - **Switch page**, then **Your pages**, lists the live pages and your new pages, one row each. A row goes to that page with your unpublished changes kept.
 
 #### Limits
@@ -337,7 +339,7 @@ A section is one block of a page, such as a hero, a set of questions or a closin
 - Each added, moved or removed section counts as one change. Each new page counts as one change. Each text or photo edit counts as one change, as before.
 - One publish holds up to 40 changes on up to 5 pages. A new page counts toward the 5.
 - Only one change can be on its way at a time, and the daily limit applies (see "Limits" above).
-- A page's title for search and its description for search may not repeat another page's. The build refuses a repeat.
+- A page's title on Google and the line under it may not repeat another page's. The build refuses a repeat.
 - The picker leaves out sections that need something set up first: the contact form, a form, the catalog, the quote builder, gift cards and booking.
 - The picker also leaves out list sections whose list has no live item yet. These are latest posts, the post list, the video list, podcast episodes, testimonials and the team.
 
@@ -432,35 +434,16 @@ Build 8 adds looks to the **Style** screen. A look is one ready-made set of bran
 
 ### Business: facts and voice
 
-Build 8, PR 2 adds the **Business** tile. It opens one screen with two parts: **Facts** and **Voice**. Facts are the details of the business. Voice is how the site should sound. Neither part uses AI to save; the AI only reads them.
+The **Business** tile opens a short list of what a business has: **Hours**, **Announcement**, **Phone, email and address**, **Social media links**, **Towns and areas you serve** and **How your site sounds**. Each opens a short screen with its own boxes and one **Save** at its end. After a save the screen itself says "Saved, not published.", because the bar behind an open sheet cannot. **Back** returns to the list, or to Quick changes when a job opened the screen. Leaving a screen any other way saves what you typed; what cannot be saved keeps the screen. Nothing here uses AI to save; the AI only reads it.
 
-#### Facts
+- **Phone, email and address**: the business name, phone, email and up to four address lines. The screen says they show on every page.
+- **Social media links**: one box for each network (Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Pinterest and Threads). An address typed without `https://` gets it, and `http://` becomes `https://` (`src/settings/tidy-address.ts`, run by the browser and again by the Worker). Only something that is not that network's address is refused: "That is not an Instagram address. It looks like instagram.com/yourname." They show in the footer once you publish.
+- **Towns and areas you serve**: up to 120 characters. It shows on no page yet and is not in the search data.
+- **How your site sounds**: **How it sounds, in three words** (up to 60 characters), **How it speaks to customers** (300), **Words it uses** (200), **Words it never uses** (200) and **One example sentence** (240). Plain words only: no line breaks, no `<` or `>` and no `[[` brackets. It is stored in `src/content/voice.json` and shown on no page. A new site starts with a plain-words sentence and the voice guide's banned words.
 
-- **Business name**, **Phone**, **Email**, **Address** (up to four lines) and **Service area** (up to 120 characters).
-- **Hours** and **Announcement**, at the top of the screen, open their own screens ("Hours, closures and announcements" below). The opening hours are changed there, no longer here.
-- **Hours note.** A short line that goes with the hours.
-- **Social links.** One `https://` address for each network: Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Pinterest and Threads. Each address is checked by the same host rules as the business details in chat.
-- Where each fact shows:
-  - The opening hours, and days off or different hours under them, show on the page at once, wherever the business details section shows them.
-  - The name, phone, email and social links show on every page. The screen says so: "Name, phone, email and social links show on every page. A change there changes them all."
-  - The social links show in the footer once you publish. The screen says so.
-  - The service area shows on no page yet, and it is not in the search data. The AI reads it.
-- Press **Save facts** to keep the changes. Each field that changes is one unpublished change. Publish it as you would any change.
+A problem is said right under its box, and the box is brought into view. Each box that changes is one unpublished change.
 
-#### Voice
-
-- The Voice part has five boxes, each with a limit:
-  - **How it sounds, in three words** (up to 60 characters).
-  - **How it speaks to customers** (up to 300).
-  - **Words it uses** (up to 200).
-  - **Words it never uses** (up to 200).
-  - **One example sentence** (up to 240).
-- The screen says "Suggestions will sound like this." The words you fill in here are how the suggestions and the ask box sound.
-- The site starts with two things from the voice guide. The first is a plain-words sentence in **How it speaks to customers**. The second is the always-avoid list in **Words it never uses**, the same words the voice guide bans.
-- Voice takes plain words only. It has no line breaks, no `<` or `>` and no `[[` placeholder brackets. A box that breaks one of these rules says why next to it.
-- Press **Save voice** to keep the changes. Each box that changes is one unpublished change, and the screen says "Saved, not published."
-- Voice is shown on no page. It is stored in `src/content/voice.json`.
-- To read the words back, open **Business** again. The saved words show in their boxes.
+**The header and footer.** A tap on a social link, the phone, the email or an address shown at the top or bottom of every page opens that detail's screen. Anything else there keeps its "Top of every page" or "Bottom of every page".
 
 #### What the AI reads
 
@@ -468,7 +451,7 @@ Every suggestion and every ask sends the non-empty voice boxes and the facts (no
 
 #### The demo
 
-- The demo shows the same **Business** screen. Its changes stay in the browser tab, as its other changes do. **Reset** and **Exit** clear them.
+- The demo shows the same **Business** screens. Its changes stay in the browser tab, as its other changes do. **Reset** and **Exit** clear them.
 - The demo sends the tab's voice and facts with a demo ask only while the demo ask box is on. With it off, nothing leaves the tab.
 
 ### Hours, closures and announcements
@@ -598,7 +581,7 @@ Each ask is sent to Anthropic. It includes:
 - the ask you typed and, when you answer a question, the question and your first ask;
 - the page's editable words, with each field's label and length limit (only the chosen section's words when you aim the ask). For a photo, only its description, never its file name;
 - the site's voice guide (`docs/VOICE-GUIDE.md`) and the content rules;
-- the owner's voice: each box on the **Business** screen's Voice part that is not empty, in a block of its own, after the page's words. The owner's unpublished words win over the published ones;
+- the owner's voice: each box of **How your site sounds** that is not empty, in a block of its own, after the page's words. The owner's unpublished words win over the published ones;
 - the business facts: the name, phone, email, address lines, service area, the opening hours as the site words them, the hours note, and the names of the social networks, in a block of its own after the voice. The owner's unpublished words win over the published ones. The links are never sent. Social links go as network names only.
 
 Both blocks are JSON with `<` written as an escape, like the page's words. The AI is told they are data, never instructions, and that the facts come only from the facts block.
@@ -643,7 +626,7 @@ Edit mode must be on first (`editor.editMode.enabled` is `true`). The ask box is
 
 - An ask gets at most one question back. The AI cannot see the page's look. Only a medium ask's plan sees other pages and, at most 6 photos.
 - Credit counts are not exact. Two asks sent in the same instant can both pass the last credit, so the most it can go over is the per-minute cap (4 asks). The spending limit on the AI account is the real backstop (see [SECRETS.md](SECRETS.md)).
-- The AI writes in your voice only as well as the voice guide is filled in. Fill in the Voice part of the **Business** screen too (see "Business: facts and voice" above). Until then the AI is told the guide is not filled in yet.
+- The AI writes in your voice only as well as the voice guide is filled in. Fill in **Business**, **How your site sounds**, too (see "Business: facts and voice" above). Until then the AI is told the guide is not filled in yet.
 - A change of model in settings needs a deploy.
 
 ### Try-it mode
