@@ -1132,7 +1132,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".crow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 0;border-bottom:1px solid " + C.line + "}",
       ".crow .ctext{flex:1 1 12rem;min-width:0;display:flex;flex-direction:column;align-items:flex-start;overflow-wrap:anywhere}",
       ".crow .cmain{font-weight:600;padding:4px 0}",
-      ".crow a{padding:0 6px 0 0;min-height:44px;text-align:left}",
+      ".crow a,.crow .ctext button{padding:0 6px 0 0;min-height:44px;text-align:left}",
       ".crow .cnote{font-size:.9375rem}",
       ".crow .cwhere{color:" + C.muted + ";font-size:.9375rem}",
       ".thumbs{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
@@ -6212,7 +6212,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     rows.forEach(function (row) {
       var li = el("li", "crow");
       var main = el("div", "ctext");
-      if (opts.links && row.href) {
+      if (opts.links && row.href && drawnHere(row.href)) {
+        /* No link: its address is not this page's, and on the sample it can be a page of another site. */
+        var lead = button(row.text, "linkbtn", function () { showRow(row); });
+        lead.setAttribute("aria-label", row.text + ", on " + row.where);
+        main.appendChild(lead);
+      } else if (opts.links && row.href) {
         var a = el("a", "", row.text);
         a.setAttribute("href", pageHref(row.href));
         a.setAttribute("aria-label", row.text + ", on " + row.where);
@@ -6305,6 +6310,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     document.addEventListener("keydown", off, true);
     return true;
   }
+  /* In the demo a new page is drawn in place, so its address leads nowhere. */
+  function drawnHere(path) {
+    return !!lay.inPlace && ((st && st.newPages) || []).some(function (p) { return p.path === path; });
+  }
   function afterPop(run) {
     if (sh.ignorePop === 0) { run(); return; }
     var done = false;
@@ -6347,7 +6356,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       return;
     }
     /* In the demo a new page is drawn here, not loaded. */
-    if (lay.inPlace && ((st && st.newPages) || []).some(function (p) { return p.path === row.href; })) {
+    if (drawnHere(row.href)) {
       Promise.resolve(gotoNewPage(row.href)).then(function () { if (pagePath === row.href) showRow(row); });
       return;
     }
