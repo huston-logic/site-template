@@ -103,6 +103,12 @@ test("six photos in three taps: one Add, Describe them for me, Save: one request
   await activate(page, bar(page).getByRole("button", { name: "1 change", exact: true }), touch);
   await expect(sheet(page, "Your changes").getByText(/^Added 6 photos to this part of the page: “.+”$/)).toBeVisible();
   await axeClean(page);
+  // Its row leads to the gallery.
+  await activate(page, sheet(page, "Your changes").getByRole("link", { name: /^Added 6 photos/ }), touch);
+  await closed(page);
+  await expect(page.locator("[data-hl-found]")).toHaveCount(1);
+  await expect(gallery(page).and(page.locator("[data-hl-found]"))).toBeInViewport();
+  await activate(page, bar(page).getByRole("button", { name: "1 change", exact: true }), touch);
   await activate(page, sheet(page, "Your changes").getByRole("button", { name: /^Take back: Added 6 photos/ }), touch);
   await expect(gallery(page).locator('[data-hl-item="new"]')).toHaveCount(0);
 });

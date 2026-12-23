@@ -416,6 +416,19 @@ describe("the answers", () => {
     assert.deepEqual(site.stored("nudge:site"), { firstSeen: "2026-03-10", lastPhoto: "2026-03-20" });
   });
 
+  test("photos added several at once count too", async () => {
+    const site = await make({ "src/content/pages/work.json": work }, QUIET);
+    await site.ask();
+    const form = new FormData();
+    form.append("file", new File([JPEG], "shelves.jpg", { type: "image/jpeg" }));
+    await site.rig.handle(new Request(`${RIG_SITE}/owner/uploads`, { method: "POST", headers: { "Cf-Access-Jwt-Assertion": await accessToken(), origin: RIG_SITE }, body: form }));
+    const [{ id }] = (await site.rig.t.editor.uploads()).data;
+    site.rig.t.now.value = new Date("2026-03-20T18:00:00.000Z");
+    const added = await site.json("/owner/edit/layout", { page: "/work", action: "add-item", block: 1, list: "/photos", items: [{ image: { src: `upload:${id}`, alt: "The new shelves by the door" } }, { image: { src: "/images/team.png", alt: "Everyone at the counter" } }] });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    assert.deepEqual(site.stored("nudge:site"), { firstSeen: "2026-03-10", lastPhoto: "2026-03-20" });
+  });
+
   test("Not now hides it for 30 days for that owner only", async () => {
     const site = await make(WITH_HOURS, "2026-11-25T18:00:00.000Z");
     const id = THANKS;

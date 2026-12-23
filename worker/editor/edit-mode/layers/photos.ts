@@ -316,6 +316,8 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     var job = quickJob(wanted.id);
     if (dead || session || sh.open || !job || job.go.add !== "gallery" || !job.where || job.where.page !== pagePath || !pointPhotos(job.where.block)) { photosArrive(wanted); return; }
     hintDone();
+    /* Straight from a tap on this page (the question's Add photos) the browser still opens the chooser; closed with nothing picked, the ring stays. */
+    if (navigator.userActivation && navigator.userActivation.isActive && openPhotosJob(job.where.block) && !sh.open) pointPhotos(job.where.block);
   };
 
   function photoRoom(list) {

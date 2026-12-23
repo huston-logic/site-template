@@ -136,9 +136,10 @@ test("a post with a heading, bold words, a list and a link is saved as those par
   // The "New, not published" tag stands above the day, never over it.
   expect(await fresh.evaluate((node) => parseFloat(getComputedStyle(node, "::before").bottom) - node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(-1);
   await activate(page, bar(page).getByRole("button", { name: "1 change", exact: true }), touch);
-  await expect(sheet(page, "Your changes").getByText("New post: Rye is back")).toBeVisible();
-  await page.keyboard.press("Escape");
+  // Its row leads to the post where it stands.
+  await activate(page, sheet(page, "Your changes").getByRole("link", { name: /^New post: Rye is back/ }), touch);
   await closed(page);
+  await expect(page.locator('[data-hl-newdoc="posts/rye-is-back"][data-hl-found]')).toBeInViewport();
   // It opens again whole, until it is published.
   await activate(page, touch ? fresh : fresh.getByRole("button", { name: /^Rye is back/ }), touch);
   await expect(view(page, "Change this post").locator(".pbox a")).toHaveText("rye");
