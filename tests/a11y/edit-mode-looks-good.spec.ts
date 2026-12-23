@@ -10,6 +10,7 @@ import { activate, assets, axeClean, changeWords as typeWords, fromChanges, head
 const LONG = "Slow bread, honest prices, strong coffee and somewhere warm to sit down on market days";
 const CHECKING = "Checking how it looks\u2026";
 const BEFORE = "Before you publish";
+const PART = "Some changes could not be checked from this page. You can still publish.";
 const GOING = "Going live. About five minutes. You can close this.";
 
 /** The rig's own insides that these specs reach: a draft change without the screen, and the Worker's outside requests. */
@@ -412,6 +413,21 @@ test("words that could not be measured from this page: no Looks good, and one li
   const ready = sheet(page, BEFORE);
   await expect(ready.getByText("Some changes could not be checked from this page. You can still publish.", { exact: true })).toBeVisible();
   await expect(ready.getByText("Looks good.")).toHaveCount(0);
+});
+
+test("nothing found, but not everything could be checked: the line is read out, and the keyboard is on Publish", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await ownerSession(page, context, browserName);
+  await page.goto("/");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, headline(page), touch, "Fresh bread daily");
+  // The Worker's part of the check never answers.
+  await page.route("**/owner/edit/looks", (route) => route.abort());
+  await publish(page, touch);
+  const ready = sheet(page, READY);
+  await expect(ready.locator("p.help").getByText(PART, { exact: true })).toBeVisible();
+  await expect.poll(() => aloud(page)).toBe(PART);
+  await expect(ready.getByRole("button", { name: "Publish" })).toBeFocused();
 });
 
 test("an eleventh outside link is asked in the next look, never taken as answering", async ({ page, context, browserName }, testInfo) => {
