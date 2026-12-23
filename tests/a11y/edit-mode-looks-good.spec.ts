@@ -410,7 +410,7 @@ test("words that could not be measured from this page: no Looks good, and one li
   await publish(page, touch);
   // (The new part's example words are a warning of their own.)
   const ready = sheet(page, BEFORE);
-  await expect(ready.getByText("Not everything could be checked from this page.", { exact: true })).toBeVisible();
+  await expect(ready.getByText("Some changes could not be checked from this page. You can still publish.", { exact: true })).toBeVisible();
   await expect(ready.getByText("Looks good.")).toHaveCount(0);
 });
 
@@ -437,7 +437,7 @@ test("an eleventh outside link is asked in the next look, never taken as answeri
   await publish(page, touch);
   await expect(warning(page, "caps")).toBeVisible();
   await expect(warning(page, "link")).toHaveCount(0);
-  await expect(sheet(page, BEFORE).getByText("Not everything could be checked from this page.")).toBeVisible();
+  await expect(sheet(page, BEFORE).getByText("Some changes could not be checked from this page. You can still publish.")).toBeVisible();
   await activate(page, warning(page, "caps").getByRole("button", { name: /^Use normal capitals/ }), touch);
   await expect(warning(page, "link")).toContainText(new URL(last).host + new URL(last).pathname);
   expect(asked[asked.length - 1]).toBe(last);
