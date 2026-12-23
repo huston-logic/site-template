@@ -688,3 +688,11 @@ export async function fillNewItem(page: Page, touch: boolean, words = "Fresh wor
   }
   await expect(card).toHaveCount(0);
 }
+
+/** An answer held back until the test lets it go: a wait in milliseconds is over too soon on a busy machine. */
+export async function holdBack(page: Page, url: string): Promise<{ letGo: () => void }> {
+  let letGo = (): void => undefined;
+  const held = new Promise<void>((go) => { letGo = go; });
+  await page.route(url, async (route) => { await held; await route.fallback(); });
+  return { letGo };
+}

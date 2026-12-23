@@ -2,7 +2,7 @@
 // made ready in the browser, one screen of new photos, one save; a small photo; each limit said when photos are added; a slow-down.
 // Phone (390 wide, touch) and 1280 by 800 by keyboard alone.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, changeWords, chooseFile, exampleItems, isTouch, openOwnerDemo, sheet, subjectAtTop, toReview } from "./edit-sheet-support";
+import { activate, axeClean, changeWords, chooseFile, exampleItems, holdBack, isTouch, openOwnerDemo, sheet, subjectAtTop, toReview } from "./edit-sheet-support";
 
 type File = { name: string; mimeType: string; buffer: Buffer };
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
@@ -352,12 +352,16 @@ test("leaving loses nothing: photos on their way, their words and a caption are 
   await boxes(page).nth(1).fill("Two loaves on a board");
   await boxes(page).nth(2).fill("The shop front in the morning");
   // A refusal that comes back after the screen is closed is said in the bar, and the photos still wait.
+  let refuse = (): void => undefined;
+  const closedNow = new Promise<void>((go) => { refuse = go; });
   await page.route("**/owner/edit/layout", async (route) => {
-    await new Promise((go) => setTimeout(go, 600));
+    await closedNow;
     await route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ ok: false, message: "No.", problems: ["That could not be added just now."] }) });
   }, { times: 1 });
   await activate(page, save(page), touch);
   await page.keyboard.press("Escape");
+  await closed(page);
+  refuse();
   await expect(bar(page).getByText("That could not be added just now.")).toBeVisible();
   await activate(page, add(page), touch);
   await activate(page, save(page), touch);
@@ -377,10 +381,11 @@ test("waiting photos can be dropped; a closed screen spends no further ask, and 
   await choose(page, touch, files(8));
   await expect(boxes(page)).toHaveCount(8);
   await expect(sheet(page).getByText(/^Uses 2 of your AI asks\./)).toBeVisible();
-  await page.route("**/owner/edit/ask/describe", async (route) => { await new Promise((go) => setTimeout(go, 700)); await route.fallback(); });
+  const answer = await holdBack(page, "**/owner/edit/ask/describe");
   await activate(page, sheet(page).getByRole("button", { name: "Describe them for me" }), touch);
   await page.keyboard.press("Escape");
   await closed(page);
+  answer.letGo();
   await page.waitForTimeout(1500);
   expect(asked).toHaveLength(1);
   await activate(page, add(page), touch);

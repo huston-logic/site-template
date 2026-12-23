@@ -611,11 +611,45 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
   function postAskSend(title, notes) { return ASKHOOK.tidy(title, notes); }
   function postAskNote() { return "Turns your notes into a post in your site's voice. " + askCost(2); }
 
+  /* The line for a post left unsaved. It is said when the sheet closes, whatever has or has not come back by then, and goes before
+     everything else above the bar: the saved line, the offers, the hint over Publish and the site's question wait for it. */
+  var POST_UNSAVED = "Your post isn't saved yet. Open it again to finish it.";
+  /* The post whose screen was left with something kept, until the line has been said. */
+  var postLeft = "";
+  function postUnsaidUp() { return (ui.good.textContent + ui.alert.textContent).indexOf(POST_UNSAVED) >= 0; }
+  /* why: what went wrong meanwhile, said first. */
+  function postUnsaid(why) {
+    if (!why && postUnsaidUp()) return;
+    if (ui.also) dropAlso();
+    if (LG.label) { lgUnlabel(); LG.labelWaits = true; }
+    ui.savedWaits = false;
+    say((why ? why + " " : "") + POST_UNSAVED, !why);
+    /* The next tap clears the line; what waited behind it has its turn once that tap is over. */
+    document.addEventListener("pointerdown", function () { window.setTimeout(function () { showSaved(); showAlso(); }, 400); }, { capture: true, once: true });
+  }
+  function postUnsaidDone() { postLeft = ""; if (postUnsaidUp()) say(""); }
+  var postBaseAfter = afterClose;
+  afterClose = function () {
+    var id = postLeft;
+    postLeft = "";
+    /* A save on its way says itself how it went. */
+    if (id && postKept[id] && !postSending[id]) postUnsaid("");
+    postBaseAfter();
+  };
+  var postBaseSaved = showSaved;
+  showSaved = function () {
+    if (postUnsaidUp()) { ui.savedWaits = false; return; }
+    postBaseSaved();
+  };
+  var postBaseAlso = showAlso;
+  showAlso = function () { if (!postUnsaidUp()) postBaseAlso(); };
+
   /* o: item (a post added in this draft), doc (one on the site); neither for a new one. */
   function postView(o) {
     var live = !!o.doc;
     var id = live ? o.doc.key : o.item ? o.item.key : "new";
     var had = { title: "", summary: "", photo: null, nodes: [] };
+    postUnsaidDone();
     if (o.item) {
       var made = o.item.post || {};
       had = { title: o.item.values.title || "", summary: o.item.values.description || "", photo: made.image || null, nodes: HLPost.nodesFromBody(Array.isArray(made.body) ? made.body : []) };
@@ -720,7 +754,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       } else choose.addEventListener("click", function () {
         if (choose.getAttribute("aria-disabled") === "true") return;
         var here = function () { return onShow(); };
-        var tell = function (text) { if (here()) err.textContent = text || ""; else if (text) say(text); };
+        var tell = function (text) { if (here()) err.textContent = text || ""; else if (text) late(text); };
         var busy = function (on) { busyOf(choose)(on); photoWait = on ? "Your photo is still going in." : ""; canSave(); };
         chooseFile("image/*", function (picked) {
           readyPhoto(picked, "3:2", null, { place: photoPlace(null, "3:2", POST_SIZES), note: note, choose: choose, tell: tell, busy: busy, here: here, later: true,
@@ -855,7 +889,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
           if (!onShow()) {
             /* The screen was left: what the asks paid for is there when it is opened again. */
             if (res.ok && res.post) lateKept({ title: res.post.title, summary: res.post.summary, auto: false, nodes: HLPost.nodesFromBody(res.post.body).concat(fixed), before: was });
-            else say(res.message || "That could not be done.");
+            else late(res.message || "That could not be done.");
             return;
           }
           if (!res.ok || !res.post) { said.textContent = ""; err.textContent = res.message || "That could not be done."; return; }
@@ -872,7 +906,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
           sh.body.scrollTop = 0;
           title.focus({ preventScroll: true });
         }).catch(function (e) {
-          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) { said.textContent = ""; err.textContent = NETWORK; } else say(NETWORK);
+          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) { said.textContent = ""; err.textContent = NETWORK; } else late(NETWORK);
         }).then(function () { tidying = false; hold(false); cost.textContent = postAskNote(); });
         function hold(on) {
           [title, summary].forEach(function (n) { n.readOnly = on; });
@@ -986,13 +1020,16 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
         return;
       }
       postKept[id] = Object.assign(postKept[id] || lastHeld || holding(), more);
-      say("Your post isn't saved yet. Open it again to finish it.", true);
+      postUnsaid("");
     };
     var lastHeld = null;
+    /* Something that failed after the screen was left never takes the place of the line that the post is not saved. */
+    var late = function (text) { if (postKept[id] && !postOpen) postUnsaid(text); else say(text); };
     /* Saved. Its own screen closes; one opened since stays, unless it is this same post with nothing new in it. True when the owner was still here. */
     var finish = function (next, node, sent) {
       saved = true;
       var mine = onShow();
+      postUnsaidDone();
       if (!mine && postOpen && postOpen.id === id && sent && same(postOpen.values(), sent)) { postOpen.gone(); mine = true; }
       var k = postKept[id];
       if (k && (mine || !sent || same({ title: k.title.trim(), summary: k.summary.replace(/[\r\n]+/g, " ").trim(), body: HLPost.bodyFromNodes(k.nodes), photo: k.photo }, sent))) delete postKept[id];
@@ -1006,7 +1043,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     var refuse = function (text) {
       if (!text) return;
       if (onShow()) wrong(text, atFault(text));
-      else say(text);
+      else late(text);
     };
     /* Save waits for a photo on its way, and says why. */
     function canSave() {
@@ -1048,7 +1085,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
           });
         }).catch(function (e) {
           over();
-          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) err.textContent = NETWORK; else say(NETWORK);
+          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) err.textContent = NETWORK; else late(NETWORK);
         });
         return;
       }
@@ -1094,7 +1131,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       document.removeEventListener("selectionchange", follow);
       if (postOpen === live1) postOpen = null;
       lastHeld = holding();
-      if (!saved && !gone && (typed() || before)) postKept[id] = lastHeld;
+      if (!saved && !gone && (typed() || before)) { postKept[id] = lastHeld; postLeft = id; }
       else if (!gone) delete postKept[id];
     };
     showView({ id: "add-doc", title: live || o.item ? "Change this post" : "Write a post", sub: o.item ? "New, not published" : "", nodes: [form, ask, stick], focus: title, form: true, onLeave: leave });

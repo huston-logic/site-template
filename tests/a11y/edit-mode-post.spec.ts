@@ -3,7 +3,7 @@
 // photo kept. Phone (390 wide, touch) and 1280 by 800 by keyboard alone.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { collections } from "../../src/collections/definitions";
-import { activate, assets, axeClean, BLOG_BUILT, chooseFile, isTouch, openOwnerDemo, ownerSession, pageFiles, press, sheet, subjectAtTop, support, toReview, type RigOptions } from "./edit-sheet-support";
+import { activate, assets, axeClean, BLOG_BUILT, chooseFile, exampleItems, holdBack, isTouch, openOwnerDemo, ownerSession, pageFiles, press, sheet, subjectAtTop, support, toReview, type RigOptions } from "./edit-sheet-support";
 
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
 const closed = async (page: Page): Promise<void> => expect(page.locator("dialog[open]")).toHaveCount(0);
@@ -11,6 +11,7 @@ const view = (page: Page, name: "Write a post" | "Change this post" = "Write a p
 const body = (page: Page): Locator => page.getByRole("dialog").getByRole("textbox", { name: "Your post", exact: true });
 const tool = (page: Page, name: string): Locator => page.getByRole("dialog").getByRole("toolbar").getByRole("button", { name, exact: true });
 const ready = async (page: Page): Promise<void> => expect(bar(page).getByText("No changes yet")).toBeVisible();
+const UNSAVED = "Your post isn't saved yet. Open it again to finish it.";
 function sent(page: Page, path: string): Record<string, unknown>[] {
   const seen: Record<string, unknown>[] = [];
   page.on("request", (request) => {
@@ -273,8 +274,10 @@ test("a tidied post left by mistake is there again with the way back to the note
   await openNew(page, browserName, touch, { ai: {} });
   await intoBody(page, touch);
   await page.keyboard.type("rye back this week");
-  let wait = 0;
-  await page.route("**/owner/edit/ask/tidy", async (route) => { await new Promise((go) => setTimeout(go, wait)); await route.fallback(); });
+  // The second answer is held until the test lets it go: a wait in milliseconds is over before the scan is on a busy machine.
+  let answer = (): void => undefined;
+  let held = Promise.resolve();
+  await page.route("**/owner/edit/ask/tidy", async (route) => { await held; await route.fallback(); });
   await activate(page, view(page).getByRole("button", { name: "Tidy it up" }), touch);
   await expect(body(page).locator("h3")).toHaveText("The short of it");
   const reopen = async (): Promise<void> => {
@@ -287,7 +290,7 @@ test("a tidied post left by mistake is there again with the way back to the note
   await activate(page, view(page).getByRole("button", { name: "Put my notes back" }), touch);
   await expect(body(page)).toHaveText("rye back this week");
   // While it runs the boxes are read-only and say so.
-  wait = 1200;
+  held = new Promise((go) => { answer = go; });
   await activate(page, view(page).getByRole("button", { name: "Tidy it up" }), touch);
   await expect(view(page).getByText("Tidying your notes. This can take a minute. You can type again when it is done.")).toBeVisible();
   await expect(view(page).locator(".pbox")).toHaveAttribute("contenteditable", "false");
@@ -295,7 +298,13 @@ test("a tidied post left by mistake is there again with the way back to the note
   await expect(view(page).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
   await axeClean(page);
   await page.keyboard.press("Escape");
-  await expect(bar(page).getByText("Your post isn't saved yet. Open it again to finish it.")).toBeVisible();
+  await expect(bar(page).getByText(UNSAVED)).toBeVisible();
+  // The answer comes in with the screen closed: the line stays.
+  const came = page.waitForResponse("**/owner/edit/ask/tidy");
+  answer();
+  await (await came).finished();
+  await page.waitForTimeout(300);
+  await expect(bar(page).getByText(UNSAVED)).toBeVisible();
   await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
   await expect(body(page).locator("h3")).toHaveText("The short of it");
   await expect(view(page).getByRole("button", { name: "Put my notes back" })).toBeVisible();
@@ -305,6 +314,79 @@ test("a tidied post left by mistake is there again with the way back to the note
   await expect(view(page).getByText("This is what you typed before. It isn't saved yet.")).toHaveCount(0);
 });
 
+for (const order of ["before", "after", "refused after"] as const) {
+  test(`a post left unsaved is said alone above the bar: the tidied post and a saved change come back ${order} the screen is closed`, async ({ page, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    let free = (): void => undefined;
+    const held = new Promise<void>((go) => { free = go; });
+    // Everything that wants the place above the bar: a change just saved, the first hint over Publish, and the site's question.
+    await openOwnerDemo(page, browserName, ["gallery", "latest-posts"], {
+      ai: {},
+      files: { ...(await support()).blogFiles(), ...shownPosts() },
+      fileBlocks: (blocks) => blocks.map((b) => (b.type === "gallery" ? { ...b, content: { ...b.content, photos: Array.from({ length: exampleItems("gallery", "photos") }, (_, n) => ({ image: { src: "/images/team.png", alt: `The shop on an ordinary day, view ${n + 1}` } })) } } : b)),
+      nudges: { country: "ZZ" },
+      now: "2026-03-10T18:00:00.000Z",
+      domTweak: async (at, rig) => {
+        await at.evaluate(() => fetch("/owner/edit/nudges"));
+        rig.t.now.value = new Date("2026-06-12T18:00:00.000Z");
+      },
+    });
+    const question = page.getByRole("region", { name: "A quick question" });
+    await expect(question).toBeVisible();
+    await page.route("**/owner/edit/ask/tidy", async (route) => {
+      await held;
+      if (order === "refused after") await route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ ok: false, message: "Nothing came back." }) });
+      else await route.fallback();
+    });
+    await page.route("**/owner/edit/draft", async (route) => { await held; await route.fallback(); });
+    const back = Promise.all(["ask/tidy", "draft"].map(async (name) => (await page.waitForResponse(`**/owner/edit/${name}`)).finished()));
+    // A photo's new description, on its way when its screen is closed and the post's opened.
+    await activate(page, page.locator('[data-block="gallery"] [data-hl-f="/photos/0/image"]'), touch);
+    await activate(page, sheet(page).getByRole("button", { name: "Describe it", exact: true }), touch);
+    await sheet(page, "Describe it").getByLabel("Describe the photo").fill("The counter on a busy morning");
+    await activate(page, sheet(page, "Describe it").getByRole("button", { name: "Save", exact: true }), touch);
+    await page.keyboard.press("Escape");
+    await closed(page);
+    await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
+    await intoBody(page, touch);
+    await page.keyboard.type("rye back this week");
+    await activate(page, view(page).getByRole("button", { name: "Tidy it up" }), touch);
+    await expect(view(page).getByText(/^Tidying your notes\./)).toBeVisible();
+    const line = bar(page).getByText(UNSAVED);
+    const alone = async (): Promise<void> => {
+      await expect(line).toBeVisible();
+      await expect(bar(page).getByText("Saved, not published.", { exact: true })).toBeHidden();
+      await expect(page.locator("#hl-publish-hint")).toHaveCount(0);
+      await expect(question).toBeHidden();
+    };
+    if (order === "before") {
+      free();
+      await back;
+      await expect(body(page).locator("h3")).toHaveText("The short of it");
+    }
+    await page.keyboard.press("Escape");
+    await closed(page);
+    await alone();
+    if (order !== "before") {
+      free();
+      await back;
+    }
+    await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
+    // Long enough for the question's own look after a save, and for anything that waits a moment.
+    await page.waitForTimeout(1500);
+    await alone();
+    if (order === "refused after") await expect(bar(page).getByText(`Nothing came back. ${UNSAVED}`)).toBeVisible();
+    // Opened again, the line is gone; saved, nothing says it is not.
+    await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
+    await expect(line).toHaveCount(0);
+    await view(page).getByLabel("Title").fill("Rye is back");
+    await activate(page, view(page).getByRole("button", { name: "Save" }), touch);
+    await closed(page);
+    await expect(page.locator('[data-hl-newdoc="posts/rye-is-back"]')).toBeAttached();
+    await expect(line).toHaveCount(0);
+  });
+}
+
 test("a save refused after the screen was closed is said in the bar and the post is kept; a late success closes only its own screen", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await openNew(page, browserName, touch);
@@ -313,17 +395,22 @@ test("a save refused after the screen was closed is said in the bar and the post
   await page.keyboard.type(taken);
   await intoBody(page, touch);
   await page.keyboard.type("Rye every day.");
-  await page.route("**/owner/edit/layout", async (route) => { await new Promise((go) => setTimeout(go, 700)); await route.fallback(); });
+  const refusal = await holdBack(page, "**/owner/edit/layout");
   const save = view(page).getByRole("button", { name: "Save" });
   await activate(page, save, touch);
   await page.keyboard.press("Escape");
+  await closed(page);
+  refusal.letGo();
   await expect(bar(page).getByText("Another page already has this title. Give this post its own.")).toBeVisible();
   await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
   await expect(view(page).getByLabel("Title")).toHaveValue(taken);
   await view(page).getByLabel("Title").fill("Rye is back");
+  const success = await holdBack(page, "**/owner/edit/layout");
   await activate(page, save, touch);
   await page.keyboard.press("Escape");
   await activate(page, bar(page).getByRole("button", { name: "Quick changes" }), touch);
+  await expect(sheet(page, "What do you want to do?")).toBeVisible();
+  success.letGo();
   await expect(page.locator('[data-hl-newdoc="posts/rye-is-back"]')).toBeAttached();
   await expect(sheet(page, "What do you want to do?")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -335,7 +422,7 @@ test("Save waits for a photo that is still going in and says why; one that arriv
   const touch = isTouch(testInfo);
   await openNew(page, browserName, touch);
   await page.keyboard.type("Rye is back");
-  await page.route("**/owner/uploads", async (route) => { await new Promise((go) => setTimeout(go, 1200)); await route.fallback(); });
+  const upload = await holdBack(page, "**/owner/uploads");
   const chooser = page.waitForEvent("filechooser");
   await activate(page, view(page).getByRole("button", { name: "Choose a photo" }), touch);
   await chooseFile(page, await chooser, { name: "rye.png", mimeType: "image/png", buffer: subjectAtTop(900, 1200) });
@@ -343,6 +430,9 @@ test("Save waits for a photo that is still going in and says why; one that arriv
   await expect(view(page).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
   await closed(page);
+  const came = page.waitForResponse("**/owner/uploads");
+  upload.letGo();
+  await came;
   await expect(bar(page).getByText("Your post isn't saved yet. Open it again to finish it.")).toBeVisible();
   await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
   await expect(view(page).getByLabel("What does this photo show?")).toBeVisible();
