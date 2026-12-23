@@ -759,6 +759,8 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     if (opts.quiet) return;
     if (n > 0) announce(opts.again ? n + " left" : n + (n === 1 ? " thing" : " things") + " to look at before you publish");
     else if (res.good) announce("Looks good.");
+    /* Nothing found, but not everything could be checked: the line that says so stands above the button the cursor goes to. (A check the owner skipped says nothing: they know.) */
+    else if (res.notes.indexOf(LG_PART) >= 0) announce(res.notes.join(" "));
     else if (opts.again) announce("Ready to publish");
   }
   /* An undo's review: its list is about the change it takes back, so nothing is checked and what shows on every page is left out. */

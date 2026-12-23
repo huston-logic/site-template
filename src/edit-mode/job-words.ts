@@ -4,7 +4,8 @@
 export const JOB_WORDS: readonly (readonly [RegExp, string, RegExp?])[] = [
   // Words that say what kind of thing it is stand above what the new words themselves talk about.
   [/\b(typos?|misspell\w*|misspelt|headlines?|(fix|change) (some|the|these) (words|wording))\b/i, "fix-words", /\b(photos?|pictures?|colou?rs?|buttons?|menu)\b/i],
-  [/\b(faqs?|questions?|(keep|always) asking)\b/i, "question-answer", /\bi have (a|some) questions?\b/i],
+  // "Questions? Call Sam" only says where to send them.
+  [/\b(faqs?|questions?\b(?![?,]* (please )?(call|text|phone|ring|e-?mail|message|contact|ask)\b)|(keep|always) asking)\b/i, "question-answer", /\bi have (a|some) questions?\b/i],
   [/\bclosed\b/i, "closed-day"],
   // "Two weeks' notice" is no announcement.
   [/\b(announcements?|banners?|(a|the) notice|(line|message|note)\b[^.]* at the (very )?top)\b/i, "announcement", /\b(photos?|pictures?|colou?rs?)\b/i],
@@ -34,9 +35,9 @@ export const JOB_WORDS: readonly (readonly [RegExp, string, RegExp?])[] = [
   [/\b(news|posts?|articles?)\b/i, "write-post"],
   [/\b((our|the|my) story|about us)\b/i, "about-story"],
   [/\b(towns?|deliver\w*|(places|areas) we serve)\b/i, "areas-served"],
-  [/\b(services?|list of what|what we (do|make|offer))\b/i, "services"],
-  // "My phone" is where a photo is, not a number.
+  // "My phone" is where a photo is, not a number. Above the services: "our email for customer service" is none of them.
   [/\b(phone number|(our|the|new) (phone|e-?mail|address))\b/i, "contact-details"],
+  [/\b(services?|list of what|what we (do|make|offer))\b/i, "services"],
   [/\b(hired|team|bakers?|staff)\b/i, "team-member"],
   [/\bholidays?\b/i, "closed-day"],
   [/\b(hours|open|opens|opening|close|closes|closing)\b/i, "regular-hours"],

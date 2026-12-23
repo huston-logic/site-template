@@ -85,7 +85,7 @@ Older open items (1 to 5, 11, 14, 19, 23, 29, 31, 33, 58, 59 and 60) are kept, u
    g. Dependencies (yours): GitHub shows 2 Dependabot alerts on `main` (1 high, 1 moderate); not touched in this run.
    h. Delete the run's backup branches: `feat/b12-pr3-backend` to `feat/b12-pr8-backend`, `feat/b12-pr3-screens`, `feat/b12-pr5-screens`, `feat/b12-pr8-screens`, `backup/b12-pr5-unfinished`, `backup/b12-pr8-unfinished`, `backup/b12-handoff-notes`, and the merged branches `feat/hours-and-closures`, `fix/hours-follow-up`, `feat/lists-on-the-page`, `feat/quick-changes`, `feat/pristine-publish`, `feat/nudges`, `feat/photos-and-posts` if GitHub kept them.
    i. Port build 12 to ghuston/huston-tech-website and the client sites in a session with those repos attached; the list is in this pull request's description.
-   j. Known limits, for a next build: a new page's empty optional lines cannot be added by tapping; a publish with 12 new photos uses all 25 calls; the Hours screen is many Tab stops by keyboard; two moves of one item count as two changes; to hide a whole part an owner may first tap its heading (Hide is under More); the top-line box on Closed or different hours shows no letters count (the server refuses over 120).
+   j. Known limits, for a next build: a new page's empty optional lines cannot be added by tapping; a publish with 12 new photos uses all 25 calls; the Hours screen is many Tab stops by keyboard; two moves of one item count as two changes; to hide a whole part an owner may first tap its heading (Hide is under More); the top-line box on Closed or different hours shows no letters count (the server refuses over 120); a short add form (a team member, an event, a post, a video) closed before Save drops what was typed without asking.
 
    **The iPhone walk (under ten minutes, in order).** Start: on the Mac `npm run build`, then `npm run preview`; on the iPhone, on the same Wi-Fi, in Safari, open the address it prints with the Mac's name in place of `localhost`, then `/blocks/sample?try-it`.
    1. The page says "Tap to change" on the headline and asks "Friday is Christmas Day. Are you closed?" (the day depends on the date). Press **Yes, closed**, then **Show me**: the day shows under the hours.
@@ -141,7 +141,7 @@ One design critique from screenshots at 390 and 1440 (light and dark), one acces
 
 | Measure | Value |
 |---|---|
-| Wall-clock time | 07:39 UTC 22 December to about 21:15 UTC 23 December, with two stops for usage (12:00 to 16:38 and 01:35 to 02:40); the weekly limit also refused 17 owner sessions at 20:10, re-run at once |
-| Commits | 237 in the eleven merged pull requests, plus 56 in this one |
+| Wall-clock time | 07:39 UTC 22 December to about 21:30 UTC 23 December, with two stops for usage (12:00 to 16:38 and 01:35 to 02:40); the weekly limit also refused 17 owner sessions at 20:10, re-run at once |
+| Commits | 237 in the eleven merged pull requests, plus 60 in this one |
 | Time in checks | roughly 8 hours of machine time, run by the builders in parallel (an estimate: about a minute of `check:fast` before each commit, and about 20 minutes of full `check` and browser suite before each pull request) |
 | Time waiting on CI | about 4 hours 40 minutes from open to merge across the eleven merged pull requests (6 to 84 minutes each; the three with a CI failure took 43, 67 and 84), with reviews and owner rounds running meanwhile |

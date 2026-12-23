@@ -33,8 +33,8 @@ const SAID: readonly (readonly [string, readonly string[]])[] = [
   ["write-post", ["share some news", "write a post", "an article about rye"]],
   ["about-story", ["our story", "the words about us"]],
   ["areas-served", ["we now deliver to Riverside", "We now offer delivery to Springfield", "the bakery offers delivery", "a new town"]],
-  ["services", ["we have a new service", "the list of what we make"]],
   ["contact-details", ["our phone number changed", "a new address", "our e-mail"]],
+  ["services", ["we have a new service", "the list of what we make"]],
   ["team-member", ["we hired Sam", "someone joined the team", "a new baker", "the staff changed"]],
   ["closed-day", ["we're off for the holiday", "holidays"]],
   ["regular-hours", ["new hours", "we open at 7 now", "we close at five"]],
@@ -108,6 +108,11 @@ const TYPED: readonly (readonly [string, string | null])[] = [
   ["Change our logo.", "logo-colors"],
   ["When people find us on Google, the line under our name should say: Fresh bread and cakes in Sample City, baked every morning.", "search-text"],
   ["Change what shows on Google for our site.", "search-text"],
+  // Where to send questions is no question for the page; "customer service" is none of the services.
+  ["We're closed Monday, questions call Sam", "closed-day"],
+  ["Put up a banner: Questions? Call 555-0100", "announcement"],
+  ["Our email address for customer service changed", "contact-details"],
+  ["Change our phone number for the service desk", "contact-details"],
   ["Make the page friendlier.", null],
   ["Thanks, that looks great.", null],
 ];
