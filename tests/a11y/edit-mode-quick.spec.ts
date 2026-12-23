@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import { activate, axeClean, isTouch, openMore, openOwnerDemo, ownerSession, pageFiles, press, sheet, tile, typingBox } from "./edit-sheet-support";
+import { activate, axeClean, comesBack, isTouch, openMore, openOwnerDemo, ownerSession, pageFiles, press, sheet, tile, typingBox } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3: Quick changes, for the signed-in owner over the rig, on the site's own built pages. The demo's twin is
 // try-it-quick.spec.ts.
@@ -30,7 +30,9 @@ async function choose(page: Page, id: string, touch: boolean): Promise<void> {
   await activate(page, job(page, id), touch);
 }
 
-test("the bar's Quick changes: the ask line, at most eight jobs, more, then today's tiles", async ({ page, context, browserName }, testInfo) => {
+// The accessibility scans are the slow part of these tests, so each test makes one, with time for a busy machine.
+test("the bar's Quick changes: the ask line and at most eight jobs", async ({ page, context, browserName }, testInfo) => {
+  test.slow();
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName);
   await open(page, "/");
@@ -46,6 +48,14 @@ test("the bar's Quick changes: the ask line, at most eight jobs, more, then toda
   for (const id of ["gallery-photos", "swap-photo", "add-review", "booking-days"]) await expect(job(page, id)).toHaveCount(0);
   await expect(dlg.getByRole("button", { name: "Back" })).toBeHidden();
   await axeClean(page);
+});
+
+test("more jobs, then today's tiles on the same screen", async ({ page, context, browserName }, testInfo) => {
+  test.slow();
+  const touch = isTouch(testInfo);
+  await ownerSession(page, context, browserName);
+  await open(page, "/");
+  const dlg = await openList(page, touch);
   await activate(page, dlg.getByRole("button", { name: "More things you can do" }), touch);
   await expect(job(page, "search-text")).toBeVisible();
   await expect(dlg.locator('[data-act^="job-"]:focus')).toHaveCount(1);
@@ -98,16 +108,23 @@ test("a job with a screen opens it at its field, and Back returns to the list", 
     await activate(page, dlg.getByRole("button", { name: "Back", exact: true }), touch);
     await expect(job(page, id)).toBeFocused();
   }
-  const screens: [string, string][] = [["logo-colors", "Style"], ["search-text", "This page"], ["new-page", "New page"], ["menu-links", "Switch page"]];
-  for (const [id, title] of screens) {
+});
+
+for (const [id, title] of [["logo-colors", "Style"], ["search-text", "This page"], ["new-page", "New page"], ["menu-links", "Switch page"]] as const) {
+  test(`a job that opens a whole screen, and Back returns to the list: ${id}`, async ({ page, context, browserName }, testInfo) => {
+    test.slow();
+    const touch = isTouch(testInfo);
+    await ownerSession(page, context, browserName);
+    await open(page, "/");
+    await openList(page, touch);
     await choose(page, id, touch);
     const dlg = sheet(page, title);
     await expect(dlg).toBeVisible();
     await axeClean(page);
     await activate(page, dlg.getByRole("button", { name: "Back", exact: true }), touch);
     await expect(job(page, id)).toBeFocused();
-  }
-});
+  });
+}
 
 test("after a tile is used, Back returns to the tile, not to the job chosen before it", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
@@ -247,10 +264,10 @@ test("More, from a thing, starts with Quick changes, and Back returns to More", 
   await expect(tile(sheet(page, "More"), "Quick changes")).toBeFocused();
 });
 
-test("a job in the address opens its screen and leaves the address", async ({ page, context, browserName }, testInfo) => {
+// One test for each address: together they load nine pages, which is more than one test's time on a busy machine.
+test("a closure in the address opens its screen with the day filled in, and leaves the address", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName);
-
   const day = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
   await open(page, `/#hl-job=closure&date=${day}`);
   await fragmentGone(page);
@@ -258,30 +275,49 @@ test("a job in the address opens its screen and leaves the address", async ({ pa
   await expect(closure.getByLabel("Which day?")).toHaveValue(day);
   await activate(page, closure.getByRole("button", { name: "Back", exact: true }), touch);
   await expect(list(page)).toBeVisible();
+});
 
+test("the list and the changes in the address open, and leave the address", async ({ page, context, browserName }) => {
+  await ownerSession(page, context, browserName);
   await page.goto("/about#hl-job=list");
   await expect(list(page)).toBeVisible();
   await fragmentGone(page);
-
   await page.goto("/#hl-job=changes");
   await expect(sheet(page, "Your changes")).toBeVisible();
+  await fragmentGone(page);
+});
 
+test("a job in the address goes to its own page, or points at what to tap", async ({ page, context, browserName }) => {
+  await ownerSession(page, context, browserName);
   await page.goto("/about#hl-job=question-answer");
   await expect(page).toHaveURL(/\/services\/?$/);
   await expect(page.locator("dialog.card[open]")).toBeVisible();
-
   await page.goto("/#hl-job=fix-words");
   await expect(page.getByText("Tap the words you want to change.")).toBeVisible();
   await fragmentGone(page);
+});
 
-  for (const id of ["nope", "gallery-photos"]) {
-    await page.goto("/about");
+for (const id of ["nope", "gallery-photos"]) {
+  test(`an address with a job this site cannot do (${id}) opens the editor plainly`, async ({ page, context, browserName }) => {
+    await ownerSession(page, context, browserName);
     await page.goto(`/#hl-job=${id}`);
     await fragmentGone(page);
     await expect(bar(page).getByText("No changes yet")).toBeVisible();
     await expect(page.locator("dialog.sheet")).toBeHidden();
-  }
-});
+  });
+}
+
+const LATER = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+for (const [name, fragment, title] of [["list", "#hl-job=list", TITLE], ["changes", "#hl-job=changes", "Your changes"], ["closure", `#hl-job=closure&date=${LATER}`, "Closed or different hours"]] as const) {
+  test(`a job's address that comes back is cleaned again and never run again: ${name}`, async ({ page, context, browserName }) => {
+    test.slow();
+    await ownerSession(page, context, browserName);
+    await comesBack(page, `/${fragment}`, title);
+    // A new link to the same job, in the same tab, is a new ask: it opens.
+    await page.goto(`/about${fragment}`);
+    await expect(sheet(page, title)).toBeVisible();
+  });
+}
 
 test("Publish stays last and the one filled button, with Quick changes first", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);

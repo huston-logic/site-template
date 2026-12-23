@@ -464,6 +464,42 @@ export function expectNoWrites(seen: PwRequest[]): void {
   expect(seen.filter((r) => r.method() !== "GET" && r.method() !== "HEAD").map((r) => `${r.method()} ${r.url()}`)).toEqual([]);
 }
 
+/**
+ * Opens `address`, which ends in a job's fragment, and once its screen (`title`) is up writes the fragment back into the address, as the
+ * page's own start-up does when it is late (the framework writes the address it was loaded with once more). The address must end clean
+ * and the job must not run again: not now, not after a reload (even one that is faster than the clean-up), not on Back.
+ */
+export async function comesBack(page: Page, address: string, title: string): Promise<void> {
+  const screen = sheet(page, title);
+  const bar = page.getByRole("region", { name: /^Edit mode/ });
+  const clean = (): Promise<void> => expect.poll(() => page.evaluate(() => location.hash)).toBe("");
+  const back = (reload: boolean): Promise<void> => page.evaluate(([to, again]) => { history.replaceState(history.state, "", to as string); if (again) location.reload(); }, [address, reload] as const);
+  const plain = async (): Promise<void> => {
+    await expect(bar).toBeVisible();
+    await clean();
+    // Longer than the editor takes to open a job.
+    await page.waitForTimeout(600);
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+  };
+  await page.goto(address);
+  await expect(screen).toBeVisible();
+  await clean();
+  await back(false);
+  await clean();
+  await expect(screen).toBeVisible();
+  await page.keyboard.press("Escape");
+  await plain();
+  await page.reload();
+  await plain();
+  const loaded = page.waitForEvent("load");
+  await back(true);
+  await loaded;
+  await plain();
+  await page.goto("/contact");
+  await page.goBack();
+  await plain();
+}
+
 /** The page's visible sections, by block type, in the order they show. */
 export const order = (page: Page): Promise<string[]> =>
   page.locator("[data-hl-page] > [data-hl-b]").evaluateAll((nodes) => nodes.filter((n) => getComputedStyle(n).display !== "none").map((n) => n.getAttribute("data-block") ?? ""));
