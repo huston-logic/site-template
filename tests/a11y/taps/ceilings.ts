@@ -31,7 +31,7 @@ export const CEILINGS: Record<string, Ceiling> = {
   "replace-pdf": cannot("no PDF on the sample page, and a button cannot go to a file the owner adds"),
   "hide-and-show": within(3),
   "areas-served": within(4),
-  "menu-links": within(4),
+  "menu-links": within(3),
   "new-page": within(4),
   "about-story": within(2),
   hiring: within(3),

@@ -58,7 +58,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(goes.getByText(/^(Goes to: [^/]|Calls |Emails )/)).toBeVisible();
     await axeClean(page);
     // A bad address is refused in words; a page of the site is saved.
-    await goes.getByLabel("Web address").fill("http://not-secure.example");
+    await goes.getByLabel("Web address").fill("our order page");
     await goes.getByRole("button", { name: "Use this address" }).click();
     await expect(goes.getByRole("alert")).toContainText("https://");
     const target = goes.getByRole("button", { name: OTHER_PAGE.name, exact: true }).first();
@@ -67,6 +67,24 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(goes).toBeHidden();
     await expect(link).toHaveAttribute("href", name === OTHER_PAGE.name ? OTHER_PAGE.path : "/contact");
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
+  });
+
+  test("a button's address typed without https:// is taken, and a page's address stays as it is", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    const bar = await ready(page);
+    const label = page.locator('main a [data-hl-f$="/label"]').first();
+    await startWords(page, label, touch);
+    await press(page.getByRole("button", { name: /^Where it goes: / }), touch);
+    const goes = sheet(page, "Change where it goes");
+    await goes.getByLabel("Web address").fill("not an address");
+    await press(goes.getByRole("button", { name: "Use this address" }), touch);
+    await expect(goes.getByRole("alert")).toContainText("https://");
+    await goes.getByLabel("Web address").fill("orders.example.com/order");
+    await press(goes.getByRole("button", { name: "Use this address" }), touch);
+    await expect(goes).toBeHidden();
+    const link = page.locator('main a:has([data-hl-f$="/label"])').first();
+    await expect(link).toHaveAttribute("href", "https://orders.example.com/order");
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   });
 
   test("Section: Move down from its own screen; Back returns to the tiles", async ({ page }, testInfo) => {

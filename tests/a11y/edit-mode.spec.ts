@@ -106,12 +106,11 @@ test.describe("Edit mode on the home page", () => {
     const touch = isTouch(testInfo);
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();
-    // A tap on a link opens the sheet ("This link"); its Go to this page row leaves for the page, which loads whole.
+    // A tap on a link opens the sheet ("Link", or a menu link's own); its Go to this page row leaves for the page, which loads whole.
     const about = page.locator(`a[href="${OTHER_PAGE.path}"]`).last();
-    // (Enter on a link follows it as usual; only a tap or click opens the sheet.)
     await about.scrollIntoViewIfNeeded();
     await press(about, touch);
-    await expect(sheet(page, "Link")).toBeVisible();
+    await expect(sheet(page, /^(Link$|Menu link: )/)).toBeVisible();
     await activate(page, sheet(page).getByRole("button", { name: "Go to this page" }), touch);
     await expect(page).toHaveURL(otherPageUrl());
     await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();

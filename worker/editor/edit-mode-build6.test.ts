@@ -102,6 +102,8 @@ test("the state answer lists the pages and the meta fields with the draft's valu
   assert.deepEqual(before.pages?.[0], { path: "/", name: "Home" });
   assert.deepEqual(before.pages?.[1], { path: "/about", name: "About" });
   assert.ok(before.pages?.some((p) => p.path === "/plain" && p.name === "A plain page"));
+  // The menu's own links, as published, for a tap on one; a site whose menu is code sends none.
+  assert.deepEqual(before.menu?.filter((m) => m.path === "/about" || m.path === "/plain"), SITE.fixedMenu ? [] : [{ path: "/about", label: "About" }]);
   const menuFirst = before.pages?.findIndex((p) => p.path === "/about") ?? -1;
   const noMenu = before.pages?.findIndex((p) => p.path === "/plain") ?? -1;
   assert.ok(menuFirst < noMenu);
@@ -137,6 +139,9 @@ test("a button's link to an existing page is accepted; a missing page, a non-but
   assert.deepEqual(s.draft.edits[0], { page: "/about", pointer: "/blocks/1/content/action/href", value: "/services", before: "/contact", label: s.draft.edits[0].label });
   assert.match(s.draft.edits[0].label, /^Button link$/);
   assert.deepEqual(operationsFor({ edits: s.draft.edits, layouts: {}, pages: {} }), [{ op: "set", page: "/about", pointer: "/blocks/1/content/action/href", value: "/services" }]);
+  // An address typed without its https:// is stored with it (the one tidy, src/settings/tidy-address.ts).
+  ok(await save(t, "/about", "/blocks/1/content/action/href", " orders.example.com/order"));
+  assert.equal((await state(t, "/about")).draft.edits[0].value, "https://orders.example.com/order");
   const missing = await save(t, "/about", "/blocks/1/content/action/href", "/nowhere");
   assert.equal(missing.isError, true);
   assert.deepEqual(problems(missing), ["That page isn't on your site. Pick one of your pages."]);

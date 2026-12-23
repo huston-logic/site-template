@@ -15,7 +15,7 @@ import { newPostLinks, ownerBodyChanges } from "../change-list-documents.ts";
 import { bodyProblems, sameBody } from "../../../src/edit-mode/post-body.ts";
 import { collectionFor } from "../../../src/collections/definitions.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
-import { tidySocial } from "../../../src/settings/tidy-address.ts";
+import { tidyAddress, tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
@@ -367,6 +367,8 @@ export interface EditStateData {
   newPages: { path: string; name: string }[];
   /** Every live page file (name: its menu label, else its title), menu order first, then by path. Absent from a status answer. */
   pages?: { path: string; name: string }[];
+  /** Each page the menu links to, with its published name there; empty when the site's menu is code. Absent from a status answer. */
+  menu?: { path: string; label: string }[];
   /** A live page's search title, search description and menu name (draft values applied); null for a draft new page or a path with no page. Absent from a status answer. */
   meta?: { fields: EditorField[] } | null;
   /** The lists of objects in the live page's sections (questions, steps, photos) with the draft's items added and taken out; absent from a status answer, empty without a live page. */
@@ -1177,7 +1179,7 @@ function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot,
   const label = pageField(registry, snapshot, page, pointer, layouts, lists, `${pointer.slice(0, -"/href".length)}/label`);
   if (!label || label.field.kind !== "text" || !label.field.label.endsWith(BUTTON_TEXT)) return { ok: false, problem: CANNOT };
   const field: EditableText = { pointer, kind: "text", label: `${changeName(label.field)} link`, max: HREF_MAX, min: 1, required: true };
-  return checkedText(field, value, label.current);
+  return checkedText(field, typeof value === "string" ? tidyAddress(value) : value, label.current);
 }
 
 /** A button's look (build 10, T4): the action's `/style`, one of the site's `ACTION_STYLES`, set with the existing `set`. "" takes the key out, so the block's own look shows again. Null when the pointer is not an action's. */
@@ -3077,6 +3079,7 @@ function build(deps: DraftDeps): Built {
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
                 uploads: withUsage(uploads, snapshot, draft),
                 pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
+                menu: deps.fixedMenu ? [] : listPages(snapshot.pages.values()).flatMap((entry) => (entry.menuLabel === null ? [] : [{ path: entry.path, label: entry.menuLabel }])),
                 meta: PAGE_PATH_RE.test(path) ? metaState(snapshot, draft, path) : null,
                 brand: brandState(snapshot, draft, uploads),
                 layout: layoutView(snapshot, draft, path),

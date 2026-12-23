@@ -725,6 +725,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (entry.menuLabel) fields.push({ pointer: "/menu/label", label: "Name in the menu", value: tryMetaValue(pagePath, "/menu/label", entry.menuLabel), min: 1, max: 24 });
     return { fields: fields };
   }
+  function tryMenuState(site) {
+    return BOOT.fixedMenu ? [] : site.filter(function (p) { return p.menuLabel !== ""; }).map(function (p) { return { path: p.path, label: p.menuLabel }; });
+  }
   function tryPagesState(site) {
     return site.map(function (p) {
       var edit = T.edits[tryEditKey("/menu/label", p.path)];
@@ -788,7 +791,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       res.can = { reviews: tryReviews(page) };
     }
     if (docs !== undefined) res.docs = docs;
-    if (extra) { res.pages = extra.pages; res.meta = extra.meta; res.brand = extra.brand; if (extra.business) res.business = extra.business; }
+    if (extra) { res.pages = extra.pages; res.menu = extra.menu; res.meta = extra.meta; res.brand = extra.brand; if (extra.business) res.business = extra.business; }
     if (BOOT.ask) res.ask = { credits: tryCredits(), lastAsk: last };
     return res;
   }
@@ -964,8 +967,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* A page's name in the menu, its title and its description for search: the same limits the build applies. */
   function trySaveMeta(site, body) {
     var entry = null;
-    site.forEach(function (p) { if (p.path === pagePath) entry = p; });
-    if (!entry || T.pages[pagePath]) return tryRefuse("That can't be changed on this page.");
+    site.forEach(function (p) { if (p.path === body.page) entry = p; });
+    if (!entry || T.pages[body.page]) return tryRefuse("That can't be changed on this page.");
     var pointer = body.pointer;
     var value = body.value;
     var original = pointer === "/title" ? entry.title : pointer === "/description" ? entry.description : entry.menuLabel;
@@ -976,7 +979,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var min = pointer === "/title" ? 1 : pointer === "/description" ? 50 : 1;
     var max = pointer === "/title" ? 60 : pointer === "/description" ? 160 : 24;
     if (v.length < min || v.length > max) return tryRefuse(label + " needs " + min + " to " + max + " characters. It has " + v.length + "." + (pointer === "/title" ? " " + WHY_TITLE : pointer === "/description" ? " " + WHY_DESCRIPTION : ""));
-    tryKeep(pointer, { value: original, row: label }, v);
+    tryKeep(pointer, { value: original, row: label }, v, body.page);
     return { ok: true, count: tryCount() };
   }
   /* A button's link: one of this site's pages or an https address. */
@@ -987,6 +990,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!slot || slot.hrefOrig === null) return tryRefuse("That can't be changed on this page.");
     var value = body.value;
     if (typeof value !== "string") return tryRefuse("A link takes a page of this site or a web address.");
+    value = HLAddress.tidyAddress(value);
     var ours = site.some(function (p) { return p.path === value; });
     if (!ours && (!/^https:\/\/\S+$/.test(value) || value.length > 300)) return tryRefuse(value.charAt(0) === "/" ? "That page isn't on your site. Pick one of your pages." : "Type a web address that starts with https://");
     tryKeep(body.pointer, { value: slot.hrefOrig, row: changeName(slot.field) + " link" }, value);
@@ -2129,7 +2133,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           var d = /^item:catalog\//.test(key) && got[5] ? tryCatDoc(got[5], key.replace(/^item:catalog\//, "")) : tryDocFor(got[1], key);
           if (d && docs.indexOf(d) < 0) docs.push(d);
         });
-        return tryState(got[0], docs, { pages: tryPagesState(got[3]), meta: tryMetaState(got[3]), brand: tryBrandState(got[4]), business: tryBusiness(got[1]) });
+        return tryState(got[0], docs, { pages: tryPagesState(got[3]), menu: tryMenuState(got[3]), meta: tryMetaState(got[3]), brand: tryBrandState(got[4]), business: tryBusiness(got[1]) });
       });
     }
     if (method === "GET" && name === "status") return Promise.resolve(tryState());
@@ -2137,7 +2141,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (method === "POST" && name === "draft") {
       if (body && Array.isArray(body.targets)) return trySaveGroup(body);
       if (body && body.page === BRAND_PAGE) return tryBrandFile().then(function (file) { return trySaveBrand(file, body); });
-      if (body && body.page === pagePath && /^\/(title|description|menu\/label)$/.test(String(body.pointer))) return trySite().then(function (site) { return trySaveMeta(site, body); });
+      /* A menu link is renamed from any page; the two lines for Google only on their own. */
+      if (body && ((body.page === pagePath && /^\/(title|description)$/.test(String(body.pointer))) || body.pointer === "/menu/label")) return trySite().then(function (site) { return trySaveMeta(site, body); });
       if (body && body.page === pagePath && /^\/blocks\/\d+\/variant$/.test(String(body.pointer))) return tryPage().then(function (page) { return trySaveVariant(page, body); });
       if (body && body.page === pagePath && /\/href$/.test(String(body.pointer))) return trySite().then(function (site) { return trySaveHref(site, body); });
       if (body && body.page === pagePath && /\/style$/.test(String(body.pointer))) return Promise.resolve(trySaveStyle(body));

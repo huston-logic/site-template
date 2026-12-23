@@ -23,6 +23,10 @@ test("what is not an address is left as typed, for the check to refuse", () => {
   for (const typed of ["examplebakery2", "@examplebakery", "my bakery.page", "mailto:a@example.com", "javascript:alert(1)", "a@example.com", ""]) assert.equal(tidyAddress(typed), typed.trim(), typed);
 });
 
+test("a page of the site, a part of a page and a phone or email link stay as they are", () => {
+  for (const typed of ["/", "/contact", "/files/menu.pdf", "/menu.pdf", "//example.com/a", "#events", "?a=b.c", "tel:5550100143", "mailto:hello@example.com", "https://example.com/order"]) assert.equal(tidyAddress(typed), typed, typed);
+});
+
 test("social links are tidied one by one, and anything that is not a list of them is left alone", () => {
   assert.deepEqual(tidySocial([{ network: "instagram", url: "instagram.com/a" }]), [{ network: "instagram", url: "https://instagram.com/a" }]);
   for (const other of [null, "x", [null], [{ network: "x" }]]) assert.deepEqual(tidySocial(other), other);

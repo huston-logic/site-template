@@ -177,6 +177,20 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     });
   }
 
+  /* A new page that holds only its name: one plain way on under it, to the list of sections. */
+  function drawFirstPart() {
+    var live = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; }) && st.layout ? liveEntries() : [];
+    var wrap = live.length === 1 ? wrapOf(live[0].key) : null;
+    var title = wrap ? wrap.querySelector("h1") : null;
+    if (!title) return;
+    addButton(title, "part", "Add a part to this page", "", function () {
+      var b = fur.hosts.filter(function (h) { return h.key === "part"; })[0];
+      openSheet(Object.assign(sectionCtx(wrap, live[0].key), b ? { node: b.btn } : {}), "more");
+      sh.tile = "new";
+      openPickerView(live[0], true);
+    });
+  }
+
   function drawFurniture() {
     dropFurniture();
     /* Nothing can be added or moved while a change goes live. */
@@ -191,6 +205,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       drawDay(wrap, key);
       drawEnded(wrap, key, e);
     });
+    drawFirstPart();
     furnitureShown();
     positionHandles();
   }

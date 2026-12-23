@@ -895,7 +895,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return known[e.page] ? e.page + e.pointer : null;
   }
   function ingest(res) {
-    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business", "showsHours", "google", "jobs"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st) ["docs", "layout", "newPage", "newPages", "pages", "menu", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business", "showsHours", "google", "jobs"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
     edits = {};
@@ -2816,7 +2816,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       finishEdit(true, thingUnder(t, e.clientX, e.clientY));
       return;
     }
-    if (e.detail === 0 && link && !t.closest("[data-hl-f]")) { fullNavigation(e, link); return; }
+    if (e.detail === 0 && link && !t.closest("[data-hl-f]") && !(menuEntry(link) && !e.ctrlKey && !e.metaKey && !e.shiftKey)) { fullNavigation(e, link); return; }
     var ctx = ctxFor(t);
     if (!ctx) return;
     e.preventDefault();
@@ -3010,6 +3010,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ctx.kind === "photo") photoMain(body, ctx);
     else if (ctx.kind === "section") sectionMain(body, ctx);
     else if (ctx.kind === "item") itemMain(body, ctx);
+    else if (ctx.kind === "menulink") menuMain(body, ctx);
     else if (ctx.kind === "link") addAct(body, "Go to this page", function () { leaveTo(ctx.href); }, "", "go");
     else if (ctx.kind === "outdoc") addAct(body, "Take back", function () { restoreDoc(ctx.outDoc); }, lay.frozen ? FROZEN : "", "doc-back");
     else sendRow(body, ctx);
@@ -3835,7 +3836,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ulab.setAttribute("for", url.id);
     if (/^https:\/\//.test(now)) url.value = now;
     var use = button("Use this address", "primary", function () {
-      var v = url.value.trim();
+      /* An address typed without its https:// just works, as in the other address boxes. */
+      var v = HLAddress.tidyAddress(url.value);
       if (!/^https:\/\/\S+$/.test(v) || v.length > 300) { err.textContent = "Type a web address that starts with https:// and is at most 300 characters."; url.setAttribute("aria-invalid", "true"); url.focus({ preventScroll: true }); return; }
       url.removeAttribute("aria-invalid");
       save(v, use);
@@ -3849,7 +3851,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function newView(ctx) {
     var host = el("div", "");
-    newAdds(host, ctx);
+    newAdds(host, ctx, false);
     var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
     var after = entry && !entry.removed && (pieceFor(entry.type, null) || {}).position !== "last" ? entry : lastAddable();
     var why = lay.frozen ? FROZEN : "";
@@ -3876,6 +3878,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var noItems = why || (l.canAdd ? "" : "This section can show at most " + l.max + " " + itemMany(l) + ". Take one out before adding another.");
       addAct(host, label, function () { addItem(l); }, noItems, "item-" + l.pointer.slice(1));
     });
+    newAdds(host, ctx, true);
     var nodes = screenNodes(host);
     showView({ id: "new", title: "New", nodes: nodes });
     sh.err = nodes[1];
@@ -4985,9 +4988,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     showView({ id: "page", title: "Switch page", nodes: nodes });
     sh.err = nodes[1];
   }
-  /* One form for the page's name in the menu, its title and its description for search. Each changed field is saved through the draft route, one after another. */
-  function metaView(ctx, focusPtr) {
-    var fields = metaFields();
+  /* One form for the page's name in the menu, its title and its description for search. Each changed field is saved through the draft route, one after another. one asks for a single field, maybe of another page: { page, field, title, done }, done giving the cursor its place after Save. */
+  function metaView(ctx, focusPtr, one) {
+    var fields = one ? [one.field] : metaFields();
     var rows = [];
     var nodes = [];
     var err = el("p", "err");
@@ -5056,10 +5059,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (!t) return refresh().then(function () {
           save.removeAttribute("aria-disabled");
           closeSheet({ noFocus: true });
-          ui.heading.focus({ preventScroll: true });
+          if (one) one.done();
+          else ui.heading.focus({ preventScroll: true });
           announce(CHANGED);
         });
-        return api("POST", "/owner/edit/draft", { page: pagePath, pointer: t.r.f.pointer, value: t.v }).then(function (res) {
+        return api("POST", "/owner/edit/draft", { page: one ? one.page : pagePath, pointer: t.r.f.pointer, value: t.v }).then(function (res) {
           if (!res.ok) {
             save.removeAttribute("aria-disabled");
             hrRefuse(err, t.r.input, words(res.problems, res.message || "That could not be saved."));
@@ -5079,7 +5083,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     bar.appendChild(err);
     var focus = null;
     rows.forEach(function (r) { if (r.f.pointer === focusPtr) focus = r.input; });
-    hrShow({ id: "meta", title: "This page", sub: "Its name and how it looks on Google", nodes: nodes.concat([bar]), focus: focus }, {}, err);
+    hrShow({ id: "meta", title: one ? one.title : "This page", sub: one ? "" : "Its name and how it looks on Google", nodes: nodes.concat([bar]), focus: focus }, {}, err);
   }
 
 

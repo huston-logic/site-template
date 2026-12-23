@@ -29,6 +29,24 @@ test("a new page shows its name and no example words, and the check says only th
   await expect(fresh.locator("a")).toHaveCount(0);
   await expect(fresh.locator("[data-hl-f]")).toHaveCount(1);
   await axeClean(page);
+  // One plain way on under the name: the list of sections to add to this page. It goes once the page has a second part.
+  const more = fresh.getByRole("button", { name: "Add a part to this page", exact: true });
+  await expect(more).toBeVisible();
+  expect(await more.evaluate((node) => (node.getRootNode() as ShadowRoot).host.hasAttribute("data-hl-strip")), "in the editor's own host, which the measuring frames leave out").toBe(true);
+  // New, from here: this page's rows first, and what goes on another page says where.
+  await openScreen(page, await openMore(page, fresh.getByRole("heading", { level: 1 }), touch), "New", touch);
+  const rows = await sheet(page, "New").locator(".sbody [data-act]").allInnerTexts();
+  expect(rows.slice(0, 2)).toEqual(["Section", "Page"]);
+  expect(rows.slice(2).length).toBeGreaterThan(0);
+  for (const row of rows.slice(2)) expect(row).toMatch(/^\S.*, on \S/);
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await activate(page, more, touch);
+  const picker = sheet(page, "Add a section");
+  await expect(picker.locator(":focus")).toHaveCount(1);
+  await activate(page, picker.getByRole("button", { name: "Close" }), touch);
+  await expect(more).toBeFocused();
   const next = await toReview(page, touch);
   await expect(next.getByText(/example/)).toHaveCount(0);
   // One line only: the page is still empty but for its name. Show me goes to it, and it never blocks.
@@ -47,6 +65,10 @@ test("a new page shows its name and no example words, and the check says only th
   const again = await toReview(page, touch);
   await activate(page, again.getByRole("button", { name: /^Show me: Page/ }), touch);
   await expect(fresh.getByRole("heading", { level: 1 })).toHaveText("Our classes");
+  await activate(page, more, touch);
+  await activate(page, picker.locator(".pick:not([aria-disabled])").first(), touch);
+  await expect(fresh.locator("[data-hl-b]")).toHaveCount(2);
+  await expect(more).toHaveCount(0);
 });
 
 test("every design the owner can add draws no field its draft does not hold", async ({ page }) => {

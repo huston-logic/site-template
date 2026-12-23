@@ -4,13 +4,14 @@ import { BUSINESS_SCRIPT } from "./business.ts";
 import { HOURS_SCRIPT } from "./hours.ts";
 import { LISTS_SCRIPT } from "./lists.ts";
 import { LOOKS_SCRIPT } from "./looks.ts";
+import { MENU_SCRIPT } from "./menu.ts";
 import { NUDGES_SCRIPT } from "./nudges.ts";
 import { PHOTOS_SCRIPT } from "./photos.ts";
 import { POST_SCRIPT } from "./post.ts";
 import { QUICK_SCRIPT } from "./quick.ts";
 
 export const LAYERS = [
-  ["/*HL_QUICK*/", QUICK_SCRIPT],
+  ["/*HL_QUICK*/", [QUICK_SCRIPT, MENU_SCRIPT].join("\n")],
   ["/*HL_HOURS*/", [HOURS_SCRIPT, BUSINESS_SCRIPT].join("\n")],
   ["/*HL_LISTS*/", LISTS_SCRIPT],
   ["/*HL_PHOTOS*/", PHOTOS_SCRIPT],

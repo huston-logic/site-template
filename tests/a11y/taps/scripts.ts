@@ -122,13 +122,14 @@ export const SCRIPTS: Record<string, JobScript> = {
   },
   // The phone number (the part named first).
   "contact-details": (d, page) => words(d, page, field(page, "business-details", "/phone"), "(555) 010-0199"),
-  // Three photos at once, their words filled in by the button that does it, and one Save.
+  // One photo and its words. Several at once, with the button that writes the words, are pinned at three taps in the owner's editor
+  // (edit-mode-photos.spec.ts): the demo cannot see a photo, so there its words are the owner's to type.
   "gallery-photos": async (d, page) => {
-    const photos = ["bowl-and-lemons.jpg", "vase-and-pears.jpg", "bowl-and-lemons.jpg"].map((name, n) => ({ ...samplePhoto(name), name: `work-${n + 1}.jpg` }));
-    await d.pickFile(page.locator('[data-block="gallery"]').getByRole("button", { name: /^Add photos to / }), photos);
-    await d.tap(press(page, "Describe them for me"));
+    await d.pickFile(page.locator('[data-block="gallery"]').getByRole("button", { name: /^Add photos to / }), [samplePhoto()]);
+    await d.tap(box(page, /^What does this photo show\?/));
+    await d.type("A bowl of lemons on the counter");
     await d.tap(press(page, "Save"));
-    await expect(added(page, "gallery")).toHaveCount(photos.length);
+    await expect(added(page, "gallery")).toHaveCount(1);
     await d.expectShown(page.getByRole("region", { name: "Edit mode demo" }), "1 change");
   },
   "add-review": async (d, page) => {
@@ -216,11 +217,14 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(press(page, "Save"));
     await d.expectDrafted("Sample City, Northside and Riverside");
   },
-  // Renames this page's menu link (the part named first). The job puts the cursor in the box.
+  // Renames a menu link where it is, in the footer (the part named first); the header's is one tap further on a phone.
   "menu-links": async (d, page) => {
-    await job(d, page, "menu-links");
+    const link = page.locator("footer nav a").first();
+    await d.tap(link);
+    await d.tap(press(page, "Change its name in the menu"));
     await d.type("Our bakery", { replace: true });
     await d.tap(press(page, "Save"));
+    await d.expectShown(link, "Our bakery");
     await d.expectDrafted("Our bakery");
   },
   // One question; the two Google boxes are filled in from the name.
