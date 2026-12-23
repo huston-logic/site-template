@@ -13,6 +13,8 @@ const ready = async (page: Page): Promise<void> => expect(bar(page).getByText("N
 const TOP = subjectAtTop(800, 1200);
 const files = (count: number, buffer = TOP): File[] => Array.from({ length: count }, (_, n) => ({ name: `work-${n + 1}.png`, mimeType: "image/png", buffer }));
 const boxes = (page: Page): Locator => sheet(page, "Your new photos").getByRole("textbox", { name: /^What does this photo show\?/ });
+/** A line on the screen, not the same words in the place a screen reader hears them from. */
+const seen = (page: Page, text: string): Locator => sheet(page, "Your new photos").locator("p.snote, p.help, p.photosnow").filter({ hasText: text });
 const save = (page: Page): Locator => sheet(page, "Your new photos").getByRole("button", { name: "Save" });
 /** The template's gallery holds a few photos of its own; the rig's repo has one, so each is that one. */
 const held = (count: number) => (blocks: { type: string; content: Record<string, unknown> }[]) =>
@@ -70,7 +72,7 @@ test("six photos in three taps: one Add, Describe them for me, Save: one request
   const view = sheet(page, "Your new photos");
   await expect(boxes(page)).toHaveCount(6);
   expect(sent).toHaveLength(6);
-  await expect(view.getByText("uses 1 ask for up to 6 photos", { exact: true })).toBeVisible();
+  await expect(view.getByText(/^Uses 1 of your asks\. \d+ left this month\.$/)).toBeVisible();
   // Off, with its reason, until every photo has words.
   await expect(save(page)).toHaveAttribute("aria-disabled", "true");
   await expect(view.getByText("Each photo needs a few words for people who can't see it.")).toBeVisible();
@@ -120,6 +122,7 @@ test("without the ask box each photo is described by hand, and an empty one is a
   await expect(sheet(page).getByRole("alert")).toContainText("Photo 2: Say what the photo shows in a few words");
   await expect(boxes(page).nth(1)).toBeFocused();
   await expect(boxes(page).nth(1)).toHaveAttribute("aria-invalid", "true");
+  await expect(boxes(page).nth(1)).toHaveAccessibleDescription(/Say what the photo shows/);
   await boxes(page).nth(1).fill("Two loaves on a board");
   await activate(page, save(page), touch);
   await closed(page);
@@ -134,8 +137,11 @@ test("a small photo says so and can be left out", async ({ page, browserName }, 
   const view = sheet(page, "Your new photos");
   await expect(view.getByText("This photo is small and will look blurry here.")).toHaveCount(1);
   await axeClean(page);
-  await activate(page, view.getByRole("button", { name: "Leave it out" }), touch);
+  await activate(page, view.getByRole("button", { name: "Leave out photo 2" }), touch);
   await expect(boxes(page)).toHaveCount(1);
+  // Heard, and the focus is on the photo that took its place.
+  await expect(page.getByText("Photo 2 left out. 1 photo left.").first()).toBeAttached();
+  await expect(boxes(page).first()).toBeFocused();
   await expect(view.getByText("This photo is small and will look blurry here.")).toHaveCount(0);
 });
 
@@ -145,7 +151,7 @@ test("more photos than the gallery has room for: the first that fit are sent, an
   await start(page, browserName, 8);
   await choose(page, touch, files(12));
   const line = "This gallery holds 12 photos. The first 4 were added.";
-  await expect(sheet(page, "Your new photos").getByText(line)).toBeVisible();
+  await expect(seen(page, line)).toBeVisible();
   await expect(boxes(page)).toHaveCount(4);
   expect(sent).toHaveLength(4);
   for (let n = 0; n < 4; n += 1) await boxes(page).nth(n).fill(`The long table, view ${n + 1}`);
@@ -175,7 +181,7 @@ test("the files one publish carries: how many fit now is said before the chooser
   await expect(room.getByText("One publish can carry 12 new photos. You can add 6 now.")).toBeVisible();
   await axeClean(page);
   await choose(page, touch, files(8), room.getByRole("button", { name: "Choose photos" }));
-  await expect(sheet(page, "Your new photos").getByText("One publish can carry 12 new photos. The first 6 were added. Publish, then add the rest.")).toBeVisible();
+  await expect(seen(page, "One publish can carry 12 new photos. The first 6 were added. Publish, then add the rest.")).toBeVisible();
   await fill(2, 6);
   await expect(bar(page).getByText("One publish can carry 12 new photos. The first 6 were added. Publish, then add the rest.")).toBeVisible();
   await activate(page, add(page), touch);
@@ -193,8 +199,8 @@ test("a slow-down in the middle of the batch waits and goes on, and is never a l
     else await route.fallback();
   });
   await choose(page, touch, files(3));
-  await expect(sheet(page, "Your new photos").getByText("Adding photo 2 of 3")).toBeVisible();
-  await expect(sheet(page, "Your new photos").getByText("One moment. This goes on by itself.")).toBeVisible();
+  await expect(seen(page, "Adding photo 2 of 3")).toBeVisible();
+  await expect(seen(page, "One moment. This goes on by itself.")).toBeVisible();
   await axeClean(page);
   await expect(boxes(page)).toHaveCount(3);
   expect(calls).toBe(4);
@@ -232,9 +238,99 @@ test("Choose a photo on one photo: the crop follows its subject, and a small one
   for (const name of ["Choose another", "Use it anyway"]) expect((await sheet(page).getByRole("button", { name }).boundingBox())!.height).toBeLessThanOrEqual(50);
   await pick(files(1)[0]!, "Choose another");
   await expect(sheet(page).getByText("Does the description still fit?")).toBeVisible();
+  await expect(sheet(page).getByText("Saved, not published.", { exact: true })).toBeVisible();
   expect(drafts).toHaveLength(1);
   expect(drafts[0]!.value).toMatchObject({ focus: "top" });
   await pick({ name: "tiny.png", mimeType: "image/png", buffer: subjectAtTop(120, 90) }, "Choose a photo");
   await activate(page, sheet(page).getByRole("button", { name: "Use it anyway" }), touch);
   await expect.poll(() => drafts.length).toBe(2);
+});
+
+test("leaving loses nothing: photos on their way, their words and a caption are there when Add photos is pressed again", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const layouts = posts(page, "/owner/edit/layout");
+  await start(page, browserName);
+  // The second photo is held until the screen has been closed.
+  let calls = 0;
+  let let2 = (): void => undefined;
+  const held2 = new Promise<void>((go) => { let2 = go; });
+  await page.route("**/owner/uploads", async (route) => {
+    calls += 1;
+    if (calls === 2) await held2;
+    await route.fallback();
+  });
+  await choose(page, touch, files(3));
+  await expect(seen(page, "Adding photo 2 of 3")).toBeVisible();
+  await expect.poll(() => calls).toBe(2);
+  await page.keyboard.press("Escape");
+  await closed(page);
+  let2();
+  await page.waitForTimeout(400);
+  expect(calls, "the rest wait until the screen is open again").toBe(2);
+  await activate(page, add(page), touch);
+  await expect(boxes(page)).toHaveCount(3);
+  expect(calls).toBe(3);
+  const view = sheet(page, "Your new photos");
+  await expect(seen(page, "You have 3 photos waiting. Finish them or leave them out.")).toBeVisible();
+  await boxes(page).nth(0).fill("A tray of rolls");
+  await activate(page, view.getByRole("button", { name: /^Add a caption/ }).first(), touch);
+  await expect(view.getByRole("textbox", { name: /^Caption \(optional\)/ })).toBeFocused();
+  await page.keyboard.type("Sunday rolls.");
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await closed(page);
+  await activate(page, add(page), touch);
+  await expect(boxes(page).nth(0)).toHaveValue("A tray of rolls");
+  await expect(view.getByRole("textbox", { name: /^Caption/ })).toHaveValue("Sunday rolls.");
+  await boxes(page).nth(1).fill("Two loaves on a board");
+  await boxes(page).nth(2).fill("The shop front in the morning");
+  // A refusal that comes back after the screen is closed is said in the bar, and the photos still wait.
+  await page.route("**/owner/edit/layout", async (route) => {
+    await new Promise((go) => setTimeout(go, 600));
+    await route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ ok: false, message: "No.", problems: ["That could not be added just now."] }) });
+  }, { times: 1 });
+  await activate(page, save(page), touch);
+  await page.keyboard.press("Escape");
+  await expect(bar(page).getByText("That could not be added just now.")).toBeVisible();
+  await activate(page, add(page), touch);
+  await activate(page, save(page), touch);
+  await closed(page);
+  expect((layouts.at(-1)!.items as unknown[])[0]).toMatchObject({ image: { alt: "A tray of rolls" }, caption: "Sunday rolls." });
+  await expect(gallery(page).locator('[data-hl-item="new"]')).toHaveCount(3);
+  // Saved: the next press starts afresh.
+  const chooser = page.waitForEvent("filechooser");
+  await activate(page, add(page), touch);
+  await chooser;
+});
+
+test("waiting photos can be dropped; a closed screen spends no further ask, and what one ask gave is kept", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const asked = posts(page, "/owner/edit/ask/describe");
+  await start(page, browserName, 4, {});
+  await choose(page, touch, files(8));
+  await expect(boxes(page)).toHaveCount(8);
+  await expect(sheet(page).getByText(/^Uses 2 of your asks\./)).toBeVisible();
+  await page.route("**/owner/edit/ask/describe", async (route) => { await new Promise((go) => setTimeout(go, 700)); await route.fallback(); });
+  await activate(page, sheet(page).getByRole("button", { name: "Describe them for me" }), touch);
+  await page.keyboard.press("Escape");
+  await closed(page);
+  await page.waitForTimeout(1500);
+  expect(asked).toHaveLength(1);
+  await activate(page, add(page), touch);
+  await expect(boxes(page).nth(5)).toHaveValue(/sixth shelf$/);
+  await expect(boxes(page).nth(6)).toHaveValue("");
+  await expect(sheet(page).getByText(/^Uses 1 of your asks\./)).toBeVisible();
+  await activate(page, sheet(page).getByRole("button", { name: "Leave them all out" }), touch);
+  await closed(page);
+  const chooser = page.waitForEvent("filechooser");
+  await activate(page, add(page), touch);
+  await chooser;
+});
+
+test("what cannot be added is heard as the screen opens", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await start(page, browserName);
+  await choose(page, touch, [...files(1), { name: "drawing.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>") }]);
+  await expect(boxes(page)).toHaveCount(1);
+  await expect(page.locator("[aria-live]").filter({ hasText: /^1 photo could not be added\. / }).first()).toBeAttached();
 });

@@ -130,7 +130,8 @@ test("each job carries its words and where it goes, and nothing else the screen 
     const source = JOBS.find((entry) => entry.id === job.id);
     assert.equal(job.words, source?.words);
     assert.deepEqual(job.go, source?.go);
-    assert.deepEqual(Object.keys(job).sort(), job.where ? ["go", "id", "where", "words"] : ["go", "id", "words"]);
+    assert.equal(job.adds, source?.adds);
+    assert.deepEqual(Object.keys(job).sort(), [...(source?.adds === undefined ? [] : ["adds"]), "go", "id", ...(job.where ? ["where"] : []), "words"]);
   }
 });
 

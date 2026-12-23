@@ -27,11 +27,13 @@ test("three photos, sample words, Save: one change, kept across a reload, and on
   await openSample(page, browserName);
   await choose(page, touch, real(3));
   await expect(boxes(page)).toHaveCount(3);
-  await expect(view(page).getByText("Sample. On your own site this uses 1 ask for up to 6 photos.")).toBeVisible();
+  await expect(view(page).getByText("Sample. On your own site this uses 1 of your monthly asks.")).toBeVisible();
   await axeClean(page);
   await boxes(page).nth(1).fill("Two pears by the window");
   await activate(page, view(page).getByRole("button", { name: "Describe them for me" }), touch);
-  await expect(boxes(page).nth(0)).toHaveValue("Sample: a photo of our recent work");
+  await expect(boxes(page).nth(0)).toHaveValue("A round cake with white icing on a stand");
+  // The mark that it is a sample stands beside the box, on the two that were filled.
+  await expect(view(page).getByText("Sample answer", { exact: true }).filter({ visible: true })).toHaveCount(2);
   await expect(boxes(page).nth(1), "words typed by the owner stay").toHaveValue("Two pears by the window");
   await activate(page, view(page).getByRole("button", { name: "Save" }), touch);
   await closed(page);
@@ -57,14 +59,14 @@ test("a full gallery takes the first that fit and says so, and a small photo is 
   const seen = watch(page);
   await openSample(page, browserName);
   await choose(page, touch, [{ name: "tiny.png", mimeType: "image/png", buffer: subjectAtTop(120, 90) }, ...real(8)]);
-  await expect(view(page).getByText("This gallery holds 12 photos. The first 6 were added.")).toBeVisible();
+  await expect(view(page).locator("p.snote").filter({ hasText: "This gallery holds 12 photos. The first 6 were added." })).toBeVisible();
   await expect(boxes(page)).toHaveCount(6);
   await expect(view(page).getByText("This photo is small and will look blurry here.")).toHaveCount(1);
   // Nothing wraps or is cut off at 320 either.
   await page.setViewportSize(touch ? { width: 320, height: 640 } : { width: 1280, height: 800 });
-  for (const name of ["Describe them for me", "Leave it out", "Save"]) expect((await view(page).getByRole("button", { name }).boundingBox())!.height, name).toBeLessThanOrEqual(56);
+  for (const name of ["Describe them for me", "Leave out photo 1", "Save"]) expect((await view(page).getByRole("button", { name }).boundingBox())!.height, name).toBeLessThanOrEqual(56);
   expect(await view(page).evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
-  await activate(page, view(page).getByRole("button", { name: "Leave it out" }), touch);
+  await activate(page, view(page).getByRole("button", { name: "Leave out photo 1" }), touch);
   await expect(boxes(page)).toHaveCount(5);
   await activate(page, view(page).getByRole("button", { name: "Close" }), touch);
   await closed(page);

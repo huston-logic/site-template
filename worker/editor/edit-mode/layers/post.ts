@@ -8,8 +8,12 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
   var BODY_MARK = '[data-hl-doc^="item:posts/"] [data-hl-f="/body"]';
   var POST_TITLE_MAX = 90;
   var POST_SUMMARY_MAX = 170;
-  /* What was typed and not saved, by post, for as long as the page is open: closing the screen by mistake loses nothing. */
+  /* What was typed and not saved, by post, for as long as the page is open: closing the screen by mistake loses nothing, the notes a tidy replaced and a photo still on its way included. */
   var postKept = {};
+  /* The posts whose Save is on its way. */
+  var postSending = {};
+  /* The post screen open now: its post, and what its boxes hold. */
+  var postOpen = null;
 
   var postBaseCss = css;
   css = function () {
@@ -375,6 +379,36 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       tell();
     };
 
+    /* Dictated words go in where the caret was last, and never take the focus from where the owner is. */
+    var speak = function (text) {
+      if (locked) return;
+      if (at.box && ui.root.activeElement === at.box) { insert(text); return; }
+      var r = place();
+      var node = document.createTextNode(text);
+      var from = r.endContainer;
+      if (from.nodeType === 3) {
+        from.insertData(r.endOffset, text);
+        at.range = document.createRange();
+        at.range.setStart(from, r.endOffset + text.length);
+      } else {
+        var block = from === at.box ? at.box.lastElementChild : from;
+        if (/^[UO]L$/.test(block.tagName)) block = block.lastElementChild;
+        if (postBlank(block)) clear(block);
+        block.appendChild(node);
+        at.range = document.createRange();
+        at.range.setStart(node, text.length);
+      }
+      at.range.collapse(true);
+      tell();
+    };
+    /* While the assistant reads the notes nothing in them changes. */
+    var locked = false;
+    var lock = function (on) {
+      locked = on;
+      boxes().forEach(function (box) { box.setAttribute("contenteditable", String(!on)); box.setAttribute("aria-readonly", String(on)); });
+      Array.prototype.forEach.call(wrap.querySelectorAll(".prow button"), function (b) { busyOf(b)(on); });
+      if (!on) rowsNow();
+    };
     var tools = {};
     var marks = function () {
       if (!tools.heading || !at.box || !at.range) return;
@@ -394,6 +428,15 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       box.addEventListener("focus", function () {
         try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (e) { /* the reader takes any block */ }
         window.setTimeout(hold, 0);
+      });
+      /* A tap while the sheet is still settling can give the box the focus and leave the caret elsewhere: what is typed then would be lost. */
+      box.addEventListener("keydown", function () {
+        if (ui.root.activeElement !== box || selRange(box)) return;
+        tidyBox(box);
+        var end = document.createRange();
+        end.selectNodeContents(box.lastElementChild);
+        end.collapse(false);
+        put(end);
       });
       box.addEventListener("keyup", hold);
       box.addEventListener("pointerup", function () { window.setTimeout(hold, 0); });
@@ -513,7 +556,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       return out;
     };
     return {
-      node: wrap, tools: tools, fill: fill, read: read, heading: heading, list: list, bold: bold, linkAt: linkAt, link: link, insert: insert, back: back, place: place, rows: rowsNow,
+      node: wrap, tools: tools, fill: fill, read: read, heading: heading, list: list, bold: bold, linkAt: linkAt, link: link, insert: insert, back: back, place: place, rows: rowsNow, speak: speak, lock: lock, hold: hold, boxes: boxes,
       focus: function () { boxes()[0].focus({ preventScroll: true }); }
     };
   }
@@ -557,13 +600,16 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
 
   /* ---------- the screen ---------- */
 
+  /* How wide a post's own photo is on each screen (src/components/hl/PostArticle.tsx). */
+  var POST_SIZES = "(min-width: 1024px) 700px, 100vw";
+
   /* Whether Tidy it up is there, and what stands under it. The demo has its own. It reads the owner's notes, not the page, so it works on a post's own page too. */
   function postAskOk() {
     var c = ASKHOOK ? ASKHOOK.credits() : null;
     return !!c && c.left > 0 && c.dailyLeft > 0;
   }
   function postAskSend(title, notes) { return ASKHOOK.tidy(title, notes); }
-  function postAskNote() { return "uses 2 asks: turns your notes into a post in your site's voice"; }
+  function postAskNote() { return "Turns your notes into a post in your site's voice. " + askCost(2); }
 
   /* o: item (a post added in this draft), doc (one on the site); neither for a new one. */
   function postView(o) {
@@ -579,15 +625,33 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     var photo = from.photo ? Object.assign({}, from.photo) : null;
     /* A new post's summary is its own first words until the owner types one. */
     var auto = kept ? kept.auto : !live && had.summary === "";
+    var before = kept ? kept.before : null;
     var saved = false;
     var sending = false;
     var tidying = false;
+    /* This screen's post was dropped by the owner, so leaving keeps nothing of it. */
+    var gone = false;
+    /* Whether this very screen is the one open now (a closed sheet keeps its last screen's nodes). */
+    var live1 = null;
+    var onShow = function () { return sh.open && postOpen === live1; };
+    /* A photo chosen and not in the post yet: why Save waits. */
+    var photoWait = "";
 
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     err.id = "hl-post-err";
     var form = el("div", "");
-    if (kept) form.appendChild(el("p", "snote", "This is what you typed before. It isn't saved yet."));
+    if (kept) {
+      var waits = el("div", "");
+      waits.appendChild(el("p", "snote", "This is what you typed before. It isn't saved yet."));
+      waits.appendChild(button("Start over", "", function () {
+        if (sending || tidying || postSending[id]) return;
+        gone = true;
+        delete postKept[id];
+        postView(o);
+      }));
+      form.appendChild(waits);
+    }
     var line1 = function (tag, idName, label, value, max) {
       var lab = el("label", "fld", label);
       var box = el(tag, "");
@@ -602,14 +666,10 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       return box;
     };
     var title = line1("input", "hl-post-title", "Title", from.title, POST_TITLE_MAX);
-    var summary = line1("textarea", "hl-post-summary", "Summary", from.summary, POST_SUMMARY_MAX);
-    summary.setAttribute("rows", "2");
-    var help = el("p", "help", "Shown in the list of posts and in search results.");
-    help.id = "hl-post-summary-h";
-    summary.setAttribute("aria-describedby", help.id);
-    form.insertBefore(help, summary);
     title.addEventListener("input", function () { wrong("", null); });
-    summary.addEventListener("input", function () { auto = !live && summary.value.trim() === ""; wrong("", null); });
+    /* The words come first, then the photo, then the summary. */
+    var bodyPart = el("div", "");
+    form.appendChild(bodyPart);
 
     /* A post on the site has a place for a photo only when it has one: the page is drawn with it. */
     var alt = null;
@@ -633,7 +693,6 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       if (!live) side.appendChild(out);
       row.appendChild(side);
       var note = el("p", "help");
-      note.setAttribute("role", "status");
       var says = el("div", "");
       var lab2 = el("label", "fld", "What does this photo show?");
       alt = el("textarea", "");
@@ -660,18 +719,19 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
         part.appendChild(off);
       } else choose.addEventListener("click", function () {
         if (choose.getAttribute("aria-disabled") === "true") return;
-        var here = function () { return sh.open && form.isConnected; };
-        var tell = function (text) { err.textContent = text || ""; };
+        var here = function () { return onShow(); };
+        var tell = function (text) { if (here()) err.textContent = text || ""; else if (text) say(text); };
+        var busy = function (on) { busyOf(choose)(on); photoWait = on ? "Your photo is still going in." : ""; canSave(); };
         chooseFile("image/*", function (picked) {
-          readyPhoto(picked, "3:2", null, { place: { width: 640, height: 427 }, note: note, choose: choose, tell: tell, busy: busyOf(choose), here: here,
+          readyPhoto(picked, "3:2", null, { place: photoPlace(null, "3:2", POST_SIZES), note: note, choose: choose, tell: tell, busy: busy, here: here, later: true,
+            asked: function (on) { photoWait = on ? "Choose another photo, or use this one anyway." : ""; canSave(); },
             show: function (url, focus) { if (url) { thumb1.hidden = false; thumb1.setAttribute("src", url); thumb1.style.objectPosition = focus; } } }, function (input) {
             upload(input, {
               error: tell,
-              busy: busyOf(choose),
-              stopped: function () { return !here(); },
-              close: function () { closeSheet({}); },
+              busy: busy,
+              close: function () { if (here()) closeSheet({}); },
               done: function (rec) {
-                if (!here()) return;
+                if (!here()) { lateKept({ photo: photoValue(rec.id, alt.value, input.focus) }); return; }
                 note.textContent = "";
                 photo = photoValue(rec.id, alt.value, input.focus);
                 draw();
@@ -690,19 +750,20 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     }
 
     var body = postBody(function () {
-      if (auto) summary.value = postSummary(body.read());
+      if (auto) { summary.value = postSummary(body.read()); helps(); }
       if (err.textContent) wrong("", null);
     });
     var blab = el("p", "fld", "Your post");
     blab.style.margin = "12px 0 0";
     blab.style.fontWeight = "600";
-    form.appendChild(blab);
+    bodyPart.appendChild(blab);
     var tools = el("div", "ptools");
     tools.setAttribute("role", "toolbar");
     tools.setAttribute("aria-label", "How the words look");
     var tool = function (label, key, run) {
-      var b = button(label, "", run);
+      var b = button(label, "", function () { if (!tidying) run(); });
       b.setAttribute("data-act", "post-" + key);
+      if (key !== "link") b.setAttribute("aria-pressed", "false");
       /* The words stay selected while a button is pressed. */
       b.addEventListener("pointerdown", function (e) { e.preventDefault(); });
       b.addEventListener("mousedown", function (e) { e.preventDefault(); });
@@ -722,14 +783,29 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     mic.className = "mic";
     mic.appendChild(icon("mic"));
     mic.setAttribute("aria-label", "Speak your post");
-    mic.setAttribute("aria-pressed", "false");
-    form.appendChild(tools);
-    form.appendChild(body.node);
+    bodyPart.appendChild(tools);
+    bodyPart.appendChild(body.node);
     body.fill(from.nodes);
 
+    var summary = line1("textarea", "hl-post-summary", "Summary", from.summary, POST_SUMMARY_MAX);
+    summary.setAttribute("rows", "2");
+    var filled = el("p", "help", "Filled in from your post. Change it if you like.");
+    filled.id = "hl-post-summary-f";
+    var help = el("p", "help", "Shown in the list of posts and in search results.");
+    help.id = "hl-post-summary-h";
+    form.insertBefore(filled, summary);
+    form.insertBefore(help, summary);
+    var helps = function () {
+      var own = auto && summary.value.trim() !== "";
+      filled.hidden = !own;
+      freeError(summary);
+      summary.setAttribute("aria-describedby", (own ? filled.id + " " : "") + help.id);
+    };
+    helps();
+    summary.addEventListener("input", function () { auto = !live && summary.value.trim() === ""; helps(); wrong("", null); });
+
     /* ---------- tidy it up ---------- */
-    var before = null;
-    if (postAskOk()) {
+    if (postAskOk() || before) {
       var tidy = el("div", "tidy");
       var go = button("Tidy it up", "act askrow", function () { clean(); });
       go.setAttribute("data-act", "tidy");
@@ -740,6 +816,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
         title.value = before.title;
         summary.value = before.summary;
         auto = before.auto;
+        helps();
         body.fill(before.nodes);
         before = null;
         shown1();
@@ -752,41 +829,58 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       said.setAttribute("role", "status");
       /* Once it is tidied, what happened and the way back stand at the top, where the owner starts to read. */
       var shown1 = function () {
-        go.hidden = !!before;
-        cost.hidden = !!before;
+        go.hidden = !!before || !postAskOk();
+        cost.hidden = go.hidden;
         undo.hidden = !before;
         if (before) form.insertBefore(tidy, form.firstChild);
-        else form.appendChild(tidy);
+        else bodyPart.appendChild(tidy);
+        cost.textContent = postAskNote();
       };
       [go, cost, said, undo].forEach(function (n) { tidy.appendChild(n); });
       shown1();
       var clean = function () {
-        if (tidying || sending) return;
+        if (tidying || sending || !postAskOk()) return;
+        postHush();
         var nodes = body.read();
         var notes = postNotes(nodes);
         wrong("", null);
         if (notes === "") { err.textContent = "Type your notes first, then tidy them up."; body.focus(); return; }
+        /* What the notes were when they were sent: the reply takes their place, so nothing in them changes meanwhile. */
+        var was = { title: title.value, summary: summary.value, auto: auto, nodes: nodes };
         tidying = true;
-        busyOf(go)(true);
-        busyOf(save)(true);
-        said.textContent = "Tidying your notes. This can take a minute.";
+        hold(true);
+        said.textContent = "Tidying your notes. This can take a minute. You can type again when it is done.";
         postAskSend(title.value.trim(), notes).then(function (res) {
-          if (!form.isConnected) return;
+          var fixed = nodes.filter(function (n) { return n.kind === "fixed"; });
+          if (!onShow()) {
+            /* The screen was left: what the asks paid for is there when it is opened again. */
+            if (res.ok && res.post) lateKept({ title: res.post.title, summary: res.post.summary, auto: false, nodes: HLPost.nodesFromBody(res.post.body).concat(fixed), before: was });
+            else say(res.message || "That could not be done.");
+            return;
+          }
           if (!res.ok || !res.post) { said.textContent = ""; err.textContent = res.message || "That could not be done."; return; }
-          before = { title: title.value, summary: summary.value, auto: auto, nodes: nodes };
+          before = was;
           title.value = res.post.title;
           summary.value = res.post.summary;
           auto = false;
+          helps();
           /* A quote or a photo the post already had stays, after the words. */
-          body.fill(HLPost.nodesFromBody(res.post.body).concat(nodes.filter(function (n) { return n.kind === "fixed"; })));
+          body.fill(HLPost.nodesFromBody(res.post.body).concat(fixed));
           shown1();
           said.textContent = res.message || "";
           announce(res.message || "");
           sh.body.scrollTop = 0;
           title.focus({ preventScroll: true });
         }).catch(function (e) {
-          if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else { said.textContent = ""; err.textContent = NETWORK; }
-        }).then(function () { tidying = false; busyOf(go)(false); busyOf(save)(false); });
+          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) { said.textContent = ""; err.textContent = NETWORK; } else say(NETWORK);
+        }).then(function () { tidying = false; hold(false); cost.textContent = postAskNote(); });
+        function hold(on) {
+          [title, summary].forEach(function (n) { n.readOnly = on; });
+          Array.prototype.forEach.call(tools.querySelectorAll("button"), function (b) { busyOf(b)(on); });
+          body.lock(on);
+          busyOf(go)(on);
+          canSave();
+        }
       };
     }
 
@@ -794,6 +888,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     var ask = el("div", "");
     ask.hidden = true;
     var askWhere = function (found) {
+      postHush();
       clear(ask);
       var top = sh.body.scrollTop;
       var close = function () {
@@ -810,6 +905,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       if (found.words) ask.appendChild(el("p", "partsub", "\u201c" + cutWords(found.words, 60) + "\u201d"));
       var wrong1 = el("p", "err");
       wrong1.setAttribute("role", "alert");
+      wrong1.id = "hl-post-url-err";
       ((st && st.pages) || []).forEach(function (p) {
         var b = button(p.name, "act", function () { use(p.path, p.name); });
         b.setAttribute("aria-pressed", String(p.path === found.href));
@@ -829,17 +925,19 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       ask.appendChild(wrong1);
       var acts = el("div", "acts");
       var send = function () {
-        var v = url.value.trim();
+        /* An address typed without its https:// just works, as in the other address boxes. */
+        var v = HLAddress.tidyAddress(url.value);
         var parsed = null;
         try { parsed = new URL(v); } catch (e) { parsed = null; }
         if (!parsed || parsed.protocol !== "https:" || /\s/.test(v) || v.length > 300) {
           wrong1.textContent = "Type a web address that starts with https:// and is at most 300 characters.";
-          url.setAttribute("aria-invalid", "true");
+          tieError(url, wrong1.id);
           url.focus({ preventScroll: true });
           return;
         }
         use(v, parsed.host);
       };
+      url.addEventListener("input", function () { freeError(url); wrong1.textContent = ""; });
       url.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(); } });
       acts.appendChild(button("Use this address", "primary", send));
       if (found.href) acts.appendChild(button("Take the link out", "", function () { use("", ""); }));
@@ -855,9 +953,9 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     /* ---------- save ---------- */
     function wrong(text, box) {
       err.textContent = text;
-      [title, summary, alt].forEach(function (n) { if (n) n.removeAttribute("aria-invalid"); });
+      [title, summary, alt].concat(body.boxes()).forEach(function (n) { if (n && n.getAttribute("aria-invalid")) freeError(n); });
       if (!box) return;
-      if (box !== body) box.setAttribute("aria-invalid", "true");
+      tieError(box === body ? body.boxes()[0] : box, err.id);
       box.focus();
     }
     var values = function () {
@@ -873,16 +971,56 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       if (/summary/i.test(text)) return summary;
       return alt && photo && /photo/i.test(text) ? alt : body;
     };
-    var finish = function (next, node) {
-      saved = true;
-      delete postKept[id];
-      closeSheet({ noFocus: true });
-      if (next) { next(); return; }
-      if (!node) return;
-      pop(node);
+    /* What the screen holds that is not saved, for the next time it is opened. */
+    var holding = function () { return { title: title.value, summary: summary.value, auto: auto, photo: photo, nodes: body.read(), before: before }; };
+    /* Something came back after the screen was left (a photo, a tidied post): it joins what was kept, or the same post's screen when that is open again. */
+    var lateKept = function (more) {
+      if (gone || saved) return;
+      if (postOpen && postOpen.id === id) {
+        var at = postOpen;
+        /* Notes typed since then are what Put my notes back gives. */
+        if (more.before) more.before = at.holding();
+        postKept[id] = Object.assign(at.holding(), more);
+        at.gone();
+        postView(o);
+        return;
+      }
+      postKept[id] = Object.assign(postKept[id] || lastHeld || holding(), more);
+      say("Your post isn't saved yet. Open it again to finish it.", true);
     };
+    var lastHeld = null;
+    /* Saved. Its own screen closes; one opened since stays, unless it is this same post with nothing new in it. True when the owner was still here. */
+    var finish = function (next, node, sent) {
+      saved = true;
+      var mine = onShow();
+      if (!mine && postOpen && postOpen.id === id && sent && same(postOpen.values(), sent)) { postOpen.gone(); mine = true; }
+      var k = postKept[id];
+      if (k && (mine || !sent || same({ title: k.title.trim(), summary: k.summary.replace(/[\r\n]+/g, " ").trim(), body: HLPost.bodyFromNodes(k.nodes), photo: k.photo }, sent))) delete postKept[id];
+      if (mine) closeSheet({ noFocus: true });
+      if (next && mine) { next(); return false; }
+      if (node && mine) pop(node);
+      return mine;
+    };
+    var lastSent = null;
+    /* A refusal is said on the box it is about, or in the bar once the screen is closed. */
+    var refuse = function (text) {
+      if (!text) return;
+      if (onShow()) wrong(text, atFault(text));
+      else say(text);
+    };
+    /* Save waits for a photo on its way, and says why. */
+    function canSave() {
+      var why1 = photoWait || (tidying ? "Your notes are being tidied." : "");
+      off1.textContent = why1;
+      off1.hidden = why1 === "";
+      busyOf(save)(!!why1 || sending);
+      if (why1) save.setAttribute("aria-describedby", off1.id);
+      else save.removeAttribute("aria-describedby");
+    }
     var send = function (next) {
       if (sending || tidying) return;
+      if (photoWait) { if (next) err.textContent = photoWait; else announce(photoWait); return; }
+      if (postSending[id]) { err.textContent = "The last save is still on its way. Try again in a moment."; return; }
       var v = values();
       wrong("", null);
       if (v.title === "") { wrong('Fill in "Title".', title); return; }
@@ -893,30 +1031,31 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       if (!typed()) { finish(next, null); if (!next) focusBack(); return; }
       if (photo) photo.alt = alt.value.replace(/[\r\n]+/g, " ").trim();
       sending = true;
-      busyOf(save)(true);
-      var over = function () { sending = false; if (save.isConnected) busyOf(save)(false); };
+      postSending[id] = true;
+      lastSent = values();
+      canSave();
+      var over = function () { sending = false; delete postSending[id]; canSave(); };
       if (live) {
         var post = { title: v.title, description: v.summary };
         if (photo) post.image = photo;
         api("POST", "/owner/edit/draft", { page: o.doc.key, pointer: "/body", value: v.body, post: post }).then(function (res) {
-          if (!res.ok) { over(); var text = words(res.problems, res.message || "That could not be saved."); wrong(text, atFault(text)); return null; }
+          if (!res.ok) { over(); refuse(words(res.problems, res.message || "That could not be saved.")); return null; }
           return refresh().then(function () {
             var node = document.querySelector('[data-hl-doc="' + o.doc.key + '"] [data-hl-f="/body"]');
-            finish(next, node);
+            over();
             announce(CHANGED);
-            if (!next) focusPost(o.doc.key);
+            if (finish(next, node, lastSent)) focusPost(o.doc.key);
           });
         }).catch(function (e) {
           over();
-          if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) err.textContent = NETWORK; else say(NETWORK);
         });
         return;
       }
       var whole = { title: v.title, description: v.summary, body: v.body, image: photo };
       layoutCall(o.item ? { action: "change-doc", key: o.item.key, values: whole } : { action: "add-doc", kind: "posts", values: whole }, function (res) {
-        finish(next, null);
         announce((o.item ? "Changed the new " : "Added the new ") + "post, not published.");
-        if (next) return;
+        if (!finish(next, null, lastSent)) return;
         var key = res.item || (o.item && o.item.key);
         var node = document.querySelector('[data-hl-newdoc="' + key + '"]');
         if (!node) { focusAdd("new:" + key); return; }
@@ -924,10 +1063,10 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
         pop(node);
         var first = node.querySelector("[role=button]");
         if (first) first.focus({ preventScroll: true });
-      }, function (text) { if (text) wrong(text, atFault(text)); }).then(function (ok) {
+      }, refuse).then(function (ok) {
         over();
         if (ok !== "kept") return;
-        finish(null, null);
+        finish(null, null, lastSent);
         say("Saved, but the page can't show it yet. Check your connection.");
       });
     };
@@ -943,14 +1082,26 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     }
     stick.appendChild(err);
     stick.appendChild(acts1);
+    var off1 = el("p", "why");
+    off1.id = "hl-post-wait";
+    stick.appendChild(off1);
+    canSave();
+    live1 = { id: id, holding: holding, values: values, gone: function () { gone = true; } };
+    var follow = function () { body.hold(); };
     var leave = function () {
       fullOff();
       postHush();
-      if (!saved && !sending && typed()) postKept[id] = { title: title.value, summary: summary.value, auto: auto, photo: photo, nodes: body.read() };
-      else delete postKept[id];
+      document.removeEventListener("selectionchange", follow);
+      if (postOpen === live1) postOpen = null;
+      lastHeld = holding();
+      if (!saved && !gone && (typed() || before)) postKept[id] = lastHeld;
+      else if (!gone) delete postKept[id];
     };
     showView({ id: "add-doc", title: live || o.item ? "Change this post" : "Write a post", sub: o.item ? "New, not published" : "", nodes: [form, ask, stick], focus: title, form: true, onLeave: leave });
-    fullOn();
+    fullOn(tools, stick);
+    postOpen = live1;
+    /* A caret moved with no key and no tap (a screen reader, the handles of a selection) is followed too. */
+    document.addEventListener("selectionchange", follow);
     sh.err = err;
     sh.finish = { typed: typed, save: send };
   }
@@ -978,7 +1129,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     try { rec.lang = lang; rec.interimResults = false; rec.continuous = true; } catch (e) { /* a browser may refuse a setting */ }
     rec.onresult = function (ev) {
       if (postRec !== mine) return;
-      for (var i = ev.resultIndex || 0; i < ev.results.length; i++) if (ev.results[i].isFinal !== false) body.insert(ev.results[i][0].transcript.trim() + " ");
+      for (var i = ev.resultIndex || 0; i < ev.results.length; i++) if (ev.results[i].isFinal !== false) body.speak(ev.results[i][0].transcript.trim() + " ");
     };
     rec.onerror = function (ev) {
       if (postRec !== mine) return;
@@ -1037,6 +1188,19 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     openDocForm(c || { kind: "posts", word: "post", block: null, fields: [] }, null, c ? String(c.block) : null);
     return true;
   }
+
+  /* Quick changes' own way in, with Back to its list. */
+  var postQuickAdd = quickAdd;
+  quickAdd = function (job) {
+    if (job.go.screen !== "post") { postQuickAdd(job); return; }
+    var from = sh.ctx;
+    closeSheet({ noFocus: true });
+    if (!openPostJob()) { openSheet(from, "quick"); postQuickAdd(job); return; }
+    sh.quickCtx = from;
+    sh.lastJob = job.id;
+    sh.quickChild = sh.view;
+    sh.back.hidden = false;
+  };
 
   /* ---------- the post on its own page ---------- */
 

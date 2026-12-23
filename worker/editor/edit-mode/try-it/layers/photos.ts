@@ -8,7 +8,11 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
   /* The tab holds each photo itself, so that is what is shown. */
   previewUrl = photosBasePreview;
   photosAskOk = function () { return true; };
-  photosAskNote = function () { return "Sample. On your own site this uses 1 ask for up to 6 photos."; };
+  photosAskNote = function (n) { return "Sample. On your own site this uses " + Math.max(1, Math.ceil(n / 6)) + " of your monthly asks."; };
+  PHOTO_SAMPLE = "Sample answer";
+  /* Read as real descriptions do; that they are a sample is said beside the box, never in it. */
+  var TRY_SAYS = ["A round cake with white icing on a stand", "A tray of warm rolls on the counter", "Two loaves of rye on a wooden board", "A basket of croissants by the window", "A slice of apple pie on a blue plate", "Fresh bread cooling on a rack"];
+  var trySaid = 0;
 
   /* The new photos this tab's draft holds, each once, as the Worker counts them for one publish. */
   function tryFilesHeld() {
@@ -100,5 +104,5 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
     return res.added > 1 ? "added " + res.added + " " + word + " on " + where : tryPhotosLabel(name, body, res, before);
   };
   photosAskSend = function (ids) {
-    return Promise.resolve({ ok: true, outcome: "done", message: "Sample words, the same for each. Change any you like.", descriptions: ids.map(function (id) { return { id: id, alt: "Sample: a photo of our recent work" }; }) });
+    return Promise.resolve({ ok: true, outcome: "done", message: "These are sample words, not made from your photos. Change any you like.", descriptions: ids.map(function (id) { return { id: id, alt: TRY_SAYS[trySaid++ % TRY_SAYS.length] }; }) });
   };`;

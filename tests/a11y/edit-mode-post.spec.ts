@@ -89,16 +89,23 @@ test("a post with a heading, bold words, a list and a link is saved as those par
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Where should it go?" })).toBeFocused();
   await axeClean(page);
   const url = page.getByRole("dialog").getByLabel("Web address");
-  await url.fill("example.com/rye");
+  await url.fill("not an address");
   await activate(page, page.getByRole("dialog").getByRole("button", { name: "Use this address" }), touch);
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Type a web address that starts with https:// and is at most 300 characters.");
-  await url.fill("https://example.com/rye");
+  await expect(url).toHaveAccessibleDescription(/starts with https/);
+  // An address typed without https:// just works.
+  await url.fill("example.com/rye");
   await activate(page, page.getByRole("dialog").getByRole("button", { name: "Use this address" }), touch);
   await expect(body(page).locator("a")).toHaveText("rye");
   await axeClean(page);
   // The summary is the post's own first words until one is typed.
   await expect(view(page).getByLabel("Summary")).toHaveValue("We bake rye again. Come by early");
+  await expect(view(page).getByText("Filled in from your post. Change it if you like.")).toBeVisible();
   await view(page).getByLabel("Summary").fill("Rye bread is back on the shelf.");
+  await expect(view(page).getByText("Filled in from your post. Change it if you like.")).toBeHidden();
+  // Title, the post, the photo, then the summary last.
+  const order = await Promise.all([view(page).getByLabel("Title"), body(page), view(page).getByRole("button", { name: "Choose a photo" }), view(page).getByLabel("Summary")].map(async (thing) => (await thing.boundingBox())!.y));
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
   await activate(page, view(page).getByRole("button", { name: "Save" }), touch);
   await closed(page);
   expect(layouts).toEqual([
@@ -196,7 +203,7 @@ test("Tidy it up fills the title, the summary and the body for two asks, and Put
   const layouts = sent(page, "/owner/edit/layout");
   await openNew(page, browserName, touch, { ai: { monthlyCredits: 3 } });
   const tidy = view(page).getByRole("button", { name: "Tidy it up" });
-  await expect(view(page).getByText("uses 2 asks: turns your notes into a post in your site's voice", { exact: true })).toBeVisible();
+  await expect(view(page).getByText("Turns your notes into a post in your site's voice. Uses 2 of your asks. 3 left this month.", { exact: true })).toBeVisible();
   await activate(page, tidy, touch);
   await expect(view(page).getByRole("alert")).toHaveText("Type your notes first, then tidy them up.");
   await expect(body(page)).toBeFocused();
@@ -218,6 +225,138 @@ test("Tidy it up fills the title, the summary and the body for two asks, and Put
   expect(asked).toHaveLength(2);
   expect(asked[0]).toEqual({ title: "", notes: "rye back this week\ncome early" });
   expect(layouts).toEqual([]);
+});
+
+test("a tidied post left by mistake is there again with the way back to the notes; one that comes back late is kept too", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openNew(page, browserName, touch, { ai: {} });
+  await intoBody(page, touch);
+  await page.keyboard.type("rye back this week");
+  let wait = 0;
+  await page.route("**/owner/edit/ask/tidy", async (route) => { await new Promise((go) => setTimeout(go, wait)); await route.fallback(); });
+  await activate(page, view(page).getByRole("button", { name: "Tidy it up" }), touch);
+  await expect(body(page).locator("h3")).toHaveText("The short of it");
+  const reopen = async (): Promise<void> => {
+    await page.keyboard.press("Escape");
+    await closed(page);
+    await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
+  };
+  await reopen();
+  await expect(body(page).locator("h3")).toHaveText("The short of it");
+  await activate(page, view(page).getByRole("button", { name: "Put my notes back" }), touch);
+  await expect(body(page)).toHaveText("rye back this week");
+  // While it runs the boxes are read-only and say so.
+  wait = 1200;
+  await activate(page, view(page).getByRole("button", { name: "Tidy it up" }), touch);
+  await expect(view(page).getByText("Tidying your notes. This can take a minute. You can type again when it is done.")).toBeVisible();
+  await expect(view(page).locator(".pbox")).toHaveAttribute("contenteditable", "false");
+  await expect(view(page).getByLabel("Title")).toHaveAttribute("readonly", "");
+  await expect(view(page).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(bar(page).getByText("Your post isn't saved yet. Open it again to finish it.")).toBeVisible();
+  await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
+  await expect(body(page).locator("h3")).toHaveText("The short of it");
+  await expect(view(page).getByRole("button", { name: "Put my notes back" })).toBeVisible();
+  await activate(page, view(page).getByRole("button", { name: "Start over" }), touch);
+  await expect(view(page).getByLabel("Title")).toHaveValue("");
+  await expect(body(page)).toHaveText("");
+  await expect(view(page).getByText("This is what you typed before. It isn't saved yet.")).toHaveCount(0);
+});
+
+test("a save refused after the screen was closed is said in the bar and the post is kept; a late success closes only its own screen", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openNew(page, browserName, touch);
+  // The title of a post the page already shows.
+  const taken = String((collections.find((c) => c.kind === "posts")!.example[1]!.data as { title: string }).title);
+  await page.keyboard.type(taken);
+  await intoBody(page, touch);
+  await page.keyboard.type("Rye every day.");
+  await page.route("**/owner/edit/layout", async (route) => { await new Promise((go) => setTimeout(go, 700)); await route.fallback(); });
+  const save = view(page).getByRole("button", { name: "Save" });
+  await activate(page, save, touch);
+  await page.keyboard.press("Escape");
+  await expect(bar(page).getByText("Another page already has this title. Give this post its own.")).toBeVisible();
+  await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
+  await expect(view(page).getByLabel("Title")).toHaveValue(taken);
+  await view(page).getByLabel("Title").fill("Rye is back");
+  await activate(page, save, touch);
+  await page.keyboard.press("Escape");
+  await activate(page, bar(page).getByRole("button", { name: "Quick changes" }), touch);
+  await expect(page.locator('[data-hl-newdoc="posts/rye-is-back"]')).toBeAttached();
+  await expect(sheet(page, "What do you want to do?")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
+  await expect(view(page).getByLabel("Title")).toHaveValue("");
+});
+
+test("Save waits for a photo that is still going in and says why; one that arrives after the screen closed is kept", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openNew(page, browserName, touch);
+  await page.keyboard.type("Rye is back");
+  await page.route("**/owner/uploads", async (route) => { await new Promise((go) => setTimeout(go, 1200)); await route.fallback(); });
+  const chooser = page.waitForEvent("filechooser");
+  await activate(page, view(page).getByRole("button", { name: "Choose a photo" }), touch);
+  await chooseFile(page, await chooser, { name: "rye.png", mimeType: "image/png", buffer: subjectAtTop(900, 1200) });
+  await expect(view(page).getByText("Your photo is still going in.")).toBeVisible();
+  await expect(view(page).getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+  await closed(page);
+  await expect(bar(page).getByText("Your post isn't saved yet. Open it again to finish it.")).toBeVisible();
+  await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
+  await expect(view(page).getByLabel("What does this photo show?")).toBeVisible();
+  await expect(view(page).getByRole("button", { name: "Save" })).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("dictated words go in where the caret was and never move the focus; the link screen stops the microphone", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await page.addInitScript(() => {
+    class Fake {
+      onresult: ((ev: object) => void) | null = null;
+      onend: (() => void) | null = null;
+      start(): void { Object.assign(window, { fakeMic: this }); }
+      stop(): void { this.onend?.(); }
+      abort(): void { Object.assign(window, { fakeMic: null }); }
+    }
+    Object.assign(window, { SpeechRecognition: Fake });
+  });
+  const say = (words: string): Promise<boolean> => page.evaluate((text) => {
+    const mic = (window as unknown as { fakeMic: { onresult(ev: object): void } | null }).fakeMic;
+    mic?.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: text }], { isFinal: true })] });
+    return mic !== null;
+  }, words);
+  await openNew(page, browserName, touch);
+  const mic = tool(page, "Speak your post");
+  await expect(tool(page, "Bold")).toHaveAttribute("aria-pressed", "false");
+  await activate(page, mic, touch);
+  await expect(mic).toHaveAttribute("aria-pressed", "true");
+  await view(page).getByLabel("Title").focus();
+  expect(await say("Rye is back.")).toBe(true);
+  await say("Come early.");
+  await expect(view(page).getByLabel("Title")).toBeFocused();
+  await expect(body(page)).toHaveText(/^Rye is back\. Come early\.\s*$/);
+  await activate(page, tool(page, "Link"), touch);
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Where should it go?" })).toBeVisible();
+  expect(await say("lost words")).toBe(false);
+  await expect(page.getByRole("dialog").getByLabel("Web address")).toHaveValue("");
+});
+
+test("the bars that stay never cover what has the focus, at 320 wide", async ({ page, browserName }, testInfo) => {
+  test.skip(!isTouch(testInfo), "a phone's width");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openNew(page, browserName, true, { ai: {} });
+  for (let n = 0; n < 14; n += 1) {
+    await page.keyboard.press("Tab");
+    const covered = await page.evaluate(() => {
+      const root = document.getElementById("hl-edit-host")!.shadowRoot!;
+      const at = root.activeElement as HTMLElement | null;
+      if (!at || at.closest(".stick,.ptools,.shead")) return "";
+      const r = at.getBoundingClientRect();
+      const hidden = [...root.querySelectorAll<HTMLElement>(".stick,.ptools")].some((bar) => { const b = bar.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && b.height > 0; });
+      return hidden ? at.outerHTML.slice(0, 80) : "";
+    });
+    expect(covered).toBe("");
+  }
 });
 
 test.describe("a post on its own page", () => {

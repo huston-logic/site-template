@@ -24,7 +24,7 @@ export const QUICK_SCRIPT = `
   var QUICK_NONE = "That can't be added here.";
   /* The jobs about one kind of part: they point inside it only. */
   var QUICK_PARTS = { "hiring": "hiring", "special-offer": "offer", "price-list-item": "price-list" };
-  var quick = { all: false, point: "", nodes: [], arrive: null, tile: "" };
+  var quick = { all: false, point: "", nodes: [], arrive: null, tile: "", fromNew: false };
 
   function quickList() { return st && Array.isArray(st.jobs) ? st.jobs : []; }
   function quickJob(id) { return quickList().filter(function (j) { return j.id === id; })[0] || null; }
@@ -126,6 +126,14 @@ export const QUICK_SCRIPT = `
       if (row) row.focus({ preventScroll: true });
       return;
     }
+    if (quick.fromNew && sh.quickChild && sh.view === sh.quickChild) {
+      quick.fromNew = false;
+      sh.quickChild = "";
+      if (sh.quickCtx) sh.ctx = sh.quickCtx;
+      sh.base = "more";
+      newView(sh.ctx);
+      return;
+    }
     if (sh.quickChild && (sh.view === sh.quickChild || sh.base === "quick")) {
       if (sh.quickCtx) sh.ctx = sh.quickCtx;
       quickView(sh.ctx);
@@ -143,6 +151,7 @@ export const QUICK_SCRIPT = `
     sh.quickFrom = false;
     sh.lastJob = "";
     quick.all = false;
+    quick.fromNew = false;
     quick.tile = "";
     quickBaseOpen(ctx, first);
   };
@@ -292,6 +301,28 @@ export const QUICK_SCRIPT = `
     }
     sh.quickChild = sh.view;
     sh.back.hidden = false;
+  }
+
+  /* ---------- New: what this site can add, each straight to its Add (the jobs that add something) ---------- */
+
+  var NEW_ORDER = ["write-post", "add-event", "team-member", "question-answer", "gallery-photos"];
+  function newAdds(host, ctx) {
+    var rank = function (j) { var at = NEW_ORDER.indexOf(j.id); return at < 0 ? NEW_ORDER.length : at; };
+    /* A thing added from inside its own part has its row there already. */
+    var mine = function (j) { return !!j.where && j.where.page === pagePath && ctx.sectionKey !== null && String(j.where.block) === String(ctx.sectionKey); };
+    var list = quickList().filter(function (j) { return !!j.adds && !mine(j); }).sort(function (a, b) { return rank(a) - rank(b); });
+    if (list.length === 0) return;
+    var group = el("div", "grp newadds");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", "Things to add");
+    list.forEach(function (job) {
+      addAct(group, job.adds, function () {
+        quickChoose(job);
+        /* Back from what it opened returns here. */
+        quick.fromNew = sh.open;
+      }, lay.frozen ? FROZEN : "", "new-" + job.id);
+    });
+    host.appendChild(group);
   }
 
   /* ---------- pointing: the sheet closes, the things wear a ring, one line says what to tap ---------- */

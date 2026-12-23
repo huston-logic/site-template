@@ -43,6 +43,8 @@ test("every job on the sample page goes somewhere, and none sends anything", asy
     await openList(page, touch);
     await choose(page, id, touch);
     await expect(list(page)).toBeHidden();
+    /* This one opens the phone's own chooser and nothing of ours. */
+    if (id === "gallery-photos") continue;
     const pointing = page.getByText(/^Tap the .* you want to (change|hide)\.$/);
     await expect(sheet(page).or(pointing).first()).toBeVisible();
     if ((await page.locator("dialog[open]").count()) > 0) {
@@ -60,8 +62,24 @@ test("each kind of job lands on its thing", async ({ page }, testInfo) => {
   const seen = watch(page);
   await open(page, "/blocks/sample?try-it");
 
-  // A photo, a pair: the list's own Add, scrolled into view, and its walk.
-  for (const [id, block] of [["gallery-photos", "gallery"], ["before-and-after", "before-after"]] as const) {
+  // Photos: straight to the chooser of the gallery, which takes several.
+  await openList(page, touch);
+  const chooser = page.waitForEvent("filechooser");
+  await choose(page, "gallery-photos", touch);
+  expect((await chooser).isMultiple()).toBe(true);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator('[data-block="gallery"]').getByRole("button", { name: /^Add photos to / })).toBeInViewport();
+
+  // A post: its whole screen, with Back to the list.
+  await openList(page, touch);
+  await choose(page, "write-post", touch);
+  await expect(sheet(page, "Write a post").getByLabel("Title")).toBeFocused();
+  await activate(page, sheet(page, "Write a post").getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(job(page, "write-post")).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // A pair: the list's own Add, scrolled into view, and its walk.
+  for (const [id, block] of [["before-and-after", "before-after"]] as const) {
     await openList(page, touch);
     await choose(page, id, touch);
     await expect(page.locator("dialog.card[open]"), id).toBeVisible();
@@ -150,5 +168,51 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   await axeClean(page);
   await activate(page, list(page).locator('[data-act="own-job"]'), touch);
   await expect(sheet(page, "Social media links").getByRole("textbox", { name: "Instagram", exact: true })).toBeVisible();
+  expectNoWrites(seen);
+});
+
+test("photos of recent work, for a gallery on another page: its Add is ringed there, and one line says to tap it", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const seen = watch(page);
+  await open(page, "/blocks/sample?try-it");
+  // What a job leaves for the page it goes to.
+  await page.evaluate(() => sessionStorage.setItem("hl-edit-job", JSON.stringify({ id: "gallery-photos", path: "/blocks/sample" })));
+  await page.reload();
+  const add = page.locator('[data-block="gallery"]').getByRole("button", { name: /^Add photos to / });
+  await expect(page.getByText("Tap Add photos.", { exact: true })).toBeVisible();
+  await expect(add).toBeInViewport();
+  await expect(page.locator("[data-hl-point]")).toHaveCount(1);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await axeClean(page);
+  const chooser = page.waitForEvent("filechooser");
+  await activate(page, add, touch);
+  await chooser;
+  await expect(page.locator("[data-hl-point]")).toHaveCount(0);
+  expectNoWrites(seen);
+});
+
+test("New lists what this site can add, above Section and Page, each straight to its Add and Back to New", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const seen = watch(page);
+  await open(page, "/blocks/sample?try-it");
+  const news = async (): Promise<Locator> => {
+    await openList(page, touch);
+    await activate(page, list(page).getByRole("button", { name: "New", exact: true }), touch);
+    return sheet(page, "New");
+  };
+  const screen = await news();
+  const adds = screen.getByRole("group", { name: "Things to add" }).getByRole("button");
+  await expect(adds).toHaveText(["A post or some news", "An event", "A team member", "A question and answer", "Photos", "A review", "A service", "A video", "A before and after pair of photos"]);
+  const rows = await screen.locator("[data-act]").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-act")));
+  expect(rows.indexOf("section")).toBeGreaterThan(rows.indexOf("new-before-and-after"));
+  for (const row of await adds.all()) expect((await row.boundingBox())!.height).toBeLessThanOrEqual(56);
+  await axeClean(page);
+  await activate(page, screen.getByRole("button", { name: "A post or some news" }), touch);
+  await expect(sheet(page, "Write a post").getByLabel("Title")).toBeFocused();
+  await activate(page, sheet(page, "Write a post").getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(sheet(page, "New")).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  await activate(page, sheet(page, "New").getByRole("button", { name: "Photos", exact: true }), touch);
+  await chooser;
   expectNoWrites(seen);
 });

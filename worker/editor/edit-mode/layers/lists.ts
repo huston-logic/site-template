@@ -1293,7 +1293,6 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       row.appendChild(choose);
       box.appendChild(row);
       var note = el("p", "help");
-      note.setAttribute("role", "status");
       box.appendChild(note);
       var said = el("div", "");
       said.hidden = true;

@@ -149,7 +149,7 @@ function excerpt(words: string, from: number, to: number): { words: string; hidd
 /** Where one change of a body is, and its words cut around what changed. */
 type BodyStep = { at: number; kind: string; words: string };
 /** How the rows of a changed body read: in the chat's list, and in the owner's own. */
-type BodyWords = { out: (step: BodyStep) => string; added: (step: BodyStep) => string; changed: (was: BodyStep, now: BodyStep) => string[]; none: string; cut: string };
+type BodyWords = { out: (step: BodyStep) => string; added: (step: BodyStep) => string; changed: (was: BodyStep, now: BodyStep) => string[]; none: string; cut: string; link: (text: string, href: string) => string; newLink: (at: number, text: string, href: string) => string };
 
 const CHAT_WORDS: BodyWords = {
   out: ({ at, kind, words }) => `Takes out part ${at + 1} (${kind}): ${words}`,
@@ -157,25 +157,48 @@ const CHAT_WORDS: BodyWords = {
   changed: (was, now) => [`Part ${was.at + 1} (${was.kind}), was: ${was.words}`, `Part ${now.at + 1} (${now.kind}), now: ${now.words}`],
   none: "No words change.",
   cut: CUT_LINE,
+  link: (text, href) => `[${text}](${href})`,
+  newLink: (at, text, href) => `New link in part ${at + 1}: ${quote(text)} goes to ${href}`,
 };
 
 const ownerKind = (kind: string): string => (/list/.test(kind) ? "list" : kind.split(/[ ,]/)[0]);
 /** A part's words without the marks the file writes them with. */
-const plainWords = (words: string): string => words.replace(/\*\*/g, "").replace(/(^|; )(?:-|\d+\.) "([^"]*)"/g, "$1$2");
+const plainWords = (words: string): string => words.replace(/\*\*/g, "").replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, "$1 (goes to $2)").replace(/(^|; )(?:-|\d+\.) "([^"]*)"/g, "$1$2");
 const OWNER_BODY_WORDS: BodyWords = {
   out: ({ kind, words }) => `Took out a ${ownerKind(kind)}: ${plainWords(words)}`,
   added: ({ kind, words }) => `Added a ${ownerKind(kind)}: ${plainWords(words)}`,
   changed: (was, now) => (plainWords(was.words) === plainWords(now.words) ? [`Changed what is bold: ${plainWords(now.words)}`] : [`Was: ${plainWords(was.words)}`, `Now: ${plainWords(now.words)}`]),
   none: "No words change.",
   cut: "Open the post to read all of it.",
+  link: (text, href) => `${text} (goes to ${href})`,
+  newLink: (_at, text, href) => `New link: ${quote(plainWords(text))} goes to ${href}`,
 };
 /** The most lines Edit mode shows under one changed post. */
 const OWNER_ROWS = 10;
 
+/** Every link of a body, with the place of its part. */
+const linksOf = (body: unknown): { at: number; text: string; href: string }[] =>
+  parts(body).flatMap((part, at) => (part.type === "list" && Array.isArray(part.items) ? part.items : [part.text]).flatMap((value) => (Array.isArray(value) ? value.flatMap((piece) => (isObject(piece) ? [{ at, text: String(piece.text), href: String(piece.href) }] : [])) : [])));
+
+/** The new and changed links that none of the rows shows whole, each on a row of its own: cut words never hide where a link goes. */
+function linksUnseen(was: unknown, now: unknown, rows: readonly string[], say: BodyWords): string[] {
+  const old = new Map<string, number>();
+  for (const { text, href } of linksOf(was)) old.set(`${text}\n${href}`, (old.get(`${text}\n${href}`) ?? 0) + 1);
+  const seen = rows.join("\n");
+  return linksOf(now).flatMap(({ at, text, href }) => {
+    const left = old.get(`${text}\n${href}`) ?? 0;
+    old.set(`${text}\n${href}`, left - 1);
+    const line = say.newLink(at, text, href);
+    return left > 0 || seen.includes(say.link(text, href)) || seen.includes(line) ? [] : [line];
+  });
+}
+
 /** What changed in a post's body as Edit mode's own list says it (build 12): only the parts that differ, in the owner's words. */
 export function ownerBodyChanges(was: unknown, now: unknown, ctx: Ctx): string[] {
   const rows = bodyChanges(was, now, ctx, OWNER_BODY_WORDS);
-  return rows.length <= OWNER_ROWS ? rows : [...rows.filter((row) => row !== OWNER_BODY_WORDS.cut).slice(0, OWNER_ROWS - 1), OWNER_BODY_WORDS.cut];
+  if (rows.length <= OWNER_ROWS) return rows;
+  const shown = rows.filter((row) => row !== OWNER_BODY_WORDS.cut).slice(0, OWNER_ROWS - 1);
+  return [...shown, ...linksUnseen(was, now, shown, OWNER_BODY_WORDS), OWNER_BODY_WORDS.cut];
 }
 
 /** What changed in a post's body, one row for each part taken out or added and two for each part changed, in order. */
@@ -216,7 +239,7 @@ export function bodyChanges(was: unknown, now: unknown, ctx: Ctx, say: BodyWords
     [i, j] = [keptOld + 1, keptNew + 1];
   }
   if (out.length === 0) return [say.none];
-  return hidden ? [...out, say.cut] : out;
+  return hidden ? [...out, ...linksUnseen(was, now, out, say), say.cut] : out;
 }
 
 function fieldsWithoutBody(def: CollectionDefinition): Field {

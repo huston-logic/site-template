@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { IMAGE_SHAPES } from "../blocks/schema.ts";
-import { scaleFor, shapeRatio, tooSmall } from "./photo.ts";
+import { scaleFor, shapeRatio, tooSmall, widestShown } from "./photo.ts";
 
 test("a photo longer than the limit is scaled to it, keeping its shape; a smaller one is left alone", () => {
   assert.deepEqual(scaleFor(6000, 4000), { width: 2000, height: 1333 });
@@ -29,4 +29,12 @@ test("every shape the site has reads as width over height", () => {
   assert.equal(shapeRatio("1:1"), 1);
   assert.equal(shapeRatio("4:5"), 0.8);
   for (const shape of IMAGE_SHAPES) assert.ok(shapeRatio(shape) > 0, shape);
+});
+
+test("the widest a photo is drawn on any screen, from its sizes", () => {
+  assert.equal(widestShown("(min-width: 1320px) 400px, (min-width: 1024px) 30vw, 50vw"), 410, "half of a tablet");
+  assert.equal(widestShown("(min-width: 1320px) 600px, (min-width: 768px) 45vw, 100vw"), 600);
+  assert.equal(widestShown("(min-width: 1024px) 700px, 100vw"), 820);
+  assert.equal(widestShown("(max-width: 500px) 90vw, 320px"), 387);
+  for (const nothing of ["", "auto", "calc(100vw - 2rem)"]) assert.equal(widestShown(nothing), 0);
 });

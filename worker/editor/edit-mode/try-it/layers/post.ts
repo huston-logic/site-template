@@ -3,18 +3,18 @@
 // Spliced after the owner's layer of the same name, so a function defined here wins in the demo.
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace, nodes only through createElement and textContent.
 export const TRY_IT_POST_SCRIPT = String.raw`  postAskOk = function () { return true; };
-  postAskNote = function () { return "Sample. On your own site this uses 2 asks: it turns your notes into a post in your site's voice."; };
+  postAskNote = function () { return "Turns your notes into a post in your site's voice. Sample. On your own site this uses 2 of your monthly asks."; };
   var TRY_POST = {
-    title: "Sample: a busy week at the shop",
-    summary: "Sample: what is new this week, and when to come by.",
+    title: "A busy week at the shop",
+    summary: "What is new this week, and when to come by.",
     body: [
-      { type: "paragraph", text: "This is a sample post. On your own site it is made from the notes you type, and nothing is added that you did not write." },
+      { type: "paragraph", text: "It has been a good week, and there is more on the shelves than usual." },
       { type: "heading", level: 2, text: "What is new" },
-      { type: "list", style: "bullet", items: ["The first thing in your notes", "The second thing in your notes"] },
-      { type: "paragraph", text: "**Read it through** and change anything before you save it." }
+      { type: "list", style: "bullet", items: ["Seeded rye, every morning", "Apple pie by the slice, Friday and Saturday"] },
+      { type: "paragraph", text: "**Come early** if you want the rye. It goes fast." }
     ]
   };
-  postAskSend = function () { return Promise.resolve({ ok: true, outcome: "done", message: "This is a sample post, not made from your notes.", post: TRY_POST }); };
+  postAskSend = function () { return Promise.resolve({ ok: true, outcome: "done", message: "Sample answer. This post is not made from your notes.", post: TRY_POST }); };
   /* A body read back from the tab's storage, by the save's rules: known parts, plain words, and links to the site's own pages or an https address. */
   function tryBodyOk(value) {
     var line1 = function (x) {

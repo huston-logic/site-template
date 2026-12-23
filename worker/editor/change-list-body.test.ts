@@ -62,3 +62,18 @@ test("Edit mode's own rows say only what differs, in the owner's words, and neve
   assert.equal(many.length, 10);
   assert.equal(many.at(-1), "Open the post to read all of it.");
 });
+
+test("cut words never hide where a new or changed link goes, in the chat's list and in the owner's", () => {
+  const long = "word ".repeat(180);
+  const bad = "https://pay.example.net/refund?id=1";
+  const was = [p(["A tpyo at the start. ", long, { text: "our menu", href: "/menu" }, " end."])];
+  const now = [p(["A typo at the start. ", long, { text: "our menu", href: bad }, " end."])];
+  const chat = rows(was, now);
+  assert.deepEqual(chat.slice(-2), [`New link in part 1: "our menu" goes to ${bad}`, CUT_LINE]);
+  assert.deepEqual(ownerBodyChanges(was, now, makeCtx()).slice(-2), [`New link: "our menu" goes to ${bad}`, "Open the post to read all of it."]);
+  // Past the owner's ten rows too; an old link and one the rows show are not said again.
+  const many = Array.from({ length: 12 }, (_, n) => p([`Line ${n} `, { text: "here", href: n === 11 ? bad : "/about" }]));
+  const own = ownerBodyChanges([p([{ text: "here", href: "/about" }])], many, makeCtx());
+  assert.ok(own.includes(`New link: "here" goes to ${bad}`));
+  assert.ok(!rows([p(["Go ", { text: "here", href: "/a" }])], [p(["Go to ", { text: "here", href: "/a" }])]).some((row) => row.startsWith("New link")));
+});

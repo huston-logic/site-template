@@ -22,7 +22,7 @@ export type Where = { page: string; block: number };
 /** `asks`: whether a job that only fills in the ask line can be carried out. */
 export type Capabilities = { can: Record<Need, boolean>; where: Partial<Record<Need, Where>>; asks: boolean };
 /** One job as the screen gets it. */
-export type QuickJob = { id: string; words: string; go: Go; where?: Where };
+export type QuickJob = { id: string; words: string; go: Go; where?: Where; adds?: string };
 
 /** The reviews switch: an owner may add one only while Edit mode is on too (the editor's own rule, worker/config.ts). */
 export const reviewsOn = (editMode: unknown): boolean => isRecord(editMode) && editMode.enabled !== false && editMode.reviews === true;
@@ -156,7 +156,7 @@ export function quickJobs(view: SiteView, order?: readonly string[]): QuickJob[]
   const shown = order ? listed : [...listed.slice(0, FIRST_JOBS), ...listed.slice(FIRST_JOBS).sort((a, b) => rank(a) - rank(b))];
   return shown.map((job) => {
     const at = job.needs.map((need) => caps.where[need]).find((found) => found !== undefined);
-    return { id: job.id, words: job.words, go: job.go, ...(at ? { where: at } : {}) };
+    return { id: job.id, words: job.words, go: job.go, ...(job.adds === undefined ? {} : { adds: job.adds }), ...(at ? { where: at } : {}) };
   });
 }
 

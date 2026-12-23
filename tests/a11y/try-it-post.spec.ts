@@ -19,13 +19,13 @@ test("notes become a sample post and go back; a post with a list is kept across 
   await openSample(page, browserName);
   await activate(page, page.locator('[data-block="latest-posts"]').getByRole("button", { name: /^Add a post to / }), touch);
   const view = sheet(page, "Write a post");
-  await expect(view.getByText("Sample. On your own site this uses 2 asks: it turns your notes into a post in your site's voice.")).toBeVisible();
+  await expect(view.getByText("Turns your notes into a post in your site's voice. Sample. On your own site this uses 2 of your monthly asks.")).toBeVisible();
   await page.keyboard.type("Warm rolls on Sundays");
   await body(page).click();
   await page.keyboard.type("Rolls every Sunday");
   await activate(page, button(page, "Tidy it up"), touch);
-  await expect(view.getByLabel("Title")).toHaveValue("Sample: a busy week at the shop");
-  await expect(view.getByRole("status").filter({ hasText: "This is a sample post, not made from your notes." })).toBeVisible();
+  await expect(view.getByLabel("Title")).toHaveValue("A busy week at the shop");
+  await expect(view.getByRole("status").filter({ hasText: "Sample answer. This post is not made from your notes." })).toBeVisible();
   await expect(body(page).locator("h3")).toHaveText("What is new");
   await axeClean(page);
   await activate(page, button(page, "Put my notes back"), touch);
@@ -52,6 +52,19 @@ test("at 320 wide no button of the post screen wraps or is cut off", async ({ pa
   await activate(page, page.locator('[data-block="latest-posts"]').getByRole("button", { name: /^Add a post to / }), true);
   for (const name of ["Heading", "Bold", "List", "Link", "Choose a photo", "Tidy it up", "Save"]) expect((await button(page, name).boundingBox())!.height, name).toBeLessThanOrEqual(50);
   expect(await sheet(page).evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("typing straight after the screen opens from Quick changes is never lost", async ({ page, browserName }, testInfo) => {
+  test.skip(!isTouch(testInfo), "a phone's width");
+  await openSample(page, browserName);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await bar(page).getByRole("button", { name: "Quick changes" }).tap();
+  await button(page, "New").tap();
+  await button(page, "A post or some news").tap();
+  await body(page).tap();
+  await page.keyboard.type("Rye is back this week.");
+  await expect(body(page)).toHaveText("Rye is back this week.");
+  await expect(sheet(page).getByLabel("Summary")).toHaveValue("Rye is back this week.");
 });
 
 test("a post on its own page changes in the tab: its words, its title, one Undo, and the old quote kept", async ({ page, browserName }, testInfo) => {

@@ -1750,7 +1750,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var row = el("div", "shorten");
       lim.btn = button("Shorten it for me", "", function () { shortenWords(); });
       lim.btn.setAttribute("data-act", "shorten");
-      var cost = el("span", "note", SHORTEN ? "Sample" : "uses 1 ask");
+      var cost = el("span", "note", SHORTEN ? "Sample" : askCost(1));
       cost.id = "hl-shorten-cost";
       lim.btn.setAttribute("aria-describedby", cost.id);
       row.appendChild(lim.btn);
@@ -3077,7 +3077,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     frame.appendChild(img);
     body.appendChild(frame);
     var note = el("p", "help");
-    note.setAttribute("role", "status");
     var err = sh.err;
     /* Off while a chosen photo goes in: what they save would be lost under it, or go on the photo before. */
     var small = [];
@@ -3091,6 +3090,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       });
     }
     if (picked) {
+      var kept1 = el("p", "snote");
+      kept1.setAttribute("role", "status");
+      body.appendChild(kept1);
+      savedSay(kept1, NOT_YET);
       var ask = el("div", "stillfits");
       ask.appendChild(el("p", "", "Does the description still fit?"));
       ask.id = "hl-still-fits";
@@ -3842,6 +3845,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function newView(ctx) {
     var host = el("div", "");
+    newAdds(host, ctx);
     var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
     var after = entry && !entry.removed && (pieceFor(entry.type, null) || {}).position !== "last" ? entry : lastAddable();
     var why = lay.frozen ? FROZEN : "";
@@ -6642,6 +6646,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         /* Too many in a minute: the same file goes again by itself once the wait is over. */
         if (res && res.ok === false && typeof res.wait === "number") {
           note.textContent = "One moment. This goes on by itself.";
+        announce("One moment. This goes on by itself.");
           window.setTimeout(function () { if (!ctl.stopped || !ctl.stopped()) send(); }, res.wait * 1000);
           return;
         }
