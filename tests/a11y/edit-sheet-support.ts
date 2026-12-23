@@ -498,7 +498,13 @@ export async function drawPhotoPage(page: Page, path: string): Promise<void> {
 }
 
 /** A solid PNG of the given size (a see-through logo-sized rectangle with a dark bar), made here so no file needs to be kept. */
-export function makePng(width: number, height: number): Buffer {
+export const makePng = (width: number, height: number): Buffer => drawPng(width, height, (_, y) => (y > height / 3 && y < (2 * height) / 3 ? [0x1e, 0x4f, 0xa3, 0xff] : [0, 0, 0, 0]));
+
+/** A flat photo whose one busy part, its subject, is a checked band across the top. */
+export const subjectAtTop = (width: number, height: number): Buffer => drawPng(width, height, (x, y) => (y < height / 5 && ((x >> 3) + (y >> 3)) % 2 === 0 ? [0x20, 0x20, 0x20, 0xff] : [0xd8, 0xd0, 0xc4, 0xff]));
+
+/** A PNG with the color `at` gives each of its pixels. */
+export function drawPng(width: number, height: number, at: (x: number, y: number) => readonly number[]): Buffer {
   const crcTable = Array.from({ length: 256 }, (_, n) => {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -525,10 +531,7 @@ export function makePng(width: number, height: number): Buffer {
   const rows: Buffer[] = [];
   for (let y = 0; y < height; y++) {
     const row = Buffer.alloc(1 + width * 4);
-    for (let x = 0; x < width; x++) {
-      const bar = y > height / 3 && y < (2 * height) / 3;
-      row.set(bar ? [0x1e, 0x4f, 0xa3, 0xff] : [0, 0, 0, 0], 1 + x * 4);
-    }
+    for (let x = 0; x < width; x++) row.set(at(x, y), 1 + x * 4);
     rows.push(row);
   }
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0))]);
@@ -580,11 +583,11 @@ async function rearrangeDemo(page: Page, types: readonly string[], path: string)
 }
 
 /** The owner's editor on a made-up page of `types` (after a hero), over the rig, with nothing of the site's own pages involved. */
-export async function openOwnerDemo(page: Page, browserName: string, types: readonly string[], options: RigOptions & { /** Changes the Worker's copy of the sections (not the page's HTML). */ fileBlocks?: (blocks: { type: string; content: Record<string, unknown> }[]) => unknown[]; /** Changes the page's DOM after the sections are gathered and before the editor starts. */ domTweak?: (page: Page) => Promise<void> } = {}): Promise<OwnerRig> {
-  const { fileBlocks, domTweak, ...rigOptions } = options;
+export async function openOwnerDemo(page: Page, browserName: string, types: readonly string[], options: RigOptions & { /** Changes the Worker's copy of the sections (not the page's HTML). */ fileBlocks?: (blocks: { type: string; content: Record<string, unknown> }[]) => unknown[]; /** Changes the page's DOM after the sections are gathered and before the editor starts. */ domTweak?: (page: Page) => Promise<void>; /** More files of the site's repo (a blog's). */ files?: Record<string, string> } = {}): Promise<OwnerRig> {
+  const { fileBlocks, domTweak, files, ...rigOptions } = options;
   const blocks = showcaseBlocksOf(types);
   const demo = { path: "/edit-demo", title: "Edit demo", description: "A page made to try Edit mode.", status: "live", blocks: fileBlocks ? fileBlocks(blocks) : blocks };
-  const rig = await makeRig({ ...pageFiles(), "src/content/pages/edit-demo.json": `${JSON.stringify(demo, null, 2)}\n` }, { assets, ...rigOptions });
+  const rig = await makeRig({ ...pageFiles(), ...files, "src/content/pages/edit-demo.json": `${JSON.stringify(demo, null, 2)}\n` }, { assets, ...rigOptions });
   await webkitHeaders(page, browserName);
   await routeOwner(page, rig);
   await rearrangeDemo(page, types, "/edit-demo");

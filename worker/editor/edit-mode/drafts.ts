@@ -1241,6 +1241,9 @@ const bodyIsSound = (value: unknown): value is BodyPart[] => {
 };
 
 /** A post's body, changed whole (build 12). The same words written another way (a lone text in a list) are no change. */
+/** Every address a body links to. */
+const hrefsIn = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap(hrefsIn) : isObject(value) ? [...(typeof value.href === "string" ? [value.href] : []), ...hrefsIn(value.text), ...hrefsIn(value.items)] : []);
+
 function locateBody(field: EditableBody, value: unknown, current: unknown): Located {
   const problems = bodyProblems(value);
   if (problems.length > 0) return { ok: false, problem: problems.join(" ") };
@@ -2008,10 +2011,27 @@ function build(deps: DraftDeps): Built {
       seo: () => [
         ...[...snapshot.pages].filter(([path]) => path !== target && livePage(snapshot, path) !== null).map(([path, json]) => wordsOf(path, json)),
         ...Object.entries(draft.pages).map(([path, page]) => ({ file: path, title: page.title, description: page.description })),
+        ...Object.entries(draft.items).flatMap(([key, entry]) => (isAdded(entry) && key.startsWith("posts/") && `item:${key}` !== target ? [wordsOf(`item:${key}`, entry.added)] : [])),
         ...[...snapshot.items].filter(([key, json]) => key.startsWith("posts/") && `item:${key}` !== target && isObject(json) && json.status === "live").map(([key, json]) => wordsOf(`item:${key}`, json)),
       ],
       uploadName: (src) => uploads?.find((upload) => `upload:${upload.id}` === src)?.name,
     };
+  }
+
+  /** Which line of a post the site's own rules refuse, and why, in the owner's words: its title and summary (each its own), its photo's words, its links. Null when they say nothing. */
+  async function postRefusal(snapshot: Snapshot, draft: Draft, target: string, post: { title?: unknown; description?: unknown; image?: unknown; body?: unknown }): Promise<string | null> {
+    const site = await ruleSite(snapshot, draft, target, post.image);
+    const words: EditableText = { pointer: "", kind: "text", label: "", max: 0, min: 0, required: false };
+    const says = (on: string, pointer: string, value: unknown): string | null => ruleRefusal({ target: on, pointer, field: words, value }, site);
+    if (says(target, "/title", post.title) !== null) return "Another page already has this title. Give this post its own.";
+    if (says(target, "/description", post.description) !== null) return "Another page already has this summary. Give this post its own.";
+    const photo = post.image === undefined || post.image === null ? null : ruleRefusal({ target, pointer: "/image", field: { pointer: "/image", kind: "image", label: "", shape: "3:2", required: false, altMax: 200 }, value: post.image }, site);
+    if (photo !== null) return photo;
+    for (const href of hrefsIn(post.body)) {
+      const no = says("/", "/href", href);
+      if (no !== null) return no;
+    }
+    return null;
   }
 
   const draftFiles = (snapshot: Snapshot | null, content: Content): Set<string> => newFiles(operationsFor(content), snapshot?.items);
@@ -2357,8 +2377,10 @@ function build(deps: DraftDeps): Built {
       if (named.kind === "testimonials" && !vouched && input.consent !== true) return problemsOf([CONSENT_WHY]);
       const answer = (): ToolResult<ItemSaveData> => ({ text: countText(draft), data: { count: countOf(draft), item: key, word } });
       if (deepEqual(made.item, entry.added)) return answer();
+      const no = named.kind === "posts" ? await postRefusal(snapshot, draft, `item:${key}`, made.item) : null;
+      if (no !== null) return problemsOf([no]);
       const items: Items = { ...draft.items, [key]: { ...entry, added: made.item } };
-      const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, true);
+      const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, named.kind !== "posts");
       if (problems) return problemsOf(problems);
       await dropReview(draft);
       draft.items = items;
@@ -3185,6 +3207,8 @@ function build(deps: DraftDeps): Built {
           const made = newItemFor(kind, input.values, todayNow(), Math.min(top + 1, 999), taken, deps);
           if (!made.ok) return problemsOf(made.problems);
           key = `${kind}/${made.slug}`;
+          const no = kind === "posts" ? await postRefusal(snapshot, draft, `item:${key}`, made.item) : null;
+          if (no !== null) return problemsOf([no]);
           items[key] = { added: made.item };
         } else {
           const named = parseItemKey(input.item);
@@ -3206,7 +3230,7 @@ function build(deps: DraftDeps): Built {
             delete items[key];
           }
         }
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, true);
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, !key.startsWith("posts/"));
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         draft.items = items;
@@ -3585,6 +3609,8 @@ function build(deps: DraftDeps): Built {
       const page = String(input.page);
       const given = ([["/title", input.title], ["/description", input.description], ["/image", input.image], ["/body", input.body]] as const).filter(([, value]) => value !== undefined);
       return guarded<EditSaveData | { problems: string[] }>(async () => {
+        const no = await postRefusal(await deps.readSite(), await load(owner), page, input);
+        if (no !== null) return problemsOf([no]);
         let problems: string[] = [];
         const name = typeof input.title === "string" ? cutWords(input.title) : "";
         const done = await applyAsOne(owner, name === "" ? "your post" : `your post ${name}`, async (ops) => {

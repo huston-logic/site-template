@@ -28,7 +28,7 @@ test("what a new item holds: its words and limits, and none of the design's exam
     { name: "answer", word: "Answer", kind: "text", max: 900, required: true },
   ]);
   assert.deepEqual(newItemFields("gallery", gallery.list, gallery.example), [
-    { name: "image", word: "Photo", kind: "image", required: true },
+    { name: "image", word: "Photo", kind: "image", shape: gallery.list.of.fields.image.kind === "image" ? gallery.list.of.fields.image.shape : undefined, required: true },
     { name: "caption", word: "Caption", kind: "text", max: 140, required: false },
   ]);
   const prices = listOf("price-list", "items");

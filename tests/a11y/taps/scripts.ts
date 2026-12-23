@@ -115,16 +115,14 @@ export const SCRIPTS: Record<string, JobScript> = {
   },
   // The phone number (the part named first).
   "contact-details": (d, page) => words(d, page, field(page, "business-details", "/phone"), "(555) 010-0199"),
-  // One photo, its description (typed where the cursor already is) and its caption.
+  // Three photos at once, their words filled in by the button that does it, and one Save.
   "gallery-photos": async (d, page) => {
-    await add(d, page, "gallery", "Add a photo");
-    await d.pickFile(press(page, "Choose a photo"), samplePhoto());
-    await d.type("A tray of bread rolls beside the oven");
-    await d.tap(box(page, "Caption (optional)"));
-    await d.type("A tray of warm rolls.");
-    await d.tap(press(page, "Done"));
-    await d.expectPhoto(added(page, "gallery").locator("img"));
-    await d.expectShown(added(page, "gallery"), "A tray of warm rolls.");
+    const photos = ["bowl-and-lemons.jpg", "vase-and-pears.jpg", "bowl-and-lemons.jpg"].map((name, n) => ({ ...samplePhoto(name), name: `work-${n + 1}.jpg` }));
+    await d.pickFile(page.locator('[data-block="gallery"]').getByRole("button", { name: /^Add photos to / }), photos);
+    await d.tap(press(page, "Describe them for me"));
+    await d.tap(press(page, "Save"));
+    await expect(added(page, "gallery")).toHaveCount(photos.length);
+    await d.expectShown(page.getByRole("region", { name: "Edit mode demo" }), "1 change");
   },
   "add-review": async (d, page) => {
     await add(d, page, "testimonials", "Add a review");
@@ -160,14 +158,12 @@ export const SCRIPTS: Record<string, JobScript> = {
   "write-post": async (d, page) => {
     await add(d, page, "latest-posts", "Add a post");
     await d.type("Warm rolls on Sundays");
-    await d.tap(box(page, "Summary"));
-    await d.type("Rye is back on the shelf this week.");
-    await d.tap(box(page, "First paragraph"));
-    await d.type("Come by early, it goes fast.");
+    // The summary fills itself with the post's own first words.
+    await d.tap(box(page, "Your post"));
+    await d.type("Rye is back on the shelf this week. Come by early, it goes fast.");
     await d.tap(press(page, "Save"));
     await d.expectShown(added(page, "latest-posts"), "Warm rolls on Sundays");
     await d.expectShown(added(page, "latest-posts"), "Rye is back on the shelf this week.");
-    await d.expectDrafted("Come by early, it goes fast.");
   },
   "add-event": async (d, page) => {
     const year = new Date().getFullYear() + 1;

@@ -40,8 +40,8 @@ export const ITEM_ADD: Record<string, { singular: string; fields: AddField[] } |
     singular: "post",
     fields: [
       { name: "title", label: "Title", kind: "text", max: 90 },
-      { name: "description", label: "Summary", kind: "text", max: 170, help: "One line for the list and for search results." },
-      { name: "body", label: "First paragraph", kind: "text", max: 600, help: "You can add the rest by tapping the post once it is published." },
+      { name: "description", label: "Summary", kind: "text", max: 170, help: "Shown in the list of posts and in search results." },
+      { name: "body", label: "First paragraph", kind: "text", max: 600 },
     ],
   },
   team: {

@@ -236,7 +236,8 @@ test("a new post comes first, a new video's play button is nobody's, and each Ad
   await activate(page, add(page, "latest-posts", "Add a post"), touch);
   await page.keyboard.type("Warm rolls on Sundays");
   await sheet(page).getByLabel("Summary").fill("Rolls, every Sunday.");
-  await sheet(page).getByLabel("First paragraph").fill("Come early.");
+  await sheet(page).getByRole("textbox", { name: "Your post" }).click();
+  await page.keyboard.type("Come early.");
   await activate(page, sheet(page).getByRole("button", { name: "Save" }), touch);
   await closed(page);
   const published = await block(page, "latest-posts").evaluate((part) => {
@@ -376,7 +377,8 @@ test("a saved new item is in sight with its tag, from a walk and from a form, an
     if (type === "event-list") await sheet(page).getByLabel("Day", { exact: true }).fill("2001-01-01");
     else {
       await sheet(page).getByLabel("Summary").fill("Rolls, every Sunday.");
-      await sheet(page).getByLabel("First paragraph").fill("Come early.");
+      await sheet(page).getByRole("textbox", { name: "Your post" }).click();
+      await page.keyboard.type("Come early.");
     }
     await activate(page, sheet(page).getByRole("button", { name: "Save" }), touch);
     await closed(page);

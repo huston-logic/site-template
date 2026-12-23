@@ -198,3 +198,23 @@ test("a new post is changed again whole, its photo and all, and its answers carr
   assert.equal(after?.image, null);
   assert.equal((after?.body as unknown[]).length, next.length + 4);
 });
+
+test("a post like another, a page that is not there and a photo with no real words are refused in the owner's words, never with a file's name", async () => {
+  const rig = await rigWith();
+  const add = (values: Record<string, unknown>) => send(rig, "/owner/edit/layout", { action: "add-doc", kind: "posts", page: "/blog", values: { title: "Summer loaves", description: "What we bake.", body: next, ...values } });
+  const says = async (values: Record<string, unknown>, words: string): Promise<void> => {
+    const refused = await add(values);
+    assert.equal(refused.status, 400);
+    assert.deepEqual(refused.body.problems, [words]);
+    if (values.image !== undefined) return;
+    const live = await send(rig, "/owner/edit/draft", { page: POST, pointer: "/body", value: values.body ?? next, post: { title: values.title ?? "Its own title", description: values.description ?? "Its own summary." } });
+    assert.deepEqual(live.body.problems, [words]);
+  };
+  await says({ title: "About" }, "Another page already has this title. Give this post its own.");
+  await says({ description: "The words that describe About." }, "Another page already has this summary. Give this post its own.");
+  await says({ body: [{ type: "paragraph", text: [{ text: "Here", href: "/nowhere" }] }] }, "That page isn't on your site. Pick one of your pages.");
+  await says({ image: { src: "/images/team.png", alt: "photo" } }, "Say what the photo shows in a few words, like 'A baker shaping loaves'.");
+  assert.equal((await state(rig)).draft.count, 0);
+  assert.equal((await add({})).status, 200);
+  assert.deepEqual((await add({ description: "Something else." })).body.problems, ["Another page already has this title. Give this post its own."]);
+});

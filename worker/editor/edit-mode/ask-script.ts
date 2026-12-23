@@ -37,6 +37,8 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     ASKHOOK = {
       on: function () { return !noAskHere; },
       credits: function () { return ask.credits; },
+      describe: function (ids) { return askOnce("describe", { uploads: ids }); },
+      tidy: function (title, notes) { return askOnce("tidy", { title: title, notes: notes }); },
       view: askView,
       suggest: askSuggest,
       live: function () { return !!ask.cur && !!ask.go && sh.view === "ask"; },
@@ -55,6 +57,13 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     update();
   }
 
+  /* The two asks with a button of their own (build 12): a few words for each new photo, and notes made into a post. */
+  function askOnce(name, body) {
+    return api("POST", "/owner/edit/ask/" + name, body).then(function (res) {
+      if (res && res.credits) { ask.credits = res.credits; askRender(); }
+      return res;
+    });
+  }
   /* One suggestion: the AI offers options for one field; nothing is saved until the owner picks one. */
   function askSuggest(slot, style, typed) {
     return api("POST", "/owner/edit/ask/suggest", typeof typed === "string" ? { page: pagePath, pointer: slot.full, style: style, typed: typed } : { page: pagePath, pointer: slot.full, style: style }).then(function (res) {

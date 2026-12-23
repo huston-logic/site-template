@@ -100,6 +100,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       Object.keys(d.edits).forEach(function (k) {
         var e = d.edits[k];
         if (!e || typeof e !== "object" || typeof e.pointer !== "string") return;
+        if (/^item:posts\//.test(String(e.page)) && e.pointer === "/body" && !(tryBodyOk(e.value) && tryBodyOk(e.before))) return;
         if (/\/href$/.test(e.pointer) && !(typeof e.value === "string" && /^(\/[a-z0-9\/-]*|https:\/\/[^\s]+)$/.test(e.value))) return;
         T.edits[k] = e;
       });
@@ -137,8 +138,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         Object.keys(v.added).forEach(function (f) {
           var x = v.added[f];
           if ((typeof x === "string" && x.length <= 700) || typeof x === "number") kept[f] = x;
-          /* A new post's first paragraph. */
-          else if (f === "body" && Array.isArray(x) && x.length === 1 && x[0] && typeof x[0].text === "string" && x[0].text.length <= 700) kept.body = [{ type: "paragraph", text: x[0].text }];
+          /* A new post's body and photo. */
+          else if (f === "body" && tryBodyOk(x)) kept.body = x;
+          else if (f === "image" && tryPhotoOk(x)) kept.image = x;
         });
         T.dx[k] = { added: kept };
       });

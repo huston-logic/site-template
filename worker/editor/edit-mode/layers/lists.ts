@@ -81,6 +81,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   function partOf(wrap, key) {
     return sectionName(wrap, key).replace(/^\u201c|\u201d$/g, "");
   }
+  /* What the Add under a list is called. */
+  function addLabel(list) { return "Add " + withA(itemOne(list)); }
   function addButton(node, key, label, part, run) {
     var made = putAfter(node, "add:" + key);
     var row = el("div", "addrow");
@@ -218,7 +220,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       addHandle({ el: found.els[ref], list: list, ref: ref, doc: null, word: list.itemWord, place: place + 1, total: here.length, part: part, name: list.itemWord + " " + (place + 1) + " of " + here.length });
     });
     var key = list.block + list.pointer;
-    if (list.canAdd) addButton(last, key, "Add " + withA(itemOne(list)), part, function () { addItem(freshList(list) || list); });
+    if (list.canAdd) addButton(last, key, addLabel(list), part, function () { addItem(freshList(list) || list); });
     else addNote(last, key, "This list holds " + list.max + " " + itemMany(list) + ".");
   }
   /* A section that is not on the site yet: the draft keeps its words apart from its lists, so its lists wait. */
@@ -578,7 +580,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       };
     }
     var ctx = ctxFor(t);
-    if (!ctx || !(typedKind(ctx) || /^(photo|logo|hours|closure|announcement|piece|docform|outdoc)$/.test(ctx.kind))) return null;
+    if (!ctx || !(typedKind(ctx) || /^(photo|logo|hours|closure|announcement|piece|docform|outdoc|postbody)$/.test(ctx.kind))) return null;
     return function () {
       var node = t;
       if (!t.isConnected && ctx.slot) slots.forEach(function (s) { if (s.full === ctx.slot.full && s.node.isConnected) node = s.node; });
@@ -1218,7 +1220,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var list = p.list;
     var content = {};
     Object.keys(p.values).forEach(function (k) { if (p.values[k] !== "") content[k] = p.values[k]; });
-    Object.keys(p.photos).forEach(function (k) { content[k] = { src: "upload:" + p.photos[k].id, alt: p.photos[k].alt.trim() }; });
+    Object.keys(p.photos).forEach(function (k) { content[k] = photoValue(p.photos[k].id, p.photos[k].alt, p.photos[k].focus); });
     s.saving = true;
     s.err.textContent = "";
     s.done.setAttribute("aria-disabled", "true");
@@ -1325,25 +1327,27 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
         if (choose.getAttribute("aria-disabled") === "true") return;
         var p = pend;
         var s = session;
-        chooseFile("image/*", function (input) {
-          upload(input, {
-            error: function (text) { s.err.textContent = text || ""; },
-            busy: function (on) { s.waits = (s.waits || 0) + (on ? 1 : -1); busyOf(choose)(on); },
-            close: function () { if (pend === p) dropPend(); },
-            done: function (rec) {
-              if (pend !== p || session !== s) return;
-              note.textContent = "";
-              p.photos[f.name] = { id: rec.id, alt: alt.value };
-              thumb.hidden = false;
-              said.hidden = false;
-              choose.classList.remove("primary");
-              var img = p.nodes[f.name] ? p.nodes[f.name].querySelector("img") : null;
-              if (img) { img.setAttribute("src", previewUrl("upload:" + rec.id)); img.setAttribute("alt", ""); img.style.visibility = ""; img.style.objectPosition = "center"; }
-              s.measure = true;
-              cardPlace();
-              alt.focus({ preventScroll: true });
-            }
-          }, thumb, note, { id: null });
+        chooseFile("image/*", function (picked) {
+          readyPhoto(picked, f.shape, p.nodes[f.name], { note: note, choose: choose, tell: function (text) { s.err.textContent = text || ""; }, busy: function (on) { s.waits = (s.waits || 0) + (on ? 1 : -1); busyOf(choose)(on); }, here: function () { return pend === p && session === s; }, show: function (url) { thumb.setAttribute("src", url); thumb.hidden = false; s.measure = true; cardPlace(); } }, function (input) {
+            upload(input, {
+              error: function (text) { s.err.textContent = text || ""; },
+              busy: function (on) { s.waits = (s.waits || 0) + (on ? 1 : -1); busyOf(choose)(on); },
+              close: function () { if (pend === p) dropPend(); },
+              done: function (rec) {
+                if (pend !== p || session !== s) return;
+                note.textContent = "";
+                p.photos[f.name] = { id: rec.id, alt: alt.value, focus: input.focus };
+                thumb.hidden = false;
+                said.hidden = false;
+                choose.classList.remove("primary");
+                var img = p.nodes[f.name] ? p.nodes[f.name].querySelector("img") : null;
+                if (img) { img.setAttribute("src", previewUrl("upload:" + rec.id)); img.setAttribute("alt", ""); img.style.visibility = ""; img.style.objectPosition = input.focus || "center"; }
+                s.measure = true;
+                cardPlace();
+                alt.focus({ preventScroll: true });
+              }
+            }, thumb, note, { id: null });
+          });
         }, s.card);
       });
       nodes.push(box);
