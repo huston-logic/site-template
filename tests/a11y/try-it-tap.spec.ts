@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openChooser, openThing, openTryDemo, press, sheet, tile, typingBox, watch, webkitHeaders, fromChanges, makePng } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openChooser, openThing, openTryDemo, press, sheet, tile, typingBox, watch, webkitHeaders, fromChanges, makePng, toReview } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 2, in try-it mode (no sign-in): the same taps as edit-mode-tap.spec.ts, answered in the tab. Nothing is sent.
 const demoBar = (page: Page) => page.getByRole("region", { name: "Edit mode demo" });
@@ -82,7 +82,7 @@ test("a button's words are typed at once, with where it goes beside Done", async
   await expect(sheet(page, "Change where it goes")).toBeVisible();
 });
 
-test("words that are too long: one prepared shorter version, marked Sample", async ({ page }, testInfo) => {
+test("words that are too long: one prepared shorter version, marked as a sample where it opens", async ({ page }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);
   await page.goto("/?try-it");
@@ -92,8 +92,9 @@ test("words that are too long: one prepared shorter version, marked Sample", asy
   await box.press("Control+A");
   await page.keyboard.insertText("Fresh bread baked every morning ".repeat(8));
   await expect(page.getByText(/^\d+ letters too many$/)).toBeVisible();
-  await expect(page.getByText("Sample", { exact: true })).toBeVisible();
+  await expect(page.getByText(/sample|uses 1 ask/i)).toHaveCount(0);
   await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
+  await expect(page.getByRole("group", { name: "Shorter versions" }).getByText("Sample answer", { exact: true })).toBeVisible();
   const shorter = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");
   await expect(shorter).toHaveCount(1);
   // The version wraps inside its button, and the help is under the buttons, not beside them.
@@ -125,9 +126,12 @@ test("the demo's bar: Demo, the count, Undo and Publish, which says where publis
   await expect(bar.getByText("Saved in this demo. Your real site does not change.")).toBeVisible();
   await expect(bar.getByRole("button")).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
   await expect(page.getByText("Tap to change", { exact: true })).toHaveCount(0);
-  await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
-  await expect(bar.getByText("This is a demo. On your own site, this is where you publish.")).toBeVisible();
+  const ready = await toReview(page, touch);
+  await activate(page, ready.getByRole("button", { name: "Publish" }), touch);
+  await expect(sheet(page, "This is a demo").getByText("On your own site, this is where your changes go live, in about five minutes.")).toBeVisible();
   await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
   await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
   await expect(bar.getByText("No changes yet")).toBeVisible();
   await expect(page.getByText("Tap to change", { exact: true })).toBeVisible();

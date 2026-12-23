@@ -147,9 +147,9 @@ test("while a change goes live nothing can be added, and the page waits for an o
   await closed(page);
   await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
   await activate(page, bar(page).getByRole("button", { name: "Publish" }), touch);
-  await expect(sheet(page, "Review your changes")).toContainText("Do you bake daily?");
+  await expect(sheet(page, "Ready to publish")).toContainText("Do you bake daily?");
   await page.clock.install();
-  await activate(page, sheet(page, "Review your changes").getByRole("button", { name: "Publish" }), touch);
+  await activate(page, sheet(page, "Ready to publish").getByRole("button", { name: "Publish" }), touch);
   await expect(bar(page).getByText("Going live. About five minutes. You can close this.")).toBeVisible();
   await expect(add(page, "Add a question")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /: options$/ })).toHaveCount(0);
@@ -160,7 +160,7 @@ test("while a change goes live nothing can be added, and the page waits for an o
   rig.t.github.merge(1);
   rig.t.assets.commit = rig.t.github.pulls[0]!.mergeCommitSha;
   await page.clock.fastForward(16_000);
-  await expect(bar(page).getByText("Live! Change 1 is on your site.")).toBeAttached();
+  await expect(bar(page).getByText("It's live.")).toBeAttached();
   await page.clock.fastForward(5_000);
   await expect(add(page, "Add a question")).toHaveCount(0);
   expect(loads).toBe(0);

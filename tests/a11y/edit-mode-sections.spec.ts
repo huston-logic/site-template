@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
 import { partHeading } from "../../src/edit-mode/owner-words";
-import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_TEXT, sheet, type OwnerRig, openMore, SECOND_PART, asText, fromChanges } from "./edit-sheet-support";
+import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_TEXT, sheet, type OwnerRig, openMore, SECOND_PART, asText, fromChanges, toReview } from "./edit-sheet-support";
 
 // Edit mode's sections and new pages in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S9), at
 // phone width, as the sheet shows them since build 5: a tap on a section's words opens the sheet, whose "This section" and "This page"
@@ -144,13 +144,13 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
 
-    await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
-    const review = page.getByRole("dialog", { name: "Review your changes" });
+    // Some of the new parts' example words are still there: the check says so above the changes, and never blocks.
+    const review = await toReview(page, touch);
     await expect(review).toContainText("Our process");
     await expect(review).toContainText("What people ask first");
     await axeClean(page);
     await page.clock.install();
-    await activate(page, review.getByRole("button", { name: "Publish" }), touch);
+    await activate(page, review.getByRole("button", { name: "Publish anyway" }), touch);
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
     // While a change is being published the sections cannot change: the sheet's rows say so and do nothing.
     dlg = await sectionRows(page, heroHeading, touch);
@@ -164,10 +164,10 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
     rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
     await page.clock.fastForward(16_000);
-    await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();
+    await expect(bar.getByText("It's live.")).toBeVisible();
 
     await fromChanges(page, "Undo last change", touch);
-    const undo = page.getByRole("dialog", { name: "Review your changes" });
+    const undo = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(undo).toBeVisible();
     await activate(page, undo.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
