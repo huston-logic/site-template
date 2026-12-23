@@ -220,8 +220,15 @@ test.describe("one tap on everything else, signed in", () => {
     const height = async (): Promise<number> => (await page.locator("dialog.sheet").boundingBox())!.height;
     const small = await height();
     expect(small).toBeLessThanOrEqual(844 * 0.56);
+    // The sheet is under the screen's edge until its first frame: its place is read once it has risen.
+    const risen = (): Promise<void> => expect(page.locator("dialog.sheet")).toHaveClass(/(^| )in( |$)/);
+    await risen();
     const top = (await page.locator("dialog.sheet").boundingBox())!;
-    const handle = (): Promise<void> => page.locator("dialog.sheet").boundingBox().then((b) => page.touchscreen.tap(b!.x + b!.width / 2, b!.y + 8));
+    const handle = async (): Promise<void> => {
+      await risen();
+      const b = (await page.locator("dialog.sheet").boundingBox())!;
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + 8);
+    };
     await handle();
     await expect.poll(height).toBeGreaterThan(844 * 0.75);
     expect(await height()).toBeLessThanOrEqual(844 * 0.86);

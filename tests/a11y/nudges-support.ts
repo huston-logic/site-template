@@ -15,6 +15,8 @@ export async function shot(page: Page, name: string): Promise<void> {
 
 /** The line stands clear above the bar, inside the screen, with one-line buttons at least 44 px tall. */
 export async function expectLineFits(page: Page): Promise<void> {
+  // A new size of the screen reaches the editor with the next frame, which moves the line before anything is painted: measured after that, never between.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const bad = await question(page).evaluate((box) => {
     const out: string[] = [];
     const bar = (box.getRootNode() as ShadowRoot).querySelector(".bar")!.getBoundingClientRect();
