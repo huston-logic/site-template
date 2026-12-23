@@ -211,3 +211,21 @@ test("how the site sounds is saved, and the next ask carries the voice and the f
   expect(body).toContain("Saturday: 10 am to 2 pm");
 });
 
+
+test("the note about hours is on the Hours screen, saved by its one Save, with or without new times", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { bar } = await start(page, context, browserName);
+  const view = await openScreen(page, await toBusiness(page, touch), "Hours", touch);
+  const note = view.getByLabel("Note about hours");
+  const save = view.getByRole("button", { name: "Save", exact: true });
+  await note.fill("Closed for lunch at noon.");
+  await press(save, touch);
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+  await expect(view.locator(".savebar").getByText("Saved, not published.", { exact: true })).toBeVisible();
+  await view.getByLabel("Monday closes", { exact: true }).fill("18:00");
+  await view.getByLabel("Note about hours").fill("Late on Mondays.");
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
+  await expect(view.getByLabel("Note about hours")).toHaveValue("Late on Mondays.");
+  await axeClean(page);
+});

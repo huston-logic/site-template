@@ -523,6 +523,18 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     noneLab.appendChild(el("span", "", "Don't show opening hours"));
     week.appendChild(noneLab);
     if (!document.querySelector(HOURS_ROWS)) week.appendChild(el("p", "help", "Opening hours show on the page once you publish."));
+    var noteBase = String(biz.facts.hoursNote || "");
+    var note = el("input", "");
+    note.id = "hl-hours-note";
+    note.setAttribute("type", "text");
+    note.setAttribute("maxlength", String(FACT_MAX.hoursNote));
+    note.value = noteBase;
+    var noteLab = el("label", "fld", "Note about hours");
+    noteLab.setAttribute("for", note.id);
+    /* Above the week, so the rows stay near the Save bar at the end. */
+    top.appendChild(noteLab);
+    top.appendChild(note);
+    var noteChanged = function () { return note.value.trim() !== noteBase; };
 
     var read = function () {
       if (none.checked) return null;
@@ -534,9 +546,14 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     rows.forEach(function (r) { inputs.push(r.o, r.c); });
     function keep(next, asked) {
       if (hr.busy) { if (hr.busy !== save) err.textContent = BUSY_WORDS; return; }
-      hrClear(err, inputs);
-      if (same(read(), base)) { if (asked) { said.textContent = "Nothing to save."; announce("Nothing to save."); } else next(); return; }
-      hrPost(save, "draft", { page: HOURS_OF, pointer: "/hours", value: read() }, err, next, function (text) {
+      hrClear(err, inputs.concat([note]));
+      if (same(read(), base) && !noteChanged()) { if (asked) { said.textContent = "Nothing to save."; announce("Nothing to save."); } else next(); return; }
+      var saveNote = function (res) {
+        if (!noteChanged()) { next(res); return; }
+        hrPost(save, "draft", { page: HOURS_OF, pointer: "/hoursNote", value: note.value.trim() }, err, next, function (text) { hrRefuse(err, note, text); });
+      };
+      if (same(read(), base)) { saveNote(); return; }
+      hrPost(save, "draft", { page: HOURS_OF, pointer: "/hours", value: read() }, err, saveNote, function (text) {
         var at = 0;
         DAYS.forEach(function (d, i) { if (text.indexOf(cap(d)) >= 0) at = i; });
         hrRefuse(err, rows[at].cb.checked ? (/real times/.test(text) ? rows[at].o : rows[at].c) : null, text);
@@ -550,7 +567,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     bar.appendChild(err);
     var nodes = [top, week, bar];
     hrShow({ id: "hours", title: "Hours", nodes: nodes, focus: o.focus === "save" ? save : top.firstChild }, o, err);
-    hrHold(function () { return !same(read(), base); }, function (next) { keep(next, false); });
+    hrHold(function () { return !same(read(), base) || noteChanged(); }, function (next) { keep(next, false); });
     if (o.focus === "save") {
       sh.body.scrollTop = o.at;
       /* The bar has grown by a line or two: the changed day comes out from under it. Where the bar does not stick, Save and its line are shown instead. */
