@@ -212,6 +212,7 @@ test("closed words at the top offer the day off in the hours: Yes is one step, a
   await axeClean(page);
   await activate(page, bar(page).getByRole("button", { name: "Yes", exact: true }), touch);
   await expect(special(page).locator("dt")).toHaveText([named]);
+  await expect(bar(page).getByText(`${named} now shows as closed in your hours. Saved in this demo. Your real site does not change.`)).toBeVisible();
   await expect(question).toHaveCount(0);
   await expect(bar(page).getByRole("link", { name: "Also update your Google profile (opens in a new tab)" })).toBeVisible();
   await changes(page, 2);
@@ -223,11 +224,16 @@ test("closed words at the top offer the day off in the hours: Yes is one step, a
   await changes(page, 1);
   await expect(special(page)).toBeHidden();
   // Offered again, it goes at the next tap; words that are not a day off get no offer.
-  await say(`Closed ${named}`);
+  await say(`Closed ${named}. Happy holidays!`);
   await expect(question).toBeVisible();
   await press(page.locator('[data-block="hero"] [data-hl-f="/title"]'), touch);
   await expect(question).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await say(`Happy holidays! We are closed this ${named}.`);
+  await expect(question).toBeVisible();
+  await say(`Closed ${named}. Closed ${days(dayAfter(day, 7), dayAfter(day, 7), TODAY)}.`);
+  await page.waitForTimeout(300);
+  await expect(bar(page).locator("p").filter({ hasText: "in your hours too" })).toHaveCount(0);
   await say("Closed-toe shoes are 20% off this Friday");
   await page.waitForTimeout(300);
   await expect(bar(page).locator("p").filter({ hasText: "in your hours too" })).toHaveCount(0);
