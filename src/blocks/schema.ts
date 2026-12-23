@@ -2,6 +2,7 @@
 // both load it), so no aliases, enums or parameter properties. Content types are inferred from the field schema, so a
 // component's props and the content check can never disagree.
 import type { CollectionKind } from "../collections/schema.ts";
+import type { Need } from "../edit-mode/jobs.ts";
 import { CONTACT_PATH, THANKS_PATH } from "./contact-path.generated.ts";
 
 export const MENU_PLACES = ["header", "footer", "legal"] as const;
@@ -232,6 +233,12 @@ export type BlockDefinition<F extends Fields = Fields> = {
   collection?: CollectionKind;
   /** A list block that shows its own empty text, so it stays on the page (and in the picker) with no items. */
   showsWhenEmpty?: true;
+  /**
+   * For a site's own section: which of the owner's jobs it answers (`Need` in src/edit-mode/jobs.ts), such as `["faq"]` for a list of
+   * questions, so Quick changes and New offer that job and bring the owner here. `"hours"` says it draws the business's opening hours. The
+   * library's sections are listed in src/edit-mode/capabilities.ts.
+   */
+  serves?: readonly Need[];
   /** The name of the date field that holds the section's last day: the day after it, the build leaves the section out of the page (ends.ts), and the timer brings the page up to date (src/timed/moments.ts). */
   endsOn?: string;
   example: ContentOf<F>;

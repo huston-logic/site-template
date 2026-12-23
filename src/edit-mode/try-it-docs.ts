@@ -59,7 +59,7 @@ export function tryItDocs(items: readonly TryItItemFile[], business: unknown, sh
     const doc = docOf(itemKey(item.kind, item.slug), item.data);
     if (doc !== null) out.push(doc);
   }
-  const detailsBlock = shown.blockTypes.has("business-details");
+  const detailsBlock = shown.blockTypes.has("business-details") || hours?.hoursOnPage === true;
   const details = docOf(BUSINESS_KEY, business, (pointer) => detailsBlock || FOOTER_FIELDS.includes(pointer));
   if (details !== null) out.push(details);
   // The announcement is there even while it is empty, so a visitor can try adding one. One whose last day has passed shows on no page, so it is served empty.

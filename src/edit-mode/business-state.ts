@@ -43,8 +43,10 @@ export function googleProfile(business: unknown): string {
   return found ?? "https://business.google.com/";
 }
 
-/** Whether a page's blocks show opening hours: the business details section is there and not hidden. */
-export const blocksShowHours = (blocks: unknown): boolean => Array.isArray(blocks) && blocks.some((block) => isRecord(block) && block.type === "business-details" && block.hidden !== true);
+/** Whether a section draws the business's opening hours: the business details section, or a site's own that says it serves "hours". `sections` is the block registry. */
+export const drawsHours = (type: unknown, sections: readonly { type: string; serves?: readonly string[] }[] = []): boolean => type === "business-details" || sections.some((section) => section.type === type && section.serves?.includes("hours") === true);
+/** Whether a page's blocks show opening hours: such a section is there and not hidden. */
+export const blocksShowHours = (blocks: unknown, sections: readonly { type: string; serves?: readonly string[] }[] = []): boolean => Array.isArray(blocks) && blocks.some((block) => isRecord(block) && drawsHours(block.type, sections) && block.hidden !== true);
 
 /** The facts of a business settings file (with a draft applied) on `today`, whatever shape the file has. */
 export function factsOf(business: unknown, today: string): BusinessFacts {

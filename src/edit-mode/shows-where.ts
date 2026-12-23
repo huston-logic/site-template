@@ -22,10 +22,11 @@ const LISTED_IN: Record<string, readonly string[]> = {
   catalog: ["catalog"],
 };
 
-/** The map from each page's sections that show, pages in menu order. */
-export function shownAt(pages: readonly { path: string; sections: readonly { type: string; key: string }[] }[]): ShownAt {
+/** The map from each page's sections that show, pages in menu order. `registry` is the block registry: a site's own section that serves "hours" also stands for the business details. */
+export function shownAt(pages: readonly { path: string; sections: readonly { type: string; key: string }[] }[], registry: readonly { type: string; serves?: readonly string[] }[] = []): ShownAt {
   const out: ShownAt = {};
-  for (const { path, sections } of pages) for (const { type, key } of sections) if (!Object.prototype.hasOwnProperty.call(out, type)) out[type] = { page: path, key };
+  const details = registry.filter((section) => section.serves?.includes("hours") === true).map((section) => section.type);
+  for (const { path, sections } of pages) for (const { type, key } of sections) for (const name of details.includes(type) ? [type, "business-details"] : [type]) if (!Object.prototype.hasOwnProperty.call(out, name)) out[name] = { page: path, key };
   return out;
 }
 

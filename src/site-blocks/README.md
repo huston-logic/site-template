@@ -91,6 +91,17 @@ A list taken from a collection (posts, team, testimonials) is not this: its item
 `npm run report:lists` lists every block (and every repeat in the `/blocks` showcase whose marks carry no list index) that breaks
 the rule. It is a report, not a gate; the template's own blocks come out clean.
 
+## Say which jobs your section answers
+
+Quick changes, **New** and the owner home offer a job only where the site has the thing. They know the library's sections by type and
+find photos, prices (a field named `price`) and buttons by themselves; a section of yours says what else it is with `serves` in its
+definition, a list of needs from `src/edit-mode/jobs.ts`:
+
+- `faq`, `services`, `gallery`, `priceList`, `team`, `offer`, `hiring`, `beforeAfter`, `video`: the section holds that kind of list
+  (or part), and the job brings the owner to it. For a job that adds, the section needs a list the owner can add to.
+- `hours`: the section draws the business's opening hours (`docMark(BUSINESS_KEY)` around a `<dl>` marked `field("/hours")`, one
+  `<div>` of `<dt>` and `<dd>` per row, as `BusinessDetailsBlock` does), so an edit of the hours leads there and shows there.
+
 ## Images the owner can change
 
 An image the owner should be able to change in Edit mode must be an `image` field in the block's definition, and the

@@ -107,12 +107,12 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   const pages = files.map(([, file]) => file);
   const noticeFile = join(contentDir, "notice.json");
   const notice = existsSync(noticeFile) ? JSON.parse(readFileSync(noticeFile, "utf8")) : { text: "", endsOn: null };
-  const hours = { notice, today: todayIn(siteConfig.business?.timeZone ?? "UTC", new Date()), hoursOnPage: files.some(([, file]) => file?.status === "live" && blocksShowHours(file.blocks)), timedAuto: siteConfig.timed?.rebuild === true };
+  const hours = { notice, today: todayIn(siteConfig.business?.timeZone ?? "UTC", new Date()), hoursOnPage: files.some(([, file]) => file?.status === "live" && blocksShowHours(file.blocks, registry)), timedAuto: siteConfig.timed?.rebuild === true };
   writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business, { blockTypes }, voice, hours))}\n`);
   const orderFile = join(contentDir, basename(QUICK_CHANGES_PATH));
   const order = existsSync(orderFile) ? quickOrder(JSON.parse(readFileSync(orderFile, "utf8"))) : undefined;
   const settings = { ...tryItFlags(siteConfig), reviews: reviewsOn(siteConfig.editor?.editMode), booking: Boolean(siteConfig.booking), giftCards: Boolean(siteConfig.payments), catalog: siteConfig.editor?.editMode?.catalog?.enabled === true };
-  writeFileSync(join(target, "site.json"), `${JSON.stringify({ ...tryItSite(pages, quickJobs(siteViewOf({ pages, business, notice, settings }), order)), ...tryItNudges(siteConfig) })}\n`);
+  writeFileSync(join(target, "site.json"), `${JSON.stringify({ ...tryItSite(pages, quickJobs(siteViewOf({ pages, business, notice, settings, sections: registry }), order), registry), ...tryItNudges(siteConfig) })}\n`);
   writeFileSync(join(target, "catalog.json"), `${JSON.stringify(tryItCatalog())}\n`);
   const brandFile = join(contentDir, "brand.json");
   const brand = existsSync(brandFile) ? tryItBrand(JSON.parse(readFileSync(brandFile, "utf8")), siteConfig.fixedBrand === true) : null;
@@ -138,11 +138,11 @@ export function trySamplePage(siteConfig, registry) {
   const events = sampleEvents(today);
   const shown = [...items.posts, ...items.team, ...items.testimonials, ...items.videos, ...events].map(({ kind, slug, status, data }) => ({ kind, slug, data: { status, ...data } }));
   // The sample is its own made-up site: its reviews are on, and it sells nothing.
-  const view = siteViewOf({ pages: [file], business, notice: sampleSite.notice, settings: { ...tryItFlags(siteConfig), reviews: true, booking: false, giftCards: false, catalog: false } });
+  const view = siteViewOf({ pages: [file], business, notice: sampleSite.notice, sections: registry, settings: { ...tryItFlags(siteConfig), reviews: true, booking: false, giftCards: false, catalog: false } });
   return {
     ...tryItPage(file, registry, { contactPath: siteConfig.contact?.pagePath ?? "/contact", catalogPath: null }),
-    docs: tryItDocs(shown, business, { blockTypes: new Set(blocks.map((block) => block.type)) }, {}, { notice, today, hoursOnPage: blocksShowHours(blocks), timedAuto: siteConfig.timed?.rebuild === true }),
-    site: { ...tryItSite([file], quickJobs(view)), can: { reviews: true } },
+    docs: tryItDocs(shown, business, { blockTypes: new Set(blocks.map((block) => block.type)) }, {}, { notice, today, hoursOnPage: blocksShowHours(blocks, registry), timedAuto: siteConfig.timed?.rebuild === true }),
+    site: { ...tryItSite([file], quickJobs(view), registry), can: { reviews: true } },
     ...tryItNudges(siteConfig),
   };
 }

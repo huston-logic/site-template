@@ -161,6 +161,18 @@ test("the fragment the editor's page reads: a known job, list, changes, or closu
   assert.ok(JOB_DATE_RE.test("2026-12-24"));
 });
 
+test("a site's own sections answer the jobs their definitions say they serve, and a pointing job knows its part by its own type", () => {
+  const sections = [{ type: "our-questions", serves: ["faq"] as const }, { type: "our-menu", serves: ["priceList", "services"] as const }, { type: "our-band" }];
+  const pages = [page("/", [block("our-band"), block("our-menu", { items: [{ name: "Loaf", price: "$8" }] }), block("our-questions", { items: [] })])];
+  const of = (id: string, given?: typeof sections) => quickJobs(siteViewOf({ pages, business: {}, notice: {}, settings: FLAGS, sections: given })).find((job) => job.id === id);
+  for (const id of ["question-answer", "services", "price-list-item"]) assert.equal(of(id), undefined, `${id} without the registry`);
+  assert.deepEqual(of("question-answer", sections)?.where, { page: "/", block: 2 });
+  assert.deepEqual(of("services", sections)?.where, { page: "/", block: 1 });
+  assert.equal(of("price-list-item", sections)?.part, "our-menu");
+  // A library section keeps its own rule: no part is named.
+  assert.equal(quickJobs(view([page("/", [block("price-list", { items: [{ price: "$8" }] })])])).find((job) => job.id === "price-list-item")?.part, undefined);
+});
+
 test("the owner page offers the first four", () => {
   const jobs = quickJobs(view(starter));
   assert.deepEqual(quickCardJobs(jobs), jobs.slice(0, 4));

@@ -13,6 +13,12 @@ test("the first page in menu order that shows a kind of section wins", () => {
   assert.deepEqual(shownAt([]), {});
 });
 
+test("a site's own section that draws the hours stands for the business details", () => {
+  const own = [{ path: "/", sections: [{ type: "hero", key: "0" }, { type: "our-hours", key: "4" }] }];
+  assert.equal(shownAt(own)["business-details"], undefined);
+  assert.deepEqual(showsWhere("settings:business", "/hours", shownAt(own, [{ type: "our-hours", serves: ["hours"] }, { type: "hero" }]), true), { href: "/", near: "section:4" });
+});
+
 test("every kind of change leads somewhere or says that it shows on no page", () => {
   const cases: [string, string, unknown][] = [
     ["/about", "/blocks/1/content/heading", { href: "/about", near: "section:1" }],

@@ -31,7 +31,7 @@ export interface TryBrandFile {
   looks: LookView[];
 }
 
-export function tryItSite(pages: Iterable<unknown>, jobs: QuickJob[] = []): TrySiteFile {
+export function tryItSite(pages: Iterable<unknown>, jobs: QuickJob[] = [], registry: Parameters<typeof shownAt>[1] = []): TrySiteFile {
   const files = [...pages];
   const listed = listPages(files);
   const sections = listed.map(({ path }) => {
@@ -39,7 +39,7 @@ export function tryItSite(pages: Iterable<unknown>, jobs: QuickJob[] = []): TryS
     const blocks: unknown[] = Array.isArray(file?.blocks) ? file.blocks : [];
     return { path, sections: blocks.flatMap((block, index) => (typeof block === "object" && block !== null && "type" in block && typeof block.type === "string" && !("hidden" in block && block.hidden === true) ? [{ type: block.type, key: String(index) }] : [])) };
   });
-  return { pages: listed, jobs, shows: shownAt(sections) };
+  return { pages: listed, jobs, shows: shownAt(sections, registry) };
 }
 
 /** The brand file for a brand.json, or null when that file does not hold a palette and fonts. */

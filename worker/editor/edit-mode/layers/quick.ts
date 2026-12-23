@@ -187,7 +187,8 @@ export const QUICK_SCRIPT = `
   /* The things a pointing job asks the owner to tap, on this page, by the same rule the Worker counts them with. */
   function quickThings(job) {
     var kind = job.go.point;
-    var part = QUICK_PARTS[job.id];
+    /* A site's own section that serves the job goes by its own type. */
+    var part = QUICK_PARTS[job.id] ? job.part || QUICK_PARTS[job.id] : undefined;
     var inPart = function (n) { return !part || !!n.closest('[data-block="' + part + '"]'); };
     if (kind === "section") {
       var parts = pageEl ? Array.prototype.slice.call(pageEl.querySelectorAll("[data-hl-b]")) : [];
