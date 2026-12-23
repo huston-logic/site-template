@@ -10,17 +10,19 @@ test("an address typed without https:// gets it, and http:// becomes https://", 
     ["  www.facebook.com/example ", "www.facebook.com"],
     ["http://instagram.com/a", "instagram.com"],
     ["HTTP://youtu.be/x", "youtu.be"],
+    ["HTTPS://example.com/order", "example.com"],
+    ["Https://example.com", "example.com"],
     ["https://x.com/a", "x.com"],
   ] as const) {
     const out = tidyAddress(typed);
-    assert.equal(new URL(out).protocol, "https:", typed);
+    assert.ok(out.startsWith("https:" + "//"), typed);
     assert.equal(hostOf(out), host, typed);
   }
   assert.equal(tidyAddress("instagram.com/examplebakery2"), "https://instagram.com/examplebakery2");
 });
 
 test("what is not an address is left as typed, for the check to refuse", () => {
-  for (const typed of ["examplebakery2", "@examplebakery", "my bakery.page", "mailto:a@example.com", "javascript:alert(1)", "a@example.com", ""]) assert.equal(tidyAddress(typed), typed.trim(), typed);
+  for (const typed of ["examplebakery2", "@examplebakery", "my bakery.page", "mailto:a@example.com", "javascript:alert(1)", "data:text/html,x", "ftp://example.com", "exa\u0001mple.com", "example.com/a\u0007b", "menu.pdf", "contact.html", "photo.jpg", "Our Menu.PDF", "a@example.com", ""]) assert.equal(tidyAddress(typed), typed.trim(), typed);
 });
 
 test("a page of the site, a part of a page and a phone or email link stay as they are", () => {

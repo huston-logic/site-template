@@ -1212,10 +1212,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   function showNew(node) {
     var go = function () {
       if (!node.isConnected) return;
-      var r = node.getBoundingClientRect();
-      var top = 96;
-      var room = window.innerHeight - ui.bar.offsetHeight - 16 - top;
-      window.scrollBy({ top: Math.round(r.top - top - Math.max(0, (room - r.height) / 2)), behavior: "instant" });
+      window.scrollBy({ top: Math.round(scrollFor(node, window.innerHeight - ui.bar.offsetHeight, true)), behavior: "instant" });
     };
     go();
     if (sh.ignorePop > 0) window.addEventListener("popstate", function () { window.requestAnimationFrame(go); }, { once: true });

@@ -142,6 +142,8 @@ test("a button's link to an existing page is accepted; a missing page, a non-but
   // An address typed without its https:// is stored with it (the one tidy, src/settings/tidy-address.ts).
   ok(await save(t, "/about", "/blocks/1/content/action/href", " orders.example.com/order"));
   assert.equal((await state(t, "/about")).draft.edits[0].value, "https://orders.example.com/order");
+  ok(await save(t, "/about", "/blocks/1/content/action/href", "HTTPS://example.com/order"));
+  assert.equal((await state(t, "/about")).draft.edits[0].value, "https://example.com/order");
   const missing = await save(t, "/about", "/blocks/1/content/action/href", "/nowhere");
   assert.equal(missing.isError, true);
   assert.deepEqual(problems(missing), ["That page isn't on your site. Pick one of your pages."]);

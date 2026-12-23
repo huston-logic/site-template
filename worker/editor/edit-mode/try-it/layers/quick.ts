@@ -3,8 +3,6 @@
 // With the ask off, a typed sentence that names a job offers that job.
 // Spliced after the owner's layer of the same name, so a function defined here wins in the demo.
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace, nodes only through createElement and textContent.
-import { jobWordsSource } from "../../../../../src/edit-mode/job-words.ts";
-
 export const TRY_IT_QUICK_SCRIPT = `
   var tryJobsList = null;
   function tryJobs() {
@@ -26,7 +24,6 @@ export const TRY_IT_QUICK_SCRIPT = `
   };
 
   /* With the demo's ask off, a typed sentence gets the one line, and the job its words name as a button to do it by hand. */
-  var TRY_JOB_WORDS = ${jobWordsSource()};
   var TRY_ASKS_AI = "On your own site, this asks the AI.";
   var tryOwnRow = null;
   function tryOwnClear() {
@@ -39,8 +36,8 @@ export const TRY_IT_QUICK_SCRIPT = `
     var typed = line.box.value;
     tryQuickSend();
     if (!EXTRA.noAsk || !line.status || line.status.textContent !== EXTRA.noAsk) return;
-    var found = TRY_JOB_WORDS.filter(function (pair) { return pair[0].test(typed) && !!quickJob(pair[1]); })[0];
-    var job = found ? quickJob(found[1]) : null;
+    var found = HLJobWords.jobIn(typed, quickList().map(function (j) { return j.id; }));
+    var job = found ? quickJob(found) : null;
     if (!job) {
       /* Samples are promised only where they are below. */
       lineSay(TRY_ASKS_AI + (sh.body.querySelector("[data-sample]") ? " Try a sample below." : ""));

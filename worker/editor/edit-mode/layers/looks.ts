@@ -744,7 +744,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     var ctl = {
       busy: function (on) { lgLock(on); },
       error: function (text) { err.textContent = text || ""; lgPad(); },
-      close: function () { lgHush(); closeSheet({ noFocus: true }); ui.heading.focus({ preventScroll: true }); }
+      close: function () { lgHush(); closeSheet({ noFocus: true }); toBar(); }
     };
     acts.appendChild(go);
     if (n > 0) acts.appendChild(button("Keep editing", "", function () { closeSheet({}); }));

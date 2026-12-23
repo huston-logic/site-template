@@ -107,7 +107,7 @@ test("a new visit asks the next question", async ({ page, context, browserName }
   await start(page, context, browserName, touch, DECEMBER);
   await activate(page, answer(page, "Not now"), touch);
   await expect(page.getByText("We'll ask again in a month.").first()).toBeVisible();
-  await expect.poll(() => focusedText(page)).toBe("Editing");
+  await expect.poll(() => focusedText(page)).toBe("Quick changes");
   await expect(question(page)).toBeHidden();
   await page.evaluate(() => sessionStorage.clear());
   await page.reload();
@@ -449,4 +449,28 @@ test("an item in the address opens with its sheet, and leaves the address", asyn
   await expect(page.locator("dialog[open]")).toContainText("Bread class");
   await expect(page.locator("dialog[open]").getByRole("button", { name: "Remove" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
+});
+
+test("the question never appears over what has the focus: it waits until the focus is elsewhere", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await page.setViewportSize(touch ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  await ownerSession(page, context, browserName, files(), { nudges: {}, now: DECEMBER });
+  const asked = await holdBack(page, "**/owner/edit/nudges");
+  await page.goto(SAMPLE);
+  await expect(bar(page).getByRole("button", { name: "Quick changes" })).toBeVisible();
+  const thing = page.locator('main [data-block="business-details"] a[href^="mailto:"]').first();
+  await thing.focus();
+  // Just above the bar, where the line would be drawn.
+  await thing.evaluate((node) => {
+    const top = document.getElementById("hl-edit-host")!.shadowRoot!.querySelector(".bar")!.getBoundingClientRect().top;
+    window.scrollBy({ top: node.getBoundingClientRect().bottom - top + 12, behavior: "instant" });
+  });
+  const answered = page.waitForResponse("**/owner/edit/nudges");
+  asked.letGo();
+  await answered;
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))));
+  await expect(question(page)).toBeHidden();
+  await bar(page).getByRole("button", { name: "Quick changes" }).focus();
+  await expect(question(page)).toBeVisible();
+  await expectLineFits(page);
 });

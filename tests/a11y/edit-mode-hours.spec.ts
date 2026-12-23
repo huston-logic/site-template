@@ -295,6 +295,7 @@ test("nothing typed is dropped: Business's screens save when left, and every way
     await leave();
     await expect(hours.getByRole("alert").filter({ hasText: "Tuesday closes at or before it opens" }), name).toBeVisible();
     await expect(hours.getByLabel("Tuesday closes", { exact: true })).toBeFocused();
+    await expect(hours.getByRole("alert").filter({ hasText: "Not saved yet. Fix this, or leave again to drop it." }), name).toBeVisible();
     await hours.getByLabel("Tuesday closes", { exact: true }).fill(`1${index + 5}:30`);
     await leave();
     await expect(hours, name).toBeHidden();
@@ -518,4 +519,46 @@ test("each of the hours screens says what to do after a save", async ({ page, co
   // The bar's own saved line stays as it was (.ol is that line; the bar also holds what is read out).
   await page.keyboard.press("Escape");
   await expect(bar(page).locator(".ol").getByText(next)).toHaveCount(0);
+});
+
+test("leaving twice drops only what cannot be saved: the other days, the note and the other details are kept", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { sent } = await start(page, context, browserName, touch);
+  const drop = "Not saved yet. Fix this, or leave again to drop it.";
+  const hours = await openHours(page, touch);
+  await hours.getByLabel("Tuesday closes", { exact: true }).fill("07:00");
+  await hours.getByLabel("Friday closes", { exact: true }).fill("18:30");
+  await hours.getByLabel("Note about hours").fill("Bread is out at eight.");
+  await page.keyboard.press("Escape");
+  await expect(hours.getByRole("alert").filter({ hasText: drop })).toBeVisible();
+  await expect(hours.getByLabel("Tuesday closes", { exact: true })).toBeFocused();
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  const kept = sent.filter((s) => s.name === "draft").map((s) => [s.body.pointer, s.body.value] as const);
+  const week = kept.filter(([pointer]) => pointer === "/hours").pop()![1] as Record<string, { closes: string }>;
+  expect([week.tuesday.closes, week.friday.closes]).toEqual(["17:00", "18:30"]);
+  expect(kept.some(([pointer, value]) => pointer === "/hoursNote" && value === "Bread is out at eight.")).toBe(true);
+  await expect(bar(page).getByRole("button", { name: "2 changes", exact: true })).toBeVisible();
+
+  const list = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const contact = await openScreen(page, list, "Phone, email and address", touch);
+  await contact.getByLabel("Email").fill("not an email");
+  await contact.getByLabel("Address line 1").fill("9 Oven Lane");
+  await press(contact.getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(contact.getByRole("alert").filter({ hasText: drop })).toBeVisible();
+  await expect(contact.getByLabel("Email")).toBeFocused();
+  await press(contact.getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(sheet(page, "Business")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(bar(page).getByRole("button", { name: "3 changes", exact: true })).toBeVisible();
+
+  // With no connection too: the second try leaves.
+  await page.route("**/owner/edit/draft", (route) => route.abort());
+  const again = await openHours(page, touch);
+  await again.getByLabel("Note about hours").fill("Closed on snow days.");
+  await page.keyboard.press("Escape");
+  await expect(again.getByRole("alert").filter({ hasText: drop })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
 });

@@ -19,6 +19,7 @@ export const SHARED_RULES = [
   { global: "HLEnds", entry: "src/blocks/ends.ts", exports: ["endLine"] },
   { global: "HLDayOff", entry: "src/edit-mode/day-off.ts", exports: ["closedDone", "closedOffer", "onItsOwn", "partLine", "partsOf", "takenBack"] },
   { global: "HLAddress", entry: "src/settings/tidy-address.ts", exports: ["tidyAddress", "tidySocial"] },
+  { global: "HLJobWords", entry: "src/edit-mode/job-words.ts", exports: ["jobIn"] },
   { global: "HLNewPage", entry: "src/edit-mode/new-page-words.ts", exports: ["newPageWords"] },
   { global: "HLNudges", entry: "src/nudges/rules.ts", exports: ["NUDGE_SAID", "NUDGE_SMALL", "nudgesFor", "pickNudges"] },
   { global: "HLShows", entry: "src/edit-mode/shows-where.ts", exports: ["showsWhere"] },

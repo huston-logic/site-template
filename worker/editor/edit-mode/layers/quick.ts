@@ -360,15 +360,9 @@ export const QUICK_SCRIPT = `
     if (first && !seen(first)) first.scrollIntoView({ block: "center", behavior: "auto" });
     /* The keyboard lands on the first thing; a part of the page is reached by its own quiet mark. */
     var mark = kind === "section" && first ? marks[first.getAttribute("data-hl-b")] : null;
-    var to = mark && mark.btn.isConnected ? mark.btn : !useCard() && first && first.hasAttribute("tabindex") ? first : ui.heading;
-    to.focus({ preventScroll: true });
+    var to = mark && mark.btn.isConnected ? mark.btn : !useCard() && first && first.hasAttribute("tabindex") ? stopOf(first) : null;
+    if (to) to.focus({ preventScroll: true }); else toBar();
   }
-  /* The line stands above the bar, so while it shows, what the keyboard scrolls to stops above it too. */
-  var quickBaseFit = fitBody;
-  fitBody = function () {
-    quickBaseFit();
-    if (quick.point) document.documentElement.style.scrollPaddingBottom = ui.bar.offsetHeight + ui.over.offsetHeight + "px";
-  };
   var quickBaseHint = hintPlace;
   hintPlace = function () {
     quickBaseHint();

@@ -66,6 +66,19 @@ test.describe("the same words elsewhere, signed in, at 390 wide", () => {
     await expect(headline(page)).toHaveText("Welcome in");
   });
 
+  test("Escape sends the offer away, and its button says what it agrees to", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await ready(page);
+    const box = await startWords(page, headline(page), touch);
+    await typeWords(page, box, touch, "Come on in");
+    await expect(also(page)).toBeVisible();
+    await expect(changeToo(page)).toHaveAccessibleDescription("Also in 1 other place. Change that too?");
+    await changeToo(page).focus();
+    await page.keyboard.press("Escape");
+    await expect(also(page)).toHaveCount(0);
+    await expect(page.getByRole("region", { name: BAR }).getByRole("button", { name: "Quick changes", exact: true })).toBeFocused();
+  });
+
   test("the other page has the new words too", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await ready(page);

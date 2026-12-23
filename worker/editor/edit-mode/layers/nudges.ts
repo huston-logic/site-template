@@ -98,6 +98,13 @@ export const NUDGES_SCRIPT = `
     if (may && nudge.wrap.hidden && nudge.held) return;
     if (nudge.wrap.hidden !== !may) {
       nudge.wrap.hidden = !may;
+      /* Never over what has the focus: it waits until the focus or the page has moved on. */
+      if (may) {
+        nudge.wrap.style.bottom = ui.bar.offsetHeight + "px";
+        var at = focusBox();
+        var line1 = nudge.box.getBoundingClientRect();
+        if (at && at.bottom > line1.top && at.top < line1.bottom && at.left < line1.right && at.right > line1.left) { nudge.wrap.hidden = true; return; }
+      }
       fitBody();
       if (may && nudge.told !== nudge.now.id) {
         nudge.told = nudge.now.id;
@@ -130,7 +137,7 @@ export const NUDGES_SCRIPT = `
   /* The pressed button is gone: focus goes to what took its place. */
   function nudgeFocus() {
     var to = nudge.wrap.hidden ? null : nudge.box.querySelector("button");
-    (to || ui.heading).focus({ preventScroll: true });
+    if (to) to.focus({ preventScroll: true }); else toBar();
   }
   /* A result that has nothing to press: said, shown, and gone after a while or at the next tap. */
   function nudgeSay(text) {
@@ -281,6 +288,10 @@ export const NUDGES_SCRIPT = `
     ui.root.insertBefore(nudge.wrap, ui.bar);
     /* Whatever is said above the bar, by any part of the editor, sends it away and lets it back. */
     new MutationObserver(nudgePlace).observe(ui.over, { childList: true, characterData: true, subtree: true });
+    var quiet = 0;
+    var later = function () { window.clearTimeout(quiet); quiet = window.setTimeout(function () { if (nudge.now && nudge.wrap.hidden) nudgePlace(); }, 150); };
+    document.addEventListener("focusin", later);
+    window.addEventListener("scroll", later, { passive: true });
     window.addEventListener("pointerdown", nudgeDown, true);
     ["pointerup", "pointercancel", "click", "blur"].forEach(function (name) { window.addEventListener(name, nudgeUp, true); });
   };

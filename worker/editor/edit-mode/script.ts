@@ -130,6 +130,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     location.reload();
   }
   function afterClose() {
+    rescueFocus();
     /* Between two steps of a new item nothing is open, but what was typed is only here. */
     if (pendingReload && !session && openDialogs === 0 && !pend) location.reload();
     showSaved();
@@ -353,10 +354,28 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!e) return slot.field.value;
     return showBefore ? e.before : e.value;
   }
+  /* The keyboard's stop for a thing: the link its words stand in, else the thing itself. */
+  function stopOf(node) {
+    var s = slotOf(node);
+    return s && s.stop && s.stop.isConnected ? s.stop : node;
+  }
+  /* A button, and a link around words, is one stop: the link. Enter on it opens its first words, so those are no second stop of the same name; any others in it keep theirs. */
+  function tieLinks() {
+    slots.forEach(function (s) {
+      var a = s.stop || s.field.kind === "image" || !s.node.parentElement ? null : s.node.parentElement.closest("a[href]");
+      if (!a || slotOf(a)) return;
+      var first = Array.prototype.filter.call(a.querySelectorAll("[data-hl-f]"), function (n) { var x = slotOf(n); return !!x && x.field.kind !== "image"; })[0];
+      if (first !== s.node) return;
+      s.stop = a;
+      s.node.setAttribute("tabindex", "-1");
+      s.node.removeAttribute("aria-describedby");
+    });
+  }
   function mark(slot, kind) {
     var n = slot.node;
     if (kind) n.setAttribute("data-hl-changed", kind);
     else n.removeAttribute("data-hl-changed");
+    n = stopOf(n);
     var ids = (slot.field.kind === "image" ? "hl-edit-photo-hint " : "hl-edit-hint ") + (kind ? "hl-edit-" + kind : "");
     if (ids.trim()) n.setAttribute("aria-describedby", ids.trim());
     else n.removeAttribute("aria-describedby");
@@ -877,6 +896,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var full = "/blocks/" + index + "/content" + pointer;
       addSlot(node, field, full, pagePath, full);
     });
+    tieLinks();
   }
   function docKeys() {
     var seen = {};
@@ -934,7 +954,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "[hidden]{display:none!important}",
       ".sr,.err:empty,.ol:empty,.bar .going:empty,.linestatus:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
       ".bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:" + C.white + ";color:" + C.ink + ";border-top:2px solid " + A + ";padding:8px 12px calc(8px + env(safe-area-inset-bottom));font:16px/1.4 system-ui,sans-serif}",
-      /* One line at a time above the bar, for what just happened. It takes no room from the page. */
+      /* One line at a time above the bar, for what just happened. fitBody gives it its room. */
       ".over{position:absolute;left:0;right:0;bottom:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0 8px 8px;pointer-events:none}",
       ".ol{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;max-width:100%;margin:0;padding:6px 12px;border:1px solid " + C.edge + ";border-radius:12px;background:" + C.white + ";color:" + C.ink + ";box-shadow:0 2px 10px rgba(31,27,45,.25)}",
       "p.ol{display:block}",
@@ -947,7 +967,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".bar .going{flex:1 1 100%}",
       ".listacts{margin:12px 0 0}",
       ".listacts button{display:flex;width:100%;margin:0 0 6px;border-color:" + C.line + "}",
-      ".title:focus{outline:none}",
       ".row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}",
       ".hbtn{max-width:min(24rem,100%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".grow{flex:1 1 12rem;min-width:0}",
@@ -1167,7 +1186,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "[aria-invalid=true]{border-color:" + C.warn + ";border-width:2px}",
       ".fdesc,.fused{font-size:.9375rem;color:" + C.ink + "}",
       /* On a computer (wide, a mouse): the sheet is a side panel on the right, and the page keeps its width minus the panel (PANEL_QUERY). */
-      "@media " + PANEL_QUERY + "{dialog.sheet{inset:0 0 0 auto;margin:0 0 0 auto;width:24rem;max-width:24rem;height:100vh;height:100dvh;max-height:none;padding:0;border-radius:0;box-shadow:-6px 0 30px rgba(31,27,45,.28);transform:translateX(100%)}dialog.sheet.own{max-height:none}dialog.sheet.in{transform:none}dialog.sheet.peek{height:auto}.grab{display:none}.shead{cursor:default;touch-action:auto}dialog.sheet::backdrop{background:transparent}}",
+      "@media " + PANEL_QUERY + "{dialog.sheet{inset:0 0 0 auto;margin:0 0 0 auto;width:24rem;max-width:24rem;height:100vh;height:100dvh;max-height:none;padding:0;border-radius:0;box-shadow:-6px 0 30px rgba(31,27,45,.28);transform:translateX(100%)}dialog.sheet.own,dialog.sheet.tall{max-height:none}dialog.sheet.in{transform:none}dialog.sheet.peek{height:auto}.grab{display:none}.shead{cursor:default;touch-action:auto}dialog.sheet::backdrop{background:transparent}}",
       /* The touch card: fixed to the top of the screen while typing. */
       "dialog.card{position:fixed;inset:auto;top:calc(8px + env(safe-area-inset-top));left:0;right:0;margin:0 auto;width:min(36rem,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;padding:12px;border:2px solid " + A + ";border-radius:16px;background:" + C.white + ";color:" + C.ink + ";font:16px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(31,27,45,.3)}",
       "dialog.card::backdrop{background:transparent}",
@@ -1255,7 +1274,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var row = el("div", "row");
     /* Read out, not shown: the bar has room only for what matters now. */
     ui.heading = el("span", "title sr", "Editing");
-    ui.heading.setAttribute("tabindex", "-1");
     row.appendChild(ui.heading);
     ui.count = el("span", "note");
     ui.count.setAttribute("aria-live", "polite");
@@ -1332,15 +1350,69 @@ export const RAW_SCRIPT = String.raw`"use strict";
     document.addEventListener("pointerover", onHover, true);
     document.documentElement.addEventListener("mouseleave", clearHover);
     document.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType || ""; lastDown = e.target; if (e.composedPath().indexOf(ui.over) < 0) { dropAlso(); ui.good.textContent = ""; } }, true);
+    /* Whether the last thing the owner did was with a key: only then is a lost focus missed. */
+    window.addEventListener("keydown", function () { ui.keyed = true; }, true);
+    window.addEventListener("pointerdown", function () { ui.keyed = false; }, true);
+    new MutationObserver(clearFocus).observe(ui.over, { childList: true, characterData: true, subtree: true });
+    /* Space presses a button; on the site's own buttons, which are links, it does so here. */
+    document.addEventListener("keydown", function (e) {
+      var t = e.target;
+      if (e.key !== " " || dead || !st || session || sh.open || !t || t.tagName !== "A" || !slots.some(function (s) { return s.stop === t && /\/label$/.test(String(s.ptr)); })) return;
+      var opens = linkCtxOf(t);
+      if (!opens) return;
+      e.preventDefault();
+      openThing(opens);
+    }, true);
+    /* Escape sends an offer away, as a tap elsewhere does. */
+    window.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || !ui.also || session || sh.open || openDialogs > 0) return;
+      e.preventDefault();
+      dropAlso();
+    });
     window.addEventListener("popstate", onPop);
   }
-  /* The page keeps clear of the bar (and of a toolbar docked above it), and a field scrolled into view stops above both. */
+  /* Where focus goes when the thing that had it is gone: the bar's first button that can be pressed, where its ring shows. */
+  function toBar() {
+    var first = Array.prototype.filter.call(ui.row.querySelectorAll("button"), function (b) { return !b.disabled && b.getClientRects().length > 0; })[0];
+    if (first) first.focus({ preventScroll: true });
+  }
+  /* Something drawn anew can take the focus with it: for a keyboard it is never left nowhere. */
+  function rescueFocus() {
+    window.setTimeout(function () {
+      if (!ui.keyed || session || sh.open || openDialogs > 0 || dead) return;
+      var at = document.activeElement;
+      if (!at || at === document.body || at === document.documentElement || (at === ui.host && !ui.root.activeElement)) toBar();
+    }, 0);
+  }
+  /* The page keeps clear of the bar, of a toolbar docked above it and of every line that stands above it, and a field scrolled into view stops above them all. */
   function fitBody() {
     var bar = ui.bar.offsetHeight;
     var dock = ui.tb && ui.tb.classList.contains("dock") ? ui.tb.offsetHeight + 16 : 0;
-    document.body.style.paddingBottom = ui.basePad + bar + "px";
-    document.documentElement.style.scrollPaddingBottom = bar + dock + "px";
-    if (tour && tour.note) tour.note.style.bottom = bar + (Math.max(8, ui.over.offsetHeight)) + "px";
+    var note = tour && tour.note ? tour.note.offsetHeight : 0;
+    var lines = overRoom() + note;
+    document.body.style.paddingBottom = ui.basePad + bar + lines + "px";
+    document.documentElement.style.scrollPaddingBottom = bar + Math.max(dock, lines) + "px";
+    if (note) tour.note.style.bottom = bar + Math.max(8, overRoom()) + "px";
+  }
+  /* The lines above the bar now; with none of them there is only the room they would stand in. */
+  function overRoom() {
+    return Array.prototype.some.call(ui.over.children, function (n) { return n.offsetHeight > 1; }) ? ui.over.offsetHeight : 0;
+  }
+  /* What has the focus on the page, wherever it is drawn; null for the editor's own bar and sheets, and for a thing too big to lie under a line. */
+  function focusBox() {
+    var at = document.activeElement;
+    while (at && at !== ui.host && at.shadowRoot && at.shadowRoot.activeElement) at = at.shadowRoot.activeElement;
+    if (!at || at === document.body || at === document.documentElement || at === ui.host) return null;
+    var r = at.getBoundingClientRect();
+    return r.height === 0 || r.height > window.innerHeight * 0.6 ? null : r;
+  }
+  /* A line came while something above the bar had the keyboard's focus: the page moves just enough to show it. */
+  function clearFocus() {
+    fitBody();
+    if (!ui.keyed || session || sh.open) return;
+    var r = focusBox();
+    var room = window.innerHeight - parseFloat(document.documentElement.style.scrollPaddingBottom || "0");
+    if (r && r.bottom > room && r.top < window.innerHeight - ui.bar.offsetHeight) window.scrollBy({ top: Math.min(r.bottom - room + 8, r.top - 8), behavior: "instant" });
   }
 
   /* A refusal is in the warning color; good news (published, live) is in the text color, so it never reads as a failure. */
@@ -1415,7 +1487,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ui.old.appendChild(el("p", "", "Showing your site as it was."));
       ui.old.appendChild(button("Show my changes", "", function () {
         toggleBefore();
-        (ui.changesBtn.hidden ? ui.heading : ui.changesBtn).focus({ preventScroll: true });
+        toBar();
       }));
     }
     fitBody();
@@ -1626,7 +1698,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     paintSame(slot);
     closeToolbar();
     update();
-    node.focus({ preventScroll: true });
+    stopOf(node).focus({ preventScroll: true });
     afterClose();
   }
   /* Saves words through the draft route (build 1's checks); the answer says whether they were kept. */
@@ -2066,7 +2138,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     slot.node.removeAttribute("data-hl-editing");
     paintSame(slot);
     update();
-    slot.node.focus({ preventScroll: true });
+    stopOf(slot.node).focus({ preventScroll: true });
     afterClose();
   }
   function cardCancel() {
@@ -2332,13 +2404,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
     location.reload();
   }
   function focusBack() {
-    var n = sh.opener;
+    var n = sh.opener ? stopOf(sh.opener) : null;
     var ok = n && n.isConnected && n.matches && n.matches("a[href],button,input,select,textarea,summary,[tabindex]") && n.getClientRects().length > 0;
     if (ok) { n.focus({ preventScroll: true }); return; }
     var key = sh.ctx && sh.ctx.sectionKey;
     var m = key !== null && key !== undefined ? marks[key] : null;
     if (m && m.btn.isConnected) { m.btn.focus({ preventScroll: true }); return; }
-    ui.heading.focus({ preventScroll: true });
+    toBar();
   }
   /* A tap behind the sheet closes it and opens it again for what is under the finger, so there is never a second sheet. */
   function retarget(x, y) {
@@ -2355,21 +2427,46 @@ export const RAW_SCRIPT = String.raw`"use strict";
     dropHistory();
     if (ctx) openThing(ctx);
   }
-  /* The tapped thing sits above the sheet, whatever the sheet's height. */
+  /* How far down the site's own bar, or anything else of it that stays at the top of the screen, covers the page. Measured, for any site: a sticky one counts where it will stand. */
+  function topCover(node) {
+    var cover = 0;
+    document.querySelectorAll("body *").forEach(function (n) {
+      var cs = window.getComputedStyle(n);
+      if ((cs.position !== "fixed" && cs.position !== "sticky") || cs.visibility === "hidden" || n === ui.host || n.hasAttribute("data-hl-strip") || (node && n.contains(node))) return;
+      var r = n.getBoundingClientRect();
+      if (r.height === 0 || r.height > window.innerHeight / 2 || r.width < window.innerWidth / 2) return;
+      var top = cs.position === "sticky" ? parseFloat(cs.top) : r.top;
+      if (!(top < window.innerHeight / 4) || (cs.position === "sticky" && n.closest("main") && r.top > top + 1)) return;
+      cover = Math.max(cover, top + r.height);
+    });
+    return cover;
+  }
+  /* The scroll that puts a thing between the site's bar and bottom: its top when it is taller than that; no scroll for a thing that stays with the screen. */
+  function scrollFor(n, bottom, centered) {
+    if (fixedAbove(n)) return 0;
+    var top = topCover(n) + 8;
+    var room = bottom - 8 - top;
+    var r = n.getBoundingClientRect();
+    if (r.height > room) return r.top - top;
+    if (centered) return r.top - top - (room - r.height) / 2;
+    return r.bottom > bottom - 8 ? r.bottom - (bottom - 8) : r.top < top ? r.top - top : 0;
+  }
+  /* Where the page stops being seen while the sheet is open: at the sheet, or beside the panel at the bar. */
+  function sheetEdge() {
+    return window.innerHeight - (panelMode() ? ui.bar.offsetHeight : sh.dlg.offsetHeight);
+  }
+  /* The tapped thing sits above the sheet, whatever the sheet's height, and below the site's own bar. */
   function reveal() {
     if (!sh.open || !sh.ctx) return;
     window.requestAnimationFrame(function () {
       if (sh.open) grabState();
-      var n = sh.ctx && sh.ctx.mark;
-      if (!sh.open || !n || !n.isConnected) return;
-      var avail = panelMode() ? window.innerHeight - ui.bar.offsetHeight : window.innerHeight - sh.dlg.offsetHeight;
-      var r = n.getBoundingClientRect();
-      var dy = 0;
-      if (r.height > avail - 16) dy = r.top - 8;
-      else if (r.bottom > avail - 8) dy = r.bottom - (avail - 8);
-      else if (r.top < 8) dy = r.top - 8;
-      if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: "instant" });
+      bringNow(sh.ctx && sh.ctx.mark);
     });
+  }
+  function bringNow(n) {
+    if (!sh.open || !n || !n.isConnected) return;
+    var dy = scrollFor(n, sheetEdge());
+    if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: "instant" });
   }
   function sheetSay(text) {
     if (sh.open && sh.err) sh.err.textContent = text || "";
@@ -2444,16 +2541,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* Scrolls so the node sits above the sheet, whatever the sheet's height right now. */
   function bringIntoView(n) {
     if (!n || !sh.open) return;
-    window.requestAnimationFrame(function () {
-      if (!sh.open || !n.isConnected || fixedAbove(n)) return;
-      var avail = window.innerHeight - sh.dlg.offsetHeight;
-      var r = n.getBoundingClientRect();
-      var dy = 0;
-      if (r.height > avail - 16) dy = r.top - 8;
-      else if (r.bottom > avail - 8) dy = r.bottom - (avail - 8);
-      else if (r.top < 8) dy = r.top - 8;
-      if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: "instant" });
-    });
+    window.requestAnimationFrame(function () { bringNow(n); });
   }
   /* After a pick: the changed part is marked and brought above the sheet. Unless motion is switched off, the sheet also lowers to a short peek (its heading, the picked row and Show the sheet) for four seconds or until tapped. */
   function showChange(kind, text, key, hex) {
@@ -2799,6 +2887,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (replace) location.replace(href);
     else location.assign(href);
   }
+  /* What Enter on a link opens: its own words (a button's, a post's title), else what a tap on the link itself opens. */
+  function linkCtxOf(link) {
+    var words1 = slots.filter(function (s) { return s.stop === link && s.node.isConnected; })[0];
+    return ctxFor(words1 ? words1.node : link);
+  }
   function onTap(e) {
     var t = e.target;
     if (!t || !t.closest) return;
@@ -2816,7 +2909,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
       finishEdit(true, thingUnder(t, e.clientX, e.clientY));
       return;
     }
-    if (e.detail === 0 && link && !t.closest("[data-hl-f]") && !(menuEntry(link) && !e.ctrlKey && !e.metaKey && !e.shiftKey)) { fullNavigation(e, link); return; }
+    if (e.detail === 0 && link && !t.closest("[data-hl-f]")) {
+      /* Enter on a link does what a tap on it does. The browser's own ways (Ctrl or Cmd and Enter) and a link to a place on this page are left alone. */
+      var opens = e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (link.hash !== "" && sameSite(link) && link.pathname === location.pathname) ? null : linkCtxOf(link);
+      if (opens) { e.preventDefault(); e.stopPropagation(); openThing(opens); }
+      else fullNavigation(e, link);
+      return;
+    }
     var ctx = ctxFor(t);
     if (!ctx) return;
     e.preventDefault();
@@ -3803,7 +3902,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         closeSheet({ noFocus: true });
         paintAll();
         update();
-        slot.node.focus({ preventScroll: true });
+        stopOf(slot.node).focus({ preventScroll: true });
         pop(slot.node);
         announce(CHANGED);
       }).catch(function (e) {
@@ -5060,7 +5159,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
           save.removeAttribute("aria-disabled");
           closeSheet({ noFocus: true });
           if (one) one.done();
-          else ui.heading.focus({ preventScroll: true });
+          else toBar();
           announce(CHANGED);
         });
         return api("POST", "/owner/edit/draft", { page: one ? one.page : pagePath, pointer: t.r.f.pointer, value: t.v }).then(function (res) {
@@ -5955,7 +6054,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.also.remove();
     ui.also = null;
     fitBody();
-    if (held) (ui.hundo.hidden || ui.hundo.disabled ? ui.heading : ui.hundo).focus({ preventScroll: true });
+    if (held) toBar();
   }
   /* Behind an open sheet or card nobody could press it, so like the saved line it waits until that is closed. */
   function showAlso() {
@@ -5985,6 +6084,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var one = places.length === 1;
       var box = el("div", "ol");
       var p = el("p", "", "Also in " + (one ? "1 other place. Change that too?" : places.length + " other places. Change those too?"));
+      p.id = "hl-also-q";
       var go = button(one ? "Change it too" : "Change them too", "", function () {
         if (go.getAttribute("aria-disabled") === "true") return;
         go.setAttribute("aria-disabled", "true");
@@ -5995,6 +6095,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         }).catch(function (err) { dropAlso(); failed(err); });
       });
       go.setAttribute("data-act", "also");
+      go.setAttribute("aria-describedby", p.id);
       box.appendChild(p);
       box.appendChild(go);
       offerWith(target, box);
@@ -6157,7 +6258,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       openDialogs -= 1;
       var usable = back && back.isConnected && back.focus && !back.disabled && back.getClientRects().length > 0;
       var target = ctl.focusAfter ? ctl.focusAfter() : null;
-      (target || (usable ? back : ui.heading)).focus();
+      if (target || usable) (target || back).focus(); else toBar();
       if (ctl.then) ctl.then();
       afterClose();
     });
@@ -6282,7 +6383,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     clearFound();
     n.setAttribute("data-hl-found", "");
     ui.found = n;
-    n.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+    window.scrollBy({ top: scrollFor(n, window.innerHeight - ui.bar.offsetHeight, true), behavior: reduced() ? "instant" : "smooth" });
     ui.foundTimer = window.setTimeout(clearFound, 8000);
     var off = function () {
       document.removeEventListener("pointerdown", off, true);
@@ -6316,8 +6417,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (node) {
       if (!node.matches("a[href],button,input,select,textarea,summary,[tabindex]")) node.setAttribute("tabindex", "-1");
       node.focus({ preventScroll: true });
-    } else if (ui.changesBtn.hidden) ui.heading.focus({ preventScroll: true });
-    else ui.changesBtn.focus({ preventScroll: true });
+    } else toBar();
   }
   /* A row opens its page with Edit mode on; on this page the sheet closes and the thing is outlined. */
   function rowNode(row) {
@@ -6393,13 +6493,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
       changesView();
     }).catch(function (err) { failed(err); });
   }
-  /* After Undo or Redo the pressed button may be disabled or gone: focus goes to the other history button, else the count button, else the bar's heading. */
+  /* After Undo or Redo the pressed button may be disabled or gone: focus goes to the other history button, else the count button, else the bar's first. */
   function afterStep(pressed) {
     var usable = function (b) { return b && b.isConnected && !b.hidden && !b.disabled; };
-    if (usable(pressed)) return;
     var other = pressed === ui.hundo ? ui.hredo : ui.hundo;
-    var to = usable(other) ? other : usable(ui.changesBtn) ? ui.changesBtn : ui.heading;
-    to.focus({ preventScroll: true });
+    /* A button switched off while the step was on its way has let go of the focus. */
+    if (usable(pressed)) { if (ui.keyed && (document.activeElement === document.body || !ui.root.activeElement)) pressed.focus({ preventScroll: true }); return; }
+    var to = usable(other) ? other : usable(ui.changesBtn) ? ui.changesBtn : null;
+    if (to) to.focus({ preventScroll: true }); else toBar();
   }
   /* Undo or Redo the newest step of the unpublished changes. The step the button showed goes with the request, so another window's newer step is never taken by mistake. */
   function stepHistory(action) {
@@ -6457,9 +6558,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var sectionsMoved = layoutChanged();
       var moved = st.draft.count > 0;
       if (moved) {
+        /* Other pages' changes too (a menu link's name), as the next answer will hold them. */
+        var gone = Object.keys(pubs).map(function (k) { return pubs[k]; });
+        st.draft.edits.concat(Object.keys(edits).map(function (k) { return edits[k]; })).forEach(function (e) {
+          gone = gone.filter(function (x) { return x.page !== e.page || x.pointer !== e.pointer; }).concat([e]);
+        });
         Object.keys(edits).forEach(function (k) { pubs[k] = edits[k]; });
         edits = {};
-        st.draft = { edits: [], count: 0, review: null, changes: [], published: { change: res.change, edits: Object.keys(pubs).map(function (k) { return pubs[k]; }) } };
+        st.draft = { edits: [], count: 0, review: null, changes: [], published: { change: res.change, edits: gone } };
         st.history = { undo: null, redo: null };
       }
       st.change = { change: res.change, state: "checking", title: "" };
@@ -7032,6 +7138,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       collect();
       paintAll();
       update();
+      rescueFocus();
     });
   }
   /* Answers a promise of true once the change is made and drawn, false when it was refused or did not go (the free commands wait on it). */
@@ -7870,7 +7977,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     pagePath = lay.home.path;
     lay.home = null;
     noAskHere = !st || !st.page;
-    refresh().then(function () { if (ui.heading) ui.heading.focus(); });
+    refresh().then(toBar);
   }
   function askDropPage(np) {
     dialog("Discard this new page?", [el("p", "", "Discard " + np.name + " and the changes made on it? This can't be undone.")], [

@@ -87,9 +87,20 @@ test("a post with a heading, bold words, a list and a link is saved as those par
   await expect(body(page).locator("ul > li")).toHaveCount(2);
   // The link goes on the word at the caret, to one of the site's pages, then to a web address.
   await activate(page, tool(page, "Link"), touch);
-  await expect(page.getByRole("dialog").getByRole("heading", { name: "Where should it go?" })).toBeFocused();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Where should it go?" })).toBeVisible();
+  const url = page.getByRole("dialog").getByRole("textbox", { name: "Where should it go? Web address", exact: true });
+  await expect(url).toBeFocused();
   await axeClean(page);
-  const url = page.getByRole("dialog").getByLabel("Web address");
+  // Escape goes back to the words, still selected, and the post stays open.
+  await page.keyboard.press("Escape");
+  await expect(url).toBeHidden();
+  await expect(body(page)).toBeFocused();
+  expect(await body(page).evaluate((node) => {
+    const root = node.getRootNode() as ShadowRoot & { getSelection?: () => Selection | null };
+    return String((root.getSelection ? root.getSelection() : getSelection()) ?? "");
+  })).toBe("rye");
+  await activate(page, tool(page, "Link"), touch);
+  await expect(url).toBeFocused();
   await url.fill("not an address");
   await activate(page, page.getByRole("dialog").getByRole("button", { name: "Use this address" }), touch);
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Type a web address that starts with https:// and is at most 300 characters.");

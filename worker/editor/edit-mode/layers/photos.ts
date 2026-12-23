@@ -425,8 +425,6 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
   function photosAskOk() { return askOn() && askLeft(); }
   function photosAskNote(n) { return askCost(Math.max(1, Math.ceil(n / 6))); }
   function photosAskSend(ids) { return ASKHOOK.describe(ids); }
-  /* The words under a box the assistant filled, while they are still its own; the demo marks a sample there. */
-  var PHOTO_SAMPLE = "";
 
   /* Every new photo as it will show, each with its few words, and one Save. opts: at (the place of the box to go to), said (what just happened). */
   function photosView(ctx, opts) {
@@ -498,7 +496,6 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
             todo.forEach(function (p) {
               if (p.id !== d.id || p.alt.trim() !== "") return;
               p.alt = d.alt;
-              p.sample = PHOTO_SAMPLE ? d.alt : "";
             });
           });
           if (ctx.fill) ctx.fill();
@@ -512,6 +509,13 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
         if (!photosHere(ctx) || !ctx.fill) return;
         ctx.fill(said, wrong);
       });
+    };
+    /* Enter goes on to the next box, as the keyboard's own key says; from the last one to Save, which it never presses. An open caption is a stop. */
+    var photoNext = function (e, i, fromCaption) {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      var said = fromCaption ? null : boxes[i].side.querySelector("input");
+      (said || (boxes[i + 1] ? boxes[i + 1].box : save)).focus();
     };
     var caption = (list.fields || []).filter(function (f) { return f.kind === "text" && !f.required; })[0] || null;
     var ul = el("ul", "nphotos");
@@ -536,20 +540,18 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
       box.setAttribute("rows", "2");
       box.value = photo.alt;
       lab.setAttribute("for", box.id);
-      var mark = el("p", "help", PHOTO_SAMPLE);
-      mark.id = "hl-photo-mark-" + i;
-      var marked = function () {
-        mark.hidden = !photo.sample || photo.alt !== photo.sample;
+      var grown = function () {
         /* As tall as its words. */
         box.style.height = "";
         if (box.scrollHeight > box.clientHeight) box.style.height = box.scrollHeight + 2 + "px";
       };
-      box.addEventListener("input", function () { photo.alt = box.value.replace(/[\r\n]+/g, " "); freeError(box); marked(); ready(); });
+      box.setAttribute("enterkeyhint", i < ctx.photos.length - 1 ? "next" : "done");
+      box.addEventListener("keydown", function (e) { photoNext(e, i, false); });
+      box.addEventListener("input", function () { oneLine(box); photo.alt = box.value; freeError(box); grown(); ready(); });
       side.appendChild(lab);
       side.appendChild(box);
-      side.appendChild(mark);
-      var said1 = PHOTO_SAMPLE ? [mark.id] : [];
-      if (caption) captionBox(side, photo, caption, i, number);
+      var said1 = [];
+      if (caption) captionBox(side, photo, caption, i, number, function (e) { photoNext(e, i, true); }, i < ctx.photos.length - 1);
       var under = null;
       if (photo.small) {
         var small = el("p", "smallline", SMALL_PHOTO);
@@ -571,7 +573,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
       li.appendChild(side);
       if (under) li.appendChild(under);
       ul.appendChild(li);
-      boxes.push({ box: box, photo: photo, marked: marked });
+      boxes.push({ box: box, side: side, photo: photo, grown: grown });
     });
     host.appendChild(ul);
     var why = el("p", "why", "Each photo needs a few words for people who can't see it.");
@@ -655,7 +657,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     ctx.ready = ready;
     /* Words that came back go into the boxes of the screen that is open now. */
     ctx.fill = function (said, wrong) {
-      boxes.forEach(function (b) { if (b.box.value.trim() === "") b.box.value = b.photo.alt; b.marked(); });
+      boxes.forEach(function (b) { if (b.box.value.trim() === "") b.box.value = b.photo.alt; b.grown(); });
       ready();
       if (said === undefined) return;
       status.textContent = said;
@@ -673,14 +675,22 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     stick.appendChild(why);
     showView({ id: "newphotos", title: "Your new photos", nodes: [host, stick], focus: o.at !== undefined ? boxes[o.at].box : describe && bare().length > 0 ? describe : boxes[0].box, form: true, onLeave: fullOff });
     fullOn(null, stick);
-    boxes.forEach(function (b) { b.marked(); });
+    boxes.forEach(function (b) { b.grown(); });
     /* The screen has the name of the one that counted, so what is on it is said here. */
     announce(heard.length > 0 ? heard.join(" ") : "Your new photos");
     sh.err = err;
     sh.finish = { typed: function () { return true; }, save: send };
   }
+  /* A description is one line: a line break that was pasted is a space, and the caret stays where it was. */
+  function oneLine(box) {
+    var now = box.value.replace(/(?:\r\n|\r|\n)+/g, " ");
+    if (now === box.value) return;
+    var end = box.value.slice(0, box.selectionEnd).replace(/(?:\r\n|\r|\n)+/g, " ").length;
+    box.value = now;
+    box.setSelectionRange(end, end);
+  }
   /* A caption is wanted now and then: one quiet button, and its box once it is pressed. */
-  function captionBox(side, photo, field, i, number) {
+  function captionBox(side, photo, field, i, number, onKey, more1) {
     var id = "hl-photo-caption-" + i;
     var show = function () {
       var lab = el("label", "fld", "Caption (optional)");
@@ -692,6 +702,8 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
       inp.setAttribute("maxlength", String(field.max || 140));
       inp.value = photo.caption;
       lab.setAttribute("for", id);
+      inp.setAttribute("enterkeyhint", more1 ? "next" : "done");
+      inp.addEventListener("keydown", onKey);
       inp.addEventListener("input", function () { photo.caption = inp.value; });
       side.insertBefore(lab, more);
       side.insertBefore(inp, more);

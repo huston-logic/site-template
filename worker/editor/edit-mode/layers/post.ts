@@ -925,7 +925,9 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       postHush();
       clear(ask);
       var top = sh.body.scrollTop;
+      var wasBack = true;
       var close = function () {
+        sh.back.hidden = wasBack;
         ask.hidden = true;
         form.hidden = false;
         stick.hidden = false;
@@ -934,7 +936,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       };
       var use = function (href, name) { close(); body.link(href, name); };
       var head = el("h3", "part", "Where should it go?");
-      head.setAttribute("tabindex", "-1");
+      head.id = "hl-post-where";
       ask.appendChild(head);
       if (found.words) ask.appendChild(el("p", "partsub", "\u201c" + cutWords(found.words, 60) + "\u201d"));
       var wrong1 = el("p", "err");
@@ -954,6 +956,8 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       url.setAttribute("autocomplete", "off");
       if (/^https:/.test(found.href)) url.value = found.href;
       lab.setAttribute("for", url.id);
+      lab.id = "hl-post-url-lab";
+      url.setAttribute("aria-labelledby", head.id + " " + lab.id);
       ask.appendChild(lab);
       ask.appendChild(url);
       ask.appendChild(wrong1);
@@ -977,11 +981,22 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       if (found.href) acts.appendChild(button("Take the link out", "", function () { use("", ""); }));
       acts.appendChild(button("Back", "", function () { close(); body.back(); }));
       ask.appendChild(acts);
+      ask.onkeydown = function (e) {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+        body.back();
+      };
       form.hidden = true;
       stick.hidden = true;
       ask.hidden = false;
       sh.body.scrollTop = 0;
-      head.focus({ preventScroll: true });
+      /* One way back at a time: this question's own. */
+      wasBack = sh.back.hidden;
+      sh.back.hidden = true;
+      url.focus({ preventScroll: true });
+      showNear(url);
     };
 
     /* ---------- save ---------- */

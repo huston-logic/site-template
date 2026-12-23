@@ -2,6 +2,7 @@
 // tab, a sample answer that fills no box; nothing is asked of /owner/ and nothing is sent.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { activate, axeClean, expectNoWrites, isTouch, sheet, subjectAtTop, watch } from "./edit-sheet-support";
+import { THREE, threeByHand } from "./photos-support";
 import { openSample, samplePhoto, type FilePayload } from "./taps/driver";
 
 const SAMPLE_LINE = "Sample answer. On your own site the AI writes a line like this for each photo: \u201cA round cake with white icing on a stand.\u201d";
@@ -58,6 +59,18 @@ test("three photos, a sample answer that fills nothing, the owner's words, Save:
   // With nothing left to publish, Undo is in the same list.
   await activate(page, sheet(page, "Your changes").getByRole("button", { name: /^Undo/ }), touch);
   await expect(gallery(page).locator('[data-hl-item="new"]')).toHaveCount(3);
+  expectNoWrites(seen);
+});
+
+test("three photos by hand, with only Enter between them", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const seen = watch(page);
+  await openSample(page, browserName);
+  await choose(page, touch, real(3));
+  await threeByHand(page, view(page), touch);
+  await closed(page);
+  await expect(gallery(page).locator('[data-hl-item="new"]')).toHaveCount(3);
+  for (const words of THREE) await expect(gallery(page).locator(`[data-hl-item="new"] img[alt="${words}"]`)).toHaveCount(1);
   expectNoWrites(seen);
 });
 

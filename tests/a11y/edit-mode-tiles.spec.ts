@@ -76,9 +76,14 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await startWords(page, label, touch);
     await press(page.getByRole("button", { name: /^Where it goes: / }), touch);
     const goes = sheet(page, "Change where it goes");
-    await goes.getByLabel("Web address").fill("not an address");
-    await press(goes.getByRole("button", { name: "Use this address" }), touch);
-    await expect(goes.getByRole("alert")).toContainText("https://");
+    // Only https (a page of the site has its own button): any other scheme, a file's name, half an address, a space or a control character is refused here.
+    for (const bad of ["not an address", "menu.pdf", "javascript:alert(1)", "data:text/html,x", "//example.com", "ftp://example.com", "https://example.com/a b", "https://example.com/a\u0001b", "exa\u0007mple.com"]) {
+      await goes.getByLabel("Web address").fill(bad);
+      await press(goes.getByRole("button", { name: "Use this address" }), touch);
+      await expect(goes.getByRole("alert"), bad).toContainText("https://");
+      await expect(goes, bad).toBeVisible();
+    }
+    await expect(bar.getByText("No changes yet")).toBeVisible();
     await goes.getByLabel("Web address").fill("orders.example.com/order");
     await press(goes.getByRole("button", { name: "Use this address" }), touch);
     await expect(goes).toBeHidden();

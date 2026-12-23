@@ -79,7 +79,7 @@ test("the rules an owner meets most are answered in their words, before the buil
   for (const phone of ["call me", "12"]) assert.equal(await said("settings:business", "/phone", phone), "That doesn't look like a phone number. Use numbers, like 555 0142.", phone);
   for (const email of ["me at example.com", "me@example"]) assert.equal(await said("settings:business", "/email", email), "That doesn't look like an email address.", email);
   for (const href of ["/nowhere", "/nowhere#top", "/Not A Page"]) assert.equal(await said("/help", "/blocks/0/content/action/href", href), "That page isn't on your site. Pick one of your pages.", href);
-  for (const href of ["our order page", "example", "javascript:alert(1)", "//example.com"]) assert.equal(await said("/help", "/blocks/0/content/action/href", href), "Type a web address that starts with https://", href);
+  for (const href of ["our order page", "example", "menu.pdf", "javascript:alert(1)", "data:text/html,x", "//example.com", "ftp://example.com", "https://example.com/a b", "https://example.com/a\u0001b", "example.com/a\nb", "exa\u0007mple.com"]) assert.equal(await said("/help", "/blocks/0/content/action/href", href), "Type a web address that starts with https://", href);
   assert.equal(await said("/help", "/title", other.title.toUpperCase()), "Another page already uses this. Give this page its own.");
   assert.equal(await said("/help", "/description", other.description), "Another page already uses this. Give this page its own.");
   assert.equal((await state(t)).draft.count, 0);
