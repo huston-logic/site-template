@@ -63,6 +63,7 @@ export const NUDGES_SCRIPT = `
       if (ask.data && ask.data.hours) {
         var hours = el("ul", "nh");
         hours.setAttribute("role", "list");
+        hours.id = "hl-nudge-h";
         ask.data.hours.split("\\n").forEach(function (row) { hours.appendChild(el("li", "", row)); });
         nudge.text.appendChild(hours);
       }
@@ -75,7 +76,7 @@ export const NUDGES_SCRIPT = `
       ask.answers.forEach(function (answer) {
         var b = button(answer.label, "", function () { nudgeAnswer(ask, answer.id, b); });
         b.setAttribute("data-act", "nudge-" + answer.id);
-        b.setAttribute("aria-describedby", text.id);
+        b.setAttribute("aria-describedby", text.id + (ask.data && ask.data.hours ? " hl-nudge-h" : ""));
         row1.appendChild(b);
       });
       nudge.acts.appendChild(row1);
@@ -110,7 +111,7 @@ export const NUDGES_SCRIPT = `
         nudge.told = nudge.now.id;
         if (nudgeVisit() === null) nudgeKeep(nudge.now.id);
         /* Read out once it stands there. */
-        window.setTimeout(function () { if (nudge.now && !nudge.wrap.hidden) announce(NUDGE_NAME + ": " + nudge.now.question); }, 100);
+        window.setTimeout(function () { if (nudge.now && !nudge.wrap.hidden) announce(NUDGE_NAME + ": " + nudge.now.question + (nudge.now.data && nudge.now.data.hours ? " " + nudge.now.data.hours.split("\\n").join(", ") : "")); }, 100);
       }
     } else if (may) nudgeFit();
   }
@@ -268,7 +269,8 @@ export const NUDGES_SCRIPT = `
       ".nudge button,.nsaved button{white-space:nowrap}",
       ".nsaved p{flex:1 1 100%}",
       ".nsaved{max-width:min(100%,36rem)}",
-      "@media (max-height:700px){.nudge .na{flex-wrap:nowrap;overflow-x:auto;padding:4px;margin:-4px}.nudge .na button{flex:none}}"
+      /* A short screen: the answers wrap there too, and scroll down inside the line, never sideways. */
+      "@media (max-height:700px){.nudge .nx{flex:0 1 auto;min-height:48px;overflow-y:auto;padding:4px;margin:-4px}}"
     ].join("\\n");
   };
   var nudgeBaseBuild = buildUi;

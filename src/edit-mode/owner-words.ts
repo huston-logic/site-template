@@ -300,5 +300,23 @@ export function distinctNames<T extends { label: string } & OwnerNames>(fields: 
   });
 }
 
+/** Words cut back to a whole word, with one ellipsis and no stray stop before it. */
+function cutAtWord(text: string, letters: number): string {
+  const line = text.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  if (line.length <= letters) return line;
+  const head = line.slice(0, letters - 1);
+  const at = head.lastIndexOf(" ");
+  return `${(at > letters / 2 ? head.slice(0, at) : head).replace(/[\s.,;:!?-]+$/, "")}\u2026`;
+}
+
+/** The same change named by the item it is in, by that item's own first words: "Item 1, price" in "Sourdough loaf" is "Sourdough loaf, price". An item with no words, and a thing in no item, keep the name they have. */
+export function byItsWords(name: string, words: string): string {
+  const own1 = cutAtWord(words, PART_LETTERS);
+  const found = /^(.+?) \d+(?:, (.+))?$/.exec(name);
+  if (own1 === "" || !found) return name;
+  const part = found[2] ?? found[1].toLowerCase();
+  return /[?!]$/.test(own1) ? `${own1} ${part.charAt(0).toUpperCase()}${part.slice(1)}` : `${own1}, ${part}`;
+}
+
 /** The name a change to a field goes by in the change list, Undo and Redo. A field the code names itself (the brand, the search title) has no word, and goes by that name. */
 export const changeName = (field: { label: string; word?: string; row?: string }): string => field.row ?? field.word ?? field.label;

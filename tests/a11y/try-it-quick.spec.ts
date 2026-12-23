@@ -225,3 +225,19 @@ test("in the demo too, a job's address that comes back is cleaned again and neve
   await comesBack(page, "/?try-it#hl-job=list", TITLE);
   expectNoWrites(seen);
 });
+
+test("the link question has one Back, also when the post was opened from Quick changes", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, "/blocks/sample?try-it");
+  await openList(page, touch);
+  await choose(page, "write-post", touch);
+  const post = sheet(page, "Write a post");
+  const backs = post.getByRole("button", { name: "Back", exact: true }).filter({ visible: true });
+  await expect(backs).toHaveCount(1);
+  await activate(page, post.getByRole("button", { name: "Link", exact: true }), touch);
+  await expect(post.getByRole("textbox", { name: "Where should it go? Web address", exact: true })).toBeFocused();
+  await expect(backs).toHaveCount(1);
+  await activate(page, backs, touch);
+  await expect(post.getByRole("textbox", { name: /^Your post/ })).toBeFocused();
+  await expect(backs, "the way back to the list is there again").toHaveCount(1);
+});

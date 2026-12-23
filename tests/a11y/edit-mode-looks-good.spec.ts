@@ -322,6 +322,13 @@ test("Shorten it for me uses an ask and says so; the version picked is one step 
   const fit = warning(page, "fit");
   await expect(fit.getByText(/^Uses 1 of your AI asks\. \d+ left this month\.$/)).toBeVisible();
   await activate(page, fit.getByRole("button", { name: /^Shorten it for me/ }), touch);
+  // Refused, or with no connection: the cursor stays on this warning, on a button that shows.
+  await page.route("**/owner/edit/draft", (route) => route.abort());
+  await activate(page, fit.getByRole("button", { name: "Slow bread and strong coffee" }), touch);
+  await expect(sheet(page).getByRole("alert").filter({ hasText: "Couldn't reach the site." })).toBeVisible();
+  await expect(fit.getByRole("button", { name: /^Shorten it for me/ })).toBeFocused();
+  await page.unroute("**/owner/edit/draft");
+  await activate(page, fit.getByRole("button", { name: /^Shorten it for me/ }), touch);
   await activate(page, fit.getByRole("button", { name: "Slow bread and strong coffee" }), touch);
   await expect(sheet(page, READY).locator(".lgood")).toBeVisible();
   await page.keyboard.press("Escape");

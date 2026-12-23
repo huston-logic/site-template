@@ -519,6 +519,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     };
     var caption = (list.fields || []).filter(function (f) { return f.kind === "text" && !f.required; })[0] || null;
     var ul = el("ul", "nphotos");
+    ul.setAttribute("role", "list");
     ul.setAttribute("aria-label", "Your new photos");
     ctx.photos.forEach(function (photo, i) {
       var li = el("li", "nphoto");

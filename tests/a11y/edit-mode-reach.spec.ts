@@ -11,6 +11,7 @@ reachCases({
     await openOwnerDemo(page, browserName, TYPES);
   },
   lands: "Quick changes",
+  changed: /Unpublished change$/,
   publish: async (page) => {
     await expect(sheet(page, /^(Ready to publish|Before you publish)$/)).toBeVisible();
     await sheet(page).locator('[data-act="publish"]').focus();

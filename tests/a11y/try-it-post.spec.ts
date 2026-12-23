@@ -42,7 +42,7 @@ test("notes become a sample post and go back; a post with a list is kept across 
   await expect(post.locator("time").filter({ visible: true })).toHaveCount(1);
   if (touch) expect((await post.locator("h3").boundingBox())!.y - (await post.locator("article").boundingBox())!.y).toBeLessThan(70);
   await page.reload();
-  await activate(page, touch ? post : post.getByRole("button", { name: /^Warm rolls/ }), touch);
+  await activate(page, touch ? post : post.getByRole("button", { name: /^Warm rolls on Sundays, new/ }), touch);
   await expect(sheet(page, "Change this post").locator(".pbox ul > li")).toHaveText("Rolls every Sunday");
   await activate(page, button(page, "Remove"), touch);
   await expect(post).toHaveCount(0);

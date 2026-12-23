@@ -33,6 +33,8 @@ test("a question and its answer: one Add, Next, Done, saved in one request and o
   const questions = block(page, "faq").locator('[data-hl-f$="/question"]');
   await activate(page, add(page, "Add a question"), touch);
   await expect(card(page).locator("#hl-card-label")).toHaveText("Question");
+  await expect(card(page)).toHaveAccessibleName("New question, step 1 of 2: Question");
+  await expect(card(page).getByRole("textbox")).toHaveAccessibleName("Question");
   await expect(card(page).getByRole("textbox")).toBeFocused();
   // The design's example words stand in until something is typed.
   await expect(page.locator("[data-hl-standin]")).toHaveCount(2);
@@ -42,6 +44,14 @@ test("a question and its answer: one Add, Next, Done, saved in one request and o
   await page.keyboard.type("Do you deliver?");
   await activate(page, cardButton(page, "Next"), touch);
   await expect(card(page).locator("#hl-card-label")).toHaveText("Answer");
+  await expect(card(page)).toHaveAccessibleName("New question, step 2 of 2: Answer");
+  if (touch) {
+    // The new item stands wholly below the card, its first line too.
+    await expect.poll(() => page.evaluate(() => {
+      const top = document.querySelector("[data-hl-item=new]")!.getBoundingClientRect().top;
+      return top - document.getElementById("hl-edit-host")!.shadowRoot!.querySelector("dialog.card")!.getBoundingClientRect().bottom;
+    })).toBeGreaterThanOrEqual(0);
+  }
   await page.keyboard.type("Yes, within a day.");
   expect(sent).toEqual([]);
   await activate(page, cardButton(page, "Done"), touch);
@@ -96,7 +106,7 @@ test("a list at its most says so, one at its fewest keeps its last, and a double
     },
   });
   await ready(page);
-  await activate(page, page.getByRole("button", { name: "Job 1 of 1: options" }), touch);
+  await activate(page, block(page, "hiring").getByRole("button", { name: /: options$/ }), touch);
   const one = sheet(page, "Job");
   for (const act of ["item-up", "item-down", "item-hide", "item-out"]) await expect(one.locator(`[data-act="${act}"]`)).toHaveAttribute("aria-disabled", "true");
   await expect(one.getByText("This section needs at least 1 job, so this one can't be taken out.")).toBeVisible();
@@ -116,7 +126,7 @@ test("a list at its most says so, one at its fewest keeps its last, and a double
   });
   await closed(page);
   expect(sent).toHaveLength(1);
-  await expect(page.getByRole("button", { name: /^Job \d of 2: options$/ })).toHaveCount(2);
+  await expect(block(page, "hiring").getByRole("button", { name: /: options$/ })).toHaveCount(2);
 });
 
 test("a full list has a line in place of its Add", async ({ page, browserName }) => {
@@ -176,10 +186,15 @@ test("an item's handle: Hide and Show again, Remove and Take back, and empty spa
   const touch = isTouch(testInfo);
   await openOwnerDemo(page, browserName, ["highlights", "hiring"]);
   await ready(page);
-  const handle = (n: number): Locator => page.getByRole("button", { name: new RegExp(`^Item ${n} of \\d: options$`) });
+  const handle = (n: number): Locator => block(page, "highlights").getByRole("button", { name: /: options$/ }).nth(n - 1);
+  // Named by the item's own first words; its kind and place are read after them.
+  const words = (await block(page, "highlights").locator('[data-hl-f="/items/0/title"], [data-hl-f="/items/0/lead"], [data-hl-f="/items/0/name"]').first().innerText()).trim();
+  expect(words.length).toBeLessThan(40);
+  await expect(handle(1)).toHaveAccessibleName(`${words}: options`);
+  await expect(handle(1)).toHaveAccessibleDescription(/^Item 1 of \d, in \S/);
   const size = (await handle(1).boundingBox())!;
   expect([size.width, size.height]).toEqual([44, 44]);
-  const count = await page.getByRole("button", { name: /^Item \d of \d: options$/ }).count();
+  const count = await block(page, "highlights").getByRole("button", { name: /: options$/ }).count();
   await activate(page, handle(1), touch);
   const one = sheet(page, "Item");
   await expect(one.locator(".ssub")).toHaveText(/^\u201c.+\u201d$/);
@@ -220,6 +235,7 @@ test("the furniture is met by Tab in page order, and Show before puts it away", 
   test.skip(isTouch(testInfo), "keyboard");
   await openOwnerDemo(page, browserName, ["faq"]);
   await ready(page);
+  const asked = await block(page, "faq").locator('[data-hl-f$="/question"]').allInnerTexts();
   await block(page, "faq").locator('[data-hl-f="/heading"]').focus();
   const met: string[] = [];
   for (let i = 0; i < 9; i++) {
@@ -232,7 +248,7 @@ test("the furniture is met by Tab in page order, and Show before puts it away", 
       }),
     );
   }
-  const order = ["Question 1 of 2: options", "/items/0/question", "Question 2 of 2: options", "/items/1/question", "Add a question to "].map((name) => met.findIndex((said) => said.startsWith(name)));
+  const order = [`${asked[0]!.trim()}: options`, "/items/0/question", `${asked[1]!.trim()}: options`, "/items/1/question", "Add a question to "].map((name) => met.findIndex((said) => said.startsWith(name)));
   expect(order.every((at) => at >= 0), met.join(" | ")).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
 });
@@ -369,7 +385,7 @@ for (const reviews of [false, true]) {
     await expect(drawn).toContainText("The best rye in town.");
     await axeClean(page);
     // A tap opens its form again; the tick is asked for again, and sent again.
-    await activate(page, touch ? drawn : drawn.getByRole("button", { name: /^Jo Park/ }), touch);
+    await activate(page, touch ? drawn : drawn.getByRole("button", { name: /^Jo Park, new/ }), touch);
     const again = sheet(page, "Review");
     await expect(again.getByLabel("What they said")).toHaveValue("The best rye in town.");
     await expect(again.getByRole("button", { name: "Save", exact: true })).toHaveAttribute("aria-disabled", "true");

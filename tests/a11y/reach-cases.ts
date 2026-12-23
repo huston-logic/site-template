@@ -36,7 +36,7 @@ async function announcementScreen(page: Page, touch: boolean): Promise<Locator> 
   return sheet(page, "Announcement");
 }
 
-export function reachCases(mode: { open: (page: Page, browserName: string) => Promise<void>; publish: (page: Page) => Promise<void>; lands: string }): void {
+export function reachCases(mode: { open: (page: Page, browserName: string) => Promise<void>; publish: (page: Page) => Promise<void>; lands: string; changed: RegExp }): void {
   test.beforeEach(async ({ page, browserName }, testInfo) => {
     await page.setViewportSize(isTouch(testInfo) ? { width: 390, height: 844 } : { width: 1280, height: 800 });
     await mode.open(page, browserName);
@@ -146,6 +146,66 @@ export function reachCases(mode: { open: (page: Page, browserName: string) => Pr
     }
   });
 
+  test("the first Tab stop is the way to the bar, seen only while it has the focus", async ({ page }) => {
+    await page.evaluate(() => { window.scrollTo(0, 0); (document.activeElement as HTMLElement | null)?.blur(); });
+    const skip = page.getByRole("button", { name: "Go to the editing bar", exact: true });
+    expect((await skip.boundingBox())!.width).toBeLessThan(3);
+    // From the very top of the page.
+    await page.evaluate(() => { document.body.setAttribute("tabindex", "-1"); document.body.focus(); document.body.removeAttribute("tabindex"); });
+    await page.keyboard.press("Tab");
+    await expect(skip).toBeFocused();
+    expect((await focused(page)).ring).toBe(true);
+    expect((await skip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await skip.evaluate((node) => (node.getRootNode() as ShadowRoot).host.hasAttribute("data-hl-strip"))).toBe(true);
+    await axeClean(page);
+    await page.keyboard.press("Enter");
+    await expect(editBar(page).getByRole("button", { name: "Quick changes", exact: true })).toBeFocused();
+    await expect(skip).not.toBeFocused();
+  });
+
+  test("the letters left are read with the words being typed in place, and a changed thing reads as the saved line does", async ({ page }, testInfo) => {
+    const heading = field(page, "faq", "/heading");
+    await byKey(page, heading);
+    const box = await typingBox(page, isTouch(testInfo));
+    await expect(box).toHaveAccessibleDescription(/\d+ letters left/);
+    await page.keyboard.type(" and more");
+    const left = Number(/(\d+) letters left/.exec((await page.getByText(/^\d+ letters left$/).filter({ visible: true }).first().innerText()))![1]);
+    await expect(box).toHaveAccessibleDescription(new RegExp(`${left} letters left`));
+    await page.keyboard.press("Enter");
+    await expect(heading).toHaveAccessibleDescription(mode.changed);
+  });
+
+  test("a change in an item goes by the item's own words, and no handle lies on a price or on words", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    const price = field(page, "price-list", "/items/0/price");
+    const name = (await field(page, "price-list", "/items/0/name").innerText()).trim();
+    for (const size of touch ? [{ width: 390, height: 844 }] : [{ width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      const over = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const host of document.querySelectorAll('[data-hl-strip="options"]')) {
+          const pill = host.shadowRoot!.querySelector("button span")!.getBoundingClientRect();
+          const wrap = host.closest("[data-hl-b]")!;
+          for (const mark of wrap.querySelectorAll("[data-hl-f]")) {
+            const range = document.createRange();
+            range.selectNodeContents(mark);
+            for (const r of range.getClientRects()) if (r.width > 1 && r.left < pill.right - 1 && r.right > pill.left + 1 && r.top + r.height * 0.15 < pill.bottom && r.bottom - r.height * 0.15 > pill.top) out.push(`${mark.textContent}`);
+          }
+        }
+        return out;
+      });
+      expect(over).toEqual([]);
+    }
+    await byKey(page, price);
+    await sheet(page).getByRole("textbox").fill("9");
+    await page.keyboard.press("Enter");
+    const yes = sheet(page).getByRole("button", { name: /^Yes, / });
+    if (await yes.isVisible()) await yes.press("Enter");
+    await closed(page);
+    await activate(page, editBar(page).getByRole("button", { name: "1 change", exact: true }), touch);
+    await expect(sheet(page, "Your changes").getByText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, price: `))).toBeVisible();
+  });
+
   test("Enter does what a tap does, and a button or a link is one stop", async ({ page }) => {
     const label = field(page, "closing-cta", "/action/label");
     const link = page.locator('[data-block="closing-cta"] a[href]').filter({ has: page.locator('[data-hl-f="/action/label"]') }).first();
@@ -187,6 +247,15 @@ export function wideCases(open: (page: Page, browserName: string) => Promise<voi
       await page.keyboard.press("Escape");
       await expect(link).toBeFocused();
     }
+    await axeClean(page);
+  });
+
+  test("the hours have a name when the keyboard reaches them", async ({ page, browserName }) => {
+    await open(page, browserName);
+    const hours = field(page, "business-details", "/hours");
+    await expect(page.getByRole("group", { name: "Opening hours", exact: true })).toHaveCount(1);
+    await expect(hours).toHaveAttribute("role", "group");
+    await hours.focus();
     await axeClean(page);
   });
 

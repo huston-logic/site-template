@@ -1,5 +1,5 @@
 import { expect, test, type Request } from "@playwright/test";
-import { activate, expectNoWrites, isTouch, openTryDemo, sheet, watch } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, isTouch, openTryDemo, sheet, typingBox, watch } from "./edit-sheet-support";
 import { editBar, inSight, reachCases, TYPES, wideCases } from "./reach-cases";
 import { openSample } from "./taps/driver";
 
@@ -14,6 +14,7 @@ test.describe("the demo", () => {
     },
     // Publish is still there: nothing was published.
     lands: "Publish",
+    changed: /Changed in this demo$/,
     publish: async (page) => {
       await expect(sheet(page, /^(Ready to publish|Before you publish)$/)).toBeVisible();
       await sheet(page).locator('[data-act="publish"]').focus();
@@ -49,6 +50,38 @@ test("the sample page: Enter on a post's title opens what a tap on it opens, and
   await activate(page, sheet(page, "Your changes").getByRole("link").first(), touch);
   await expect(page.locator("[data-hl-found]")).toHaveCount(1);
   await inSight(page, page.locator("[data-hl-found]"), "the changed question");
+});
+
+test("a changed business name is read on the links that carry it, and Undo puts the old one back", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openSample(page, browserName);
+  const home = page.locator("header a[aria-label]").first();
+  const before = (await home.getAttribute("aria-label"))!;
+  const was = (await home.innerText()).trim();
+  expect(before).toContain(was);
+  await home.focus();
+  await page.keyboard.press("Enter");
+  await typingBox(page, touch);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("Corner Bakery");
+  await page.keyboard.press("Enter");
+  await expect(home).toHaveText("Corner Bakery");
+  await expect(home).toHaveAttribute("aria-label", before.replace(was, "Corner Bakery"));
+  await expect(page.locator("footer a[aria-label]").first()).toHaveAttribute("aria-label", before.replace(was, "Corner Bakery"));
+  await axeClean(page);
+  await activate(page, editBar(page).getByRole("button", { name: /^Undo/ }), touch);
+  await expect(home).toHaveAttribute("aria-label", before);
+});
+
+test("a last day's line is there before the day is picked, so it is read when it comes", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openSample(page, browserName);
+  await activate(page, page.locator('[data-block="offer"] [data-hl-f="/endsOn"]').first(), touch);
+  const line = sheet(page).locator("#hl-day-line");
+  await sheet(page).getByLabel("Day", { exact: true }).fill("");
+  await expect(line).toHaveText("");
+  await expect(line).not.toHaveAttribute("hidden", "");
+  expect(await line.evaluate((node) => getComputedStyle(node).display)).not.toBe("none");
 });
 
 wideCases(openSample);

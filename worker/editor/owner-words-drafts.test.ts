@@ -150,7 +150,7 @@ test("change rows, Undo and Take back name a thing by its word", async () => {
   assert.equal((await state(t)).history.undo, "question 2 on Help");
   await save(t, "/blocks/1/content/items/1/answer", "A week.");
   await save(t, "/blocks/0/content/action/href", "/");
-  assert.deepEqual(await rows(t), ["Button link: /", "Question 2, answer: A week.", "Question 2: How long?", "Headline: Fresh bread daily"]);
+  assert.deepEqual(await rows(t), ["Button link: /", "How long does it take? Answer: A week.", "How long does it take? Question: How long?", "Headline: Fresh bread daily"]);
   await t.editor.editRevert(owner, { page: "/help", pointer: "/blocks/0/content/title" });
   assert.equal((await state(t)).history.undo, "took back headline on Help");
 });
@@ -161,9 +161,9 @@ test("a photo's row says what changed about it: its description, the part it sho
   const t = makeUploadsEditor({ github: seedSite({ "src/content/pages/help.json": JSON.stringify(withPhoto, null, 2) + "\n", "public/images/a.jpg": "x" }) });
   const at = "/blocks/2/content/photos/0/image";
   assert.equal((await save(t, at, { ...photo, alt: "The shop front in the morning" })).isError, undefined);
-  assert.deepEqual(await rows(t), ["Photo 1 description: The shop front in the morning"]);
+  assert.deepEqual(await rows(t), ["One, photo description: The shop front in the morning"]);
   assert.equal((await save(t, at, { ...photo, focus: "top" })).isError, undefined);
-  assert.deepEqual(await rows(t), ["Photo 1: shows another part"]);
+  assert.deepEqual(await rows(t), ["One, photo: shows another part"]);
   assert.equal(await refusal(t, at, { src: "/images/b.jpg", alt: "Another" }), "This photo can stay as it is, or be one from your uploads.");
 });
 

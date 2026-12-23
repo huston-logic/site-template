@@ -398,7 +398,26 @@ export const RAW_SCRIPT = String.raw`"use strict";
       else paintDay(slot, value, changed);
       slot.painted = changed;
     }
+    if (slot.field.kind === "text") relabel(slot, value);
     mark(slot, edits[slot.full] ? "draft" : pubs[slot.full] ? "publishing" : "");
+  }
+  /* A name the page gives the words, or the link around them, that holds the old words ("Example Bakery, home") says the new ones while they show. */
+  function relabel(slot, value) {
+    var plain = function (v) { return String(v || "").replace(/\*\*/g, "").trim(); };
+    var was = plain(slot.field.value);
+    if (was === "") return;
+    if (!slot.names) {
+      slot.names = [];
+      var link = slot.node.closest("a[href]");
+      [slot.node].concat(link && link !== slot.node ? [link] : []).forEach(function (n) {
+        ["aria-label", "alt", "title"].forEach(function (a) {
+          var v = n.getAttribute(a);
+          if (v && v.indexOf(was) >= 0) slot.names.push({ n: n, a: a, v: v });
+        });
+      });
+    }
+    var now = plain(value);
+    slot.names.forEach(function (x) { x.n.setAttribute(x.a, now === "" ? x.v : x.v.split(was).join(now)); });
   }
   function beforeOf(slot) {
     if (edits[slot.full]) return edits[slot.full].before;
@@ -952,7 +971,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button[aria-current=page]{opacity:1}",
       "button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid " + A + ";outline-offset:3px}",
       "[hidden]{display:none!important}",
-      ".sr,.err:empty,.ol:empty,.bar .going:empty,.linestatus:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
+      ".skipbar:not(:focus){position:absolute;width:1px;height:1px;min-width:0;min-height:0;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);border:0}",
+      ".skipbar:focus{position:fixed;top:8px;left:8px;width:max-content}",
+      ".sr,.endline:empty,.err:empty,.ol:empty,.bar .going:empty,.linestatus:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
       ".bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:" + C.white + ";color:" + C.ink + ";border-top:2px solid " + A + ";padding:8px 12px calc(8px + env(safe-area-inset-bottom));font:16px/1.4 system-ui,sans-serif}",
       /* One line at a time above the bar, for what just happened. fitBody gives it its room. */
       ".over{position:absolute;left:0;right:0;bottom:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0 8px 8px;pointer-events:none}",
@@ -1018,6 +1039,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "input[type=checkbox]{width:20px;height:20px}",
       ".sbar{background:" + C.soft + ";color:" + C.ink + ";border:2px solid " + C.line + ";border-radius:16px;margin:8px 12px;padding:8px 12px;font:16px/1.4 system-ui,sans-serif}",
       ".sbar.fresh{border-style:dashed;border-color:" + A + "}",
+      ".sbar.fresh .npname{width:fit-content;max-width:100%;margin:6px 4px 14px;font-size:1.125rem;font-weight:700;overflow-wrap:anywhere;border-radius:4px}",
+      ".sbar.fresh .npname:focus{outline:3px solid " + A + ";outline-offset:3px}",
       ".sbar.gone{border-style:dashed;border-color:" + C.warn + "}",
       ".sbar.thin{border-style:dotted;margin:4px 12px;padding:2px 12px}",
       ".lab{font-weight:700}",
@@ -1257,6 +1280,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     mirror.id = "hl-edit-err";
     hints.appendChild(mirror);
     ui.mirror = mirror;
+    ui.left = el("div", "");
+    ui.left.id = "hl-edit-left";
+    hints.appendChild(ui.left);
     document.body.appendChild(hints);
 
     var host = el("div", "");
@@ -1341,6 +1367,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.root.appendChild(bar);
     buildSheet();
     document.body.appendChild(host);
+    /* The page's first stop: straight to the bar, which is otherwise after everything on the page. In a host of its own at the top, never part of the page. */
+    var skip = barHost("skip");
+    skip.host.style.cssText = "position:absolute;top:0;left:0;width:0;height:0;margin:0;z-index:2147483003";
+    skip.root.appendChild(button("Go to the editing bar", "skipbar", toBar));
+    document.body.insertBefore(skip.host, document.body.firstChild);
     ui.basePad = parseFloat(window.getComputedStyle(document.body).paddingBottom) || 0;
     ui.baseTop = parseFloat(window.getComputedStyle(document.body).paddingTop) || 0;
     fitBody();
@@ -1487,7 +1518,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ui.old.appendChild(el("p", "", "Showing your site as it was."));
       ui.old.appendChild(button("Show my changes", "", function () {
         toggleBefore();
-        toBar();
+        if (ui.changesBtn.hidden) toBar(); else ui.changesBtn.focus({ preventScroll: true });
       }));
     }
     fitBody();
@@ -1664,8 +1695,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (session) return;
     if (showBefore) toggleBefore();
     var raw = visible(slot, shown(slot));
-    session = { slot: slot, raw: raw, saving: false };
     var node = slot.node;
+    session = { slot: slot, raw: raw, saving: false, named: node.getAttribute("aria-label") };
     slot.painted = true;
     renderText(node, raw);
     node.removeAttribute("data-hl-empty");
@@ -1673,7 +1704,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     node.setAttribute("contenteditable", "true");
     if (/^(DIV|P|SPAN)$/.test(node.tagName)) node.setAttribute("role", "textbox");
     node.setAttribute("aria-label", slot.field.word);
-    node.removeAttribute("aria-describedby");
+    node.setAttribute("aria-describedby", "hl-edit-left");
     node.scrollIntoView({ block: "center" });
     node.focus({ preventScroll: true });
     var r = document.createRange();
@@ -1689,10 +1720,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!session) return;
     var slot = session.slot;
     var node = slot.node;
+    var named = session.named;
     session = null;
     node.removeAttribute("contenteditable");
     node.removeAttribute("role");
-    node.removeAttribute("aria-label");
+    if (named === null) node.removeAttribute("aria-label"); else node.setAttribute("aria-label", named);
     node.removeAttribute("aria-invalid");
     node.removeAttribute("data-hl-editing");
     paintSame(slot);
@@ -1798,10 +1830,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var node = session.slot.node;
     if (text) {
       node.setAttribute("aria-invalid", "true");
-      node.setAttribute("aria-describedby", "hl-edit-err");
+      node.setAttribute("aria-describedby", "hl-edit-left hl-edit-err");
     } else {
       node.removeAttribute("aria-invalid");
-      node.removeAttribute("aria-describedby");
+      node.setAttribute("aria-describedby", "hl-edit-left");
     }
     placeToolbar();
   }
@@ -1850,6 +1882,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var quiet = left >= 0 && (session.slot.field.word === "Price" || session.slot.field.word === "Phone number" || session.slot.field.word === "Email address");
     lim.count.textContent = quiet ? "" : lettersLeft(left);
     lim.count.hidden = quiet;
+    /* The words typed in place are in the page and the count is not: its copy there is what they are described by. */
+    ui.left.textContent = quiet ? "" : lettersLeft(left) + ".";
     lim.count.classList.toggle("bad", left < 0);
     if (left < 0) session.done.setAttribute("aria-disabled", "true"); else session.done.removeAttribute("aria-disabled");
     if (lim.over.hidden !== left >= 0) {
@@ -1884,6 +1918,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     clear(lim.list);
     lim.btn.setAttribute("aria-disabled", "true");
     lim.list.appendChild(el("p", "help", "Working on it"));
+    announce("Working on it");
     if (!SHORTEN) EXTRA.nodes().forEach(function (n) { lim.list.appendChild(n); });
     place();
     var end = function () {
@@ -2099,6 +2134,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     return false;
   }
+  /* What stands just below the card: the words being typed. A layer may name more (a whole new item). */
+  function cardUnder() { return session.slot.node; }
   function cardPlace() {
     if (!session || !session.card) return;
     var vv = window.visualViewport;
@@ -2110,7 +2147,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (session.pinned === undefined) session.pinned = pinned(session.slot.node);
     if (session.pinned) return;
     var cr = session.card.getBoundingClientRect();
-    var nr = session.slot.node.getBoundingClientRect();
+    var under = cardUnder();
+    var nr = under.getBoundingClientRect();
     var dy = nr.top - (cr.bottom + 12);
     /* Near the top of the page there is nothing to scroll up to, so the page makes room above it while the card is open: worked out when the card opens and when the visible area resizes, never more than the card's height and 24px. */
     if (session.measure) {
@@ -2118,7 +2156,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (dy < -2 && window.scrollY + dy < 0) {
         session.room = Math.min(Math.ceil(cr.height + 24), (session.room || 0) + Math.ceil(-(window.scrollY + dy)));
         document.body.style.paddingTop = (ui.baseTop || 0) + session.room + "px";
-        nr = session.slot.node.getBoundingClientRect();
+        nr = under.getBoundingClientRect();
         dy = nr.top - (cr.bottom + 12);
       }
     }
@@ -7942,10 +7980,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", "New page, not published");
     var top = el("div", "row");
-    var label = el("div", "lab", "New page, not published: " + np.name);
-    label.setAttribute("tabindex", "-1");
-    top.appendChild(label);
+    top.appendChild(el("div", "lab", "New page, not published"));
     box.appendChild(top);
+    var label = el("div", "npname", np.name);
+    label.setAttribute("tabindex", "-1");
+    box.appendChild(label);
     var acts = el("div", "row");
     if (lay.inPlace) acts.appendChild(button("Back", "", function () { leaveNewPage(); }));
     else {
@@ -7956,6 +7995,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     acts.appendChild(button("Discard this page", "", function () { askDropPage(np); }));
     box.appendChild(acts);
     h.root.appendChild(box);
+    /* Over the page's own first part, whose glow reaches up under it. */
+    h.host.style.position = "relative";
+    h.host.style.zIndex = "1";
     shell.appendChild(h.host);
     var content = el("div", "relative overflow-x-clip");
     content.setAttribute("data-hl-page", np.path);

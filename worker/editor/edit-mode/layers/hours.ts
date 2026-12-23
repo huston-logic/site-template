@@ -277,6 +277,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     dl.setAttribute("data-hl-editable", "");
     dl.setAttribute("tabindex", "0");
     dl.setAttribute("aria-describedby", "hl-edit-hint");
+    hrName(dl);
     dl.style.cursor = "pointer";
     dl.addEventListener("keydown", function (e) {
       if (e.target !== dl || session || (e.key !== "Enter" && e.key !== " ")) return;
@@ -284,6 +285,13 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       var ctx = ctxFor(dl);
       if (ctx) openThing(ctx);
     });
+  }
+  /* A list of days has no words that name it, so it is a group with the name of what it holds. Its lines keep what they are. */
+  function hrName(dl) {
+    dl.setAttribute("role", "group");
+    dl.setAttribute("aria-label", dl.getAttribute("data-hl-f") === "/hours" ? "Opening hours" : "Days off and different hours");
+    dl.querySelectorAll("dt").forEach(function (n) { n.setAttribute("role", "term"); });
+    dl.querySelectorAll("dd").forEach(function (n) { n.setAttribute("role", "definition"); });
   }
   var hrCollect = collect;
   collect = function () {
@@ -324,6 +332,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
         dl.appendChild(row);
       });
     });
+    document.querySelectorAll(HOURS_ROWS + "," + SPECIAL_ROWS).forEach(function (dl) { if (dl.hlReach) hrName(dl); });
   };
   /* A link that stood beside the old words goes with them: taken down, or replaced by a closure. */
   var hrPaint = paint;

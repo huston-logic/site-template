@@ -35,7 +35,7 @@ test("every list and every collection on the sample page ends with its Add", asy
   }
   // A handle covers no price and no words of its own item's first line.
   const price = (await field(page, "price-list", "/items/0/price").boundingBox())!;
-  const dots = (await block(page, "price-list").getByRole("button", { name: /^Item 1 of \d+: options$/ }).boundingBox())!;
+  const dots = (await block(page, "price-list").getByRole("button", { name: "Sourdough loaf: options", exact: true }).boundingBox())!;
   expect(dots.y + dots.height).toBeLessThanOrEqual(price.y + 4);
   expectNoWrites(seen);
 });
@@ -140,7 +140,7 @@ test("an event with no time, a post and a review are drawn at once, open again a
   await closed(page);
   const pie = page.locator('[data-hl-newdoc="events/pie-day"]');
   await expect(pie).toContainText(new RegExp(`March 5, ${nextYear}(?!,)`));
-  await activate(page, touch ? pie : pie.getByRole("button", { name: /^Pie day/ }), touch);
+  await activate(page, touch ? pie : pie.getByRole("button", { name: /^Pie day, new/ }), touch);
   const again = sheet(page, "Event");
   await expect(again.getByLabel("Day", { exact: true })).toHaveValue(`${nextYear}-03-05`);
   await again.getByLabel("Starts (optional)").fill("09:00");
@@ -159,7 +159,7 @@ test("an event with no time, a post and a review are drawn at once, open again a
   await expect(post).toContainText("Rolls, every Sunday.");
   // The paragraph is kept in the tab too.
   await page.reload();
-  await activate(page, touch ? post : post.getByRole("button", { name: /^Warm rolls/ }), touch);
+  await activate(page, touch ? post : post.getByRole("button", { name: /^Warm rolls on Sundays, new/ }), touch);
   await expect(sheet(page, "Change this post").getByRole("textbox", { name: "Your post" })).toHaveText("Come early.");
   await activate(page, sheet(page, "Change this post").getByRole("button", { name: "Remove" }), touch);
   await expect(post).toHaveCount(0);

@@ -22,6 +22,15 @@ test("in the demo a new page shows its name and no example words, and the check 
   await expect(fresh.locator("a")).toHaveCount(0);
   await expect(fresh.locator("[data-hl-f]")).toHaveCount(1);
   await axeClean(page);
+  // The strip: the name on a line of its own with the ring round it alone, then the buttons under it.
+  const strip = page.getByRole("group", { name: "New page, not published" });
+  const named = strip.getByText("Our classes", { exact: true });
+  await expect(named).toBeFocused();
+  const [at, back] = [(await named.boundingBox())!, (await strip.getByRole("button", { name: "Back" }).boundingBox())!];
+  expect(back.y - (at.y + at.height)).toBeGreaterThanOrEqual(8);
+  const drop = strip.getByRole("button", { name: "Discard this page" });
+  expect(await drop.evaluate((node) => { const r = node.getBoundingClientRect(); const top = document.elementFromPoint(r.right - 12, r.top + r.height / 2); return !!top && top === (node.getRootNode() as ShadowRoot).host; })).toBe(true);
+  expect(await drop.evaluate((node) => Number(getComputedStyle((node.getRootNode() as ShadowRoot).host).zIndex))).toBeGreaterThan(0);
   // One plain way on under the name: the list of sections to add to this page. It goes once the page has a second part.
   const more = fresh.getByRole("button", { name: "Add a part to this page", exact: true });
   await expect(more).toBeVisible();

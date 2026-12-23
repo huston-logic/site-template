@@ -90,6 +90,7 @@ test("a post with a heading, bold words, a list and a link is saved as those par
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Where should it go?" })).toBeVisible();
   const url = page.getByRole("dialog").getByRole("textbox", { name: "Where should it go? Web address", exact: true });
   await expect(url).toBeFocused();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Back", exact: true }).filter({ visible: true })).toHaveCount(1);
   await axeClean(page);
   // Escape goes back to the words, still selected, and the post stays open.
   await page.keyboard.press("Escape");
@@ -153,7 +154,7 @@ test("a post with a heading, bold words, a list and a link is saved as those par
   await closed(page);
   await expect(page.locator('[data-hl-newdoc="posts/rye-is-back"][data-hl-found]')).toBeInViewport();
   // It opens again whole, until it is published.
-  await activate(page, touch ? fresh : fresh.getByRole("button", { name: /^Rye is back/ }), touch);
+  await activate(page, touch ? fresh : fresh.getByRole("button", { name: /^Rye is back, new/ }), touch);
   await expect(view(page, "Change this post").locator(".pbox a")).toHaveText("rye");
   await expect(view(page, "Change this post").locator(".pbox strong")).toHaveText("early");
 });

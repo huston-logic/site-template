@@ -361,6 +361,9 @@ test("the hours after six months: Change them opens Hours, Yes is thanked", asyn
   await later(page, rig, "2026-09-24");
   await expect(question(page)).toContainText("Are these hours still right?");
   await expect(question(page)).toContainText("Saturday: 9 am to 1 pm");
+  // The hours it asks about are read with the question and with each answer.
+  await expect(answer(page, "Yes")).toHaveAccessibleDescription(/^Are these hours still right\? .*Saturday: 9 am to 1 pm/);
+  await expect.poll(() => page.evaluate(() => document.getElementById("hl-edit-host")?.shadowRoot?.querySelector(".bar > .sr[aria-live]")?.textContent)).toMatch(/Are these hours still right\? .*Saturday: 9 am to 1 pm/);
   await expectLineFits(page);
   await axeClean(page);
   await shot(page, `f1-hours-${testInfo.project.name}`);

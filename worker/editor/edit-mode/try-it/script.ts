@@ -863,7 +863,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var at = target || pagePath;
     var key = tryEditKey(full, at);
     if (same(value, field.value)) delete T.edits[key];
-    else T.edits[key] = { page: at, pointer: full, value: value, before: field.value, label: changeName(field) };
+    else {
+      T.edits[key] = { page: at, pointer: full, value: value, before: field.value, label: changeName(field) };
+      var item = /^\/blocks\/\d+\/content\/[^\/]+\/\d+\//.exec(String(full));
+      /* The item's own first words, as the page has them, for its row in Your changes. */
+      if (item && at === pagePath) slots.forEach(function (s) { if (!T.edits[key].item && s.field.kind === "text" && s.full.indexOf(item[0]) === 0 && typeof s.field.value === "string") T.edits[key].item = s.field.value; });
+    }
   }
   /* The business facts and the voice as the published site has them (the entry docs.json carries for the Business screen), then with this tab's changes on. */
   function tryBusinessBase(docs) {
@@ -1464,7 +1469,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var H = window.HLItems;
     return !!H && typeof v === "string" && /(?:\bdate|^ends)$/i.test(String(e.label)) && (H.isDay(v) || H.isDayAndTime(v));
   }
-  function tryEditWords(e) {
+  function tryEditWords(kept) {
+    var e = kept.item ? Object.assign({}, kept, { label: HLWords.byItsWords(String(kept.label), String(kept.item)) }) : kept;
     var v = e.value;
     if (/^\/blocks\/\d+\/hidden$/.test(String(e.pointer))) return (v === true ? "Hid " : "Showed again ") + e.label;
     if (TRY_HIDDEN.test(String(e.pointer))) return v === true ? "Hidden: " + e.label : "Shown again: " + e.label;
@@ -2301,7 +2307,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     ends.appendChild(ui.exit);
     if (!BOOT.ask) ui.slot.hidden = true;
     var hint = document.getElementById("hl-edit-draft");
-    if (hint) hint.textContent = "Changed in this demo, not saved";
+    if (hint) hint.textContent = "Changed in this demo";
     if (BOOT.ask) {
       ui.slot.hidden = true;
       tryAskStatus();

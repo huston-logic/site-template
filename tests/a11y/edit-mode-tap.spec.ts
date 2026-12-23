@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, JPEG, openAsk, openChooser, openMore, openOwnerDemo, openScreen, openThing, ownerSession, pageFiles, press, sheet, tile, typingBox, withHeadline, fromChanges } from "./edit-sheet-support";
+import { holdBack, activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, JPEG, openAsk, openChooser, openMore, openOwnerDemo, openScreen, openThing, ownerSession, pageFiles, press, sheet, tile, typingBox, withHeadline, fromChanges } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 2 (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, section 5.1): one tap acts. Words get the
 // cursor, a photo one big button, a section Move, Hide and Remove, and everything else is under two quiet buttons, Ask and More. The
@@ -379,7 +379,11 @@ test.describe("typing, signed in", () => {
     expect(asks).toEqual([]);
     await expect(page.getByText(/^Uses 1 of your AI asks\. \d+ left this month\.$/)).toBeVisible();
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/suggest");
+    const held = await holdBack(page, "**/owner/edit/ask/suggest");
     await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
+    // The wait is said, not only shown.
+    await expect(page.locator("[aria-live=polite]").getByText("Working on it", { exact: true }).first()).toBeAttached();
+    held.letGo();
     expect((await sent).postDataJSON()).toMatchObject({ style: "shorter", typed: LONG });
     const versions = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");
     await expect(versions.first()).toBeVisible();

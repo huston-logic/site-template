@@ -24,6 +24,7 @@ export async function expectLineFits(page: Page): Promise<void> {
     if (line.bottom > bar.top + 0.5) out.push("it lies over the bar");
     if (line.height > window.innerHeight / 3 + 0.5) out.push(`${line.height} px is more than a third of the screen`);
     if (line.left < 0 || line.right > window.innerWidth || line.top < 0) out.push("it is cut off");
+    for (const node of [box, ...box.querySelectorAll("*")]) if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible" && node.clientWidth > 1) out.push(`${node.className || node.tagName}: scrolls sideways`);
     for (const node of box.querySelectorAll("button")) {
       const range = document.createRange();
       range.selectNodeContents(node);

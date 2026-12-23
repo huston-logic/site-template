@@ -475,7 +475,13 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     var rowsNow = function () {
       var all = boxes();
       all.forEach(function (box, i) { box.setAttribute("aria-label", i === 0 ? "Your post" : "Your post, part " + (i + 1)); });
-      Array.prototype.forEach.call(wrap.querySelectorAll(".prow"), function (row) {
+      var rows = Array.prototype.slice.call(wrap.querySelectorAll(".prow"));
+      rows.forEach(function (row) {
+        /* Two of a kind are told apart by their place among them. */
+        var kin = rows.filter(function (r) { return r.hlNode.label === row.hlNode.label; });
+        var name = row.hlNode.label.toLowerCase();
+        if (kin.length > 1) name = name.replace(/^an? /, "") + " " + (kin.indexOf(row) + 1) + " of " + kin.length;
+        Array.prototype.forEach.call(row.querySelectorAll("button"), function (b) { b.setAttribute("aria-label", b.hlAct + ": " + name); });
         var full = function (box) { return !Array.prototype.every.call(box.children, postBlank); };
         busyOf(row.hlUp)(!full(row.previousSibling) && !row.previousSibling.previousSibling);
         busyOf(row.hlDown)(!full(row.nextSibling) && !row.nextSibling.nextSibling);
@@ -516,7 +522,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       var acts = el("div", "row");
       var act = function (label, run) {
         var b = button(label, "", function () { if (b.getAttribute("aria-disabled") !== "true") run(); });
-        b.setAttribute("aria-label", label + ": " + node.label.toLowerCase());
+        b.hlAct = label;
         acts.appendChild(b);
         return b;
       };

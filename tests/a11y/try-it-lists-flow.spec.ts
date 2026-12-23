@@ -113,13 +113,14 @@ test("a form with something typed in it is saved by a tap on another thing", asy
   const form = sheet(page, "Add a team member");
   await form.getByLabel("Name").fill("Bea Coles");
   await form.getByLabel("Role").fill("Baker");
-  // A thing the sheet does not cover, found the way a finger finds it.
+  // A thing neither the sheet nor the site's own bar covers, found the way a finger finds it.
   const target = await page.evaluate(() => {
+    const head = document.querySelector("header")!.getBoundingClientRect().bottom;
     const open = [...document.querySelectorAll("*")].flatMap((n) => (n.shadowRoot ? [...n.shadowRoot.querySelectorAll("dialog[open]")] : []))[0]!.getBoundingClientRect();
     for (const node of document.querySelectorAll<HTMLElement>('main [data-hl-f]')) {
       const r = node.getBoundingClientRect();
       const [x, y] = [r.left + 8, r.top + r.height / 2];
-      if (r.width < 20 || y < 5 || y > innerHeight - 5 || (x > open.left && x < open.right && y > open.top && y < open.bottom)) continue;
+      if (r.width < 20 || y < Math.max(5, head) || y > innerHeight - 5 || (x > open.left && x < open.right && y > open.top && y < open.bottom)) continue;
       return { x, y };
     }
     return null;
@@ -217,7 +218,7 @@ test("events stand by their day: a new one, and one whose day changes, move at o
   await closed(page);
   await expect(names).toHaveText(["Pie day", ...before]);
   await expect(page.locator('[data-hl-newdoc="events/pie-day"]')).toContainText("1:00 PM to 3:00 PM");
-  await expect(block(page, "event-list").getByRole("button", { name: `Event 1 of ${before.length + 1}: options` })).toBeAttached();
+  await expect(block(page, "event-list").getByRole("button", { name: "Pie day: options", exact: true })).toBeAttached();
   // The first of the published ones goes last.
   const first = page.locator('[data-hl-doc="item:events/bread-class"] [data-hl-f="/start"]');
   await activate(page, first, touch);

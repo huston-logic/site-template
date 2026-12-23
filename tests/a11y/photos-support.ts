@@ -8,6 +8,7 @@ export const THREE = ["A bowl of lemons on the counter", "Two pears by the windo
 export async function threeByHand(page: Page, view: Locator, touch: boolean): Promise<void> {
   const boxes = view.getByRole("textbox", { name: /^What does this photo show\?/ });
   await expect(boxes).toHaveCount(3);
+  await expect(view.locator('ul[role="list"]').and(view.getByRole("list", { name: "Your new photos" })).getByRole("listitem")).toHaveCount(3);
   await expect(boxes.nth(0)).toHaveAttribute("enterkeyhint", "next");
   await expect(boxes.nth(1)).toHaveAttribute("enterkeyhint", "next");
   await expect(boxes.nth(2)).toHaveAttribute("enterkeyhint", "done");
