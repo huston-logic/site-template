@@ -74,6 +74,9 @@ export function takenBack<E extends TogetherEdit>(edits: readonly E[], page: str
   });
 }
 
+/** What to say once a day off, or a run of days, is in the hours. */
+export const closedDone = (from: string, to: string, today: string): string => `${formatDates(from, to, today)} now ${from === to ? "shows" : "show"} as closed in your hours.`;
+
 /** What to ask after an announcement that says the business is closed, and what to say once that is done; or null: the days are off already, or no page shows hours. */
 export function closedOffer(words: string, facts: { hours: Record<string, unknown> | null; specialHours: unknown }, today: string): { entry: SpecialHours; question: string; done: string } | null {
   const entry = closedInWords(words, today);
@@ -84,5 +87,5 @@ export function closedOffer(words: string, facts: { hours: Record<string, unknow
   for (let day = from; day <= to; day = dayAfter(day, 1)) if (facts.hours[WEEKDAYS[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7]] !== "closed") open = true;
   if (!open) return null;
   const days = formatDates(from, to, today);
-  return { entry, question: `Show ${days} as closed in your hours too?`, done: `${days} now ${from === to ? "shows" : "show"} as closed in your hours.` };
+  return { entry, question: `Show ${days} as closed in your hours too?`, done: closedDone(from, to, today) };
 }

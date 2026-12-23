@@ -105,6 +105,7 @@ Ask for any of these in plain words.
 - **Pick a look** from the looks the site offers. A look sets the brand color, the accent color and the three fonts together. Tap **Style**, then **Looks**. It shows on every page at once, marked as not yet live, until you publish it. Works today, once Edit mode is on for your site. See the Looks part of the Edit mode section in [EDITING.md](EDITING.md).
 - **Use your logo.** Upload a logo image and it replaces the business name in the header. It must be at least 160 by
   80 pixels. Works today.
+- **Answer the site's quick questions.** Your owner page and Edit mode ask, for example, "Thursday is Thanksgiving. Are you closed?", with one-tap answers. Nothing is published until you say so. Works today, once Edit mode is on for your site. See "The site asks" in [EDITING.md](EDITING.md).
 - **Put up a site notice**: one short line at the top of every page, with an optional link and an optional last day.
   Take it down whenever you like. Works today.
 - **New forms.** Ask for a form, such as a quote request or a sign-up, with the fields you need, and place it on a page. Works today.

@@ -476,6 +476,7 @@ export class World {
       editMode: true,
       catalog: options.catalog === true,
       reviews: options.reviews === true,
+      nudges: { enabled: true, country: "US" },
       ask: { ...DEFAULT_ASK_SETTINGS, enabled: true, bigAsks: { perMonth: 2, selfServe: false } },
       workersSubdomain: "acct",
       dailyChangeLimit: 50,

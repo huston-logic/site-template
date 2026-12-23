@@ -455,16 +455,26 @@ export const QUICK_SCRIPT = `
       sessionStorage.removeItem(QUICK_KEY);
     } catch (e) { kept = null; }
     if (location.hash.indexOf("#hl-job=") === 0) {
-      var m = /^#hl-job=([a-z0-9-]+)(?:&date=(\\d{4}-\\d{2}-\\d{2}))?$/.exec(location.hash);
+      var m = /^#hl-job=([a-z0-9-]+)(?:&date=(\\d{4}-\\d{2}-\\d{2})|&item=([a-z]+\\/[a-z0-9-]+))?$/.exec(location.hash);
       var before = quickTake(location.hash);
       quickClean(location.hash);
-      return m && !(before && quickAgain()) ? { id: m[1], date: m[2] || "" } : null;
+      return m && !(before && quickAgain()) ? { id: m[1], date: m[2] || "", item: m[3] || "" } : null;
     }
     return kept && kept.path === pagePath ? { id: kept.id, date: "" } : null;
   }
   function quickArrive(wanted) {
     if (dead || session || sh.open) return;
     if (wanted.id === "changes") { openChanges(); return; }
+    if (wanted.id === "item") {
+      /* One item of a list, with its sheet open; an item this page does not show gives its list. */
+      var there = docNode({ key: wanted.item });
+      var thing = there && isShowable(there) ? thingAt(there) : null;
+      if (!thing) return;
+      there.scrollIntoView({ block: "start", behavior: "auto" });
+      openThing(itemCtx(thing));
+      return;
+    }
+    if (wanted.id === "publish") { reviewDraft(); return; }
     if (wanted.id === "list") { openSheet(quickCtx(), "quick"); return; }
     /* "closure": the screen for one day, filled in when a date came with it. */
     var job = wanted.id === "closure" ? { id: "closure", go: { screen: "closure" } } : quickJob(wanted.id);

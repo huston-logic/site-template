@@ -112,7 +112,7 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   const orderFile = join(contentDir, basename(QUICK_CHANGES_PATH));
   const order = existsSync(orderFile) ? quickOrder(JSON.parse(readFileSync(orderFile, "utf8"))) : undefined;
   const settings = { ...tryItFlags(siteConfig), reviews: reviewsOn(siteConfig.editor?.editMode), booking: Boolean(siteConfig.booking), giftCards: Boolean(siteConfig.payments), catalog: siteConfig.editor?.editMode?.catalog?.enabled === true };
-  writeFileSync(join(target, "site.json"), `${JSON.stringify(tryItSite(pages, quickJobs(siteViewOf({ pages, business, notice, settings }), order)))}\n`);
+  writeFileSync(join(target, "site.json"), `${JSON.stringify({ ...tryItSite(pages, quickJobs(siteViewOf({ pages, business, notice, settings }), order)), ...tryItNudges(siteConfig) })}\n`);
   writeFileSync(join(target, "catalog.json"), `${JSON.stringify(tryItCatalog())}\n`);
   const brandFile = join(contentDir, "brand.json");
   const brand = existsSync(brandFile) ? tryItBrand(JSON.parse(readFileSync(brandFile, "utf8")), siteConfig.fixedBrand === true) : null;
@@ -121,6 +121,9 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
 
 /** What the demo shares with the real editor for Quick changes: the site's fixed parts, and photos, which stay in the browser. */
 const tryItFlags = (siteConfig) => ({ fixedMenu: siteConfig.fixedMenu === true, fixedBrand: siteConfig.fixedBrand === true, uploads: true });
+
+/** The site's questions in the demo: which country's holidays; nothing at all while they are off, and the demo then asks nothing. */
+const tryItNudges = (siteConfig) => (siteConfig.editor?.editMode?.nudges?.enabled === false ? {} : { nudges: { country: siteConfig.editor?.editMode?.nudges?.country ?? "US" } });
 
 /**
  * The demo's file for the sample page (src/content/sample-site.ts; docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 4.1): the
@@ -140,6 +143,7 @@ export function trySamplePage(siteConfig, registry) {
     ...tryItPage(file, registry, { contactPath: siteConfig.contact?.pagePath ?? "/contact", catalogPath: null }),
     docs: tryItDocs(shown, business, { blockTypes: new Set(blocks.map((block) => block.type)) }, {}, { notice, today, hoursOnPage: blocksShowHours(blocks), timedAuto: siteConfig.timed?.rebuild === true }),
     site: { ...tryItSite([file], quickJobs(view)), can: { reviews: true } },
+    ...tryItNudges(siteConfig),
   };
 }
 

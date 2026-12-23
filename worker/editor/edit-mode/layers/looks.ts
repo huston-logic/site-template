@@ -807,7 +807,8 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
   var lgBaseShown = showSaved;
   showSaved = function () {
     lgBaseShown();
-    if (!LG.labelWaits || session || sh.open || dead || ui.review.hidden) return;
+    /* The line after an answer to the site's question goes first; the hint has its turn when that is gone (the nudges layer). */
+    if (!LG.labelWaits || nudge.saved || session || sh.open || dead || ui.review.hidden) return;
     LG.labelWaits = false;
     lgUnlabel();
     LG.label = el("span", "publabel", LG_HINT);

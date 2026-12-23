@@ -311,8 +311,9 @@ test("the sample page's file carries its own documents and its own page list, wh
   assert.equal(doc("facts:business").business.hoursRows.length, 3);
   assert.ok(doc("settings:voice"));
   for (const kind of ["team", "testimonials", "events", "videos", "posts"]) for (const { slug } of sampleSite.items[kind]) assert.ok(doc(`item:${kind}/${slug}`), `${kind}/${slug}`);
-  const { jobs, ...site } = page.site;
+  const { jobs, shows, ...site } = page.site;
   assert.deepEqual(site, { pages: [{ path: "/blocks/sample", name: "Home", title: sampleSite.title, description: sampleSite.description, menuLabel: "Home" }], can: { reviews: true } });
+  assert.deepEqual(shows.team, { page: "/blocks/sample", key: String(sampleSite.blocks.findIndex((block) => block.type === "team")) });
   // Quick changes on the sample: the gallery, photo, review, question and new-section jobs are offered, each with where its thing is on this page.
   const job = (id) => jobs.find((entry) => entry.id === id);
   for (const id of ["gallery-photos", "swap-photo", "add-review", "question-answer", "special-offer", "price-list-item", "hiring", "before-and-after"]) assert.equal(job(id)?.where?.page, "/blocks/sample", id);
@@ -361,6 +362,27 @@ test("a production build without tryIt.enabled writes no try-it files", () => {
   const outDir = fakeOut();
   assert.equal(finishBuild({ outDir, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: false, previews: true }) }).tryItWritten, false);
   assert.equal(existsSync(tryItFiles(outDir)), false);
+});
+
+const withNudges = (nudges) => ({ ...siteConfig, editor: { ...siteConfig.editor, editMode: { ...siteConfig.editor.editMode, nudges } } });
+const everyFile = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? everyFile(join(dir, entry.name)) : [join(dir, entry.name)]));
+
+test("the demo carries the rules of the site's questions, and its files say which country's holidays", () => {
+  const outDir = fakeOut();
+  finishBuild({ outDir, env: {}, productionBranch: "main", siteConfig: withNudges({ enabled: true, country: "US" }) });
+  const read = (name) => JSON.parse(readFileSync(join(tryItFiles(outDir), name), "utf8"));
+  assert.match(readFileSync(join(tryItFiles(outDir), "editor.js"), "utf8"), /var HLNudges = /);
+  assert.deepEqual(read("site.json").nudges, { country: "US" });
+  assert.deepEqual(read("pages/blocks--sample.json").nudges, { country: "US" });
+});
+
+test("with the questions off the demo's files name no country, so it asks nothing, and a production build with try-it off carries none anywhere", () => {
+  const off = fakeOut();
+  finishBuild({ outDir: off, env: {}, productionBranch: "main", siteConfig: withNudges({ enabled: false, country: "US" }) });
+  for (const name of ["site.json", "pages/blocks--sample.json"]) assert.equal("nudges" in JSON.parse(readFileSync(join(tryItFiles(off), name), "utf8")), false, name);
+  const prod = fakeOut();
+  finishBuild({ outDir: prod, env: PROD, productionBranch: "main", siteConfig: withTryIt({ enabled: false }, withNudges({ enabled: true, country: "US" })) });
+  for (const file of everyFile(prod)) assert.doesNotMatch(readFileSync(file, "utf8"), /HLNudges|nudgesFor/, file);
 });
 
 test("a production build with tryIt.enabled writes them, and the demo ask only with tryIt.ai.enabled", () => {

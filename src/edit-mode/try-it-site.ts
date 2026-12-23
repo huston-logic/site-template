@@ -4,6 +4,7 @@
 import type { Palette } from "../brand/contrast-pairs.ts";
 import type { FontRole } from "../brand/fonts.ts";
 import type { QuickJob } from "./capabilities.ts";
+import { shownAt, type ShownAt } from "./shows-where.ts";
 import { looksFor, lookNow, type LookView } from "./looks.ts";
 import { FONT_VARS, DEFAULT_PHOTO_BYTES, approvedSwatches, fontOptions, listPages, logoOf, logoRulesState, otherSwatches, type FontOptions, type LogoRulesState, type PageEntry, type Swatch } from "./site-view.ts";
 
@@ -11,6 +12,8 @@ export interface TrySiteFile {
   pages: PageEntry[];
   /** Quick changes: the jobs this site can do, in the order to show them (what the Worker's state answer carries). */
   jobs: QuickJob[];
+  /** The first page that shows each type of section, for where a change shows (shows-where.ts). */
+  shows: ShownAt;
 }
 
 export interface TryBrandFile {
@@ -28,7 +31,16 @@ export interface TryBrandFile {
   looks: LookView[];
 }
 
-export const tryItSite = (pages: Iterable<unknown>, jobs: QuickJob[] = []): TrySiteFile => ({ pages: listPages(pages), jobs });
+export function tryItSite(pages: Iterable<unknown>, jobs: QuickJob[] = []): TrySiteFile {
+  const files = [...pages];
+  const listed = listPages(files);
+  const sections = listed.map(({ path }) => {
+    const file = files.find((page) => typeof page === "object" && page !== null && "path" in page && page.path === path) as { blocks?: unknown } | undefined;
+    const blocks: unknown[] = Array.isArray(file?.blocks) ? file.blocks : [];
+    return { path, sections: blocks.flatMap((block, index) => (typeof block === "object" && block !== null && "type" in block && typeof block.type === "string" && !("hidden" in block && block.hidden === true) ? [{ type: block.type, key: String(index) }] : [])) };
+  });
+  return { pages: listed, jobs, shows: shownAt(sections) };
+}
 
 /** The brand file for a brand.json, or null when that file does not hold a palette and fonts. */
 export function tryItBrand(brand: unknown, fixed: boolean, photoBytes: number = DEFAULT_PHOTO_BYTES): TryBrandFile | null {

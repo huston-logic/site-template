@@ -1,5 +1,6 @@
 // /owner and /owner/connect: the owner page and the OAuth consent page. Every route needs the signed-in owner; every POST must
-// come from this site's own form. A GET never changes anything, with two exceptions in Edit mode (edit-mode/routes.ts):
+// come from this site's own form. A GET never changes anything, with three exceptions: GET /owner and GET /owner/edit/nudges remember
+// the first day the site's questions ran (edit-mode/nudges.ts), and two in Edit mode (edit-mode/routes.ts):
 // GET /owner/edit sets the hl_edit cookie (and refuses a cross-site request), and GET /owner/edit/state and /status may
 // tidy the owner's own draft (a published change that has finished is dropped from it).
 import { quickCardJobs } from "../../src/edit-mode/capabilities.ts";
@@ -9,7 +10,9 @@ import { readBody } from "../read-body.ts";
 import { connectionRows, type ConnectionsConfig } from "./connections.ts";
 import { ownerFromRequest } from "./access.ts";
 import type { AskService } from "./edit-mode/ask/service.ts";
-import { handleEditMode } from "./edit-mode/routes.ts";
+import { handleEditMode, nudgesOf } from "./edit-mode/routes.ts";
+import { SETTLED, type NudgeReply } from "./edit-mode/nudges.ts";
+import { NUDGE_SAID, type NudgeAnswer } from "../../src/nudges/rules.ts";
 import { ownerFileHeaders, ownerFileTarget, readOwnerAsset } from "./owner-files.ts";
 import { ownerKey } from "./owner-id.ts";
 import { postUploads, uploadsAsset, uploadsJson } from "./owner-uploads.ts";
@@ -157,6 +160,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
   if (edit) return edit;
   const owned = await ownerPages(request, path, url, ctx, base, message);
   if (owned) return owned;
+  const nudges = nudgesOf(ctx);
   const routes: Record<string, string[]> = {
     "/owner": ["GET"],
     "/owner/publish": ["GET", "POST"],
@@ -166,6 +170,8 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     "/owner/uploads/remove": ["GET", "POST"],
     "/owner/undo": ["POST"],
     "/owner/connect": ["GET", "POST"],
+    // The answers to the site's questions exist only while the questions do.
+    ...(nudges ? { "/owner/nudge": ["POST"] } : {}),
   };
   const allowed = routes[path];
   if (request.method === "GET" && (path === "/owner/uploads.js" || path.startsWith("/owner/uploads/"))) {
@@ -182,8 +188,11 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const now = ctx.now ?? (() => new Date());
   const home = async (results?: UploadLine[], status = 200): Promise<Response> => {
-    const [waiting, recent, uploaded, quick] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads(), config.editMode ? editor.quickJobs() : null]);
-    const jobs = quick && !quick.isError && quick.data ? quickCardJobs(quick.data.list) : [];
+    // The questions are an extra: if they cannot be worked out, the page is the same page without them. Their one read of the site also gives the
+    // Quick changes card its jobs; with no questions to work out, that card reads for itself.
+    const questions = nudges?.list(owner).catch(() => null) ?? Promise.resolve(null);
+    const [waiting, recent, uploaded, asked, quick] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads(), questions, questions.then((found) => (config.editMode && !found?.data ? editor.quickJobs() : null))]);
+    const jobs = quickCardJobs(asked?.data?.jobs ?? (quick && !quick.isError && quick.data ? quick.data.list : []));
     const limits = { photoBytes: config.uploads.maxPhotoBytes, pdfBytes: config.uploads.maxPdfBytes, expireDays: config.uploads.expireDays };
     const uploads: UploadsSection = {
       items: uploaded.isError ? null : uploaded.data,
@@ -194,7 +203,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     };
     const ask = config.editMode && config.ask.enabled && ctx.ask ? { usage: await ctx.ask.usage(), monthlyCredits: config.ask.monthlyCredits } : undefined;
     return html(
-      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(ask ? { ask } : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
+      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(ask ? { ask } : {}), ...(asked?.data ? { nudges: asked.data.nudges } : {}), ...(asked?.data && asked.data.waiting > 0 && results === undefined && url.searchParams.get("saved") === "draft" ? { saved: true } : {}), ...(nudges && results === undefined ? saidFor(url.searchParams.get("saved")) : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
       status,
       pageHeaders(undefined, HOME_CSP),
     );
@@ -268,7 +277,29 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     return message(result.isError ? "Could not undo" : "Nothing to undo", result.text, result.isError ? 400 : 200);
   }
 
+  if (path === "/owner/nudge" && nudges) {
+    const reply = await nudges.answer(owner, field("nudge"), field("answer"));
+    // A settled question (a stale page, a second press) goes back to the page, which no longer asks it.
+    if (!reply.ok && !reply.settled) return message("Could not save", reply.message, 400);
+    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: nudgeTarget(reply, field("answer")) } });
+  }
+
   return connect(request, ctx, base, form, owner.email, message);
+}
+
+/** The line after an answer that made no change: one of a few fixed sentences, whatever the address says. */
+function saidFor(flag: string | null): { said?: string } {
+  const said = flag === "settled" ? SETTLED : flag !== null && Object.hasOwn(NUDGE_SAID, flag) ? NUDGE_SAID[flag as NudgeAnswer] : undefined;
+  return said === undefined ? {} : { said };
+}
+
+/** Where an answer on the owner home leads: Edit mode, at the page and the job it opens, or back to the home, which says when the answer made a draft. */
+function nudgeTarget(reply: NudgeReply, answer: string): string {
+  if (!reply.ok) return "/owner?saved=settled";
+  const { go, count } = reply;
+  if (go === undefined) return count === undefined ? `/owner?saved=${Object.hasOwn(NUDGE_SAID, answer) ? answer : "settled"}` : "/owner?saved=draft";
+  const query = [["to", go.page], ["job", go.job], ["date", go.date], ["item", go.item]].flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`]));
+  return `/owner/edit${query.length > 0 ? `?${query.join("&")}` : ""}`;
 }
 
 const NOT_READY = {

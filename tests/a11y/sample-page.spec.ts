@@ -179,11 +179,15 @@ test("the sample is a site of one page: it lists itself alone, its search text c
   await press(dialog.getByRole("button", { name: "Make the page" }), touch);
   await expect(page.getByRole("group", { name: "New page, not published" })).toBeVisible();
 
-  // A change on that new page is listed, but never as a link: its address is a real page of the template. The sample's own row is still one.
+  // A change on that new page is listed, but never as a link: its address is a real page of the template. It is a button that outlines the words here. The sample's own row says that no page shows it.
   await changeWords(page, page.locator(`[data-hl-page="${OTHER_PAGE.path}"] h1 [data-hl-f], [data-hl-page="${OTHER_PAGE.path}"] h1[data-hl-f]`).first(), touch, "Words on the new page");
   await press(demoBar(page).getByRole("button", { name: /^\d+ changes?$/ }), touch);
   const list = sheet(page, "Your changes");
   await expect(list.getByRole("listitem").filter({ hasText: "Words on the new page" })).toHaveCount(1);
-  await expect(list.getByRole("link")).toHaveCount(1);
-  await expect(list.getByRole("link")).toHaveAttribute("href", `${SAMPLE_PATH}?try-it`);
+  await expect(list.getByRole("link")).toHaveCount(0);
+  await expect(list.getByRole("listitem").filter({ hasText: "Shown on no page. The AI and Google read it." })).toHaveCount(1);
+  await press(list.getByRole("listitem").filter({ hasText: "Words on the new page" }).getByRole("button").first(), touch);
+  await expect(list).toBeHidden();
+  await expect(page.locator("[data-hl-found]")).toHaveText("Words on the new page");
+  await expect(page).toHaveURL(new RegExp(`${SAMPLE_PATH}`));
 });

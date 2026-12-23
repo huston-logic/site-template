@@ -3,6 +3,7 @@
 
 export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 export const OWNER_WORD_LIMIT = 250;
+const WORTH_HEADING = "Worth a look";
 const FORBIDDEN = [/unlock/i, /leverage/i, /synergy/i, /ai-powered/i, /digital transformation/i, /!/];
 
 export function monthName(month) {
@@ -66,6 +67,8 @@ export function buildNote(data) {
     sections.push({ heading: "Your editing assistant", paragraphs: [`You used ${plural(val(data, "credits.used"), "ask", "asks")} this month.`], items: [] });
   }
 
+  if (data.worth) sections.push({ heading: WORTH_HEADING, paragraphs: [data.worth], items: [] });
+
   sections.push({ heading: "One thing worth doing next month", paragraphs: [data.next], items: [] });
 
   if (data.plan === "plus" && (data.suggestions ?? []).length > 0) {
@@ -95,7 +98,9 @@ export function noteProblems(note) {
   const text = noteText(note);
   const problems = [];
   if (wordCount(text) >= OWNER_WORD_LIMIT) problems.push(`The owner's note is ${wordCount(text)} words; the limit is under ${OWNER_WORD_LIMIT}.`);
-  for (const pattern of FORBIDDEN) if (pattern.test(text)) problems.push(`The owner's note holds a word it must not use (${pattern.source}).`);
+  // "Worth a look" quotes the owner's own page, so it is counted above but not held to the words Huston Logic must not use.
+  const ours = noteText({ ...note, sections: note.sections.filter((section) => section.heading !== WORTH_HEADING) });
+  for (const pattern of FORBIDDEN) if (pattern.test(ours)) problems.push(`The owner's note holds a word it must not use (${pattern.source}).`);
   return problems;
 }
 
