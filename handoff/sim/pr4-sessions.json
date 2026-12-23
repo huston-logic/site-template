@@ -1,0 +1,51 @@
+{
+ "port": 4830,
+ "round": "pr4",
+ "sessions": [
+  {
+   "persona": "hurried",
+   "job": 1,
+   "task": "We're closed this Friday for the holiday. Make the website say so."
+  },
+  {
+   "persona": "cautious",
+   "job": 1,
+   "task": "We're closed this Friday for the holiday. Make the website say so."
+  },
+  {
+   "persona": "plain",
+   "job": 1,
+   "task": "We're closed this Friday for the holiday. Make the website say so."
+  },
+  {
+   "persona": "hurried",
+   "job": 2,
+   "task": "We now close at 4 pm on Saturdays, not 1 pm. Fix the hours on the website."
+  },
+  {
+   "persona": "cautious",
+   "job": 2,
+   "task": "We now close at 4 pm on Saturdays, not 1 pm. Fix the hours on the website."
+  },
+  {
+   "persona": "plain",
+   "job": 2,
+   "task": "We now close at 4 pm on Saturdays, not 1 pm. Fix the hours on the website."
+  },
+  {
+   "persona": "hurried",
+   "job": 3,
+   "task": "The line at the very top of the website says 'Now taking holiday orders'. Change it to: Closing at 2 pm on Christmas Eve."
+  },
+  {
+   "persona": "cautious",
+   "job": 3,
+   "task": "The line at the very top of the website says 'Now taking holiday orders'. Change it to: Closing at 2 pm on Christmas Eve."
+  },
+  {
+   "persona": "plain",
+   "job": 3,
+   "task": "The line at the very top of the website says 'Now taking holiday orders'. Change it to: Closing at 2 pm on Christmas Eve."
+  }
+ ]
+}

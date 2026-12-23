@@ -1,0 +1,29 @@
+You are building "pristine by construction" for the in-page owner editor ("Edit mode") in the repo huston-logic/site-template: the measure pass, the "Before you publish" screen and the calm publish (Tasks 2, 4 and 5 of one plan, and the browser half of Task 1). The back end (word rules, the fit numbers, the link check route) is finished on a local branch; you replay it and build the screens on top.
+
+## Read first, in this order
+
+1. /tmp/claude-0/s/141306131677/scratchpad/briefs/screens-common.md: the rules every screen builder follows here. It binds you.
+2. `docs/superpowers/plans/2026-12-22-edit-mode-build-12-pr8.md`: the header (Global constraints, Review focus) and Tasks 1 (its script half only), 2, 4 and 5. The exact owner words are there; use them verbatim.
+3. `docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md`, sections 8.3, 5.2 and 9.
+4. /tmp/claude-0/s/141306131677/scratchpad/reports/pr8-backend-report.md, including its "Fix round 1" section: `src/pristine/words.ts`, `fit.ts`, `links.ts`, `POST /owner/edit/looks` (it answers the dead links AND the draft's word warnings), the draft route's tidying.
+
+## Set up
+
+You are in a fresh git worktree at the newest `main` (run `git fetch origin main` and `git merge --ff-only FETCH_HEAD` to be sure). Then replay the back end, in this order: `git cherry-pick 6f69c64 fb73f8a 15224d6 d654170 b972086 cf3f4c8 284d2c8 2054b80 b881ade` (from the local branch worktree-agent-a76f19b61a99f819a). Resolve conflicts keeping both sides' intent (main has moved a lot since these were written: `drafts.ts`, `routes.ts`, `call-budget-routes.ts`, `scripts/brand-judge.mjs`, docs and AGENTS.md may conflict). The commit d654170 gave the demo its rules as `window.HLPristine` through `brand-judge.mjs`; main now has ONE way for shared rules (`scripts/shared-rules.mjs`): move the pristine modules to it as `HLPristine` and drop the older path. Then `npm ci`, `npm run sync:config`, `npm run check:fast`, and commit. List each conflict and its resolution in your report. Your port is 4846. Screenshots go to /tmp/claude-0/s/141306131677/scratchpad/pr8/shots/.
+
+## What to build (the plan's tasks, with these decisions)
+
+- Your layer is `worker/editor/edit-mode/layers/looks.ts` with its demo twin `try-it/layers/looks.ts` (both exist, empty; the marker `/*HL_LOOKS*/` is already in the script).
+- **The measure pass** (Task 2) exactly as the plan says: the page's own HTML with every script dropped, written into hidden frames with `srcdoc` and `sandbox="allow-same-origin"` at 390 and 1440 wide; never a site page in a frame (the site's headers forbid it and stay as they are). Prove first, on the preview server with the site's real headers, that the frames come up; if they cannot, measure at the owner's own width and say "Measured at this screen's width only."
+- **Publish runs the pass** (Task 4): "Checking how it looks…" with **Skip the check**. All quiet: straight to the review, with a small "Looks good." Otherwise "Before you publish": at most 8 warnings, worst first, each one line with **Show me** and its one-tap fix where there is one, then **Publish anyway** and **Keep editing**. Warnings never block. The only blocks are the ones that exist today.
+- **The warnings**: words that do not fit (the measure pass and `fitWarning`), an outside link that does not answer (the looks route), a placeholder left in, all capitals, a photo's description that no longer matches a changed photo, and one I am adding: a price that is still the example's zero amount ("$00"): "This price is still the example's. Type the real one." with **Show me**. Some warnings in the looks answer have no fix (an address line, a new item outside the catalog): show them with **Show me** only.
+- **A phone number that is not one** is refused at save, in the card, with: "That doesn't look like a phone number. Use numbers, like 555 0142." (shorter than the back end's sentence: change it there and in its test). No "Save it anyway?".
+- **The review**: titled "Ready to publish", the rows in the owner's words (the old and new words fold under "See the old and new words"), one button **Publish**, "It takes about five minutes. You can close this." Then the bar's "Going live. About five minutes. You can close this." and, when live, the small celebration with "It's live."
+- **The card shows the tidied words after Done** (Task 1's script half): what the draft route tidied (spaces, line breaks) is what the page then shows.
+- **Every fix is one tap and one Undo step.** **Shorten it for me** is the only fix that uses an ask, and says so.
+- **The demo** shows the same screens from the tab's memory; it checks only links to the site's own pages and says "On your own site, outside links are checked too."; its Publish says "This is a demo. On your own site, this is where you publish."
+- **Docs** (Task 5): `docs/EDITING.md` gains "Pristine by construction" with the table of EVERY rule the editor keeps (photos, words, fit, links, descriptions, prices, the files-per-publish cap), each with what is fixed by itself, what warns, what blocks and where its code lives; "Check it on a real phone" gains the steps mocks cannot prove. `docs/EDITING-LANES.md`. AGENTS.md's Edit mode paragraph.
+- The call budget: the publish path with the pass in front of it gets a scenario; no request passes 25.
+- **Do not** run first-time-owner sessions and **do not** open the pull request or push: I do those. Stop after `npm run check`, the whole browser suite, the production comparison (nothing differs with Edit mode off), and your own look at the pictures (the checking line, "Looks good.", "Before you publish" with each kind of warning, the review, the publishing line, the celebration; 390 by 844, 320 wide, 1280 by 800).
+
+Report: /tmp/claude-0/s/141306131677/scratchpad/reports/pr8-screens-report.md.
