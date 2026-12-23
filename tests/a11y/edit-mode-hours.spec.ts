@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { sampleSite } from "../../src/content/sample-site";
-import { activate, axeClean, headline, isTouch, openAsk, openMore, openScreen, ownerSession, pageFiles, press, sheet, typingBox, type OwnerRig, type RigOptions } from "./edit-sheet-support";
+import { holdBack, activate, axeClean, headline, isTouch, openAsk, openMore, openScreen, ownerSession, pageFiles, press, sheet, typingBox, type OwnerRig, type RigOptions } from "./edit-sheet-support";
 import { announcement, closed, closureNotice, dayAfter, days, expectFits, laterLine, openHours, SAMPLE, save, says, special, weekly } from "./hours-support";
 
 // Edit mode build 12, PR 4 as the signed-in owner sees it, over the real Worker routes and the editor's fakes. The sample page stands in
@@ -608,7 +608,7 @@ test("a lost connection is no wrong value: the second way out sends everything a
   await expect(page.locator("dialog.sheet")).toBeHidden();
   await expect(announcement(page)).toHaveText("Back on Tuesday");
 
-  // A wrong value beside a lost one: when the connection is back, only the wrong one is dropped.
+  // A wrong value beside a lost one: with the connection back the good one is saved, and the wrong one is a first refusal, said and kept.
   const third = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
   const more = await openScreen(page, third, "Phone, email and address", touch);
   await more.getByLabel("Email").fill("not an email");
@@ -619,7 +619,69 @@ test("a lost connection is no wrong value: the second way out sends everything a
   await up();
   sent.length = 0;
   await back(more);
-  await expect(sheet(page, "Business")).toBeVisible();
+  await expect(more.getByRole("alert").filter({ hasText: "Not saved yet. Fix this, or leave again to drop it." })).toBeVisible();
+  await expect(more.getByRole("alert").filter({ hasText: "Couldn't reach the site" })).toHaveCount(0);
+  await expect(more.getByLabel("Email")).toBeFocused();
+  await expect(more.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
   expect(sent.filter((s) => s.name === "draft").map((s) => s.body.pointer)).toEqual(["/email", "/address"]);
   await expect.poll(async () => (await bar(page).innerText()).match(/\d+ changes/)?.[0]).toBe("3 changes");
+  // The next way out, with nothing changed, asks for nothing more and drops only the wrong one.
+  await back(more);
+  await expect(sheet(page, "Business")).toBeVisible();
+  expect(sent.filter((s) => s.name === "draft")).toHaveLength(2);
+  await page.keyboard.press("Escape");
+  await expect(bar(page).getByRole("button", { name: "3 changes", exact: true })).toBeVisible();
+});
+
+test("a way out pressed while a save is on its way waits for the answer, and nothing is dropped unseen", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { sent } = await start(page, context, browserName, touch);
+  const pointers = (): unknown[] => sent.filter((s) => s.name === "draft").map((s) => s.body.pointer);
+  const twice = async (): Promise<void> => { await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); };
+  const contact = async (): Promise<Locator> => openScreen(page, await openScreen(page, await openMore(page, phone(page), touch), "Business", touch), "Phone, email and address", touch);
+  const DRAFT = "**/owner/edit/draft";
+  const closed = page.locator("dialog.sheet");
+
+  // The retry after a lost connection, slow: a second Escape does not cut it short.
+  let view = await contact();
+  await page.route(DRAFT, (route) => route.abort());
+  await view.getByLabel("Phone", { exact: true }).fill("(555) 010-0177");
+  await view.getByLabel("Address line 1").fill("9 Oven Lane");
+  await page.keyboard.press("Escape");
+  await expect(view.getByRole("alert").filter({ hasText: LOST })).toBeVisible();
+  await page.unroute(DRAFT);
+  sent.length = 0;
+  let answer = await holdBack(page, DRAFT);
+  await twice();
+  await expect(view).toBeVisible();
+  answer.letGo();
+  await expect(closed).toBeHidden();
+  expect(pointers()).toEqual(["/phone", "/address"]);
+  await page.unroute(DRAFT);
+
+  // The same with a wrong value: it is said, not dropped by the press that came too early.
+  view = await contact();
+  await view.getByLabel("Email").fill("not an email");
+  sent.length = 0;
+  answer = await holdBack(page, DRAFT);
+  await twice();
+  answer.letGo();
+  await expect(view.getByRole("alert").filter({ hasText: "Fix this, or leave again to drop it." })).toBeVisible();
+  expect(pointers()).toEqual(["/email"]);
+  await page.keyboard.press("Escape");
+  await expect(closed).toBeHidden();
+  await page.unroute(DRAFT);
+
+  // Save itself on its way: one Escape is remembered, and it leaves once the answer is in.
+  view = await contact();
+  await view.getByLabel("Address line 2").fill("Second floor");
+  sent.length = 0;
+  answer = await holdBack(page, DRAFT);
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
+  await twice();
+  await expect(view).toBeVisible();
+  answer.letGo();
+  await expect(closed).toBeHidden();
+  expect(pointers()).toEqual(["/address"]);
+  await expect(bar(page).getByRole("button", { name: "2 changes", exact: true })).toBeVisible();
 });

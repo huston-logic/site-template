@@ -260,11 +260,31 @@ test("on a very short screen the line keeps to a third, its words scroll and its
       const [x, y] = await answer(page, name).evaluate((node) => { const r = node.getBoundingClientRect(); return [r.left + r.width / 2, r.bottom - 3]; });
       expect(await answer(page, name).evaluate((node, at) => (node.getRootNode() as ShadowRoot).elementFromPoint(at[0]!, at[1]!) === node, [x, y]), `${name} at ${width} by ${height}`).toBe(true);
     }
+    if (height < 340) {
+      // The next answer shows its top edge, so a finger knows there is more to scroll to.
+      const peek = await answer(page, "No, open as usual").evaluate((node) => {
+        const box = node.closest(".nx")!;
+        box.scrollTop = 0;
+        return box.getBoundingClientRect().bottom - node.getBoundingClientRect().top;
+      });
+      expect(peek).toBeGreaterThanOrEqual(10);
+      await shot(page, `short-${testInfo.project.name}`);
+    }
     const end = question(page).getByText(SMALL);
     await end.scrollIntoViewIfNeeded();
     await expect(end).toBeInViewport({ ratio: 0.45 });
   }
   await axeClean(page);
+  // A refused answer: its reason comes above the answers, and the button that was pressed is still in sight, whole.
+  await page.route("**/owner/edit/nudge", (route) => route.abort());
+  for (const name of ["Yes, closed", "Not now"]) {
+    await answer(page, name).focus();
+    await page.keyboard.press("Enter");
+    await expect(question(page).getByRole("alert")).not.toBeEmpty();
+    await expect(answer(page, name)).not.toHaveAttribute("aria-disabled", "true");
+    await expect(answer(page, name)).toBeFocused();
+    await expect(answer(page, name)).toBeInViewport({ ratio: 0.99 });
+  }
 });
 
 test("it is reached by Tab before the bar, and never shows with a sheet, the typing card or another line", async ({ page, context, browserName }, testInfo) => {

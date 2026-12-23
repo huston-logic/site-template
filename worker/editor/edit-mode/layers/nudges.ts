@@ -162,6 +162,8 @@ export const NUDGES_SCRIPT = `
       nudge.err.textContent = why;
       fitBody();
       pressed.focus({ preventScroll: true });
+      /* On a very short screen the reason can push the answers out of their box. */
+      pressed.scrollIntoView({ block: "nearest" });
     };
     api("POST", "/owner/edit/nudge", { id: ask.id, answer: answer }).then(function (res) {
       if (!res.ok && !res.settled) { refuse(words(res.problems, res.message || "That could not be saved.")); return null; }
@@ -271,8 +273,8 @@ export const NUDGES_SCRIPT = `
       ".nsaved{max-width:min(100%,36rem)}",
       /* A short screen: the answers wrap there too, and scroll down inside the line, never sideways. */
       "@media (max-height:700px){.nudge .nx{flex:0 1 auto;min-height:48px;overflow-y:auto;padding:4px;margin:-4px}}",
-      /* A screen as short as 400% zoom leaves: one line of the question and one row of answers, each scrolled inside the line. */
-      "@media (max-height:340px){.nudge .ol{gap:2px;padding:2px 12px}.nudge .nx{min-height:46px;padding:1px 0;margin:0}.nudge .nx button:focus-visible{outline-offset:-3px}}"
+      /* A screen as short as 400% zoom leaves: one line of the question, one row of answers and the top of the next, so it shows that there is more. Each scrolls inside the line, which gives up its third only under 256 px. */
+      "@media (max-height:340px){.nudge{padding-bottom:2px}.nudge .ol{gap:0;padding:0 12px;max-height:max(33vh - 2px,82px);max-height:max(33dvh - 2px,82px)}.nudge .nt{min-height:1.2em;line-height:1.2}.nudge .nx{min-height:60px;padding:1px 0;margin:0}.nudge .na{gap:2px 8px}.nudge .nx button:focus-visible{outline-offset:-3px}}"
     ].join("\\n");
   };
   var nudgeBaseBuild = buildUi;

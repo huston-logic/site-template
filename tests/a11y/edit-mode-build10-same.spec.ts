@@ -80,6 +80,7 @@ test.describe("the same words elsewhere, signed in, at 390 wide", () => {
       }
       await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
       const thing = page.locator('footer [data-hl-f="/phone"]');
+      if (!touch) await headline(page).evaluate((node: HTMLElement) => node.focus({ preventScroll: true }));
       // The line's own room is in the page, so there is something to lose.
       const at = (await thing.boundingBox())!;
       const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
@@ -90,7 +91,8 @@ test.describe("the same words elsewhere, signed in, at 390 wide", () => {
         // Pressed, held a moment and let go, as a hand does.
         await page.mouse.move(x, y);
         await page.mouse.down();
-        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        // Longer than the editor waits after a press: the headline had the focus, and losing it is not the window losing it.
+        await page.waitForTimeout(600);
         expect((await thing.boundingBox())!.y).toBeCloseTo(at.y, 0);
         await page.mouse.up();
       }

@@ -32,7 +32,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     line.hlNext = next;
   }
   /* done: what the next saved line starts with; up: where Back goes from a screen of this layer that was opened from another one; undo: the button beside what a sentence did; busy: the button whose save is on its way; hold: what the open screen has typed and not saved. */
-  var hr = { done: "", up: null, undo: null, busy: null, hold: null };
+  var hr = { done: "", up: null, undo: null, busy: null, after: null, hold: null };
 
   function hrToday() {
     return st && st.today ? st.today : new Date().toISOString().slice(0, 10);
@@ -222,7 +222,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   /* A refusal stands right under the box it is about, tied to it until the next try. */
   function hrRefuse(err, input, text) {
-    if (hrLast()) return;
+    if (hrLast(text)) return;
     if (input) {
       if (!err.hlHome) err.hlHome = err.parentNode;
       var at = input.closest(".hrtimes") || input;
@@ -265,8 +265,13 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       if (hrLeaving()) hr.hold.lost = true;
       if (isSignin(e)) { hr.hold = null; closeSheet({ noFocus: true }); signedOut(); }
       else if (here() && refused && hrLeaving()) refused(NETWORK);
-      else if (here()) { if (!hrLast()) err.textContent = hrStays(NETWORK); }
+      else if (here()) { if (!hrLast(NETWORK)) err.textContent = hrStays(NETWORK); }
       else sheetSay(NETWORK);
+    }).then(function () {
+      var after = hr.after;
+      if (!after || hr.busy) return;
+      hr.after = null;
+      if (sh.open) hrLeave(after);
     });
   }
 
@@ -366,19 +371,22 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   /* The one rule of every screen that saves when it is left: what can be saved is; a value that cannot be keeps the screen open once, with the cursor on it and its reason, and the next way out with nothing changed leaves without it. */
   function hrLeave(next) {
+    hr.after = null;
     if (!hrUnsaved()) { hr.hold = null; next(); return; }
+    /* A save is on its way: the answer comes first. A way out already asked for is the same one; one pressed during Save is remembered. */
+    if (hr.busy && hr.busy.getAttribute("data-act") === "save") { if (!hrLeaving()) hr.after = next; return; }
     var again = hr.hold.stuck === hrTyped();
     hr.hold.out = function () { hr.hold = null; next(); };
     if (again && !hr.hold.lost) { hr.hold.out(); return; }
-    /* A lost connection is tried once more, and then it is left whatever comes back. */
+    /* After a lost connection everything is sent once more; what still cannot be sent is then left. */
     hr.hold.last = again;
     hr.hold.lost = false;
     hr.hold.leaving = true;
     hr.hold.leave(hr.hold.out);
   }
-  /* The last try on the way out was refused too: it leaves without what could not be saved. */
-  function hrLast() {
-    if (!hrLeaving() || !hr.hold.last) return false;
+  /* The last try on the way out was in vain too: it leaves when the site still cannot be reached, or for a reason that was already said. A reason heard for the first time keeps the screen. */
+  function hrLast(text) {
+    if (!hrLeaving() || !hr.hold.last || (text !== NETWORK && text !== hr.hold.said)) return false;
     hr.hold.out();
     return true;
   }
@@ -388,6 +396,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     if (!hrLeaving()) return text;
     hr.hold.leaving = false;
     hr.hold.stuck = hrTyped();
+    hr.hold.said = text;
     if (text === NETWORK) return LEAVE_LOST;
     return ((text || "") + " " + (words1 || LEAVE_AGAIN)).trim();
   }
@@ -404,7 +413,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     return true;
   }
   function hrHold(dirty, leave) {
-    hr.hold = { screen: sh.body.firstChild, dirty: dirty, leave: leave, leaving: false, stuck: null, lost: false, last: false, out: null };
+    hr.hold = { screen: sh.body.firstChild, dirty: dirty, leave: leave, leaving: false, stuck: null, said: "", lost: false, last: false, out: null };
   }
   backToMain = function () { hrLeave(hrGoBack); };
   var hrClose = closeSheet;

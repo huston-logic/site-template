@@ -759,7 +759,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     try { window.sessionStorage.removeItem(TOUR_KEY); } catch (e) { /* no storage */ }
     stepHistory("undo").then(function (r) {
       if (tour !== was) return;
-      if (r.ok || !r.message) { tourEnd(); if (!ui.root.activeElement) afterStep(null); return; }
+      if (r.ok || !r.message) { tourEnd(); if (focusLost()) afterStep(null); return; }
       tourSave();
       tourSays(r.message);
       tourPaint();
@@ -1393,7 +1393,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       };
     };
     window.addEventListener("click", lifted(0), true);
-    ["pointerup", "pointercancel", "blur"].forEach(function (name) { window.addEventListener(name, lifted(400), true); });
+    ["pointerup", "pointercancel"].forEach(function (name) { window.addEventListener(name, lifted(400), true); });
+    /* Only the window losing the focus: a press takes it from a thing of the page, and that is heard here too. */
+    var gone = lifted(400);
+    window.addEventListener("blur", function (e) { if (e.target === window) gone(); }, true);
     new MutationObserver(clearFocus).observe(ui.over, { childList: true, characterData: true, subtree: true });
     /* Space presses a button; on the site's own buttons, which are links, it does so here. */
     document.addEventListener("keydown", function (e) {
