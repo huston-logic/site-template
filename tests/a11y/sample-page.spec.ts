@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { SAMPLE_PATH, sampleSite } from "../../src/content/sample-site";
-import { axeClean, changeWords, expectNoWrites, isTouch, openScreen, openSheet, OTHER_PAGE, press, sheet, watch, webkitHeaders, fromChanges } from "./edit-sheet-support";
+import { axeClean, changeWords, expectNoWrites, isTouch, openScreen, openSheet, OTHER_PAGE, press, sheet, watch, webkitHeaders, fromChanges, changeFooterPhone } from "./edit-sheet-support";
 
 // The sample page (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 4.1): a made-up small business the try-it demo
 // edits in full. The page is clean for a visitor, the demo starts on it, each kind of thing on it can be changed, and its
@@ -122,7 +122,7 @@ test("the sample keeps its changes to itself: the site's pages never show them, 
   await startDemo(page, "/");
   const sitePhone = phoneIn(page.locator("footer"));
   const before = await sitePhone.innerText();
-  await changeWords(page, sitePhone, touch, "(555) 010-0111");
+  await changeFooterPhone(page, sitePhone, touch, "(555) 010-0111");
   await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
 
   await startDemo(page, SAMPLE_PATH);

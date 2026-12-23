@@ -7648,6 +7648,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* A new page asks for one thing, its name; the two Google boxes are filled in from it and the business's own details. */
   function newPageView() {
     if (lay.busy || lay.frozen || session) return;
+    var addr = el("p", "help");
+    addr.id = "hl-np-addr";
     var box = function (tag, id, max) {
       var input = el(tag, "");
       input.id = id;
@@ -7686,7 +7688,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     field(google, "The line under the title", descIn, "One or two sentences that say what the page is about.");
     titleIn.addEventListener("input", function () { typed.title = true; });
     descIn.addEventListener("input", function () { typed.description = true; });
+    top.appendChild(addr);
+    setToken(nameIn, addr.id, true);
     nameIn.addEventListener("input", function () {
+      var slug = slugOf(nameIn.value);
+      addr.textContent = slug ? "Its address will be /" + slug : "";
       var filled = HLNewPage.newPageWords(nameIn.value, facts);
       if (!typed.title) titleIn.value = filled.title;
       if (!typed.description) descIn.value = filled.description;

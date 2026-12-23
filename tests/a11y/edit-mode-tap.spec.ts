@@ -217,7 +217,6 @@ test.describe("one tap on everything else, signed in", () => {
     }
     await open(page, browserName, ["photo-text"]);
     const dlg = await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true);
-    await openScreen(page, dlg, "Style", true);
     const height = async (): Promise<number> => (await page.locator("dialog.sheet").boundingBox())!.height;
     const small = await height();
     expect(small).toBeLessThanOrEqual(844 * 0.56);
@@ -257,7 +256,7 @@ test.describe("one tap on everything else, signed in", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(still);
     await page.keyboard.press("Escape");
     await noSheet(page);
-    await openScreen(page, await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true), "Business", true);
+    await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true);
     await handle();
     await expect.poll(height).toBeGreaterThan(844 * 0.75);
     await axeClean(page);

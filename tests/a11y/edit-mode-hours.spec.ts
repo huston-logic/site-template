@@ -253,27 +253,32 @@ test("a half-typed date is refused on its own box: the card, the Announcement sc
   expect(sent.filter((s) => s.body.value !== dayAfter(today, -2))).toEqual([]);
 });
 
-test("nothing typed is dropped: Business saves before Hours opens, and every way out of Hours saves the week", async ({ page, context, browserName }, testInfo) => {
+test("nothing typed is dropped: Business's screens save when left, and every way out of Hours saves the week", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const { sent } = await start(page, context, browserName, touch);
   const title = phone(page);
-  let business = await openScreen(page, await openMore(page, title, touch), "Business", touch);
-  await business.getByLabel("Phone").fill("(555) 010-0177");
-  await business.getByLabel("How it sounds, in three words").fill("calm, plain, warm");
-  await activate(page, business.getByRole("button", { name: "Hours", exact: true }), touch);
-  const hours = sheet(page, "Hours");
-  await expect(hours).toBeVisible();
+  const list = await openScreen(page, await openMore(page, title, touch), "Business", touch);
+  const back = (dlg: Locator): Promise<void> => activate(page, dlg.getByRole("button", { name: "Back", exact: true }), touch);
+  const contact = await openScreen(page, list, "Phone, email and address", touch);
+  await contact.getByLabel("Phone").fill("(555) 010-0177");
+  await back(contact);
+  const sound = await openScreen(page, sheet(page, "Business"), "How your site sounds", touch);
+  await sound.getByLabel("How it sounds, in three words").fill("calm, plain, warm");
+  await back(sound);
+  await expect(sheet(page, "Business")).toBeVisible();
   expect(sent.map((s) => s.body.pointer)).toEqual(["/phone", "/tone"]);
+  const hours = await openScreen(page, sheet(page, "Business"), "Hours", touch);
   await hours.getByLabel("Monday closes", { exact: true }).fill("18:00");
-  await press(hours.getByRole("button", { name: "Back" }), touch);
-  business = sheet(page, "Business");
-  await expect(business.getByLabel("Phone")).toHaveValue("(555) 010-0177");
+  await back(hours);
   await expect(weekly(page).getByText("8 am to 6 pm")).toBeAttached();
   // What cannot be saved keeps the screen, with the reason.
-  await business.getByLabel("Email").fill("not an address");
-  await activate(page, business.getByRole("button", { name: "Hours", exact: true }), touch);
-  await expect(business.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
-  await expect(business).toBeVisible();
+  const again = await openScreen(page, sheet(page, "Business"), "Phone, email and address", touch);
+  await expect(again.getByLabel("Phone")).toHaveValue("(555) 010-0177");
+  await again.getByLabel("Email").fill("not an address");
+  await back(again);
+  await expect(again.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
+  await expect(again).toBeVisible();
+  await again.getByLabel("Email").fill("hello@example.com");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.sheet")).toBeHidden();
 

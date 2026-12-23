@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders, openMore, startWords, fromChanges } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders, openMore, startWords, fromChanges, changeFooterPhone, openThing } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
 // the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send this to Huston Logic. Every
@@ -113,16 +113,16 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
   });
 
-  test("a footer phone says it shows on every page, and the review says so too", async ({ page }, testInfo) => {
+  test("a footer phone opens its screen, which says it shows on every page, and the review says so too", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
     const phone = page.locator('footer [data-hl-doc="settings:business"] [data-hl-f="/phone"]');
     await phone.scrollIntoViewIfNeeded();
-    const dlg = await openMore(page, phone, touch, "Phone number");
-    await expect(dlg.getByText(EVERY)).toBeVisible();
+    const dlg = await openThing(page, phone, touch, "Phone, email and address");
+    await expect(dlg.getByText(/show on every page\. A change there changes them all\.$/)).toBeVisible();
     await axeClean(page);
     await page.keyboard.press("Escape");
-    await changeWords(page, phone, touch, "555 0188");
+    await changeFooterPhone(page, phone, touch, "555 0188");
     await bar.getByRole("button", { name: "Publish" }).click();
     const review = page.getByRole("dialog", { name: "Review your changes" });
     await expect(review).toContainText("Shows on every page:");
