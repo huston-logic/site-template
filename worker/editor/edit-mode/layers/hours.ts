@@ -396,6 +396,11 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     grabState();
     hrFit();
   }
+  /* The day off already saved for exactly this day: its screen changes that one, so it is never saved twice. */
+  function hrOn(day) {
+    var list = (day && st && st.business && st.business.facts.specialHours) || [];
+    return list.filter(function (e) { return e.from === day; })[0];
+  }
   var hrMain = renderMain;
   renderMain = function () {
     var ctx = sh.ctx;
@@ -406,7 +411,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     sh.view = "main";
     sh.mainId = screen;
     if (screen === "hours") hoursView({ up: ctx.up });
-    else if (screen === "closure") closureView({ up: ctx.up, day: ctx.day, say: !!ctx.day });
+    else if (screen === "closure") closureView({ up: ctx.up, day: ctx.day, say: !!ctx.day, entry: hrOn(ctx.day) });
     else noticeView({ up: ctx.up });
   };
   /* The jobs Quick changes, the owner home and a nudge open: "closure", "hours" or "announcement". A day (YYYY-MM-DD) opens the closure filled in: that day, Closed, and the box ticked. False when it could not open. */

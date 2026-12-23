@@ -32,7 +32,7 @@ export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 
 // The Worker's fakes are loaded by a variable path, so the site's type check (which leaves worker/ to its own tsconfig) does not read them.
 export interface OwnerRig {
-  t: { github: { merge(change: number): void; pulls: readonly { mergeCommitSha: string | null }[] }; assets: { commit: string | null } };
+  t: { now: { value: Date }; github: { merge(change: number): void; pulls: readonly { mergeCommitSha: string | null }[] }; assets: { commit: string | null; fetch(request: Request | globalThis.Request): Promise<Response> } };
   handle(request: Request | globalThis.Request): Promise<Response>;
 }
 export interface RigOptions {
@@ -41,6 +41,10 @@ export interface RigOptions {
   /** A scripted mock big build runner (worker/editor/edit-mode/ask/big-build.ts). */
   bigRunner?: unknown;
   assets?: { fetch(request: Request | globalThis.Request): Promise<Response> };
+  /** Turns the site's questions on, for this country's holidays (US when it names none). */
+  nudges?: { country?: string };
+  /** The Worker's clock (ISO); it stands still. */
+  now?: string;
 }
 interface Rigs {
   makeOwnerRig(pages: Record<string, string>, options?: RigOptions): Promise<OwnerRig>;
@@ -626,7 +630,7 @@ async function rearrangeDemo(page: Page, types: readonly string[], path: string)
 }
 
 /** The owner's editor on a made-up page of `types` (after a hero), over the rig, with nothing of the site's own pages involved. */
-export async function openOwnerDemo(page: Page, browserName: string, types: readonly string[], options: RigOptions & { /** Changes the Worker's copy of the sections (not the page's HTML). */ fileBlocks?: (blocks: { type: string; content: Record<string, unknown> }[]) => unknown[]; /** Changes the page's DOM after the sections are gathered and before the editor starts. */ domTweak?: (page: Page) => Promise<void> } = {}): Promise<OwnerRig> {
+export async function openOwnerDemo(page: Page, browserName: string, types: readonly string[], options: RigOptions & { /** Changes the Worker's copy of the sections (not the page's HTML). */ fileBlocks?: (blocks: { type: string; content: Record<string, unknown> }[]) => unknown[]; /** Changes the page's DOM after the sections are gathered and before the editor starts. */ domTweak?: (page: Page, rig: OwnerRig) => Promise<void> } = {}): Promise<OwnerRig> {
   const { fileBlocks, domTweak, ...rigOptions } = options;
   const blocks = showcaseBlocksOf(types);
   const demo = { path: "/edit-demo", title: "Edit demo", description: "A page made to try Edit mode.", status: "live", blocks: fileBlocks ? fileBlocks(blocks) : blocks };
@@ -634,7 +638,7 @@ export async function openOwnerDemo(page: Page, browserName: string, types: read
   await webkitHeaders(page, browserName);
   await routeOwner(page, rig);
   await rearrangeDemo(page, types, "/edit-demo");
-  if (domTweak) await domTweak(page);
+  if (domTweak) await domTweak(page, rig);
   await page.addScriptTag({ url: "/owner/edit/editor.js" });
   return rig;
 }

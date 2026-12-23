@@ -14,6 +14,7 @@ import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
 import { ASK_LIMITS, ASK_MARKER, type AskBoot } from "./ask/contract.ts";
 import type { AskService } from "./ask/service.ts";
 import { ASK_SCRIPT } from "./ask-script.ts";
+import { createNudges, type NudgeDesk } from "./nudges.ts";
 import { postLooks } from "./looks.ts";
 import { postRequest } from "./request.ts";
 import { EDIT_SCRIPT } from "./script.ts";
@@ -43,7 +44,7 @@ const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const NOT_FOUND = "There is nothing at this address.";
 
-const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "looks", "closure", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
+const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "looks", "closure", "nudge", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
 const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
 
@@ -56,13 +57,18 @@ export function sameSitePath(value: string | null): string | null {
 /** The boot line: JSON on one line, with "<" and the two line separators escaped. No secrets. */
 function bootLine(ctx: EditRouteContext): string {
   const ask: { ask: AskBoot } | Record<string, never> = askService(ctx) ? { ask: { maxAskChars: ASK_LIMITS.maxAskChars, ...(askService(ctx)?.big ? { big: true } : {}) } } : {};
-  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX, ...(ctx.config.fixedMenu ? { fixedMenu: true } : {}), ...(ctx.config.catalog ? { catalog: true } : {}), ...ask };
+  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX, ...(ctx.config.fixedMenu ? { fixedMenu: true } : {}), ...(ctx.config.catalog ? { catalog: true } : {}), ...(nudgesOf(ctx) ? { nudges: true } : {}), ...ask };
   const json = JSON.stringify(boot).replace(/</g, "\\u003c").replace(new RegExp("[" + String.fromCharCode(0x2028, 0x2029) + "]", "g"), (c) => "\\u" + c.charCodeAt(0).toString(16));
   return `var HL_EDIT_BOOT = ${json};\n`;
 }
 
 /** The ask box's service while the box is on (Edit mode, `ai.enabled`, and the key): otherwise undefined and every ask route is a 404. */
 const askService = (ctx: EditRouteContext): AskService | undefined => (ctx.config.editMode && ctx.config.ask.enabled ? ctx.ask : undefined);
+
+/** The site's questions while they are on (`editor.editMode.nudges`): otherwise undefined, and their routes and the owner home's card do not exist. */
+export function nudgesOf(ctx: Pick<EditRouteContext, "config" | "editor" | "kv">): NudgeDesk | undefined {
+  return ctx.config.editMode && ctx.config.nudges.enabled && ctx.kv ? createNudges({ editor: ctx.editor, kv: ctx.kv, country: ctx.config.nudges.country }) : undefined;
+}
 
 const no = (status: number, message: string, extra: Record<string, unknown> = {}): Response => jsonResponse(status, { ok: false, message, ...extra });
 
@@ -103,10 +109,10 @@ async function sectionPieces(ctx: EditRouteContext): Promise<Response> {
 }
 
 /**
- * `job=` and `date=` for the cross-site page's own link, only when they are a job's id (or a reserved one) and a real date.
+ * `job=`, `date=` and `item=` for the cross-site page's own link, only when they are a job's id (or a reserved one) and a real date.
  * The site is not read here: the tap on that link checks what this site can do.
  */
-const linkedJob = (params: URLSearchParams): string => jobFragment(params.get("job"), params.get("date"), JOBS.map((job) => job.id)).slice("#hl-".length);
+const linkedJob = (params: URLSearchParams): string => jobFragment(params.get("job"), params.get("date"), JOBS.map((job) => job.id), params.get("item")).slice("#hl-".length);
 
 /** The fragment that hands `?job=` to the editor's page, or "". The site is read only to check a job that names one. */
 async function jobFor(editor: Editor, params: URLSearchParams): Promise<string> {
@@ -114,7 +120,7 @@ async function jobFor(editor: Editor, params: URLSearchParams): Promise<string> 
   if (job === null) return "";
   const needsSite = !OTHER_TARGETS.includes(job) && JOBS.some((entry) => entry.id === job);
   const read = needsSite ? await editor.quickJobs() : null;
-  return jobFragment(job, params.get("date"), read && !read.isError && read.data ? read.data.doable : []);
+  return jobFragment(job, params.get("date"), read && !read.isError && read.data ? read.data.doable : [], params.get("item"));
 }
 
 async function latestChange(editor: Editor): Promise<number | null> {
@@ -149,7 +155,7 @@ async function askExtra(ctx: EditRouteContext, result: ToolResult<{ draft: { las
 }
 
 /** The routes that change the draft answer with what Undo and Redo would do now, so the bar never shows an old label. */
-const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history", "closure", "catalog/new", "catalog/status", "catalog/save"]);
+const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history", "closure", "nudge", "catalog/new", "catalog/status", "catalog/save"]);
 
 async function post(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
   const response = await postRoute(name, body, ctx, owner);
@@ -173,6 +179,12 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
     case "closure":
       // A day off or different hours, and the announcement when asked, as one step (build 12, 6.3). `announce: true` uses the standard words.
       return answer(await editor.saveClosure(owner, { entry: body.entry, announce: body.announce === true ? {} : isObject(body.announce) ? { text: body.announce.text } : null, replaces: body.replaces, until: body.until }));
+    case "nudge": {
+      const reply = await nudgesOf(ctx)?.answer(owner, body.id, body.answer);
+      if (reply === undefined) return no(404, NOT_FOUND);
+      if (!reply.ok) return reply.settled ? no(409, reply.message, { settled: true, nudges: reply.nudges }) : no(400, reply.message, { problems: reply.problems });
+      return jsonResponse(200, { ok: true, ...reply.closure, ...(reply.count === undefined ? {} : { count: reply.count }), ...(reply.go ? { go: reply.go } : {}), nudges: reply.nudges });
+    }
     case "same":
       return answer(await editor.editSame(owner, { value: body.value, page: body.page, pointer: body.pointer }));
     case "revert":
@@ -281,6 +293,15 @@ export async function handleEditMode(
     const docs = (params.get("docs") ?? "").split(",").filter((key) => key !== "");
     const state = await ctx.editor.editState(owner, params.get("path") ?? "/", docs.slice(0, MAX_DOC_KEYS));
     return answer(state, await askExtra(ctx, state));
+  }
+  if (sub === "nudges" || sub === "nudge") {
+    const desk = nudgesOf(ctx);
+    if (!desk) return no(404, NOT_FOUND);
+    if (sub === "nudges") {
+      if (method !== "GET") return no(405, "That is not something this page does.");
+      const asked = await desk.list(owner);
+      return asked.isError || asked.data === null ? no(400, asked.text) : jsonResponse(200, { ok: true, nudges: asked.data.nudges });
+    }
   }
   if (sub === "catalog" || sub.startsWith("catalog/")) {
     // Catalog editing's routes do not exist while it is off.

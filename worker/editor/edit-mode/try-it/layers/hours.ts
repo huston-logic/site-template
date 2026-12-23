@@ -152,7 +152,13 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
       hidden["e:" + part.page + "|" + part.pointer] = true;
       (under[id] = under[id] || []).push(HLDayOff.partLine(part, tryToday()));
     });
-    return hrTryRows().filter(function (row) { return !hidden[row.id]; }).map(function (row) { return under[row.id] ? Object.assign({}, row, { parts: under[row.id] }) : row; });
+    return hrTryRows().filter(function (row) { return !hidden[row.id]; }).map(function (row) {
+      if (!under[row.id]) return row;
+      var out = Object.assign({}, row, { parts: under[row.id] });
+      /* No page shows the day off, so it leads to the announcement that says it. */
+      if (row.href === null && T.edits[tryEditKey("/text", NOTICE)]) Object.assign(out, HLShows.showsWhere(NOTICE, "/text", {}, false), { target: NOTICE + "/text", note: undefined });
+      return out;
+    });
   };
 
   var hrTryBusiness = tryBusiness;
@@ -167,7 +173,7 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
   tryApi = function (method, url, body) {
     var name = String(url).split("?")[0].split("/edit/")[1] || "";
     if (method === "GET" && (name === "state" || name === "status")) {
-      return Promise.all([hrTryApi(method, url, body), tryDocs()]).then(function (got) {
+      return tryDocs().then(function (docs) { T.hours = tryShows(docs); return Promise.all([hrTryApi(method, url, body), docs]); }).then(function (got) {
         var res = got[0];
         var site = trySiteOf(got[1]);
         res.today = tryToday();
