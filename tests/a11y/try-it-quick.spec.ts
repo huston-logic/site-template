@@ -35,7 +35,7 @@ test("every job on the sample page goes somewhere, and none sends anything", asy
   await activate(page, list(page).getByRole("button", { name: "More things you can do" }), touch);
   const ids = await list(page).locator('[data-act^="job-"]').evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-act")!.slice(4)));
   for (const id of ["swap-photo", "gallery-photos", "team-member", "write-post"]) expect(ids).toContain(id);
-  for (const id of ["announcement", "add-review", "change-price", "booking-days", "catalog-piece", "gift-card-amounts"]) expect(ids).not.toContain(id);
+  for (const id of ["add-review", "change-price", "booking-days", "catalog-piece", "gift-card-amounts"]) expect(ids).not.toContain(id);
   await axeClean(page);
   await page.keyboard.press("Escape");
   for (const id of ids) {
@@ -97,5 +97,23 @@ test("on the site's own pages a job goes to the page that has its thing", async 
   await choose(page, "question-answer", touch);
   await expect(page).toHaveURL(/\/services\/?(\?|$)/);
   await expect(sheet(page, "New").locator('[data-act^="item-"]')).toBeFocused();
+  expectNoWrites(seen);
+});
+
+test("a typed sentence the demo cannot run offers the job it names", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const seen = watch(page);
+  await open(page, "/blocks/sample?try-it");
+  await openList(page, touch);
+  const box = list(page).getByRole("textbox", { name: "Say it in a sentence", exact: true });
+  await box.fill("We have a new Instagram page");
+  await activate(page, list(page).getByRole("button", { name: "Send", exact: true }), touch);
+  const ask = sheet(page);
+  await expect(ask.getByText("On your own site, this asks the AI. Try a sample below.")).toBeVisible();
+  const own = ask.getByRole("button", { name: "Or do it yourself: Change our social media links" });
+  await expect(own).toBeVisible();
+  await axeClean(page);
+  await activate(page, own, touch);
+  await expect(sheet(page, "Social media links").getByRole("textbox", { name: "Instagram", exact: true })).toBeVisible();
   expectNoWrites(seen);
 });

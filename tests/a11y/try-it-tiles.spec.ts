@@ -43,12 +43,12 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const pages = await openScreen(page, sheet(page), "Switch page", touch);
     await expect(pages.locator('[aria-current="page"]')).toHaveCount(1);
     await axeClean(page);
-    await pages.getByRole("button", { name: /^Description for search:/ }).click();
+    await pages.getByRole("button", { name: /^The line under the title:/ }).click();
     const form = sheet(page, "This page");
-    await form.getByLabel("Description for search").fill("Too short");
+    await form.getByLabel("The line under the title").fill("Too short");
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form.getByRole("alert")).toContainText("50 to 160");
-    await form.getByLabel("Description for search").fill("A description for search that is long enough to be kept, written in the demo.");
+    await form.getByLabel("The line under the title").fill("A description for search that is long enough to be kept, written in the demo.");
     await form.getByRole("button", { name: "Save" }).click();
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 

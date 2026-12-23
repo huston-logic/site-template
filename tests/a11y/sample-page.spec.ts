@@ -161,10 +161,10 @@ test("the sample is a site of one page: it lists itself alone, its search text c
   await startDemo(page, SAMPLE_PATH);
   const pages = await openScreen(page, await openSheet(page, title, touch), "Switch page", touch);
   await expect(pages.getByRole("group", { name: "Your pages" }).getByRole("button")).toHaveText([/^Home/]);
-  await press(pages.getByRole("button", { name: /^Description for search:/ }), touch);
+  await press(pages.getByRole("button", { name: /^The line under the title:/ }), touch);
   const form = sheet(page, "This page");
-  await expect(form.getByLabel("Description for search")).toHaveValue(sampleSite.description);
-  await form.getByLabel("Description for search").fill("A description for search that is long enough to be kept, written on the sample.");
+  await expect(form.getByLabel("The line under the title")).toHaveValue(sampleSite.description);
+  await form.getByLabel("The line under the title").fill("A description for search that is long enough to be kept, written on the sample.");
   await press(form.getByRole("button", { name: "Save" }), touch);
   await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
 
@@ -173,9 +173,9 @@ test("the sample is a site of one page: it lists itself alone, its search text c
   const fresh = await openScreen(page, await openSheet(page, title, touch), "New", touch);
   await press(fresh.getByRole("button", { name: "Page", exact: true }), touch);
   const dialog = sheet(page, "New page");
-  await dialog.getByLabel("Page name").fill(OTHER_PAGE.path.slice(1));
-  await dialog.getByLabel("Title for search").fill("A page on the sample site");
-  await dialog.getByLabel("Description for search").fill("A page with an address the template has already, but the sample site has not.");
+  await dialog.getByLabel("What is the page about?").fill(OTHER_PAGE.path.slice(1));
+  await dialog.getByLabel("Title on Google").fill("A page on the sample site");
+  await dialog.getByLabel("The line under the title").fill("A page with an address the template has already, but the sample site has not.");
   await press(dialog.getByRole("button", { name: "Make the page" }), touch);
   await expect(page.getByRole("group", { name: "New page, not published" })).toBeVisible();
 

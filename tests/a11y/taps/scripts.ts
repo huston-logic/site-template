@@ -75,10 +75,10 @@ async function job(d: TapDriver, page: Page, id: string): Promise<void> {
 
 export const SCRIPTS: Record<string, JobScript> = {
   // Closed for one day. A sentence does it in one go (SENTENCES).
+  // Quick changes, the job, the day (not a tap), Save.
   "closed-day": async (d, page) => {
     const day = dayAfter(todayIn(siteConfig.business.timeZone, new Date()), 5);
-    await d.tap(field(page, "business-details", "/hours"));
-    await d.tap(press(page, "A day off or different hours"));
+    await job(d, page, "closed-day");
     await d.setDate(sheet(page).getByLabel("Which day?"), day);
     await d.tap(press(page, "Save"));
     await d.expectShown(field(page, "business-details", "/specialHours"), formatDates(day, day));
@@ -171,12 +171,12 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(sheet(page).getByRole("button", { name: /^Where it goes: / }));
     await d.tap(sheet(page).getByRole("group", { name: "One of your pages" }).getByRole("button").first());
   },
-  // The job opens Business with the first network's box ready.
+  // The job opens its own short screen with the first network's box ready; an address needs no https://.
   "social-links": async (d, page) => {
     await job(d, page, "social-links");
-    await d.type("https://www.instagram.com/example.bakery", { replace: true });
-    await d.tap(press(page, "Save facts"));
-    await d.expectDrafted("https://www.instagram.com/example.bakery");
+    await d.type("instagram.com/example.bakery2", { replace: true });
+    await d.tap(press(page, "Save"));
+    await d.expectDrafted("https://instagram.com/example.bakery2");
   },
   "add-video": async (d, page) => {
     await openAddForm(d, page, "video-list", "Add a video");
@@ -201,7 +201,7 @@ export const SCRIPTS: Record<string, JobScript> = {
   "areas-served": async (d, page) => {
     await job(d, page, "areas-served");
     await d.type("Sample City, Northside and Riverside", { replace: true });
-    await d.tap(press(page, "Save facts"));
+    await d.tap(press(page, "Save"));
     await d.expectDrafted("Sample City, Northside and Riverside");
   },
   // Renames this page's menu link (the part named first). The job puts the cursor in the box.
@@ -211,17 +211,13 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(press(page, "Save"));
     await d.expectDrafted("Our bakery");
   },
+  // One question; the two Google boxes are filled in from the name.
   "new-page": async (d, page) => {
     await job(d, page, "new-page");
     await d.type("Catering");
-    await d.tap(box(page, /^Title for search/));
-    await d.type("Catering from Example Bakery");
-    await d.tap(box(page, /^Description for search/));
-    await d.type("Trays of bread and pastries for offices and events, baked the same morning.");
     await d.tap(press(page, "Make the page"));
     await d.expectDrafted("Catering");
     await d.expectDrafted("Catering from Example Bakery");
-    await d.expectDrafted("Trays of bread and pastries for offices and events, baked the same morning.");
   },
   // The story about the shop is the first paragraph beside the photo.
   "about-story": (d, page) => words(d, page, field(page, "photo-text", "/paragraphs/0/text"), "Three generations have baked here."),

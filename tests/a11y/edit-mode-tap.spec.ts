@@ -217,7 +217,7 @@ test.describe("one tap on everything else, signed in", () => {
     }
     await open(page, browserName, ["photo-text"]);
     const dlg = await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true);
-    await openScreen(page, dlg, "Business", true);
+    await openScreen(page, dlg, "Style", true);
     const height = async (): Promise<number> => (await page.locator("dialog.sheet").boundingBox())!.height;
     const small = await height();
     expect(small).toBeLessThanOrEqual(844 * 0.56);

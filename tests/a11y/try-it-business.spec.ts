@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, press, watch, webkitHeaders } from "./edit-sheet-support";
+import { axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, sheet, openSheet, press, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 8, PR 2 in try-it mode (the demo), at 390 wide with no sign-in: the Business screen answered in the tab, hours drawn on
 // the page, the voice kept in the tab, and nothing sent to /api/** or /owner/**.
@@ -31,7 +31,6 @@ test.describe("Edit mode build 8: Business in try-it mode, at 390 wide", () => {
     const touch = isTouch(testInfo);
     const { bar, view } = await toBusiness(page, touch);
     const hours = await addHours(page);
-    await expect(view.getByText("Suggestions will sound like this.")).toBeVisible();
     await axeClean(page);
     const week = await openScreen(page, view, "Hours", touch);
     await week.getByLabel("Don't show opening hours").uncheck();
@@ -41,22 +40,27 @@ test.describe("Edit mode build 8: Business in try-it mode, at 390 wide", () => {
     await press(week.getByRole("button", { name: "Save", exact: true }), touch);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(hours.getByText("8 am to 12 pm")).toBeVisible();
-    await press(week.getByRole("button", { name: "Back" }), touch);
-    await view.getByLabel("How it sounds, in three words").fill("calm, plain, warm");
-    await press(view.getByRole("button", { name: "Save voice" }), touch);
+    await press(week.getByRole("button", { name: "Back", exact: true }), touch);
+    const sound = await openScreen(page, sheet(page, "Business"), "How your site sounds", touch);
+    await sound.getByLabel("How it sounds, in three words").fill("calm, plain, warm");
+    await press(sound.getByRole("button", { name: "Save", exact: true }), touch);
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
-    await expect(view.getByLabel("How it sounds, in three words")).toHaveValue("calm, plain, warm");
+    await expect(sound.locator(".savebar").getByText("Saved, not published.", { exact: true })).toBeVisible();
     await axeClean(page);
   });
 
-  test("saving facts and voice sends nothing to the Worker", async ({ page }, testInfo) => {
+  test("saving business details sends nothing to the Worker", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     const { bar, view } = await toBusiness(page, touch);
-    await view.getByLabel("Business name").fill("Acme Plumbing");
-    await press(view.getByRole("button", { name: "Save facts" }), touch);
-    await view.getByLabel("One example sentence").fill("We fix it once.");
-    await press(view.getByRole("button", { name: "Save voice" }), touch);
+    const contact = await openScreen(page, view, "Phone, email and address", touch);
+    await contact.getByLabel("Business name").fill("Acme Plumbing");
+    await press(contact.getByRole("button", { name: "Save", exact: true }), touch);
+    await expect(contact.locator(".savebar").getByText("Saved, not published.", { exact: true })).toBeVisible();
+    await press(contact.getByRole("button", { name: "Back", exact: true }), touch);
+    const social = await openScreen(page, sheet(page, "Business"), "Social media links", touch);
+    await social.getByLabel("Instagram", { exact: true }).fill("instagram.com/acme");
+    await press(social.getByRole("button", { name: "Save", exact: true }), touch);
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     expect(seen.filter((r) => /\/(api|owner)\//.test(new URL(r.url()).pathname)).map((r) => r.url())).toEqual([]);
   });

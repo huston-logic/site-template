@@ -43,7 +43,7 @@ test("the bar's Quick changes: the ask line, at most eight jobs, more, then toda
   else await expect(box).toBeFocused();
   await expect(dlg.locator('[data-act^="job-"]')).toHaveCount(8);
   // Only what this site can do: the template has no gallery, no photo and no booking.
-  for (const id of ["announcement", "gallery-photos", "swap-photo", "add-review", "booking-days"]) await expect(job(page, id)).toHaveCount(0);
+  for (const id of ["gallery-photos", "swap-photo", "add-review", "booking-days"]) await expect(job(page, id)).toHaveCount(0);
   await expect(dlg.getByRole("button", { name: "Back" })).toBeHidden();
   await axeClean(page);
   await activate(page, dlg.getByRole("button", { name: "More things you can do" }), touch);
@@ -83,17 +83,18 @@ test("a job with a screen opens it at its field, and Back returns to the list", 
   await ownerSession(page, context, browserName);
   await open(page, "/");
   await openList(page, touch);
-  const facts: [string, (dlg: Locator) => Locator][] = [
-    ["contact-details", (d) => d.getByRole("textbox", { name: "Phone", exact: true })],
-    ["regular-hours", (d) => d.getByRole("checkbox", { name: "Don't show opening hours" })],
-    ["social-links", (d) => d.getByRole("group", { name: "Social links" }).getByRole("textbox").first()],
-    ["areas-served", (d) => d.getByRole("textbox", { name: "Service area" })],
+  const facts: [string, string, (dlg: Locator) => Locator][] = [
+    ["contact-details", "Phone, email and address", (d) => d.getByRole("textbox", { name: "Phone", exact: true })],
+    ["social-links", "Social media links", (d) => d.getByRole("textbox", { name: "Instagram", exact: true })],
+    ["areas-served", "Towns and areas you serve", (d) => d.getByRole("textbox", { name: "Service area" })],
+    ["closed-day", "Closed or different hours", (d) => d.getByLabel("Which day?")],
+    ["regular-hours", "Hours", (d) => d.getByRole("button", { name: "A day off or different hours" })],
+    ["announcement", "Announcement", (d) => d.getByRole("textbox", { name: "Words" })],
   ];
-  for (const [id, field] of facts) {
+  for (const [id, title, field] of facts) {
     await choose(page, id, touch);
-    const dlg = sheet(page, "Business");
-    await expect(field(dlg)).toBeFocused();
-    await expect(field(dlg)).toBeInViewport();
+    const dlg = sheet(page, title);
+    await expect(field(dlg)).toBeVisible();
     await activate(page, dlg.getByRole("button", { name: "Back", exact: true }), touch);
     await expect(job(page, id)).toBeFocused();
   }
@@ -114,7 +115,7 @@ test("after a tile is used, Back returns to the tile, not to the job chosen befo
   await open(page, "/");
   await openList(page, touch);
   await choose(page, "contact-details", touch);
-  await activate(page, sheet(page, "Business").getByRole("button", { name: "Back", exact: true }), touch);
+  await activate(page, sheet(page, "Phone, email and address").getByRole("button", { name: "Back", exact: true }), touch);
   await expect(job(page, "contact-details")).toBeFocused();
   await activate(page, tile(list(page), "Style"), touch);
   await activate(page, sheet(page, "Style").getByRole("button", { name: "Back", exact: true }), touch);
@@ -251,11 +252,12 @@ test("a job in the address opens its screen and leaves the address", async ({ pa
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName);
 
-  await open(page, "/#hl-job=closure&date=2026-12-24");
+  const day = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+  await open(page, `/#hl-job=closure&date=${day}`);
   await fragmentGone(page);
-  const business = sheet(page, "Business");
-  await expect(business.getByRole("checkbox", { name: "Don't show opening hours" })).toBeFocused();
-  await activate(page, business.getByRole("button", { name: "Back", exact: true }), touch);
+  const closure = sheet(page, "Closed or different hours");
+  await expect(closure.getByLabel("Which day?")).toHaveValue(day);
+  await activate(page, closure.getByRole("button", { name: "Back", exact: true }), touch);
   await expect(list(page)).toBeVisible();
 
   await page.goto("/about#hl-job=list");

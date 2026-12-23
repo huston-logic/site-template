@@ -109,13 +109,12 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     dlg = await newRows(page, heroHeading, touch);
     await press(dlg.getByRole("button", { name: "Page", exact: true }), touch);
     const form = sheet(page, "New page");
-    await form.getByLabel("Page name").fill("Our process");
+    await form.getByLabel("What is the page about?").fill("Our process");
     await expect(form.getByText("Its address will be /our-process")).toBeVisible();
-    await form.getByLabel("Title for search (max 60)").fill("Our process");
-    await form.getByLabel("Description for search (50 to 160)").fill("How I work with you, from the first call to the finished job, with the steps in between.");
-    // A fixed menu offers no menu choice at all; any other site puts the page in its menu.
-    if (SITE.fixedMenu) await expect(form.getByLabel("Show it in the menu")).toHaveCount(0);
-    else await form.getByLabel("Show it in the menu").check();
+    await form.getByLabel("Title on Google").fill("Our process");
+    await form.getByLabel("The line under the title").fill("How I work with you, from the first call to the finished job, with the steps in between.");
+    // The page's name is its name in the menu too: there is no choice to make.
+    await expect(form.getByLabel("Show it in the menu")).toHaveCount(0);
     await axeClean(page);
     await press(form.getByRole("button", { name: "Make the page" }), touch);
     await expect(page).toHaveURL(/\/our-process$/);

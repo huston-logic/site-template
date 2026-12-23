@@ -99,9 +99,9 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await axeClean(page);
 
     // This page's name and search words: one form, saved through the draft route.
-    await pages.getByRole("button", { name: /^Title for search:/ }).click();
+    await pages.getByRole("button", { name: /^Title on Google:/ }).click();
     const form = sheet(page, "This page");
-    await form.getByLabel("Title for search").fill("A fresh title for search");
+    await form.getByLabel("Title on Google").fill("A fresh title for search");
     await form.getByRole("button", { name: "Save" }).click();
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
