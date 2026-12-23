@@ -9,6 +9,8 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
   previewUrl = photosBasePreview;
   photosAskOk = function () { return true; };
   askCost = function (n) { return "Sample. On your own site this uses " + n + " of your monthly AI asks."; };
+  /* Said before the tap: people pressed expecting words about their own photos. */
+  photosAskNote = function (n) { return "A sample: this fills in example words, not words about your photos. On your own site the AI writes them from your photos, for " + Math.max(1, Math.ceil(n / 6)) + " of your monthly AI asks."; };
   PHOTO_SAMPLE = "Sample answer";
   /* Read as real descriptions do; that they are a sample is said beside the box, never in it. */
   var TRY_SAYS = ["A round cake with white icing on a stand", "A tray of warm rolls on the counter", "Two loaves of rye on a wooden board", "A basket of croissants by the window", "A slice of apple pie on a blue plate", "Fresh bread cooling on a rack"];
