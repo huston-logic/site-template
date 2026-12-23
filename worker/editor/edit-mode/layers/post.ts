@@ -475,7 +475,13 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
     var rowsNow = function () {
       var all = boxes();
       all.forEach(function (box, i) { box.setAttribute("aria-label", i === 0 ? "Your post" : "Your post, part " + (i + 1)); });
-      Array.prototype.forEach.call(wrap.querySelectorAll(".prow"), function (row) {
+      var rows = Array.prototype.slice.call(wrap.querySelectorAll(".prow"));
+      rows.forEach(function (row) {
+        /* Two of a kind are told apart by their place among them. */
+        var kin = rows.filter(function (r) { return r.hlNode.label === row.hlNode.label; });
+        var name = row.hlNode.label.toLowerCase();
+        if (kin.length > 1) name = name.replace(/^an? /, "") + " " + (kin.indexOf(row) + 1) + " of " + kin.length;
+        Array.prototype.forEach.call(row.querySelectorAll("button"), function (b) { b.setAttribute("aria-label", b.hlAct + ": " + name); });
         var full = function (box) { return !Array.prototype.every.call(box.children, postBlank); };
         busyOf(row.hlUp)(!full(row.previousSibling) && !row.previousSibling.previousSibling);
         busyOf(row.hlDown)(!full(row.nextSibling) && !row.nextSibling.nextSibling);
@@ -516,7 +522,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       var acts = el("div", "row");
       var act = function (label, run) {
         var b = button(label, "", function () { if (b.getAttribute("aria-disabled") !== "true") run(); });
-        b.setAttribute("aria-label", label + ": " + node.label.toLowerCase());
+        b.hlAct = label;
         acts.appendChild(b);
         return b;
       };
@@ -925,7 +931,9 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       postHush();
       clear(ask);
       var top = sh.body.scrollTop;
+      var wasBack = true;
       var close = function () {
+        sh.back.hidden = wasBack;
         ask.hidden = true;
         form.hidden = false;
         stick.hidden = false;
@@ -934,7 +942,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       };
       var use = function (href, name) { close(); body.link(href, name); };
       var head = el("h3", "part", "Where should it go?");
-      head.setAttribute("tabindex", "-1");
+      head.id = "hl-post-where";
       ask.appendChild(head);
       if (found.words) ask.appendChild(el("p", "partsub", "\u201c" + cutWords(found.words, 60) + "\u201d"));
       var wrong1 = el("p", "err");
@@ -954,6 +962,8 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       url.setAttribute("autocomplete", "off");
       if (/^https:/.test(found.href)) url.value = found.href;
       lab.setAttribute("for", url.id);
+      lab.id = "hl-post-url-lab";
+      url.setAttribute("aria-labelledby", head.id + " " + lab.id);
       ask.appendChild(lab);
       ask.appendChild(url);
       ask.appendChild(wrong1);
@@ -977,11 +987,22 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
       if (found.href) acts.appendChild(button("Take the link out", "", function () { use("", ""); }));
       acts.appendChild(button("Back", "", function () { close(); body.back(); }));
       ask.appendChild(acts);
+      ask.onkeydown = function (e) {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+        body.back();
+      };
       form.hidden = true;
       stick.hidden = true;
       ask.hidden = false;
       sh.body.scrollTop = 0;
-      head.focus({ preventScroll: true });
+      /* One way back at a time: this question's own. */
+      wasBack = sh.back.hidden;
+      sh.back.hidden = true;
+      url.focus({ preventScroll: true });
+      showNear(url);
     };
 
     /* ---------- save ---------- */

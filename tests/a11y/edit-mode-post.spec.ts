@@ -87,9 +87,21 @@ test("a post with a heading, bold words, a list and a link is saved as those par
   await expect(body(page).locator("ul > li")).toHaveCount(2);
   // The link goes on the word at the caret, to one of the site's pages, then to a web address.
   await activate(page, tool(page, "Link"), touch);
-  await expect(page.getByRole("dialog").getByRole("heading", { name: "Where should it go?" })).toBeFocused();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Where should it go?" })).toBeVisible();
+  const url = page.getByRole("dialog").getByRole("textbox", { name: "Where should it go? Web address", exact: true });
+  await expect(url).toBeFocused();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Back", exact: true }).filter({ visible: true })).toHaveCount(1);
   await axeClean(page);
-  const url = page.getByRole("dialog").getByLabel("Web address");
+  // Escape goes back to the words, still selected, and the post stays open.
+  await page.keyboard.press("Escape");
+  await expect(url).toBeHidden();
+  await expect(body(page)).toBeFocused();
+  expect(await body(page).evaluate((node) => {
+    const root = node.getRootNode() as ShadowRoot & { getSelection?: () => Selection | null };
+    return String((root.getSelection ? root.getSelection() : getSelection()) ?? "");
+  })).toBe("rye");
+  await activate(page, tool(page, "Link"), touch);
+  await expect(url).toBeFocused();
   await url.fill("not an address");
   await activate(page, page.getByRole("dialog").getByRole("button", { name: "Use this address" }), touch);
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Type a web address that starts with https:// and is at most 300 characters.");
@@ -142,7 +154,7 @@ test("a post with a heading, bold words, a list and a link is saved as those par
   await closed(page);
   await expect(page.locator('[data-hl-newdoc="posts/rye-is-back"][data-hl-found]')).toBeInViewport();
   // It opens again whole, until it is published.
-  await activate(page, touch ? fresh : fresh.getByRole("button", { name: /^Rye is back/ }), touch);
+  await activate(page, touch ? fresh : fresh.getByRole("button", { name: /^Rye is back, new/ }), touch);
   await expect(view(page, "Change this post").locator(".pbox a")).toHaveText("rye");
   await expect(view(page, "Change this post").locator(".pbox strong")).toHaveText("early");
 });
@@ -566,4 +578,23 @@ test.describe("a post on its own page", () => {
     await ready(page);
     expect(await words(page).innerText()).toBe(was);
   });
+});
+
+test("two quotes in a post are told apart by the names of their buttons", async ({ page, context, browserName }, testInfo) => {
+  test.skip(!BLOG_BUILT, "this site builds no post pages");
+  const touch = isTouch(testInfo);
+  const files = (await support()).blogFiles();
+  const file = "src/content/collections/posts/example.json";
+  const post = JSON.parse(files[file]!) as { body: { type: string }[] };
+  const quote = post.body.find((part) => part.type === "quote")!;
+  await ownerSession(page, context, browserName, { ...pageFiles(), ...files, [file]: `${JSON.stringify({ ...post, body: [...post.body, { ...quote, text: "Second words from a guest." }] }, null, 2)}\n` }, { assets });
+  await page.goto("/blog/example");
+  await ready(page);
+  await activate(page, page.getByRole("button", { name: "Change this post", exact: true }), false);
+  const dlg = view(page, "Change this post");
+  for (const act of ["Move up", "Move down", "Remove"]) for (const n of [1, 2]) await expect(dlg.getByRole("button", { name: `${act}: quote ${n} of 2`, exact: true })).toHaveCount(1);
+  await axeClean(page);
+  // One of them gone, the other is just a quote again.
+  await activate(page, dlg.getByRole("button", { name: "Remove: quote 1 of 2" }), touch);
+  await expect(dlg.getByRole("button", { name: "Remove: a quote", exact: true })).toHaveCount(1);
 });

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { byItsWords } from "./owner-words.ts";
 import { test } from "node:test";
 import { registry } from "../blocks/definitions.ts";
 import { defineBlock, type Fields } from "../blocks/schema.ts";
@@ -177,4 +178,14 @@ test("a thing that ends says what happens after its last day", () => {
   assert.equal(endsNote("2026-12-26", "2026-12-27", true), "That day has passed. It comes down as soon as you publish.");
   assert.equal(endsRow("Special offer", "2026-12-27", "2026-12-01"), "Special offer: ends December 27");
   assert.equal(endsRow("Special offer", null, "2026-12-01"), "Special offer: no last day");
+});
+
+test("a change inside an item goes by the item's own first words, by kind and place only when it has none", () => {
+  assert.equal(byItsWords("Item 1, price", "Sourdough loaf"), "Sourdough loaf, price");
+  assert.equal(byItsWords("Item 1", "Sourdough loaf"), "Sourdough loaf, item");
+  assert.equal(byItsWords("Question 2, answer", "Do you **deliver**?"), "Do you deliver? Answer");
+  assert.equal(byItsWords("Question 2", "Do you deliver?"), "Do you deliver? Question");
+  assert.equal(byItsWords("Item 1, price", "A very long name for one small loaf of plain white bread"), "A very long name for one small loaf of\u2026, price");
+  assert.equal(byItsWords("Photo 1", ""), "Photo 1");
+  assert.equal(byItsWords("Headline", "Sourdough loaf"), "Headline");
 });

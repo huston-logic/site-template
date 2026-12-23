@@ -63,6 +63,7 @@ export const NUDGES_SCRIPT = `
       if (ask.data && ask.data.hours) {
         var hours = el("ul", "nh");
         hours.setAttribute("role", "list");
+        hours.id = "hl-nudge-h";
         ask.data.hours.split("\\n").forEach(function (row) { hours.appendChild(el("li", "", row)); });
         nudge.text.appendChild(hours);
       }
@@ -75,7 +76,7 @@ export const NUDGES_SCRIPT = `
       ask.answers.forEach(function (answer) {
         var b = button(answer.label, "", function () { nudgeAnswer(ask, answer.id, b); });
         b.setAttribute("data-act", "nudge-" + answer.id);
-        b.setAttribute("aria-describedby", text.id);
+        b.setAttribute("aria-describedby", text.id + (ask.data && ask.data.hours ? " hl-nudge-h" : ""));
         row1.appendChild(b);
       });
       nudge.acts.appendChild(row1);
@@ -98,12 +99,19 @@ export const NUDGES_SCRIPT = `
     if (may && nudge.wrap.hidden && nudge.held) return;
     if (nudge.wrap.hidden !== !may) {
       nudge.wrap.hidden = !may;
+      /* Never over what has the focus: it waits until the focus or the page has moved on. */
+      if (may) {
+        nudge.wrap.style.bottom = ui.bar.offsetHeight + "px";
+        var at = focusBox();
+        var line1 = nudge.box.getBoundingClientRect();
+        if (at && at.bottom > line1.top && at.top < line1.bottom && at.left < line1.right && at.right > line1.left) { nudge.wrap.hidden = true; return; }
+      }
       fitBody();
       if (may && nudge.told !== nudge.now.id) {
         nudge.told = nudge.now.id;
         if (nudgeVisit() === null) nudgeKeep(nudge.now.id);
         /* Read out once it stands there. */
-        window.setTimeout(function () { if (nudge.now && !nudge.wrap.hidden) announce(NUDGE_NAME + ": " + nudge.now.question); }, 100);
+        window.setTimeout(function () { if (nudge.now && !nudge.wrap.hidden) announce(NUDGE_NAME + ": " + nudge.now.question + (nudge.now.data && nudge.now.data.hours ? " " + nudge.now.data.hours.split("\\n").join(", ") : "")); }, 100);
       }
     } else if (may) nudgeFit();
   }
@@ -124,13 +132,13 @@ export const NUDGES_SCRIPT = `
     if (nudge.text.scrollHeight > nudge.text.clientHeight + 1) nudge.text.setAttribute("tabindex", "0");
     else nudge.text.removeAttribute("tabindex");
     var tall = ui.bar.offsetHeight + nudge.wrap.offsetHeight;
-    document.body.style.paddingBottom = ui.basePad + tall + "px";
+    if (!ui.pressed) document.body.style.paddingBottom = ui.basePad + tall + "px";
     document.documentElement.style.scrollPaddingBottom = tall + "px";
   }
   /* The pressed button is gone: focus goes to what took its place. */
   function nudgeFocus() {
     var to = nudge.wrap.hidden ? null : nudge.box.querySelector("button");
-    (to || ui.heading).focus({ preventScroll: true });
+    if (to) to.focus({ preventScroll: true }); else toBar();
   }
   /* A result that has nothing to press: said, shown, and gone after a while or at the next tap. */
   function nudgeSay(text) {
@@ -154,6 +162,8 @@ export const NUDGES_SCRIPT = `
       nudge.err.textContent = why;
       fitBody();
       pressed.focus({ preventScroll: true });
+      /* On a very short screen the reason can push the answers out of their box. */
+      pressed.scrollIntoView({ block: "nearest" });
     };
     api("POST", "/owner/edit/nudge", { id: ask.id, answer: answer }).then(function (res) {
       if (!res.ok && !res.settled) { refuse(words(res.problems, res.message || "That could not be saved.")); return null; }
@@ -261,7 +271,10 @@ export const NUDGES_SCRIPT = `
       ".nudge button,.nsaved button{white-space:nowrap}",
       ".nsaved p{flex:1 1 100%}",
       ".nsaved{max-width:min(100%,36rem)}",
-      "@media (max-height:700px){.nudge .na{flex-wrap:nowrap;overflow-x:auto;padding:4px;margin:-4px}.nudge .na button{flex:none}}"
+      /* A short screen: the answers wrap there too, and scroll down inside the line, never sideways. */
+      "@media (max-height:700px){.nudge .nx{flex:0 1 auto;min-height:48px;overflow-y:auto;padding:4px;margin:-4px}}",
+      /* A screen as short as 400% zoom leaves: one line of the question, one row of answers and the top of the next, so it shows that there is more. Each scrolls inside the line, which gives up its third only under 256 px. */
+      "@media (max-height:340px){.nudge{padding-bottom:2px}.nudge .ol{gap:0;padding:0 12px;max-height:max(33vh - 2px,82px);max-height:max(33dvh - 2px,82px)}.nudge .nt{min-height:1.2em;line-height:1.2}.nudge .nx{min-height:60px;padding:1px 0;margin:0}.nudge .na{gap:2px 8px}.nudge .nx button:focus-visible{outline-offset:-3px}}"
     ].join("\\n");
   };
   var nudgeBaseBuild = buildUi;
@@ -281,6 +294,10 @@ export const NUDGES_SCRIPT = `
     ui.root.insertBefore(nudge.wrap, ui.bar);
     /* Whatever is said above the bar, by any part of the editor, sends it away and lets it back. */
     new MutationObserver(nudgePlace).observe(ui.over, { childList: true, characterData: true, subtree: true });
+    var quiet = 0;
+    var later = function () { window.clearTimeout(quiet); quiet = window.setTimeout(function () { if (nudge.now && nudge.wrap.hidden) nudgePlace(); }, 150); };
+    document.addEventListener("focusin", later);
+    window.addEventListener("scroll", later, { passive: true });
     window.addEventListener("pointerdown", nudgeDown, true);
     ["pointerup", "pointercancel", "click", "blur"].forEach(function (name) { window.addEventListener(name, nudgeUp, true); });
   };

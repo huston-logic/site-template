@@ -575,7 +575,10 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     clear(host);
     host.appendChild(el("p", "help", "Checking\u2026"));
     announce("Checking\u2026");
-    var undo = function (text) { clear(host); lgLock(false); err.textContent = text; };
+    /* The version that was picked is gone from the row: the cursor waits on the row's own button. */
+    var own = host.parentNode ? host.parentNode.querySelector("[data-act=fix]") : null;
+    if (own) own.focus({ preventScroll: true });
+    var undo = function (text) { clear(host); lgLock(false); err.textContent = text; if (own && own.isConnected) own.focus({ preventScroll: true }); };
     api("POST", "/owner/edit/draft", { page: w.page, pointer: w.pointer, value: value }).then(function (res) {
       if (!res.ok) { if (run === LG.run) undo(words(res.problems, res.message || "That could not be saved.")); return null; }
       return refresh().then(function () { return run === LG.run ? lgLook(run, null, i, true) : null; });
@@ -744,7 +747,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     var ctl = {
       busy: function (on) { lgLock(on); },
       error: function (text) { err.textContent = text || ""; lgPad(); },
-      close: function () { lgHush(); closeSheet({ noFocus: true }); ui.heading.focus({ preventScroll: true }); }
+      close: function () { lgHush(); closeSheet({ noFocus: true }); toBar(); }
     };
     acts.appendChild(go);
     if (n > 0) acts.appendChild(button("Keep editing", "", function () { closeSheet({}); }));

@@ -109,6 +109,23 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     fur.hosts.forEach(function (h) { if (h.key === key && h.btn) h.btn.focus({ preventScroll: true }); });
   }
 
+  function nameThing(thing) {
+    var words1 = ownWordsOf(thing);
+    thing.btn.setAttribute("aria-label", (words1 || thing.name) + ": options");
+    thing.says.textContent = words1 ? thing.name + (thing.part ? ", in " + thing.part : "") : thing.part ? "In " + thing.part : "";
+  }
+  /* The first words an item shows, cut at 40 letters; "" for one that shows none, such as a photo. A post's title is in no field here, so there it is read off the page. */
+  function ownWordsOf(thing) {
+    if (thing.fresh) return cutWords(thing.fresh.name, 40);
+    var found = "";
+    /* A word every item of the list shows ("Before") is not its own. */
+    var mine = thing.list ? "/blocks/" + thing.list.block + "/content" + thing.list.pointer + "/" : "";
+    slots.forEach(function (s) {
+      if (!found && s.node.isConnected && thing.el.contains(s.node) && s.full.indexOf(mine) === 0 && s.field.kind === "text" && s.field.word !== "Date") found = cutWords(visible(s, shown(s)), 40);
+    });
+    var head = found || thing.list ? null : thing.el.querySelector("h2,h3,h4");
+    return found || (head ? cutWords(head.textContent, 40) : "");
+  }
   /* The three dots at an item's top corner. The host takes no room: it is placed over the corner, inside the item so Tab meets it there. */
   function addHandle(thing) {
     var host = el("div", "");
@@ -119,13 +136,11 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var pill = el("span", "");
     pill.appendChild(icon("dots"));
     b.appendChild(pill);
-    b.setAttribute("aria-label", thing.name + ": options");
-    if (thing.part) {
-      var where = el("span", "sr", "In " + thing.part);
-      where.id = "hl-dots-part";
-      made.root.appendChild(where);
-      b.setAttribute("aria-describedby", where.id);
-    }
+    /* Named by its own first words (nameThings), and by its kind and place where it has none; the place and the part are read after. */
+    thing.says = el("span", "sr");
+    thing.says.id = "hl-dots-part";
+    made.root.appendChild(thing.says);
+    b.setAttribute("aria-describedby", thing.says.id);
     b.setAttribute("aria-haspopup", "dialog");
     made.root.appendChild(b);
     /* Words that are an item by themselves are typed over, so nothing is put inside them. */
@@ -134,6 +149,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     made.btn = b;
     thing.btn = b;
     fur.things.push(thing);
+    nameThing(thing);
   }
   /* Half above the item's top edge, so it covers no price at the end of the first line; and never up over the end of what stands above, which is another thing to tap. The dots keep their place where the target moves down. */
   function positionHandles() {
@@ -177,6 +193,20 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     });
   }
 
+  /* A new page that holds only its name: one plain way on under it, to the list of sections. */
+  function drawFirstPart() {
+    var live = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; }) && st.layout ? liveEntries() : [];
+    var wrap = live.length === 1 ? wrapOf(live[0].key) : null;
+    var title = wrap ? wrap.querySelector("h1") : null;
+    if (!title) return;
+    addButton(title, "part", "Add a part to this page", "", function () {
+      var b = fur.hosts.filter(function (h) { return h.key === "part"; })[0];
+      openSheet(Object.assign(sectionCtx(wrap, live[0].key), b ? { node: b.btn } : {}), "more");
+      sh.tile = "new";
+      openPickerView(live[0], true);
+    });
+  }
+
   function drawFurniture() {
     dropFurniture();
     /* Nothing can be added or moved while a change goes live. */
@@ -191,6 +221,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       drawDay(wrap, key);
       drawEnded(wrap, key, e);
     });
+    drawFirstPart();
     furnitureShown();
     positionHandles();
   }
@@ -459,6 +490,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   var listsBaseUpdate = update;
   update = function () {
     listsBaseUpdate();
+    fur.things.forEach(nameThing);
     handlesShown();
   };
   var listsBaseOpen = openSheet;
@@ -870,7 +902,6 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     line1.setAttribute("role", "status");
     var tell = function () {
       line1.textContent = ends && day.value ? HLWords.endsNote(day.value, siteToday(), comesDownAlone()) : "";
-      line1.hidden = line1.textContent === "";
       if (session) session.measure = true;
     };
     tell();
@@ -1128,10 +1159,19 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     standIn(node);
     node.setAttribute("data-hl-skipped", "");
   }
+  /* While a new item is made, all of it stands below the card, the lines typed before too. */
+  cardUnder = function () { return pend && pend.el.isConnected ? pend.el : session.slot.node; };
   function pendSlot(f) {
     var node = pend.nodes[f.name];
     var full = "/blocks/" + pend.list.block + "/content" + pend.list.pointer + "/@0/" + f.name;
     return { node: node || pend.el, nowhere: !node, field: { pointer: full, kind: "text", word: f.word, label: f.word, max: f.max || 200, min: 1, required: f.required, value: pend.values[f.name] || "" }, full: full, target: pagePath, ptr: full, orig: null, painted: false, arrow: "", hrefOrig: null, lookOrig: null, pending: f };
+  }
+  /* What a card of a new item is part of, read before its own name: "New question, step 1 of 2:". */
+  function stepLead() {
+    var lead = el("span", "sr", "New " + itemOne(pend.list) + (pend.steps.length > 1 ? ", step " + (pend.at + 1) + " of " + pend.steps.length : "") + ": ");
+    lead.id = "hl-card-step";
+    session.card.insertBefore(lead, session.card.firstChild);
+    session.card.setAttribute("aria-labelledby", lead.id + " hl-card-label");
   }
   function openStep(at, message) {
     pend.at = at;
@@ -1161,6 +1201,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       };
       session.ta.addEventListener("input", function () { session.ta.removeAttribute("aria-invalid"); });
     }
+    /* An item that is one screen of photos is named for the item already. */
+    if (session && (!step.photos || pend.steps.length > 1)) stepLead();
     if (message && session) session.err.textContent = message;
   }
   function boxLabel(f) {
@@ -1197,10 +1239,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   function showNew(node) {
     var go = function () {
       if (!node.isConnected) return;
-      var r = node.getBoundingClientRect();
-      var top = 96;
-      var room = window.innerHeight - ui.bar.offsetHeight - 16 - top;
-      window.scrollBy({ top: Math.round(r.top - top - Math.max(0, (room - r.height) / 2)), behavior: "instant" });
+      window.scrollBy({ top: Math.round(scrollFor(node, window.innerHeight - ui.bar.offsetHeight, true)), behavior: "instant" });
     };
     go();
     if (sh.ignorePop > 0) window.addEventListener("popstate", function () { window.requestAnimationFrame(go); }, { once: true });

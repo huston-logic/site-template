@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE, HEADLINE_LABEL, ownerSession, sheet, openAsk, press } from "./edit-sheet-support";
+import { activate, assets, axeClean, changeWords, holdBack, SECOND_TEXT, headline, HEADLINE, HEADLINE_LABEL, ownerSession, sheet, openAsk, press } from "./edit-sheet-support";
 
 // Edit mode build 10, PR D at 390 wide, signed in as the owner, with the rig's scripted fake AI: the events page ask (V3) with its
 // two-part say-back and three choices, and the show-what-changed tour (A1) for an ask whose changes are far apart. Nothing is
@@ -218,6 +218,30 @@ test.describe("the note never loses a press on Undo or Drop it, signed in, at 39
     await expect(headline(page)).toHaveText(original);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await expect(changed).toHaveCount(0);
+  });
+
+  test("Undo in the note never takes the focus back from where the keyboard has gone meanwhile", async ({ page, context, browserName }) => {
+    const bar = await start(page, context, browserName);
+    // A change before the ask, so that Undo in the bar has something left to do.
+    const second = page.locator(SECOND_TEXT.selector).first();
+    await changeWords(page, second, false, "Words of my own");
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+    const view = await send(page, "Make me a tour of fresh words", false);
+    await activate(page, view.getByRole("button", { name: "Build", exact: true }), false);
+    const undo = note(page).getByRole("button", { name: "Undo", exact: true });
+    await expect(undo).toBeVisible();
+    const answer = await holdBack(page, "**/owner/edit/history");
+    const asked = page.waitForRequest("**/owner/edit/history");
+    await undo.focus();
+    await page.keyboard.press("Enter");
+    await asked;
+    await second.focus();
+    await page.keyboard.press("Shift");
+    answer.letGo();
+    await expect(note(page)).toHaveCount(0);
+    await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
+    await expect(second).toBeFocused();
   });
 
   test("while words are typed in place the note says to finish them first", async ({ page, context, browserName }, testInfo) => {

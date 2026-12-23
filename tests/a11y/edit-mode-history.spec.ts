@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, ownerSession, otherPageUrl, OTHER_PAGE, press, SECOND_LABEL, SECOND_TEXT, sheet, openMore, fromChanges, closeChanges } from "./edit-sheet-support";
+import { activate, holdBack, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, ownerSession, otherPageUrl, OTHER_PAGE, press, SECOND_LABEL, SECOND_TEXT, sheet, openMore, fromChanges, closeChanges } from "./edit-sheet-support";
 
 // Edit mode, build 9 (F1 and F2) in a real browser at 390 wide, signed in as the owner: Undo and Redo for unpublished changes, named
 // by their step, and the bar's count as a button that opens the change list in the sheet (newest first, a link per row that outlines
@@ -176,6 +176,33 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const after = await page.locator("[data-hl-page] > [data-hl-b]").evaluateAll((nodes) => nodes.filter((n) => getComputedStyle(n).display !== "none").map((n) => n.getAttribute("data-block")));
     expect(after).toEqual(before);
+  });
+
+  test("Undo never takes the focus back from where the keyboard has gone meanwhile", async ({ page }) => {
+    await page.goto("/");
+    const bar = page.getByRole("region", { name: "Edit mode" });
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    for (const words of [NEW_HEADLINE, SECOND]) await changeWords(page, headline(page), false, words);
+    const undo = bar.getByRole("button", { name: /^Undo/ });
+    const answer = await holdBack(page, "**/owner/edit/history");
+    const asked = page.waitForRequest("**/owner/edit/history", { timeout: 5_000 });
+    await expect(undo).toBeEnabled();
+    await undo.focus();
+    await expect(undo).toBeFocused();
+    await page.keyboard.press("Enter");
+    await asked;
+    await headline(page).focus();
+    await page.keyboard.press("Tab");
+    const at = await page.evaluateHandle(() => document.activeElement);
+    answer.letGo();
+    await expect(headline(page)).toHaveText(NEW_HEADLINE);
+    await expect(bar.getByText(/^Undid: /)).toBeVisible();
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
+    expect(await at.evaluate((node) => node === document.activeElement)).toBe(true);
+    // Left alone, the focus stays on Undo.
+    await undo.focus();
+    await page.keyboard.press("Enter");
+    await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 
   test("the button says Undo and its name the whole step; with nothing left, focus goes to the way to Redo", async ({ page }, testInfo) => {

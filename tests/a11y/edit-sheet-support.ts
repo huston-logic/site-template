@@ -281,7 +281,7 @@ export const DESIGNED: { text: TappableText; now: string; others: string[] } | n
   : null;
 
 /** Another live page of this site: the first page file that is not Home and has a section with words. `name` is what the editor calls it (its menu name, else its title). */
-interface PageFile { path?: string; title?: string; status?: string; menu?: { label?: string }; blocks?: { type?: unknown }[] }
+interface PageFile { path?: string; title?: string; status?: string; menu?: { label?: string; places?: string[] }; blocks?: { type?: unknown }[] }
 const liveFiles = readdirSync("src/content/pages")
   .filter((file) => file.endsWith(".json"))
   .map((file) => ({ ...(JSON.parse(readFileSync(`src/content/pages/${file}`, "utf8")) as PageFile), file }))
@@ -291,6 +291,10 @@ if (!otherFile) throw new Error("The specs need a second live page with a sectio
 export const OTHER_PAGE = { file: `src/content/pages/${otherFile.file}`, path: otherFile.path as string, name: otherFile.menu?.label ?? otherFile.title ?? (otherFile.path as string), text: firstTextOf(otherFile.blocks?.[0]?.type as string) };
 /** The address pattern of that page, as a RegExp that allows a trailing slash. */
 export const otherPageUrl = (suffix = ""): RegExp => new RegExp(`${OTHER_PAGE.path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/?${suffix}$`);
+
+/** A live page other than Home that both the header's menu and the footer's link to; null on a site with none, or whose menu is code. */
+const menuFile = SITE.fixedMenu ? undefined : liveFiles.find((file) => file.path !== "/" && ["header", "footer"].every((place) => file.menu?.places?.includes(place)));
+export const MENU_PAGE: { path: string; label: string } | null = menuFile ? { path: menuFile.path as string, label: String(menuFile.menu?.label) } : null;
 
 /** This site's blog: whether the build has the template's example post page. A site whose blog is off (its page file is archived) has none, and says so. */
 export const BLOG_BUILT = existsSync("out/blog/example.html");

@@ -2,6 +2,7 @@
 // tab, prepared words marked Sample; nothing is asked of /owner/ and nothing is sent.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { activate, axeClean, expectNoWrites, isTouch, sheet, subjectAtTop, watch } from "./edit-sheet-support";
+import { THREE, threeByHand } from "./photos-support";
 import { openSample, samplePhoto, type FilePayload } from "./taps/driver";
 
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode demo" });
@@ -51,6 +52,18 @@ test("three photos, sample words, Save: one change, kept across a reload, and on
   // With nothing left to publish, Undo is in the same list.
   await activate(page, sheet(page, "Your changes").getByRole("button", { name: /^Undo/ }), touch);
   await expect(gallery(page).locator('[data-hl-item="new"]')).toHaveCount(3);
+  expectNoWrites(seen);
+});
+
+test("three photos by hand, with only Enter between them", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const seen = watch(page);
+  await openSample(page, browserName);
+  await choose(page, touch, real(3));
+  await threeByHand(page, view(page), touch);
+  await closed(page);
+  await expect(gallery(page).locator('[data-hl-item="new"]')).toHaveCount(3);
+  for (const words of THREE) await expect(gallery(page).locator(`[data-hl-item="new"] img[alt="${words}"]`)).toHaveCount(1);
   expectNoWrites(seen);
 });
 

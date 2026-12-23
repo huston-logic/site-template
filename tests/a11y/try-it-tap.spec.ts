@@ -79,7 +79,14 @@ test("a button's words are typed at once, with where it goes beside Done", async
   await typingBox(page, touch);
   await axeClean(page);
   await press(page.getByRole("button", { name: /^Where it goes: / }), touch);
-  await expect(sheet(page, "Change where it goes")).toBeVisible();
+  const goes = sheet(page, "Change where it goes");
+  await expect(goes).toBeVisible();
+  // An address typed without its https:// just works.
+  await goes.getByLabel("Web address").fill("orders.example.com/order");
+  await press(goes.getByRole("button", { name: "Use this address" }), touch);
+  await expect(goes).toBeHidden();
+  await expect(page.locator('main a:has([data-hl-f$="/label"])').first()).toHaveAttribute("href", "https://orders.example.com/order");
+  await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
 });
 
 test("words that are too long: one prepared shorter version, marked as a sample where it opens", async ({ page }, testInfo) => {

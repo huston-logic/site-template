@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { commandServer, describeHit, parseArgs, parseBody, photosFor, pickedValue, setPicker } from "./owner-sim.mjs";
+import { cameraRoll, commandServer, describeHit, parseArgs, parseBody, photosFor, pickedValue, setPicker } from "./owner-sim.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./owner-sim.mjs", import.meta.url));
 const hit = (over) => ({ tag: "div", role: "", label: "", text: "", alt: "", type: "", inEditor: false, ...over });
@@ -104,4 +104,13 @@ test("a chooser for one photo gets one; a chooser for several gets several diffe
   assert.deepEqual(photosFor(false, roll), ["a.jpg"]);
   assert.deepEqual(photosFor(true, roll), ["a.jpg", "b.jpg", "c.jpg", "d.jpg"]);
   assert.deepEqual(photosFor(true, ["only.jpg"]), ["only.jpg"]);
+});
+
+test("each chooser for one photo gets the next of the roll, so a before and an after differ", () => {
+  const roll = ["a.jpg", "b.jpg", "c.jpg"];
+  assert.deepEqual([0, 1, 2, 3].map((given) => photosFor(false, roll, given)), [["a.jpg"], ["b.jpg"], ["c.jpg"], ["a.jpg"]]);
+  const next = cameraRoll(roll);
+  assert.deepEqual([next(false), next(true), next(false), next(false), next(false)], [["a.jpg"], ["a.jpg", "b.jpg", "c.jpg"], ["b.jpg"], ["c.jpg"], ["a.jpg"]]);
+  // Each session has a roll of its own.
+  assert.deepEqual(cameraRoll(roll)(false), ["a.jpg"]);
 });

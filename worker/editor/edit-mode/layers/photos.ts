@@ -513,8 +513,16 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
         ctx.fill(said, wrong);
       });
     };
+    /* Enter goes on to the next box, as the keyboard's own key says; from the last one to Save, which it never presses. An open caption is a stop. */
+    var photoNext = function (e, i, fromCaption) {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      var said = fromCaption ? null : boxes[i].side.querySelector("input");
+      (said || (boxes[i + 1] ? boxes[i + 1].box : save)).focus();
+    };
     var caption = (list.fields || []).filter(function (f) { return f.kind === "text" && !f.required; })[0] || null;
     var ul = el("ul", "nphotos");
+    ul.setAttribute("role", "list");
     ul.setAttribute("aria-label", "Your new photos");
     ctx.photos.forEach(function (photo, i) {
       var li = el("li", "nphoto");
@@ -544,12 +552,14 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
         box.style.height = "";
         if (box.scrollHeight > box.clientHeight) box.style.height = box.scrollHeight + 2 + "px";
       };
-      box.addEventListener("input", function () { photo.alt = box.value.replace(/[\r\n]+/g, " "); freeError(box); marked(); ready(); });
+      box.setAttribute("enterkeyhint", i < ctx.photos.length - 1 ? "next" : "done");
+      box.addEventListener("keydown", function (e) { photoNext(e, i, false); });
+      box.addEventListener("input", function () { oneLine(box); photo.alt = box.value; freeError(box); marked(); ready(); });
       side.appendChild(lab);
       side.appendChild(box);
       side.appendChild(mark);
       var said1 = PHOTO_SAMPLE ? [mark.id] : [];
-      if (caption) captionBox(side, photo, caption, i, number);
+      if (caption) captionBox(side, photo, caption, i, number, function (e) { photoNext(e, i, true); }, i < ctx.photos.length - 1);
       var under = null;
       if (photo.small) {
         var small = el("p", "smallline", SMALL_PHOTO);
@@ -571,7 +581,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
       li.appendChild(side);
       if (under) li.appendChild(under);
       ul.appendChild(li);
-      boxes.push({ box: box, photo: photo, marked: marked });
+      boxes.push({ box: box, side: side, photo: photo, marked: marked });
     });
     host.appendChild(ul);
     var why = el("p", "why", "Each photo needs a few words for people who can't see it.");
@@ -679,8 +689,16 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     sh.err = err;
     sh.finish = { typed: function () { return true; }, save: send };
   }
+  /* A description is one line: a line break that was pasted is a space, and the caret stays where it was. */
+  function oneLine(box) {
+    var now = box.value.replace(/(?:\r\n|\r|\n)+/g, " ");
+    if (now === box.value) return;
+    var end = box.value.slice(0, box.selectionEnd).replace(/(?:\r\n|\r|\n)+/g, " ").length;
+    box.value = now;
+    box.setSelectionRange(end, end);
+  }
   /* A caption is wanted now and then: one quiet button, and its box once it is pressed. */
-  function captionBox(side, photo, field, i, number) {
+  function captionBox(side, photo, field, i, number, onKey, more1) {
     var id = "hl-photo-caption-" + i;
     var show = function () {
       var lab = el("label", "fld", "Caption (optional)");
@@ -692,6 +710,8 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
       inp.setAttribute("maxlength", String(field.max || 140));
       inp.value = photo.caption;
       lab.setAttribute("for", id);
+      inp.setAttribute("enterkeyhint", more1 ? "next" : "done");
+      inp.addEventListener("keydown", onKey);
       inp.addEventListener("input", function () { photo.caption = inp.value; });
       side.insertBefore(lab, more);
       side.insertBefore(inp, more);
