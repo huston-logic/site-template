@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { comesDownOnItsOwn } from "../timed.ts";
 import { connectionRows, presentSecretNames, type ConnectionsConfig } from "./connections.ts";
 
 const off: ConnectionsConfig = { destination: "sheet", sheetWriter: "apps-script", payments: null, booking: null, editor: { ask: { enabled: false } } };
 const by = (rows: ReturnType<typeof connectionRows>, name: string) => rows.find((row) => row.name === name);
 
-test("six rows in a fixed order", () => {
-  assert.deepEqual(connectionRows(off, new Set()).map((row) => row.name), ["Form messages", "Google Analytics", "Google Search Console", "Payments", "Booking", "Ask box"]);
+test("seven rows in a fixed order", () => {
+  assert.deepEqual(connectionRows(off, new Set()).map((row) => row.name), ["Form messages", "Google Analytics", "Google Search Console", "Payments", "Booking", "Ask box", "Comes down on its own"]);
 });
 
 test("form messages are connected only when every secret of the destination is present", () => {
@@ -29,6 +30,24 @@ test("payments, booking and the ask box need their setting and their secrets", (
   assert.equal(by(connectionRows(off, new Set(["GOOGLE_SERVICE_ACCOUNT_KEY", "ANTHROPIC_API_KEY"])), "Booking")?.connected, false, "a key alone does not turn a feature on");
   assert.equal(by(connectionRows(on, new Set(["ANTHROPIC_API_KEY"])), "Ask box")?.connected, true);
   assert.equal(by(connectionRows(off, new Set(["ANTHROPIC_API_KEY"])), "Ask box")?.connected, false);
+});
+
+test("comes down on its own: connected only when the timer would really post, and the address never shows", () => {
+  const on = { ...off, timed: { rebuild: true } };
+  const HOOK = "https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/0123456789abcdef";
+  const row = (config: ConnectionsConfig, hook?: string) => by(connectionRows(config, new Set(), comesDownOnItsOwn(config, hook === undefined ? {} : { REBUILD_HOOK_URL: hook })), "Comes down on its own");
+  assert.equal(row(off, HOOK)?.connected, false);
+  assert.equal(row(off, HOOK)?.line, "Not turned on for this site.");
+  assert.equal(row(on, HOOK)?.connected, true);
+  for (const hook of [undefined, "", `${HOOK}/`, `${HOOK}?x=1`, "https://example.test/hook"]) {
+    assert.equal(row(on, hook)?.connected, false, String(hook));
+    assert.equal(row(on, hook)?.line, "Not set up yet. Huston Logic connects it.");
+  }
+  const shown = JSON.stringify(row(on, HOOK));
+  const address = new URL(HOOK);
+  for (const part of [address.host, address.pathname, "0123456789abcdef", "http"]) {
+    assert.ok(!shown.includes(part), `no part of the address shows (${part})`);
+  }
 });
 
 test("the Google rows: Connected only with the setting and the service account secret, never showing an id", () => {

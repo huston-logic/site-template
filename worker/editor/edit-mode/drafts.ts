@@ -5,13 +5,15 @@ import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition } fro
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
-import { businessState, type BusinessState } from "../../../src/edit-mode/business-state.ts";
+import { blocksShowHours, businessState, googleProfile, type BusinessState } from "../../../src/edit-mode/business-state.ts";
 import { quickJobs, quickOrder, siteViewOf, type QuickJob } from "../../../src/edit-mode/capabilities.ts";
-import { BUSINESS_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
+import { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
+import { isAnnouncementDay, isAnnouncementWords, onItsOwn, partLine, partsOf, takenBack } from "../../../src/edit-mode/day-off.ts";
 import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
-import { blockFields, valueAt, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
+import { blockFields, valueAt, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { EMPTY_LINE, UNFIT, aThing, changeName, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
 import { ITEM_ADD, ITEM_LINK, ITEM_WORD, TESTIMONIAL_WHY, linkProblem, newItemFor } from "../../../src/edit-mode/item-forms.ts";
@@ -111,6 +113,12 @@ export interface Edit {
   before: unknown;
   /** What the owner reads for the thing that changed ("Headline", "Question 2, answer"). */
   label: string;
+  /** Only on the announcement's last day, when it was set by the save that set the words (a closure's day, or a passed day cleared): taking the words back takes it back too. `own` is the last day the owner had set alone before that, which then returns. */
+  withWords?: { own: { value: unknown } | null };
+  /** Only on the announcement's words, when a closure put them over an announcement with a link: that link is about the old words, so it goes with them, and taking the words back brings it back. */
+  dropsLink?: true;
+  /** Only on the announcement's words and last day, when they were saved with a day off: they are parts of that change (src/edit-mode/day-off.ts). */
+  withHours?: true;
 }
 
 /** One pointer the last ask touched, with the edit it replaced (null when the draft had none there). */
@@ -165,7 +173,7 @@ export type EditorField = EditableField & Partial<OwnerNames> & { value: unknown
 /** A document's editable fields (state answer): see src/edit-mode/doc-fields.ts. */
 export interface EditorDoc {
   key: string;
-  fields: EditorField[];
+  fields: (EditableDocField & { value: unknown })[];
   /** A video's or an episode's address (build 9, T2): the screen that changes it checks the address on the embed allowlist. */
   link?: { pointer: string; label: string; kind: "video" | "audio"; value: string; max: number };
   /** A catalog piece with the draft applied (catalog editing): the fields that are not words, for the Piece screen. */
@@ -238,12 +246,20 @@ export interface EditStateData {
   uploads?: StateUpload[] | null;
   /** The brand with the draft's brand edits applied. Absent from a status answer; null when the site's brand file cannot be read. */
   brand?: BrandState | null;
-  /** The documents asked for with `docs`, only those that are live and have editable fields; absent from a status answer. */
+  /** The documents asked for with `docs`, only those that are live and have editable fields, and always the announcement (`settings:notice`, empty or not) on a page that can be edited; absent from a status answer. */
   docs?: EditorDoc[];
   /** The business facts and the voice with the draft applied (build 8, V2 and V3). Absent from a status answer. */
   business?: BusinessState;
   /** Quick changes (build 12, 8.1): the jobs this site can do, in the order to show them. Absent from a status answer. */
   jobs?: QuickJob[];
+  /** Whether a live page shows the opening hours, with the draft applied (build 12, 6.2): where none does, a closure is always announced too. Absent from a status answer. */
+  showsHours?: boolean;
+  /** Where the owner updates the same hours on Google (build 12, 6.5). Absent from a status answer. */
+  google?: string;
+  /** `auto`: a thing with a last day comes off the site on its own (`timed.rebuild` is on and the deploy hook is set); else at the next publish. */
+  timed: { auto: boolean };
+  /** The date it is for the business (YYYY-MM-DD in its time zone), so a day picked or typed in the editor means the same day here. */
+  today: string;
   draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null; changes?: ChangeRow[] };
   /** What Undo and Redo would do now, in plain words (build 9, F1); null when there is nothing to undo or redo. */
   history: HistoryLabels;
@@ -307,6 +323,30 @@ export interface HistoryData {
 
 export interface EditSaveData {
   count: number;
+}
+
+/** One closure or day with different hours (build 12, 6.3). `entry` is a SpecialHours, still unchecked. */
+export interface ClosureInput {
+  entry: unknown;
+  /** Present: also say so at the top of the site, in these words, or in the standard ones when `text` is missing or empty. */
+  announce?: { text?: unknown } | null;
+  /** The days of the entry this one takes the place of, when the owner changes one's dates. */
+  replaces?: unknown;
+  /** The announcement already says so in the owner's words: it is left as it is, and gets the closure's last day when it has none. */
+  until?: unknown;
+}
+
+export interface ClosureSaveData {
+  count: number;
+  /** "closed Thursday, November 26": what was saved, for "Done: ...". */
+  closure: string;
+  /** The announcement was set too: the owner asked, or no page of the site shows its hours. */
+  announced: boolean;
+  /** The announcement's words when `announced`, else null. */
+  text: string | null;
+  showsHours: boolean;
+  /** What is different in the draft now; empty when all of it was already so. */
+  changed: { page: string; pointer: string; label: string }[];
 }
 
 export interface LayoutSaveData {
@@ -528,6 +568,8 @@ export interface DraftDeps {
   photoBytes?: number;
   /** Today (YYYY-MM-DD) in the site's business time zone; a new item's date. Defaults to today in UTC. */
   today?: () => string;
+  /** `timed.rebuild` is on and the deploy hook is set (worker/timed.ts): things with a last day come down on their own. */
+  timedAuto?: boolean;
   /** Catalog editing is on (`editor.editMode.catalog`): catalog pieces are draft targets and the catalog routes answer. */
   catalog?: boolean;
   /** Which features are set up, for the jobs Quick changes offers; missing means none of them. */
@@ -540,10 +582,13 @@ export interface DraftMethods {
   /** `path` null is the light status answer: the draft and the change states without reading the site. */
   editState(owner: Owner, path: string | null, docs?: readonly string[]): Promise<ToolResult<EditStateData | null>>;
   /** `page` is the target: a page path or a document key. */
-  editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
+  /** `endsOn` only with the announcement's words: both are saved together, as one step. */
+  editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown; endsOn?: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
   editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[], options?: { label?: string }): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
+  /** A day off or different hours, and the announcement when asked or when no page shows the hours: one step of history (build 12, 6.3). `fromAsk` makes it the last ask, so it can be dropped. */
+  saveClosure(owner: Owner, input: ClosureInput, options?: { fromAsk?: boolean; label?: string }): Promise<ToolResult<ClosureSaveData | { problems: string[] } | null>>;
   /** What Undo and Redo would do now, in plain words: one read of the draft, no site read (build 9, F1). */
   historyLabels(owner: Owner): Promise<HistoryLabels>;
   /** Undo or Redo the newest step of the draft's history (build 9, F1). `expect` is the stamp (`undoAt` or `redoAt`) of the step the owner saw; another step on top is refused. */
@@ -614,7 +659,9 @@ const problemsOf = (problems: string[]): ToolResult<{ problems: string[] }> => f
 function parseEdit(value: unknown): Edit | null {
   if (!isObject(value) || typeof value.page !== "string" || typeof value.pointer !== "string" || typeof value.label !== "string") return null;
   if (!("value" in value) || !("before" in value)) return null;
-  return { page: value.page, pointer: value.pointer, value: value.value, before: value.before, label: value.label };
+  const mark = isObject(value.withWords) ? value.withWords : null;
+  const withWords = mark === null ? {} : { withWords: { own: isObject(mark.own) && "value" in mark.own ? { value: mark.own.value } : null } };
+  return { page: value.page, pointer: value.pointer, value: value.value, before: value.before, label: value.label, ...withWords, ...(value.dropsLink === true ? { dropsLink: true as const } : {}), ...(value.withHours === true ? { withHours: true as const } : {}) };
 }
 
 function parseEdits(value: unknown): Edit[] | null {
@@ -760,12 +807,15 @@ function whereIs(target: string): string {
   if (target === BRAND_TARGET) return "your brand";
   const doc = parseDocKey(target);
   if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
-  return doc?.name === "voice" ? "your voice" : doc?.name === "pricing" ? "your prices" : "your business details";
+  return doc?.name === "voice" ? "your voice" : doc?.name === "pricing" ? "your prices" : doc?.name === "notice" ? "your announcement" : "your business details";
 }
+
+const SPECIAL_POINTER = "/specialHours";
 
 /** The business facts that are not plain text fields: the owner changes each whole (build 8, V2). */
 const FACT_FIELDS = [
   { pointer: "/hours", label: "Opening hours" },
+  { pointer: SPECIAL_POINTER, label: "Days off and different hours" },
   { pointer: "/social", label: "Social links" },
   { pointer: "/serviceArea", label: "Service area" },
   { pointer: "/address", label: "Address" },
@@ -774,14 +824,17 @@ const FACT_FIELDS = [
 const factField = (pointer: string) => FACT_FIELDS.find((field) => field.pointer === pointer);
 const ADDRESS_LINE_RE = /^\/address\/(0|[1-9][0-9]*)$/;
 const LINE_BREAK = /[\r\n]/;
+const PAST_DAY = "Pick today or a later day.";
+const WORDS_FIRST = "Write the announcement first, then pick its last day.";
 
 /** Where a missing value reads as nothing: no hours, no links, no service area, an empty voice field. */
 function missingValue(target: string, pointer: string): unknown {
   if (isCatalogKey(target)) return pointer === "/filters" ? {} : pointer === "/available" ? null : pointer === "/options" ? [] : undefined;
   if (target === PRICING_KEY) return pointer === "/amounts" ? {} : PRICING_PIECE_RE.test(pointer) ? null : undefined;
   if (target === VOICE_KEY) return "";
+  if (target === NOTICE_KEY) return pointer === "/endsOn" ? null : "";
   if (target !== BUSINESS_KEY) return undefined;
-  return pointer === "/hours" ? null : pointer === "/social" ? [] : pointer === "/serviceArea" || pointer === "/hoursNote" ? "" : undefined;
+  return pointer === "/hours" ? null : pointer === "/social" || pointer === SPECIAL_POINTER ? [] : pointer === "/serviceArea" || pointer === "/hoursNote" ? "" : undefined;
 }
 
 /** A document with the draft's edits on it applied (what a state answer and the AI are told). */
@@ -1002,8 +1055,65 @@ function locateVoice(snapshot: Snapshot, pointer: string, value: unknown): Locat
   return problem ? { ok: false, problem } : checked;
 }
 
-/** The business facts that are more than one line of text: opening hours, social links, the service area and the whole address. */
-function locateFact(snapshot: Snapshot, pointer: string, value: unknown): Located {
+/** The announcement after these edits: emptying its words takes it down, its last day with it. */
+function noticeWith(snapshot: Snapshot, edits: readonly Edit[]): { text: string; endsOn: string | null } {
+  const file = rootOf(snapshot, NOTICE_KEY);
+  const now = { text: isObject(file) && typeof file.text === "string" ? file.text.trim() : "", endsOn: isObject(file) && typeof file.endsOn === "string" ? file.endsOn : null };
+  for (const edit of edits) {
+    if (edit.page !== NOTICE_KEY) continue;
+    if (edit.pointer === "/endsOn") now.endsOn = typeof edit.value === "string" ? edit.value : null;
+    else now.text = typeof edit.value === "string" ? edit.value : "";
+    if (now.text === "") now.endsOn = null;
+  }
+  return now;
+}
+
+/** The announcement (build 12, 6.1): its words (empty takes it down) and its last day, today or later, or null for none. */
+function locateNotice(snapshot: Snapshot, pointer: string, value: unknown, today: string): Located {
+  const doc = rootOf(snapshot, NOTICE_KEY);
+  const field = docEditableFields(NOTICE_KEY, doc).find((entry) => entry.pointer === pointer);
+  if (!field) return { ok: false, problem: CANNOT };
+  const current = valueAt(doc, pointer) ?? missingValue(NOTICE_KEY, pointer);
+  if (field.kind === "text") {
+    const checked = checkedText(field, value ?? "", current);
+    if (!checked.ok) return checked;
+    const problem = plainProblem(field.label, String(checked.value));
+    return problem ? { ok: false, problem } : checked;
+  }
+  if (value !== null && !isDay(value)) return { ok: false, problem: "Pick a real day." };
+  if (value !== null && value < today) return { ok: false, problem: PAST_DAY };
+  return { ok: true, field: { pointer, kind: "text", label: field.label, max: 10, min: 0, required: false }, current, value };
+}
+
+
+/** `next` with its last-day edit marked as made by the save that set the words; `edits` is the draft before that save. */
+function markLastDay(edits: readonly Edit[], next: Edit[]): Edit[] {
+  const was = edits.find(isAnnouncementDay);
+  const own = was === undefined ? null : was.withWords ? was.withWords.own : { value: was.value };
+  return next.map((edit) => (isAnnouncementDay(edit) ? { ...edit, withWords: { own } } : edit));
+}
+
+const hasLink = (snapshot: Snapshot): boolean => {
+  const file = rootOf(snapshot, NOTICE_KEY);
+  return isObject(file) && file.link !== undefined;
+};
+const withoutLink = (edits: Edit[]): Edit[] => edits.map((edit) => (isAnnouncementWords(edit) ? { ...edit, dropsLink: true } : edit));
+
+/** An edit to the announcement, already located, with what follows from it: taking it down drops a new last day, and new words drop a last day that has passed (or they would never show). */
+function withNoticeEdit(snapshot: Snapshot, held: Edit[], edits: Edit[], pointer: string, located: Extract<Located, { ok: true }>, today: string): Edit[] {
+  let next = withEdit(edits, held, NOTICE_KEY, pointer, located);
+  if (pointer !== "/text") return next;
+  // A link that went with its words (a closure over them, or taken down) stays off under the next ones.
+  if (edits.some((edit) => isAnnouncementWords(edit) && (edit.dropsLink || (edit.value === "" && hasLink(snapshot))))) next = withoutLink(next);
+  if (located.value === "") return next.filter((edit) => !(edit.page === NOTICE_KEY && edit.pointer === "/endsOn"));
+  const { endsOn } = noticeWith(snapshot, [...held, ...next]);
+  if (endsOn === null || endsOn >= today) return next;
+  const cleared = locateNotice(snapshot, "/endsOn", null, today);
+  return cleared.ok ? markLastDay(edits, withEdit(next, held, NOTICE_KEY, "/endsOn", cleared)) : next;
+}
+
+/** The business facts that are more than one line of text: opening hours, special hours, social links, the service area and the whole address. */
+function locateFact(snapshot: Snapshot, pointer: string, value: unknown, today: string): Located {
   const fact = factField(pointer);
   if (!fact) return { ok: false, problem: CANNOT };
   const doc = rootOf(snapshot, BUSINESS_KEY);
@@ -1011,6 +1121,13 @@ function locateFact(snapshot: Snapshot, pointer: string, value: unknown): Locate
   const shaped: EditableText = { pointer, kind: "text", label: fact.label, max: SERVICE_AREA_MAX, min: 0, required: false };
   const refuse = (problem: string | null): Located | null => (problem === null ? null : { ok: false, problem });
   if (pointer === "/hours") return refuse(checkHours(value)) ?? { ok: true, field: shaped, current, value };
+  if (pointer === SPECIAL_POINTER) {
+    const problems = specialHoursProblems(value, today);
+    if (problems.length > 0) return { ok: false, problem: problems.join(" ") };
+    // Ended entries go at this save, but dropping them alone is no change of the owner's.
+    const next = currentSpecialHours(value, today);
+    return { ok: true, field: shaped, current, value: deepEqual(next, currentSpecialHours(current, today)) ? current : next };
+  }
   if (pointer === "/social") return refuse(checkSocial(value)) ?? { ok: true, field: shaped, current, value };
   if (pointer === "/address") {
     const bad = refuse(checkAddress(value));
@@ -1173,10 +1290,11 @@ function locateHidden(registry: readonly AnyBlockDefinition[], snapshot: Snapsho
 }
 
 /** The field a pointer names on a live page or in a live document, its current value, and the value checked for shape (build 1's per-field checks). */
-function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts = {}, lists: Lists = {}, edits: readonly Edit[] = []): Located {
+function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts = {}, lists: Lists = {}, edits: readonly Edit[] = [], today = new Date().toISOString().slice(0, 10)): Located {
   if (page === BRAND_TARGET) return locateBrand(snapshot, pointer, value);
   if (page === VOICE_KEY) return locateVoice(snapshot, pointer, value);
-  if (page === BUSINESS_KEY && factField(pointer)) return locateFact(snapshot, pointer, value);
+  if (page === BUSINESS_KEY && factField(pointer)) return locateFact(snapshot, pointer, value, today);
+  if (page === NOTICE_KEY) return locateNotice(snapshot, pointer, value, today);
   if (page === PRICING_KEY) return locatePricing(snapshot, pointer, value);
   if (!isPageTarget(page)) {
     const doc = rootOf(snapshot, page);
@@ -1193,7 +1311,7 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
       return { ok: true, field: link, current: valueAt(doc, pointer), value: String(value).trim() };
     }
     const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
-    if (!found) return { ok: false, problem: CANNOT };
+    if (!found || found.kind === "date") return { ok: false, problem: CANNOT };
     const current = valueAt(doc, pointer);
     // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
     if (named?.type === "item" && named.kind === "catalog" && found.kind === "text") return checkedText(found, value, current);
@@ -1289,7 +1407,9 @@ const isLive = (edit: Edit, content: Content): boolean => editIsLive(edit, conte
 const changesIn = (content: Content): number => {
   const covered = coveredBy(content.look, content.edits).length;
   // The edits a look covers count as one change.
-  return countChanges(content.edits.filter((edit) => listEditIsLive(edit, listsOf(content))), content.layouts, content.pages) + countListChanges(listsOf(content), content.layouts, (page) => has(content.pages, page)) + countItemChanges(content.items ?? {}) - Math.max(0, covered - 1);
+  // What was saved together in one step is one change.
+  const parts = partsOf(content.edits);
+  return countChanges(content.edits.filter((edit) => listEditIsLive(edit, listsOf(content)) && !parts.has(edit)), content.layouts, content.pages) + countListChanges(listsOf(content), content.layouts, (page) => has(content.pages, page)) + countItemChanges(content.items ?? {}) - Math.max(0, covered - 1);
 };
 
 const summaryFor = (content: Content): string => {
@@ -1305,6 +1425,14 @@ const summaryFor = (content: Content): string => {
   return text.slice(0, SUMMARY_MAX);
 };
 
+/** One edit's operations: one `set`, or for an announcement taken down the three that leave it empty (a link with no words is refused by the notice's own rules). */
+function setOperations(edit: Edit): unknown[] {
+  if (edit.page !== NOTICE_KEY || edit.pointer !== "/text") return [setOperation(edit)];
+  const set = (pointer: string, value: unknown) => ({ op: "set", settings: "notice", pointer, value });
+  if (edit.value === "") return [set("/text", ""), set("/link", null), set("/endsOn", null)];
+  return [set("/text", edit.value), ...(edit.dropsLink ? [set("/link", null)] : [])];
+}
+
 /** An emptied optional line is "set to nothing", which removes the key from its file. */
 function setOperation(edit: Edit): unknown {
   if (edit.page === BRAND_TARGET) {
@@ -1313,7 +1441,7 @@ function setOperation(edit: Edit): unknown {
     if (field?.kind === "logo") return { op: "set", settings: "brand", pointer: "/logo", value: edit.value };
     return { op: "set_brand_color", role: field?.kind === "color" ? field.role : "brand", value: edit.value };
   }
-  const value = edit.value === "" || (edit.pointer === "/options" && Array.isArray(edit.value) && edit.value.length === 0) ? null : edit.value;
+  const value = edit.value === "" || ((edit.pointer === "/options" || edit.pointer === SPECIAL_POINTER) && Array.isArray(edit.value) && edit.value.length === 0) ? null : edit.value;
   if (isPageTarget(edit.page)) return { op: "set", page: edit.page, pointer: edit.pointer, value };
   const doc = parseDocKey(edit.page);
   if (doc?.type === "settings") return { op: "set", settings: doc.name, pointer: edit.pointer, value };
@@ -1326,7 +1454,7 @@ function setOperation(edit: Edit): unknown {
  * block instead), make no `set`.
  */
 export function operationsFor(content: Content, firstMenuOrder = 10): unknown[] {
-  const sets = content.edits.filter((edit) => newBlockPointer(edit.pointer) === null && !isAddedItemPointer(edit.pointer) && isLive(edit, content)).map(setOperation);
+  const sets = content.edits.filter((edit) => newBlockPointer(edit.pointer) === null && !isAddedItemPointer(edit.pointer) && isLive(edit, content)).flatMap(setOperations);
   // Items in a list are addressed by their original place, so they go right after the sets and before any section is removed or moved.
   const items = listOperations(listsOf(content), content.layouts, (page) => has(content.pages, page), content.edits);
   return [...sets, ...items, ...itemOperations(content.items ?? {}), ...structuralOperations(content.layouts, content.pages, content.edits, firstMenuOrder)];
@@ -1443,13 +1571,18 @@ function whereWords(target: string, names: ReadonlyMap<string, string>): string 
   if (target === BRAND_TARGET) return "Your brand";
   const doc = parseDocKey(target);
   if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
-  return doc?.name === "voice" ? "Your voice" : doc?.name === "pricing" ? "Your prices" : "Your business facts";
+  return doc?.name === "voice" ? "Your voice" : doc?.name === "pricing" ? "Your prices" : doc?.name === "notice" ? "The top of every page" : "Your business facts";
 }
 
 /** The words of one edit's value, for the change list: what it was changed to. */
-function editText(edit: Edit): string {
+function editText(edit: Edit, today: string): string {
   const value = edit.value;
   if (isPageTarget(edit.page) && HIDDEN_RE.test(edit.pointer)) return value === true ? `Hid ${edit.label}` : `Showed again ${edit.label}`;
+  if (edit.page === NOTICE_KEY) {
+    if (edit.pointer === "/endsOn") return typeof value === "string" ? `Announcement: shows until ${shortDate(value, today)}` : "Announcement: no last day";
+    return value === "" ? "Announcement taken down" : `Announcement: ${quote(value)}`;
+  }
+  if (edit.page === BUSINESS_KEY && edit.pointer === SPECIAL_POINTER) return specialHoursChanges(edit.before, value, today).join("; ") || `${edit.label}: changed`;
   if (isPageTarget(edit.page) && isHiddenPointer(edit.pointer)) return value === true ? `Hidden: ${edit.label}` : `Shown again: ${edit.label}`;
   if (typeof value === "string") return value.trim() === "" ? `${edit.label}: removed` : `${edit.label}: ${quote(value)}`;
   if (value === null) return `${edit.label}: removed`;
@@ -1646,6 +1779,7 @@ export function createDrafts(deps: DraftDeps): DraftMethods {
 function build(deps: DraftDeps): Built {
   const { kv, registry } = deps;
   /** A target Edit mode changes: a catalog piece only while catalog editing is on. */
+  const todayNow = (): string => deps.today?.() ?? new Date().toISOString().slice(0, 10);
   const targetOk = (value: unknown): value is string => isTarget(value) && (deps.catalog === true || !(isCatalogKey(value) || value === PRICING_KEY));
   const keyFor = async (owner: Owner): Promise<string> => `editdraft:${await ownerKey(owner.email)}`;
   const historyKeyFor = async (owner: Owner): Promise<string> => `edithist:${await ownerKey(owner.email)}`;
@@ -1935,6 +2069,24 @@ function build(deps: DraftDeps): Built {
     return null;
   }
 
+  /** Whether a live page shows the opening hours once the draft is live: the site has hours, and a business details section is on a page (kept, added or shown again) and not hidden. */
+  function showsHours(snapshot: Snapshot, draft: Draft): boolean {
+    const edits = heldAndDraft(draft);
+    if (!isObject(valueAt(withDraftEdits(rootOf(snapshot, BUSINESS_KEY), BUSINESS_KEY, edits), "/hours"))) return false;
+    if (Object.values(draft.layouts).some((entries) => entries.some((entry) => isNewEntry(entry) && entry.removed !== true && entry.type === "business-details"))) return true;
+    for (const path of snapshot.pages.keys()) {
+      const blocks = livePage(snapshot, path)?.blocks ?? [];
+      if (!blocks.some((block) => isObject(block) && block.type === "business-details")) continue;
+      const gone = new Set((own(draft.layouts, path) ?? []).flatMap((entry) => (!isNewEntry(entry) && entry.removed === true ? [entry.from] : [])));
+      const kept = blocks.map((block, index) => {
+        const hidden = edits.filter((edit) => edit.page === path && edit.pointer === `/blocks/${index}/hidden`).pop();
+        return gone.has(index) ? null : hidden && isObject(block) ? { ...block, hidden: hidden.value === true } : block;
+      });
+      if (blocksShowHours(kept)) return true;
+    }
+    return false;
+  }
+
   function metaState(snapshot: Snapshot, draft: Draft, path: string): { fields: EditorField[] } | null {
     if (livePage(snapshot, path) === null) return null;
     const page = snapshot.pages.get(path);
@@ -2043,12 +2195,12 @@ function build(deps: DraftDeps): Built {
   }
 
   /** One field set on a page or a document: checked, built with the whole draft, then stored. */
-  async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
+  async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown, lastDay?: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
     const addedKey = isCatalogKey(page) ? page.slice("item:".length) : null;
     const addedEntry = addedKey === null ? undefined : draft.items[addedKey];
     if (addedKey !== null && addedEntry && isAdded(addedEntry)) return saveAddedPiece(owner, snapshot, draft, page, pointer, value, addedKey, addedEntry);
     if (deps.fixedMenu && pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
-    const located = locate(registry, page === PRICING_KEY ? withAddedPieces(snapshot, draft.items) : snapshot, page, pointer, value, draft.layouts, draft.lists, draft.edits);
+    const located = locate(registry, page === PRICING_KEY ? withAddedPieces(snapshot, draft.items) : snapshot, page, pointer, value, draft.layouts, draft.lists, draft.edits, todayNow());
     if (!located.ok) return problemsOf([located.problem]);
     if (page === BRAND_TARGET) {
       const refused = await brandProblem(snapshot, draft, pointer, value);
@@ -2059,7 +2211,15 @@ function build(deps: DraftDeps): Built {
     if (rule !== null) return problemsOf([rule]);
     const stale = staleProblems(snapshot, draft);
     if (stale.length > 0) return problemsOf(stale);
-    let edits = withEdit(draft.edits, draft.published?.edits ?? [], page, pointer, located);
+    const held = draft.published?.edits ?? [];
+    if (page === NOTICE_KEY && pointer === "/endsOn" && located.value !== null && noticeWith(snapshot, [...held, ...draft.edits]).text === "") return problemsOf([WORDS_FIRST]);
+    let edits = page === NOTICE_KEY ? withNoticeEdit(snapshot, held, draft.edits, pointer, located, todayNow()) : withEdit(draft.edits, held, page, pointer, located);
+    if (page === NOTICE_KEY && pointer === "/text" && located.value !== "" && lastDay !== undefined) {
+      const day = locateNotice(snapshot, "/endsOn", lastDay, todayNow());
+      if (!day.ok) return problemsOf([day.problem]);
+      edits = markLastDay(draft.edits, withEdit(edits, held, NOTICE_KEY, "/endsOn", day));
+    }
+    if (page === BUSINESS_KEY && pointer === SPECIAL_POINTER) edits = onItsOwn(edits);
     // The whole address replaces any single line changed before it.
     if (page === BUSINESS_KEY && pointer === "/address") edits = edits.filter((edit) => !(edit.page === page && ADDRESS_LINE_RE.test(edit.pointer)));
     const handBrand = page === BRAND_TARGET && isLookPointer(pointer);
@@ -2090,11 +2250,13 @@ function build(deps: DraftDeps): Built {
     const rows: ChangeRow[] = [];
     const add = (row: Omit<ChangeRow, "at">): void => void rows.push({ ...row, at: stamps[row.id] ?? 0 });
     const covered = coveredBy(draft.look, draft.edits);
+    const partOf = partsOf(draft.edits);
     for (const edit of draft.edits) {
-      if (!isLive(edit, draft) || covered.includes(edit)) continue;
+      if (!isLive(edit, draft) || covered.includes(edit) || partOf.has(edit)) continue;
+      const parts = draft.edits.filter((part) => partOf.get(part) === edit).map((part) => partLine(part, todayNow()));
       const onPage = isPageTarget(edit.page);
       const was = wasWords(edit.before, edit.value);
-      add({ ...(was === undefined ? {} : { was }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+      add({ ...(was === undefined ? {} : { was }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, todayNow()), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
     if (draft.look && covered.length > 0) add({ id: "look", text: `Look: ${draft.look.name}`, where: where(BRAND_TARGET), href: null, target: null, back: { route: "revert", body: { page: BRAND_TARGET, pointer: "/look" } } });
     for (const [path, info] of Object.entries(draft.pages)) add({ id: `p:${path}`, text: `New page: ${info.name}`, where: info.name, href: path, target: null, back: { route: "page/drop", body: { path } } });
@@ -2201,7 +2363,8 @@ function build(deps: DraftDeps): Built {
     if (addedPiece && isAdded(addedPiece)) return `${pieceWholeField(pointer)?.label.toLowerCase() ?? pointer.slice(1)} of ${String(addedPiece.added.name ?? "the new piece")}`;
     const edit = edited(after, page, pointer) ?? edited(before, page, pointer);
     const label = lowerFirst(edit?.label ?? "text");
-    if (page === BUSINESS_KEY) return "your business facts";
+    if (page === BUSINESS_KEY) return pointer === SPECIAL_POINTER ? "your days off and different hours" : "your business facts";
+    if (page === NOTICE_KEY) return pointer === "/endsOn" ? "the announcement's last day" : value === "" || value === null ? "took the announcement down" : "the announcement";
     if (page === PRICING_KEY) return "your prices";
     if (page === VOICE_KEY) return "your voice";
     if (page === BRAND_TARGET) return `your ${label}`;
@@ -2460,7 +2623,7 @@ function build(deps: DraftDeps): Built {
         const docs: EditorDoc[] = [];
         if (snapshot !== null) {
           for (const key of [...new Set(docKeys)].slice(0, MAX_DOC_KEYS)) {
-            if (!targetOk(key)) continue;
+            if (!targetOk(key) || key === NOTICE_KEY) continue;
             const addedPiece = isCatalogKey(key) ? draft.items[key.slice("item:".length)] : undefined;
             const doc = addedPiece && isAdded(addedPiece) ? addedPiece.added : rootOf(snapshot, key);
             const fields = docEditableFields(key, doc);
@@ -2472,6 +2635,14 @@ function build(deps: DraftDeps): Built {
             if (fields.length > 0 || link || piece) docs.push({ key, fields: fields.map((field) => ({ ...field, value: valueAt(doc, field.pointer) ?? missingValue(key, field.pointer) })), ...(link ? { link: { ...link, value: String(link.value) } } : {}), ...(piece ? { piece } : {}) });
           }
         }
+        // The announcement comes along on every page that can be edited, so one can be added where none shows. On a page with nothing else to
+        // edit it comes only when the page shows it: the editor says "This page can't be edited here." when no page and no document came.
+        if (snapshot !== null && (found !== null || newPage !== undefined || docs.length > 0 || docKeys.includes(NOTICE_KEY))) {
+          const notice = rootOf(snapshot, NOTICE_KEY);
+          const fields = docEditableFields(NOTICE_KEY, notice);
+          if (fields.length > 0) docs.push({ key: NOTICE_KEY, fields: fields.map((field) => ({ ...field, value: valueAt(notice, field.pointer) ?? missingValue(NOTICE_KEY, field.pointer) })) });
+        }
+        const businessNow = snapshot === null ? null : withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft));
         let publishedDone: EditStateData["publishedDone"] = null;
         if (draft.published && listed !== null) {
           const held = changes.find((entry) => entry.change === draft.published?.change);
@@ -2489,7 +2660,9 @@ function build(deps: DraftDeps): Built {
             : {
                 page: found || newPage ? { path: path ?? "", blocks } : null,
                 docs,
-                business: businessState(withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft)), withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, heldAndDraft(draft))),
+                business: businessState(businessNow, withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, heldAndDraft(draft)), todayNow()),
+                showsHours: showsHours(snapshot, draft),
+                google: googleProfile(businessNow),
                 jobs: jobsOf(snapshot).list,
                 collections: collectionViews(found?.blocks ?? [], draft, path ?? ""),
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
@@ -2501,6 +2674,8 @@ function build(deps: DraftDeps): Built {
                 newPage: newPage ? { path, name: newPage.name, title: newPage.title, description: newPage.description, menu: newPage.menu } : null,
               }),
           newPages: Object.entries(draft.pages).map(([newPath, page]) => ({ path: newPath, name: page.name })),
+          timed: { auto: deps.timedAuto === true },
+          today: todayNow(),
           draft: { edits: draft.edits, count: countOf(draft), review: draft.review ?? null, published: draft.published ?? null, lastAsk, ...(snapshot === null ? {} : { changes: rowsOf(snapshot, draft) }) },
           history: nextLabels(draft.top),
           publishedDone,
@@ -2527,7 +2702,65 @@ function build(deps: DraftDeps): Built {
         if (wholeAddress && line && Array.isArray(wholeAddress.value) && Number(line[1]) < wholeAddress.value.length) {
           return saveAs(owner, snapshot, draft, page, "/address", wholeAddress.value.map((entry: unknown, index: number) => (index === Number(line[1]) ? value : entry)));
         }
-        return saveAs(owner, snapshot, draft, page, pointer, value);
+        return saveAs(owner, snapshot, draft, page, pointer, value, input.endsOn);
+      }, { problems: [GITHUB_DOWN] });
+    },
+
+    async saveClosure(owner, input, options = {}) {
+      return guarded<ClosureSaveData | { problems: string[] }>(async () => {
+        const today = todayNow();
+        const wrong = specialHoursProblems([input.entry], today);
+        if (wrong.length > 0) return problemsOf(wrong);
+        const entry: SpecialHours | undefined = currentSpecialHours([input.entry], today)[0];
+        if (entry === undefined) return problemsOf([PAST_DAY]);
+        const snapshot = await deps.readSite();
+        const draft = await load(owner);
+        const stale = staleProblems(snapshot, draft);
+        if (stale.length > 0) return problemsOf(stale);
+        const held = draft.published?.edits ?? [];
+        const old = isObject(input.replaces) ? input.replaces : null;
+        const listed = currentSpecialHours(valueAt(withDraftEdits(rootOf(snapshot, BUSINESS_KEY), BUSINESS_KEY, heldAndDraft(draft)), SPECIAL_POINTER), today);
+        const kept = listed.filter((item) => !(old !== null && item.from === old.from && item.to === old.to));
+        const hours = locate(registry, snapshot, BUSINESS_KEY, SPECIAL_POINTER, withSpecialHours(kept, entry, today), {}, {}, [], today);
+        if (!hours.ok) return problemsOf([hours.problem]);
+        let edits = onItsOwn(withEdit(draft.edits, held, BUSINESS_KEY, SPECIAL_POINTER, hours));
+
+        const shows = showsHours(snapshot, draft);
+        const announced = isObject(input.announce) || !shows;
+        const given = isObject(input.announce) && typeof input.announce.text === "string" ? input.announce.text.trim() : "";
+        const words = given === "" ? closureNotice(entry, today) : given;
+        if (announced) {
+          for (const [pointer, value] of [["/text", words], ["/endsOn", entry.to]] as const) {
+            const located = locate(registry, snapshot, NOTICE_KEY, pointer, value, {}, {}, [], today);
+            if (!located.ok) return problemsOf([located.problem]);
+            edits = withNoticeEdit(snapshot, held, edits, pointer, located, today);
+          }
+          edits = markLastDay(draft.edits, edits);
+          if (hasLink(snapshot)) edits = withoutLink(edits);
+          edits = edits.map((edit) => (isAnnouncementWords(edit) ? { ...edit, withHours: true } : edit));
+        } else if (input.until === true) {
+          const now = noticeWith(snapshot, [...held, ...edits]);
+          if (now.text !== "" && now.endsOn === null) {
+            const located = locate(registry, snapshot, NOTICE_KEY, "/endsOn", entry.to, {}, {}, [], today);
+            if (!located.ok) return problemsOf([located.problem]);
+            edits = markLastDay(draft.edits, withNoticeEdit(snapshot, held, edits, "/endsOn", located, today)).map((edit) => (isAnnouncementDay(edit) ? { ...edit, withHours: true } : edit));
+          }
+        }
+
+        const touched = [[BUSINESS_KEY, SPECIAL_POINTER], [NOTICE_KEY, "/text"], [NOTICE_KEY, "/endsOn"]].map(([page, pointer]) => {
+          const at = (list: Edit[]): Edit | undefined => list.find((edit) => edit.page === page && edit.pointer === pointer);
+          return { page, pointer, prior: at(draft.edits) ?? null, now: at(edits) };
+        }).filter((item) => !deepEqual(item.prior?.value, item.now?.value));
+        const data = { closure: closureName(entry, today), announced, text: announced ? words : null, showsHours: shows, changed: touched.map(({ page, pointer, now }) => ({ page, pointer, label: now ? editText(now, today) : `Back to what the site has: ${pointer === SPECIAL_POINTER ? "different hours" : "the announcement"}` })) };
+        if (touched.length === 0) return { text: "Nothing needed changing.", data: { ...data, count: countOf(draft) } };
+        const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items: draft.items, look: draft.look });
+        if (problems) return problemsOf(problems);
+        await dropReview(draft);
+        for (const { page, pointer } of touched) forgetAsk(draft, page, pointer);
+        if (options.fromAsk) draft.lastAsk = { items: touched.map(({ page, pointer, prior }) => ({ page, pointer, prior })) };
+        draft.edits = edits;
+        await write(owner, draft);
+        return { text: countText(draft), data: { ...data, count: countOf(draft) } };
       }, { problems: [GITHUB_DOWN] });
     },
 
@@ -2565,9 +2798,11 @@ function build(deps: DraftDeps): Built {
         return { text: countText(draft), data: { count: countOf(draft) } };
       }
       if (input.page === BRAND_TARGET && typeof input.pointer === "string" && isLookPointer(input.pointer)) delete draft.look;
-      const edits = draft.edits.filter((edit) => !(edit.page === input.page && edit.pointer === input.pointer));
+      // What was saved with it in one step goes with it (src/edit-mode/day-off.ts).
+      const edits = typeof input.page === "string" && typeof input.pointer === "string" ? takenBack(draft.edits, input.page, input.pointer) : draft.edits;
       const hadAsk = draft.lastAsk !== undefined;
       forgetAsk(draft, input.page, input.pointer);
+      for (const gone of draft.edits) if (!edits.some((edit) => edit.page === gone.page && edit.pointer === gone.pointer)) forgetAsk(draft, gone.page, gone.pointer);
       if (edits.length !== draft.edits.length || hadAsk !== (draft.lastAsk !== undefined)) {
         await dropReview(draft);
         draft.edits = edits;
@@ -3026,7 +3261,10 @@ function build(deps: DraftDeps): Built {
       if (draft.review !== proposalId) return;
       // Edits on a page whose sections changed no longer line up with the live page's numbers, so they are not held as "publishing".
       const restructured = new Set([...Object.keys(draft.layouts), ...Object.keys(draft.pages), ...Object.keys(draft.lists)]);
-      draft.published = { change, edits: draft.edits.filter((edit) => !restructured.has(edit.page) && isLive(edit, draft)) };
+      const held = draft.edits.filter((edit) => !restructured.has(edit.page) && isLive(edit, draft));
+      // An announcement being taken down takes its last day with it, so an edit made meanwhile starts from none.
+      const down = held.some((edit) => edit.page === NOTICE_KEY && edit.pointer === "/text" && edit.value === "");
+      draft.published = { change, edits: down ? [...held, { page: NOTICE_KEY, pointer: "/endsOn", value: null, before: null, label: "Last day" }] : held };
       draft.edits = [];
       draft.layouts = {};
       draft.base = {};
@@ -3208,6 +3446,7 @@ function build(deps: DraftDeps): Built {
       ),
     editApplyAsk: (owner, page, items, options = {}) => tracked(owner, pageOf(page), (m) => m.editApplyAsk(owner, page, items, options), () => options.label ?? "your ask"),
     editDropAsk: (owner) => tracked(owner, "/", (m) => m.editDropAsk(owner), () => "dropped your last ask"),
+    saveClosure: (owner, input, options = {}) => tracked(owner, "/", (m) => m.saveClosure(owner, input, options), (_before, _after, result) => options.label ?? (isObject(result.data) && "closure" in result.data ? String(result.data.closure) : "different hours")),
     layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (_before, _after, result, names) => options.label ?? layoutLabel(input, result.data, names)),
     pageSave: (owner, input) => tracked(owner, "/", (m) => m.pageSave(owner, input), () => `new page ${String(input.name).trim()}`),
     itemSave: (owner, input) =>

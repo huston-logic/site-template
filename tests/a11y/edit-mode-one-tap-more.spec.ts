@@ -59,8 +59,8 @@ test("what cannot change is named by where it is, and a form with its own Save h
   const hours = page.locator('main [data-block="business-details"] [data-hl-f="/hours"]').first();
   await hours.scrollIntoViewIfNeeded();
   await (touch ? hours.tap() : hours.click());
-  const form = sheet(page, "Business");
-  await expect(form.getByRole("button", { name: "Save facts" })).toBeVisible();
+  const form = sheet(page, "Hours");
+  await expect(form.getByRole("button", { name: "Save", exact: true })).toBeVisible();
   await expect(tile(form, "Ask")).toHaveCount(0);
   await expect(tile(form, "More")).toHaveCount(0);
 });

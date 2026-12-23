@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { commandServer, describeHit, parseArgs, parseBody } from "./owner-sim.mjs";
+import { commandServer, describeHit, parseArgs, parseBody, pickedValue, setPicker } from "./owner-sim.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./owner-sim.mjs", import.meta.url));
 const hit = (over) => ({ tag: "div", role: "", label: "", text: "", alt: "", type: "", inEditor: false, ...over });
@@ -73,4 +73,28 @@ test("a request from a web page, or under another host's name, is refused before
   assert.equal(started.length, 0);
   for (const headers of [{}, { host: `localhost:${port}` }]) assert.equal((await post(headers)).status, 200, JSON.stringify(headers));
   assert.equal(started.length, 2);
+});
+
+test("typing at a date or a time box sets the whole value, wherever the tap landed", () => {
+  for (const [text, value] of [["12252026", "2026-12-25"], ["12/25/2026", "2026-12-25"], ["2026-12-25", "2026-12-25"], ["12/25", "2026-12-25"], ["1/5/2027", "2027-01-05"], ["02302026", null], ["Friday", null], ["", ""]]) {
+    assert.equal(pickedValue("date", text, 2026), value, `date ${text}`);
+  }
+  for (const [text, value] of [["0400PM", "16:00"], ["4:00 PM", "16:00"], ["4 pm", "16:00"], ["12:30 am", "00:30"], ["12pm", "12:00"], ["16:00", "16:00"], ["1600", "16:00"], ["900", "09:00"], ["2575", null], ["noon", null]]) {
+    assert.equal(pickedValue("time", text, 2026), value, `time ${text}`);
+  }
+});
+
+test("the box is set as a pick on a phone sets it: the value, then input and change", (t) => {
+  const said = [];
+  const box = { type: "time", tagName: "INPUT", value: "17:00", dispatchEvent: (event) => said.push([event.type, box.value]) };
+  const before = globalThis.document;
+  globalThis.document = { activeElement: { shadowRoot: { activeElement: box } } };
+  t.after(() => { globalThis.document = before; });
+  assert.equal(setPicker(null), "time");
+  assert.deepEqual(said, []);
+  assert.equal(setPicker("16:00"), "time");
+  assert.deepEqual(said, [["input", "16:00"], ["change", "16:00"]]);
+  box.type = "text";
+  assert.equal(setPicker("x"), null);
+  assert.equal(box.value, "16:00");
 });

@@ -70,6 +70,8 @@ export interface OwnerContext {
   connections?: ConnectionsConfig;
   /** The names (never values) of the Worker secrets that exist and are not empty. */
   secrets?: Set<string>;
+  /** Whether ended things come down on their own (`comesDownOnItsOwn`, worker/timed.ts): a yes or no, never the hook's address. */
+  timedAuto?: boolean;
   rateLimit?: RateLimit;
   fetch?: typeof fetch;
   now?: () => Date;
@@ -291,7 +293,7 @@ async function ownerPages(
     return response;
   }
   if (path === "/owner/connections") {
-    return html(renderConnections({ ...base, rows: connectionRows(ctx.connections ?? OFF_CONNECTIONS, ctx.secrets ?? new Set()) }));
+    return html(renderConnections({ ...base, rows: connectionRows(ctx.connections ?? OFF_CONNECTIONS, ctx.secrets ?? new Set(), ctx.timedAuto === true) }));
   }
   const target = ownerFileTarget(path);
   if (!target) return message("Page not found", "There is nothing at this address.", 404);

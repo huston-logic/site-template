@@ -10,6 +10,9 @@
 // expectPhoto) or, where the editor draws nothing before publishing, in the draft (expectDrafted).
 import { expect, type Locator, type Page } from "@playwright/test";
 import { JOBS } from "../../../src/edit-mode/jobs";
+import { siteConfig } from "../../../site.config";
+import { todayIn } from "../../../src/settings/notice";
+import { dayAfter, formatDates } from "../../../src/settings/special-hours";
 import { CannotDo, samplePhoto, type TapDriver } from "./driver";
 
 export { CannotDo };
@@ -71,16 +74,33 @@ async function job(d: TapDriver, page: Page, id: string): Promise<void> {
 }
 
 export const SCRIPTS: Record<string, JobScript> = {
-  // The hours note is a standing line that never comes down and leaves the hours themselves saying open: no owner's "closed Friday".
-  "closed-day": cannot("Hours are weekly only and the announcement cannot be edited: there is nowhere to say one day is different."),
+  // Closed for one day. A sentence does it in one go (SENTENCES).
+  "closed-day": async (d, page) => {
+    const day = dayAfter(todayIn(siteConfig.business.timeZone, new Date()), 5);
+    await d.tap(field(page, "business-details", "/hours"));
+    await d.tap(press(page, "A day off or different hours"));
+    await d.setDate(sheet(page).getByLabel("Which day?"), day);
+    await d.tap(press(page, "Save"));
+    await d.expectShown(field(page, "business-details", "/specialHours"), formatDates(day, day));
+  },
   // A tap on the hours opens them.
   "regular-hours": async (d, page) => {
     await d.tap(field(page, "business-details", "/hours"));
     await d.setDate(sheet(page).getByLabel("Monday opens", { exact: true }), "07:30");
-    await d.tap(press(page, "Save facts"));
+    await d.tap(press(page, "Save"));
     await d.expectShown(field(page, "business-details", "/hours"), "7:30");
   },
-  announcement: cannot('Tapping the announcement says "Huston Logic can change it for you", and it has no end date to set.'),
+  // New words and a last day, in the card a tap opens.
+  announcement: async (d, page) => {
+    const day = dayAfter(todayIn(siteConfig.business.timeZone, new Date()), 5);
+    const line = page.locator('[data-hl-doc="settings:notice"] [data-hl-f="/text"]');
+    await d.tap(line);
+    await d.type("Holiday orders close soon", { replace: true });
+    await d.setDate(sheet(page).getByLabel("Show until", { exact: true }), day);
+    await d.tap(press(page, "Done"));
+    await d.expectShown(line, "Holiday orders close soon");
+    await d.expectDrafted(day);
+  },
   "fix-words": (d, page) => words(d, page, headline(page), "Fresh bread, every morning"),
   "swap-photo": (d, page) => photo(d, page, page.locator("main [data-hl-photo]").first()),
   "change-price": cannot("The sample page has no price, and no section has a price to change."),

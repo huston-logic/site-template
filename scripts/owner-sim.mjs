@@ -51,6 +51,39 @@ export function parseBody(text) {
   return body;
 }
 
+/** What was typed at a date or a time box, as the box takes it ("2026-12-25", "16:00"); "" empties it, null is no date or time. */
+export function pickedValue(type, text, year = new Date().getFullYear()) {
+  const said = text.trim().toLowerCase();
+  if (said === "") return "";
+  const two = (n) => String(n).padStart(2, "0");
+  if (type === "date") {
+    const found = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(said) ?? null;
+    const us = /^(\d{1,2})[/ -](\d{1,2})(?:[/ -](\d{4}))?$/.exec(said) ?? /^(\d{2})(\d{2})(\d{4})?$/.exec(said);
+    const [y, m, d] = found ? found.slice(1) : us ? [us[3] ?? year, us[1], us[2]] : [];
+    if (y === undefined) return null;
+    const value = `${y}-${two(m)}-${two(d)}`;
+    const real = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(real.getTime()) && real.toISOString().slice(0, 10) === value ? value : null;
+  }
+  const found = /^(\d{1,2})(?::?(\d{2}))? ?([ap])?\.?m?\.?$/.exec(said);
+  if (!found) return null;
+  const hour = found[3] ? (Number(found[1]) % 12) + (found[3] === "p" ? 12 : 0) : Number(found[1]);
+  const minute = Number(found[2] ?? 0);
+  return hour > 23 || minute > 59 ? null : `${two(hour)}:${two(minute)}`;
+}
+
+/** Runs in the page. The kind of the date or time box with the cursor, or null when it is another box; a value sets the whole box, as the wheels of a phone do. */
+export function setPicker(value) {
+  let box = document.activeElement;
+  while (box?.shadowRoot?.activeElement) box = box.shadowRoot.activeElement;
+  if (box?.tagName !== "INPUT" || (box.type !== "date" && box.type !== "time")) return null;
+  if (value !== null) {
+    box.value = value;
+    for (const type of ["input", "change"]) box.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+  }
+  return box.type;
+}
+
 function roleOf({ tag, type }) {
   if (tag === "a") return "link";
   if (tag === "button" || tag === "summary") return "button";
@@ -169,7 +202,15 @@ function makeSessions({ browser, origin, outRoot, photo }) {
     async type(session, { text, replace = false }) {
       if (typeof text !== "string" || text.length > 5000) throw new Refused(400, "text must be words, at most 5000 characters.");
       const hadBox = await session.page.evaluate(readTyping);
-      if (hadBox) {
+      // A phone shows wheels for a date or a time: where in the box the tap landed never matters.
+      const picker = hadBox ? await session.page.evaluate(setPicker, null) : null;
+      const picked = picker === null ? null : pickedValue(picker, text);
+      if (picker !== null) {
+        if (picked !== null) {
+          await session.page.evaluate(setPicker, picked);
+          session.typed += 1;
+        }
+      } else if (hadBox) {
         if (replace) {
           await session.page.keyboard.press("ControlOrMeta+a");
           if (text === "") await session.page.keyboard.press("Delete");
@@ -178,7 +219,7 @@ function makeSessions({ browser, origin, outRoot, photo }) {
         session.typed += 1;
       }
       // With no cursor anywhere a phone shows no keyboard: nothing is typed, and the log says so.
-      return answer(session, "type", { text, replace: !!replace, ...(hadBox ? {} : { nothingToTypeInto: true }) });
+      return answer(session, "type", { text, replace: !!replace, ...(hadBox ? {} : { nothingToTypeInto: true }), ...(picker === null ? {} : picked === null ? { notA: picker } : { picked }) });
     },
     async scroll(session, { dy, x = VIEWPORT.width / 2, y = VIEWPORT.height / 2 }) {
       await session.page.mouse.move(number(x, "x"), number(y, "y"));
