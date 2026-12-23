@@ -7,9 +7,9 @@ import { announcement, closed, closureNotice, dayAfter, days, expectFits, laterL
 // for a page with hours and an announcement (the template's own site has neither): its words are the rig's business and notice files.
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 const visit = { path: "/visit", title: "Visit the shop", description: "Where the shop is and when it is open, all in one place.", status: "live", blocks: [{ type: "hero", content: { title: "Visit" } }, { type: "business-details", content: { heading: "Find us" } }] };
-const files = (site: { notice?: unknown; visit?: boolean }): Record<string, string> => ({
+const files = (site: { notice?: unknown; visit?: boolean; specialHours?: unknown }): Record<string, string> => ({
   ...pageFiles(),
-  "src/content/business.json": json({ ...sampleSite.business, listings: ["https://g.page/example-bakery"], staffedLocation: false }),
+  "src/content/business.json": json({ ...sampleSite.business, listings: ["https://g.page/example-bakery"], staffedLocation: false, ...(site.specialHours ? { specialHours: site.specialHours } : {}) }),
   "src/content/notice.json": json(site.notice ?? sampleSite.notice),
   ...(site.visit === false ? {} : { "src/content/pages/visit.json": json(visit) }),
 });
@@ -394,4 +394,96 @@ test("a phone number that stands elsewhere too gets the Google link in the same 
   await press(page.getByRole("button", { name: "Done", exact: true }), touch);
   await expect(bar(page).locator("p").filter({ hasText: "Also in 1 other place. Change that too?" })).toBeVisible();
   await expect(bar(page).getByRole("link", { name: "Also update your Google profile (opens in a new tab)" })).toBeVisible();
+});
+
+test("after Yes the saved line says the hours changed", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { today } = await start(page, context, browserName, touch);
+  const day = [3, 4].map((n) => dayAfter(today, n)).find((date) => new Date(`${date}T00:00:00Z`).getUTCDay() !== 0)!;
+  await activate(page, announcement(page), touch);
+  await (await typingBox(page, touch)).fill(`Closed ${days(day, day, today)}. Happy holidays!`);
+  await press(page.getByRole("button", { name: "Done", exact: true }), touch);
+  await activate(page, bar(page).getByRole("button", { name: "Yes", exact: true }), touch);
+  await expect(bar(page).getByText(`${days(day, day, today)} now shows as closed in your hours. Saved, not published.`)).toBeVisible();
+  // Any other save has its own line again.
+  await activate(page, phone(page), touch);
+  await (await typingBox(page, touch)).fill("(555) 010-0166");
+  await press(page.getByRole("button", { name: "Done", exact: true }), touch);
+  await expect(bar(page).getByText("Saved. It goes on your site when you tap Publish.", { exact: true })).toBeVisible();
+});
+
+test("the Hours list keeps its place after Save, with the changed day in view", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await start(page, context, browserName, touch);
+  for (const [width, height] of touch ? [[390, 844], [320, 640]] : [[1280, 560]]) {
+    await page.setViewportSize({ width: width!, height: height! });
+    const view = await openHours(page, touch);
+    const box = view.getByLabel("Saturday closes", { exact: true });
+    await box.scrollIntoViewIfNeeded();
+    await box.fill(width === 320 ? "14:30" : "15:30");
+    const scroller = view.locator(".sbody");
+    const before = await scroller.evaluate((node) => node.scrollTop);
+    expect(before).toBeGreaterThan(100);
+    await save(view, touch);
+    await expect(says(view, "Saved, not published.")).toBeInViewport();
+    expect(Math.abs((await scroller.evaluate((node) => node.scrollTop)) - before), `${width} wide`).toBeLessThanOrEqual(80);
+    const [row, footer, body] = await Promise.all([box.boundingBox(), view.locator(".savebar").boundingBox(), scroller.boundingBox()]);
+    expect(row!.y).toBeGreaterThanOrEqual(body!.y);
+    expect(row!.y + row!.height).toBeLessThanOrEqual(footer!.y + 0.5);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+  }
+});
+
+test("Yes that puts the hours back as they are live says nothing about them, then or at the next save", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  // The first load only says what day it is for the rig; the site is then made with that day off live.
+  const { today } = await start(page, context, browserName, touch);
+  const day = [3, 4].map((n) => dayAfter(today, n)).find((date) => new Date(`${date}T00:00:00Z`).getUTCDay() !== 0)!;
+  const words = closureNotice(closed(day), today);
+  await page.unrouteAll();
+  await start(page, context, browserName, touch, SAMPLE, { notice: { text: words, endsOn: day }, specialHours: [closed(day)] });
+  const remove = async (): Promise<void> => {
+    const hours = await openHours(page, touch);
+    await press(hours.getByRole("button", { name: "Remove", exact: true }), touch);
+    await expect(hours.getByText(/^The announcement still says/).first()).toBeAttached();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+  };
+  const type = async (text: string): Promise<void> => {
+    await activate(page, announcement(page), touch);
+    await (await typingBox(page, touch)).fill(text);
+    await press(page.getByRole("button", { name: "Done", exact: true }), touch);
+    await expect(page.locator("[contenteditable]")).toHaveCount(0);
+  };
+  await remove();
+  await type("Something else");
+  await type(words);
+  await activate(page, bar(page).getByRole("button", { name: "Yes", exact: true }), touch);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  const said = bar(page).getByText(/now shows as closed in your hours/);
+  await expect(said).toHaveCount(0);
+  await remove();
+  await expect(bar(page).getByText("Saved. It goes on your site when you tap Publish.", { exact: true })).toBeVisible();
+  await expect(said).toHaveCount(0);
+});
+
+test("where the Save bar is too tall to stick, Save and the line that says it was kept both show", async ({ page, context, browserName }, testInfo) => {
+  test.skip(!isTouch(testInfo), "a short, narrow screen");
+  await start(page, context, browserName, true);
+  await page.setViewportSize({ width: 320, height: 440 });
+  const view = await openHours(page, true);
+  // Large text puts the line under the button.
+  await page.evaluate(() => {
+    const style = document.createElement("style");
+    style.textContent = ".savebar p{flex:1 1 100%;font-size:2rem}";
+    document.getElementById("hl-edit-host")!.shadowRoot!.append(style);
+  });
+  await view.getByLabel("Saturday closes", { exact: true }).fill("15:30");
+  await save(view, true);
+  await expect(view.locator(".savebar.flow")).toHaveCount(1);
+  await expect(view.getByRole("button", { name: "Save", exact: true })).toBeFocused();
+  const [line, body] = await Promise.all([says(view, "Saved, not published.").boundingBox(), view.locator(".sbody").boundingBox()]);
+  expect(line!.y).toBeGreaterThanOrEqual(body!.y - 0.5);
+  expect(line!.y + line!.height).toBeLessThanOrEqual(body!.y + body!.height + 0.5);
 });

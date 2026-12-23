@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseClosure } from "./closure-sentence.ts";
+import { closedInWords, parseClosure } from "./closure-sentence.ts";
 import { specialHoursProblems } from "./special-hours.ts";
 
 /** A Wednesday. */
@@ -65,6 +65,16 @@ const TABLE: [string, unknown][] = [
   ["Closing at 2 pm on Christmas Eve", null],
   ["Closed-toe shoes are 20% off this Friday", null],
   ["Now taking holiday orders", null],
+  ["closed December 24, 2026", closed("2026-12-24")],
+  ["closed December 24, 2027", null],
+  ["closed 12/24/2026", closed("2026-12-24")],
+  ["closed 12/24/26", closed("2026-12-24")],
+  ["closed 12/24/25", null],
+  ["closed December 24 to 26, 2026", closed("2026-12-24", "2026-12-26")],
+  ["closed December 24 to 26, 2027", null],
+  ["closed December 30, 2026 to January 2, 2027", closed("2026-12-30", "2027-01-02")],
+  ["closed December 30, 2026 to January 2, 2026", null],
+  ["open Friday, January 1, 2027, 10 to 2", open("2027-01-01", "10:00", "14:00")],
   ["closed", null],
   ["closed for christmas", null],
   ["closed fridays", null],
@@ -123,3 +133,39 @@ test("a run across New Year that is under way started last year; one still ahead
   assert.deepEqual(parseClosure("closed dec 30 to jan 2", "2026-12-31"), closed("2026-12-30", "2027-01-02"));
   assert.deepEqual(parseClosure("closed dec 30 to jan 2", "2027-01-03"), closed("2027-12-30", "2028-01-02"));
 });
+
+/** Whole announcements, read as of Tuesday, December 22. */
+const ANNOUNCEMENTS: [string, { from: string; to: string } | null][] = [
+  ["Closed Friday. Happy holidays!", { from: "2026-12-25", to: "2026-12-25" }],
+  ["Happy holidays! We are closed this Friday, December 25.", { from: "2026-12-25", to: "2026-12-25" }],
+  ["We are closed this Friday, December 25, for the holiday.", { from: "2026-12-25", to: "2026-12-25" }],
+  ["Closed Dec. 25. See you Saturday!", { from: "2026-12-25", to: "2026-12-25" }],
+  ["Closed Thurs. and Friday", { from: "2026-12-24", to: "2026-12-25" }],
+  ["Closed Friday. We are closed this Friday, December 25.", { from: "2026-12-25", to: "2026-12-25" }],
+  ["Closed Friday. Open Saturday 10 to 2.", { from: "2026-12-25", to: "2026-12-25" }],
+  ["Closed Friday. Closed Monday.", null],
+  ["Closed Friday. Open Friday 10 to 2.", null],
+  ["Closed Friday, December 25. Closed Friday, January 1, 2027.", null],
+  ["Closed Friday, January 1, 2027.", { from: "2027-01-01", to: "2027-01-01" }],
+  ["Closed Friday, January 1, 2027. Happy new year!", { from: "2027-01-01", to: "2027-01-01" }],
+  ["Closed Friday, January 1, 2026.", null],
+  ["Christmas Eve we close at 2 p.m. Closed Friday.", { from: "2026-12-25", to: "2026-12-25" }],
+  ["Closed Friday\u2026 See you Saturday!", { from: "2026-12-25", to: "2026-12-25" }],
+  ["Closed December 24 to 26. Open December 26 from noon.", null],
+  ["Closed December 24 to 26. We open again Saturday at noon!", null],
+  ["Closed December 24 to 26. Open from noon on the 26th.", null],
+  ["Closed December 24 to 26. Open again Monday!", { from: "2026-12-24", to: "2026-12-26" }],
+  ["Closed Friday. Open again Monday!", { from: "2026-12-25", to: "2026-12-25" }],
+  ["Closed Friday. We're open to ideas!", { from: "2026-12-25", to: "2026-12-25" }],
+  ["Closed Friday\nHappy holidays", { from: "2026-12-25", to: "2026-12-25" }],
+  ["Closed Friday? No, we are open!", null],
+  ["Closed Fri. at noon", null],
+  ["Closed Fri. December 25 at noon", null],
+  ["Closing at 2 pm on Christmas Eve. Happy holidays!", null],
+  ["Closed-toe shoes are 20% off this Friday. Come by!", null],
+  ["Happy holidays! Now taking orders.", null],
+  ["", null],
+];
+for (const [words, days] of ANNOUNCEMENTS) {
+  test(`in an announcement: ${JSON.stringify(words)}`, () => assert.deepEqual(closedInWords(words, "2026-12-22"), days === null ? null : { ...days, closed: true }));
+}

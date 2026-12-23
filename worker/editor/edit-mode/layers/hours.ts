@@ -14,8 +14,10 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   var NO_HOURS_SHOWN = "Your site doesn't show opening hours, so the announcement at the top says it.";
   var REAL_DAY = "Pick a real day.";
   var NOT_KEPT = "Not saved yet. Press Save to keep this, or leave again to drop it.";
-  /* up: where Back goes from a screen of this layer that was opened from another one; undo: the button beside what a sentence did; busy: the button whose save is on its way; hold: what the open screen has typed and not saved. */
-  var hr = { up: null, undo: null, busy: null, hold: null };
+  /* What the saved line says after "... now shows as closed in your hours."; the demo has its own words. */
+  var HOURS_KEPT = NOT_YET;
+  /* done: what the next saved line starts with; up: where Back goes from a screen of this layer that was opened from another one; undo: the button beside what a sentence did; busy: the button whose save is on its way; hold: what the open screen has typed and not saved. */
+  var hr = { done: "", up: null, undo: null, busy: null, hold: null };
 
   function hrToday() {
     return st && st.today ? st.today : new Date().toISOString().slice(0, 10);
@@ -68,6 +70,18 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   };
 
   /* An announcement that says the business is closed: the hours can say so too, in one tap. The words are there already, so only the day off is saved, and their last day when they have none. */
+  var hrShowSaved = showSaved;
+  showSaved = function () {
+    var waits = ui.savedWaits;
+    hrShowSaved();
+    if (!waits || ui.savedWaits || !hr.done) return;
+    ui.saved.textContent = hr.done + " " + HOURS_KEPT;
+    hr.done = "";
+    fitBody();
+    /* Two sentences take longer to read than one. */
+    window.clearTimeout(ui.savedTimer);
+    ui.savedTimer = window.setTimeout(function () { ui.savedTimer = 0; ui.saved.textContent = ""; fitBody(); }, 8000);
+  };
   function hrOfferClosed(text) {
     if (!st || !st.business || !st.showsHours) return false;
     var offer = HLDayOff.closedOffer(text, st.business.facts, hrToday());
@@ -80,6 +94,9 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       yes.setAttribute("aria-disabled", "true");
       api("POST", "/owner/edit/closure", { entry: offer.entry, until: true }).then(function (res) {
         if (!res.ok) { dropAlso(); say(words(res.problems, res.message || "That could not be changed.")); return null; }
+        /* Said only of a save that changed the hours and left something to publish. The saved line shows after this, never before. */
+        var hoursToo = (res.changed || []).some(function (c) { return c.pointer === "/specialHours"; });
+        hr.done = hoursToo && res.count !== 0 ? offer.done : "";
         return refresh().then(function () { dropAlso(); offerNone({ page: HOURS_OF, pointer: "/specialHours" }); });
       }).catch(function (err) { dropAlso(); failed(err); });
     });
@@ -400,7 +417,17 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var again = function (more) { return function () { hoursView(Object.assign({ up: o.up }, more)); }; };
     var list = biz.facts.specialHours || [];
     var err = hrErr("hl-hours-err");
-    var save = button("Save", "primary", function () { keep(function () { hoursView({ up: o.up, said: NOT_YET, focus: "save" }); }, true); });
+    var save = button("Save", "primary", function () {
+      /* The list stays where it is: the owner looks at the day that was just changed. */
+      var at = sh.body.scrollTop;
+      var room = sh.body.getBoundingClientRect();
+      var day = -1;
+      rows.forEach(function (r, i) {
+        var seen = r.row.getBoundingClientRect();
+        if (day < 0 && seen.bottom > room.top && seen.top < room.bottom && !same(r.read(), base ? base[DAYS[i]] : "closed")) day = i;
+      });
+      keep(function () { hoursView({ up: o.up, said: NOT_YET, focus: "save", at: at, day: day }); }, true);
+    });
     save.setAttribute("data-act", "save");
     /* A change in the weekly rows is kept before another screen takes their place. */
     var go = function (next) { return function () { keep(next, false); }; };
@@ -474,7 +501,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
         times.appendChild(lab2);
       });
       row.appendChild(times);
-      var r = { cb: cb, o: opens, c: closes, shut: shut, times: times, same: null };
+      var r = { row: row, cb: cb, o: opens, c: closes, shut: shut, times: times, same: null };
       r.read = function () { return cb.checked ? { opens: opens.value, closes: closes.value } : "closed"; };
       if (i > 0) {
         r.same = button("Same as the day above", "linkbtn same", function () {
@@ -539,7 +566,12 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var nodes = [top, week, bar];
     hrShow({ id: "hours", title: "Hours", nodes: nodes, focus: o.focus === "save" ? save : top.firstChild }, o, err);
     hrHold(function () { return !same(read(), base); }, function (next) { keep(next, false); });
-    if (o.focus === "save") showNear(save);
+    if (o.focus === "save") {
+      sh.body.scrollTop = o.at;
+      /* The bar has grown by a line or two: the changed day comes out from under it. Where the bar does not stick, Save and its line are shown instead. */
+      if (sh.body.querySelector(".savebar.flow")) { showNear(save); showNear(said); }
+      else if (o.day >= 0) showNear(rows[o.day].row);
+    }
     if (o.said) announce(o.said + (o.left ? " The announcement still says: " + hrShowing().text : ""));
   }
 
