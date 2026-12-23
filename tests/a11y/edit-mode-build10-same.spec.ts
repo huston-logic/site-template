@@ -78,6 +78,16 @@ test.describe("the same words elsewhere, signed in, at 390 wide", () => {
         await activate(page, changeToo(page), touch);
         await expect(bar.getByText("Changed in the other place too.")).toBeVisible();
       }
+      // The bar is still taking its shape while the save is being read back: what is measured below is measured after that.
+      await expect.poll(() => page.evaluate(async () => {
+        const room = (): string => document.body.style.paddingBottom;
+        const was = room();
+        for (let n = 0; n < 5; n += 1) {
+          await new Promise((done) => setTimeout(done, 80));
+          if (room() !== was) return false;
+        }
+        return true;
+      })).toBe(true);
       await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
       const thing = page.locator('footer [data-hl-f="/phone"]');
       if (!touch) await headline(page).evaluate((node: HTMLElement) => node.focus({ preventScroll: true }));
