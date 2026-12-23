@@ -2295,7 +2295,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
     d.addEventListener("close", function () { if (!d.open) teardown({}); });
     /* Escape closes here, at once, like every other way out: the dialog's own close fires "close" a moment later, and a
        key pressed in that moment lost its focus to focusBack. */
-    d.addEventListener("cancel", function (e) { if (e.target !== d) return; e.preventDefault(); closeSheet({}); });
+    d.addEventListener("cancel", function (e) {
+      if (e.target !== d) return;
+      /* The browser shuts it whatever is said here (a second Escape with nothing pressed between): with something unsaved, the "close" that follows asks, once. */
+      if (!e.cancelable && sheetHeld()) return;
+      e.preventDefault();
+      closeSheet({});
+    });
     d.addEventListener("click", function (e) {
       if (e.target !== d) return;
       var r = d.getBoundingClientRect();
@@ -2427,6 +2433,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (sh.dlg.open) sh.dlg.close();
     teardown(opts || {});
   }
+  /* Whether something typed on the open screen is not saved; the layers with such screens answer it. */
+  function sheetHeld() { return false; }
   function teardown(opts) {
     if (!sh.open) return;
     sh.open = false;

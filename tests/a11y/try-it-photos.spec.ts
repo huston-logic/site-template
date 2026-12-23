@@ -1,11 +1,10 @@
 // Many photos at once (Edit mode build 12, section 7.3) in the demo on the sample page: the owner's own screens, the photos kept in the
-// tab, a sample answer that fills no box; nothing is asked of /owner/ and nothing is sent.
+// tab, prepared words marked Sample; nothing is asked of /owner/ and nothing is sent.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { activate, axeClean, expectNoWrites, isTouch, sheet, subjectAtTop, watch } from "./edit-sheet-support";
 import { THREE, threeByHand } from "./photos-support";
 import { openSample, samplePhoto, type FilePayload } from "./taps/driver";
 
-const SAMPLE_LINE = "Sample answer. On your own site the AI writes a line like this for each photo: \u201cA round cake with white icing on a stand.\u201d";
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode demo" });
 const gallery = (page: Page): Locator => page.locator('[data-block="gallery"]');
 const add = (page: Page): Locator => gallery(page).getByRole("button", { name: /^Add photos to / });
@@ -23,7 +22,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.setViewportSize(isTouch(testInfo) ? { width: 390, height: 844 } : { width: 1280, height: 800 });
 });
 
-test("three photos, a sample answer that fills nothing, the owner's words, Save: one change, kept across a reload, and one Undo", async ({ page, browserName }, testInfo) => {
+test("three photos, sample words, Save: one change, kept across a reload, and one Undo", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);
   await openSample(page, browserName);
@@ -33,16 +32,10 @@ test("three photos, a sample answer that fills nothing, the owner's words, Save:
   await axeClean(page);
   await boxes(page).nth(1).fill("Two pears by the window");
   await activate(page, view(page).getByRole("button", { name: "Describe them for me" }), touch);
-  // The demo cannot see a photo: it says what the AI would do, and the boxes stay the owner's.
-  await expect(view(page).getByRole("status")).toHaveText(SAMPLE_LINE);
-  await expect(boxes(page).nth(0)).toHaveValue("");
-  await expect(boxes(page).nth(0)).toBeFocused();
-  await expect(boxes(page).nth(0)).toHaveAccessibleDescription("");
+  await expect(boxes(page).nth(0)).toHaveValue("A round cake with white icing on a stand");
+  // The mark that it is a sample stands beside the box, on the two that were filled.
+  await expect(view(page).getByText("Sample answer", { exact: true }).filter({ visible: true })).toHaveCount(2);
   await expect(boxes(page).nth(1), "words typed by the owner stay").toHaveValue("Two pears by the window");
-  await expect(boxes(page).nth(2)).toHaveValue("");
-  await axeClean(page);
-  await boxes(page).nth(0).fill("A bowl of lemons on the counter");
-  await boxes(page).nth(2).fill("The same bowl, seen from above");
   await activate(page, view(page).getByRole("button", { name: "Save" }), touch);
   await closed(page);
   const fresh = gallery(page).locator('[data-hl-item="new"]');

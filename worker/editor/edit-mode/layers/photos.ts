@@ -425,6 +425,8 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
   function photosAskOk() { return askOn() && askLeft(); }
   function photosAskNote(n) { return askCost(Math.max(1, Math.ceil(n / 6))); }
   function photosAskSend(ids) { return ASKHOOK.describe(ids); }
+  /* The words under a box the assistant filled, while they are still its own; the demo marks a sample there. */
+  var PHOTO_SAMPLE = "";
 
   /* Every new photo as it will show, each with its few words, and one Save. opts: at (the place of the box to go to), said (what just happened). */
   function photosView(ctx, opts) {
@@ -496,6 +498,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
             todo.forEach(function (p) {
               if (p.id !== d.id || p.alt.trim() !== "") return;
               p.alt = d.alt;
+              p.sample = PHOTO_SAMPLE ? d.alt : "";
             });
           });
           if (ctx.fill) ctx.fill();
@@ -541,17 +544,21 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
       box.setAttribute("rows", "2");
       box.value = photo.alt;
       lab.setAttribute("for", box.id);
-      var grown = function () {
+      var mark = el("p", "help", PHOTO_SAMPLE);
+      mark.id = "hl-photo-mark-" + i;
+      var marked = function () {
+        mark.hidden = !photo.sample || photo.alt !== photo.sample;
         /* As tall as its words. */
         box.style.height = "";
         if (box.scrollHeight > box.clientHeight) box.style.height = box.scrollHeight + 2 + "px";
       };
       box.setAttribute("enterkeyhint", i < ctx.photos.length - 1 ? "next" : "done");
       box.addEventListener("keydown", function (e) { photoNext(e, i, false); });
-      box.addEventListener("input", function () { oneLine(box); photo.alt = box.value; freeError(box); grown(); ready(); });
+      box.addEventListener("input", function () { oneLine(box); photo.alt = box.value; freeError(box); marked(); ready(); });
       side.appendChild(lab);
       side.appendChild(box);
-      var said1 = [];
+      side.appendChild(mark);
+      var said1 = PHOTO_SAMPLE ? [mark.id] : [];
       if (caption) captionBox(side, photo, caption, i, number, function (e) { photoNext(e, i, true); }, i < ctx.photos.length - 1);
       var under = null;
       if (photo.small) {
@@ -574,7 +581,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
       li.appendChild(side);
       if (under) li.appendChild(under);
       ul.appendChild(li);
-      boxes.push({ box: box, side: side, photo: photo, grown: grown });
+      boxes.push({ box: box, side: side, photo: photo, marked: marked });
     });
     host.appendChild(ul);
     var why = el("p", "why", "Each photo needs a few words for people who can't see it.");
@@ -658,7 +665,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     ctx.ready = ready;
     /* Words that came back go into the boxes of the screen that is open now. */
     ctx.fill = function (said, wrong) {
-      boxes.forEach(function (b) { if (b.box.value.trim() === "") b.box.value = b.photo.alt; b.grown(); });
+      boxes.forEach(function (b) { if (b.box.value.trim() === "") b.box.value = b.photo.alt; b.marked(); });
       ready();
       if (said === undefined) return;
       status.textContent = said;
@@ -676,7 +683,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     stick.appendChild(why);
     showView({ id: "newphotos", title: "Your new photos", nodes: [host, stick], focus: o.at !== undefined ? boxes[o.at].box : describe && bare().length > 0 ? describe : boxes[0].box, form: true, onLeave: fullOff });
     fullOn(null, stick);
-    boxes.forEach(function (b) { b.grown(); });
+    boxes.forEach(function (b) { b.marked(); });
     /* The screen has the name of the one that counted, so what is on it is said here. */
     announce(heard.length > 0 ? heard.join(" ") : "Your new photos");
     sh.err = err;

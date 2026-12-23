@@ -455,7 +455,7 @@ The code is `worker/editor/edit-mode/layers/photos.ts`; the numbers it judges by
 - The question "Got a photo of recent work?" opens the same chooser at once when the gallery is on this page. On a page the owner was just brought to, a browser opens no chooser by itself, so the Add is ringed and one line says to tap it.
 - **Describe them for me** (ask box on) uses 1 ask for up to 6 photos and fills only the boxes that are empty. The line under it says what is left ("Uses 1 of your AI asks. 27 left this month."). Closing the screen stops any further ask, and what one already gave is kept. Choosing, typing and saving never call the AI.
 - `openPhotosJob()` opens the chooser of the page's gallery (Quick changes and New). A browser opens a chooser only from a tap, so when the job brings the owner to another page the gallery's Add is ringed there, with "Tap Add photos."
-- In the demo the photos stay in the tab. It cannot see them, so **Describe them for me** fills no box: one line says "Sample answer. On your own site the AI writes a line like this for each photo:" with an example.
+- In the demo the photos stay in the tab and the words are prepared ones, with "Sample answer" beside each box.
 
 #### Writing a post (build 12, PR 6)
 

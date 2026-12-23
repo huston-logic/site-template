@@ -86,25 +86,6 @@ export class TapDriver {
     });
   }
 
-  /**
-   * The phone keyboard's Next, from one box to the next while typing: part of typing, so not counted. It must do that and nothing
-   * more: it lands in another box that takes words, and it neither saves nor closes anything. Done, or any key that acts, is a tap.
-   */
-  async next(): Promise<void> {
-    await this.act(async () => {
-      const where = (): Promise<string> => this.page.evaluate(() => {
-        let at = document.activeElement;
-        while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-        return `${at?.id ?? ""}|${at?.getAttribute("enterkeyhint") ?? ""}`;
-      });
-      const [from, count] = [await where(), await this.count()];
-      if (!from.endsWith("|next")) throw new Error("next: the box with the cursor does not show Next on a phone's keyboard.");
-      await this.page.keyboard.press("Enter");
-      await expect.poll(where, { message: "next: the cursor did not move on", timeout: ACTION_TIMEOUT }).not.toBe(from);
-      if (!(await this.page.evaluate(readTyping)) || (await this.count()) !== count) throw new Error("next: the key did more than go to the next box.");
-    });
-  }
-
   /** Counts the tap that opens the phone's chooser, not the choice made in it. */
   async pickFile(trigger: Locator, file: FilePayload | FilePayload[]): Promise<void> {
     await this.act(async () => {

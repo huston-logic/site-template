@@ -1,5 +1,5 @@
 // The photos layer of the demo (many photos at once), put in at /*HL_PHOTOS*/: the screens are the owner's own (../../layers/photos.ts);
-// this keeps the photos in the tab, as one change, and answers Describe them for me with one sample line. Nothing is sent.
+// this keeps the photos in the tab, as one change, and answers Describe them for me with a prepared line. Nothing is sent.
 // Spliced after the owner's layer of the same name, so a function defined here wins in the demo.
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace, nodes only through createElement and textContent.
 export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds the photos, so they are kept smaller here than on a site. */
@@ -9,6 +9,10 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
   previewUrl = photosBasePreview;
   photosAskOk = function () { return true; };
   askCost = function (n) { return "Sample. On your own site this uses " + n + " of your monthly AI asks."; };
+  PHOTO_SAMPLE = "Sample answer";
+  /* Read as real descriptions do; that they are a sample is said beside the box, never in it. */
+  var TRY_SAYS = ["A round cake with white icing on a stand", "A tray of warm rolls on the counter", "Two loaves of rye on a wooden board", "A basket of croissants by the window", "A slice of apple pie on a blue plate", "Fresh bread cooling on a rack"];
+  var trySaid = 0;
 
   /* The new photos this tab's draft holds, each once, as the Worker counts them for one publish. */
   function tryFilesHeld() {
@@ -99,7 +103,6 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
     if (b.batch !== undefined) return "took out " + word + " on " + where;
     return res.added > 1 ? "added " + res.added + " " + word + " on " + where : tryPhotosLabel(name, body, res, before);
   };
-  /* The demo cannot see a photo, so it says what the AI would do and leaves the boxes to the owner: words about another picture would be wrong. */
-  photosAskSend = function () {
-    return Promise.resolve({ ok: true, outcome: "done", message: "Sample answer. On your own site the AI writes a line like this for each photo: \u201cA round cake with white icing on a stand.\u201d", descriptions: [] });
+  photosAskSend = function (ids) {
+    return Promise.resolve({ ok: true, outcome: "done", message: "These are sample words, not made from your photos. Change any you like.", descriptions: ids.map(function (id) { return { id: id, alt: TRY_SAYS[trySaid++ % TRY_SAYS.length] }; }) });
   };`;

@@ -734,3 +734,53 @@ test("Closed or different hours: a way out pressed during Save keeps the reason 
   await press(again.getByRole("button", { name: "Back", exact: true }), touch);
   await expect(again).toBeHidden();
 });
+
+test("one press of Escape is one way out, also when the browser will not let it be held", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { today } = await start(page, context, browserName, touch);
+  const closedSheet = page.locator("dialog.sheet");
+  // Chrome lets a page hold a dialog open once; without a key or a tap since then, the next Escape shuts it whatever the page says. So the
+  // new value comes by itself between the two (as from a phone's date wheel or by voice), and nothing asks the page anything until then:
+  // Playwright's own questions count as a tap.
+  await page.evaluate(() => {
+    const seen: boolean[] = [];
+    (window as unknown as { held: boolean[] }).held = seen;
+    document.getElementById("hl-edit-host")!.shadowRoot!.addEventListener("cancel", (e) => seen.push(e.cancelable), true);
+  });
+  const between = async (box: Locator, value: string): Promise<void> => {
+    await box.evaluate((node: HTMLInputElement, to) => void setTimeout(() => {
+      node.value = to;
+      for (const name of ["input", "change"]) node.dispatchEvent(new Event(name, { bubbles: true }));
+    }, 700), value);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1200);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+  };
+  const lastHeld = (): Promise<boolean | undefined> => page.evaluate(() => (window as unknown as { held: boolean[] }).held.at(-1));
+
+  const view = await openClosure(page, touch);
+  await view.getByLabel("Which day?").fill(dayAfter(today, 40));
+  await between(view.getByLabel("Which day?"), dayAfter(today, 41));
+  expect(await lastHeld(), "the browser would not hold this one").toBe(false);
+  await expect(says(view, "Not saved yet.")).toBeVisible();
+  await expect(view.getByLabel("Which day?")).toHaveValue(dayAfter(today, 41));
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(closedSheet).toBeHidden();
+
+  // The Announcement screen: first a lost connection, then words that cannot be saved.
+  const list = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const notice = await openScreen(page, list, "Announcement", touch);
+  const words = notice.getByLabel("Words");
+  await page.route("**/owner/edit/draft", (route) => route.abort());
+  await words.fill("Back on Tuesday");
+  await between(words, "");
+  expect(await lastHeld(), "the browser would not hold this one").toBe(false);
+  await expect(notice.getByRole("alert")).toContainText("Not saved yet. Fix this, or leave again to drop it.");
+  await expect(words).toHaveValue("");
+  await expect(words).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(closedSheet).toBeHidden();
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+});

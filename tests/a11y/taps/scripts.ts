@@ -122,18 +122,13 @@ export const SCRIPTS: Record<string, JobScript> = {
   },
   // The phone number (the part named first).
   "contact-details": (d, page) => words(d, page, field(page, "business-details", "/phone"), "(555) 010-0199"),
-  // Three photos at once, their words typed one after the other: the keyboard's Next goes from box to box. In the owner's editor a
-  // button can write the words instead (edit-mode-photos.spec.ts); the demo cannot see a photo, so it does not.
+  // Three photos at once, their words filled in by the button that does it, and one Save.
   "gallery-photos": async (d, page) => {
-    await d.pickFile(page.locator('[data-block="gallery"]').getByRole("button", { name: /^Add photos to / }), ["bowl-and-lemons.jpg", "vase-and-pears.jpg", "jug-and-cups.jpg"].map((name) => samplePhoto(name)));
-    const says = ["A bowl of lemons on the counter", "Two pears by a blue vase", "A blue jug and two cups"];
-    await d.tap(box(page, /^What does this photo show\?/).first());
-    for (const [n, words] of says.entries()) {
-      if (n > 0) await d.next();
-      await d.type(words);
-    }
+    const photos = ["bowl-and-lemons.jpg", "vase-and-pears.jpg", "bowl-and-lemons.jpg"].map((name, n) => ({ ...samplePhoto(name), name: `work-${n + 1}.jpg` }));
+    await d.pickFile(page.locator('[data-block="gallery"]').getByRole("button", { name: /^Add photos to / }), photos);
+    await d.tap(press(page, "Describe them for me"));
     await d.tap(press(page, "Save"));
-    await expect(added(page, "gallery")).toHaveCount(says.length);
+    await expect(added(page, "gallery")).toHaveCount(photos.length);
     await d.expectShown(page.getByRole("region", { name: "Edit mode demo" }), "1 change");
   },
   "add-review": async (d, page) => {

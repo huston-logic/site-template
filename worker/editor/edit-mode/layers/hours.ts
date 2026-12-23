@@ -415,6 +415,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   function hrHold(dirty, leave) {
     hr.hold = { screen: sh.body.firstChild, dirty: dirty, leave: leave, leaving: false, stuck: null, said: "", lost: false, last: false, out: null };
   }
+  sheetHeld = hrUnsaved;
   backToMain = function () { hrLeave(hrGoBack); };
   var hrClose = closeSheet;
   closeSheet = function (opts) {
