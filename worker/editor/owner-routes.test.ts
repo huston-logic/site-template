@@ -49,6 +49,7 @@ function fakeEditor(): Fake {
     waiting: async () => (note("waiting"), state.waiting),
     recent: async () => (note("recent"), state.recent),
     uploads: async () => (note("uploads"), result("Uploads aren't set up on this site yet.", [], true)),
+    quickJobs: async () => result("Quick changes.", { list: [], doable: [] }),
     publish: async (id: string, words: string) => (note(`publish:${id}:${words}`), result("Change 13 was opened.", {})),
     discard: async (id: string) => (note(`discard:${id}`), result("Proposal discarded.", {})),
     undo: async (n: number) => (note(`undo:${n}`), state.undo),

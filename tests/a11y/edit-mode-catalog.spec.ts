@@ -380,3 +380,17 @@ test("a bulk price ask is said back with the Worker's lines and a warning, and B
   await activate(page, undo, touch);
   await expect(bar.getByText("No changes yet")).toBeVisible();
 });
+
+test("Quick changes' piece job opens the Catalog screen, so the keyboard reaches every piece", async ({ page, context, browserName }, testInfo) => {
+  const { bar, touch } = await start(page, context, browserName, testInfo);
+  await activate(page, bar.getByRole("button", { name: "Quick changes", exact: true }), touch);
+  const list = sheet(page, "What do you want to do?");
+  await expect(list.locator(":focus:not(.sclose)")).toHaveCount(1);
+  const piece = list.locator('[data-act="job-catalog-piece"]');
+  if (!(await piece.isVisible())) await activate(page, list.getByRole("button", { name: "More things you can do" }), touch);
+  await activate(page, piece, touch);
+  await expect(sheet(page, "Your pieces")).toBeVisible();
+  await expect(page.locator("[data-hl-point]")).toHaveCount(0);
+  await activate(page, sheet(page, "Your pieces").getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(piece).toBeFocused();
+});

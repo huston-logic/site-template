@@ -167,6 +167,8 @@ export const scenarios: Scenario[] = [
 
   // ------------------------------------------------------------------------------------------------- Edit mode
   { name: "GET /owner/edit", run: (w) => w.owner("GET", "/owner/edit"), ok: (a) => a.status === 303 },
+  // A job in the address is checked against the site before it is handed on.
+  { name: "GET /owner/edit?job=", run: (w) => w.owner("GET", "/owner/edit?job=new-page"), ok: (a) => a.status === 303 },
   { name: "GET /owner/edit/editor.js", run: (w) => w.owner("GET", "/owner/edit/editor.js"), ok: httpOk },
   { name: "GET /owner/edit/status", prep: withDraft, run: (w) => w.owner("GET", "/owner/edit/status"), ok: jsonOk },
   { name: "GET /owner/edit/sections", run: (w) => w.owner("GET", "/owner/edit/sections"), ok: (a) => a.status === 200 || a.status === 404 },

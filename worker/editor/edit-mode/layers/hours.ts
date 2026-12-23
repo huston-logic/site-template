@@ -16,6 +16,17 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   var NOT_KEPT = "Not saved yet. Press Save to keep this, or leave again to drop it.";
   /* What the saved line says after "... now shows as closed in your hours."; the demo has its own words. */
   var HOURS_KEPT = NOT_YET;
+  /* The bar with Publish is behind an open sheet, so a screen that saves inside it also says what to do next. */
+  var SAVED_NEXT = "Close this, then press Publish when you're ready.";
+  /* A short screen's saved line (words) and, after a save, the second line under it. line is already on the screen. */
+  function savedSay(line, words) {
+    line.textContent = words;
+    if (line.hlNext) { line.hlNext.remove(); line.hlNext = null; }
+    if (words !== NOT_YET && words !== TAKEN_DOWN) return;
+    var next = el("p", "hrnext", SAVED_NEXT);
+    line.parentNode.insertBefore(next, line.nextSibling);
+    line.hlNext = next;
+  }
   /* done: what the next saved line starts with; up: where Back goes from a screen of this layer that was opened from another one; undo: the button beside what a sentence did; busy: the button whose save is on its way; hold: what the open screen has typed and not saved. */
   var hr = { done: "", up: null, undo: null, busy: null, hold: null };
 
@@ -136,6 +147,8 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       ".savebar{position:sticky;bottom:-12px;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:8px -16px -12px;padding:8px 16px 12px;border-top:1px solid " + C.line + ";background:" + C.white + "}",
       ".savebar.flow{position:static}",
       ".savebar p{margin:0}",
+      ".savebar p.hrnext{flex:0 0 100%}",
+      "a.hrafter{display:block;margin-top:20px}",
       ".savebar a{padding-left:0}",
       ".wk .err{flex:1 1 100%;margin:0 0 6px}",
       ".crow .cpart{font-size:.9375rem}",
@@ -187,6 +200,12 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   function hrFit() {
     var bar = sh.body.querySelector(".savebar");
     if (!bar) return;
+    /* On a short, narrow phone the Google link goes just under the bar, so Save and its two lines still stick. */
+    var link = bar.querySelector("a");
+    if (link && !link.hidden && bar.offsetHeight > sh.body.clientHeight / 2) {
+      link.className = "hrafter";
+      bar.parentNode.insertBefore(link, bar.nextSibling);
+    }
     var tall = bar.offsetHeight > sh.body.clientHeight / 2;
     bar.classList.toggle("flow", tall);
     sh.body.style.scrollPaddingBottom = tall ? "" : bar.offsetHeight + 8 + "px";
@@ -312,26 +331,12 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
 
   /* ---------- the screens ---------- */
 
-  /* Business keeps the other facts; the hours and the announcement are one tap from it. */
-  function hoursWays(ctx, leave) {
-    var host = el("div", "which");
-    var up = function () { businessView(ctx); };
-    [["Hours", "hours", hoursView], ["Announcement", "announcement", noticeView]].forEach(function (w) {
-      var b = button(w[0], "", function () {
-        if (host.querySelector("[aria-disabled=true]")) return;
-        leave(b, function () { w[2]({ up: up }); });
-      });
-      b.setAttribute("data-act", w[1]);
-      host.appendChild(b);
-    });
-    return host;
-  }
   var hrBack = backToMain;
   function hrGoBack() {
     var up = hr.up;
     hr.up = null;
     sh.dlg.classList.remove("tall");
-    if (up && (sh.view === "hours" || sh.view === "closure" || sh.view === "announcement")) up();
+    if (up && (sh.view === "hours" || sh.view === "closure" || sh.view === "announcement" || sh.view.indexOf("biz-") === 0)) up();
     else hrBack();
   }
   /* What is typed on one of these screens and not saved. Every way out (Back, Close, Escape, a tap outside, the handle, the phone's own Back) asks here first, so nothing typed is dropped without a word. */
@@ -384,6 +389,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       watch.observe(sh.dlg);
     }
     hr.up = o.up || null;
+    if (o.up) sh.back.hidden = false;
     sh.err = err || null;
     /* A short form shows all of itself; the week is long either way, so there the page keeps its half. */
     sh.dlg.classList.toggle("tall", spec.id !== "hours");
@@ -399,15 +405,15 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     sh.base = "main";
     sh.view = "main";
     sh.mainId = screen;
-    if (screen === "hours") hoursView({});
-    else if (screen === "closure") closureView({ day: ctx.day, say: !!ctx.day });
-    else noticeView({});
+    if (screen === "hours") hoursView({ up: ctx.up });
+    else if (screen === "closure") closureView({ up: ctx.up, day: ctx.day, say: !!ctx.day });
+    else noticeView({ up: ctx.up });
   };
   /* The jobs Quick changes, the owner home and a nudge open: "closure", "hours" or "announcement". A day (YYYY-MM-DD) opens the closure filled in: that day, Closed, and the box ticked. False when it could not open. */
-  function openHoursJob(name, day) {
+  function openHoursJob(name, day, up) {
     if (!st || dead || session || (name !== "closure" && name !== "hours" && name !== "announcement")) return false;
     var good = name === "closure" && HLClosure.isDay(day) && day >= hrToday();
-    openSheet({ node: ui.more, mark: null, kind: name, slot: null, heading: "", note: "", sectionKey: null, sectionName: "", href: "", day: good ? day : "" });
+    openSheet({ node: ui.more, mark: null, kind: name, slot: null, heading: "", note: "", sectionKey: null, sectionName: "", href: "", day: good ? day : "", up: up || null });
     return true;
   }
 
@@ -538,6 +544,18 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     noneLab.appendChild(el("span", "", "Don't show opening hours"));
     week.appendChild(noneLab);
     if (!document.querySelector(HOURS_ROWS)) week.appendChild(el("p", "help", "Opening hours show on the page once you publish."));
+    var noteBase = String(biz.facts.hoursNote || "");
+    var note = el("input", "");
+    note.id = "hl-hours-note";
+    note.setAttribute("type", "text");
+    note.setAttribute("maxlength", String(FACT_MAX.hoursNote));
+    note.value = noteBase;
+    var noteLab = el("label", "fld", "Note about hours");
+    noteLab.setAttribute("for", note.id);
+    /* Above the week, so the rows stay near the Save bar at the end. */
+    top.appendChild(noteLab);
+    top.appendChild(note);
+    var noteChanged = function () { return note.value.trim() !== noteBase; };
 
     var read = function () {
       if (none.checked) return null;
@@ -549,30 +567,36 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     rows.forEach(function (r) { inputs.push(r.o, r.c); });
     function keep(next, asked) {
       if (hr.busy) { if (hr.busy !== save) err.textContent = BUSY_WORDS; return; }
-      hrClear(err, inputs);
-      if (same(read(), base)) { if (asked) { said.textContent = "Nothing to save."; announce("Nothing to save."); } else next(); return; }
-      hrPost(save, "draft", { page: HOURS_OF, pointer: "/hours", value: read() }, err, next, function (text) {
+      hrClear(err, inputs.concat([note]));
+      if (same(read(), base) && !noteChanged()) { if (asked) { savedSay(said, "Nothing to save."); announce("Nothing to save."); } else next(); return; }
+      var saveNote = function (res) {
+        if (!noteChanged()) { next(res); return; }
+        hrPost(save, "draft", { page: HOURS_OF, pointer: "/hoursNote", value: note.value.trim() }, err, next, function (text) { hrRefuse(err, note, text); });
+      };
+      if (same(read(), base)) { saveNote(); return; }
+      hrPost(save, "draft", { page: HOURS_OF, pointer: "/hours", value: read() }, err, saveNote, function (text) {
         var at = 0;
         DAYS.forEach(function (d, i) { if (text.indexOf(cap(d)) >= 0) at = i; });
         hrRefuse(err, rows[at].cb.checked ? (/real times/.test(text) ? rows[at].o : rows[at].c) : null, text);
       });
     }
     var bar = el("div", "savebar");
-    var said = el("p", "", o.said || "");
+    var said = el("p", "");
     bar.appendChild(save);
     bar.appendChild(said);
+    savedSay(said, o.said || "");
     if (o.said && o.said !== TAKEN_DOWN) bar.appendChild(googleLink());
     bar.appendChild(err);
     var nodes = [top, week, bar];
     hrShow({ id: "hours", title: "Hours", nodes: nodes, focus: o.focus === "save" ? save : top.firstChild }, o, err);
-    hrHold(function () { return !same(read(), base); }, function (next) { keep(next, false); });
+    hrHold(function () { return !same(read(), base) || noteChanged(); }, function (next) { keep(next, false); });
     if (o.focus === "save") {
       sh.body.scrollTop = o.at;
       /* The bar has grown by a line or two: the changed day comes out from under it. Where the bar does not stick, Save and its line are shown instead. */
       if (sh.body.querySelector(".savebar.flow")) { showNear(save); showNear(said); }
       else if (o.day >= 0) showNear(rows[o.day].row);
     }
-    if (o.said) announce(o.said + (o.left ? " The announcement still says: " + hrShowing().text : ""));
+    if (o.said) announce(o.said + (o.left ? " The announcement still says: " + hrShowing().text : "") + " " + SAVED_NEXT);
   }
 
   /* One day off, or one day (or run of days) with other hours. entry: the one being changed; day: filled in for a job; say: the box starts ticked. */
@@ -703,7 +727,9 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var told = el("div", "said");
     var row = HLClosure.formatSpecialHours(entry, hrToday());
     var same1 = Array.isArray(res.changed) && res.changed.length === 0;
-    told.appendChild(el("p", "", same1 ? "Your site already says that, so nothing changed." : NOT_YET));
+    var line1 = el("p", "");
+    told.appendChild(line1);
+    savedSay(line1, same1 ? "Your site already says that, so nothing changed." : NOT_YET);
     told.appendChild(el("p", "", row.days + ": " + row.time));
     if (res.announced && !document.querySelector('[data-hl-doc="' + NOTICE + '"]')) told.appendChild(el("p", "", BAR_LATER));
     told.appendChild(el("p", "", hrComesDown(entry.to)));
@@ -712,7 +738,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var done = button("Done", "primary", function () { closeSheet({}); });
     acts.appendChild(done);
     hrShow({ id: "closure", title: CLOSURE, nodes: [told, acts], focus: done }, o);
-    announce(told.firstChild.textContent);
+    announce(told.firstChild.textContent + (same1 ? "" : " " + SAVED_NEXT));
   }
 
   var BAR_LATER = "The announcement shows at the top of every page once you publish.";
@@ -749,13 +775,13 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var typed = function () { return box.value.replace(/\s+/g, " ").trim(); };
     var keep = function (next) {
       hrClear(err, [box, day]);
-      said.textContent = "";
+      savedSay(said, "");
       hrSettle();
       var text = typed();
       var on = day.value || null;
       if (hrHalf(day)) { hrRefuse(err, day, REAL_DAY); return; }
       if (text === "") { hrRefuse(err, box, "This line can't be empty."); return; }
-      if (text === now.text && on === now.endsOn) { said.textContent = "Nothing to save."; announce("Nothing to save."); return; }
+      if (text === now.text && on === now.endsOn) { savedSay(said, "Nothing to save."); announce("Nothing to save."); return; }
       var body = text === now.text ? { page: NOTICE, pointer: "/endsOn", value: on } : { page: NOTICE, pointer: "/text", value: text };
       if (text !== now.text && on !== now.endsOn) body.endsOn = on;
       hrPost(save, "draft", body, err, function () {
@@ -765,7 +791,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     };
     var save = button("Save", "primary", function () { keep(again(NOT_YET)); });
     save.setAttribute("data-act", "save");
-    var said = el("p", "", o.said || "");
+    var said = el("p", "");
     var bar = el("div", "savebar");
     bar.appendChild(save);
     if (now.text !== "") {
@@ -773,13 +799,14 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       bar.appendChild(down);
     }
     bar.appendChild(said);
+    savedSay(said, o.said || "");
     if (o.said === NOT_YET && !document.querySelector('[data-hl-doc="' + NOTICE + '"]')) bar.appendChild(el("p", "", BAR_LATER));
     bar.appendChild(err);
     /* On a touch screen the words are not focused for the owner: the keyboard would cover the screen. */
     hrShow({ id: "announcement", title: "Announcement", nodes: [host, bar], focus: o.said || useCard() ? save : box }, o, err);
     hrHold(function () { return !(typed() === "" && now.text === "") && (typed() !== now.text || (day.value || null) !== now.endsOn || hrHalf(day)); }, keep);
     if (o.said) showNear(save);
-    if (o.said) announce(o.said);
+    if (o.said) announce(o.said + " " + SAVED_NEXT);
   }
 
   /* ---------- the announcement where it shows: typed at once, with the day it shows until and Take it down beside Done ---------- */

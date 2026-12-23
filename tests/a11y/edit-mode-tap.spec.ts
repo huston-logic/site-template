@@ -216,8 +216,7 @@ test.describe("one tap on everything else, signed in", () => {
       return;
     }
     await open(page, browserName, ["photo-text"]);
-    const dlg = await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true);
-    await openScreen(page, dlg, "Business", true);
+    await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true);
     const height = async (): Promise<number> => (await page.locator("dialog.sheet").boundingBox())!.height;
     const small = await height();
     expect(small).toBeLessThanOrEqual(844 * 0.56);
@@ -257,7 +256,7 @@ test.describe("one tap on everything else, signed in", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(still);
     await page.keyboard.press("Escape");
     await noSheet(page);
-    await openScreen(page, await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true), "Business", true);
+    await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true);
     await handle();
     await expect.poll(height).toBeGreaterThan(844 * 0.75);
     await axeClean(page);
@@ -395,7 +394,7 @@ test("the bar: More, the count, Undo and Publish, never more than two rows; the 
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
   await expect(bar.getByText("No changes yet")).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveText(["More", "Exit"]);
+  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "Exit"]);
   const rows = (): Promise<number> => bar.getByRole("button").evaluateAll((all) => new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size);
   expect(await rows()).toBe(1);
   await activate(page, headline(page), touch);
@@ -403,7 +402,7 @@ test("the bar: More, the count, Undo and Publish, never more than two rows; the 
   await box.press("Control+A");
   await page.keyboard.type("One change");
   await page.keyboard.press("Enter");
-  await expect(bar.getByRole("button")).toHaveText(["More", "1 change", "Undo", "Publish"]);
+  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
   await axeClean(page);
   for (const width of touch ? [390, 320] : [1280]) {
     await page.setViewportSize({ width, height: 844 });

@@ -54,7 +54,7 @@ test("a reversal no row covers is said for its file, beside the rows of what it 
   assert.deepEqual(texts(help("New", "top"), help("Old")), ["Headline: Old", "Page: as it was before the change"]);
   assert.deepEqual(texts(help("New"), help("Old")), ["Headline: Old"]);
   const facts = (phone: string, staffedLocation: boolean) => ({ settings: { business: { phone, staffedLocation } } });
-  assert.deepEqual(texts(facts("555 0100", true), facts("555 0199", false)), ["Phone number: 555 0199", "Business facts: as it was before the change"]);
+  assert.deepEqual(texts(facts("555 0100", true), facts("555 0199", false)), ["Phone number: 555 0199", "Business details: as it was before the change"]);
   const off = (status: string, title: string) => ({ pages: { "/help": page([hero], { status, title }) } });
-  assert.deepEqual(texts(off("archived", "New"), off("live", "Old")), ["Page back on the site: Old", "Title for search: Old"]);
+  assert.deepEqual(texts(off("archived", "New"), off("live", "Old")), ["Page back on the site: Old", "Title on Google: Old"]);
 });

@@ -43,7 +43,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var VOICE_PAGE = "settings:voice";
   var FACTS_DOC = "facts:business";
   var ADDRESS_LINE = /^\/address\/(0|[1-9][0-9]*)$/;
-  var FACT_LABELS = { "/hours": "Opening hours", "/social": "Social links", "/serviceArea": "Service area", "/address": "Address" };
+  var FACT_LABELS = { "/hours": "Opening hours", "/social": "Social links", "/serviceArea": HLWords.AREAS, "/address": "Address" };
   var LOOK_POINTERS = ["/colors/brand", "/colors/accent", "/fonts/display", "/fonts/body", "/fonts/accent"];
   var LOOK_GONE = "That look isn't offered any more. Pick another.";
   /* The photo kinds the demo keeps, as data: URLs; never SVG. */
@@ -575,8 +575,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (slug.length + 1 > 40) return Promise.resolve(tryRefuse("That name is too long for a page address. Use a shorter name."));
     var path = "/" + slug;
     if (RESERVED.indexOf(slug) >= 0) return Promise.resolve(tryRefuse('"' + slug + '" is used by the site already. Pick another name.'));
-    if (typeof b.title !== "string" || b.title.trim() === "" || b.title.length > 60) return Promise.resolve(tryRefuse("The title for search needs 1 to 60 characters."));
-    if (typeof b.description !== "string" || b.description.trim().length < 50 || b.description.trim().length > 160) return Promise.resolve(tryRefuse("The description for search needs 50 to 160 characters."));
+    if (typeof b.title !== "string" || b.title.trim() === "" || b.title.length > 60) return Promise.resolve(tryRefuse("The title on Google needs 1 to 60 characters."));
+    if (typeof b.description !== "string" || b.description.trim().length < 50 || b.description.trim().length > 160) return Promise.resolve(tryRefuse("The line under the title needs 50 to 160 characters."));
     if (T.order.length >= 5) return Promise.resolve(tryRefuse("A change can hold at most 5 new pages."));
     var taken = T.pages[path] ? Promise.resolve(true) : tryTaken(path);
     return Promise.all([taken, trySections()]).then(function (got) {
@@ -717,8 +717,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!entry || T.pages[pagePath]) return null;
     var fields = [];
     /* The Worker's order: the search title, its description, then the menu name (MENU_LABEL_MAX, 24). */
-    fields.push({ pointer: "/title", label: "Title for search", value: tryMetaValue(pagePath, "/title", entry.title), min: 1, max: 60, why: WHY_TITLE });
-    fields.push({ pointer: "/description", label: "Description for search", value: tryMetaValue(pagePath, "/description", entry.description), min: 50, max: 160, why: WHY_DESCRIPTION });
+    fields.push({ pointer: "/title", label: "Title on Google", help: "The blue line people tap.", value: tryMetaValue(pagePath, "/title", entry.title), min: 1, max: 60, why: WHY_TITLE });
+    fields.push({ pointer: "/description", label: "The line under the title", help: "One or two sentences that say what the page is about.", value: tryMetaValue(pagePath, "/description", entry.description), min: 50, max: 160, why: WHY_DESCRIPTION });
     if (entry.menuLabel) fields.push({ pointer: "/menu/label", label: "Name in the menu", value: tryMetaValue(pagePath, "/menu/label", entry.menuLabel), min: 1, max: 24 });
     return { fields: fields };
   }
@@ -908,14 +908,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var label = FACT_LABELS[pointer];
     var problem = null;
     if (pointer === "/hours") problem = H.checkHours(value);
-    else if (pointer === "/social") problem = H.checkSocial(value);
+    else if (pointer === "/social") problem = H.checkSocial((value = HLAddress.tidySocial(value)));
     else if (pointer === "/address") {
       problem = H.checkAddress(value);
       if (!problem) value = value.map(function (l) { return l.trim(); }).filter(function (l) { return l !== ""; });
     } else {
-      if (typeof value !== "string") problem = '"Service area" takes text.';
-      else if (BREAK.test(value)) problem = '"Service area" must be one line.';
-      else if (value.trim().length > 120) problem = '"Service area" takes up to 120 characters; this has ' + value.trim().length + ".";
+      if (typeof value !== "string") problem = '"' + HLWords.AREAS + '" takes text.';
+      else if (BREAK.test(value)) problem = '"' + HLWords.AREAS + '" must be one line.';
+      else if (value.trim().length > 120) problem = '"' + HLWords.AREAS + '" takes up to 120 characters; this has ' + value.trim().length + ".";
       else value = value.trim();
     }
     if (problem) return tryRefuse(problem);
@@ -968,7 +968,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var pointer = body.pointer;
     var value = body.value;
     var original = pointer === "/title" ? entry.title : pointer === "/description" ? entry.description : entry.menuLabel;
-    var label = pointer === "/title" ? "Title for search" : pointer === "/description" ? "Description for search" : "Name in the menu";
+    var label = pointer === "/title" ? "Title on Google" : pointer === "/description" ? "The line under the title" : "Name in the menu";
     if (pointer === "/menu/label" && !entry.menuLabel) return tryRefuse("This page isn't in the menu.");
     if (typeof value !== "string" || BREAK.test(value)) return tryRefuse(label + " has to be on one line.");
     var v = value.trim();
@@ -1449,7 +1449,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryWhere(target) {
     if (target === BRAND_PAGE) return "Your brand";
     if (target === VOICE_PAGE) return "Your voice";
-    if (target.indexOf("settings:") === 0) return "Your business facts";
+    if (target.indexOf("settings:") === 0) return "Your business details";
     if (target.charAt(0) !== "/") return target.replace(/^item:/, "");
     if (T.pages[target]) return T.pages[target].name;
     if (T.names[target]) return T.names[target];
@@ -1639,7 +1639,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         return b.value === true ? "hid " + shownLabel + " on " + where : "showed " + shownLabel + " again on " + where;
       }
       if (page === BRAND_PAGE) return lead + "your " + label;
-      if (page.indexOf("settings:") === 0) return name === "revert" ? "took back " + label : (page === VOICE_PAGE ? "your voice" : "your business facts");
+      if (page.indexOf("settings:") === 0) return name === "revert" ? "took back " + label : (page === VOICE_PAGE ? "your voice" : "your business details");
       return lead + label + " on " + where;
     }
     if (name === "layout") {

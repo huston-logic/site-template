@@ -145,7 +145,8 @@ test("a sentence saves the day off with no AI and no credit, and its Undo takes 
   await expect(ask.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
   await box.fill("We're closed the week of the 4th");
   await press(ask.getByRole("button", { name: "Send", exact: true }), touch);
-  await expect(ask.getByText("On your own site, this asks the AI. Try a sample below.")).toBeVisible();
+  await expect(ask.locator("#hl-line-status")).toHaveText("You can do that yourself:");
+  await expect(ask.locator('[data-act="own-job"]')).toHaveText("We're closed or have different hours for a day");
 });
 
 test("the announcement types at once, with its last day beside Done: one save, one step; Take back on the words takes the day too", async ({ page }, testInfo) => {

@@ -122,6 +122,10 @@ export interface EditorConfig {
   editMode: boolean;
   /** Catalog editing (`editor.editMode.catalog.enabled`): true only while Edit mode is on too. */
   catalog: boolean;
+  /** Booking is set up (`booking`): with a booking section on a live page, Quick changes offers its job. */
+  booking: boolean;
+  /** Payments are set up (`payments`): with a gift card section on a live page, Quick changes offers its job. */
+  giftCards: boolean;
   /** The owner may add a review (`editor.editMode.reviews`): true only while Edit mode is on too. */
   reviews: boolean;
   /** The ask box (`editor.editMode.ai`), resolved: `enabled` is true only while the editor and Edit mode are on too. The Worker also needs ANTHROPIC_API_KEY. */
@@ -233,6 +237,8 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     fixedMenu: config.fixedMenu === true,
     editMode,
     catalog: editMode && editor?.editMode?.catalog?.enabled === true,
+    booking: Boolean(config.booking),
+    giftCards: Boolean(config.payments),
     reviews: editMode && editor?.editMode?.reviews === true,
     ask: { ...DEFAULT_ASK_SETTINGS, ...(editor?.editMode?.ai ?? {}), bigAsks: { ...DEFAULT_BIG_ASKS, ...(editor?.editMode?.ai?.bigAsks ?? {}) }, enabled: editMode && editor?.editMode?.ai?.enabled === true },
   };
