@@ -13,6 +13,7 @@ export const SHARED_FILE = "worker/editor/edit-mode/shared.generated.ts";
 /** `global` is the variable inside the editor, `exports` what it offers: only what a script uses. */
 export const SHARED_RULES = [
   { global: "HLWords", entry: "src/edit-mode/owner-words.ts", exports: ["AREAS", "PART", "PAST_DAY", "aThing", "comesDownLine", "endsNote", "endsRow", "isEnding", "itemWords", "partHeading", "partOfPage", "placeName", "thisThing", "whyShort"] },
+  { global: "HLPristine", entry: "src/pristine/browser.ts", exports: ["checkable", "exampleWarnings", "fitWarning", "isEmail", "isPhone", "nameOnlyWarning", "tidyWords", "wordsWarnings"] },
   { global: "HLPrice", entry: "src/pristine/price.ts", exports: ["bigChange", "formatPrice", "newPrice", "parsePrice", "readTyped", "withCents"] },
   { global: "HLWhen", entry: "src/blocks/event-time.ts", exports: ["formatEventWhen", "movedEnd", "whenWords"] },
   { global: "HLEnds", entry: "src/blocks/ends.ts", exports: ["endLine"] },

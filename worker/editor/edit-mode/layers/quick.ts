@@ -12,6 +12,8 @@ export const QUICK_SCRIPT = `
   var QUICK_PLACE = "Say it in a sentence\\u2026";
   var QUICK_SHOWN = 8;
   var QUICK_KEY = "hl-edit-job";
+  /* The fragments this tab has read, by their own words: one that comes back is never run a second time. */
+  var QUICK_TAKEN = "hl-edit-jobs-read";
   var QUICK_POINT = {
     words: "Tap the words you want to change.",
     photo: "Tap the photo you want to change.",
@@ -380,6 +382,40 @@ export const QUICK_SCRIPT = `
 
   /* ---------- a job that arrives with the page: the owner home's link, or one kept from the page before ---------- */
 
+  /* Whether this load only shows an address again (a reload, Back or Forward). A link followed anew is a new ask, even to the same job. */
+  function quickAgain() {
+    var nav = window.performance && performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
+    return !!nav && (nav.type === "reload" || nav.type === "back_forward");
+  }
+  /* Marks a fragment as read; true when this tab had read it before. */
+  function quickTake(fragment) {
+    var read = [];
+    try {
+      read = JSON.parse(sessionStorage.getItem(QUICK_TAKEN) || "[]");
+      if (!Array.isArray(read)) read = [];
+      var before = read.indexOf(fragment) >= 0;
+      if (!before) sessionStorage.setItem(QUICK_TAKEN, JSON.stringify(read.concat([fragment]).slice(-20)));
+      return before;
+    } catch (e) { return false; }
+  }
+  /* Takes the fragment out of the address, and out again when it comes back: the page's own start-up writes the address it was loaded
+     with once more, on a busy phone after this has run. Looked at a few times in the first two seconds and once when the browser is
+     next idle, the same again when the job opens (the editor may have waited long for its answer), and whenever Back or Forward lands
+     on an entry that kept it. It only ever takes out this one fragment on this one page, and changing the address this way starts no
+     event, so it can neither loop nor stand in the way of going somewhere. */
+  function quickClean(fragment) {
+    var path = location.pathname;
+    var clean = function () {
+      if (location.hash === fragment && location.pathname === path) window.history.replaceState(window.history.state, "", path + location.search);
+    };
+    quick.clean = function () {
+      clean();
+      [50, 150, 400, 1000, 2000].forEach(function (ms) { window.setTimeout(clean, ms); });
+      window.setTimeout(function () { if (window.requestIdleCallback) window.requestIdleCallback(clean, { timeout: 5000 }); }, 2000);
+    };
+    quick.clean();
+    window.addEventListener("popstate", clean);
+  }
   /* Read once, when the editor starts: the fragment leaves the address, and the kept job leaves the tab. */
   function quickArrival() {
     var kept = null;
@@ -389,8 +425,9 @@ export const QUICK_SCRIPT = `
     } catch (e) { kept = null; }
     if (location.hash.indexOf("#hl-job=") === 0) {
       var m = /^#hl-job=([a-z0-9-]+)(?:&date=(\\d{4}-\\d{2}-\\d{2}))?$/.exec(location.hash);
-      window.history.replaceState(window.history.state, "", location.pathname + location.search);
-      return m ? { id: m[1], date: m[2] || "" } : null;
+      var before = quickTake(location.hash);
+      quickClean(location.hash);
+      return m && !(before && quickAgain()) ? { id: m[1], date: m[2] || "" } : null;
     }
     return kept && kept.path === pagePath ? { id: kept.id, date: "" } : null;
   }
@@ -420,6 +457,6 @@ export const QUICK_SCRIPT = `
     quickBaseBegin(res);
     var wanted = quick.arrive;
     quick.arrive = null;
-    if (wanted) window.setTimeout(function () { quickArrive(wanted); }, 60);
+    if (wanted) window.setTimeout(function () { if (quick.clean) quick.clean(); quickArrive(wanted); }, 60);
   };
 `;

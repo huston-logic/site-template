@@ -117,7 +117,7 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
     await press(bar.getByRole("button", { name: "Publish" }), touch);
-    const review = page.getByRole("dialog", { name: "Review your changes" });
+    const review = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(review).toBeVisible();
     await expect(review.getByRole("list", { name: "What will change" }).getByRole("listitem")).toHaveCount(1);
     await expect(review.getByRole("list", { name: "What will change" })).toContainText(`${HEADLINE_LABEL}: ${NEW_HEADLINE}`);

@@ -374,6 +374,8 @@ test("what is on the screen is said: the words a closure replaces, the announcem
   await view.getByLabel("Also say so at the top of the site").check();
   await expect(view.getByLabel("Announcement")).toHaveAccessibleDescription(`This replaces: ${sampleSite.notice.text}`);
   await save(view, touch);
+  // Kept first: a Back pressed while the save is on its way is overtaken by the screen that says it was saved.
+  await expect(view.getByRole("button", { name: "Done", exact: true })).toBeVisible();
   await press(view.getByRole("button", { name: "Back" }), touch);
   hours = sheet(page, "Hours");
   await press(hours.getByRole("button", { name: "Remove", exact: true }), touch);

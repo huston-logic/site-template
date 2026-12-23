@@ -31,6 +31,8 @@ import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwa
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
+import { exampleWarnings, nameOnlyWarning, type AddedLine } from "../../../src/pristine/example.ts";
+import { tidyWords, wordsWarnings, type WordsWarning } from "../../../src/pristine/words.ts";
 import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
 import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/edit-mode/looks.ts";
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
@@ -49,6 +51,7 @@ import {
   applyLayoutAction,
   countChanges,
   editIsLive,
+  foldedContent,
   entryViews,
   isNatural,
   isNewEntry,
@@ -167,6 +170,106 @@ interface Draft {
   top?: HistoryTop;
   /** When each row of the change list was last made, by row id (build 9, F2), so the list shows the newest first. */
   stamps?: Record<string, number>;
+}
+
+/** One thing worth a line about the draft's words: where it is, what the owner calls it, the words, and the warning. */
+export type DraftWord = { page: string; pointer: string; word: string; text: string } & (WordsWarning | { id: "example" | "name-only"; line: string });
+
+/** Words the draft holds; `fixable` says whether the draft route can take new ones at this place. */
+type Worded = { page: string; pointer: string; word: string; text: string; fixable: boolean };
+
+/** Pointers whose text is an address or a choice, never words to read. */
+const NOT_WORDS_RE = /\/(href|style|variant|url|serviceArea)$/;
+
+/** Every piece of text the draft would put on the site: the words changed, and what new sections and items hold. */
+function draftWords(registry: readonly AnyBlockDefinition[], draft: Draft): Worded[] {
+  const found: Worded[] = [];
+  const add = (page: string, pointer: string, word: string, text: unknown, fixable = true): void => {
+    if (typeof text === "string" && text !== "" && !NOT_WORDS_RE.test(pointer)) found.push({ page, pointer, word, text, fixable });
+  };
+  for (const edit of draft.edits) {
+    // The brand, the voice and the prices hold nothing a visitor reads as words; a new section's edits are read with the section.
+    if (edit.page === BRAND_TARGET || edit.page === VOICE_KEY || edit.page === PRICING_KEY || newBlockPointer(edit.pointer) !== null || !isLive(edit, draft)) continue;
+    // The whole address is one edit of several lines.
+    if (Array.isArray(edit.value)) {
+      if (edit.pointer === "/address") for (const line of edit.value) add(edit.page, edit.pointer, edit.label, line, false);
+    } else add(edit.page, edit.pointer, edit.label, edit.value);
+  }
+  for (const [page, entries] of Object.entries(draft.layouts)) {
+    for (const entry of entries) {
+      if (!isNewEntry(entry) || entry.removed === true) continue;
+      const content = foldedContent(entry, page, draft.edits);
+      for (const field of fieldsOf(registry, { type: entry.type, content })?.fields ?? []) {
+        if (field.kind === "text") add(page, `/blocks/@${entry.id}/content${field.pointer}`, field.word ?? "Words", valueAt(content, field.pointer));
+      }
+    }
+  }
+  for (const [key, entry] of Object.entries(draft.items)) {
+    if (!isAdded(entry)) continue;
+    const page = `item:${key}`;
+    for (const field of docEditableFields(page, entry.added)) {
+      // Only a new catalog piece takes changes before it is published.
+      if (field.kind === "text") add(page, field.pointer, field.word ?? "Words", valueAt(entry.added, field.pointer), isCatalogKey(page));
+    }
+  }
+  return found;
+}
+
+/** The words of a design's example that still stand in a section, an item or a page the draft adds: one row for each added part. */
+function draftExamples(registry: readonly AnyBlockDefinition[], draft: Draft): DraftWord[] {
+  const found: DraftWord[] = [];
+  const exampleOf = (definition: AnyBlockDefinition) =>
+    blockFields(definition.type, definition.fields, definition.example).map((field) => ({ pointer: field.pointer, value: valueAt(definition.example, field.pointer) }));
+  const lines = (fields: readonly (EditableField & OwnerNames)[], prefix: string, valueOf: (pointer: string) => unknown): AddedLine[] =>
+    fields.flatMap((field) => {
+      const text = field.kind === "text" ? valueOf(field.pointer) : undefined;
+      return typeof text === "string" ? [{ pointer: `${prefix}${field.pointer}`, word: field.word, text }] : [];
+    });
+  for (const [page, entries] of Object.entries(draft.layouts)) {
+    for (const entry of entries) {
+      const definition = isNewEntry(entry) && entry.removed !== true ? registry.find((item) => item.type === entry.type) : undefined;
+      if (!definition || !isNewEntry(entry)) continue;
+      const content = foldedContent(entry, page, draft.edits);
+      const at = `/blocks/@${entry.id}/content`;
+      const words = lines(blockFields(entry.type, definition.fields, content), "", (pointer) => valueAt(content, pointer));
+      found.push(...exampleWarnings(words, exampleOf(definition)).map((warning) => ({ page, ...warning, pointer: `${at}${warning.pointer}` })));
+    }
+  }
+  for (const [page, lists] of Object.entries(draft.lists)) {
+    const gone = new Set((own(draft.layouts, page) ?? []).flatMap((entry) => (entry.removed === true && "from" in entry ? [entry.from] : [])));
+    for (const [key, list] of Object.entries(lists)) {
+      const named = parseListKey(key);
+      if (named === null || gone.has(named.block)) continue;
+      for (const item of list.added) {
+        const content = foldedItem(item, page, named.block, named.pointer, draft.edits);
+        // The draft does not hold the section's type: an example's sentence names its design by itself.
+        for (const definition of registry) {
+          const spec = listSpecs(definition).find((entry) => entry.pointer === named.pointer);
+          if (!spec) continue;
+          const prefix = `${named.pointer}/@${item.id}`;
+          const words = lines(addedFields(spec, item.id, 1, content), "", (pointer) => valueAt(content, pointer.slice(prefix.length)));
+          const warned = exampleWarnings(words, exampleOf(definition));
+          if (warned.length === 0) continue;
+          found.push(...warned.map((warning) => ({ page, ...warning, pointer: `/blocks/${named.block}/content${warning.pointer}` })));
+          break;
+        }
+      }
+    }
+  }
+  return found;
+}
+
+/** The pages the draft makes that hold only their name. A page on the site is never judged. */
+function emptyPages(registry: readonly AnyBlockDefinition[], draft: Draft): DraftWord[] {
+  return Object.entries(draft.pages).flatMap(([page, info]) => {
+    const parts = (own(draft.layouts, page) ?? []).filter(isNewEntry).filter((entry) => entry.removed !== true);
+    const held = parts.map((entry) => {
+      const content = foldedContent(entry, page, draft.edits);
+      return (fieldsOf(registry, { type: entry.type, content })?.fields ?? []).filter((field) => ![undefined, null, ""].includes(valueAt(content, field.pointer) as string | null | undefined)).length;
+    });
+    const warning = nameOnlyWarning(held);
+    return warning === null ? [] : [{ page, pointer: parts[0] ? `/blocks/@${parts[0].id}/content/title` : "/title", word: "Page", text: info.name, ...warning }];
+  });
 }
 
 /** `label` is the definition's own name, for the AI; `word` (and `row` inside a list) is what the owner reads. */
@@ -572,6 +675,8 @@ export type DraftKv = Pick<KVNamespace, "get" | "put" | "delete">;
 
 export interface DraftDeps {
   kv: DraftKv;
+  /** `src/content/business.json` as published, or null when it cannot be read: one file, for the name the capitals fix keeps. */
+  readBusiness: () => Promise<unknown>;
   registry: readonly AnyBlockDefinition[];
   uploadsOn: boolean;
   /** The site's brand is set by Huston Logic (`fixedBrand`): the Style screen says so, and the build refuses every brand edit. */
@@ -659,6 +764,8 @@ export interface DraftMethods {
    * business details. `page` and `pointer` name the place being changed, which is left out (build 10, E1). At most SAME_MAX places are
    * listed; `total` counts them all.
    */
+  /** What is worth a line about the draft's words, capitals last. It reads the business file only when a fix needs the name. */
+  editWords(owner: Owner): Promise<DraftWord[]>;
   editSame(owner: Owner, input: { value: unknown; page: unknown; pointer: unknown }): Promise<ToolResult<{ places: SamePlace[]; total: number } | { problems: string[] } | null>>;
   /**
    * Saves one value in every place of `targets` as one step of history, all or none (build 10, E1). Each target must hold exactly the words
@@ -905,6 +1012,9 @@ function normalizeImage(value: Record<string, unknown>, current: unknown): Recor
   return rest;
 }
 
+/** Words are tidied before they are judged and stored; words left exactly as they were stay as they were, however untidy. */
+const tidied = (value: string, current: unknown): string => (value === current ? value : tidyWords(value));
+
 /** A day, or a day and a time where the field takes one; null takes an optional one out. */
 function checkDate(field: EditableDate, value: unknown): { ok: true; value: unknown } | { ok: false; problem: string } {
   if (value === null && !field.required) return { ok: true, value: null };
@@ -918,9 +1028,10 @@ function checkShape(field: EditableField, value: unknown, current: unknown): { o
   const thing = thisThing(field.word ?? field.label);
   if (field.kind === "text") {
     if (typeof value !== "string") return { ok: false, problem: `${thing} only take${thing.startsWith("These") ? "" : "s"} words.` };
+    const words = field.pointer.endsWith("/href") ? value : tidied(value, current);
     // An optional line may be emptied (the editor then removes it); a required one keeps some text.
-    if (field.required && value.trim() === "") return { ok: false, problem: EMPTY_LINE };
-    return { ok: true, value: value.trim() === "" ? "" : value };
+    if (field.required && words.trim() === "") return { ok: false, problem: EMPTY_LINE };
+    return { ok: true, value: words.trim() === "" ? "" : words };
   }
   if (!isObject(value)) return { ok: false, problem: `${thing} takes a picture with a description.` };
   const keys = Object.keys(value);
@@ -1172,9 +1283,10 @@ function locateFact(snapshot: Snapshot, pointer: string, value: unknown, today: 
     return refuse(checkSocial(links)) ?? { ok: true, field: shaped, current, value: links };
   }
   if (pointer === "/address") {
-    const bad = refuse(checkAddress(value));
+    const typed = Array.isArray(value) ? value.map((line: unknown, index) => (typeof line === "string" ? tidied(line, Array.isArray(current) ? current[index] : undefined) : line)) : value;
+    const bad = refuse(checkAddress(typed));
     if (bad) return bad;
-    const lines = (value as string[]).map((line) => line.trim()).filter((line) => line !== "");
+    const lines = (typed as string[]).map((line) => line.trim()).filter((line) => line !== "");
     return { ok: true, field: shaped, current, value: lines };
   }
   const located = checkedText(shaped, value, current);
@@ -1830,7 +1942,7 @@ class BufferedKv {
   }
 }
 
-type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels" | "planOutline" | "planApply" | "editSame" | "editSaveGroup">;
+type InnerMethods = Omit<DraftMethods, "editHistory" | "historyLabels" | "planOutline" | "planApply" | "editSame" | "editSaveGroup" | "editWords">;
 
 interface Built {
   methods: DraftMethods;
@@ -3366,15 +3478,20 @@ function build(deps: DraftDeps): Built {
         const operations = operationsFor(draft, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
         if (operations.length === 0) return fail(NO_DRAFT, null);
         await dropReview(draft);
-        await write(owner, draft);
         const summary = summaryFor(draft);
-        const outcome = await deps.build(summary, operations, owner, snapshot);
-        if (!outcome.ok) return problemsOf(ownerProblems(outcome));
-        const stored = await outcome.store();
-        const data = isObject(stored.data) ? stored.data : {};
-        if (stored.isError || typeof data.proposal_id !== "string" || typeof data.change_list !== "string") return fail(stored.text, null);
-        draft.review = data.proposal_id;
-        await write(owner, draft);
+        let data: Record<string, unknown>;
+        let stored: ToolResult;
+        try {
+          const outcome = await deps.build(summary, operations, owner, snapshot);
+          if (!outcome.ok) return problemsOf(ownerProblems(outcome));
+          stored = await outcome.store();
+          data = isObject(stored.data) ? stored.data : {};
+          if (stored.isError || typeof data.proposal_id !== "string" || typeof data.change_list !== "string") return fail(stored.text, null);
+          draft.review = data.proposal_id;
+        } finally {
+          // However it ends, the draft is written once: Workers KV takes one write per key per second.
+          await write(owner, draft);
+        }
         const brand = operations.some((op) => isObject(op) && (op.op === "set_brand_color" || op.op === "set_font" || (op.op === "set" && op.settings === "brand")));
         const tried = coveredBy(draft.look, draft.edits).length > 0 ? draft.look : undefined;
         const changeList = tried ? `New look: ${tried.name}\n${data.change_list}` : data.change_list;
@@ -3520,6 +3637,30 @@ function build(deps: DraftDeps): Built {
         return { text: "The site's outline.", data: { pages, draftEdits: draft.edits, uploads: withUsage(uploads, snapshot, draft) } };
       }, null),
     planApply: (owner, label, run) => applyAsOne(owner, label, run, true),
+    async editWords(owner) {
+      const draft = await load(owner);
+      const worded = draftWords(registry, draft);
+      const warningsFor = (keep: readonly string[]): { entry: Worded; warning: WordsWarning }[] => worded.flatMap((entry) => wordsWarnings(entry.text, entry.word, keep).map((warning) => ({ entry, warning })));
+      let warned = warningsFor([]);
+      let named = true;
+      if (warned.some(({ warning }) => warning.fix !== undefined)) {
+        let name: unknown = heldAndDraft(draft).filter((edit) => edit.page === BUSINESS_KEY && edit.pointer === "/name").pop()?.value;
+        if (typeof name !== "string") {
+          const business = await guarded<unknown>(async () => ({ text: "The business file.", data: await deps.readBusiness() }), null);
+          name = !business.isError && isObject(business.data) ? business.data.name : undefined;
+        }
+        named = typeof name === "string";
+        if (typeof name === "string") warned = warningsFor([name]);
+      }
+      const lines: DraftWord[] = warned
+        .sort((a, b) => Number(a.warning.id === "caps") - Number(b.warning.id === "caps"))
+        .map(({ entry: { fixable, ...place }, warning }) => {
+          const { fix, ...line } = warning;
+          // Without the name a fix could rewrite it, so the line is shown alone.
+          return { ...place, ...line, ...(fix !== undefined && fixable && named ? { fix } : {}) };
+        });
+      return [...draftExamples(registry, draft), ...lines, ...emptyPages(registry, draft)];
+    },
     editSame: (owner, input) =>
       guarded<{ places: SamePlace[]; total: number } | { problems: string[] }>(async () => {
         const wanted = sameWords(input.value);

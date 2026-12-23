@@ -124,7 +124,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await page.keyboard.press("Escape");
     await changeFooterPhone(page, phone, touch, "555 0188");
     await bar.getByRole("button", { name: "Publish" }).click();
-    const review = page.getByRole("dialog", { name: "Review your changes" });
+    const review = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(review).toContainText("Shows on every page:");
     await axeClean(page);
   });
@@ -153,7 +153,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await fromChanges(page, /^Show (before|my changes)$/, touch);
 
     await bar.getByRole("button", { name: "Publish" }).click();
-    const review = page.getByRole("dialog", { name: "Review your changes" });
+    const review = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(review.getByText("Brand changes show on a preview first.")).toBeVisible();
     await expect(review).toContainText("Shows on every page:");
     await axeClean(page);
