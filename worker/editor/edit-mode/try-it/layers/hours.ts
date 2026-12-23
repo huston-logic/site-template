@@ -6,6 +6,7 @@
 export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and announcements in the demo (build 12, PR 4) ---------- */
 
   TRY_TRACKED.closure = 1;
+  HOURS_KEPT = SAVED;
   FACT_LABELS["/specialHours"] = "Days off and different hours";
 
   function trySiteOf(docs) {
@@ -102,8 +103,9 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
     var announced = !!body.announce || !shows;
     var words1 = tryNoticeWords(docs, (body.announce && body.announce.text) || HLClosure.closureNotice(entry, today));
     if (announced && words1.problems) return tryRefuse(words1.problems);
+    var parts = [[BUSINESS_PAGE, "/specialHours"], [NOTICE, "/text"], [NOTICE, "/endsOn"]];
     var held = function () {
-      return [[BUSINESS_PAGE, "/specialHours"], [NOTICE, "/text"], [NOTICE, "/endsOn"]].map(function (k) { var e = T.edits[tryEditKey(k[1], k[0])]; return JSON.stringify(e ? e.value : undefined); });
+      return parts.map(function (k) { var e = T.edits[tryEditKey(k[1], k[0])]; return JSON.stringify(e ? e.value : undefined); });
     };
     var before = held();
     trySetSpecial(docs, list);
@@ -119,7 +121,8 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
         if (day) day.withHours = true;
       }
     }
-    var changed = held().filter(function (v, i) { return v !== before[i]; });
+    var after = held();
+    var changed = parts.filter(function (k, i) { return after[i] !== before[i]; }).map(function (k) { return { page: k[0], pointer: k[1] }; });
     return { ok: true, count: tryCount(), closure: HLClosure.closureName(entry, today), announced: announced, text: announced ? words1.value : null, showsHours: shows, changed: changed };
   }
   function tryShows(docs) {
