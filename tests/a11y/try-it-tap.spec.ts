@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openChooser, openThing, openTryDemo, PNG, press, sheet, tile, typingBox, watch, webkitHeaders, fromChanges } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openChooser, openThing, openTryDemo, PNG, press, sheet, tile, typingBox, watch, webkitHeaders, fromChanges, toReview } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 2, in try-it mode (no sign-in): the same taps as edit-mode-tap.spec.ts, answered in the tab. Nothing is sent.
 const demoBar = (page: Page) => page.getByRole("region", { name: "Edit mode demo" });
@@ -125,9 +125,12 @@ test("the demo's bar: Demo, the count, Undo and Publish, which says where publis
   await expect(bar.getByText("Saved in this demo. Your real site does not change.")).toBeVisible();
   await expect(bar.getByRole("button")).toHaveText(["More", "1 change", "Undo", "Publish"]);
   await expect(page.getByText("Tap to change", { exact: true })).toHaveCount(0);
-  await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
-  await expect(bar.getByText("This is a demo. On your own site, this is where you publish.")).toBeVisible();
+  const ready = await toReview(page, touch);
+  await activate(page, ready.getByRole("button", { name: "Publish" }), touch);
+  await expect(ready.getByText("This is a demo. On your own site, this is where you publish.")).toBeVisible();
   await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(ready).toBeHidden();
   await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
   await expect(bar.getByText("No changes yet")).toBeVisible();
   await expect(page.getByText("Tap to change", { exact: true })).toBeVisible();

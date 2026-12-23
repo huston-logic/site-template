@@ -73,6 +73,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var NETWORK = "Couldn't reach the site. Check your connection and try again.";
   var SAVED = "Saved. It goes on your site when you tap Publish.";
   var GOING = "Going live. About five minutes. You can close this.";
+  var LIVE = "It's live.";
   var TOO_LONG = "Too long to save. Shorten it, or tap Cancel.";
   var PASTE_MAX = 5000;
   var PART = HLWords.PART;
@@ -1466,8 +1467,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return out;
   }
   /* A change that reached the live site: the bar says so, with a small burst of dots (none under reduced motion). */
-  function celebrate(change) {
-    say("Live! Change " + change + " is on your site.", true);
+  function celebrate() {
+    say(LIVE, true);
     if (reduced()) return;
     var burst = el("span", "burst");
     burst.setAttribute("aria-hidden", "true");
@@ -6265,7 +6266,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     });
   }
   /* Every save of words goes through here, so the offer follows wherever they are typed. */
-  function commitText(slot, posted) {
+  function commitText(slot, typed) {
+    /* The words are shown as they are kept: tidied, unless they are what the site has now (the draft route does the same). */
+    var posted = typed === slot.field.value ? typed : HLPristine.tidyWords(typed);
     var current = edits[slot.full] ? edits[slot.full].value : pubs[slot.full] ? pubs[slot.full].value : slot.field.value;
     return commitTextOne(slot, posted).then(function (r) {
       /* Words in an item or section the owner added start as a copy, so the copy's own words are never asked about. The offer waits a moment: the words are still open now. */
@@ -6436,38 +6439,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     });
     return labels.length ? "Shows on every page: " + labels.join(", ") + "." : "";
   }
-  function openReview(res, intro, draftReview) {
-    var list = el("pre", "", res.changeList);
-    /* A long list scrolls, so it takes focus to be scrolled with the keyboard. */
-    list.setAttribute("tabindex", "0");
-    list.setAttribute("aria-label", "The change list");
-    /* Only the draft's review lists what shows on every page: an undo's list is about the change it takes back. */
-    var every = draftReview ? everyPageLine() : "";
-    var parts = [el("p", "", intro)];
-    if (every) parts.push(el("p", "", every));
-    /* The same list the bar's count opens, from the same builder, without Take back: Publish is the one thing to do here. */
-    var rowsList = Array.isArray(res.changes) && res.changes.length > 0 ? renderChangeList(res.changes, { label: "What will change" }) : null;
-    /* A brand change is published only after a preview exists: the review made it, and says where it is. */
-    if (res.preview) {
-      var note = el("p", "", "Brand changes show on a preview first.");
-      parts.push(note);
-      if (typeof res.preview.link === "string") {
-        var link = el("a", "", "Open the preview (opens in a new tab)");
-        link.setAttribute("href", res.preview.link);
-        link.setAttribute("target", "_blank");
-        link.setAttribute("rel", "noopener noreferrer");
-        var holder = el("p", "");
-        holder.appendChild(link);
-        parts.push(holder);
-      } else if (res.preview.text) parts.push(el("p", "", String(res.preview.text)));
-    }
-    /* The owner reads the rows; the chat's own list stands only where there are none. */
-    parts.push(rowsList || list);
-    dialog("Review your changes", parts, [
-      { label: "Publish", cls: "primary", run: function (ctl) { publish(res.proposal, ctl); } },
-      { label: "Keep editing", cls: "", run: function (ctl) { ctl.close(); } }
-    ]);
-  }
   /* ---------- the change list and Undo and Redo (build 9, F1 and F2) ---------- */
 
   /* One builder for the sheet's list and the Review dialog's: a list of rows. With opts.links a row on a page is a link to it; with opts.back each row has Take back. */
@@ -6636,19 +6607,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.err.className = result.ok ? "err note" : "err";
     sheetSay(result.ok ? result.text : result.message);
   }
-  function reviewDraft() {
-    say("");
-    if (showBefore) toggleBefore();
-    api("POST", "/owner/edit/review").then(function (res) {
-      if (!res.ok) { say(words(res.problems, res.message)); return; }
-      openReview(res, res.summary + ". Nothing is live until you publish.", true);
-    }).catch(function (err) { failed(err); });
-  }
+  /* reviewDraft (what Publish in the bar does) and openReview are in layers/looks.ts. */
   function undoLast() {
     say("");
     api("POST", "/owner/edit/undo").then(function (res) {
       if (!res.ok) { say(res.message); return; }
-      openReview(res, "This takes back your last published change. Nothing is live until you publish.");
+      openReview(res, "This takes back your last published change.");
     }).catch(function (err) { failed(err); });
   }
   function publish(id, ctl) {
@@ -6722,9 +6686,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
         watching = false;
         if (done.state === "live") {
           update();
-          celebrate(done.change);
+          celebrate();
           /* The page reloads to show what is live (at once under reduced motion), so the words are kept for the page that comes back. */
-          try { sessionStorage.setItem("hl-edit-note", "Live! Change " + done.change + " is on your site."); } catch (e) { /* no storage */ }
+          try { sessionStorage.setItem("hl-edit-note", LIVE); } catch (e) { /* no storage */ }
           window.setTimeout(reloadSoon, reduced() ? 0 : 1500);
           return;
         }
@@ -8201,7 +8165,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var note = null;
     try { note = sessionStorage.getItem("hl-edit-note"); sessionStorage.removeItem("hl-edit-note"); } catch (e) { note = null; }
     var done = res.publishedDone;
-    if (done && done.state === "live") celebrate(done.change);
+    if (done && done.state === "live") celebrate();
     else {
       if (done) note = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
       if (note) say(note, !done);

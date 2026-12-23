@@ -146,7 +146,7 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await expect(dlg).toBeHidden();
 
     await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
-    const review = page.getByRole("dialog", { name: "Review your changes" });
+    const review = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(review).toContainText("Our process");
     await expect(review).toContainText("What people ask first");
     await axeClean(page);
@@ -165,10 +165,10 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
     rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
     await page.clock.fastForward(16_000);
-    await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();
+    await expect(bar.getByText("It's live.")).toBeVisible();
 
     await fromChanges(page, "Undo last change", touch);
-    const undo = page.getByRole("dialog", { name: "Review your changes" });
+    const undo = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(undo).toBeVisible();
     await activate(page, undo.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();

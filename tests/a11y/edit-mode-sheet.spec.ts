@@ -453,7 +453,7 @@ test.describe("the tap sheet on the home page", () => {
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
     await press(bar.getByRole("button", { name: "Publish" }), mobile);
-    const review = page.getByRole("dialog", { name: "Review your changes" });
+    const review = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(review).toContainText("Words for the owner walk");
     await axeClean(page);
     // The script polls every 15 seconds, from a timer made when it publishes: fake the clock from here on.
@@ -467,7 +467,7 @@ test.describe("the tap sheet on the home page", () => {
     rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
     await page.clock.fastForward(16_000);
     // The page reloads to show what is live; the words are kept for the page that comes back.
-    await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();
+    await expect(bar.getByText("It's live.")).toBeVisible();
   });
 });
 

@@ -2236,8 +2236,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     try { sessionStorage.removeItem(TRY_HINT); } catch (e) { /* no storage */ }
     location.reload();
   };
-  /* Nothing is published from the demo: the button is there, and says where it leads. */
-  reviewDraft = function () { say(DEMO, true); };
 
   /* ---------- the demo bar ---------- */
 
