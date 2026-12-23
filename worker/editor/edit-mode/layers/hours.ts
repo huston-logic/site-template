@@ -90,11 +90,13 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var yes = button("Yes", "", function () {
       if (yes.getAttribute("aria-disabled") === "true") return;
       yes.setAttribute("aria-disabled", "true");
-      hr.done = offer.done;
       api("POST", "/owner/edit/closure", { entry: offer.entry, until: true }).then(function (res) {
-        if (!res.ok) { hr.done = ""; dropAlso(); say(words(res.problems, res.message || "That could not be changed.")); return null; }
+        if (!res.ok) { dropAlso(); say(words(res.problems, res.message || "That could not be changed.")); return null; }
+        /* Said only of a save that changed the hours and left something to publish. The saved line shows after this, never before. */
+        var hoursToo = (res.changed || []).some(function (c) { return c.pointer === "/specialHours"; });
+        hr.done = hoursToo && res.count !== 0 ? offer.done : "";
         return refresh().then(function () { dropAlso(); offerNone({ page: HOURS_OF, pointer: "/specialHours" }); });
-      }).catch(function (err) { hr.done = ""; dropAlso(); failed(err); });
+      }).catch(function (err) { dropAlso(); failed(err); });
     });
     yes.setAttribute("data-act", "closed-too");
     box.appendChild(yes);
@@ -565,7 +567,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     if (o.focus === "save") {
       sh.body.scrollTop = o.at;
       /* The bar has grown by a line or two: the changed day comes out from under it. Where the bar does not stick, Save and its line are shown instead. */
-      if (sh.body.querySelector(".savebar.flow")) showNear(save);
+      if (sh.body.querySelector(".savebar.flow")) { showNear(save); showNear(said); }
       else if (o.day >= 0) showNear(rows[o.day].row);
     }
     if (o.said) announce(o.said + (o.left ? " The announcement still says: " + hrShowing().text : ""));
