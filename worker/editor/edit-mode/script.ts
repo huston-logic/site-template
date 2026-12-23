@@ -806,7 +806,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (slot) tour.before[t.pointer] = shown(slot);
     });
     var first = tourNode(list[0]);
-    var lead = first ? (showFound(tourFind(list[0])), tourWait(reduced() ? 400 : 700)) : Promise.resolve();
+    var lead = !first ? Promise.resolve() : new Promise(function (seen) {
+      afterPop(function () { showFound(tourFind(list[0])); seen(); });
+    }).then(function () { return tourWait(reduced() ? 400 : 700); });
     return lead.then(function () { return apply(); }).then(function () { return tourShow(0); });
   }
   /* A tour waiting in this tab (another page's change) picks up where it left off. */
@@ -2262,6 +2264,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function buildSheet() {
     var d = el("dialog", "sheet");
     d.setAttribute("aria-labelledby", "hl-sheet-title");
+    d.setAttribute("aria-describedby", "hl-sheet-sub");
     var head = el("div", "shead");
     var grab = sh.grab = button("", "grab", null);
     grab.setAttribute("aria-label", "Make this bigger");
@@ -2285,6 +2288,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     peekbar.appendChild(sh.peekBtn);
     var titles = el("div", "stitle");
     sh.sub = el("p", "ssub");
+    sh.sub.id = "hl-sheet-sub";
     titles.appendChild(sh.sub);
     sh.body = el("div", "sbody");
     sh.live = el("div", "sr");
@@ -2530,6 +2534,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (sh.open) grabState();
       bringNow(sh.ctx && sh.ctx.mark);
     });
+    /* Opened right after another sheet closed: once more, when the page has been put back. */
+    if (sh.ignorePop > 0) afterPop(function () { bringNow(sh.ctx && sh.ctx.mark); });
   }
   function bringNow(n) {
     if (!sh.open || !n || !n.isConnected) return;
@@ -6444,6 +6450,24 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* The announcement on a page built without one, words in a field that was empty: there is nothing to outline yet. */
   var SHOWS_LATER = "That shows on the page once you publish.";
+  /* Where the page stops being seen with no sheet open: at the editor's bar, or the line above it. */
+  function pageEnd() {
+    return window.innerHeight - Math.max(ui.bar.offsetHeight, parseFloat(document.documentElement.style.scrollPaddingBottom) || 0);
+  }
+  /* Whether the owner sees a thing now: all of it, or for one taller than the room, half the room or more. At the very top of the page nothing is under the site's bar yet. */
+  function inSight(n) {
+    var end = pageEnd();
+    var r = n.getBoundingClientRect();
+    if (r.bottom <= 0 || r.top >= end) return false;
+    var dy = scrollFor(n, end);
+    if (Math.abs(dy) <= 1 || (dy < 0 && window.scrollY === 0)) return true;
+    var top = topCover(n);
+    return r.height > end - top - 16 && Math.min(r.bottom, end) - Math.max(r.top, top) >= (end - top) / 2;
+  }
+  /* Scrolls a thing into sight, between the site's own top bar and the editor's line. After a sheet has closed it is called through afterPop, or the browser would undo it. */
+  function bringTo(n) {
+    window.scrollBy({ top: scrollFor(n, pageEnd(), true), behavior: reduced() ? "instant" : "smooth" });
+  }
   /* The changed thing is scrolled into view and outlined until the next tap or key, or eight seconds. */
   function showFound(target) {
     var n = target && target.nodeType === 1 ? target : foundNode(target);
@@ -6451,7 +6475,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     clearFound();
     n.setAttribute("data-hl-found", "");
     ui.found = n;
-    window.scrollBy({ top: scrollFor(n, window.innerHeight - ui.bar.offsetHeight, true), behavior: reduced() ? "instant" : "smooth" });
+    bringTo(n);
     ui.foundTimer = window.setTimeout(clearFound, 8000);
     var off = function () {
       document.removeEventListener("pointerdown", off, true);
@@ -6466,6 +6490,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function drawnHere(path) {
     return !!lay.inPlace && ((st && st.newPages) || []).some(function (p) { return p.path === path; });
   }
+  /* A sheet that closes steps back over its own history entry, and the browser then puts the page's scroll back where it was when the sheet opened. What scrolls after a sheet has closed runs here: once that is over, or at once when no step is under way. */
   function afterPop(run) {
     if (sh.ignorePop === 0) { run(); return; }
     var done = false;
@@ -6502,7 +6527,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     if (here || row.href === pagePath) {
       closeSheet({ noFocus: true });
-      /* The sheet's own history entry is stepped back over, and the browser then puts the scroll back where it was: outlining waits for that, or it would be undone. */
       afterPop(function () { showHere(rowNode(row)); });
       return;
     }
@@ -7888,7 +7912,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         announce("Added " + (entryByKey(key) ? nameOf(entryByKey(key)) : "this part of the page") + ", not published");
         var wrap = lay.wraps[key.slice(1)];
         if (wrap) {
-          if (wrap.scrollIntoView) wrap.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
+          afterPop(function () { if (wrap.isConnected) bringTo(wrap); });
           pop(wrap);
         }
         var m = marks[key];

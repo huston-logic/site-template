@@ -606,8 +606,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       fur.things.forEach(function (t) { if (t.list && t.list.block === list.block && t.list.pointer === list.pointer && t.ref === ref) thing = t; });
       announce("Moved this " + itemOne(list) + " " + dir + (thing ? ", now " + thing.place + " of " + thing.total : "") + ", not published.");
       var stays = sh.open && (sh.view === "more" || (sh.view === "main" && sh.ctx.kind === "item"));
-      if (thing && thing.el.scrollIntoView) thing.el.scrollIntoView({ block: "center", behavior: reduced() || stays ? "auto" : "smooth" });
       if (stays) {
+        if (thing) thing.el.scrollIntoView({ block: "center", behavior: "auto" });
         /* The sheet stays, so an item can go up twice. */
         if (sh.ctx.kind === "item" && thing) { sh.ctx = itemCtx(thing); sh.opener = thing.btn; setTarget(thing.el); }
         sh.keepFocus = "item-" + dir;
@@ -615,6 +615,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
         return;
       }
       closeSheet({ noFocus: true });
+      if (thing) afterPop(function () { if (thing.el.isConnected) bringTo(thing.el); });
       if (thing) thing.btn.focus({ preventScroll: true });
       else focusMark(list.block);
     }, sheetSay);

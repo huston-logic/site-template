@@ -700,3 +700,32 @@ export async function holdBack(page: Page, url: string): Promise<{ letGo: () => 
   await page.route(url, async (route) => { await held; await route.fallback(); });
   return { letGo };
 }
+
+/** Where the page can be seen: below the site's own top bar, above `edge` (the editor's line or its sheet). Which of `things` stand wholly in it now; nothing is scrolled to find out. */
+export async function whollySeen(page: Page, things: Locator, edge: Locator): Promise<number> {
+  const top = await page.locator("header").first().evaluate((n) => n.getBoundingClientRect().bottom);
+  const bottom = await edge.evaluate((n) => n.getBoundingClientRect().top);
+  return things.evaluateAll((nodes, [from, to]) => nodes.filter((n) => {
+    const r = n.getBoundingClientRect();
+    return r.height > 0 && r.top >= from! - 1 && r.bottom <= to! + 1;
+  }).length, [top, bottom]);
+}
+/** One of `things` comes wholly into sight within two seconds. It is asked of their boxes, before any tap: a tap would bring a thing into view by itself. */
+export async function comesIntoSight(page: Page, things: Locator, edge: Locator, what?: string): Promise<void> {
+  await expect.poll(() => whollySeen(page, things, edge), { message: what, timeout: 2_000, intervals: [50] }).toBeGreaterThan(0);
+}
+/** Counts every move of the page from here on; the answer reads it once the sheet's own history entry is gone and the page has had time to draw. */
+export async function watchMoves(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const w = window as unknown as { hlMoves: number };
+    w.hlMoves = 0;
+    window.addEventListener("scroll", () => { w.hlMoves += 1; });
+  });
+  return async () => {
+    await page.waitForFunction(() => !(history.state as { hlSheet?: number } | null)?.hlSheet);
+    return page.evaluate(async () => {
+      for (let i = 0; i < 30; i += 1) await new Promise((next) => requestAnimationFrame(next));
+      return (window as unknown as { hlMoves: number }).hlMoves;
+    });
+  };
+}

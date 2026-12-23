@@ -293,8 +293,8 @@ export const QUICK_SCRIPT = `
       quickNothing(cols);
     } else {
       var from = sh.ctx;
-      add.outer.scrollIntoView({ block: "center", behavior: "auto" });
       closeSheet({ noFocus: true });
+      /* The card, or the form's sheet, brings its place on the page into sight by itself. */
       add.btn.click();
       /* A walk is a card of its own; a form is in the sheet, with Back to the list. */
       if (!sh.open) return;
@@ -352,13 +352,24 @@ export const QUICK_SCRIPT = `
     ui.point.textContent = QUICK_POINT[kind];
     fitBody();
     hintPlace();
-    var seen = function (n) {
-      var r = n.getBoundingClientRect();
-      return r.bottom > 0 && r.top < window.innerHeight - ui.bar.offsetHeight;
-    };
-    var first = nodes.filter(seen)[0] || nodes[0];
-    if (first && !seen(first)) first.scrollIntoView({ block: "center", behavior: "auto" });
-    /* The keyboard lands on the first thing; a part of the page is reached by its own quiet mark. */
+    var first = quickFirst(nodes);
+    quickLand(kind, first);
+    afterPop(function () {
+      /* A tap in the meantime ended the pointing. */
+      if (quick.nodes !== nodes) return;
+      /* The page may have been put back to where another of them is in sight. */
+      var now = quickFirst(nodes);
+      if (now !== first) quickLand(kind, now);
+      if (now && !inSight(now)) bringTo(now);
+    });
+  }
+  /* The first of the things that is in sight, else the first. */
+  function quickFirst(nodes) {
+    for (var i = 0; i < nodes.length; i++) if (inSight(nodes[i])) return nodes[i];
+    return nodes[0];
+  }
+  /* The keyboard lands on the first thing; a part of the page is reached by its own quiet mark. */
+  function quickLand(kind, first) {
     var mark = kind === "section" && first ? marks[first.getAttribute("data-hl-b")] : null;
     var to = mark && mark.btn.isConnected ? mark.btn : !useCard() && first && first.hasAttribute("tabindex") ? stopOf(first) : null;
     if (to) to.focus({ preventScroll: true }); else toBar();
