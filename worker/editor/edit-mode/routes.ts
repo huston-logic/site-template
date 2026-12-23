@@ -106,10 +106,10 @@ async function sectionPieces(ctx: EditRouteContext): Promise<Response> {
 }
 
 /**
- * `job=` and `date=` for the cross-site page's own link, only when they are a job's id (or a reserved one) and a real date.
+ * `job=`, `date=` and `item=` for the cross-site page's own link, only when they are a job's id (or a reserved one) and a real date.
  * The site is not read here: the tap on that link checks what this site can do.
  */
-const linkedJob = (params: URLSearchParams): string => jobFragment(params.get("job"), params.get("date"), JOBS.map((job) => job.id)).slice("#hl-".length);
+const linkedJob = (params: URLSearchParams): string => jobFragment(params.get("job"), params.get("date"), JOBS.map((job) => job.id), params.get("item")).slice("#hl-".length);
 
 /** The fragment that hands `?job=` to the editor's page, or "". The site is read only to check a job that names one. */
 async function jobFor(editor: Editor, params: URLSearchParams): Promise<string> {
@@ -117,7 +117,7 @@ async function jobFor(editor: Editor, params: URLSearchParams): Promise<string> 
   if (job === null) return "";
   const needsSite = !OTHER_TARGETS.includes(job) && JOBS.some((entry) => entry.id === job);
   const read = needsSite ? await editor.quickJobs() : null;
-  return jobFragment(job, params.get("date"), read && !read.isError && read.data ? read.data.doable : []);
+  return jobFragment(job, params.get("date"), read && !read.isError && read.data ? read.data.doable : [], params.get("item"));
 }
 
 async function latestChange(editor: Editor): Promise<number | null> {

@@ -11,7 +11,8 @@ import { connectionRows, type ConnectionsConfig } from "./connections.ts";
 import { ownerFromRequest } from "./access.ts";
 import type { AskService } from "./edit-mode/ask/service.ts";
 import { handleEditMode, nudgesOf } from "./edit-mode/routes.ts";
-import type { NudgeReply } from "./edit-mode/nudges.ts";
+import { SETTLED, type NudgeReply } from "./edit-mode/nudges.ts";
+import { NUDGE_SAID, type NudgeAnswer } from "../../src/nudges/rules.ts";
 import { ownerFileHeaders, ownerFileTarget, readOwnerAsset } from "./owner-files.ts";
 import { ownerKey } from "./owner-id.ts";
 import { postUploads, uploadsAsset, uploadsJson } from "./owner-uploads.ts";
@@ -193,7 +194,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     };
     const ask = config.editMode && config.ask.enabled && ctx.ask ? { usage: await ctx.ask.usage(), monthlyCredits: config.ask.monthlyCredits } : undefined;
     return html(
-      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(ask ? { ask } : {}), ...(asked?.data ? { nudges: asked.data.nudges } : {}), ...(asked?.data && asked.data.waiting > 0 && results === undefined && url.searchParams.get("saved") === "draft" ? { saved: true } : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
+      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(ask ? { ask } : {}), ...(asked?.data ? { nudges: asked.data.nudges } : {}), ...(asked?.data && asked.data.waiting > 0 && results === undefined && url.searchParams.get("saved") === "draft" ? { saved: true } : {}), ...(nudges && results === undefined ? saidFor(url.searchParams.get("saved")) : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
       status,
       pageHeaders(undefined, HOME_CSP),
     );
@@ -271,18 +272,24 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     const reply = await nudges.answer(owner, field("nudge"), field("answer"));
     // A settled question (a stale page, a second press) goes back to the page, which no longer asks it.
     if (!reply.ok && !reply.settled) return message("Could not save", reply.message, 400);
-    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: nudgeTarget(reply) } });
+    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: nudgeTarget(reply, field("answer")) } });
   }
 
   return connect(request, ctx, base, form, owner.email, message);
 }
 
+/** The line after an answer that made no change: one of a few fixed sentences, whatever the address says. */
+function saidFor(flag: string | null): { said?: string } {
+  const said = flag === "settled" ? SETTLED : flag !== null && Object.hasOwn(NUDGE_SAID, flag) ? NUDGE_SAID[flag as NudgeAnswer] : undefined;
+  return said === undefined ? {} : { said };
+}
+
 /** Where an answer on the owner home leads: Edit mode, at the page and the job it opens, or back to the home, which says when the answer made a draft. */
-function nudgeTarget(reply: NudgeReply): string {
-  if (!reply.ok) return "/owner";
+function nudgeTarget(reply: NudgeReply, answer: string): string {
+  if (!reply.ok) return "/owner?saved=settled";
   const { go, count } = reply;
-  if (go === undefined) return count === undefined ? "/owner" : "/owner?saved=draft";
-  const query = [["to", go.page], ["job", go.job], ["date", go.date]].flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`]));
+  if (go === undefined) return count === undefined ? `/owner?saved=${Object.hasOwn(NUDGE_SAID, answer) ? answer : "settled"}` : "/owner?saved=draft";
+  const query = [["to", go.page], ["job", go.job], ["date", go.date], ["item", go.item]].flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`]));
   return `/owner/edit${query.length > 0 ? `?${query.join("&")}` : ""}`;
 }
 

@@ -21,6 +21,7 @@ export const TRY_IT_NUDGES_SCRIPT = `
   var tryNudgeClear = tryClearDraft;
   tryClearDraft = function () {
     try { sessionStorage.removeItem(tryNudgeKey()); } catch (e) { /* no storage */ }
+    nudgeKeep(null);
     tryNudgeClear();
   };
   function tryDaysOn(day, days) {
@@ -64,10 +65,13 @@ export const TRY_IT_NUDGES_SCRIPT = `
       return { docs: docs, all: all, list: HLNudges.pickNudges(all, kept.hidden, today) };
     });
   }
+  var tryCountryKnown = null;
   function tryCountry() {
-    return tryOwnOr("nudges", fetch("/_try-it/site.json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
+    if (tryCountryKnown) return tryCountryKnown;
+    tryCountryKnown = tryOwnOr("nudges", fetch("/_try-it/site.json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
       return { ok: response.ok, json: function () { return response.json().then(function (site) { return site && site.nudges ? site.nudges : null; }); } };
     })).then(function (found) { return found && typeof found.country === "string" ? found.country : ""; });
+    return tryCountryKnown;
   }
 
   function tryNudgeAnswer(country, body) {
@@ -84,7 +88,7 @@ export const TRY_IT_NUDGES_SCRIPT = `
       /* Saved through the demo's own routes, so each is one step of this tab's Undo. */
       var save = function (name, what, go) {
         return api("POST", "/owner/edit/" + name, what).then(function (res) {
-          return res.ok ? done(Object.assign({ count: res.count }, go ? { go: go } : {})) : { ok: false, message: res.message, problems: res.problems };
+          return res.ok ? done(Object.assign(name === "closure" ? { closure: res.closure, announced: res.announced, text: res.text, showsHours: res.showsHours } : {}, { count: res.count }, go ? { go: go } : {})) : { ok: false, message: res.message, problems: res.problems };
         });
       };
       if (body.answer === "closed") {

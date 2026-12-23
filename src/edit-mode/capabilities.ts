@@ -187,14 +187,15 @@ const realDate = (value: string): boolean => {
   return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === value;
 };
 
-/** Ids that are not jobs: the whole list, the change list, and the closure screen (which may start on a date). */
-export const OTHER_TARGETS: readonly string[] = ["list", "changes", "publish", "closure"];
+/** Ids that are not jobs: the whole list, the change list, the review before publishing, the closure screen (which may start on a date) and one item of a list. */
+export const OTHER_TARGETS: readonly string[] = ["list", "changes", "publish", "closure", "item"];
 
 /**
- * The URL fragment that takes a job to the editor's page (`#hl-job=<id>`, and `&date=` for the closure screen), or "" when
+ * The URL fragment that takes a job to the editor's page (`#hl-job=<id>`, with `&date=` for the closure screen and `&item=` for "item", one item of a list), or "" when
  * the job is unknown or this site cannot do it. A fragment never reaches a server.
  */
-export function jobFragment(job: string | null, date: string | null, doable: readonly string[]): string {
+export function jobFragment(job: string | null, date: string | null, doable: readonly string[], item: string | null = null): string {
+  if (job === "item") return item !== null && /^[a-z]+\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item) ? `#hl-job=item&item=${item}` : "";
   if (job === null || !(OTHER_TARGETS.includes(job) || doable.includes(job))) return "";
   return `#hl-job=${job}${job === "closure" && date !== null && realDate(date) ? `&date=${date}` : ""}`;
 }

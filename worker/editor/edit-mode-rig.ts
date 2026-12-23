@@ -212,6 +212,8 @@ export interface RigOptions {
   nudges?: { country?: string };
   /** The editor's clock (ISO; default TEST_NOW). It stands still; `t.now.value` moves it. */
   now?: string;
+  /** The site takes ended things down by itself (`timed.rebuild` with its deploy hook). */
+  timedAuto?: boolean;
   /** Makes the fake KV refuse a second write to one key within a request, as Workers KV can. */
   strictKv?: boolean;
   /** The Worker's static assets; with none, Edit mode's section pieces are not found. */
@@ -244,6 +246,7 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
   const ask = { ...DEFAULT_ASK_SETTINGS, enabled: ai !== undefined, ...(ai?.monthlyCredits !== undefined ? { monthlyCredits: ai.monthlyCredits } : {}), ...(ai?.dailyCredits !== undefined ? { dailyCredits: ai.dailyCredits } : {}), ...(ai?.bigAsks ? { bigAsks: { perMonth: ai.bigAsks.perMonth, selfServe: ai.bigAsks.selfServe === true } } : {}) };
   const t = makeUploadsEditor({
     github: new FakeGitHub({ ...files, ...pages }),
+    ...(options.timedAuto === true ? { timedAuto: true } : {}),
     config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, catalog: options.site?.catalog === true, reviews: options.site?.reviews === true, nudges: { enabled: options.nudges !== undefined, country: options.nudges?.country ?? "US" }, ask, workersSubdomain: "rig-account", fixedBrand: options.site?.fixedBrand === true, fixedMenu: options.site?.fixedMenu === true },
   });
   if (options.now !== undefined) t.now.value = new Date(options.now);

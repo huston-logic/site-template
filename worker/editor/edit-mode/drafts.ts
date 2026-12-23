@@ -40,9 +40,10 @@ import { isObject } from "../json.ts";
 import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
 import { ruleRefusal, type RuleSite } from "./own-rules.ts";
 import type { SeoEntry } from "../../../src/blocks/validate.ts";
+import { EVERY_PAGE_NOTE, shownAt, showsWhere, type ShownAt, type ShowsWhere } from "../../../src/edit-mode/shows-where.ts";
 import { mustKeep } from "../../../src/edit-mode/sections.ts";
 import { ownerKey } from "../owner-id.ts";
-import { moments } from "../../../src/timed/moments.ts";
+import { RETRY_MS, TICK_MS, moments } from "../../../src/timed/moments.ts";
 import { NUDGE_SITE_KEY, withPhotoDay, type NudgeSite } from "./nudges.ts";
 import type { Snapshot } from "../site-reader.ts";
 import { GITHUB_DOWN, type ChangeView, type Owner, type ToolResult } from "../types.ts";
@@ -106,6 +107,8 @@ const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const NAME_MAX = 60;
 const PUBLISHING = "Wait until your last publish is live, then change the sections.";
 const UPLOAD_SRC_RE = /^upload:[a-z0-9]{8}$/;
+/** Every upload named anywhere in a piece of JSON. */
+const UPLOAD_SRCS_RE = /upload:[a-z0-9]{8}/g;
 const SUMMARY_MAX = 100;
 
 export interface Edit {
@@ -2372,8 +2375,31 @@ function build(deps: DraftDeps): Built {
     return names;
   }
 
-  /** The change list (build 9, F2): one row per change, newest first, each with the request that takes it back. Without the site, titles are generic. */
+  /** The first page that shows each type of section once the draft is live: nothing hidden or taken out, sections the owner added included. */
+  function sectionsShown(snapshot: Snapshot, draft: Draft): ShownAt {
+    const edits = heldAndDraft(draft);
+    const paths = [...listPages(snapshot.pages.values()).map((entry) => entry.path), ...Object.keys(draft.pages)];
+    return shownAt(
+      paths.map((path) => {
+        const blocks = livePage(snapshot, path)?.blocks ?? [];
+        const entries: LayoutEntry[] = own(draft.layouts, path) ?? blocks.map((_, from) => ({ from }));
+        const sections = entries.flatMap((entry) => {
+          if (entry.removed === true) return [];
+          if (isNewEntry(entry)) return [{ type: entry.type, key: keyOf(entry) }];
+          const block = blocks[entry.from];
+          const hidden = edits.filter((edit) => edit.page === path && edit.pointer === `/blocks/${entry.from}/hidden`).pop();
+          if (!isObject(block) || typeof block.type !== "string" || (hidden ? hidden.value === true : block.hidden === true)) return [];
+          return [{ type: block.type, key: String(entry.from) }];
+        });
+        return { path, sections };
+      }),
+    );
+  }
+
+  /** The change list (build 9, F2): one row per change, newest first, each with the request that takes it back and where it shows. Without the site, titles are generic. */
   function rowsOf(snapshot: Snapshot | null, draft: Draft): ChangeRow[] {
+    const at = snapshot ? sectionsShown(snapshot, draft) : null;
+    const place = (target: string, pointer: string): ShowsWhere => (snapshot && at ? showsWhere(target, pointer, at, showsHours(snapshot, draft)) : { href: isPageTarget(target) ? target : null });
     const names = namesFor(snapshot, draft);
     const where = (target: string): string => whereWords(target, names);
     const stamps = draft.stamps ?? {};
@@ -2385,12 +2411,17 @@ function build(deps: DraftDeps): Built {
       if (!isLive(edit, draft) || covered.includes(edit) || partOf.has(edit)) continue;
       const parts = draft.edits.filter((part) => partOf.get(part) === edit).map((part) => partLine(part, todayNow()));
       const onPage = isPageTarget(edit.page);
+      const target = onPage ? edit.pointer : `${edit.page}${edit.pointer}`;
+      let shows = place(edit.page, edit.pointer);
+      // A day off no page shows in its hours is said by the announcement that came with it.
+      const said = shows.href === null && draft.edits.some((part) => partOf.get(part) === edit && part.page === NOTICE_KEY);
+      if (said) shows = place(NOTICE_KEY, "/text");
       const ends = isEnding(edit.label) && typeof edit.value === "string" ? edit.value : null;
       const was = wasWords(typeof edit.before === "string" && (isEnding(edit.label) || isDateEdit(edit, edit.before)) ? whenWords(edit.before, todayNow()) : edit.before, edit.value);
-      add({ ...(was === undefined ? {} : { was }), ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, todayNow()), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, todayNow()), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
-    if (draft.look && covered.length > 0) add({ id: "look", text: `Look: ${draft.look.name}`, where: where(BRAND_TARGET), href: null, target: null, back: { route: "revert", body: { page: BRAND_TARGET, pointer: "/look" } } });
-    for (const [path, info] of Object.entries(draft.pages)) add({ id: `p:${path}`, text: `New page: ${info.name}`, where: info.name, href: path, target: null, back: { route: "page/drop", body: { path } } });
+    if (draft.look && covered.length > 0) add({ id: "look", text: `Look: ${draft.look.name}`, where: where(BRAND_TARGET), href: null, target: null, note: EVERY_PAGE_NOTE, back: { route: "revert", body: { page: BRAND_TARGET, pointer: "/look" } } });
+    for (const [path, info] of Object.entries(draft.pages)) add({ id: `p:${path}`, text: `New page: ${info.name}`, where: info.name, href: path, target: null, near: "page", back: { route: "page/drop", body: { path } } });
     for (const [page, entries] of Object.entries(draft.layouts)) {
       if (has(draft.pages, page)) continue;
       const view = snapshot ? layoutView(snapshot, draft, page) : null;
@@ -2401,7 +2432,7 @@ function build(deps: DraftDeps): Built {
         const base = { id: `s:${page}|${key}`, where: where(page), href: page };
         if (isNewEntry(entry)) {
           if (entry.removed !== true) add({ ...base, text: `Added ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "remove", block: key } } });
-        } else if (entry.removed === true) add({ ...base, text: `Removed ${part}`, target: null, back: { route: "layout", body: { page, action: "restore", block: key } } });
+        } else if (entry.removed === true) add({ ...base, text: `Removed ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "restore", block: key } } });
         else if (moved.has(entry.from)) add({ ...base, text: `Moved ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "move", block: key, to: backPlace(entries, entry) } } });
       }
     }
@@ -2430,7 +2461,7 @@ function build(deps: DraftDeps): Built {
       const word = itemWordFor(named.kind, snapshot);
       const json = isAdded(entry) ? entry.added : snapshot?.items.get(key);
       const name = nameOfItem(json);
-      const base = { id: `i:${key}`, where: upperFirst(named.kind), href: null, target: null };
+      const base = { id: `i:${key}`, where: upperFirst(named.kind), ...place(`item:${key}`, ""), target: `item:${key}` };
       if (isAdded(entry)) add({ ...base, text: `Added ${word}: ${name ?? named.slug}${entry.status === "draft" ? " (not shown yet)" : ""}`, back: { route: "layout", body: { page: "/", action: "remove-doc", item: key } } });
       else if (isStatusChange(entry)) add({ ...base, text: entry.status === "live" ? `Showed ${word} again: ${name ?? named.slug}` : `Hid ${word}: ${name ?? named.slug}`, back: { route: "layout", body: { page: "/", action: "restore-doc", item: key } } });
       else add({ ...base, text: `Took out ${word}: ${name ?? named.slug}`, back: { route: "layout", body: { page: "/", action: "restore-doc", item: key } } });
@@ -2447,7 +2478,12 @@ function build(deps: DraftDeps): Built {
       return isObject(block) ? block.type : undefined;
     };
     const srcOf = (value: unknown): unknown => (isObject(value) ? value.src : undefined);
-    const added = after.edits.some((edit) => {
+    // A photo picked in the gallery's own Add comes in with the whole new item, not as an edit.
+    const held = new Set(JSON.stringify(before.lists).match(UPLOAD_SRCS_RE) ?? []);
+    const inItem = Object.entries(after.lists).some(([page, byKey]) =>
+      Object.entries(byKey).some(([key, list]) => sectionType(page, String(parseListKey(key)?.block ?? "")) === "gallery" && list.added.some((item) => (JSON.stringify(item.content ?? null).match(UPLOAD_SRCS_RE) ?? []).some((src) => !held.has(src)))),
+    );
+    const added = inItem || after.edits.some((edit) => {
       const src = srcOf(edit.value);
       const key = /^\/blocks\/([^/]+)\/content\//.exec(edit.pointer)?.[1];
       if (!isPageTarget(edit.page) || key === undefined || typeof src !== "string" || !UPLOAD_SRC_RE.test(src)) return false;
@@ -3547,14 +3583,18 @@ function build(deps: DraftDeps): Built {
   }
 
   /** The events a visitor still sees although they are over: live, not taken out, listed on a page, and still in the build that is live. */
+  // The owner's own unpublished dates count: an event moved to a later day is dealt with. What the live build holds is read from the file.
   async function eventsShown(snapshot: Snapshot, draft: Draft, listedOn: string | undefined, today: string): Promise<NudgeSite["events"]> {
     if (listedOn === undefined) return [];
     const over = [...snapshot.items].flatMap(([key, data]) => {
       if (!key.startsWith("events/") || !isObject(data) || data.status !== "live" || has(draft.items, key)) return [];
-      const end = typeof data.end === "string" && data.end !== "" ? data.end : data.start;
+      const now = withDraftEdits(data, `item:${key}`, heldAndDraft(draft)) as Record<string, unknown>;
+      // An end the owner did not set alone moves along with the start, as the publish does it.
+      const moved = endMovedWith(`item:${key}`, now.start, data, heldAndDraft(draft));
+      const last = typeof moved === "string" && moved !== "" ? moved : now.end;
+      const end = typeof last === "string" && last !== "" ? last : now.start;
       if (typeof end !== "string" || end.slice(0, 10) >= today) return [];
-      const name = withDraftEdits(data, `item:${key}`, heldAndDraft(draft)) as Record<string, unknown>;
-      return [{ data, event: { name: String(name.name ?? ""), end, item: key, page: listedOn } }];
+      return [{ data, event: { name: String(now.name ?? ""), end, item: key, page: listedOn } }];
     });
     if (over.length === 0) return [];
     const waited = await buildWaited();
@@ -3566,7 +3606,10 @@ function build(deps: DraftDeps): Built {
 
   /** Whether the live pages still hold this ended thing. A page is made once, at the build: what ended before that is not on it, whatever its file says. */
   const stillBuilt = (waited: readonly number[], what: { notice?: unknown; events?: readonly unknown[]; block?: unknown }): boolean =>
-    moments({ notice: what.notice ?? null, specialHours: [], events: what.events ?? [], pages: what.block === undefined ? [] : [{ status: "live", blocks: [what.block] }], registry, timeZone: deps.timeZone ?? "UTC" }, 0).some((moment) => waited.includes(moment));
+    moments({ notice: what.notice ?? null, specialHours: [], events: what.events ?? [], pages: what.block === undefined ? [] : [{ status: "live", blocks: [what.block] }], registry, timeZone: deps.timeZone ?? "UTC" }, 0).some((moment) => waited.includes(moment) && !timerWill(moment));
+
+  /** With the timer on, a thing that ended is about to come down by itself: it is not asked about until the timer's second try, and the build after it, have had their time. */
+  const timerWill = (moment: number): boolean => deps.timedAuto === true && (deps.now?.() ?? new Date()).getTime() < moment + RETRY_MS + 2 * TICK_MS;
 
   const sameWords = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" && value.trim().length <= SAME_WORDS_MAX ? value.trim() : null);
   const cutWords = (text: string): string => {
@@ -3605,7 +3648,10 @@ function build(deps: DraftDeps): Built {
         const pageWith = (type: string): string | undefined => sections.find((section) => section.type === type)?.page.path;
         // The change list's own times, else the newest step's: when the owner last changed the draft.
         const times = [...Object.values(draft.stamps ?? {}), Date.parse(draft.top?.undo?.at ?? "")].filter((time) => time > 0);
-        const gallery = pageWith("gallery");
+        const jobs = jobsOf(snapshot).list;
+        // Asked only where the gallery's own Add can work: the job is one this site can do, and the gallery is still on its page.
+        const galleryAt = jobs.find((job) => job.id === "gallery-photos")?.where?.page;
+        const gallery = sections.some((section) => section.type === "gallery" && section.page.path === galleryAt) ? galleryAt : undefined;
         const notice = withDraftEdits(rootOf(snapshot, NOTICE_KEY), NOTICE_KEY, edits);
         const ended = isObject(notice) && isDay(notice.endsOn) && notice.endsOn < today;
         const site: NudgeSite = {
@@ -3616,7 +3662,7 @@ function build(deps: DraftDeps): Built {
           showsHours: showsHours(snapshot, draft),
           events: await eventsShown(snapshot, draft, pageWith("event-list"), today),
           offers: over.filter(({ file }) => stillBuilt(waited, { block: file })).map(({ page, block, endsOn }) => ({ page, block, endsOn })),
-          jobs: jobsOf(snapshot).list,
+          jobs,
           // A policy's dates are meant to be in the past.
           texts: sections.filter((section) => section.type !== "legal-sections").flatMap(({ page, texts }) => texts.flatMap(({ pointer, value }) => (typeof value === "string" ? [{ page: page.path, pageName: page.name, pointer, text: value }] : []))),
           gallery: gallery === undefined ? null : { page: gallery },

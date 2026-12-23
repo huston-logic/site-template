@@ -311,8 +311,9 @@ test("the sample page's file carries its own documents and its own page list, wh
   assert.equal(doc("facts:business").business.hoursRows.length, 3);
   assert.ok(doc("settings:voice"));
   for (const kind of ["team", "testimonials", "events", "videos", "posts"]) for (const { slug } of sampleSite.items[kind]) assert.ok(doc(`item:${kind}/${slug}`), `${kind}/${slug}`);
-  const { jobs, ...site } = page.site;
+  const { jobs, shows, ...site } = page.site;
   assert.deepEqual(site, { pages: [{ path: "/blocks/sample", name: "Home", title: sampleSite.title, description: sampleSite.description, menuLabel: "Home" }], can: { reviews: true } });
+  assert.deepEqual(shows.team, { page: "/blocks/sample", key: String(sampleSite.blocks.findIndex((block) => block.type === "team")) });
   // Quick changes on the sample: the gallery, photo, review, question and new-section jobs are offered, each with where its thing is on this page.
   const job = (id) => jobs.find((entry) => entry.id === id);
   for (const id of ["gallery-photos", "swap-photo", "add-review", "question-answer", "special-offer", "price-list-item", "hiring", "before-and-after"]) assert.equal(job(id)?.where?.page, "/blocks/sample", id);

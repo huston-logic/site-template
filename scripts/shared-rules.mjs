@@ -16,10 +16,11 @@ export const SHARED_RULES = [
   { global: "HLPrice", entry: "src/pristine/price.ts", exports: ["bigChange", "formatPrice", "newPrice", "parsePrice", "readTyped", "withCents"] },
   { global: "HLWhen", entry: "src/blocks/event-time.ts", exports: ["formatEventWhen", "movedEnd", "whenWords"] },
   { global: "HLEnds", entry: "src/blocks/ends.ts", exports: ["endLine"] },
-  { global: "HLDayOff", entry: "src/edit-mode/day-off.ts", exports: ["closedOffer", "onItsOwn", "partLine", "partsOf", "takenBack"] },
+  { global: "HLDayOff", entry: "src/edit-mode/day-off.ts", exports: ["closedDone", "closedOffer", "onItsOwn", "partLine", "partsOf", "takenBack"] },
   { global: "HLAddress", entry: "src/settings/tidy-address.ts", exports: ["tidyAddress", "tidySocial"] },
   { global: "HLNewPage", entry: "src/edit-mode/new-page-words.ts", exports: ["newPageWords"] },
-  { global: "HLNudges", entry: "src/nudges/rules.ts", exports: ["nudgesFor", "pickNudges"] },
+  { global: "HLNudges", entry: "src/nudges/rules.ts", exports: ["NUDGE_SAID", "NUDGE_SMALL", "nudgesFor", "pickNudges"] },
+  { global: "HLShows", entry: "src/edit-mode/shows-where.ts", exports: ["showsWhere"] },
   { global: "HLClosure", entry: "src/settings/closure-sentence.ts", exports: ["closureName", "closureNotice", "currentSpecialHours", "formatSpecialHours", "isDay", "parseClosure", "shortDate", "specialHoursChanges", "specialHoursProblems", "withSpecialHours"] },
 ];
 

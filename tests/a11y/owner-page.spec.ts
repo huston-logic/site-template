@@ -104,20 +104,22 @@ for (const [state, html] of Object.entries(states)) {
   }
 }
 
-test("the questions: two cards between Edit this site and the other tiles, 44px buttons that say what they answer", async ({ page }) => {
+test("the questions: one card and the other folded, between Edit this site and Quick changes; 44px buttons that say what they answer", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.setContent(states["home with questions"]);
   await expect(page.getByRole("heading", { name: "A quick question", level: 2 })).toBeVisible();
-  const cards = page.locator(".questions > li");
-  await expect(cards).toHaveCount(2);
+  await expect(page.getByText("Nothing goes live until you press Publish.")).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Yes, closed: Thursday is Thanksgiving. Are you closed?" })).toBeVisible();
+  const folded = page.locator(".questions details");
+  await expect(folded.getByRole("button").first()).toBeHidden();
+  expect((await folded.locator("summary").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await folded.locator("summary").click();
   await expect(page.getByRole("button", { name: /^Not now/ })).toHaveCount(2);
-  for (const button of await cards.getByRole("button").all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  for (const button of await page.locator(".questions").getByRole("button").all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   const edit = (await page.locator(".tile").first().boundingBox())!;
   expect((await page.getByRole("heading", { name: "A quick question" }).boundingBox())!.y - (edit.y + edit.height)).toBeGreaterThanOrEqual(16);
-  const last = (await cards.last().boundingBox())!;
-  const tile = (await page.locator(".tile").nth(1).boundingBox())!;
-  expect(tile.y - (last.y + last.height)).toBeGreaterThanOrEqual(16);
+  const last = (await page.locator(".questions").boundingBox())!;
+  expect((await page.locator(".tile").nth(1).boundingBox())!.y - (last.y + last.height)).toBeGreaterThanOrEqual(16);
 });
 
 test("the saved line: above the questions, and said once, so a reload does not repeat it", async ({ page }) => {
@@ -245,12 +247,16 @@ test.describe("the site's questions with JavaScript off", () => {
         await expect(page.getByRole("heading", { name: "Friday is Christmas Day. Are you closed?" })).toBeVisible();
         const tops = await Promise.all(["Edit this site", "A quick question", "What do you want to do?", "Your guide"].map(async (name) => (await page.getByRole("heading", { name, exact: true }).boundingBox())!.y));
         expect(tops).toEqual([...tops].sort((a, b) => a - b));
-        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/owner-home-nojs-${width}.png`, fullPage: true });
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/f1-home-${width}.png`, fullPage: true });
       }
+      await page.getByText("One more question").click();
+      await expect(page.getByRole("heading", { name: "Friday, January 1 is New Year's Day. Are you closed?" })).toBeVisible();
+      await page.getByRole("button", { name: "Not now: Friday, January 1 is New Year's Day. Are you closed?" }).click();
+      await expect(page.getByText("We'll ask again in a month.")).toBeVisible();
       await page.getByRole("button", { name: "Yes, closed: Friday is Christmas Day. Are you closed?" }).click();
       await expect(page.getByText("Saved, not published. Choose Edit this site to publish it.")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Friday is Christmas Day. Are you closed?" })).toHaveCount(0);
-      expect(server.posts.map(({ status }) => status)).toEqual([303]);
+      expect(server.posts.map(({ status }) => status)).toEqual([303, 303]);
     } finally {
       server.close();
     }

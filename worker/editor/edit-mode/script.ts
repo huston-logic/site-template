@@ -6237,9 +6237,47 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function foundNode(target) {
     if (!target) return null;
-    if (target.indexOf("section:") === 0) return wrapOf(target.slice(8));
-    for (var i = 0; i < slots.length; i++) if (slots[i].full === target && slots[i].node.isConnected) return slots[i].node;
-    return null;
+    if (target.indexOf("section:") === 0) {
+      var key = target.slice(8);
+      var wrap = wrapOf(key);
+      /* A part that is taken out or hidden has a bar where it was. */
+      return isShowable(wrap) || !lay.bars[key] ? wrap : lay.bars[key].host;
+    }
+    var drawn = slots.filter(function (s) { return s.full === target && s.node.isConnected; }).map(function (s) { return s.node; });
+    var doc = /^(item:[a-z]+\/[a-z0-9-]+|settings:[a-z-]+)(\/.+)?$/.exec(target);
+    if (doc) {
+      /* Things that are no words (the hours, a list of days off) and whole items carry only the document's mark. */
+      var marks1 = doc[2] === "/specialHours" ? ["/specialHours", "/hours"] : [doc[2] || ""];
+      marks1.forEach(function (ptr) {
+        document.querySelectorAll('[data-hl-doc="' + doc[1] + '"]').forEach(function (n) {
+          if (ptr === "") drawn.push(n);
+          else if (n.getAttribute("data-hl-f") === ptr) drawn.push(n);
+          else n.querySelectorAll('[data-hl-f="' + ptr + '"]').forEach(function (f) { drawn.push(f); });
+        });
+      });
+      if (doc[1].indexOf("item:") === 0) document.querySelectorAll('[data-hl-doc="' + doc[1] + '"],[data-hl-newdoc="' + doc[1].slice(5) + '"]').forEach(function (n) { drawn.push(n); });
+    }
+    /* What is in the page itself goes before the same thing in the footer. */
+    var shows = drawn.filter(isShowable);
+    return shows.filter(function (n) { return !!pageEl && pageEl.contains(n); })[0] || shows[0] || (doc ? null : drawn[0]) || null;
+  }
+  /* Where a change shows when the thing itself is not marked here: its part of the page, or a place of the site's frame. */
+  function nearNode(row) {
+    var near = String(row.near || "");
+    if (near === "footer") return firstShowable("footer");
+    if (near === "logo") return firstShowable("[data-hl-logo]");
+    if (near === "catalog") return firstShowable('[data-hl-doc^="item:catalog/"]');
+    if (row.href !== pagePath) return null;
+    if (near === "menu") {
+      /* A phone's menu is folded away, so there the header stands for it. */
+      var links = Array.prototype.filter.call(document.querySelectorAll('header a[href="' + pagePath + '"]:not([data-hl-logo]),footer nav a[href="' + pagePath + '"]'), function (a) {
+        var r = a.getBoundingClientRect();
+        return isShowable(a) && r.right > 0 && r.left < window.innerWidth && (!a.checkVisibility || a.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+      });
+      return links[0] || firstShowable("header");
+    }
+    if (near === "page") return pageEl ? firstShowable("[data-hl-b]", pageEl) : null;
+    return near.indexOf("section:") === 0 ? foundNode(near) : null;
   }
   function clearFound() {
     if (ui.foundTimer) window.clearTimeout(ui.foundTimer);
@@ -6247,9 +6285,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ui.found) ui.found.removeAttribute("data-hl-found");
     ui.found = null;
   }
+  /* The announcement on a page built without one, words in a field that was empty: there is nothing to outline yet. */
+  var SHOWS_LATER = "That shows on the page once you publish.";
   /* The changed thing is scrolled into view and outlined until the next tap or key, or eight seconds. */
   function showFound(target) {
-    var n = foundNode(target);
+    var n = target && target.nodeType === 1 ? target : foundNode(target);
     if (!n) return false;
     clearFound();
     n.setAttribute("data-hl-found", "");
@@ -6265,20 +6305,53 @@ export const RAW_SCRIPT = String.raw`"use strict";
     document.addEventListener("keydown", off, true);
     return true;
   }
+  function afterPop(run) {
+    if (sh.ignorePop === 0) { run(); return; }
+    var done = false;
+    var go = function () {
+      if (done) return;
+      done = true;
+      window.removeEventListener("popstate", go);
+      window.setTimeout(run, 50);
+    };
+    window.addEventListener("popstate", go);
+    window.setTimeout(go, 600);
+  }
+  function showHere(here) {
+    var shown = !!here && showFound(here);
+    var node = shown ? ui.found : null;
+    if (!node) say(SHOWS_LATER, true);
+    if (node) {
+      if (!node.matches("a[href],button,input,select,textarea,summary,[tabindex]")) node.setAttribute("tabindex", "-1");
+      node.focus({ preventScroll: true });
+    } else if (ui.changesBtn.hidden) ui.heading.focus({ preventScroll: true });
+    else ui.changesBtn.focus({ preventScroll: true });
+  }
   /* A row opens its page with Edit mode on; on this page the sheet closes and the thing is outlined. */
+  function rowNode(row) {
+    var here = (row.href === pagePath || /^(item|settings):/.test(String(row.target || "")) ? foundNode(row.target) : null) || nearNode(row);
+    return here && isShowable(here) ? here : null;
+  }
   function showRow(row) {
-    if (row.href === pagePath) {
+    var here = rowNode(row);
+    if (!here && lay.home && row.href === lay.home.path) {
       closeSheet({ noFocus: true });
-      var shown = showFound(row.target);
-      var node = shown ? ui.found : null;
-      if (node) {
-        if (!node.matches("a[href],button,input,select,textarea,summary,[tabindex]")) node.setAttribute("tabindex", "-1");
-        node.focus({ preventScroll: true });
-      } else if (ui.changesBtn.hidden) ui.heading.focus({ preventScroll: true });
-      else ui.changesBtn.focus({ preventScroll: true });
+      leaveNewPage();
+      showRow(row);
       return;
     }
-    try { sessionStorage.setItem("hl-edit-show", JSON.stringify({ path: row.href, target: row.target })); } catch (e) { /* no storage */ }
+    if (here || row.href === pagePath) {
+      closeSheet({ noFocus: true });
+      /* The sheet's own history entry is stepped back over, and the browser then puts the scroll back where it was: outlining waits for that, or it would be undone. */
+      afterPop(function () { showHere(rowNode(row)); });
+      return;
+    }
+    /* In the demo a new page is drawn here, not loaded. */
+    if (lay.inPlace && ((st && st.newPages) || []).some(function (p) { return p.path === row.href; })) {
+      Promise.resolve(gotoNewPage(row.href)).then(function () { if (pagePath === row.href) showRow(row); });
+      return;
+    }
+    try { sessionStorage.setItem("hl-edit-show", JSON.stringify({ path: row.href, target: row.target, near: row.near })); } catch (e) { /* no storage */ }
     leaveTo(pageHref(row.href));
   }
   function takeBackRow(row, btn) {
@@ -7877,7 +7950,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     showFirstHint();
     var wanted = null;
     try { wanted = JSON.parse(sessionStorage.getItem("hl-edit-show") || "null"); sessionStorage.removeItem("hl-edit-show"); } catch (e) { wanted = null; }
-    if (wanted && wanted.path === pagePath && typeof wanted.target === "string") window.setTimeout(function () { showFound(wanted.target); }, 50);
+    if (wanted && wanted.path === pagePath) window.setTimeout(function () { showRow({ href: pagePath, target: wanted.target, near: wanted.near }); }, 50);
     window.setTimeout(tourResume, 250);
   }
   afterHydration(start, 0);

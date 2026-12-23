@@ -9,8 +9,9 @@ import { moments } from "../../src/timed/moments.ts";
 import { buildEditorConfig } from "../config.ts";
 import { accessToken, makeOwnerRig, RIG_SITE, type OwnerRig } from "./edit-mode-rig.ts";
 import { ownerKey } from "./owner-id.ts";
-import { seedFiles } from "./test-support.ts";
-import { JPEG } from "./uploads-test-support.ts";
+import { FakeGitHub } from "./fake-github.ts";
+import { makeTestEditor, seedFiles } from "./test-support.ts";
+import { JPEG, makeUploadsEditor } from "./uploads-test-support.ts";
 
 const OWNER = "owner@example.test";
 const SECOND = "second@example.test";
@@ -48,8 +49,8 @@ interface Site {
   stored(key: string): unknown;
 }
 
-async function make(files: Record<string, string>, now: string, options: { nudges?: { country?: string } | false } = {}): Promise<Site> {
-  const rig = await makeOwnerRig({ ...PAGES, ...files }, { strictKv: true, now, ...(options.nudges === false ? {} : { nudges: options.nudges ?? {} }) });
+async function make(files: Record<string, string>, now: string, options: { nudges?: { country?: string } | false; timedAuto?: boolean } = {}): Promise<Site> {
+  const rig = await makeOwnerRig({ ...PAGES, ...files }, { strictKv: true, now, timedAuto: options.timedAuto === true, ...(options.nudges === false ? {} : { nudges: options.nudges ?? {} }) });
   rig.t.config.ownerEmails.push(SECOND);
   const send = async (method: string, path: string, email: string, headers: Record<string, string> = {}, body?: string): Promise<Response> =>
     rig.handle(new Request(`${RIG_SITE}${path}`, { method, headers: { "Cf-Access-Jwt-Assertion": await accessToken(email), ...headers }, ...(body === undefined ? {} : { body }) }));
@@ -201,11 +202,54 @@ describe("the read", () => {
     site.built(moments({ notice: null, specialHours: [], events: [JSON.parse(files["src/content/collections/events/open-house.json"])], pages: [], registry: [], timeZone: "UTC" }, 0));
     const [nudge] = await site.ask();
     assert.equal(nudge.question, "Your event 'Open house' is over and still shows.");
-    assert.deepEqual((await site.answer(nudge.id, "show")).body.go, { page: "/events", pointer: "item:events/open-house/name" });
+    assert.deepEqual((await site.answer(nudge.id, "show")).body.go, { page: "/events", pointer: "item:events/open-house/name", job: "item", item: "events/open-house" });
     site.built([]);
     assert.deepEqual(await site.ask(), [], "built after it ended: it is already gone");
     const none = await make({ "src/content/collections/events/open-house.json": event("2026-03-08T18:00") }, QUIET);
     assert.deepEqual(await none.ask(), [], "no page lists events");
+  });
+
+  test("an event the owner has moved to a later day is dealt with; Take it down takes it out; the home points at the event itself", async () => {
+    const files = { "src/content/pages/events.json": events, "src/content/collections/events/open-house.json": event("2026-03-08T18:00", { end: "2026-03-08T20:00" }) };
+    const waits = moments({ notice: null, specialHours: [], events: [JSON.parse(files["src/content/collections/events/open-house.json"])], pages: [], registry: [], timeZone: "UTC" }, 0);
+    const moved = await make(files, QUIET);
+    moved.built(waits);
+    assert.equal((await moved.ask()).length, 1);
+    assert.equal((await moved.json("/owner/edit/draft", { page: "item:events/open-house", pointer: "/start", value: "2026-04-08T18:00", end: "2026-04-08T20:00" })).status, 200);
+    assert.deepEqual(await moved.ask(), []);
+
+    const site = await make(files, QUIET);
+    site.built(waits);
+    const [nudge] = await site.ask();
+    const home = await site.home();
+    assert.match(home, /name="answer" value="show"/);
+    assert.doesNotMatch(home, /Take it down/);
+    assert.equal((await site.tap({ nudge: nudge.id, answer: "show" })).headers.get("location"), "/owner/edit?to=%2Fevents&job=item&item=events%2Fopen-house");
+    const open = await site.rig.handle(new Request(`${RIG_SITE}/owner/edit?to=%2Fevents&job=item&item=events%2Fopen-house`, { headers: { "Cf-Access-Jwt-Assertion": await accessToken(), "Sec-Fetch-Site": "same-origin" } }));
+    assert.equal(open.headers.get("location"), "/events#hl-job=item&item=events/open-house");
+    const done = await site.answer(nudge.id, "take-down");
+    assert.equal(done.body.count, 1);
+    assert.equal(done.body.go, undefined);
+    assert.deepEqual(await site.ask(), []);
+  });
+
+  test("with the timer on, an ended thing is left to it until its second try has had its time", async () => {
+    const notice = { text: "Closed for the week", endsOn: "2026-03-09" };
+    const site = await make({ "src/content/notice.json": file(notice) }, "2026-03-10T00:05:00.000Z", { timedAuto: true });
+    site.built(moments({ notice, specialHours: [], events: [], pages: [], registry: [], timeZone: "UTC" }, 0));
+    assert.deepEqual(await site.ask(), []);
+    site.rig.t.now.value = new Date("2026-03-10T06:29:00.000Z");
+    assert.deepEqual(await site.ask(), []);
+    site.rig.t.now.value = new Date("2026-03-10T06:31:00.000Z");
+    assert.deepEqual(questions(await site.ask()), ["Your announcement ended on March 9 and still shows."]);
+  });
+
+  test("photos are asked for only where the gallery's own Add works: with uploads off, never", async () => {
+    const github = (): FakeGitHub => new FakeGitHub({ ...seedFiles(), ...PAGES, "src/content/pages/work.json": work });
+    const off = makeTestEditor({ github: github(), config: { editMode: true } });
+    assert.equal((await off.editor.nudgeSite({ email: OWNER })).data?.gallery, null);
+    const on = makeUploadsEditor({ github: github(), config: { editMode: true } });
+    assert.deepEqual((await on.editor.nudgeSite({ email: OWNER })).data?.gallery, { page: "/work" });
   });
 
   test("a draft left for a day", async () => {
@@ -220,8 +264,8 @@ describe("the read", () => {
     real(25);
     const [nudge] = await waiting();
     assert.equal(nudge.question, "You have 1 change waiting to be published.");
-    assert.deepEqual((await site.answer("draft", "publish")).body.go, { screen: "changes", job: "changes" });
-    assert.equal((await site.tap({ nudge: "draft", answer: "publish" })).headers.get("location"), "/owner/edit?job=changes");
+    assert.deepEqual((await site.answer("draft", "publish")).body.go, { screen: "publish", job: "publish" });
+    assert.equal((await site.tap({ nudge: "draft", answer: "publish" })).headers.get("location"), "/owner/edit?job=publish");
   });
 
   test("GitHub down is an answer in plain words, and nothing is remembered", async () => {
@@ -357,6 +401,19 @@ describe("the answers", () => {
     assert.deepEqual(photos.body.go, { page: "/work", job: "gallery-photos" });
     assert.equal(photos.body.nudges?.length, 2);
     assert.equal(site.rig.t.kv.puts.length, before);
+  });
+
+  test("a photo added with the gallery's own Add starts the 90 days again", async () => {
+    const site = await make({ "src/content/pages/work.json": work }, QUIET);
+    await site.ask();
+    const form = new FormData();
+    form.append("file", new File([JPEG], "shelves.jpg", { type: "image/jpeg" }));
+    await site.rig.handle(new Request(`${RIG_SITE}/owner/uploads`, { method: "POST", headers: { "Cf-Access-Jwt-Assertion": await accessToken(), origin: RIG_SITE }, body: form }));
+    const [{ id }] = (await site.rig.t.editor.uploads()).data;
+    site.rig.t.now.value = new Date("2026-03-20T18:00:00.000Z");
+    const added = await site.json("/owner/edit/layout", { page: "/work", action: "add-item", block: 1, list: "/photos", content: { image: { src: `upload:${id}`, alt: "The new shelves by the door" } } });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    assert.deepEqual(site.stored("nudge:site"), { firstSeen: "2026-03-10", lastPhoto: "2026-03-20" });
   });
 
   test("Not now hides it for 30 days for that owner only", async () => {
@@ -495,7 +552,8 @@ describe("the owner home's card", () => {
     assert.doesNotMatch(await site.home(), /Saved, not published/);
     assert.doesNotMatch(await site.home(OWNER, "?saved=Buy+now"), /Saved, not published|Buy now/, "only the one fixed token is read");
     // A second press of a stale page's button goes home too: the question is settled.
-    assert.equal((await site.tap({ nudge: THANKS, answer: "closed" })).headers.get("location"), "/owner");
+    assert.equal((await site.tap({ nudge: THANKS, answer: "closed" })).headers.get("location"), "/owner?saved=settled");
+    assert.match(await site.home(OWNER, "?saved=settled"), /role="status">That question is already settled\.</);
     assert.equal((await draftOf(site)).count, 1);
   });
 
@@ -515,10 +573,13 @@ describe("the owner home's card", () => {
     assert.equal((await site.tap({ nudge: "photos", answer: "add-photos" })).headers.get("location"), "/owner/edit?to=%2Fwork&job=gallery-photos");
   });
 
-  test("the saved line needs something waiting, so a kept address never says it falsely, and an answer that only records has none", async () => {
+  test("the saved line needs something waiting, so a kept address never says it falsely, and an answer that only records says so in fixed words", async () => {
     const site = await make(WITH_HOURS, WEDNESDAY);
     assert.doesNotMatch(await site.home(OWNER, "?saved=draft"), /Saved, not published/);
-    assert.equal((await site.tap({ nudge: THANKS, answer: "open" })).headers.get("location"), "/owner");
+    assert.equal((await site.tap({ nudge: THANKS, answer: "open" })).headers.get("location"), "/owner?saved=open");
+    assert.match(await site.home(OWNER, "?saved=open"), /role="status">Your hours stay as they are\.</);
+    assert.match(await site.home(OWNER, "?saved=not-now"), /role="status">We(?:&#39;|')ll ask again in a month\.</);
+    assert.doesNotMatch(await site.home(OWNER, "?saved=toString"), /saved-note/);
   });
 
   test("a closure that cannot be saved says why", async () => {

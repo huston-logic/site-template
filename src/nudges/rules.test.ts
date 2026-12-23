@@ -128,7 +128,8 @@ describe("something that has ended or passed", () => {
     const events = [{ name: "Spring open house", end: "2026-03-09T20:00", item: "events/open-house", page: "/events" }, { name: "Later", end: "2026-03-10T09:00" }];
     const found = nudgesFor(input({ events }));
     assert.deepEqual(found.map((nudge) => nudge.question), ["Your event 'Spring open house' is over and still shows."]);
-    assert.deepEqual(found[0].answers[0], { id: "show", label: "Take it down" });
+    assert.deepEqual(found[0].answers[0], { id: "take-down", label: "Take it down" });
+    assert.deepEqual(found[0].onHome?.[0], { id: "show", label: "Show me" });
     assert.deepEqual(found[0].data, { name: "Spring open house", item: "events/open-house", page: "/events" });
     assert.equal(found[0].note, "The event 'Spring open house' is over and still shows.");
   });

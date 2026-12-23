@@ -15,6 +15,8 @@ export type Nudge = {
   /** The same fact as a statement, for the monthly note. */
   note: string;
   answers: { id: NudgeAnswer; label: string }[];
+  /** The answers on the owner home, where they differ from the ones in the editor. */
+  onHome?: { id: NudgeAnswer; label: string }[];
   data?: Record<string, string>;
 };
 
@@ -60,6 +62,10 @@ const NUDGE_HISTORY_RE = /\b(?:since|founded|established|opened|born|started|beg
 
 const nudgeRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const nudgeCapital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+/** Under every question: what an answer does not do. */
+export const NUDGE_SMALL = "Nothing goes live until you press Publish.";
+/** What is said after an answer that only records something. */
+export const NUDGE_SAID: Partial<Record<NudgeAnswer, string>> = { "not-now": "We'll ask again in a month.", open: "Your hours stay as they are.", "hours-ok": "Thanks. Nothing changed." };
 const NUDGE_NOT_NOW = { id: "not-now", label: "Not now" } as const;
 
 function nudgeHours(business: unknown): Hours | null {
@@ -130,10 +136,10 @@ function nudgeQuote(text: string, words: string): string {
 
 function nudgeEnded({ today, notice, events, offers = [], texts }: NudgeInput): Nudge[] {
   const out: Nudge[] = [];
-  const takeDown = [{ id: "show", label: "Take it down" }, NUDGE_NOT_NOW] as Nudge["answers"];
+  const takeDown = [{ id: "take-down", label: "Take it down" }, NUDGE_NOT_NOW] as Nudge["answers"];
   if (nudgeRecord(notice) && typeof notice.text === "string" && notice.text.trim() !== "" && isDay(notice.endsOn) && notice.endsOn < today) {
     const ended = `ended on ${shortDate(notice.endsOn, today)} and still shows.`;
-    out.push({ id: `ended:notice:${notice.endsOn}`, question: `Your announcement ${ended}`, note: `The announcement ${ended}`, answers: [{ id: "take-down", label: "Take it down" }, NUDGE_NOT_NOW], data: { endsOn: notice.endsOn } });
+    out.push({ id: `ended:notice:${notice.endsOn}`, question: `Your announcement ${ended}`, note: `The announcement ${ended}`, answers: takeDown, data: { endsOn: notice.endsOn } });
   }
   for (const { page, block, endsOn } of offers) {
     if (!isDay(endsOn) || endsOn >= today) continue;
@@ -144,7 +150,7 @@ function nudgeEnded({ today, notice, events, offers = [], texts }: NudgeInput): 
   for (const { name, end, item, page } of events) {
     if (!isDay(end.slice(0, 10)) || end.slice(0, 10) >= today) continue;
     const over = `event '${name}' is over and still shows.`;
-    out.push({ id: `ended:event:${item ?? name}:${end}`, question: `Your ${over}`, note: `The ${over}`, answers: takeDown, data: { name, ...(item === undefined ? {} : { item }), ...(page === undefined ? {} : { page }) } });
+    out.push({ id: `ended:event:${item ?? name}:${end}`, question: `Your ${over}`, note: `The ${over}`, answers: takeDown, onHome: [{ id: "show", label: "Show me" }, NUDGE_NOT_NOW], data: { name, ...(item === undefined ? {} : { item }), ...(page === undefined ? {} : { page }) } });
   }
   for (const { page, pageName, pointer, text } of texts) {
     for (const { words, date, hasYear } of datesInWords(text, today)) {

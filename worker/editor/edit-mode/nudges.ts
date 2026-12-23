@@ -21,18 +21,20 @@ export const NUDGE_SITE_KEY = "nudge:site";
 export const nudgeOwnerKey = async (owner: Owner): Promise<string> => `nudge:${await ownerKey(owner.email)}`;
 /** "Not now" hides a question for this many days. */
 export const NOT_NOW_DAYS = 30;
-const SETTLED = "That question is already settled.";
+export const SETTLED = "That question is already settled.";
 const NOT_KEPT = "That wasn't saved. Try again in a moment.";
 
-/** Where the browser goes to carry out an answer: a screen, a page and the thing on it, and the job that opens the same place: one of src/edit-mode/jobs.ts, or "changes" (the change list), "publish" (the review before publishing) or "closure" (Closed or different hours, on `date`). */
+/** Where the browser goes to carry out an answer: a screen, a page and the thing on it, and the job that opens the same place: one of src/edit-mode/jobs.ts, or "publish" (the review before publishing), "item" (`item`, "<kind>/<slug>", with its sheet open) or "closure" (Closed or different hours, on `date`). */
 export interface NudgeGo {
-  screen?: "changes" | "publish" | "announcement" | "hours" | "closure";
+  screen?: "publish" | "announcement" | "hours" | "closure";
   page?: string;
   /** On `page`, a pointer in the page file; else the full key of a document's field ("settings:notice/text", "item:events/<slug>/name"). */
   pointer?: string;
   job?: string;
   /** With "closure": the day to fill in, YYYY-MM-DD. */
   date?: string;
+  /** With "item": "<kind>/<slug>". */
+  item?: string;
 }
 
 export type NudgeReply =
@@ -60,11 +62,10 @@ const parseSnoozes = (value: unknown): Record<string, string> => (isObject(value
 
 function goFor(nudge: Nudge, answer: NudgeAnswer): NudgeGo {
   const { page, pointer, item } = nudge.data ?? {};
-  if (nudge.id.startsWith("ended:offer:")) return { screen: "publish", job: "publish" };
-  if (answer === "publish") return { screen: "changes", job: "changes" };
+  if (answer === "publish") return { screen: "publish", job: "publish" };
   if (answer === "change-hours") return { screen: "hours", job: "regular-hours" };
   if (answer === "add-photos") return { page, job: "gallery-photos" };
-  if (item !== undefined) return { page, pointer: `item:${item}/name` };
+  if (item !== undefined) return { page, pointer: `item:${item}/name`, job: "item", item };
   return { page, pointer };
 }
 
@@ -74,7 +75,7 @@ export interface NudgeDesk {
   answer(owner: Owner, id: unknown, answer: unknown): Promise<NudgeReply>;
 }
 
-export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethods, "nudgeSite" | "saveClosure" | "editSave">; kv: DraftKv; country: string }): NudgeDesk {
+export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethods, "nudgeSite" | "saveClosure" | "editSave" | "itemSave">; kv: DraftKv; country: string }): NudgeDesk {
   /** One read of the site and of both keys. `fresh` when the site had never been seen. */
   async function look(owner: Owner) {
     const snoozeKey = await nudgeOwnerKey(owner);
@@ -103,7 +104,7 @@ export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethod
       let { facts, snoozes } = seen;
       // The question is worked out again, so an answer can only ever be to one the site is asking, about the day it asked about.
       const nudge = every(site, facts).find((entry) => entry.id === id);
-      const offered = nudge?.answers.find((entry) => entry.id === answer);
+      const offered = [...(nudge?.answers ?? []), ...(nudge?.onHome ?? [])].find((entry) => entry.id === answer);
       if (nudge === undefined || offered === undefined) return { ok: false, settled: true, message: SETTLED, nudges: pickNudges(every(site, facts), snoozes, today) };
       const data = nudge.data ?? {};
 
@@ -130,10 +131,12 @@ export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethod
         return { ok: true, closure: saved.data, count: saved.data.count, nudges: await afterSave() };
       }
 
-      // An announcement comes down in one tap. An offer goes by itself at the next publish, so with nothing else to publish it is hidden: that is the change to publish.
+      // An announcement or an event comes down in one tap. An offer goes by itself at the next publish, so with nothing else to publish it is hidden: that is the change to publish.
       const offer = nudge.id.startsWith("ended:offer:");
       if (offered.id === "take-down" || (offer && offered.id === "publish" && (site.draft?.count ?? 0) === 0)) {
-        const saved = await editor.editSave(owner, offer ? { page: data.page, pointer: `/blocks/${data.block}/hidden`, value: true } : { page: "settings:notice", pointer: "/text", value: "" });
+        const saved = data.item !== undefined
+          ? await editor.itemSave(owner, { action: "remove-doc", item: data.item })
+          : await editor.editSave(owner, offer ? { page: data.page, pointer: `/blocks/${data.block}/hidden`, value: true } : { page: "settings:notice", pointer: "/text", value: "" });
         if (saved.isError || saved.data === null || "problems" in saved.data) {
           const problems = saved.data !== null && "problems" in saved.data ? saved.data.problems : [saved.text];
           return { ok: false, settled: false, message: saved.text, problems };
