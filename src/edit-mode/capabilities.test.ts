@@ -30,11 +30,13 @@ test("a starter with no gallery and no photo hides the gallery and photo jobs, a
   for (const shown of ["closed-day", "regular-hours", "announcement", "fix-words", "contact-details", "services", "question-answer", "write-post", "button-words", "book-now", "social-links", "menu-links", "new-page", "logo-colors", "search-text", "areas-served", "about-story", "hide-and-show"]) assert.ok(ids.includes(shown), shown);
 });
 
-test("the sample site shows the gallery, photo and list jobs; no review while nothing can add one, even with the switch on", () => {
+test("the sample site shows the gallery, photo and list jobs; a review only while the reviews switch is on", () => {
   const ids = idsOf(sample, { reviews: true });
-  assert.ok(!ids.includes("add-review"));
-  for (const shown of ["gallery-photos", "swap-photo", "team-member", "question-answer", "add-event", "add-video", "write-post", "services"]) assert.ok(ids.includes(shown), shown);
+  for (const shown of ["add-review", "gallery-photos", "swap-photo", "team-member", "question-answer", "add-event", "add-video", "write-post", "services"]) assert.ok(ids.includes(shown), shown);
+  assert.ok(!idsOf(sample).includes("add-review"));
   assert.equal(reviewsOn({}), false);
+  assert.equal(reviewsOn({ reviews: true }), true);
+  assert.equal(reviewsOn({ enabled: false, reviews: true }), false);
 });
 
 test("a gallery or a photo job also needs photo uploads", () => {

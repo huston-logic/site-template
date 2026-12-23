@@ -309,7 +309,7 @@ test.describe("typing, signed in", () => {
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   });
 
-  test("a tap outside saves and opens nothing; Cancel and Escape drop the words", async ({ page, context, browserName }, testInfo) => {
+  test("a tap outside, on nothing that can change, saves and opens nothing; Cancel and Escape drop the words", async ({ page, context, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     const { bar, box } = await start(page, context, browserName, touch);
     await box.press("Control+A");
@@ -326,8 +326,15 @@ test.describe("typing, signed in", () => {
     await typingBox(page, touch);
     await page.keyboard.press("Control+A");
     await page.keyboard.type("Saved by a tap outside");
-    if (touch) await page.touchscreen.tap(195, 700);
-    else await page.mouse.click(1240, 500);
+    // A spot of the page's own that belongs to no section (a tap on another thing goes on to it: edit-mode-lists-flow.spec.ts).
+    await page.evaluate(() => {
+      const plain = document.createElement("p");
+      plain.style.cssText = "position:fixed;right:0;top:480px;width:60px;height:60px;z-index:5";
+      document.body.append(plain);
+    });
+    const width = page.viewportSize()!.width;
+    if (touch) await page.touchscreen.tap(width - 30, 510);
+    else await page.mouse.click(width - 30, 510);
     await expect(headline(page)).toHaveText("Saved by a tap outside");
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(page.locator("[contenteditable]")).toHaveCount(0);

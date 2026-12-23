@@ -227,8 +227,8 @@ function editModeProblems(c) {
     return ["site.config.ts  editor.editMode must be { enabled: true } or { enabled: false }"];
   }
   // Edit mode on is the template default: with the editor off it simply does nothing. What must not be silent is a sub-feature
-  // (catalog editing, the ask box) turned on where it could never run.
-  return [...catalogEditingProblems(c, mode), ...askProblems(c, mode)];
+  // (catalog editing, reviews, the ask box) turned on where it could never run.
+  return [...catalogEditingProblems(c, mode), ...reviewsProblems(c, mode), ...askProblems(c, mode)];
 }
 
 /** `editor.editMode.catalog`: { enabled }, which needs Edit mode on. Nothing is checked while it is missing. */
@@ -241,6 +241,16 @@ function catalogEditingProblems(c, mode) {
   if (extra.length > 0) return [`${where}.${extra[0]} is not a catalog editing setting`];
   if (catalog.enabled && c.editor?.enabled !== true) return [`${where}.enabled is true, but editor.enabled is not. Catalog editing is part of the owner's editor, so turn the editor on first`];
   if (catalog.enabled && mode.enabled !== true) return [`${where}.enabled is true, but editor.editMode.enabled is not. Catalog editing lives in Edit mode, so turn Edit mode on first`];
+  return [];
+}
+
+/** `editor.editMode.reviews`: true or false, and true needs Edit mode on. Nothing is checked while it is missing. */
+function reviewsProblems(c, mode) {
+  const where = "site.config.ts  editor.editMode.reviews";
+  if (mode.reviews === undefined) return [];
+  if (typeof mode.reviews !== "boolean") return [`${where} must be true or false`];
+  if (mode.reviews && c.editor?.enabled !== true) return [`${where} is true, but editor.enabled is not. Adding a review is part of the owner's editor, so turn the editor on first`];
+  if (mode.reviews && mode.enabled !== true) return [`${where} is true, but editor.editMode.enabled is not. A review is added in Edit mode, so turn Edit mode on first`];
   return [];
 }
 

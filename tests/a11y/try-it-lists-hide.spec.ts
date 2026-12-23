@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { axeClean, exampleItems, expectNoWrites, HEADLINE, isTouch, openScreen, openSheet, openTryDemo, press, watch } from "./edit-sheet-support";
+import { axeClean, exampleItems, expectNoWrites, fillNewItem, HEADLINE, isTouch, openScreen, openSheet, openTryDemo, press, watch } from "./edit-sheet-support";
 
 // Edit mode build 10 (PR B, L2 and L3) in try-it mode, at 390 wide with no sign-in: add a step, take one out, move an item, hide a
 // section and an item (a thin bar with Show again), and Undo. Everything stays in the tab; nothing is sent.
@@ -23,22 +23,24 @@ test.describe("lists and hiding in try-it mode, at 390 wide", () => {
     await steps(page).nth(STEPS - 1).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     const add = await openScreen(page, await openSheet(page, steps(page).nth(STEPS - 1), touch), "New", touch);
     await press(add.getByRole("button", { name: "Item in this list" }), touch);
+    await fillNewItem(page, touch);
     await expect(steps(page)).toHaveCount(STEPS + 1);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     // The library's example list is at its minimum, so another item is added to leave room to take out one and hide one.
     await steps(page).nth(STEPS - 1).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     const addAgain = await openScreen(page, await openSheet(page, steps(page).nth(STEPS - 1), touch), "New", touch);
     await press(addAgain.getByRole("button", { name: "Item in this list" }), touch);
+    await fillNewItem(page, touch);
     await expect(steps(page)).toHaveCount(STEPS + 2);
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await steps(page).nth(0).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     const out = await openSheet(page, steps(page).nth(0), touch);
-    await press(out.getByRole("button", { name: "Take out this item" }), touch);
+    await press(out.locator('[data-act="item-out"]'), touch);
     await expect(page.getByRole("group", { name: /^Item taken out, not published/ })).toBeVisible();
     await expect(bar.getByText("3 changes", { exact: true })).toBeVisible();
     await steps(page).nth(1).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     const hide = await openSheet(page, steps(page).nth(1), touch);
-    await press(hide.getByRole("button", { name: "Hide this item" }), touch);
+    await press(hide.locator('[data-act="item-hide"]'), touch);
     const strip = page.getByRole("group", { name: /^Hidden, not published: / });
     await expect(strip).toBeVisible();
     await expect(bar.getByText("4 changes", { exact: true })).toBeVisible();
@@ -59,8 +61,10 @@ test.describe("lists and hiding in try-it mode, at 390 wide", () => {
     expect(before).toHaveLength(2);
     await questions(page).nth(0).scrollIntoViewIfNeeded();
     const section = await openSheet(page, questions(page).nth(0), touch, "Question");
-    await expect(section.getByRole("button", { name: "Move this item up" })).toHaveAttribute("aria-disabled", "true");
-    await press(section.getByRole("button", { name: "Move this item down" }), touch);
+    await expect(section.locator('[data-act="item-up"]')).toHaveAttribute("aria-disabled", "true");
+    await press(section.locator('[data-act="item-down"]'), touch);
+    await expect(section.getByText("This question is already last.")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(questions(page)).toHaveText([before[1]!, before[0]!]);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);

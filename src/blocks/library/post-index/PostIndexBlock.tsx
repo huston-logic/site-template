@@ -4,7 +4,8 @@ import { PostCard } from "@/components/hl/PostCard";
 import { Text } from "@/components/ui/Text";
 import { blog } from "@/content/blog";
 import { postPages } from "@/lib/blog";
-import { field } from "@/edit-mode/markers";
+import { itemKey } from "@/edit-mode/doc-keys";
+import { docMark, field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { postIndexDefinition } from "./definition";
@@ -25,7 +26,7 @@ export function PostIndexBlock({ content, variant, anchor, items, page = 1 }: Bl
         ) : (
           <ul role="list" className={cards ? "grid gap-x-12 gap-y-14 md:grid-cols-2 lg:grid-cols-3" : "border-b border-hairline"}>
             {posts.map((post) => (
-              <li key={post.slug}>
+              <li key={post.slug} {...docMark(itemKey("posts", post.slug))}>
                 <PostCard post={post} layout={cards ? "card" : "row"} />
               </li>
             ))}

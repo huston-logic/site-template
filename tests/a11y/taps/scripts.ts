@@ -2,9 +2,8 @@
 // the demo. A job with no way throws CannotDo with the reason. Every tap goes through the driver; find things with locators,
 // never with fixed words from the page (the sample page's words may change).
 //
-// Where a job has parts, the script does the part named first, and says so. Today a new item starts as a copy of the list's
-// last one, so an "add" job is done when the new item has none of the copied words left in sight (a photo's hidden
-// description is left as it is, here and in swap-photo).
+// Where a job has parts, the script does the part named first, and says so. In swap-photo the
+// photo's hidden description is left as it is.
 //
 // The count rising is not proof: after its last tap a script proves what it typed or picked, on the page (expectShown,
 // expectPhoto) or, where the editor draws nothing before publishing, in the draft (expectDrafted).
@@ -46,19 +45,20 @@ async function photo(d: TapDriver, page: Page, thing: Locator): Promise<void> {
   await d.expectPhoto(thing);
 }
 
-/** A new item at the end of a list section: tap the section's heading, More, Add a ... Returns the new item. */
-async function addListItem(d: TapDriver, page: Page, block: string, row: string): Promise<Locator> {
-  await openAddForm(d, page, block, row);
-  const item = page.locator(`[data-block="${block}"] [data-hl-item="new"]`);
-  await expect(item).toHaveCount(1);
-  return item;
-}
+/** The plain Add at the end of a section's list. */
+const add = (d: TapDriver, page: Page, block: string, name: string): Promise<void> => d.tap(page.locator(`[data-block="${block}"]`).getByRole("button", { name: new RegExp(`^${name} to `) }));
+/** The item just added, as the page draws it. */
+const added = (page: Page, block: string): Locator => page.locator(`[data-block="${block}"] [data-hl-item="new"]`);
 
-/** A new team member, event, video or post: tap the section's heading, More, Add a ... */
-async function openAddForm(d: TapDriver, page: Page, block: string, row: string): Promise<void> {
-  await d.tap(field(page, block, "/heading"));
-  await d.tap(press(page, "More"));
-  await d.tap(press(page, row));
+/** A new item of two lines: Add, the first, Next, the second, Done. */
+async function twoLines(d: TapDriver, page: Page, block: string, name: string, first: string, second: string): Promise<void> {
+  await add(d, page, block, name);
+  await d.type(first);
+  await d.tap(press(page, "Next"));
+  await d.type(second);
+  await d.tap(press(page, "Done"));
+  await d.expectShown(added(page, block), first);
+  await d.expectShown(added(page, block), second);
 }
 
 /** Quick changes from the bar, with nothing tapped first. */
@@ -71,6 +71,16 @@ async function job(d: TapDriver, page: Page, id: string): Promise<void> {
   await expect(press(page, "More things you can do")).toBeVisible();
   if (!(await press(page, words).isVisible())) await d.tap(press(page, "More things you can do"));
   await d.tap(press(page, words));
+}
+
+/** Hide, then Show again. Showing it again takes the count back to none, so the save is checked between the two. */
+async function hideAndShow(d: TapDriver, page: Page, block: string): Promise<void> {
+  await d.tap(page.locator(`[data-block="${block}"]`), { at: { x: 4, y: 4 } });
+  await d.tap(press(page, "Hide"));
+  expect(await d.saved(), "hiding the section saved a change").toBe(true);
+  const show = page.getByRole("button", { name: /^Show again:/ });
+  await d.tap(show);
+  await expect(show).toHaveCount(0);
 }
 
 export const SCRIPTS: Record<string, JobScript> = {
@@ -103,66 +113,80 @@ export const SCRIPTS: Record<string, JobScript> = {
   },
   "fix-words": (d, page) => words(d, page, headline(page), "Fresh bread, every morning"),
   "swap-photo": (d, page) => photo(d, page, page.locator("main [data-hl-photo]").first()),
-  "change-price": cannot("The sample page has no price, and no section has a price to change."),
+  "change-price": async (d, page) => {
+    const price = field(page, "price-list", "/items/0/price");
+    await d.tap(price);
+    await d.type("8", { replace: true });
+    await d.tap(press(page, "Done"));
+    await d.expectShown(price, "$8.00");
+  },
   // The phone number (the part named first).
   "contact-details": (d, page) => words(d, page, field(page, "business-details", "/phone"), "(555) 010-0199"),
-  // One photo and its caption (the new item copies both from the last photo).
+  // One photo, its description (typed where the cursor already is) and its caption.
   "gallery-photos": async (d, page) => {
-    const item = await addListItem(d, page, "gallery", "Add a photo");
-    await photo(d, page, item.locator("[data-hl-photo]"));
-    await d.tap(press(page, "Close"));
-    await words(d, page, item.locator('[data-hl-f$="/caption"]'), "A tray of warm rolls.");
+    await add(d, page, "gallery", "Add a photo");
+    await d.pickFile(press(page, "Choose a photo"), samplePhoto());
+    await d.type("A tray of bread rolls beside the oven");
+    await d.tap(box(page, "Caption (optional)"));
+    await d.type("A tray of warm rolls.");
+    await d.tap(press(page, "Done"));
+    await d.expectPhoto(added(page, "gallery").locator("img"));
+    await d.expectShown(added(page, "gallery"), "A tray of warm rolls.");
   },
-  "add-review": cannot('"Add a review" is switched off: new reviews need the client\'s written OK first.'),
+  "add-review": async (d, page) => {
+    await add(d, page, "testimonials", "Add a review");
+    await d.type("The best rye in town.");
+    await d.tap(box(page, "Their name"));
+    await d.type("Jo Park");
+    await d.tap(sheet(page).getByRole("checkbox"));
+    await d.tap(press(page, "Save"));
+    await d.expectShown(added(page, "testimonials"), "The best rye in town.");
+    await d.expectShown(added(page, "testimonials"), "Jo Park");
+  },
   // Adds a service: its name and its words.
-  services: async (d, page) => {
-    const item = await addListItem(d, page, "highlights", "Add an item");
-    await words(d, page, item.locator('[data-hl-f$="/title"]'), "Wedding cakes");
-    await words(d, page, item.locator('[data-hl-f$="/body"]'), "Tiered cakes, tasted and planned with you.");
-  },
+  services: (d, page) => twoLines(d, page, "highlights", "Add an item", "Wedding cakes", "Tiered cakes, tasted and planned with you."),
   // Adds a team member.
   "team-member": async (d, page) => {
-    await openAddForm(d, page, "team", "Add a team member");
+    await add(d, page, "team", "Add a team member");
     await d.type("Pat Example");
     await d.tap(box(page, "Role"));
     await d.type("Pastry cook");
-    await d.tap(press(page, "Add this team member"));
-    await d.expectDrafted("Pat Example");
-    await d.expectDrafted("Pastry cook");
+    await d.tap(press(page, "Save"));
+    await d.expectShown(added(page, "team"), "Pat Example");
+    await d.expectShown(added(page, "team"), "Pastry cook");
   },
-  "special-offer": cannot("The sample page has no offer section yet, so there is no last day to change."),
-  "question-answer": async (d, page) => {
-    const item = await addListItem(d, page, "faq", "Add a question");
-    await words(d, page, item.locator('[data-hl-f$="/question"]'), "Do you deliver?");
-    await words(d, page, item.locator('[data-hl-f$="/answer"]'), "Yes, within Sample City.");
+  // Its last day (the part that ends it); its words are words like any others.
+  "special-offer": async (d, page) => {
+    const day = field(page, "offer", "/endsOn");
+    await d.tap(day);
+    await d.setDate(sheet(page).getByLabel("Day", { exact: true }), `${new Date().getFullYear() + 1}-12-24`);
+    await d.tap(press(page, "Done"));
+    await d.expectShown(day, "Ends December 24");
   },
+  "question-answer": (d, page) => twoLines(d, page, "faq", "Add a question", "Do you deliver?", "Yes, within Sample City."),
   "write-post": async (d, page) => {
-    await openAddForm(d, page, "latest-posts", "Add a post");
-    await d.type("A new rye loaf");
+    await add(d, page, "latest-posts", "Add a post");
+    await d.type("Warm rolls on Sundays");
     await d.tap(box(page, "Summary"));
     await d.type("Rye is back on the shelf this week.");
     await d.tap(box(page, "First paragraph"));
     await d.type("Come by early, it goes fast.");
-    await d.tap(press(page, "Add this post"));
-    await d.expectDrafted("A new rye loaf");
-    await d.expectDrafted("Rye is back on the shelf this week.");
+    await d.tap(press(page, "Save"));
+    await d.expectShown(added(page, "latest-posts"), "Warm rolls on Sundays");
+    await d.expectShown(added(page, "latest-posts"), "Rye is back on the shelf this week.");
     await d.expectDrafted("Come by early, it goes fast.");
   },
   "add-event": async (d, page) => {
-    await openAddForm(d, page, "event-list", "Add an event");
+    const year = new Date().getFullYear() + 1;
+    await add(d, page, "event-list", "Add an event");
     await d.type("Pie day");
-    await d.setDate(sheet(page).getByLabel("Starts", { exact: true }), "2027-03-05T10:00");
-    await d.tap(box(page, "Place"));
-    await d.type("At the shop");
-    await d.tap(box(page, "Description"));
+    await d.setDate(sheet(page).getByLabel("Day", { exact: true }), `${year}-03-05`);
+    await d.tap(box(page, "Description (optional)"));
     await d.type("Slices and coffee all morning.");
-    await d.tap(press(page, "Add this event"));
-    await d.expectDrafted("Pie day");
-    await d.expectDrafted("2027-03-05");
-    await d.expectDrafted("At the shop");
-    await d.expectDrafted("Slices and coffee all morning.");
+    await d.tap(press(page, "Save"));
+    for (const words of ["Pie day", `March 5, ${year}`, "Slices and coffee all morning."]) await d.expectShown(added(page, "event-list"), words);
   },
-  "price-list-item": cannot("The sample page has no price list yet."),
+  "price-list-item": (d, page) => words(d, page, field(page, "price-list", "/items/1/name"), "Dark rye loaf"),
   // The button's words.
   "button-words": (d, page) => words(d, page, field(page, "hero", "/action/label"), "Order today"),
   // To one of the site's pages. A web address instead (a booking service) takes a tap into the box and "Use this address": one more.
@@ -179,24 +203,16 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.expectDrafted("https://instagram.com/example.bakery2");
   },
   "add-video": async (d, page) => {
-    await openAddForm(d, page, "video-list", "Add a video");
+    await add(d, page, "video-list", "Add a video");
     await d.type("Kneading the dough");
     await d.tap(box(page, "Video address"));
     await d.type("https://www.youtube.com/watch?v=aqz-KE-bpKQ");
-    await d.tap(press(page, "Add this video"));
-    await d.expectDrafted("Kneading the dough");
+    await d.tap(press(page, "Save"));
+    await d.expectShown(added(page, "video-list"), "Kneading the dough");
     await d.expectDrafted("aqz-KE-bpKQ");
   },
   "replace-pdf": cannot("The sample page has no PDF, and a button can only go to a page or a web address, not to a file the owner adds."),
-  // Hide, then Show again. Showing it again takes the count back to none, so the save is checked between the two.
-  "hide-and-show": async (d, page) => {
-    await d.tap(page.locator('[data-block="highlights"]'), { at: { x: 4, y: 4 } });
-    await d.tap(press(page, "Hide"));
-    expect(await d.saved(), "hiding the section saved a change").toBe(true);
-    const show = page.getByRole("button", { name: /^Show again:/ });
-    await d.tap(show);
-    await expect(show).toHaveCount(0);
-  },
+  "hide-and-show": (d, page) => hideAndShow(d, page, "highlights"),
   // The service area is a Business fact. It is on no page yet, so the owner sees nothing change.
   "areas-served": async (d, page) => {
     await job(d, page, "areas-served");
@@ -221,8 +237,16 @@ export const SCRIPTS: Record<string, JobScript> = {
   },
   // The story about the shop is the first paragraph beside the photo.
   "about-story": (d, page) => words(d, page, field(page, "photo-text", "/paragraphs/0/text"), "Three generations have baked here."),
-  hiring: cannot('The sample page has no "We\'re hiring" section yet.'),
-  "before-and-after": cannot("The sample page has no before-and-after section yet."),
+  hiring: (d, page) => hideAndShow(d, page, "hiring"),
+  "before-and-after": async (d, page) => {
+    await add(d, page, "before-after", "Add a pair");
+    for (const [i, said] of ["The old counter with peeling paint", "The same counter painted blue"].entries()) {
+      await d.pickFile(press(page, "Choose a photo").nth(i), samplePhoto());
+      await d.type(said);
+    }
+    await d.tap(press(page, "Done"));
+    for (const i of [0, 1]) await d.expectPhoto(added(page, "before-after").locator("img").nth(i));
+  },
   "booking-days": cannot("Booking is off on the sample site, and the editor has no screen for days that cannot be booked."),
   "catalog-piece": cannot("The sample site has no catalog."),
   "gift-card-amounts": cannot("Gift cards are off on the sample site, and the editor has no screen for their amounts."),

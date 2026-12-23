@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, tile, webkitHeaders, openMore, startWords, fromChanges, changeFooterPhone, openThing } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, fillNewItem, fromChanges, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openMore, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, startWords, tile, webkitHeaders, changeFooterPhone, openThing } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
 // the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send this to Huston Logic. Every
@@ -283,12 +283,13 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     const questions = page.locator('[data-block="faq"] [data-hl-f$="/question"]');
     await expect(questions).toHaveCount(2);
 
-    // New > Item in this list adds a copy of the last question after it, drawn as new and focused.
+    // New > Item in this list walks a new question line by line, then draws it as new and focused.
     await questions.nth(1).scrollIntoViewIfNeeded();
     const dlg = await openSheet(page, questions.nth(1), touch, "Question");
     const add = await openScreen(page, dlg, "New", touch);
     await axeClean(page);
     await press(add.getByRole("button", { name: "Item in this list" }), touch);
+    await fillNewItem(page, touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(questions).toHaveCount(3);
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(1);
@@ -304,7 +305,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await questions.nth(0).scrollIntoViewIfNeeded();
     const q = await openSheet(page, questions.nth(0), touch, "Question");
     const section = q;
-    await press(section.getByRole("button", { name: "Take out this item" }), touch);
+    await press(section.locator('[data-act="item-out"]'), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
     await expect(strip).toBeVisible();
@@ -325,17 +326,17 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await questions.nth(2).scrollIntoViewIfNeeded();
     const n = await openSheet(page, questions.nth(2), touch, "Question");
     const s2 = n;
-    await press(s2.getByRole("button", { name: "Take out this item" }), touch);
+    await press(s2.locator('[data-act="item-out"]'), touch);
     await expect(questions).toHaveCount(2);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await questions.nth(0).scrollIntoViewIfNeeded();
     const a = await openSheet(page, questions.nth(0), touch, "Question");
     const s3 = a;
-    await s3.getByRole("button", { name: "Take out this item" }).click();
+    await s3.locator('[data-act="item-out"]').click();
     await questions.nth(1).scrollIntoViewIfNeeded();
     const b = await openSheet(page, questions.nth(1), touch, "Question");
     const s4 = b;
-    const last = s4.getByRole("button", { name: "Take out this item" });
+    const last = s4.locator('[data-act="item-out"]');
     await expect(last).toHaveAttribute("aria-disabled", "true");
     await expect(s4.getByText(/needs at least 1 question/)).toBeVisible();
     await axeClean(page);
@@ -344,17 +345,23 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
   test("a refused add says so in the screen, in one plain line", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.setViewportSize({ width: 390, height: 844 });
-    // The Worker's copy holds a [[placeholder]] question, which a copied question must refuse.
-    await openOwnerDemo(page, browserName, ["faq"], {
-      fileBlocks: (blocks) => blocks.map((b) => (b.type === "faq" ? { ...b, content: { ...b.content, items: [{ question: "[[A question]]", answer: "An answer." }, { question: "[[Another question]]", answer: "Another answer." }] } } : b)),
-    });
+    await openOwnerDemo(page, browserName, ["faq"]);
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const question = page.locator('[data-block="faq"] [data-hl-f$="/question"]').first();
     await question.scrollIntoViewIfNeeded();
     const dlg = await openSheet(page, question, touch, "Question");
     const add = await openScreen(page, dlg, "New", touch);
     await press(add.getByRole("button", { name: "Item in this list" }), touch);
-    await expect(add.getByRole("alert")).toHaveText("Something in this change doesn't fit. Send this to Huston Logic.");
+    const card = page.locator("dialog.card[open]");
+    await expect(card.locator(":focus")).toHaveCount(1);
+    await page.keyboard.type("Do you deliver?");
+    await press(card.getByRole("button", { name: "Next", exact: true }), touch);
+    await expect(card.locator("#hl-card-label")).toHaveText("Answer");
+    // The site never takes a [[placeholder]].
+    await page.keyboard.type("[[Ask Sam]]");
+    await press(card.getByRole("button", { name: "Done", exact: true }), touch);
+    await expect(card.getByRole("alert")).toHaveText("Something in this change doesn't fit. Send this to Huston Logic.");
+    await press(card.getByRole("button", { name: "Cancel", exact: true }), touch);
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(0);
   });
 });

@@ -8,6 +8,7 @@ import { BRAND_FIXED_MESSAGE } from "../../src/settings/brand-fixed.ts";
 import { judgeSwatch } from "../../src/edit-mode/judge.ts";
 import { tryItBrand } from "../../src/edit-mode/try-it-site.ts";
 import { BRAND_TARGET, operationsFor, type EditReviewData, type EditStateData } from "./edit-mode/drafts.ts";
+import { SHARED_SCRIPT } from "./edit-mode/shared.generated.ts";
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
 import { EDIT_SCRIPT } from "./edit-mode/script.ts";
 import { lookColorWord } from "../../src/edit-mode/looks.ts";
@@ -183,7 +184,7 @@ describe("the demo's in-tab looks", () => {
     const context = vm.createContext(sandbox);
     for (let tries = 0; tries < 200; tries++) {
       try {
-        vm.runInContext(TRY_IT_SCRIPT, context);
+        vm.runInContext(`${SHARED_SCRIPT}\n${TRY_IT_SCRIPT}`, context);
         return context as Record<string, (...args: unknown[]) => unknown> & Record<string, unknown>;
       } catch (caught) {
         const named = /^(\w+) is not defined$/.exec(String((caught as { message?: unknown }).message));

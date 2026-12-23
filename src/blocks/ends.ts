@@ -20,7 +20,7 @@ export function blockEnded(def: AnyBlockDefinition, content: unknown, today: str
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** "December 26", or "January 3, 2027" when `today` is given and in another year. */
-function dayWords(date: string, today?: string): string {
+export function dayWords(date: string, today?: string): string {
   const [year = "", month = "", day = ""] = date.split("-");
   const words = `${MONTHS[Number(month) - 1] ?? month} ${Number(day)}`;
   return today !== undefined && today.slice(0, 4) !== year ? `${words}, ${year}` : words;

@@ -24,14 +24,9 @@ export type Capabilities = { can: Record<Need, boolean>; where: Partial<Record<N
 /** One job as the screen gets it. */
 export type QuickJob = { id: string; words: string; go: Go; where?: Where };
 
-/**
- * The reviews switch (`editor.editMode.reviews`) is added by another change: off until that lands, when this reads it.
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the settings are read once the switch exists
-export const reviewsOn = (editMode: unknown): boolean => false;
+/** The reviews switch: an owner may add one only while Edit mode is on too (the editor's own rule, worker/config.ts). */
+export const reviewsOn = (editMode: unknown): boolean => isRecord(editMode) && editMode.enabled !== false && editMode.reviews === true;
 
-/** Nothing in the editor adds a review yet, so the review job waits for that and for the switch. */
-const REVIEW_ADD: boolean = false;
 /** The ask cannot change the announcement, booking days or gift card amounts, the things the ask-only jobs are about. */
 const ASK_CARRIES: boolean = false;
 
@@ -137,7 +132,7 @@ export function capabilities(view: SiteView): Capabilities {
     offer: section("offer"),
     hiring: section("hiring"),
     beforeAfter: section("beforeAfter"),
-    reviews: view.settings.reviews && REVIEW_ADD && section("reviews"),
+    reviews: view.settings.reviews && section("reviews"),
     booking: feature("booking"),
     giftCards: feature("giftCards"),
     catalog: feature("catalog"),

@@ -595,7 +595,7 @@ test("the outline marks a hidden section and a list's hidden items, and numbers 
           isNew: false,
           blocks: [{ index: 1, type: "faq", fields: [field("/heading", "Questions")] }],
           layout: { page: "/p", isNew: false, entries: [entry("0", "hero"), entry("1", "faq"), entry("2", "steps", true)] },
-          lists: [{ block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", itemWord: "Question", min: 1, max: 5, live: 3, removed: [], added: [], refs: [2, 0, 1], moved: true, hidden: [0], fileHidden: [], canAdd: true, canRemove: true }],
+          lists: [{ block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", itemWord: "Question", min: 1, max: 5, live: 3, removed: [], added: [], refs: [2, 0, 1], moved: true, hidden: [0], fileHidden: [], canAdd: true, canRemove: true, needsPhoto: false, fields: [] }],
         },
       ],
       draftEdits: [],

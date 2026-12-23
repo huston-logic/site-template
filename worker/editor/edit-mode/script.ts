@@ -15,7 +15,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   if (window.__hlEditLoaded) return;
   window.__hlEditLoaded = true;
   var BOOT = HL_EDIT_BOOT;
-  /* The rules shared with the Worker, each a plain variable of this function (scripts/shared-rules.mjs): HLWords, HLClosure. */
+  /* The rules shared with the Worker, each a plain variable of this function (scripts/shared-rules.mjs): HLWords, HLPrice, HLWhen, HLEnds, HLDayOff, HLClosure. */
 /*HL_SHARED*/
   /* The editor's own look: one fixed palette, apart from the site's brand (build 5, P8). */
   var C = { ink: "#1f1b2d", muted: "#4b4560", white: "#ffffff", soft: "#f3f0ff", line: "#d9d3ea", edge: "#7c7396", acc: "#6d28d9", acc2: "#5b21b6", warn: "#b42318", good: "#067647" };
@@ -125,11 +125,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* Reloading throws away an open edit or dialog, so it waits until both are closed. */
   function reloadSoon() {
-    if (session || openDialogs > 0) { pendingReload = true; return; }
+    if (session || openDialogs > 0 || pend) { pendingReload = true; return; }
     location.reload();
   }
   function afterClose() {
-    if (pendingReload && !session && openDialogs === 0) location.reload();
+    /* Between two steps of a new item nothing is open, but what was typed is only here. */
+    if (pendingReload && !session && openDialogs === 0 && !pend) location.reload();
     showSaved();
     showAlso();
   }
@@ -355,7 +356,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var n = slot.node;
     if (kind) n.setAttribute("data-hl-changed", kind);
     else n.removeAttribute("data-hl-changed");
-    var ids = (slot.field.kind === "text" ? "hl-edit-hint " : "hl-edit-photo-hint ") + (kind ? "hl-edit-" + kind : "");
+    var ids = (slot.field.kind === "image" ? "hl-edit-photo-hint " : "hl-edit-hint ") + (kind ? "hl-edit-" + kind : "");
     if (ids.trim()) n.setAttribute("aria-describedby", ids.trim());
     else n.removeAttribute("aria-describedby");
   }
@@ -363,7 +364,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function paint(slot) {
     if (session && session.slot === slot) return;
     var value = shown(slot);
-    var changed = !same(value, slot.field.value);
+    var changed = !same(value, slot.field.value) || endChanged(slot);
     if (changed || slot.painted) {
       if (slot.field.kind === "text") {
         if (changed && value === "") {
@@ -373,7 +374,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
         else restoreText(slot);
         if (changed && value === "") slot.node.setAttribute("data-hl-empty", "");
         else slot.node.removeAttribute("data-hl-empty");
-      } else { paintImage(slot, value); namePhoto(slot); }
+      } else if (slot.field.kind === "image") { paintImage(slot, value); namePhoto(slot); }
+      else paintDay(slot, value, changed);
       slot.painted = changed;
     }
     mark(slot, edits[slot.full] ? "draft" : pubs[slot.full] ? "publishing" : "");
@@ -662,6 +664,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       tour.note.appendChild(tour.line);
       tour.acts = el("div", "row");
       tour.note.appendChild(tour.acts);
+      tour.why = el("p", "why");
+      tour.why.id = "hl-tour-why";
+      tour.why.hidden = true;
+      tour.note.appendChild(tour.why);
       ui.root.appendChild(tour.note);
     }
     clear(tour.acts);
@@ -673,22 +679,53 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var next = button("Next change (" + (tour.i + 2) + " of " + tour.targets.length + ")", "", function () { tourShow(tour.i + 1, true); });
       tour.acts.appendChild(next);
     }
-    tour.acts.appendChild(button("Undo", "", function () { tourUndo(); }));
+    var back = button("Undo", "", function () { tourUndo(); });
+    tour.acts.appendChild(back);
+    tour.takes = Array.prototype.filter.call(tour.acts.querySelectorAll("button"), function (b) { return b === back || b.textContent === "Drop it"; });
     var fin = button("Done", "", function () { tourEnd(); say(""); });
     tour.acts.appendChild(fin);
     fitBody();
     /* The button that was pressed is gone: the keyboard stays on the note, on the next step or, at the end, on Done. */
     if (refocus) (next || fin).focus({ preventScroll: true });
+    tourPaint();
+  }
+  /* Why the note's Undo and Drop it cannot take anything back right now; "" when they can. */
+  function tourBlocked() {
+    if (session) return "Finish the words you are typing first.";
+    if (lay.busy || ui.stepping) return BUSY_WORDS;
+    return st && st.history && st.history.undo ? "" : "There is nothing to undo.";
+  }
+  /* Both are off, with the reason under them, for as long as the editor cannot take a step back. */
+  function tourPaint() {
+    if (!tour || !tour.note || !tour.takes) return;
+    var why = tourBlocked();
+    tour.takes.forEach(function (b) {
+      if (why) { b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-describedby", tour.why.id); }
+      else { b.removeAttribute("aria-disabled"); b.removeAttribute("aria-describedby"); }
+    });
+    if (tour.why.textContent === why) return;
+    tour.why.textContent = why;
+    tour.why.hidden = why === "";
+    fitBody();
   }
   function tourSays(text) {
     if (tour && tour.line) tour.line.textContent = text;
   }
   function tourUndo() {
     var was = tour;
-    var go = ui.hundo && !ui.hundo.disabled;
-    if (was) { was.undoing = true; }
-    tourEnd();
-    if (go) stepHistory("undo");
+    if (!was) return;
+    var why = tourBlocked();
+    if (why) { tourPaint(); announce(why); return; }
+    /* The step may leave this page, so the tour is not kept for the next one; the note stays until the step is back. */
+    try { window.sessionStorage.removeItem(TOUR_KEY); } catch (e) { /* no storage */ }
+    stepHistory("undo").then(function (r) {
+      if (tour !== was) return;
+      if (r.ok || !r.message) { tourEnd(); if (!ui.root.activeElement) afterStep(null); return; }
+      tourSave();
+      tourSays(r.message);
+      tourPaint();
+    });
+    tourPaint();
   }
   /* Shows target i: its page (leaving this one when it is elsewhere), the outline, the fade and the note. */
   function tourShow(i, fromUser) {
@@ -783,10 +820,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
         slot.lookClass = anchor.className;
       }
     }
-    if (field.kind === "text") slot.orig = Array.prototype.map.call(node.childNodes, function (child) { return child.cloneNode(true); });
+    if (field.kind !== "image") slot.orig = Array.prototype.map.call(node.childNodes, function (child) { return child.cloneNode(true); });
     slots.push(slot);
     if (field.kind === "text") makeEditable(slot);
-    else makePhotoSlot(slot);
+    else if (field.kind === "image") makePhotoSlot(slot);
+    else makeDaySlot(slot);
   }
   /* A field inside a [data-hl-doc] belongs to that document (header and footer included); any other belongs to its block on the page. */
   function collect() {
@@ -856,7 +894,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return known[e.page] ? e.page + e.pointer : null;
   }
   function ingest(res) {
-    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "collections", "uploads", "business", "showsHours", "google", "jobs"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business", "showsHours", "google", "jobs"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
     edits = {};
@@ -1095,6 +1133,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".crow .ctext{flex:1 1 12rem;min-width:0;display:flex;flex-direction:column;align-items:flex-start;overflow-wrap:anywhere}",
       ".crow .cmain{font-weight:600;padding:4px 0}",
       ".crow a{padding:0 6px 0 0;min-height:44px;text-align:left}",
+      ".crow .cnote{font-size:.9375rem}",
       ".crow .cwhere{color:" + C.muted + ";font-size:.9375rem}",
       ".thumbs{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
       ".thumbs li{margin:0;min-width:0}",
@@ -1146,7 +1185,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "dialog.card p.fld{margin:0 0 4px;font-weight:600}",
       "dialog.card .acts{margin-top:8px}",
       "@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}button:active{transform:none}}"
-    ].concat(Object.keys(TILE).map(function (k) { return "button.t-" + k + "{background:" + TILE[k] + "}"; })).join("\n");
+    ].concat(listsCss(), Object.keys(TILE).map(function (k) { return "button.t-" + k + "{background:" + TILE[k] + "}"; })).join("\n");
   }
 
   function button(label, cls, onClick) {
@@ -1184,6 +1223,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "[data-hl-docout]:not([data-hl-off])::before{content:'Taken out, not published';display:block;padding:4px 10px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.warn + ";background:" + C.white + "}" +
       "[data-hl-sect=new]::after,[data-hl-sect=moved]::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border:3px dashed " + C.acc + ";box-shadow:inset 0 0 0 1px " + C.white + "}" +
       "[data-hl-sect=moved]::after{border-style:dotted}" +
+      listsPageCss() +
       "@media (prefers-reduced-motion: reduce){[data-hl-pop]{animation:none}}";
     document.head.appendChild(style);
     var hints = el("div", "");
@@ -1346,6 +1386,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.changesBtn.hidden = !waiting;
     ui.hundo.hidden = n === 0;
     ui.hundo.disabled = !hist.undo || busy;
+    tourPaint();
     [["hundo", "Undo", hist.undo], ["hundo2", "Undo", hist.undo], ["hredo", "Redo", hist.redo]].forEach(function (p) {
       var full = p[2] ? p[1] + ": " + p[2] : p[1];
       ui[p[0]].setAttribute("aria-label", full);
@@ -1588,8 +1629,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     afterClose();
   }
   /* Saves words through the draft route (build 1's checks); the answer says whether they were kept. */
-  function commitTextOne(slot, posted) {
-    return api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: posted }).then(function (res) {
+  /* more: what goes with the value (an event's end, the tick for a review's words). */
+  function commitTextOne(slot, posted, more) {
+    return api("POST", "/owner/edit/draft", Object.assign({ page: slot.target, pointer: slot.ptr, value: posted }, more || {})).then(function (res) {
       if (!res.ok) return { ok: false, message: words(res.problems, res.message || "That could not be saved.") };
       var before = beforeOf(slot);
       if (same(posted, before)) delete edits[slot.full];
@@ -1609,6 +1651,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (blank && field.required) return "This line can't be empty.";
     if (raw.length > room(slot)) return TOO_LONG;
     if (!blank && raw.length < field.min) return "Use at least " + plural(field.min, "character") + ".";
+    if (session && session.tick && !session.tick.checked) return CONSENT_OFF;
     return "";
   }
   function finishEdit(save, next) {
@@ -1703,7 +1746,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lim.count.id = "hl-words-count";
     lim.over.hidden = true;
     lim.over.appendChild(el("p", "help", HLWords.whyShort(slot.field.word, room(slot))));
-    if (SHORTEN || suggestOk(slot)) {
+    if (!isReview(slot) && (SHORTEN || suggestOk(slot))) {
       var row = el("div", "shorten");
       lim.btn = button("Shorten it for me", "", function () { shortenWords(); });
       lim.btn.setAttribute("data-act", "shorten");
@@ -1728,8 +1771,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var lim = session.lim;
     var max = room(session.slot);
     var left = max - readRaw(wordsNode()).length;
-    /* Nobody counts the letters of a phone number or an email address: there the count shows only when it is too long. */
-    var quiet = left >= 0 && (session.slot.field.word === "Phone number" || session.slot.field.word === "Email address");
+    /* Nobody counts the letters of a price, a phone number or an email address: there the count shows only when it is too long. */
+    var quiet = left >= 0 && (session.slot.field.word === "Price" || session.slot.field.word === "Phone number" || session.slot.field.word === "Email address");
     lim.count.textContent = quiet ? "" : lettersLeft(left);
     lim.count.hidden = quiet;
     lim.count.classList.toggle("bad", left < 0);
@@ -1928,15 +1971,26 @@ export const RAW_SCRIPT = String.raw`"use strict";
     };
     document.addEventListener("selectionchange", remember);
     session.off.push(function () { document.removeEventListener("selectionchange", remember); });
-    d.addEventListener("cancel", function (e) { e.preventDefault(); cardCancel(); });
-    /* A tap outside saves, as Done does, and opens nothing. The press must start outside too: a selection dragged out of the box is not a tap. */
+    cardUp(d);
+    ta.focus({ preventScroll: true });
+    setOffsets(ta, ta.textContent.length, ta.textContent.length);
+    cardPaint();
+    update();
+    window.requestAnimationFrame(cardPlace);
+    window.setTimeout(cardPlace, 350);
+  }
+  /* A card comes up over the page: what closes it, and staying in the part of the screen the keyboard leaves. */
+  function cardUp(d) {
+    /* The phone's file chooser, closed with nothing picked, says "cancel" too, from inside the card. */
+    d.addEventListener("cancel", function (e) { if (e.target !== d) return; e.preventDefault(); cardCancel(); });
+    /* A tap outside saves, as Done does. On another thing that can change it goes on to that thing; on anything else it only closes. The press must start outside too: a selection dragged out of the box is not a tap. */
     var outside = function (e) {
       var r = d.getBoundingClientRect();
       return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
     };
     var from = false;
     d.addEventListener("pointerdown", function (e) { from = outside(e); });
-    d.addEventListener("click", function (e) { if (from && outside(e)) cardDone(); from = false; });
+    d.addEventListener("click", function (e) { if (from && outside(e)) { var go = underPoint(e.clientX, e.clientY, d); session.outside = true; cardDone(go); } from = false; });
     var vv = window.visualViewport;
     if (vv) {
       var follow = function () { if (session && session.card === d) d.style.transform = "translateY(" + vv.offsetTop + "px)"; };
@@ -1950,12 +2004,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     openDialogs += 1;
     d.showModal();
     if (vv) d.style.maxHeight = Math.max(120, Math.floor(vv.height) - 16) + "px";
-    ta.focus({ preventScroll: true });
-    setOffsets(ta, ta.textContent.length, ta.textContent.length);
-    cardPaint();
-    update();
-    window.requestAnimationFrame(cardPlace);
-    window.setTimeout(cardPlace, 350);
   }
   /* The words show in the page as they are typed. */
   function cardPaint() {
@@ -2111,7 +2159,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     d.addEventListener("close", function () { if (!d.open) teardown({}); });
     /* Escape closes here, at once, like every other way out: the dialog's own close fires "close" a moment later, and a
        key pressed in that moment lost its focus to focusBack. */
-    d.addEventListener("cancel", function (e) { e.preventDefault(); closeSheet({}); });
+    d.addEventListener("cancel", function (e) { if (e.target !== d) return; e.preventDefault(); closeSheet({}); });
     d.addEventListener("click", function (e) {
       if (e.target !== d) return;
       var r = d.getBoundingClientRect();
@@ -2193,6 +2241,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function leaveView() {
     var fn = sh.leave;
     sh.leave = null;
+    sh.finish = null;
     if (fn) fn();
     EXTRA.leave();
   }
@@ -2203,7 +2252,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* first is "more" or "ask" when the sheet is asked for that screen (from the words being typed); a sheet with no tap behind it (ctx.bare) starts at More. */
   function openSheet(ctx, first) {
     if (session) return;
-    if (ctx.kind === "text" && !first) first = "more";
+    if (typedKind(ctx) && !first) first = "more";
     if (ctx.bare && first !== "quick") first = "more";
     clearHover();
     if (showBefore && !ctx.list) toggleBefore();
@@ -2289,10 +2338,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A tap behind the sheet closes it and opens it again for what is under the finger, so there is never a second sheet. */
   function retarget(x, y) {
+    /* A form with something typed in it is saved first, when the tap goes on to another thing. */
+    if (sh.finish && sh.finish.typed()) {
+      var go = underPoint(x, y, sh.dlg);
+      if (go) { sh.finish.save(go); return; }
+    }
     closeSheet({ keepHistory: true, noFocus: true, keepRoom: true });
     var t = document.elementFromPoint(x, y);
     var ctx = t && t !== ui.host ? ctxFor(t) : null;
-    if (ctx && ctx.kind !== "text") { openSheet(ctx); return; }
+    if (ctx && !typedKind(ctx)) { openSheet(ctx); return; }
     panelRoom(false);
     dropHistory();
     if (ctx) openThing(ctx);
@@ -2595,7 +2649,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var slotCtx = function (s) {
       var c = fresh(s.node);
       c.slot = s;
-      c.kind = s.field.kind === "text" ? "text" : "photo";
+      c.kind = s.field.kind === "text" ? "text" : s.field.kind === "image" ? "photo" : "date";
       c.heading = fieldName(s).name;
       return c;
     };
@@ -2702,6 +2756,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (c.alts) c.alts.forEach(function (a) { if (a.ctx) a.ctx.piece = m[1]; });
     return c;
   }
+  /* Words, prices and days open ready to type or pick; everything else has a screen of its own. */
+  function typedKind(ctx) {
+    return ctx.kind === "text" || ctx.kind === "date";
+  }
   function openFor(slot) {
     var ctx = ctxFor(slot.node);
     if (ctx) openThing(ctx);
@@ -2710,7 +2768,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function openThing(ctx) {
     if (session) return;
     clearHover();
-    if (ctx.kind === "text") changeWords(ctx.slot, ctx);
+    if (typedKind(ctx)) changeWords(ctx.slot, ctx);
     else openSheet(ctx);
   }
   /* With a mouse, the thing a click would pick is outlined before the click (never a change to the site's own styles: one attribute the editor's style reads). */
@@ -2746,12 +2804,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (session) {
       /* A click no pointer made (a key's, a script's) is never a tap outside. Typing a Space in a question clicks the summary around it in some browsers: the words stay open, and the answer neither opens nor closes. */
       if (e.detail === 0) { e.preventDefault(); e.stopPropagation(); return; }
-      /* A click outside saves, as Done does, and opens nothing; a selection dragged out of the words is not a click. */
+      /* A click outside saves, as Done does, and goes on to the thing that was clicked when it can change; a selection dragged out of the words is not a click. */
       e.preventDefault();
       if (session.card || session.slot.node.contains(t)) return;
       e.stopPropagation();
       if (lastDown && session.slot.node.contains(lastDown)) return;
-      finishEdit(true);
+      finishEdit(true, thingUnder(t, e.clientX, e.clientY));
       return;
     }
     if (e.detail === 0 && link && !t.closest("[data-hl-f]")) { fullNavigation(e, link); return; }
@@ -2922,7 +2980,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.dlg.classList.add("own");
     sh.back.hidden = true;
     sh.title.textContent = headWord(ctx);
-    sh.sub.textContent = ctx.kind === "section" ? ctx.sectionName : "";
+    sh.sub.textContent = ctx.kind === "section" ? ctx.sectionName : ctx.kind === "item" ? firstWordsOf(ctx.item) : "";
     sh.sub.hidden = sh.sub.textContent === "";
     sh.err = el("p", "err");
     sh.err.setAttribute("role", "alert");
@@ -2938,13 +2996,20 @@ export const RAW_SCRIPT = String.raw`"use strict";
       pieceView(ctx.piece);
       return;
     }
+    if (ctx.kind === "docform") {
+      sh.mainId = "add-doc";
+      addDocView(ctx.col, ctx.fresh);
+      return;
+    }
     var body = sh.body;
     if (ctx.note) body.appendChild(el("p", "snote", ctx.note));
     if (ctx.kind === "photo") photoMain(body, ctx);
     else if (ctx.kind === "section") sectionMain(body, ctx);
+    else if (ctx.kind === "item") itemMain(body, ctx);
     else if (ctx.kind === "link") addAct(body, "Go to this page", function () { leaveTo(ctx.href); }, "", "go");
     else if (ctx.kind === "outdoc") addAct(body, "Take back", function () { restoreDoc(ctx.outDoc); }, lay.frozen ? FROZEN : "", "doc-back");
     else sendRow(body, ctx);
+    if (ctx.kind !== "section") dayRow(body, ctx);
     body.appendChild(sh.err);
     body.appendChild(quietRow(function () { return sh.ctx; }));
     body.scrollTop = 0;
@@ -2967,6 +3032,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var e = entryByKey(ctx.sectionKey);
     if (!e || e.removed || !st || !st.layout) { body.appendChild(el("p", "snote", "This section can't change here.")); return; }
     partPairs(body, e);
+    dayRow(body, ctx);
   }
   /* The four things every part of the page can do, each off with its reason where it cannot. */
   function partPairs(body, e) {
@@ -2989,31 +3055,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     head.id = "hl-part-label";
     group.appendChild(head);
     if (ctx.sectionName) group.appendChild(el("p", "partsub", ctx.sectionName));
-    if (ctx.kind !== "section") partPairs(group, e);
+    if (ctx.kind !== "section") { partPairs(group, e); dayRow(group, ctx); }
     if (designs) addAct(group, DESIGN_ROW, function () { sh.tile = "design"; designView(ctx); }, lay.frozen ? FROZEN : "", "design");
     body.appendChild(group);
   }
   var DESIGN_ROW = "How this part looks";
-  /* What can be done with the one item under the tap: a question, a step, a team member. */
-  function itemRows(host, ctx) {
-    var inItem = itemOf(ctx.slot);
-    var why = lay.frozen ? FROZEN : "";
-    if (inItem) {
-      var itemWhy = why || (inItem.list.canRemove ? "" : "This section needs at least " + inItem.list.min + " " + (inItem.list.min === 1 ? itemOne(inItem.list) : itemMany(inItem.list)) + ", so this one can't be taken out.");
-      addAct(host, "Take out this item", function () { removeItem(inItem.list, inItem.ref); }, itemWhy, "item-out");
-      addAct(host, "Move this item up", function () { moveItem(inItem.list, inItem.ref, "up"); }, moveWhy(inItem.list, inItem.ref, "up"), "item-up");
-      addAct(host, "Move this item down", function () { moveItem(inItem.list, inItem.ref, "down"); }, moveWhy(inItem.list, inItem.ref, "down"), "item-down");
-      if (typeof inItem.ref === "number") addAct(host, "Hide this item", function () { toggleItem(inItem.list, inItem.ref, true, true); }, why, "item-hide");
-    }
-    var docItem = docItemOf(ctx.slot) || ctx.outDoc;
-    if (docItem && docIsOut(docItem.key)) {
-      addAct(host, "Take back this " + docItem.word, function () { restoreDoc(docItem); }, why, "doc-back");
-    } else if (docItem) {
-      addAct(host, "Take out this " + docItem.word, function () { takeOutDoc(docItem, ctx.sectionKey); }, why, "doc-out");
-      var docLink = docLinkOf(docItem);
-      if (docLink) addAct(host, "Change the " + (docLink.kind === "video" ? "video" : "episode") + " address", function () { sh.tile = "doc-link"; docLinkView(docItem, docLink); }, "", "doc-link");
-    }
-  }
   function hideWhyOf(e) {
     return e.isNew ? "This new section isn't published yet, so it can't be hidden. Remove it instead." : e.keep;
   }
@@ -3121,9 +3167,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var slot = ctx.slot;
     var enter = function (key, run) { return function () { sh.tile = key; run(); }; };
     var row = function (host, label, key, run, why) { addAct(host, label, enter(key, run), why || "", key); };
+    itemGroup(body, ctx);
     partGroup(body, ctx);
     if (ctx.alts) body.appendChild(altRow(ctx));
-    itemRows(body, ctx);
     if (slot && slot.target === "settings:business") body.appendChild(el("p", "snote", EVERY_LINE));
     if (ctx.kind === "piece" && ctx.href) row(body, "Go to this page", "go", function () { leaveTo(ctx.href); });
     if (ctx.kind === "text" && lookable(slot)) row(body, "How it looks", "looks", function () { lookView(ctx); });
@@ -3537,8 +3583,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function freeTarget() {
     var ctx = sh.ctx;
     if (!line.chip.on || !ctx) return null;
-    var it = itemOf(ctx.slot);
+    var it = itemHere(ctx);
     if (it) return { item: it };
+    var doc = ctx.kind === "item" ? ctx.item.doc : ctx.kind === "docform" && ctx.fresh ? { kind: ctx.fresh.kind, key: ctx.fresh.key, word: ctx.col.word } : docItemOf(ctx.slot);
+    if (doc) return { doc: doc, sectionKey: ctx.sectionKey };
     var e = ctx.sectionKey !== null && ctx.sectionKey !== undefined ? entryByKey(ctx.sectionKey) : null;
     if (e && !e.removed && st && st.layout) return { section: e };
     return null;
@@ -3613,6 +3661,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       }
       if (!list.canRemove) return freeWhy("This section needs at least " + list.min + " " + (list.min === 1 ? itemOne(list) : itemMany(list)) + ", so this one can't be taken out.");
       return freeAct(function () { return removeItem(list, ref); }, "Took out " + thing + ".");
+    }
+    if (t.doc) {
+      if (name !== "remove") return freeWhy("That only works on a section or a list item. Use Remove to take this out.");
+      return freeAct(function () { return takeOutDoc(t.doc, t.sectionKey); }, "Took out the " + t.doc.word + ".");
     }
     var e = t.section;
     var sname = nameOf(e);
@@ -5597,17 +5649,18 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function filesOn() {
     return !!BOOT.uploadsOn && !!st && Array.isArray(st.uploads);
   }
-  function chooseFile(accept, onFile) {
+  /* host: the card the file is for; without one it is for the open sheet. */
+  function chooseFile(accept, onFile, host) {
     if (sh.file) sh.file.remove();
     var input = el("input", "");
     input.setAttribute("type", "file");
     input.setAttribute("accept", accept);
     input.setAttribute("tabindex", "-1");
     input.hidden = true;
-    sh.body.appendChild(input);
+    (host || sh.body).appendChild(input);
     sh.file = input;
     input.addEventListener("change", function () {
-      if (!input.files || !input.files[0] || !sh.open) return;
+      if (!input.files || !input.files[0] || !(host ? host.isConnected : sh.open)) return;
       onFile(input);
     });
     input.click();
@@ -5948,7 +6001,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* Every save of words goes through here, so the offer follows wherever they are typed. */
   function commitText(slot, posted) {
     var current = edits[slot.full] ? edits[slot.full].value : pubs[slot.full] ? pubs[slot.full].value : slot.field.value;
-    return commitTextOne(slot, posted).then(function (r) {
+    return commitTextOne(slot, posted, session && session.tick ? { consent: session.tick.checked } : null).then(function (r) {
       /* Words in an item or section the owner added start as a copy, so the copy's own words are never asked about. The offer waits a moment: the words are still open now. */
       if (r.ok && slot.field.kind === "text" && !/\/@[A-Za-z0-9]+\//.test(String(slot.full))) window.setTimeout(function () { offerSame({ page: slot.target, pointer: slot.ptr }, current, posted); }, 0);
       return r;
@@ -5962,7 +6015,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var card = useCard();
     /* The edit starts before a waiting reload may run, so the tap is not lost. */
     closeSheet({ noFocus: true, quiet: true });
-    if (card) openCard(slot);
+    if (openValue(slot)) { /* a price or a day has its own card, with a mouse too */ }
+    else if (card) openCard(slot);
     else startEdit(slot);
     if (session) session.ctx = ctx || ctxFor(slot.node);
     afterClose();
@@ -6165,6 +6219,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         a.addEventListener("click", function (e) { e.preventDefault(); showRow(row); });
         main.appendChild(a);
       } else main.appendChild(el("span", "cmain", row.text));
+      if (row.note) main.appendChild(el("span", "cnote", row.note));
       (row.parts || []).forEach(function (part) { main.appendChild(el("span", "cpart", part)); });
       main.appendChild(el("span", "cwhere", row.where));
       li.appendChild(main);
@@ -6309,7 +6364,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         say(text, true);
         afterStep(pressed);
       });
-    }).catch(function (err) { if (!isSignin(err)) result.message = NETWORK; failed(err); }).then(function () { ui.stepping = false; return result; });
+    }).catch(function (err) { if (!isSignin(err)) result.message = NETWORK; failed(err); }).then(function () { ui.stepping = false; tourPaint(); return result; });
   }
   /* Redo is pressed in Your changes: the list is drawn again there, and what happened is said there too, where the owner is looking. */
   function redone(result) {
@@ -6352,6 +6407,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       st.undoable = true;
       watching = true;
       if (sectionsMoved) { lay.frozen = true; lay.published = true; applyLayout(); applyLists(); }
+      else drawFurniture();
       paintAll();
       update();
       say("");
@@ -6417,6 +6473,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
           return;
         }
         say(ended);
+        drawFurniture();
       }
       paintAll();
       update();
@@ -6888,9 +6945,23 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lay.busy = true;
     report("");
     return api("POST", LAYOUT_URL, Object.assign({ page: pagePath }, body)).then(function (res) {
-      if (!res.ok) { lay.busy = false; report(words(res.problems, res.message || "That could not be changed.")); return false; }
-      return refresh().then(function () { lay.busy = false; update(); done(res); return true; });
-    }).catch(function (err) { lay.busy = false; failed(err, report); return false; });
+      if (!res.ok) { lay.busy = false; update(); report(words(res.problems, res.message || "That could not be changed.")); return false; }
+      return kept(res, done);
+    }).catch(function (err) { lay.busy = false; update(); failed(err, report); return false; });
+  }
+  /* The change is in: only drawing it is left. When the page cannot be asked for, it is asked again, and never sent a second time. Answers "kept" when it is in and not drawn yet. */
+  function kept(res, done) {
+    var drawn = function () { lay.busy = false; update(); done(res); return true; };
+    return refresh().then(drawn, function (err) {
+      if (isSignin(err)) throw err;
+      return new Promise(function (go) { window.setTimeout(go, 1500); }).then(refresh).then(drawn, function (again) {
+        lay.busy = false;
+        update();
+        if (isSignin(again)) throw again;
+        window.addEventListener("online", function () { refresh().catch(function () {}); }, { once: true });
+        return "kept";
+      });
+    });
   }
   function moveSection(e, dir) {
     return layoutCall({ action: "move", block: e.key, direction: dir }, function (res) {
@@ -7055,7 +7126,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var field = null;
       added.fields.forEach(function (f) { if (f.pointer === "/blocks/" + list.block + "/content" + rel) field = f; });
       if (field) fillClone(n, field);
+      /* A line the new item leaves out: the copy's words are not its own. */
+      else n.remove();
     });
+    Array.prototype.forEach.call(c.querySelectorAll("[data-hl-strip]"), function (n) { n.remove(); });
+    renumber(c, list.refs.indexOf("@" + added.id) + 1);
     uniqueIds(c, "l" + list.block + "n" + added.id);
     c.setAttribute("data-hl-item", "new");
     return c;
@@ -7103,9 +7178,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lay.busy = true;
     report("");
     return api("POST", "/owner/edit/draft", { page: pagePath, pointer: pointer, value: value }).then(function (res) {
-      if (!res.ok) { lay.busy = false; report(words(res.problems, res.message || "That could not be changed.")); return false; }
+      if (!res.ok) { lay.busy = false; update(); report(words(res.problems, res.message || "That could not be changed.")); return false; }
       return refresh().then(function () { lay.busy = false; update(); done(res); return true; });
-    }).catch(function (err) { lay.busy = false; failed(err, report); return false; });
+    }).catch(function (err) { lay.busy = false; update(); failed(err, report); return false; });
   }
   /* One thin bar: what is hidden, and one button to show it again (or hide it again). It stands where the hidden thing was. */
   function thinBar(host, root, text, name, buttonLabel, run) {
@@ -7188,6 +7263,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var mode = n ? n.getAttribute("data-hl-item") : null;
       if (n && n.isConnected && mode !== "removed" && mode !== "hidden") want.push(n);
     });
+    swapInto(want);
+  }
+  /* The nodes trade places until they stand in this order. */
+  function swapInto(want) {
     if (want.length < 2) return;
     var now = want.slice().sort(function (a, b) { return a.compareDocumentPosition(b) & 4 ? -1 : 1; });
     if (now.every(function (n, i) { return n === want[i]; })) return;
@@ -7198,18 +7277,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     });
     want.forEach(function (n, i) { marksAt[i].parentNode.insertBefore(n, marksAt[i]); });
     marksAt.forEach(function (m) { m.remove(); });
-  }
-  function moveItem(list, ref, dir) {
-    return layoutCall({ action: "move-item", block: list.block, list: list.pointer, index: ref, direction: dir }, function () {
-      closeSheet({ noFocus: true });
-      announce("Moved " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list)) + " " + dir + ", not published.");
-      var wrap = wrapOf(String(list.block));
-      var n = typeof ref === "number" ? (wrap ? itemEls(wrap, list.pointer).els[ref] : null) : lay.clones[list.block + "|" + list.pointer + "|" + String(ref).slice(1)];
-      var first = n ? firstSlotIn(n) : null;
-      if (n && n.scrollIntoView) n.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
-      if (first) first.node.focus({ preventScroll: true });
-      else focusMark(list.block);
-    }, sheetSay);
   }
   /* Why an item cannot go up or down: it is first or last among the items that show. */
   function moveWhy(list, ref, dir) {
@@ -7254,7 +7321,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         var kept = originals.filter(function (i) { return !isGone[i] && !asHidden[i]; });
         if (kept.length === 0) kept = originals.filter(function (i) { return !isGone[i]; });
         var tail = found.els[kept.length > 0 ? kept[kept.length - 1] : originals[originals.length - 1]];
-        var template = tail || null;
+        var template = listTemplate(found) || tail || null;
         list.added.forEach(function (a) {
           var key = list.block + "|" + list.pointer + "|" + a.id;
           wanted[key] = true;
@@ -7291,20 +7358,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function focusMark(block) {
     var m = marks[String(block)];
     if (m && m.btn.isConnected) m.btn.focus({ preventScroll: true });
-  }
-  function addItem(list) {
-    layoutCall({ action: "add-item", block: list.block, list: list.pointer }, function (res) {
-      closeSheet({ noFocus: true });
-      var key = list.block + "|" + list.pointer + "|" + String(res.id || "").replace("@", "");
-      var node = lay.clones[key];
-      announce("Added a new " + itemOne(list) + " at the end, not published. Change its words next.");
-      if (!node) return;
-      if (node.scrollIntoView) node.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
-      pop(node);
-      var first = firstSlotIn(node);
-      if (first) first.node.focus({ preventScroll: true });
-      else focusMark(list.block);
-    }, sheetSay);
   }
   function removeItem(list, ref) {
     return layoutCall({ action: "remove-item", block: list.block, list: list.pointer, index: ref }, function () {
@@ -7367,9 +7420,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return document.querySelector('[data-hl-doc="item:' + item.key + '"]');
   }
   function takeOutDoc(item, sectionKey) {
-    layoutCall({ action: "remove-doc", item: item.key }, function () {
+    return layoutCall({ action: "remove-doc", item: item.key }, function () {
       closeSheet({ noFocus: true });
-      announce("Took out this " + item.word + ", not published. It leaves the page when you publish. Take back is on the " + item.word + ".");
+      announce(docIsOut(item.key) ? "Took out this " + item.word + ", not published. It leaves the page when you publish. Take back is on the " + item.word + "." : "Took out the new " + item.word + ".");
       focusMark(sectionKey);
     }, sheetSay);
   }
@@ -7385,71 +7438,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }, sheetSay);
   }
   function withA(w) { return HLWords.aThing(w); }
-  /* The short form of one kind: the first fields its collection needs, and nothing invented. */
-  function addDocView(c) {
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
-    err.id = "hl-doc-err";
-    var host = el("div", "");
-    var inputs = {};
-    var helps = {};
-    c.fields.forEach(function (f) {
-      var id = "hl-doc-" + f.name;
-      var inp = el("input", "");
-      inp.id = id;
-      inp.setAttribute("type", f.kind === "datetime" ? "datetime-local" : "text");
-      if (f.kind !== "datetime") inp.setAttribute("maxlength", String(f.max));
-      inp.setAttribute("autocomplete", "off");
-      if (f.kind === "video" || f.kind === "audio") { inp.setAttribute("inputmode", "url"); inp.setAttribute("autocapitalize", "off"); }
-      var lab = el("label", "fld", f.label);
-      lab.setAttribute("for", id);
-      host.appendChild(lab);
-      if (f.help) {
-        var h = el("p", "help", f.help);
-        h.id = id + "-h";
-        host.appendChild(h);
-        helps[f.name] = h.id;
-      }
-      host.appendChild(inp);
-      inputs[f.name] = inp;
-    });
-    var go = button("Add this " + c.word, "primary", function () {
-      var values = {};
-      c.fields.forEach(function (f) { values[f.name] = inputs[f.name].value.replace(/[\r\n\u2028\u2029]+/g, " "); });
-      err.textContent = "";
-      c.fields.forEach(function (f) {
-        inputs[f.name].removeAttribute("aria-invalid");
-        if (helps[f.name]) inputs[f.name].setAttribute("aria-describedby", helps[f.name]);
-        else inputs[f.name].removeAttribute("aria-describedby");
-      });
-      layoutCall({ action: "add-doc", kind: c.kind, values: values }, function (res) {
-        closeSheet({ noFocus: true });
-        announce("Added the new " + c.word + ", not published. It shows on the page when you publish.");
-        focusMark(c.block);
-      }, function (t) {
-        err.textContent = t;
-        if (!t) return;
-        /* The field at fault: the first one the message names, else the address. */
-        var at = null;
-        var atIndex = -1;
-        c.fields.forEach(function (f) {
-          var i = t.indexOf('"' + f.label + '"');
-          if (i >= 0 && (atIndex < 0 || i < atIndex)) { at = f; atIndex = i; }
-        });
-        if (!at) c.fields.forEach(function (f) { if (!at && f.kind !== "text") at = f; });
-        var bad = inputs[(at || c.fields[0]).name];
-        if (!bad) return;
-        bad.setAttribute("aria-invalid", "true");
-        bad.setAttribute("aria-describedby", (helps[(at || c.fields[0]).name] ? helps[(at || c.fields[0]).name] + " " : "") + err.id);
-        bad.focus({ preventScroll: true });
-      });
-    });
-    var acts = el("div", "acts");
-    acts.appendChild(go);
-    host.appendChild(acts);
-    showView({ id: "add-doc", title: "Add " + withA(c.word), nodes: [host, err], focus: inputs[c.fields[0].name] });
-    sh.err = err;
-  }
   /* A section's design: every design its block lists, each drawn with the site's own look. The page shows the choice once it is published. */
   function designView(ctx) {
     var e = entryByKey(ctx.sectionKey);
