@@ -663,7 +663,7 @@ job can be done by a sentence in the demo yet: its ask line runs only the free c
 
 Social links and Areas served (19 and 23) keep their 4 taps; the most choices on their screen went from 47 to 29.
 
-**After PR 5 (lists, on the page).** 27 jobs can be done and 23 meet their budget. Jobs 6, 9, 12, 16, 27 and 28 can be done for the
+**After PR 5 (lists, on the page).** With PR 4 merged in, 29 jobs can be done and 25 meet their budget. Jobs 6, 9, 12, 16, 27 and 28 can be done for the
 first time. Two of the jobs this pull request changed stay one tap over: 9 (a review: the box for their name and the tick are each
 asked for on purpose; the path in the table left out the tap into the second box) and 14 (a post, which PR 6 rebuilds). Job 8 is 4
 until PR 6.
@@ -673,12 +673,12 @@ until PR 6.
 | 6 | 2 | 1 | 5 |
 | 8 | 4 | 1 | 4 |
 | 9 | 4 | 1 | 6 |
-| 10 | 3 | 2 | 2 |
+| 10 | 3 | 2 | 3 |
 | 11 | 3 | 1 | 5 |
 | 12 | 2 | 1 | 5 |
-| 13 | 3 | 2 | 2 |
+| 13 | 3 | 2 | 3 |
 | 14 | 4 | 1 | 6 |
-| 15 | 3 | 1 | 7 |
+| 15 | 3 | 1 | 9 |
 | 16 | 2 | 1 | 5 |
 | 20 | 3 | 1 | 5 |
 | 27 | 3 | 1 | 7 |
