@@ -395,3 +395,42 @@ test("a phone number that stands elsewhere too gets the Google link in the same 
   await expect(bar(page).locator("p").filter({ hasText: "Also in 1 other place. Change that too?" })).toBeVisible();
   await expect(bar(page).getByRole("link", { name: "Also update your Google profile (opens in a new tab)" })).toBeVisible();
 });
+
+test("after Yes the saved line says the hours changed", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { today } = await start(page, context, browserName, touch);
+  const day = [3, 4].map((n) => dayAfter(today, n)).find((date) => new Date(`${date}T00:00:00Z`).getUTCDay() !== 0)!;
+  await activate(page, announcement(page), touch);
+  await (await typingBox(page, touch)).fill(`Closed ${days(day, day, today)}. Happy holidays!`);
+  await press(page.getByRole("button", { name: "Done", exact: true }), touch);
+  await activate(page, bar(page).getByRole("button", { name: "Yes", exact: true }), touch);
+  await expect(bar(page).getByText(`${days(day, day, today)} now shows as closed in your hours. Saved, not published.`)).toBeVisible();
+  // Any other save has its own line again.
+  await activate(page, phone(page), touch);
+  await (await typingBox(page, touch)).fill("(555) 010-0166");
+  await press(page.getByRole("button", { name: "Done", exact: true }), touch);
+  await expect(bar(page).getByText("Saved. It goes on your site when you tap Publish.", { exact: true })).toBeVisible();
+});
+
+test("the Hours list keeps its place after Save, with the changed day in view", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await start(page, context, browserName, touch);
+  for (const [width, height] of touch ? [[390, 844], [320, 640]] : [[1280, 560]]) {
+    await page.setViewportSize({ width: width!, height: height! });
+    const view = await openHours(page, touch);
+    const box = view.getByLabel("Saturday closes", { exact: true });
+    await box.scrollIntoViewIfNeeded();
+    await box.fill(width === 320 ? "14:30" : "15:30");
+    const scroller = view.locator(".sbody");
+    const before = await scroller.evaluate((node) => node.scrollTop);
+    expect(before).toBeGreaterThan(100);
+    await save(view, touch);
+    await expect(says(view, "Saved, not published.")).toBeInViewport();
+    expect(Math.abs((await scroller.evaluate((node) => node.scrollTop)) - before), `${width} wide`).toBeLessThanOrEqual(80);
+    const [row, footer, body] = await Promise.all([box.boundingBox(), view.locator(".savebar").boundingBox(), scroller.boundingBox()]);
+    expect(row!.y).toBeGreaterThanOrEqual(body!.y);
+    expect(row!.y + row!.height).toBeLessThanOrEqual(footer!.y + 0.5);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+  }
+});

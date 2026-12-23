@@ -140,3 +140,41 @@ export function parseClosure(sentence: string, today: string): ParsedClosure {
   const times = first && last ? closureTimes(first, last) : null;
   return times === null ? null : { entry: { ...range, ...times } };
 }
+
+/** A full stop after one of these belongs to the word: "Closed Fri. at noon" is one sentence. */
+const CLOSURE_SHORT = /(?:^|[^a-z])(?:sun|mon|tues?|wed|thurs?|fri|sat|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|[ap]\.? ?m|st|dr|mrs?|ms)\.$/i;
+
+/** An announcement's sentences. One ends at "!", "?" or a new line, or at a full stop before anything but a small letter or a digit. No lookbehind here: an older Safari could not read the editor's script at all. */
+function closureSentences(words: string): string[] {
+  const out = [""];
+  for (const part of words.split(/(\s+)/)) {
+    const last = out[out.length - 1];
+    if (/\n/.test(part)) out.push("");
+    else if (/^\s/.test(part)) out[out.length - 1] += " ";
+    else if (/[!?] $/.test(last) || (/\. $/.test(last) && !CLOSURE_SHORT.test(last.trimEnd()) && !/^[a-z\d]/.test(part))) out.push(part);
+    else out[out.length - 1] += part;
+  }
+  return out.map((text) => text.trim()).filter((text) => text !== "");
+}
+
+/** The day off an announcement speaks of, whole or in one of its sentences ("Closed Friday. Happy holidays!"). Null when none does, when two name different days or a second "closed" cannot be read, and when another sentence says the shop is open then. */
+export function closedInWords(words: string, today: string): SpecialHours | null {
+  const read = (text: string): SpecialHours | null => {
+    const found = parseClosure(text, today);
+    return found !== null && "entry" in found ? found.entry : null;
+  };
+  const whole = read(words);
+  if (whole !== null) return "closed" in whole ? whole : null;
+  let day: SpecialHours | null = null;
+  const open: SpecialHours[] = [];
+  for (const text of closureSentences(words)) {
+    const entry = read(text);
+    if (entry === null) {
+      if (/\bclosed\b/i.test(text)) return null;
+    } else if (!("closed" in entry)) open.push(entry);
+    else if (day !== null && (day.from !== entry.from || day.to !== entry.to)) return null;
+    else day = entry;
+  }
+  const off = day;
+  return off === null || open.some((entry) => entry.from <= off.to && entry.to >= off.from) ? null : off;
+}

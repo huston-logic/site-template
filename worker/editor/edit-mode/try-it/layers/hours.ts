@@ -6,6 +6,7 @@
 export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and announcements in the demo (build 12, PR 4) ---------- */
 
   TRY_TRACKED.closure = 1;
+  HOURS_KEPT = SAVED;
   FACT_LABELS["/specialHours"] = "Days off and different hours";
 
   function trySiteOf(docs) {

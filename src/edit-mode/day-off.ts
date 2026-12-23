@@ -1,7 +1,7 @@
 // What an owner did in one step reads as one change (Edit mode build 12, PR 4): a day off, the announcement that says so and its last
 // day are up to three edits in the draft, and one row, one count and one Take back for the owner. Also the offer after closed words.
 // Import-free apart from the hours' own rules, so the Worker, the editor and the demo share it (HLDayOff, scripts/shared-rules.mjs).
-import { parseClosure } from "../settings/closure-sentence.ts";
+import { closedInWords } from "../settings/closure-sentence.ts";
 import { WEEKDAYS } from "../settings/business-facts.ts";
 import { currentSpecialHours, dayAfter, formatDates, shortDate, type SpecialHours } from "../settings/special-hours.ts";
 
@@ -74,13 +74,15 @@ export function takenBack<E extends TogetherEdit>(edits: readonly E[], page: str
   });
 }
 
-/** What to ask after an announcement that says the business is closed, or null: the days are off already, or no page shows hours. */
-export function closedOffer(words: string, facts: { hours: Record<string, unknown> | null; specialHours: unknown }, today: string): { entry: SpecialHours; question: string } | null {
-  const found = parseClosure(words, today);
-  if (found === null || !("entry" in found) || !("closed" in found.entry) || facts.hours === null) return null;
-  const { from, to } = found.entry;
-  if (currentSpecialHours(facts.specialHours, today).some((entry) => entry.from <= to && entry.to >= from)) return null;
+/** What to ask after an announcement that says the business is closed, and what to say once that is done; or null: the days are off already, or no page shows hours. */
+export function closedOffer(words: string, facts: { hours: Record<string, unknown> | null; specialHours: unknown }, today: string): { entry: SpecialHours; question: string; done: string } | null {
+  const entry = closedInWords(words, today);
+  if (entry === null || facts.hours === null) return null;
+  const { from, to } = entry;
+  if (currentSpecialHours(facts.specialHours, today).some((known) => known.from <= to && known.to >= from)) return null;
   let open = false;
   for (let day = from; day <= to; day = dayAfter(day, 1)) if (facts.hours[WEEKDAYS[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7]] !== "closed") open = true;
-  return open ? { entry: found.entry, question: `Show ${formatDates(from, to, today)} as closed in your hours too?` } : null;
+  if (!open) return null;
+  const days = formatDates(from, to, today);
+  return { entry, question: `Show ${days} as closed in your hours too?`, done: `${days} now ${from === to ? "shows" : "show"} as closed in your hours.` };
 }
