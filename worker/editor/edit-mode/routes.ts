@@ -77,7 +77,7 @@ function answer(result: ToolResult, extra: Record<string, unknown> = {}): Respon
 function mayBeWide(name: string, body: Record<string, unknown>): boolean {
   if (name === "draft") return body.pointer === "/body" && typeof body.page === "string" && body.page.startsWith("item:posts/") && body.targets === undefined;
   if (name !== "layout") return false;
-  return (body.action === "add-doc" && body.kind === "posts") || (body.action === "add-item" && Array.isArray(body.items));
+  return (body.action === "add-doc" && body.kind === "posts") || (body.action === "change-doc" && typeof body.key === "string" && body.key.startsWith("posts/")) || (body.action === "add-item" && Array.isArray(body.items));
 }
 
 /** `wide` lets the few requests it names be bigger than `max`, up to its own size: what a request is can only be told once it is read. */
@@ -158,6 +158,8 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       return ctx.kv ? postRequest(body, typeof body.page === "string" ? sameSitePath(body.page) : null, editor, ctx.kv, owner, (ctx.now ?? (() => new Date()))()) : no(404, NOT_FOUND);
     case "draft":
       // "Everywhere" (build 10, E1): the same words in several places, saved all or none as one step of history.
+      // The post screen's Save (build 12, 7.4): a post's title, summary, photo and body, all or none, as one step of history.
+      if (body.pointer === "/body" && isObject(body.post)) return answer(await editor.editSavePost(owner, { page: body.page, title: body.post.title, description: body.post.description, image: body.post.image, body: body.value }));
       if (body.targets !== undefined) return answer(await editor.editSaveGroup(owner, { targets: body.targets, value: body.value, was: body.was }));
       return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value, ...("end" in body ? { end: body.end } : {}), consent: body.consent, ...(body.endsOn === undefined ? {} : { endsOn: body.endsOn }) }));
     case "closure":

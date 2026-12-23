@@ -18,6 +18,9 @@ export const SHARED_RULES = [
   { global: "HLEnds", entry: "src/blocks/ends.ts", exports: ["endLine"] },
   { global: "HLDayOff", entry: "src/edit-mode/day-off.ts", exports: ["closedOffer", "onItsOwn", "partLine", "partsOf", "takenBack"] },
   { global: "HLClosure", entry: "src/settings/closure-sentence.ts", exports: ["closureName", "closureNotice", "currentSpecialHours", "formatSpecialHours", "isDay", "parseClosure", "shortDate", "specialHoursChanges", "specialHoursProblems", "withSpecialHours"] },
+  { global: "HLPhoto", entry: "src/pristine/photo.ts", exports: ["scaleFor", "shapeRatio", "tooSmall"] },
+  { global: "HLFocus", entry: "src/pristine/focus.ts", exports: ["energyOf", "pickFocus"] },
+  { global: "HLPost", entry: "src/edit-mode/post-body.ts", exports: ["bodyFromNodes", "bodyProblems", "nodesFromBody", "sameBody"] },
 ];
 
 const read = (path) => readFileSync(join(ROOT, path), "utf8");

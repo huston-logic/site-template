@@ -14,6 +14,8 @@ export type BodyRun = { text: string; bold?: boolean; href?: string };
 export type BodyNode = { kind: "p" | "h" | "ul" | "ol"; runs: BodyRun[][]; level?: 3 } | { kind: "fixed"; part: BodyPart; label: string };
 
 const BODY_MAX_LETTERS = 40000;
+/** The site's own limits for one part (src/blocks/validate.ts), so a post past one is refused in the owner's words. */
+const BODY_LIMITS = { parts: 200, heading: 120, paragraph: 5000, line: 500, lines: 30 };
 
 /** The site's own marks in a text (src/lib/placeholders.ts): **bold**, and a [[placeholder]], whose asterisks mean nothing. */
 const BODY_MARKS = /(\*\*[^*]+\*\*|\[\[[^\]]+\]\])/;
@@ -107,6 +109,7 @@ const bodyWords = (value: unknown): string => (typeof value === "string" ? value
 export function bodyProblems(body: unknown): string[] {
   const parts = Array.isArray(body) ? body.map(bodyMap) : [];
   const found = new Set<string>();
+  const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   let letters = 0;
   let holds = false;
   for (const part of parts) {
@@ -114,11 +117,16 @@ export function bodyProblems(body: unknown): string[] {
     const words = bodyWords(part["text"]);
     letters += words.length + bodyWords(part["source"]).length + bodyWords(part["caption"]).length + bodyWords(bodyMap(part["image"])["alt"]).length + items.reduce((sum, item) => sum + item.length, 0);
     if (part["type"] === "heading" && words.trim() === "") found.add("A heading can't be empty.");
+    if (part["type"] === "heading" && words.length > BODY_LIMITS.heading) found.add(`A heading can have at most ${BODY_LIMITS.heading} letters. One has ${grouped(words.length)}.`);
+    if (part["type"] === "paragraph" && words.length > BODY_LIMITS.paragraph) found.add(`One paragraph has ${grouped(words.length)} letters and fits ${grouped(BODY_LIMITS.paragraph)}. Press Enter to break it up.`);
+    const longest = items.reduce((most, item) => Math.max(most, item.length), 0);
+    if (longest > BODY_LIMITS.line) found.add(`One line of a list has ${grouped(longest)} letters and fits ${BODY_LIMITS.line}.`);
+    if (items.length > BODY_LIMITS.lines) found.add(`A list can have at most ${BODY_LIMITS.lines} lines. One has ${items.length}.`);
     if (part["type"] === "list" && items.every((item) => item.trim() === "")) found.add("A list needs at least one line.");
     if (part["type"] === "photo" || words.trim() !== "" || items.some((item) => item.trim() !== "")) holds = true;
   }
   if (!holds && found.size === 0) return ["A post needs some words."];
-  const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  if (parts.length > BODY_LIMITS.parts) found.add(`This post has ${parts.length} paragraphs, headings and lists. It fits ${BODY_LIMITS.parts}.`);
   if (letters > BODY_MAX_LETTERS) found.add(`This post is too long: it has ${grouped(letters)} letters and fits ${grouped(BODY_MAX_LETTERS)}.`);
   return [...found];
 }

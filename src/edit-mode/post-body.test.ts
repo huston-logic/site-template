@@ -91,3 +91,20 @@ test("two ways of writing the same words are the same body", () => {
   assert.equal(sameBody(body, body.slice(1)), false);
   assert.equal(sameBody([photo], [{ ...photo, caption: "Other" }]), false);
 });
+
+test("each limit of the site's own check has a sentence in the owner's words, at the same number", () => {
+  const site = (parts: BodyPart[]) => validateItems([{ kind: "posts", slug: "x", data: { status: "live", title: "T", description: "D", date: "2026-01-01", body: parts } }], { repo: { imageExists: () => true, fileExists: () => true }, pages: null });
+  const p = (n: number): BodyPart => ({ type: "paragraph", text: "x".repeat(n) });
+  const cases: [BodyPart[], BodyPart[], string][] = [
+    [[{ type: "heading", level: 2, text: "x".repeat(120) }, p(1)], [{ type: "heading", level: 2, text: "x".repeat(121) }, p(1)], "A heading can have at most 120 letters. One has 121."],
+    [[p(5000)], [p(5001)], "One paragraph has 5,001 letters and fits 5,000. Press Enter to break it up."],
+    [[{ type: "list", style: "bullet", items: ["x".repeat(500)] }], [{ type: "list", style: "bullet", items: ["x".repeat(501)] }], "One line of a list has 501 letters and fits 500."],
+    [[{ type: "list", style: "bullet", items: Array.from({ length: 30 }, () => "x") }], [{ type: "list", style: "bullet", items: Array.from({ length: 31 }, () => "x") }], "A list can have at most 30 lines. One has 31."],
+    [Array.from({ length: 200 }, () => p(1)), Array.from({ length: 201 }, () => p(1)), "This post has 201 paragraphs, headings and lists. It fits 200."],
+  ];
+  for (const [fits, over, words] of cases) {
+    assert.deepEqual([bodyProblems(fits), site(fits)], [[], []], words);
+    assert.deepEqual(bodyProblems(over), [words]);
+    assert.ok(site(over).length > 0, words);
+  }
+});

@@ -52,14 +52,6 @@ export function itemsScript() {
   return `(function () {\n${parts.join("\n")}\nconst { testimonials: HL_REVIEW_FORM, ...HL_FORMS } = ITEM_ADD;\nwindow.HLItems = { forms: HL_FORMS, reviewForm: HL_REVIEW_FORM, words: ITEM_WORD, links: ITEM_LINK, linkProblem: linkProblem, newItemFor: newItemFor, changedItem: changedItem, formValuesOf: formValuesOf, isDay: isDay, isDayAndTime: isDayAndTime, pickDay: PICK_DAY, consentWhy: CONSENT_WHY, endTooSoon: END_TOO_SOON };\n})();\n`;
 }
 
-const PRISTINE_SOURCES = ["../src/pristine/photo.ts", "../src/pristine/focus.ts", "../src/edit-mode/post-body.ts"];
-
-/** The script text: defines `window.HLPristine` (build 12: how far to scale a photo, whether it is too small, what part of it to keep, and a post's body as the lines the post screen edits), from the files the editor and the Worker run. */
-export function pristineScript() {
-  const parts = PRISTINE_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
-  return `(function () {\n${parts.join("\n")}\nwindow.HLPristine = { scaleFor: scaleFor, tooSmall: tooSmall, shapeRatio: shapeRatio, pickFocus: pickFocus, energyOf: energyOf, bodyFromNodes: bodyFromNodes, nodesFromBody: nodesFromBody, bodyProblems: bodyProblems };\n})();\n`;
-}
-
 const CATALOG_SOURCES = ["../src/content/catalog.ts", "../src/catalog/price.ts", "../src/catalog/shown-price.ts"];
 
 /** The limits scale.ts reads from schema.ts (which imports more than the demo needs): the same numbers, as constants of the script. */

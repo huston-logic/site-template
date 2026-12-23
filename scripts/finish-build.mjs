@@ -23,7 +23,7 @@ import { bookingForBuild } from "../src/booking/config.ts";
 import { paymentsForBuild } from "../src/payments/config.ts";
 import { moments } from "../src/timed/moments.ts";
 import { FIXTURE_ENV, FIXTURE_TRACKING } from "../src/tracking/config.ts";
-import { brandJudgeScript, catalogScript, factsScript, itemsScript, pristineScript } from "./brand-judge.mjs";
+import { brandJudgeScript, catalogScript, factsScript, itemsScript } from "./brand-judge.mjs";
 import { headersText } from "./headers-text.mjs";
 import { writeOwnerGuide } from "./handoff/write-guide.mjs";
 import { writeOwnerNotes } from "./owner-note/site-notes.mjs";
@@ -79,7 +79,7 @@ export function copyEditFonts(outDir, sourceDir = EDIT_FONTS_DIR) {
 export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES_DIR, registry = blockRegistry, contentDir = CONTENT_DIR) {
   const target = join(outDir, TRY_IT_DIR);
   mkdirSync(join(target, "pages"), { recursive: true });
-  writeFileSync(join(target, "editor.js"), tryItEditorJs({ ...tryItOptionsFor(siteConfig, production), prelude: `${brandJudgeScript()}${factsScript()}${itemsScript()}${pristineScript()}${catalogScript()}` }));
+  writeFileSync(join(target, "editor.js"), tryItEditorJs({ ...tryItOptionsFor(siteConfig, production), prelude: `${brandJudgeScript()}${factsScript()}${itemsScript()}${catalogScript()}` }));
   const files = readdirSync(pagesDir).filter((entry) => entry.endsWith(".json")).map((name) => [name, JSON.parse(readFileSync(join(pagesDir, name), "utf8"))]);
   // The page that holds the catalog block is the one that must keep it (src/edit-mode/sections.ts, mustKeep).
   const catalog = files.find(([, file]) => file?.status === "live" && Array.isArray(file.blocks) && file.blocks.some((block) => block?.type === "catalog"));

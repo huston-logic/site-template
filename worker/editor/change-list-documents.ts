@@ -146,8 +146,40 @@ function excerpt(words: string, from: number, to: number): { words: string; hidd
   return { words: `${start > 0 ? "…" : ""}${words.slice(start, end)}${end < words.length ? "…" : ""}`, hidden: to > end };
 }
 
+/** Where one change of a body is, and its words cut around what changed. */
+type BodyStep = { at: number; kind: string; words: string };
+/** How the rows of a changed body read: in the chat's list, and in the owner's own. */
+type BodyWords = { out: (step: BodyStep) => string; added: (step: BodyStep) => string; changed: (was: BodyStep, now: BodyStep) => string[]; none: string; cut: string };
+
+const CHAT_WORDS: BodyWords = {
+  out: ({ at, kind, words }) => `Takes out part ${at + 1} (${kind}): ${words}`,
+  added: ({ at, kind, words }) => `Adds part ${at + 1} (${kind}): ${words}`,
+  changed: (was, now) => [`Part ${was.at + 1} (${was.kind}), was: ${was.words}`, `Part ${now.at + 1} (${now.kind}), now: ${now.words}`],
+  none: "No words change.",
+  cut: CUT_LINE,
+};
+
+const ownerKind = (kind: string): string => (/list/.test(kind) ? "list" : kind.split(/[ ,]/)[0]);
+/** A part's words without the marks the file writes them with. */
+const plainWords = (words: string): string => words.replace(/\*\*/g, "").replace(/(^|; )(?:-|\d+\.) "([^"]*)"/g, "$1$2");
+const OWNER_BODY_WORDS: BodyWords = {
+  out: ({ kind, words }) => `Took out a ${ownerKind(kind)}: ${plainWords(words)}`,
+  added: ({ kind, words }) => `Added a ${ownerKind(kind)}: ${plainWords(words)}`,
+  changed: (was, now) => (plainWords(was.words) === plainWords(now.words) ? [`Changed what is bold: ${plainWords(now.words)}`] : [`Was: ${plainWords(was.words)}`, `Now: ${plainWords(now.words)}`]),
+  none: "No words change.",
+  cut: "Open the post to read all of it.",
+};
+/** The most lines Edit mode shows under one changed post. */
+const OWNER_ROWS = 10;
+
+/** What changed in a post's body as Edit mode's own list says it (build 12): only the parts that differ, in the owner's words. */
+export function ownerBodyChanges(was: unknown, now: unknown, ctx: Ctx): string[] {
+  const rows = bodyChanges(was, now, ctx, OWNER_BODY_WORDS);
+  return rows.length <= OWNER_ROWS ? rows : [...rows.filter((row) => row !== OWNER_BODY_WORDS.cut).slice(0, OWNER_ROWS - 1), OWNER_BODY_WORDS.cut];
+}
+
 /** What changed in a post's body, one row for each part taken out or added and two for each part changed, in order. */
-export function bodyChanges(was: unknown, now: unknown, ctx: Ctx): string[] {
+export function bodyChanges(was: unknown, now: unknown, ctx: Ctx, say: BodyWords = CHAT_WORDS): string[] {
   const before = parts(was).map((part) => partRow(part, ctx));
   const after = parts(now).map((part) => partRow(part, ctx));
   type Row = (typeof before)[number];
@@ -158,8 +190,8 @@ export function bodyChanges(was: unknown, now: unknown, ctx: Ctx): string[] {
     hidden ||= cut.hidden;
     return row.bare ? quote(cut.words) : cut.words;
   };
-  const takesOut = (at: number) => void out.push(`Takes out part ${at + 1} (${before[at].kind}): ${show(before[at], 0, before[at].words.length)}`);
-  const adds = (at: number) => void out.push(`Adds part ${at + 1} (${after[at].kind}): ${show(after[at], 0, after[at].words.length)}`);
+  const takesOut = (at: number) => void out.push(say.out({ at, kind: before[at].kind, words: show(before[at], 0, before[at].words.length) }));
+  const adds = (at: number) => void out.push(say.added({ at, kind: after[at].kind, words: show(after[at], 0, after[at].words.length) }));
   const changes = (i: number, j: number): void => {
     const [old, next] = [before[i], after[j]];
     const least = Math.min(old.words.length, next.words.length);
@@ -167,7 +199,7 @@ export function bodyChanges(was: unknown, now: unknown, ctx: Ctx): string[] {
     while (head < least && old.words[head] === next.words[head]) head += 1;
     let tail = 0;
     while (tail < least - head && old.words[old.words.length - 1 - tail] === next.words[next.words.length - 1 - tail]) tail += 1;
-    out.push(`Part ${i + 1} (${old.kind}), was: ${show(old, head, old.words.length - tail)}`, `Part ${j + 1} (${next.kind}), now: ${show(next, head, next.words.length - tail)}`);
+    out.push(...say.changed({ at: i, kind: old.kind, words: show(old, head, old.words.length - tail) }, { at: j, kind: next.kind, words: show(next, head, next.words.length - tail) }));
   };
   let [i, j] = [0, 0];
   const same = (a: Row, b: Row): boolean => a.kind === b.kind && a.words === b.words;
@@ -183,8 +215,8 @@ export function bodyChanges(was: unknown, now: unknown, ctx: Ctx): string[] {
     }
     [i, j] = [keptOld + 1, keptNew + 1];
   }
-  if (out.length === 0) return ["No words change."];
-  return hidden ? [...out, CUT_LINE] : out;
+  if (out.length === 0) return [say.none];
+  return hidden ? [...out, say.cut] : out;
 }
 
 function fieldsWithoutBody(def: CollectionDefinition): Field {

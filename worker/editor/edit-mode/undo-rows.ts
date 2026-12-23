@@ -1,7 +1,7 @@
 // The rows of "Undo last change" (Edit mode build 12, section 5.3): what taking a published change back does to the site, one row per
 // thing, in the owner's words. The chat reads its own change list; the owner never does. Pure: no I/O.
 import type { AnyBlockDefinition } from "../../../src/blocks/schema.ts";
-import { PIECE_WHOLE_FIELDS, docEditableFields } from "../../../src/edit-mode/doc-fields.ts";
+import { PIECE_WHOLE_FIELDS, docFieldsAndBody } from "../../../src/edit-mode/doc-fields.ts";
 import { blockFields, valueAt, type EditableDocField } from "../../../src/edit-mode/fields.ts";
 import { ITEM_LINK, ITEM_WORD } from "../../../src/edit-mode/item-forms.ts";
 import { changeName, itemWords, partHeading, partOfPage, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
@@ -154,7 +154,7 @@ export function undoRows(now: Sides, then: Sides, registry: readonly AnyBlockDef
       if (live(a) !== live(b)) add(live(b) ? `${word} back on the site: ${where}` : `${word} taken off the site: ${where}`, where);
       if (!isObject(a) || !isObject(b)) return false;
       const covered = ["/status"];
-      for (const field of fieldsBoth(docEditableFields(`item:${key}`, a), docEditableFields(`item:${key}`, b))) {
+      for (const field of fieldsBoth(docFieldsAndBody(`item:${key}`, a).fields, docFieldsAndBody(`item:${key}`, b).fields)) {
         covered.push(field.pointer);
         addValue(changeName(field), where, valueAt(a, field.pointer), valueAt(b, field.pointer));
       }
@@ -177,7 +177,7 @@ export function undoRows(now: Sides, then: Sides, registry: readonly AnyBlockDef
       if (key !== "business") return false;
       const covered: string[] = [];
       const [a, b] = [now.settings.get(key), then.settings.get(key)];
-      for (const field of fieldsBoth(docEditableFields("settings:business", a), docEditableFields("settings:business", b))) {
+      for (const field of fieldsBoth(docFieldsAndBody("settings:business", a).fields, docFieldsAndBody("settings:business", b).fields)) {
         covered.push(field.pointer);
         addValue(changeName(field), where, valueAt(a, field.pointer), valueAt(b, field.pointer));
       }

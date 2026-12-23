@@ -234,6 +234,8 @@ export function changedItem(kind: string, was: Record<string, unknown>, values: 
   const made = newItemFor(kind, given, typed(was.date), typeof was.order === "number" ? was.order : 0, new Set(), options);
   if (!made.ok) return made;
   const asked = new Set((ITEM_ADD[kind]?.fields ?? []).map((field) => (field.name === "day" || field.name === "time" ? "start" : field.name)));
+  // The post screen says `image: null` when the owner took the photo out.
+  if (kind === "posts" && isRecord(values) && values.image === null) asked.add("image");
   const kept = Object.fromEntries(Object.entries(was).filter(([key]) => !asked.has(key)));
   return { ok: true, slug: made.slug, item: { ...kept, ...made.item } };
 }

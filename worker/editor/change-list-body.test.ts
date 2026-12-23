@@ -1,7 +1,7 @@
 // What the change list says of a post's changed body (build 12): only the parts that differ, each kept short around what changed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bodyChanges, CUT_LINE } from "./change-list-documents.ts";
+import { bodyChanges, CUT_LINE, ownerBodyChanges } from "./change-list-documents.ts";
 import { makeCtx } from "./change-list.ts";
 
 const p = (text: unknown) => ({ type: "paragraph", text });
@@ -45,4 +45,20 @@ test("a long part is shown around what changed; one that changes out of sight sa
 
 test("the same words written another way change nothing to read", () => {
   assert.deepEqual(rows([p(["Hi."])], [p("Hi.")]), ["No words change."]);
+});
+
+test("Edit mode's own rows say only what differs, in the owner's words, and never point at a preview", () => {
+  const own = (was: unknown[], now: unknown[]): string[] => ownerBodyChanges(was, now, makeCtx());
+  const heading = { type: "heading", level: 2, text: "Prices" };
+  assert.deepEqual(own([p("One."), heading, p("Two.")], [p("One!"), heading, { type: "list", style: "bullet", items: ["A", "B"] }]), ['Was: "One."', 'Now: "One!"', 'Took out a paragraph: "Two."', "Added a list: A; B"]);
+  assert.deepEqual(own([p("Open late.")], [p("Open **late**.")]), ['Changed what is bold: "Open late."']);
+  assert.deepEqual(own([p(["Hi."])], [p("Hi.")]), ["No words change."]);
+  const long = "word ".repeat(900);
+  const cut = own([p("A")], [p("A"), p(long)]);
+  assert.equal(cut.at(-1), "Open the post to read all of it.");
+  assert.ok(cut.every((row) => !/preview/.test(row) && row.length < 400));
+  // A post written anew names its first changes and says there is more.
+  const many = own([], Array.from({ length: 40 }, (_, n) => p(`Line ${n}`)));
+  assert.equal(many.length, 10);
+  assert.equal(many.at(-1), "Open the post to read all of it.");
 });

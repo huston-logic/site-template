@@ -60,7 +60,7 @@ test("items adds several as one change, one row and one step, and publishes them
   assert.deepEqual([added.count, added.added, added.left, added.max, added.id], [1, 5, 0, 12, "@1"]);
   assert.equal(added.list?.added.length, 5);
   let s = await state(t);
-  assert.deepEqual(s.draft.changes?.map((row) => row.text), ["Added 5 photos to Photo gallery"]);
+  assert.deepEqual(s.draft.changes?.map((row) => row.text), ["Added 5 photos to this part of the page: \u201cAround the shop\u201d"]);
   assert.equal(s.history.undo, "added 5 photos on Help");
   await t.editor.editHistory(owner, "undo");
   assert.equal((await state(t)).draft.count, 0);
@@ -80,7 +80,7 @@ test("the row's Take back takes the whole batch out, as one step", async () => {
   assert.deepEqual([taken.count, taken.removed], [0, 3]);
   assert.equal((await state(t)).history.undo, "took out 3 photos on Help");
   await t.editor.editHistory(owner, "undo");
-  assert.deepEqual((await state(t)).draft.changes?.map((entry) => entry.text), ["Added 3 photos to Photo gallery"]);
+  assert.deepEqual((await state(t)).draft.changes?.map((entry) => entry.text), ["Added 3 photos to this part of the page: \u201cAround the shop\u201d"]);
 });
 
 test("one item of a batch can still be taken out, and one left reads as a single add", async () => {
@@ -141,8 +141,8 @@ test("one owner's batch is not in another's draft", async () => {
   await addAll(t, photos(3, 5));
   assert.equal((await state(t, other)).draft.count, 0);
   data(await addAll(t, photos(6, 7), other));
-  assert.deepEqual((await state(t, other)).draft.changes?.map((row) => row.text), ["Added 2 photos to Photo gallery"]);
-  assert.deepEqual((await state(t)).draft.changes?.map((row) => row.text), ["Added 3 photos to Photo gallery"]);
+  assert.deepEqual((await state(t, other)).draft.changes?.map((row) => row.text), ["Added 2 photos to this part of the page: \u201cAround the shop\u201d"]);
+  assert.deepEqual((await state(t)).draft.changes?.map((row) => row.text), ["Added 3 photos to this part of the page: \u201cAround the shop\u201d"]);
 });
 
 test("the route takes 24 full-length items past 16 KB, writes each key once, and stays at 16 KB for anything else", async () => {

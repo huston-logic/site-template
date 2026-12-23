@@ -7,6 +7,9 @@ export const NEW_FILES_PER_PUBLISH = 12;
 
 export const FILES_FULL = `One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files. Publish what you have, then add this one.`;
 
+/** What an add of several at once says when not even the first has room. */
+export const FILES_FULL_MANY = `One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files. Publish what you have, then add more.`;
+
 const REF = /^upload:([a-z0-9]{8})$/;
 
 /** The upload ids a value refers to, found where publish looks for them (`resolveUploads`): under a `src` or `href` key. */

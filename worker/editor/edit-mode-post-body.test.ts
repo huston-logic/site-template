@@ -45,7 +45,7 @@ test("a body is saved whole as one change, with one plain row and one Undo step,
   assert.equal(saved.body.history?.undo, "post body on posts/sample");
   const now = await state(rig);
   assert.deepEqual(now.draft.edits, [{ page: POST, pointer: "/body", value: next, before: body, label: "Post body" }]);
-  assert.deepEqual(now.draft.changes?.map((row) => [row.text, row.back]), [["Post body changed", { route: "revert", body: { page: POST, pointer: "/body" } }]]);
+  assert.deepEqual(now.draft.changes?.map((row) => [row.text, row.where, row.back]), [["Post body changed", "Your post A sample post", { route: "revert", body: { page: POST, pointer: "/body" } }]]);
   rig.t.kv.strict = false; // The review writes the draft twice (call-budget-support.ts says so); it is not what is tested here.
   const review = await send(rig, "/owner/edit/review", {});
   assert.equal(review.status, 200, JSON.stringify(review.body));
@@ -164,4 +164,37 @@ test("one typo fixed deep in a 40,000-letter post publishes with a short list th
   assert.equal((await send(rig, "/owner/edit/publish", { proposal: review.body.proposal })).status, 200);
   const pull = await rig.t.github.getPull(1);
   assert.ok(pull && pull.body.length < 3000 && pull.body.includes("wrods"));
+});
+
+test("the post screen's Save keeps the title, the summary and the body as one Undo step, all or none", async () => {
+  const rig = await rigWith();
+  const whole = (post: Record<string, unknown>, value: unknown = next) => send(rig, "/owner/edit/draft", { page: POST, pointer: "/body", value, post });
+  const bad = await whole({ title: "x".repeat(91), description: "New summary." });
+  assert.equal(bad.status, 400);
+  assert.deepEqual(bad.body.problems, ["This title is 91 letters. It fits 90."]);
+  assert.equal((await state(rig)).draft.count, 0);
+  const saved = await whole({ title: "A better title", description: "New summary." });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.count, 3);
+  assert.equal(saved.body.history?.undo, "your post A better title");
+  assert.equal((await send(rig, "/owner/edit/history", { action: "undo" })).body.count, 0);
+  // What did not change is no change.
+  assert.equal((await whole({ title: "A sample post", description: "What it is about." })).body.count, 1);
+  assert.equal((await send(rig, "/owner/edit/draft", { page: "item:team/sam", pointer: "/body", value: next, post: { title: "A" } })).status, 400);
+});
+
+test("a new post is changed again whole, its photo and all, and its answers carry its body and photo", async () => {
+  const rig = await rigWith();
+  const image = { src: "/images/team.png", alt: "The bakers at the big table" };
+  const made = await send(rig, "/owner/edit/layout", { action: "add-doc", kind: "posts", page: "/blog", values: { title: "Summer loaves", description: "What we bake.", body: next, image } });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const now = await state(rig);
+  assert.deepEqual(now.draft.changes?.map((row) => row.text), ["New post: Summer loaves"]);
+  assert.deepEqual(now.items?.[0].post, { body: next, image });
+  const key = now.items?.[0].key;
+  const changed = await send(rig, "/owner/edit/layout", { action: "change-doc", key, page: "/blog", values: { title: "Summer loaves", description: "What we bake.", body: [...next, ...Array.from({ length: 4 }, () => ({ type: "paragraph", text: "é".repeat(4500) }))], image: null } });
+  assert.equal(changed.status, 200, JSON.stringify(changed.body));
+  const after = (await state(rig)).items?.[0].post;
+  assert.equal(after?.image, null);
+  assert.equal((after?.body as unknown[]).length, next.length + 4);
 });

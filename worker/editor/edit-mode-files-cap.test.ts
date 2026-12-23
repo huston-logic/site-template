@@ -6,7 +6,7 @@ import { cardKey } from "../uploads/store.ts";
 import { scenarios } from "./call-budget-routes.ts";
 import { BUDGET, World } from "./call-budget-support.ts";
 import type { EditStateData, LayoutInput, LayoutSaveData } from "./edit-mode/drafts.ts";
-import { FILES_FULL, NEW_FILES_PER_PUBLISH } from "./edit-mode/files-cap.ts";
+import { FILES_FULL, FILES_FULL_MANY, NEW_FILES_PER_PUBLISH } from "./edit-mode/files-cap.ts";
 import { accessToken, makeOwnerRig, RIG_SITE } from "./edit-mode-rig.ts";
 import { seedFiles, seedSite } from "./test-support.ts";
 import { JPEG, makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
@@ -102,15 +102,18 @@ test("a batch cut by the list's room says so, also when both limits stop at the 
   }
 });
 
-test("a batch with no files room adds nothing, stores nothing and is not an error", async () => {
+test("a batch with no files room is refused in the owner's words, and nothing is stored", async () => {
   const t = make();
   const ids = await upload(t, 14);
   data(await addAll(t, ids.slice(0, 10)));
   ok(await choose(t, 0, `upload:${ids[10]}`));
   ok(await choose(t, 1, `upload:${ids[11]}`));
   const before = await state(t);
-  const added = data(await addAll(t, ids.slice(12), { block: 2 }));
-  assert.deepEqual([added.added, added.left, added.why, added.files, added.count], [0, 2, "files", { held: 12, max: 12 }, before.draft.count]);
+  const none = await addAll(t, ids.slice(12), { block: 2 });
+  assert.equal(none.isError, true);
+  assert.deepEqual((none.data as unknown as { problems: string[] }).problems, [FILES_FULL_MANY]);
+  assert.equal(FILES_FULL_MANY, "One publish can carry 12 new photos and files. Publish what you have, then add more.");
+  assert.deepEqual((await state(t)).draft, before.draft);
   assert.deepEqual((await state(t)).history, before.history);
 });
 
