@@ -8,15 +8,31 @@ export type ItemKindWord = "posts" | "team" | "videos" | "episodes" | "testimoni
 export interface AddField {
   name: string;
   label: string;
-  /** `video` and `audio` are addresses judged by the embed allowlist. */
-  kind: "text" | "video" | "audio" | "datetime";
+  /** `video` and `audio` are addresses judged by the embed allowlist; `date` is a day written YYYY-MM-DD and `time` a time written HH:MM. */
+  kind: "text" | "video" | "audio" | "date" | "time";
   max: number;
+  /** The owner may leave it out. */
+  optional?: true;
   help?: string;
 }
 
-const EVENT_START_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+/** A day that exists, written YYYY-MM-DD (no February 30). */
+export function isDay(text: string): boolean {
+  const date = new Date(`${text}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text;
+}
+const isTime = (text: string): boolean => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(text);
+/** A day and a time, written YYYY-MM-DDTHH:MM. */
+export const isDayAndTime = (text: string): boolean => text[10] === "T" && isDay(text.slice(0, 10)) && isTime(text.slice(11));
 
-/** What each kind offers: the sentence a button says ("Add a team member") and its short form. A testimonial is never added here. */
+export const PICK_DAY = "Pick a day.";
+export const END_TOO_SOON = "The end can't be before the start.";
+export const START_TOO = "Type when it starts too.";
+
+/** What the site's own settings allow: a review only while `editor.editMode.reviews` is on. */
+export type AddOptions = { reviews?: boolean };
+
+/** What each kind offers: the sentence a button says ("Add a team member") and its short form. A review is offered only while the site's `editor.editMode.reviews` is on (`addFormFor`). */
 export const ITEM_ADD: Record<string, { singular: string; fields: AddField[] } | undefined> = {
   posts: {
     singular: "post",
@@ -51,17 +67,33 @@ export const ITEM_ADD: Record<string, { singular: string; fields: AddField[] } |
     singular: "event",
     fields: [
       { name: "name", label: "Name", kind: "text", max: 90 },
-      { name: "start", label: "Starts", kind: "datetime", max: 16, help: "The day and time it begins, in your business's time zone." },
-      { name: "place", label: "Place", kind: "text", max: 120 },
-      { name: "description", label: "Description", kind: "text", max: 300, help: "A sentence or two." },
+      { name: "day", label: "Day", kind: "date", max: 10 },
+      { name: "time", label: "Starts (optional)", kind: "time", max: 5, optional: true },
+      { name: "end", label: "Ends (optional)", kind: "time", max: 5, optional: true },
+      { name: "place", label: "Where (optional)", kind: "text", max: 120, optional: true },
+      { name: "description", label: "Description (optional)", kind: "text", max: 300, optional: true },
+    ],
+  },
+  testimonials: {
+    singular: "review",
+    fields: [
+      { name: "quote", label: "What they said", kind: "text", max: 600 },
+      { name: "name", label: "Their name", kind: "text", max: 80 },
+      { name: "role", label: "Who they are (optional)", kind: "text", max: 60, optional: true },
     ],
   },
 };
 
-/** The singular word of every kind the owner may take an item out of (a testimonial can be taken out, never added here). */
+/** The form a kind offers on this site, or undefined when the owner may not add one here. */
+export const addFormFor = (kind: string, options: AddOptions = {}): { singular: string; fields: AddField[] } | undefined => ((kind === "testimonials" && options.reviews !== true) || !Object.prototype.hasOwnProperty.call(ITEM_ADD, kind) ? undefined : ITEM_ADD[kind]);
+
+/** The singular word of every kind the owner may take an item out of. */
 export const ITEM_WORD: Record<string, string | undefined> = { posts: "post", team: "team member", videos: "video", episodes: "episode", testimonials: "review", events: "event" };
 
 export const TESTIMONIAL_WHY = "New reviews need the client's written OK first. Send this to Huston Logic.";
+
+/** With the reviews switch on, a new review still needs the owner's own tick. */
+export const CONSENT_WHY = "Tick the box to say these are a real customer's words.";
 
 export const VIDEO_WHY = "Use a YouTube or Vimeo address, like https://www.youtube.com/watch?v=dQw4w9WgXcQ or https://vimeo.com/76979871.";
 export const AUDIO_WHY = "Use a Spotify or Apple Podcasts episode address, like https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk.";
@@ -92,37 +124,91 @@ export function slugFrom(text: string, kind: string, taken: ReadonlySet<string>)
 
 export type NewItem = { ok: true; slug: string; item: Record<string, unknown> } | { ok: false; problems: string[] };
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+/** One line of what the owner typed: a line break typed or pasted into a one-line answer is a space. */
+const typed = (raw: unknown): string => (typeof raw === "string" ? raw.replace(/[\r\n\u2028\u2029]+/g, " ").trim() : "");
+/** The field that names an item, in the address and in the list of changes. */
+const nameFieldOf = (kind: string): string => (kind === "testimonials" || kind === "events" || kind === "team" ? "name" : "title");
+
+/** The parts of a filled event form that are not plain text answers: when it starts and ends. The end is on the start's day. */
+function eventParts(given: Record<string, unknown>, kept: Record<string, string>, problems: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  const start = typed(given.start);
+  if (start !== "" && kept.day === undefined) {
+    if (isDay(start) || isDayAndTime(start)) out.start = start;
+    else problems.push(PICK_DAY);
+  } else if (kept.day !== undefined) out.start = kept.time === undefined ? kept.day : `${kept.day}T${kept.time}`;
+  if (kept.place !== undefined) out.place = kept.place;
+  if (kept.end !== undefined && out.start !== undefined) {
+    const end = `${out.start.slice(0, 10)}T${kept.end}`;
+    if (!isDayAndTime(out.start)) problems.push(START_TOO);
+    else if (end < out.start) problems.push(END_TOO_SOON);
+    else out.end = end;
+  }
+  return out;
+}
+
 /**
  * The item a filled form makes, as `add_item` takes it. `today` is YYYY-MM-DD, `nextOrder` the place after the last item of a
- * kind that is listed by order, `taken` the slugs the kind already holds. The first field is the item's name; nothing is invented.
+ * kind that is listed by order, `taken` the slugs the kind already holds. Nothing is invented: an optional answer left empty is
+ * left out. An event may give its whole `start` in place of the form's day and time, as a plan does.
  */
-export function newItemFor(kind: string, values: unknown, today: string, nextOrder: number, taken: ReadonlySet<string>): NewItem {
-  const form = ITEM_ADD[kind];
+export function newItemFor(kind: string, values: unknown, today: string, nextOrder: number, taken: ReadonlySet<string>, options: AddOptions = {}): NewItem {
+  const form = addFormFor(kind, options);
   if (!form) return { ok: false, problems: kind === "testimonials" ? [TESTIMONIAL_WHY] : ["That kind of item can't be added here."] };
-  const given = typeof values === "object" && values !== null && !Array.isArray(values) ? (values as Record<string, unknown>) : {};
+  const given = isRecord(values) ? values : {};
+  const wholeStart = kind === "events" && typed(given.start) !== "" && typed(given.day) === "";
   const problems: string[] = [];
   const kept: Record<string, string> = {};
   for (const field of form.fields) {
-    const raw = given[field.name];
-    // A line break typed or pasted into a one-line answer is a space.
-    const text = typeof raw === "string" ? raw.replace(/[\r\n\u2028\u2029]+/g, " ").trim() : "";
-    if (text === "") problems.push(`Fill in "${field.label}".`);
-    else if (text.length > field.max) problems.push(`"${field.label}" can hold at most ${field.max} characters.`);
+    const text = typed(given[field.name]);
+    if (text === "") {
+      if (field.optional !== true && !(field.name === "day" && wholeStart)) problems.push(`Fill in "${field.label}".`);
+    } else if (field.kind === "date") {
+      if (isDay(text)) kept[field.name] = text;
+      else problems.push(PICK_DAY);
+    } else if (field.kind === "time") {
+      if (isTime(text)) kept[field.name] = text;
+      else problems.push(`"${field.label}" needs a time, like 18:30, or nothing.`);
+    } else if (text.length > field.max) problems.push(`"${field.label}" can hold at most ${field.max} characters.`);
     else if (field.kind === "video" || field.kind === "audio") {
       const bad = linkProblem(kind, text);
       if (bad) problems.push(bad);
       else kept[field.name] = text;
-    } else if (field.kind === "datetime") {
-      if (!EVENT_START_RE.test(text) || Number.isNaN(Date.parse(`${text}:00Z`))) problems.push(`"${field.label}" needs a day and a time.`);
-      else kept[field.name] = text;
     } else kept[field.name] = text;
   }
+  const event = kind === "events" ? eventParts(given, kept, problems) : {};
   if (problems.length > 0) return { ok: false, problems };
-  const nameField = form.fields[0].name;
-  const slug = slugFrom(kept[nameField], kind, taken);
+  const slug = slugFrom(kept[nameFieldOf(kind)], kind, taken);
   const status = "live";
-  if (kind === "posts") return { ok: true, slug, item: { status, title: kept.title, description: kept.description, date: today, body: [{ type: "paragraph", text: kept.body }] } };
-  if (kind === "events") return { ok: true, slug, item: { status, name: kept.name, start: kept.start, place: kept.place, description: kept.description } };
+  const line = kept.description === undefined ? {} : { description: kept.description };
+  if (kind === "posts") return { ok: true, slug, item: { status, title: kept.title, ...line, date: today, body: [{ type: "paragraph", text: kept.body }] } };
+  if (kind === "events") return { ok: true, slug, item: { status, name: kept.name, ...event, ...line } };
   if (kind === "team") return { ok: true, slug, item: { status, name: kept.name, role: kept.role, order: nextOrder } };
+  if (kind === "testimonials") return { ok: true, slug, item: { status, quote: kept.quote, name: kept.name, ...(kept.role === undefined ? {} : { role: kept.role }), order: nextOrder } };
   return { ok: true, slug, item: { status, title: kept.title, url: kept.url, date: today } };
+}
+
+/** The answers that fill the form again for an item it made: the other way round of `newItemFor`. Empty for a kind with no form. */
+export function formValuesOf(kind: string, item: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  const start = typed(item.start);
+  const first: unknown = Array.isArray(item.body) ? item.body[0] : undefined;
+  for (const field of ITEM_ADD[kind]?.fields ?? []) {
+    if (field.name === "day") out.day = start.slice(0, 10);
+    else if (field.name === "time") out.time = start.slice(11);
+    else if (field.name === "end") out.end = typed(item.end).slice(11);
+    else if (field.name === "body") out.body = isRecord(first) ? typed(first.text) : "";
+    else out[field.name] = typed(item[field.name]);
+  }
+  return out;
+}
+
+/** An item added in this draft with the form's new answers: its date and place in the list stay, and so does what the form does not ask for. */
+export function changedItem(kind: string, was: Record<string, unknown>, values: unknown, options: AddOptions = {}): NewItem {
+  const made = newItemFor(kind, values, typed(was.date), typeof was.order === "number" ? was.order : 0, new Set(), options);
+  if (!made.ok) return made;
+  const asked = new Set((ITEM_ADD[kind]?.fields ?? []).map((field) => (field.name === "day" || field.name === "time" ? "start" : field.name)));
+  const kept = Object.fromEntries(Object.entries(was).filter(([key]) => !asked.has(key)));
+  return { ok: true, slug: made.slug, item: { ...kept, ...made.item } };
 }

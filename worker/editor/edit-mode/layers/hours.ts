@@ -41,9 +41,11 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var now = hrNotice();
     return now.text !== "" && (now.endsOn === null || now.endsOn >= hrToday()) ? now : { text: "", endsOn: null };
   }
+  /* Whether the site rebuilds itself the night a thing ends. */
+  function comesDownAlone() { return !!(st && st.timed && st.timed.auto); }
   function hrComesDown(day) {
     var words1 = HLClosure.shortDate(day, hrToday());
-    return st && st.timed && st.timed.auto ? "It comes down on its own after " + words1 + "." : "After " + words1 + " it stops showing the next time you publish.";
+    return HLWords.comesDownLine(words1, comesDownAlone());
   }
   function googleLink() {
     var a = el("a", "", "Also update your Google profile (opens in a new tab)");
@@ -860,8 +862,8 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   /* The words and the last day are one save, so one step of Undo. */
   var hrCommitOne = commitTextOne;
-  commitTextOne = function (slot, posted) {
-    if (slot.target !== NOTICE) return hrCommitOne(slot, posted);
+  commitTextOne = function (slot, posted, more) {
+    if (slot.target !== NOTICE) return hrCommitOne(slot, posted, more);
     var body = { page: NOTICE, pointer: slot.ptr, value: posted };
     if (hrNewDay() && posted !== "") body.endsOn = session.day.value || null;
     return api("POST", "/owner/edit/draft", body).then(function (res) {

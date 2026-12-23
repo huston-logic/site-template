@@ -18,7 +18,7 @@ export interface UploadsEditor extends TestEditor {
   r2: FakeR2;
 }
 
-export function makeUploadsEditor(options: { github?: FakeGitHub; images?: FakeImagesOptions; uploads?: Partial<UploadsConfig>; config?: Partial<EditorConfig> } = {}): UploadsEditor {
+export function makeUploadsEditor(options: { github?: FakeGitHub; images?: FakeImagesOptions; uploads?: Partial<UploadsConfig>; config?: Partial<EditorConfig>; timedAuto?: boolean } = {}): UploadsEditor {
   const r2 = createFakeR2();
   const images = createFakeImages({ webpSizes: [100 * 1024], ...options.images });
   let counter = 0;
@@ -31,7 +31,7 @@ export function makeUploadsEditor(options: { github?: FakeGitHub; images?: FakeI
     now: () => (held.test as TestEditor).now.value,
     randomId: () => `up${String(++counter).padStart(6, "0")}`,
   });
-  const test = (held.test = makeTestEditor({ ...(options.github ? { github: options.github } : {}), ...(options.config ? { config: options.config } : {}), deps: { uploads: store, cardReader: (id: string) => store.card(id) } }));
+  const test = (held.test = makeTestEditor({ ...(options.github ? { github: options.github } : {}), ...(options.config ? { config: options.config } : {}), deps: { ...(options.timedAuto ? { timedAuto: true } : {}), uploads: store, cardReader: (id: string) => store.card(id) } }));
   return { ...test, store, r2 };
 }
 

@@ -1,5 +1,6 @@
 // Pure helpers for the events list: which events are still to come and how a start and end read. Import-free so it can
-// be unit-tested and shared. Times are written YYYY-MM-DDTHH:MM in the site's time zone, so comparing them as text works.
+// be unit-tested and shared. Times are written YYYY-MM-DDTHH:MM in the site's time zone, so comparing them as text works; a start
+// may be a day alone (YYYY-MM-DD), which sorts before that day's timed events.
 
 /** The date and time (YYYY-MM-DDTHH:MM) it is in `timeZone` at `now`. Throws on an unknown time zone name. */
 export function nowIn(timeZone: string, now: Date): string {
@@ -11,16 +12,19 @@ export function nowIn(timeZone: string, now: Date): string {
 type EventLike = { slug: string; data: Record<string, unknown> };
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
+const isDayAlone = (iso: string): boolean => !iso.includes("T");
 
 /**
  * The events still to come at `now` (written like an event's own times), soonest first. An event is over once its end has
- * passed, or, with no end, once its start has. The site is static, so a past event leaves the list at the next publish.
+ * passed, or, with no end, once its start has; one with a day and no time is never over before that day is. The site is static,
+ * so a past event leaves the list at the next publish.
  */
 export function upcomingEvents<T extends EventLike>(items: readonly T[], now: string): T[] {
   return items
     .filter((item) => {
       const start = text(item.data["start"]);
-      return start !== "" && (text(item.data["end"]) || start) >= now;
+      const end = text(item.data["end"]);
+      return start !== "" && ((end || start) >= now || (isDayAlone(start) && `${start}T23:59` >= now));
     })
     .sort((a, b) => {
       const sa = text(a.data["start"]);
@@ -47,12 +51,20 @@ const clock = (iso: string): string => {
   return `${hour % 12 === 0 ? 12 : hour % 12}:${m[2]} ${hour < 12 ? "AM" : "PM"}`;
 };
 
-/** "Friday, March 27, 2099, 6:30 PM to 8:00 PM"; an end on another day names that day too. */
+/** "Friday, March 27, 2099, 6:30 PM to 8:00 PM"; an end on another day names that day too. A start with no time shows days only. */
 export function formatEventWhen(start: string, end?: string): string {
+  if (isDayAlone(start)) return end && end.slice(0, 10) > start ? `${day(start)} to ${day(end)}` : day(start);
   const head = `${day(start)}, ${clock(start)}`;
   if (end === undefined || end === "") return head;
   if (end.slice(0, 10) === start.slice(0, 10)) return `${head} to ${clock(end)}`;
   return `${head} to ${day(end)}, ${clock(end)}`;
+}
+
+/** A day, or a day and a time, for the owner's list of changes: "Saturday, December 26", with the year only when it is not `today`'s. */
+export function whenWords(iso: string, today: string): string {
+  const words = day(iso);
+  const near = iso.slice(0, 4) === today.slice(0, 4) ? words.replace(/, \d{4}$/, "") : words;
+  return isDayAlone(iso) ? near : `${near}, ${clock(iso)}`;
 }
 
 const dayNumber = (iso: string): number => {
@@ -75,4 +87,15 @@ export function shiftSampleEvents<T extends { data: Record<string, unknown> }>(i
     const end = text(item.data["end"]);
     return { ...item, data: { ...item.data, start: `${dayText(first)}${start.slice(10)}`, ...(end === "" ? {} : { end: `${dayText(first + gap)}${end.slice(10)}` }) } };
   });
+}
+
+const minutes = (iso: string): number => dayNumber(iso) * 1440 + (isDayAlone(iso) ? 0 : Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16)));
+
+/** The end of an event whose start moves from `was` to `now`: it moves along, so the event is as long as before. A start with no time, before or after, moves it by whole days. */
+export function movedEnd(was: string, now: string, end: string): string {
+  const timed = !isDayAlone(was) && !isDayAlone(now);
+  const at = minutes(end) + (timed ? minutes(now) - minutes(was) : (dayNumber(now) - dayNumber(was)) * 1440);
+  const inDay = ((at % 1440) + 1440) % 1440;
+  const two = (n: number): string => String(n).padStart(2, "0");
+  return `${dayText(Math.floor(at / 1440))}T${two(Math.floor(inDay / 60))}:${two(inDay % 60)}`;
 }

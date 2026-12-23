@@ -9,7 +9,7 @@ import type { LoadedItem } from "../collections/schema.ts";
 import { validateItems } from "../collections/validate.ts";
 import { formatHours, validateBusiness } from "../settings/business.ts";
 import { noticeShows, validateNotice } from "../settings/notice.ts";
-import { SAMPLE_PATH, sampleEvents, sampleSite } from "./sample-site.ts";
+import { SAMPLE_PATH, sampleBlocks, sampleEvents, sampleSite } from "./sample-site.ts";
 
 const inPublic = (path: string) => existsSync(fileURLToPath(new URL(`../../public${path}`, import.meta.url)));
 const ctx: Context = { repo: { imageExists: inPublic, fileExists: inPublic }, pages: null };
@@ -21,7 +21,7 @@ test("the sample page holds the sections the plan names, in order", () => {
   assert.equal(SAMPLE_PATH, "/blocks/sample");
   assert.deepEqual(
     sampleSite.blocks.map((block) => block.type),
-    ["hero", "photo-text", "highlights", "gallery", "testimonials", "team", "faq", "event-list", "video-list", "latest-posts", "business-details", "closing-cta"],
+    ["hero", "offer", "photo-text", "highlights", "price-list", "gallery", "before-after", "testimonials", "team", "faq", "event-list", "video-list", "latest-posts", "business-details", "hiring", "closing-cta"],
   );
 });
 
@@ -41,6 +41,12 @@ test("the parts the owner jobs need are there: a hero button, three services wit
   assert.equal(services.length, 3);
   assert.ok(services.every((service) => service.image === undefined));
   assert.equal((content("gallery").photos as unknown[]).length, 6);
+});
+
+test("the offer is always three weeks from ending", () => {
+  const offer = sampleBlocks("2026-12-22").find((block) => block.type === "offer");
+  assert.equal((offer?.content as { endsOn: string }).endsOn, "2027-01-12");
+  assert.equal(sampleBlocks("2026-12-22").length, sampleSite.blocks.length);
 });
 
 test("the sample business passes the business rules, with hours, and is plainly an example", () => {

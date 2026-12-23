@@ -106,7 +106,7 @@ function fieldInfo(name: string, field: Field): FieldInfo {
   else if (field.kind === "option-groups") info.note = "up to 4 option group ids from pricing.json";
   else if (field.kind === "catalog-item") info.note = "the slug of a live catalog piece";
   else if (field.kind === "date") info.note = "a date written YYYY-MM-DD";
-  else if (field.kind === "datetime") info.note = "a date and a time written YYYY-MM-DDTHH:MM in the site's time zone, like 2026-03-27T18:30";
+  else if (field.kind === "datetime") info.note = `a date and a time written YYYY-MM-DDTHH:MM in the site's time zone, like 2026-03-27T18:30${field.dayAlone ? ", or a day alone written YYYY-MM-DD" : ""}`;
   else if (field.kind === "body") info.note = `a list of parts, up to ${field.maxParts} parts and ${field.maxChars} characters`;
   else if (field.kind === "list") {
     info.min = field.min;

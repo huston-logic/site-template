@@ -37,7 +37,7 @@ export interface OwnerRig {
 }
 export interface RigOptions {
   ai?: { monthlyCredits?: number; dailyCredits?: number; bigAsks?: { perMonth: number; selfServe?: boolean } };
-  site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean };
+  site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean; reviews?: boolean };
   /** A scripted mock big build runner (worker/editor/edit-mode/ask/big-build.ts). */
   bigRunner?: unknown;
   assets?: { fetch(request: Request | globalThis.Request): Promise<Response> };
@@ -618,4 +618,20 @@ export async function openTryDemo(page: Page, browserName: string, types: readon
   });
   await rearrangeDemo(page, types, "/try-demo");
   await page.addScriptTag({ url: "/_try-it/editor.js" });
+}
+
+/** Walks a new item's lines in the card: one word (and its place) in each, Next until Done, and waits until it is kept. */
+export async function fillNewItem(page: Page, touch: boolean, words = "Fresh words"): Promise<void> {
+  const card = page.locator("dialog.card[open]");
+  for (let line = 1; line < 10; line++) {
+    await expect(card.locator(":focus")).toHaveCount(1);
+    const label = await card.locator("#hl-card-label").innerText();
+    await page.keyboard.type(`${words} ${line}`);
+    const done = card.getByRole("button", { name: /^(Next|Done)$/ });
+    const last = (await done.innerText()) === "Done";
+    await press(done, touch);
+    if (last) break;
+    await expect(card.locator("#hl-card-label")).not.toHaveText(label);
+  }
+  await expect(card).toHaveCount(0);
 }

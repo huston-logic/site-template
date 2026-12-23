@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
-import { SAMPLE_PATH, sampleEvents, sampleSite } from "../src/content/sample-site.ts";
+import { SAMPLE_PATH, sampleBlocks, sampleEvents, sampleSite } from "../src/content/sample-site.ts";
 import { todayIn } from "../src/settings/notice.ts";
 import { editMarkersFor } from "../src/edit-mode/build.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
@@ -120,9 +120,10 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
  * can do), which the demo uses there in place of docs.json and site.json.
  */
 export function trySamplePage(siteConfig, registry) {
-  const { path, title, description, frame, blocks, business, notice, items } = sampleSite;
-  const file = { path, title, description, status: "live", menu: { label: frame.menu[0].label, order: 1, places: ["header"] }, blocks };
+  const { path, title, description, frame, business, notice, items } = sampleSite;
   const today = todayIn(siteConfig.business.timeZone, new Date());
+  const blocks = sampleBlocks(today);
+  const file = { path, title, description, status: "live", menu: { label: frame.menu[0].label, order: 1, places: ["header"] }, blocks };
   const events = sampleEvents(today);
   const shown = [...items.posts, ...items.team, ...items.testimonials, ...items.videos, ...events].map(({ kind, slug, status, data }) => ({ kind, slug, data: { status, ...data } }));
   return {
@@ -225,7 +226,7 @@ export function writeSectionPieces(outDir, { owner, tryIt, registry = blockRegis
     // Try-it keeps no server, so each section carries its tappable fields with the example's values (same shape as a try-it page's block fields).
     const withFields = shown.map((section) => {
       const def = defs.get(section.type);
-      return { ...section, ...(def.collection === undefined ? {} : { collection: def.collection }), fields: blockFields(def.type, def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) })) };
+      return { ...section, ...(def.collection === undefined ? {} : { collection: def.collection }), fields: blockFields(def.type, def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) ?? null })) };
     });
     if (tryIt) write(TRY_IT_DIR, "sections.json", withFields);
     return { owner: owner ? sections.length : 0, tryIt: tryIt ? shown.length : 0 };

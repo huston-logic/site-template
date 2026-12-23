@@ -13,7 +13,7 @@ export const days = (from: string, to: string, today: string): string => formatD
 export { closureNotice, dayAfter };
 
 /** The saved line's own words (this part of the editor says when a last day takes effect; the sample site has no rebuild). */
-export const laterLine = (date: string, today: string): string => `After ${formatDates(date, date, today).replace(/^[A-Z][a-z]+, /, "")} it stops showing the next time you publish.`;
+export const laterLine = (date: string, today: string): string => `It shows through ${formatDates(date, date, today).replace(/^[A-Z][a-z]+, /, "")}. After that it comes down the next time you publish a change.`;
 
 export async function openHours(page: Page, touch: boolean): Promise<Locator> {
   await weekly(page).scrollIntoViewIfNeeded();

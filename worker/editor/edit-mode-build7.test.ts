@@ -172,7 +172,7 @@ test("the business name and a testimonial's words save and become set operations
     }),
   });
   ok(await save(t, "settings:business", "/name", "Ridgeline Inspections Ltd"));
-  ok(await save(t, "item:testimonials/jo-b", "/quote", "They fixed it in a day."));
+  ok(await t.editor.editSave(owner, { page: "item:testimonials/jo-b", pointer: "/quote", value: "They fixed it in a day.", consent: true }));
   const s = await state(t);
   assert.deepEqual(operationsFor({ edits: s.draft.edits, layouts: {}, pages: {} }), [
     { op: "set", settings: "business", pointer: "/name", value: "Ridgeline Inspections Ltd" },
