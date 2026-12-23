@@ -955,7 +955,41 @@ Three simulated owners (hurried, cautious, not technical) did the 29 jobs on the
 | 33 The line under the name on Google | 3 of 3 | 7, 6, 6 | 2, 0, 0 | "Fix or change some words" tried first |
 
 Jobs 21, 29, 30 and 31 are not on the sample page.
-PLACEHOLDER: what changed after this round.
+After this round the final pull request's fixes went in: a menu link is renamed where it is; a button's address typed without `https://` is tidied; a new page offers its next step; the demo's sentence box finds each job by everyday words; a Quick changes job brings what it asks for into view; "Your new photos" says which photos the new ones join. The owners then did all 29 jobs again on the final code, 87 sessions; the table below is that round.
+
+| Job | Done | Taps | Wrong taps | Where one tripped |
+| --- | --- | --- | --- | --- |
+| 1 Closed this Friday | 3 of 3 | 4, 5, 6 | 0, 0, 0 |  |
+| 2 Saturday closes at 4 | 3 of 3 | 4, 4, 4 | 0, 0, 0 |  |
+| 3 An announcement at the top | 3 of 3 | 2, 2, 2 | 0, 0, 0 |  |
+| 4 Change the headline | 3 of 3 | 2, 2, 2 | 0, 0, 0 |  |
+| 5 Swap a photo | 3 of 3 | 4, 5, 5 | 0, 0, 0 |  |
+| 6 Change a price | 3 of 3 | 5, 3, 2 | 0, 0, 0 |  |
+| 7 New phone number | 3 of 3 | 4, 4, 4 | 0, 0, 0 |  |
+| 8 Add photos of recent work | 3 of 3 | 4, 7, 7 | 0, 0, 0 |  |
+| 9 Add a review | 3 of 3 | 6, 6, 6 | 0, 0, 0 |  |
+| 10 Add a service | 3 of 3 | 4, 4, 3 | 0, 0, 0 |  |
+| 11 Add a team member | 3 of 3 | 5, 5, 5 | 0, 0, 0 |  |
+| 12 An offer's last day | 3 of 3 | 2, 2, 3 | 0, 0, 0 |  |
+| 13 Add a question | 3 of 3 | 6, 5, 6 | 0, 0, 0 |  |
+| 14 Write a post | 3 of 3 | 5, 5, 5 | 0, 0, 0 |  |
+| 15 Add an event | 3 of 3 | 9, 7, 9 | 0, 0, 0 |  |
+| 16 Add a price | 3 of 3 | 6, 5, 5 | 0, 0, 0 |  |
+| 17 Change a button's words | 3 of 3 | 2, 2, 2 | 0, 0, 0 |  |
+| 18 Change where a button goes | 3 of 3 | 4, 6, 4 | 0, 0, 0 |  |
+| 19 A new social link | 3 of 3 | 5, 5, 8 | 0, 0, 0 |  |
+| 20 Add a video | 3 of 3 | 5, 5, 5 | 0, 0, 0 |  |
+| 22 Hide a section | 3 of 3 | 6, 4, 4 | 1, 0, 0 | A tap on the part's heading opened its words; Hide is under More |
+| 23 A new place served | 3 of 3 | 5, 4, 5 | 0, 0, 0 |  |
+| 24 Rename a menu link | 3 of 3 | 4, 4, 4 | 0, 0, 0 |  |
+| 25 A new page | 3 of 3 | 14, 14, 12 | 0, 0, 0 |  |
+| 26 Change a paragraph | 3 of 3 | 3, 4, 3 | 0, 0, 0 |  |
+| 27 Hide the hiring section | 3 of 3 | 4, 4, 6 | 0, 1, 0 | The same |
+| 28 Before and after photos | 3 of 3 | 8, 5, 5 | 3, 0, 0 | "Add photos of recent work" picked for a before and after pair |
+| 32 The main color | 3 of 3 | 4, 4, 4 | 0, 0, 0 |  |
+| 33 The line under the name on Google | 3 of 3 | 5, 5, 5 | 0, 0, 0 |  |
+
+All 87 sessions finished. Jobs 1 to 7: no wrong tap. Jobs 8 to 18: no wrong tap. Jobs 19 to 33: 5 wrong taps. What is left is on jobs 19 to 33: to hide a whole part of the page, two owners first tapped its heading, which opens its words (Hide is under More, and the Quick changes job points at the part); and the hurried owner picked "Add photos of recent work" for a before and after pair, where the screen now says at once which photos the new ones join. Between the first round and this one lie three more (87, 60 and 21 sessions), which found what the list above fixed.
 
 ### The owner home
 
