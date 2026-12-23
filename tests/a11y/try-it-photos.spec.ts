@@ -28,6 +28,8 @@ test("three photos, sample words, Save: one change, kept across a reload, and on
   await openSample(page, browserName);
   await choose(page, touch, real(3));
   await expect(boxes(page)).toHaveCount(3);
+  await expect(view(page).locator(".ssub")).toHaveText("These join “From the shop”.");
+  await expect(view(page)).toHaveAccessibleDescription("These join “From the shop”.");
   await expect(view(page).getByText("Sample. On your own site this uses 1 of your monthly AI asks.")).toBeVisible();
   await axeClean(page);
   await boxes(page).nth(1).fill("Two pears by the window");

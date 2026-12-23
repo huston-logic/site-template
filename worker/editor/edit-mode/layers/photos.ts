@@ -364,6 +364,13 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     showView({ id: "newphotos", title: "Add photos", nodes: nodes, form: true, focus: room.files > 0 ? null : note });
   }
 
+  /* Which photos of the page the new ones join: that part's own heading, as the page shows it. */
+  function photosWhere(list) {
+    var key = String(list.block);
+    var name = sectionName(wrapOf(key), key);
+    return name ? "These join " + name + "." : "These join your other photos.";
+  }
+
   /* One at a time: made ready, then sent. The photo on its way when the screen is left still arrives; the rest go on when it is opened again. */
   function photosGo(ctx) {
     if (!ctx.photos) {
@@ -379,7 +386,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     ctx.now = el("p", "photosnow");
     ctx.now.setAttribute("tabindex", "-1");
     ctx.line = el("p", "help");
-    showView({ id: "newphotos", title: "Your new photos", nodes: [ctx.now, ctx.line], focus: ctx.now, form: true });
+    showView({ id: "newphotos", title: "Your new photos", sub: photosWhere(ctx.list), nodes: [ctx.now, ctx.line], focus: ctx.now, form: true });
     var tell = function () { ctx.now.textContent = "Adding photo " + (ctx.at + 1) + " of " + many; };
     tell();
     /* Heard at the start, now and then, and for the last one; not for each. */
@@ -458,7 +465,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
       drop();
       var again = button("Choose photos", "primary big", function () { ctx.photos = null; ctx.back = false; choosePhotos(ctx); });
       host.appendChild(again);
-      showView({ id: "newphotos", title: "Your new photos", nodes: [host, err], focus: again, form: true });
+      showView({ id: "newphotos", title: "Your new photos", sub: photosWhere(ctx.list), nodes: [host, err], focus: again, form: true });
       announce(heard.join(" "));
       return;
     }
@@ -681,11 +688,11 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     stick.appendChild(err);
     stick.appendChild(acts);
     stick.appendChild(why);
-    showView({ id: "newphotos", title: "Your new photos", nodes: [host, stick], focus: o.at !== undefined ? boxes[o.at].box : describe && bare().length > 0 ? describe : boxes[0].box, form: true, onLeave: fullOff });
+    showView({ id: "newphotos", title: "Your new photos", sub: photosWhere(ctx.list), nodes: [host, stick], focus: o.at !== undefined ? boxes[o.at].box : describe && bare().length > 0 ? describe : boxes[0].box, form: true, onLeave: fullOff });
     fullOn(null, stick);
     boxes.forEach(function (b) { b.marked(); });
     /* The screen has the name of the one that counted, so what is on it is said here. */
-    announce(heard.length > 0 ? heard.join(" ") : "Your new photos");
+    announce((o.said ? heard : (heard.length > 0 ? heard : ["Your new photos."]).concat(photosWhere(list))).join(" "));
     sh.err = err;
     sh.finish = { typed: function () { return true; }, save: send };
   }
