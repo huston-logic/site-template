@@ -86,7 +86,7 @@ export const JOBS: readonly Job[] = [
   { id: "new-page", n: 25, tier: 3, budget: 4, words: "Make a new page", needs: ["pages"], go: { screen: "new-page" } },
   { id: "about-story", n: 26, tier: 3, budget: 4, words: "Change the story about us", needs: [], go: { point: "words" } },
   { id: "hiring", n: 27, tier: 3, budget: 4, words: "Turn \"We're hiring\" on or off", needs: ["hiring"], go: { point: "section" } },
-  { id: "before-and-after", n: 28, tier: 3, budget: 4, words: "Add a before and after pair of photos", needs: ["beforeAfter", "uploads"], go: { add: "beforeAfter" }, adds: "A before and after pair of photos" },
+  { id: "before-and-after", n: 28, tier: 3, budget: 4, words: "Add a before and after pair of photos", needs: ["beforeAfter", "uploads"], go: { add: "beforeAfter" }, adds: "Before and after photos" },
   { id: "booking-days", n: 29, tier: 3, budget: 4, words: "Stop bookings on some days", needs: ["booking"], go: { ask: "Stop bookings on these days: " } },
   { id: "catalog-piece", n: 30, tier: 3, budget: 4, words: "Change a piece for sale or its price", needs: ["catalog"], go: { screen: "catalog" } },
   { id: "gift-card-amounts", n: 31, tier: 3, budget: 4, words: "Change the gift card amounts", needs: ["giftCards"], go: { ask: "Change the gift card amounts to " } },

@@ -202,7 +202,7 @@ test("New lists what this site can add, above Section and Page, each straight to
   };
   const screen = await news();
   const adds = screen.getByRole("group", { name: "Things to add" }).getByRole("button");
-  await expect(adds).toHaveText(["A post or some news", "An event", "A team member", "A question and answer", "Photos", "A review", "A service", "A video", "A before and after pair of photos"]);
+  await expect(adds).toHaveText(["A post or some news", "An event", "A team member", "A question and answer", "Photos", "A review", "A service", "A video", "Before and after photos"]);
   const rows = await screen.locator("[data-act]").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-act")));
   expect(rows.indexOf("section")).toBeGreaterThan(rows.indexOf("new-before-and-after"));
   for (const row of await adds.all()) expect((await row.boundingBox())!.height).toBeLessThanOrEqual(56);
