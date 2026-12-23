@@ -114,6 +114,27 @@ test("six photos in three taps: one Add, Describe them for me, Save: one request
   await expect(gallery(page).locator('[data-hl-item="new"]')).toHaveCount(0);
 });
 
+test("the screen says which photos the new ones join: by that part's heading, or plainly when it has none", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await start(page, browserName);
+  const heading = (await gallery(page).locator("h2").innerText()).trim();
+  await choose(page, touch, files(1));
+  const view = sheet(page, "Your new photos");
+  await expect(boxes(page)).toHaveCount(1);
+  await expect(view.locator(".ssub")).toHaveText(`These join “${heading}”.`);
+  await expect(view, "heard with the screen's name").toHaveAccessibleDescription(`These join “${heading}”.`);
+  await axeClean(page);
+
+  await openOwnerDemo(page, browserName, ["gallery"], {
+    fileBlocks: (blocks) => blocks.map((b) => (b.type === "gallery" ? { ...b, content: { ...b.content, heading: "" } } : b)),
+    domTweak: async (p) => gallery(p).locator("h2").evaluate((n) => { n.textContent = ""; n.removeAttribute("data-hl-f"); }),
+  });
+  await ready(page);
+  await choose(page, touch, files(1), page.getByRole("button", { name: /^Add photos/ }));
+  await expect(boxes(page)).toHaveCount(1);
+  await expect(view.locator(".ssub")).toHaveText("These join your other photos.");
+});
+
 test("three photos by hand: Enter goes to the next box, then to Save, and a pasted line break is a space", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const layouts = posts(page, "/owner/edit/layout");
