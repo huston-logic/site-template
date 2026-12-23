@@ -1,0 +1,489 @@
+[
+ {
+  "name": "base-j1-hurried",
+  "job": 1,
+  "persona": "hurried",
+  "task": "We're closed this Friday for the holiday. Make the website say so.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 6,
+  "regretted": [
+   "Tapped the top strip 'Now taking holiday orders' and the panel said Huston Logic has to change it, so it was a dead end.",
+   "Had to tap Close to back out of that panel (after a swipe that only moved the page behind it)."
+  ],
+  "hesitations": [
+   "The panel for the top strip said 'This is part of every page. Huston Logic can change it for you' and the ask box was greyed out, so I didn't know if I could change my own banner at all.",
+   "Swiping up on the panel to see the cut-off buttons only scrolled the page behind, so I gave up on the strip and put the notice somewhere else."
+  ],
+  "confusing": "The banner at the top is the obvious place to say we're closed, but I wasn't allowed to change it, and it still says 'Now taking holiday orders' right above my closed line. The bottom bar says it's a demo and the change is 'only in this tab', so I'm not fully sure my customers will ever see it.",
+  "session": "base-j1-hurried-2"
+ },
+ {
+  "name": "base-j1-cautious",
+  "job": 1,
+  "persona": "cautious",
+  "task": "We're closed this Friday for the holiday. Make the website say so.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 7,
+  "regretted": [
+   "Tapped the top strip 'Now taking holiday orders' expecting to edit it, but it said only Huston Logic can change it, so I had to back away.",
+   "Tapped the handle on the panel to make it taller and nothing happened.",
+   "Tapped 'New' looking for a way to add a notice, but it only offered Section or Page, so I closed it."
+  ],
+  "hesitations": [
+   "The top strip was the obvious place for a closure message, but the panel said Huston Logic has to change it, and I wasn't sure what else to do.",
+   "Scrolling moved the page behind instead of the panel, so I couldn't see the buttons cut off at the bottom.",
+   "I wasn't sure whether 'New' would create something straight away, so I was nervous about tapping it."
+  ],
+  "confusing": "I couldn't change the banner at the top, which is where I'd want to say we're closed, so I put it in the small grey note under the hours, which people may easily miss. It says '1 change, only in this tab' and there's no publish button in this demo, so I know it isn't live on a real website.",
+  "session": "base-j1-cautious-8"
+ },
+ {
+  "name": "base-j1-plain",
+  "job": 1,
+  "persona": "plain",
+  "task": "We're closed this Friday for the holiday. Make the website say so.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 9,
+  "regretted": [
+   "Tapped the top strip 'Now taking holiday orders' to write the closure there, but it said Huston Logic has to change it, so I closed the panel.",
+   "Tapped 'Menu' at the bottom of the page looking for my hours, but the editing panel opened instead of a list.",
+   "Tapped the little grey bar on that panel to pull it open, and nothing happened.",
+   "Had to tap 'Close' to get out of that second panel without doing anything."
+  ],
+  "hesitations": [
+   "The panel said the top strip is part of every page and Huston Logic can change it, and the typing box was greyed out, so I didn't know if I could do this at all.",
+   "I reached the bottom of the page without seeing opening hours and didn't know where else they would be.",
+   "I didn't know what 'Switch page' or 'New' would do to my shop, so I left them alone and wrote the message near the top instead."
+  ],
+  "confusing": "The top strip is the obvious place to say we're closed, but I wasn't allowed to change it, and I never found anywhere for hours. The bottom says '1 change, only in this tab' and talks about publishing on my own site, so I think it's kept here, but I'm not sure customers would see it.",
+  "session": "base-j1-plain-5"
+ },
+ {
+  "name": "base-j2-hurried",
+  "job": 2,
+  "persona": "hurried",
+  "task": "We now close at 4 pm on Saturdays, not 1 pm. Fix the hours on the website.",
+  "outcome": "gave-up",
+  "believes_saved": false,
+  "taps": 10,
+  "regretted": [
+   "Tapping the Saturday hours led to a panel saying the words can't be changed here, which was a dead end.",
+   "Tapping 'Section' only gave Design, Move and Hide, so I had to tap 'Back'.",
+   "Tapping the grab bar at the top of the panel did nothing.",
+   "Closed the panel after that because I couldn't see a way to the hours.",
+   "Tapping the 'HOURS' heading got the same 'can't be changed' message, so I had to close it.",
+   "Tapping the phone number and then 'Text' only edited the phone number, so I had to cancel."
+  ],
+  "hesitations": [
+   "The panel said my opening hours are 'part of the section's design' and can't be changed here.",
+   "The 'Section' screen said 'Business details' but offered nothing about hours.",
+   "Buttons were cut off at the bottom of the panel and swiping moved the page behind it, so I couldn't tell what else was there."
+  ],
+  "confusing": "My hours are the most ordinary thing to change, yet tapping them told me they're part of the design and never told me where to go instead. The 'Ask for a change' box was greyed out in this demo, and the other buttons were half hidden off the bottom of the screen.",
+  "session": "base-j2-hurried-4"
+ },
+ {
+  "name": "base-j2-cautious",
+  "job": 2,
+  "persona": "cautious",
+  "task": "We now close at 4 pm on Saturdays, not 1 pm. Fix the hours on the website.",
+  "outcome": "gave-up",
+  "believes_saved": false,
+  "taps": 8,
+  "regretted": [
+   "Tapped the panel's grey handle to make it taller; nothing happened.",
+   "Tapped 'Section' looking for the hours; it only offered Design, Move up and Hide, so I had to close it.",
+   "Tapped 'Text' on the Hours note; it only edited the note sentence, not the times, so I pressed Cancel.",
+   "Tapped the word 'Saturday' hoping for a different screen; got the same 'can't be changed here' message."
+  ],
+  "hesitations": [
+   "After tapping '9 am to 1 pm' it said the words are part of the design and can't be changed here, and I didn't know where else to go.",
+   "The red and brown buttons at the bottom of the panel were cut off and I couldn't read them, so I wouldn't tap them.",
+   "I was wary of tapping 'Section' in case it removed or hid part of my page.",
+   "On 'Hours note' I didn't want to type the new time into the note and leave '1 pm' showing above it.",
+   "Seeing the same 'can't be changed here' message a second time, I was too unsure to go on."
+  ],
+  "confusing": "The screen says \"Tap anything to change it\", but my hours said they \"can't be changed here\" and never told me where they can be. The bottom buttons were cut off, swiping moved the page behind instead of the panel, and the \"Ask for a change\" box looked switched off.",
+  "session": "base-j2-cautious-3"
+ },
+ {
+  "name": "base-j2-plain",
+  "job": 2,
+  "persona": "plain",
+  "task": "We now close at 4 pm on Saturdays, not 1 pm. Fix the hours on the website.",
+  "outcome": "gave-up",
+  "believes_saved": false,
+  "taps": 11,
+  "regretted": [
+   "Tapped the Saturday time '9 am to 1 pm': it said the words are part of the section's design and can't be changed here, so it was a dead end.",
+   "Tapped the grey handle on the panel to make it taller: nothing happened.",
+   "Tapped 'Section': only Design, Move up, Move down and Hide, nothing about hours, so I closed it.",
+   "Tapped the 'HOURS' heading: the same 'can't be changed here' message.",
+   "Tapped the 'Ask for a change' box: it did nothing, so I closed the panel.",
+   "Tapped the phone number and then 'Text' hoping the hours were there: it was only the phone box, and I cancelled.",
+   "Tapped 'Switch page': only 'Home' and some search things, nothing about hours."
+  ],
+  "hesitations": [
+   "The panel said the hours are 'part of the section's design', and I don't know what a section or design is.",
+   "Scrolling moved my page behind the panel, so I didn't know how to see the buttons cut off at the bottom.",
+   "I didn't know whether 'Section' would lead to the hours or move or hide something.",
+   "I didn't know if tapping the word 'HOURS' would do anything different from tapping the time.",
+   "I didn't know if the greyed 'Ask for a change' box was meant to work.",
+   "I didn't know what 'Switch page' meant."
+  ],
+  "confusing": "The page told me to tap anything to change it, but when I tapped my hours it said they couldn't be changed here and didn't tell me where I could. None of the buttons said \"hours\" or \"my shop\", and the box for asking was greyed out.",
+  "session": "base-j2-plain-7"
+ },
+ {
+  "name": "base-j4-hurried",
+  "job": 4,
+  "persona": "hurried",
+  "task": "The big headline at the top should say: Fresh bread, baked before sunrise",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 4,
+  "regretted": [],
+  "hesitations": [
+   "At the end the headline showed my words, but the bottom bar said '1 change, only in this tab' and 'This is a demo', so I wasn't sure it was really kept. There was no publish button for me to tap."
+  ],
+  "confusing": "Changing the words was easy, though it took Text and then Change the words, and there was a greyed-out 'Ask for a change' box in the way. 'Only in this tab' left me wondering whether my website actually changed.",
+  "session": "base-j4-hurried-9"
+ },
+ {
+  "name": "base-j4-cautious",
+  "job": 4,
+  "persona": "cautious",
+  "task": "The big headline at the top should say: Fresh bread, baked before sunrise",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 4,
+  "regretted": [],
+  "hesitations": [
+   "At the end, the bottom bar said \"1 change, only in this tab\" under \"Demo\". I wasn't sure whether my headline was really saved or would disappear if I closed the page. I didn't touch Reset, Undo or Exit."
+  ],
+  "confusing": "Changing the words was easy, but \"only in this tab\" and \"this is where you publish\" left me unsure whether anything was saved. The first panel also had a greyed ask box and sample buttons that I had to read past to find \"Text\".",
+  "session": "base-j4-cautious-6"
+ },
+ {
+  "name": "base-j4-plain",
+  "job": 4,
+  "persona": "plain",
+  "task": "The big headline at the top should say: Fresh bread, baked before sunrise",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 4,
+  "regretted": [],
+  "hesitations": [
+   "At the end, the bottom said \"1 change, only in this tab\" and I wasn't sure that means it is saved. I don't know what a tab is; I took it that this is a demo and my real site would have a publish button."
+  ],
+  "confusing": "Changing the words was easy, but the greyed-out \"Ask for a change\" box with its \"prepared answers, not a live AI\" talk was noise, and \"only in this tab\" left me unsure my change was really kept.",
+  "session": "base-j4-plain-10"
+ },
+ {
+  "name": "base-j5-hurried",
+  "job": 5,
+  "persona": "hurried",
+  "task": "I want a different picture next to the part about our small bakery. Use a photo from my phone.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 9,
+  "regretted": [
+   "Tapped the panel's grab bar hoping it would open taller so I could find a button. Nothing happened.",
+   "Tapped Close after it said 'Photo added'. The old picture was still on my page and it said 'No changes yet', so I had to tap the picture and Image all over again."
+  ],
+  "hesitations": [
+   "After choosing my photo I saw it in the panel but no 'Use it' button. The bottom was cut off, and swiping moved my website behind instead of the panel.",
+   "After closing, the old vase was still there, so I didn't know whether my photo had gone anywhere."
+  ],
+  "confusing": "I picked my photo and it said \"Photo added\", but it wasn't on my page and whatever button came next was hidden off the bottom of the screen. I only got it in by going back into \"Pick from your files\" and tapping it there.",
+  "session": "base-j5-hurried-11"
+ },
+ {
+  "name": "base-j5-cautious",
+  "job": 5,
+  "persona": "cautious",
+  "task": "I want a different picture next to the part about our small bakery. Use a photo from my phone.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 9,
+  "regretted": [
+   "Tapped the grey handle at the top of the panel hoping it would get taller, and nothing happened.",
+   "Tapped Close after 'Photo added' because I couldn't reach anything below it. The old picture was still there with 'No changes yet', so I had to tap the picture and Image all over again."
+  ],
+  "hesitations": [
+   "On 'Swap photo', the rest of the panel was cut off below 'Photo added' and swiping only moved the page behind, so I tapped the handle to try to make it taller.",
+   "When the handle did nothing I swiped again, not wanting to press anything that might throw my photo away.",
+   "Before tapping Close I wasn't sure whether 'Photo added' meant it was already in place or would be lost."
+  ],
+  "confusing": "It said \"Photo added\" but my picture didn't change, and I couldn't get to whatever button was underneath, so closing seemed to lose it. I only found it again by guessing it might be under \"Pick from your files\", and at the end I could tell it had changed but this demo only keeps it in this tab.",
+  "session": "base-j5-cautious-12"
+ },
+ {
+  "name": "base-j5-plain",
+  "job": 5,
+  "persona": "plain",
+  "task": "I want a different picture next to the part about our small bakery. Use a photo from my phone.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 10,
+  "regretted": [
+   "Tapped the grey bar at the top of the box hoping it would get taller so I could see under 'Photo added'; nothing happened.",
+   "Tapped my new picture in the box hoping it meant 'use this one'; nothing happened.",
+   "Tapped Close to check, and found the old picture still there with 'No changes yet', so I had to tap the picture and 'Image' all over again."
+  ],
+  "hesitations": [
+   "My swipe moved the page behind instead of the box, so I couldn't see what was under 'Photo added'.",
+   "The grey bar did nothing and I didn't know what else I had to do to use the picture.",
+   "The second time round I didn't know whether to add the photo again or look in 'Pick from your files'."
+  ],
+  "confusing": "It said \"Photo added\" but my picture didn't go onto the page, and whatever I was meant to press next was cut off at the bottom of the box where I couldn't get to it. I only got it in by going back to \"Pick from your files\" and tapping it there; the bottom then said \"only in this tab\" and \"this is a demo\", so I'm not sure how long it will stay.",
+  "session": "base-j5-plain-13"
+ },
+ {
+  "name": "base-j7-hurried",
+  "job": 7,
+  "persona": "hurried",
+  "task": "Our phone number changed to (555) 010-0142. Fix it on the website.",
+  "outcome": "done",
+  "believes_saved": false,
+  "taps": 3,
+  "regretted": [],
+  "hesitations": [
+   "After tapping Done, the bar said 'Demo' and '1 change, only in this tab' with no Save or Publish button, so I wasn't sure the new number was actually saved or on my real site."
+  ],
+  "confusing": "Changing the number was easy, but then it said it was a demo and the change was 'only in this tab', so I don't know if my website really has the new number. The panel after tapping the number also had a greyed-out ask box and sample buttons that had nothing to do with my phone number.",
+  "session": "base-j7-hurried-14"
+ },
+ {
+  "name": "base-j7-cautious",
+  "job": 7,
+  "persona": "cautious",
+  "task": "Our phone number changed to (555) 010-0142. Fix it on the website.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 3,
+  "regretted": [],
+  "hesitations": [
+   "At the end the screen said \"1 change, only in this tab\" and \"This is a demo\", so I wasn't sure the new number was really saved or would ever reach my real website."
+  ],
+  "confusing": "Finding and changing the number was easy, but \"only in this tab\" made me wonder if I'd lose it by closing the page. The box that opened also had a greyed-looking \"Ask for a change\" area and sample buttons I didn't need, and \"About: the whole page\" next to \"Phone number\" puzzled me a little.",
+  "session": "base-j7-cautious-15"
+ },
+ {
+  "name": "base-j7-plain",
+  "job": 7,
+  "persona": "plain",
+  "task": "Our phone number changed to (555) 010-0142. Fix it on the website.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 5,
+  "regretted": [],
+  "hesitations": [
+   "After tapping my number, the big button said \"Text\". I wasn't sure if that meant sending a text message or changing the words.",
+   "After Done it said \"1 change, only in this tab\". I don't know what a tab is, and I couldn't tell if the number was saved or if customers would see it, so I tapped that line to check."
+  ],
+  "confusing": "Changing the number was easy, but \"Demo\", \"only in this tab\" and \"unpublished\" left me unsure whether my real website has the new number; I saw it on my screen with no button to put it live. The greyed \"Ask for a change\" box and the samples about headlines also had nothing to do with my phone number.",
+  "session": "base-j7-plain-16"
+ },
+ {
+  "name": "base-j11-hurried",
+  "job": 11,
+  "persona": "hurried",
+  "task": "We hired a new baker, Sam Lee. Add Sam to the team on the website.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 17,
+  "regretted": [
+   "Tapped Menu first looking for a team page; it opened the edit panel instead and said Huston Logic has to change the menu.",
+   "Tapped New from that panel: it only offered Section or Page, so I backed out.",
+   "Tapped Back to get out of that New list.",
+   "Tapped Switch page: the only page was Home, so I had to close it and scroll to find the bakers.",
+   "Tapped Close on the Switch page screen.",
+   "Tapped the 'Meet the bakers' heading, then Section: only Design, Move, Hide and Remove, no way to add a person.",
+   "Tapped Close on that Section list.",
+   "Tapped Alex Example's name: only Text, Section and Switch page, so I closed it again.",
+   "Tapped the 'Added team member: Sam Lee' line to see Sam, and nothing happened."
+  ],
+  "hesitations": [
+   "New offered only Section or Page, and a person is neither.",
+   "Switch page listed only Home, so I didn't know where the team was.",
+   "The Section list for Team had no Add button, and swiping moved the page behind instead of showing more.",
+   "Tapping a baker gave nothing about adding another one.",
+   "After adding, the screen showed no Sam Lee next to Jo, only '1 change, only in this tab', so I wasn't sure it worked."
+  ],
+  "confusing": "'Add a team member' only showed up after I happened to tap the empty space next to the last baker; tapping the heading or a baker never offered it. After I added Sam I couldn't see Sam on the page, and tapping the change line that said it would show me did nothing.",
+  "session": "base-j11-hurried-17"
+ },
+ {
+  "name": "base-j11-cautious",
+  "job": 11,
+  "persona": "cautious",
+  "task": "We hired a new baker, Sam Lee. Add Sam to the team on the website.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 13,
+  "regretted": [
+   "Tapped 'Menu' to find a team page; it opened the edit panel and said it is part of every page and Huston Logic can change it.",
+   "Tapped 'Switch page'; only Home was listed, so I had to tap 'Back'.",
+   "Tapped 'New' from the top of the page; it only offered Section or Page, so I tapped 'Close' and went looking for the team.",
+   "Tapped 'Added team member: Sam Lee' to see it on the page, as the screen told me to, and nothing visibly happened."
+  ],
+  "hesitations": [
+   "'New' first offered only 'Section' or 'Page', and I was afraid of making a whole new one just to add a person.",
+   "After adding, I couldn't see Sam Lee after Jo on the page, so I didn't know if it had worked. I didn't want to add Sam twice.",
+   "Tapping the change in the list did nothing I could see, so I closed it trusting the list alone.",
+   "The team already had a 'Sam Sample', and I was careful not to tap that card and change the wrong Sam."
+  ],
+  "confusing": "'Add a team member' only showed up under 'New' after I had found and tapped the team section myself. After adding Sam, I never saw the new card on my page, even when I tapped the change that said it would show me.",
+  "session": "base-j11-cautious-18"
+ },
+ {
+  "name": "base-j11-plain",
+  "job": 11,
+  "persona": "plain",
+  "task": "We hired a new baker, Sam Lee. Add Sam to the team on the website.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 18,
+  "regretted": [
+   "Tapped Menu expecting my site's pages; an edit box popped up instead.",
+   "Tapped Switch page to find the team, but it only showed Home and 'search' stuff, so I tapped Back.",
+   "Tapped New from the Menu box; it only offered Section or Page, so I closed it.",
+   "Tapped Section on the bakers heading; only Design, Move, Hide and Remove showed, so I closed it (sliding the list moved my page instead).",
+   "Tapped Jo's name then Section; it offered taking a team member out but not adding one.",
+   "Tapped the grey bar to make the box taller; nothing happened."
+  ],
+  "hesitations": [
+   "After tapping Menu, I didn't know whether New or Switch page was the way, and the typing box was greyed out.",
+   "Switch page listed only Home and search wording I didn't understand.",
+   "New offered 'Section' or 'Page', and neither meant a person to me.",
+   "On the bakers heading, nothing said 'add a person'; I guessed 'Section'.",
+   "The Section list had Remove and no Add, and I was nervous about it.",
+   "On Jo's box, 'Text' sounded like it would overwrite Jo.",
+   "I saw 'Take out this team member' but no way to put one in.",
+   "After adding, the screen didn't show Sam, so I checked the '1 change' note."
+  ],
+  "confusing": "\"Add a team member\" only showed up after I tapped the empty space beside my bakers and then New; tapping the heading or a baker's name never offered it. After I added Sam the page didn't show him to me, and I had to open the change list to be sure.",
+  "session": "base-j11-plain-19"
+ },
+ {
+  "name": "base-j13-hurried",
+  "job": 13,
+  "persona": "hurried",
+  "task": "People keep asking if we make gluten-free bread. Add that question to the website, with the answer: Yes, every Saturday.",
+  "outcome": "gave-up",
+  "believes_saved": false,
+  "taps": 8,
+  "regretted": [
+   "Tapped 'Section' from a single question: it only offered Take out, Move and Hide for that item, with no add button that I could see, so I had to close it.",
+   "Tapped the grab bar at the top of the panel hoping it would open taller: nothing happened.",
+   "Tapped Close to get out and start again from the 'Common questions' heading.",
+   "Tapped 'Section' again from the heading: Design, Move, Hide and Remove, but no way to add a question that I could see.",
+   "Tapped the X by 'About' hoping for more choices: only the label changed to 'the whole page'.",
+   "Tapped Back after that and landed on the same Text / Section / Switch page buttons, still titled 'Headline'."
+  ],
+  "hesitations": [
+   "After tapping a question, the 'Ask for a change' box looked greyed out and 'Text' seemed to only reword it, so I didn't know where 'add' would be.",
+   "The panel's list was cut off at the bottom and swiping moved the page behind it instead of the list.",
+   "On the whole-section choices there was still no 'add a question', and I didn't know if it was hidden further down or didn't exist.",
+   "I didn't understand what the 'About: this...' label and its X were for."
+  ],
+  "confusing": "I just wanted an \"Add a question\" button next to my questions, and I never saw one. The box where I could have typed what I wanted was greyed out because it's a demo, and the list of choices ran off the bottom of the screen where my swipes only moved the page behind it.",
+  "session": "base-j13-hurried-20"
+ },
+ {
+  "name": "base-j13-cautious",
+  "job": 13,
+  "persona": "cautious",
+  "task": "People keep asking if we make gluten-free bread. Add that question to the website, with the answer: Yes, every Saturday.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 20,
+  "regretted": [
+   "Tapped 'Section' from the heading: it only offered moving, hiding or removing the whole section and no way to add a question, so I closed it.",
+   "Tapped 'Text' on my card question to look for 'add another': it only offered to change or rewrite the words, so I went Back.",
+   "Tapped 'Section' again from the card question: it showed choices for that one item with more buttons cut off at the bottom that I couldn't reach.",
+   "Tapped the little grey handle hoping the panel would get taller: nothing happened, and I had to Close."
+  ],
+  "hesitations": [
+   "Scrolling moved the page behind the panel, not the list of buttons, and there was no 'add question' button; 'Remove' was sitting right there.",
+   "The panel for a question showed only Text, Section and Switch page; I feared 'Text' would let me overwrite my card question.",
+   "A button was peeking out under 'Hide this item' but I couldn't read it, so I wouldn't tap it.",
+   "'New' only appeared after I tapped the empty space under the questions, which I tried as a guess.",
+   "The new question arrived as an exact copy of 'Can I pay by card?', so I checked the label said 'Questions 4' before typing over it.",
+   "When I tapped the answer, the panel still said 'Question', so I checked the quoted words before changing them."
+  ],
+  "confusing": "I couldn't find how to add a question: the New button only showed when I tapped blank space in the section, not the heading or a question. The new one came as a copy of my card question, and the bar says '3 changes, only in this tab', so I'm trusting it is kept although nothing is published.",
+  "session": "base-j13-cautious-21"
+ },
+ {
+  "name": "base-j13-plain",
+  "job": 13,
+  "persona": "plain",
+  "task": "People keep asking if we make gluten-free bread. Add that question to the website, with the answer: Yes, every Saturday.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 21,
+  "regretted": [
+   "Tapping the 'Common questions' title and then 'Section' only offered moving, hiding or removing, with no way to add; I closed it.",
+   "Tapping 'Can I pay by card?' then 'Text' only let me change that question, so I backed out.",
+   "Tapping 'Section' again showed choices for 'this item' that were cut off at the bottom; sliding moved my page behind instead of the choices.",
+   "Tapped the grey bar at the top of the panel to make it taller and nothing happened.",
+   "Tapped the little X by 'About' hoping for more choices; only the label changed, so I closed the panel."
+  ],
+  "hesitations": [
+   "I didn't know what 'Section' meant and guessed it was the questions part.",
+   "The 'Ask for a change' box looked greyed out and said it works on my own site, so I didn't use it.",
+   "I couldn't see anything below 'Remove' or 'Hide this item' and didn't want to remove something by accident.",
+   "I was afraid 'Text' on the card question would write over it instead of adding a new one."
+  ],
+  "confusing": "The 'New' button only showed up when I happened to tap the blank space under my questions, not when I tapped a question or the title. The new one came in as a copy of the card question, and the bottom says 'only in this tab' and 'demo', so I'm not sure people can see it yet.",
+  "session": "base-j13-plain-22"
+ },
+ {
+  "name": "base-j17-hurried",
+  "job": 17,
+  "persona": "hurried",
+  "task": "The dark button at the top says 'Order a cake'. Make it say 'Order now'.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 4,
+  "regretted": [],
+  "hesitations": [],
+  "confusing": "The first panel had a greyed-out \"Ask for a change\" box and a \"Button\" tile I had to tap before I could get to the words. At the end it said \"1 change, only in this tab\" and this is a demo, so it isn't really live, and I'm trusting it's kept.",
+  "session": "base-j17-hurried-23"
+ },
+ {
+  "name": "base-j17-cautious",
+  "job": 17,
+  "persona": "cautious",
+  "task": "The dark button at the top says 'Order a cake'. Make it say 'Order now'.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 4,
+  "regretted": [],
+  "hesitations": [
+   "After tapping my button, the panel had a greyed-out 'Ask for a change' box, sample answers and a big blue tile just called 'Button'. I wasn't sure whether that tile would change my button or add a new one."
+  ],
+  "confusing": "The first panel was busy, and the tile named 'Button' didn't say it would let me change the words. At the end it said '1 change, only in this tab' and that this is a demo, so I take it my change is kept here but not on a live website.",
+  "session": "base-j17-cautious-24"
+ },
+ {
+  "name": "base-j17-plain",
+  "job": 17,
+  "persona": "plain",
+  "task": "The dark button at the top says 'Order a cake'. Make it say 'Order now'.",
+  "outcome": "done",
+  "believes_saved": true,
+  "taps": 4,
+  "regretted": [],
+  "hesitations": [
+   "After tapping Done, the bottom said '1 change, only in this tab' and talked about a demo and publishing, so I was not fully sure the change was kept or what a 'tab' is."
+  ],
+  "confusing": "Changing the words was easy. But 'only in this tab' and 'publish' did not mean much to me, and the greyed-out 'Ask for a change' box with its sample buttons looked like something I should use but couldn't.",
+  "session": "base-j17-plain-25"
+ }
+]

@@ -1,0 +1,81 @@
+{
+ "port": 4830,
+ "round": "pr3",
+ "sessions": [
+  {
+   "persona": "hurried",
+   "job": 19,
+   "task": "We have a new Instagram page: instagram.com/examplebakery2. Put that on the website instead of the old one."
+  },
+  {
+   "persona": "cautious",
+   "job": 19,
+   "task": "We have a new Instagram page: instagram.com/examplebakery2. Put that on the website instead of the old one."
+  },
+  {
+   "persona": "plain",
+   "job": 19,
+   "task": "We have a new Instagram page: instagram.com/examplebakery2. Put that on the website instead of the old one."
+  },
+  {
+   "persona": "hurried",
+   "job": 23,
+   "task": "We deliver to Northfield now too. Add Northfield to the places we serve."
+  },
+  {
+   "persona": "cautious",
+   "job": 23,
+   "task": "We deliver to Northfield now too. Add Northfield to the places we serve."
+  },
+  {
+   "persona": "plain",
+   "job": 23,
+   "task": "We deliver to Northfield now too. Add Northfield to the places we serve."
+  },
+  {
+   "persona": "hurried",
+   "job": 25,
+   "task": "I want a new page on the website about our catering."
+  },
+  {
+   "persona": "cautious",
+   "job": 25,
+   "task": "I want a new page on the website about our catering."
+  },
+  {
+   "persona": "plain",
+   "job": 25,
+   "task": "I want a new page on the website about our catering."
+  },
+  {
+   "persona": "hurried",
+   "job": 32,
+   "task": "I want the website's main color to be a dark green."
+  },
+  {
+   "persona": "cautious",
+   "job": 32,
+   "task": "I want the website's main color to be a dark green."
+  },
+  {
+   "persona": "plain",
+   "job": 32,
+   "task": "I want the website's main color to be a dark green."
+  },
+  {
+   "persona": "hurried",
+   "job": 33,
+   "task": "When people find us on Google, the line under our name should say: Fresh bread and cakes in Sample City, baked every morning."
+  },
+  {
+   "persona": "cautious",
+   "job": 33,
+   "task": "When people find us on Google, the line under our name should say: Fresh bread and cakes in Sample City, baked every morning."
+  },
+  {
+   "persona": "plain",
+   "job": 33,
+   "task": "When people find us on Google, the line under our name should say: Fresh bread and cakes in Sample City, baked every morning."
+  }
+ ]
+}

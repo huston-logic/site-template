@@ -1,0 +1,32 @@
+You are building "many photos at once, and a whole post" for the in-page owner editor ("Edit mode") in the repo huston-logic/site-template: Tasks 3, 4 and 5 of one plan. The back end is finished on a local branch; you replay it and build the screens on top.
+
+## Read first, in this order
+
+1. /tmp/claude-0/s/141306131677/scratchpad/briefs/screens-common.md: the rules every screen builder follows here. It binds you.
+2. `docs/superpowers/plans/2026-12-22-edit-mode-build-12-pr6.md`: the header (Global constraints, Review focus) and Tasks 3, 4 and 5. The exact owner words are there; use them verbatim.
+3. `docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md`, sections 7.3, 7.4, 8.3 (the photo rows) and 9, and section 11 (jobs 8 and 14).
+4. Three reports on the back end: /tmp/claude-0/s/141306131677/scratchpad/reports/pr6-backend-report.md (with its "Fix round 1"), pr6-batch-report.md and pr6-files-cap-report.md in the same folder: the photo rules (`src/pristine/photo.ts`, `focus.ts`), the post body's rules (`src/edit-mode/post-body.ts`), `/body` as a document field, the JSON slow-down answer, the two metered asks (`POST /owner/edit/ask/describe`, `/ask/tidy`), `add-item` with `items` (a batch, one step), and the rule that a draft holds at most 12 new uploaded files.
+
+## Set up
+
+You are in a fresh git worktree at the newest `main` (run `git fetch origin main` and `git merge --ff-only FETCH_HEAD` to be sure; main already holds the lists pull request, which this one builds on). Then replay the back end, in this order: `git cherry-pick 5b18b45 9701792 1836122 e6ffa52 debf1ec 1e4c84f b23ec8a f0a040b 589a470` (from the local branch worktree-agent-a874cab920e72b9dc). These were written beside the lists back end and met it once before: `git show f39a014` shows how six files were reconciled then (AGENTS.md, `src/blocks/validate.ts`, `src/edit-mode/doc-fields.ts` and its test, `src/edit-mode/item-forms.ts`, `drafts.ts`). Resolve conflicts keeping both sides' intent; where the back end wrote a change row or a refusal with a section's title or a definition's label, bring it in line with the owner-words helpers main has ("Added 5 photos to this part of the page: “From the shop”", never a block's title). Then `npm ci`, `npm run sync:config`, `npm run check:fast`, and commit. List each conflict and its resolution in your report. Your port is 4844. Screenshots go to /tmp/claude-0/s/141306131677/scratchpad/pr6/shots/.
+
+## What to build (the plan's tasks, with these decisions)
+
+- Your layers are `worker/editor/edit-mode/layers/photos.ts` and `layers/post.ts` with their demo twins (all exist, empty; the markers `/*HL_PHOTOS*/` and `/*HL_POST*/` are already in the script). Register `src/pristine/photo.ts`, `focus.ts` and `src/edit-mode/post-body.ts` in the shared rules (`HLPhoto`, `HLPost`).
+- **Many photos** (Task 3) as the plan says: a gallery's Add is "Add photos" and its chooser takes many; each photo is read upright, scaled when large, cropped around its subject; uploads go one at a time under "Adding photo 5 of 12"; then ONE screen, "Your new photos", with each photo as it will show and its description box; **Describe them for me** (1 ask for up to 6 photos) where the ask box is on; **Save** sends ONE `add-item` with `items`.
+- **Limits, in the owner's words, at the moment of adding, never at publish:**
+  - the gallery's own room: "This gallery holds 12 photos. The first 4 were added."
+  - the files one publish can carry (the answer's `why: "files"`): "One publish can carry 12 new photos. The first 4 were added. Publish, then add the rest."
+  - nothing fits at all: a refusal with the sentence, nothing added. The back end today answers `added: 0` as a success in that case: change it (test first) so it refuses with "One publish can carry 12 new photos and files. Publish what you have, then add more." or the list-is-full sentence, whichever limit it was.
+  - before the chooser opens, when the state's `files.held` leaves room for fewer than the gallery's room, say how many can be added now.
+- **A back-end item still open, yours to finish** (test first): the review before publishing a logo or color change makes a preview and also deletes up to 10 leftover preview branches in the same request. With 12 new files in the draft that request can pass the 25-call budget. Limit the leftover clean-up in one request to what the budget leaves, and add the scenario (a brand change, 12 new files, 10 leftover branches) to `worker/editor/call-budget-routes.ts`.
+- **One photo through "Choose a photo"** uses the same steps (upright, scaled, cropped around its subject). A small one is not saved at once: "This photo is small and will look blurry here." with **Use it anyway** and **Choose another**.
+- **A whole post** (Task 4) as the plan says, with one addition: the screen has **Title**, **Summary** (one or two sentences; a post needs one; "Shown in the list of posts and in search results."), **Photo**, then the body with **Heading**, **Bold**, **List**, **Link**. **Tidy it up** (2 asks) fills Title, Summary and the body; **Put my notes back** undoes it. Save is one change.
+- In Edit mode's review, a post body's change shows only the parts that differ, cut with "…". The line that says words were cut must not point at a preview (Edit mode makes none for a post): it says "Open the post to read all of it."
+- **The demo**: nothing is uploaded and no AI is called. Photos stay in the tab; **Describe them for me** and **Tidy it up** give prepared answers marked "Sample".
+- The chat (MCP) tools are not held to the 12-files rule: say so in your report's "Known limits" and in `docs/EDITING.md`.
+- Job scripts and ceilings for jobs 8 (photos of recent work: budget 3) and 14 (write a post: budget 3). Docs as the plan's Task 5 says, with the worst-case cost of each new ask.
+- **Do not** run first-time-owner sessions and **do not** open the pull request or push: I do those. Stop after `npm run check`, the whole browser suite, the production comparison (nothing differs with Edit mode off), `npm run report:taps`, the new numbers in the spec's section 11, and your own look at the pictures ("Adding photo 5 of 12", "Your new photos" with a small photo's line, each limit sentence, the post screen empty and filled, Tidy it up's result, the link question; 390 by 844, 320 wide, 1280 by 800).
+
+Report: /tmp/claude-0/s/141306131677/scratchpad/reports/pr6-screens-report.md.

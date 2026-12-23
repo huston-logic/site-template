@@ -1,0 +1,21 @@
+{
+  "port": 4830,
+  "round": "pr2",
+  "sessions": [
+    { "persona": "hurried", "job": 4, "task": "The big headline at the top should say: Fresh bread, baked before sunrise" },
+    { "persona": "cautious", "job": 4, "task": "The big headline at the top should say: Fresh bread, baked before sunrise" },
+    { "persona": "plain", "job": 4, "task": "The big headline at the top should say: Fresh bread, baked before sunrise" },
+    { "persona": "hurried", "job": 5, "task": "I want a different picture next to the part about our small bakery. Use a photo from my phone." },
+    { "persona": "cautious", "job": 5, "task": "I want a different picture next to the part about our small bakery. Use a photo from my phone." },
+    { "persona": "plain", "job": 5, "task": "I want a different picture next to the part about our small bakery. Use a photo from my phone." },
+    { "persona": "hurried", "job": 7, "task": "Our phone number changed to (555) 010-0142. Fix it on the website." },
+    { "persona": "cautious", "job": 7, "task": "Our phone number changed to (555) 010-0142. Fix it on the website." },
+    { "persona": "plain", "job": 7, "task": "Our phone number changed to (555) 010-0142. Fix it on the website." },
+    { "persona": "hurried", "job": 17, "task": "The dark button at the top says 'Order a cake'. Make it say 'Order now'." },
+    { "persona": "cautious", "job": 17, "task": "The dark button at the top says 'Order a cake'. Make it say 'Order now'." },
+    { "persona": "plain", "job": 17, "task": "The dark button at the top says 'Order a cake'. Make it say 'Order now'." },
+    { "persona": "hurried", "job": 22, "task": "The part with the customer questions is out of date. Take it off the website for now, but don't throw it away. I'll fix it later." },
+    { "persona": "cautious", "job": 22, "task": "The part with the customer questions is out of date. Take it off the website for now, but don't throw it away. I'll fix it later." },
+    { "persona": "plain", "job": 22, "task": "The part with the customer questions is out of date. Take it off the website for now, but don't throw it away. I'll fix it later." }
+  ]
+}
