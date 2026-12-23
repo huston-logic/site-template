@@ -497,7 +497,7 @@ test("each of the hours screens says what to do after a save", async ({ page, co
   const touch = isTouch(testInfo);
   const { today } = await start(page, context, browserName, touch);
   const next = "Close this, then press Publish when you're ready.";
-  let view = await openHours(page, touch);
+  const view = await openHours(page, touch);
   await view.getByLabel("Monday closes", { exact: true }).fill("18:00");
   await save(view, touch);
   await expect(view.getByText(next, { exact: true })).toBeVisible();
