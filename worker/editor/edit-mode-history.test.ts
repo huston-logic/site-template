@@ -126,7 +126,7 @@ test("a look, a brand change and the business facts are steps too, in their own 
   ok(await t.editor.editSave(owner, { page: "settings:brand", pointer: "/colors/brand", value: "#1f6b3a" }));
   assert.equal((await state(t)).history.undo, "your brand color");
   ok(await t.editor.editSave(owner, { page: "settings:business", pointer: "/phone", value: "555 0100" }));
-  assert.equal((await state(t)).history.undo, "your business facts");
+  assert.equal((await state(t)).history.undo, "your business details");
   ok(await undo(t));
   ok(await undo(t));
   assert.equal((await state(t)).draft.count, 0);

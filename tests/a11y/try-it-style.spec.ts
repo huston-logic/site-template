@@ -262,14 +262,14 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
     await openMore(page, headline(page), touch);
     const pages = await openScreen(page, sheet(page), "Switch page", touch);
-    await press(pages.getByRole("button", { name: /^Title for search:/ }), touch);
+    await press(pages.getByRole("button", { name: /^Title on Google:/ }), touch);
     const view = sheet(page, "This page");
     await expect(view.locator("#hl-meta-w0")).toBeHidden();
-    await view.getByLabel("Title for search").fill("");
+    await view.getByLabel("Title on Google").fill("");
     await expect(view.locator("#hl-meta-w0")).toHaveText("Search results show about 60 characters of a title, so a longer one gets cut off.");
     await press(view.getByRole("button", { name: "Save" }), touch);
     await expect(view.getByRole("alert").filter({ hasText: "so a longer one gets cut off" })).toBeVisible();
-    await view.getByLabel("Description for search").fill("too short");
+    await view.getByLabel("The line under the title").fill("too short");
     await expect(view.getByText(/Under 50 doesn't tell searchers enough/).first()).toBeVisible();
     await axeClean(page);
   });

@@ -629,29 +629,37 @@ copied words (job 8 is 7 without the new photo's caption). After PR 2 the same 2
 meet their budget: 2, 4, 5, 7, 17, 18, 19, 22, 23, 24, 26, 32 and 33 are at or under it; the rest wait for PRs 3 to 6. No tier 1
 job can be done by a sentence in the demo yet: its ask line runs only the free commands.
 
-| # | Taps | Screens | Most choices | Taps after PR 2 | Screens | Most choices |
-| --- | --- | --- | --- | --- | --- | --- |
-| 2 | 3 | 2 | 47 | 2 | 1 | 46 |
-| 4 | 4 | 3 | 13 | 2 | 1 | 5 |
-| 5 | 4 | 3 | 13 | 2 | 1 | 7 |
-| 7 | 3 | 2 | 12 | 2 | 1 | 4 |
-| 8 | 11 | 8 | 13 | 8 | 4 | 15 |
-| 10 | 11 | 8 | 13 | 7 | 4 | 15 |
-| 11 | 5 | 3 | 13 | 5 | 3 | 15 |
-| 13 | 11 | 8 | 13 | 7 | 4 | 15 |
-| 14 | 6 | 3 | 13 | 6 | 3 | 15 |
-| 15 | 6 | 3 | 13 | 6 | 3 | 15 |
-| 17 | 4 | 2 | 13 | 2 | 1 | 5 |
-| 18 | 4 | 2 | 13 | 3 | 2 | 5 |
-| 19 | 4 | 2 | 47 | 4 | 2 | 47 |
-| 20 | 5 | 3 | 13 | 5 | 3 | 15 |
-| 22 | 4 | 2 | 13 | 3 | 1 | 8 |
-| 23 | 4 | 2 | 47 | 4 | 2 | 47 |
-| 24 | 4 | 3 | 13 | 4 | 3 | 8 |
-| 25 | 6 | 3 | 13 | 6 | 3 | 8 |
-| 26 | 4 | 3 | 13 | 2 | 1 | 5 |
-| 32 | 3 | 2 | 33 | 3 | 2 | 33 |
-| 33 | 4 | 3 | 13 | 4 | 3 | 8 |
+| # | Taps | Screens | Most choices | Taps after PR 2 | Screens | Most choices | After PR 3 | Screens | Most choices |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | cannot | - | - | cannot | - | - | 3 | 2 | 20 |
+| 2 | 3 | 2 | 47 | 2 | 1 | 46 | 2 | 1 | 27 |
+| 3 | cannot | - | - | cannot | - | - | 2 | 1 | 6 |
+| 4 | 4 | 3 | 13 | 2 | 1 | 5 | 2 | 1 | 5 |
+| 5 | 4 | 3 | 13 | 2 | 1 | 7 | 2 | 1 | 7 |
+| 7 | 3 | 2 | 12 | 2 | 1 | 4 | 2 | 1 | 4 |
+| 8 | 11 | 8 | 13 | 8 | 4 | 15 | 8 | 4 | 16 |
+| 10 | 11 | 8 | 13 | 7 | 4 | 15 | 7 | 4 | 16 |
+| 11 | 5 | 3 | 13 | 5 | 3 | 15 | 5 | 3 | 16 |
+| 13 | 11 | 8 | 13 | 7 | 4 | 15 | 7 | 4 | 16 |
+| 14 | 6 | 3 | 13 | 6 | 3 | 15 | 6 | 3 | 16 |
+| 15 | 6 | 3 | 13 | 6 | 3 | 15 | 6 | 3 | 16 |
+| 17 | 4 | 2 | 13 | 2 | 1 | 5 | 2 | 1 | 5 |
+| 18 | 4 | 2 | 13 | 3 | 2 | 5 | 3 | 2 | 5 |
+| 19 | 4 | 2 | 47 | 4 | 2 | 47 | 4 | 2 | 20 |
+| 20 | 5 | 3 | 13 | 5 | 3 | 15 | 5 | 3 | 16 |
+| 22 | 4 | 2 | 13 | 3 | 1 | 8 | 3 | 1 | 8 |
+| 23 | 4 | 2 | 47 | 4 | 2 | 47 | 4 | 2 | 20 |
+| 24 | 4 | 3 | 13 | 4 | 3 | 8 | 4 | 2 | 20 |
+| 25 | 6 | 3 | 13 | 6 | 3 | 8 | 4 | 2 | 20 |
+| 26 | 4 | 3 | 13 | 2 | 1 | 5 | 2 | 1 | 5 |
+| 32 | 3 | 2 | 33 | 3 | 2 | 33 | 3 | 2 | 33 |
+| 33 | 4 | 3 | 13 | 4 | 3 | 8 | 4 | 2 | 20 |
+
+After PR 3, with the hours screens of PR 4 and the short screens the first-time owners asked for, 23 of the 33 jobs can be
+done and 16 meet their budget. New page is 4 taps (was 6). Closed or different hours is 3 by Quick changes (the day is not a
+tap) and one sentence does it alone. 19, 23, 24, 25 and 33 are measured by way of Quick changes, 32 by its Style tile under
+"Everything else". The tiles are on the Quick changes screen itself, under "Everything else", not behind a row: a row would
+have made Style one tap longer (4 taps).
 
 **After PR 4** (22 December). The three jobs it is about, from `npm run report:taps`; 15 of the 33 jobs now meet their budget.
 

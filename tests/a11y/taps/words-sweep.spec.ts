@@ -4,6 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { registry } from "../../../src/blocks/definitions";
 import type { Fields } from "../../../src/blocks/schema";
+import { JOBS } from "../../../src/edit-mode/jobs";
 import { OWNER_WORDS } from "../../../src/edit-mode/owner-words";
 import { sheet } from "../edit-sheet-support";
 import { openSample } from "./driver";
@@ -12,10 +13,11 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 /** The editor's own words: its screens and its buttons. A new one is added here, where a review sees it. */
 const EDITOR_WORDS = new Set([
-  "Done", "Bold", "Cancel", "Ask", "More", "Back", "Close", "Shorten it for me",
+  "Done", "Bold", "Cancel", "Ask", "More", "Back", "Close", "Quick changes", "Shorten it for me",
+  "More things you can do", "Everything else",
   "Choose a photo", "Add photos", "Choose what shows", "Describe it", "Pick from your files",
   "Move up", "Move down", "Hide", "Remove", "Give it a last day", "Change the last day", "Next", "Save", "Take back", "Put them back in order", "How this part looks", "Change the address",
-  "Section", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send this to Huston Logic", "Item in this list", "Save facts", "Save voice", "Logo",
+  "Section", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send this to Huston Logic", "Item in this list", "Phone, email and address", "Social media links", "Towns and areas you serve", "How your site sounds", "Make the page", "Logo",
   "A day off or different hours", "Same as the day above", "Closed", "Open different hours", "Closed or different hours", "Save", "Change", "Take it down", "Show until",
 ]);
 /** Buttons that carry a word of the list, or the owner's own words. */
@@ -177,6 +179,18 @@ test("a section that is moved, hidden and removed keeps its own words in the row
     for (const title of ["Highlights", "Hero"]) expect(read1).not.toContain(title);
     await expect(bar.getByRole("button", { name: /^Undo: .*this part of the page/ })).toBeVisible();
   }
+});
+
+test("Quick changes reads in the jobs' words and the editor's own", async ({ page, browserName }) => {
+  await openSample(page, browserName);
+  await page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: "Quick changes", exact: true }).tap();
+  await expect(sheet(page, "What do you want to do?")).toBeVisible();
+  await sheet(page, "What do you want to do?").getByRole("button", { name: "More things you can do" }).tap();
+  const seen = (await look(page))!;
+  const jobWords = new Set(JOBS.map((job) => job.words));
+  // A job is said in full, so a long one takes two lines; nothing else does. The ask line's buttons are its own.
+  expect(seen.wrapped.map((name) => name.replace(/ \(at 320\)$/, "")).filter((name) => !jobWords.has(name))).toEqual([]);
+  expect(seen.buttons.filter((name) => !jobWords.has(name) && !known(name) && name !== "Speak your ask" && name !== "Send")).toEqual([]);
 });
 
 test("the sweep sees what it is for: a design's name, a field's label, an unknown button and a wrapped one", () => {

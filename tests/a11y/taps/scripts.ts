@@ -8,6 +8,7 @@
 // The count rising is not proof: after its last tap a script proves what it typed or picked, on the page (expectShown,
 // expectPhoto) or, where the editor draws nothing before publishing, in the draft (expectDrafted).
 import { expect, type Locator, type Page } from "@playwright/test";
+import { JOBS } from "../../../src/edit-mode/jobs";
 import { siteConfig } from "../../../site.config";
 import { todayIn } from "../../../src/settings/notice";
 import { dayAfter, formatDates } from "../../../src/settings/special-hours";
@@ -60,10 +61,16 @@ async function twoLines(d: TapDriver, page: Page, block: string, name: string, f
   await d.expectShown(added(page, block), second);
 }
 
-/** More from the bar: what is for the whole site or page, with nothing tapped first. */
-async function barMore(d: TapDriver, page: Page, tile: string): Promise<void> {
-  await d.tap(page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: "More", exact: true }));
-  await d.tap(press(page, tile));
+/** Quick changes from the bar, with nothing tapped first. */
+const quick = (d: TapDriver, page: Page): Promise<void> => d.tap(page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: "Quick changes", exact: true }));
+
+/** A job of Quick changes, by its words; past the first eight it is under "More things you can do". */
+async function job(d: TapDriver, page: Page, id: string): Promise<void> {
+  await quick(d, page);
+  const words = JOBS.find((entry) => entry.id === id)!.words;
+  await expect(press(page, "More things you can do")).toBeVisible();
+  if (!(await press(page, words).isVisible())) await d.tap(press(page, "More things you can do"));
+  await d.tap(press(page, words));
 }
 
 /** Hide, then Show again. Showing it again takes the count back to none, so the save is checked between the two. */
@@ -78,10 +85,10 @@ async function hideAndShow(d: TapDriver, page: Page, block: string): Promise<voi
 
 export const SCRIPTS: Record<string, JobScript> = {
   // Closed for one day. A sentence does it in one go (SENTENCES).
+  // Quick changes, the job, the day (not a tap), Save.
   "closed-day": async (d, page) => {
     const day = dayAfter(todayIn(siteConfig.business.timeZone, new Date()), 5);
-    await d.tap(field(page, "business-details", "/hours"));
-    await d.tap(press(page, "A day off or different hours"));
+    await job(d, page, "closed-day");
     await d.setDate(sheet(page).getByLabel("Which day?"), day);
     await d.tap(press(page, "Save"));
     await d.expectShown(field(page, "business-details", "/specialHours"), formatDates(day, day));
@@ -184,12 +191,12 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(sheet(page).getByRole("button", { name: /^Where it goes: / }));
     await d.tap(sheet(page).getByRole("group", { name: "One of your pages" }).getByRole("button").first());
   },
+  // The job opens its own short screen with the first network's box ready; an address needs no https://.
   "social-links": async (d, page) => {
-    await barMore(d, page, "Business");
-    await d.tap(box(page, "Instagram"));
-    await d.type("https://www.instagram.com/example.bakery", { replace: true });
-    await d.tap(press(page, "Save facts"));
-    await d.expectDrafted("https://www.instagram.com/example.bakery");
+    await job(d, page, "social-links");
+    await d.type("instagram.com/example.bakery2", { replace: true });
+    await d.tap(press(page, "Save"));
+    await d.expectDrafted("https://instagram.com/example.bakery2");
   },
   "add-video": async (d, page) => {
     await add(d, page, "video-list", "Add a video");
@@ -204,32 +211,25 @@ export const SCRIPTS: Record<string, JobScript> = {
   "hide-and-show": (d, page) => hideAndShow(d, page, "highlights"),
   // The service area is a Business fact. It is on no page yet, so the owner sees nothing change.
   "areas-served": async (d, page) => {
-    await barMore(d, page, "Business");
-    await d.tap(box(page, "Service area"));
+    await job(d, page, "areas-served");
     await d.type("Sample City, Northside and Riverside", { replace: true });
-    await d.tap(press(page, "Save facts"));
+    await d.tap(press(page, "Save"));
     await d.expectDrafted("Sample City, Northside and Riverside");
   },
-  // Renames this page's menu link (the part named first). The row puts the cursor in the box.
+  // Renames this page's menu link (the part named first). The job puts the cursor in the box.
   "menu-links": async (d, page) => {
-    await barMore(d, page, "Switch page");
-    await d.tap(sheet(page).getByRole("button", { name: /^Name in the menu:/ }));
+    await job(d, page, "menu-links");
     await d.type("Our bakery", { replace: true });
     await d.tap(press(page, "Save"));
     await d.expectDrafted("Our bakery");
   },
+  // One question; the two Google boxes are filled in from the name.
   "new-page": async (d, page) => {
-    await barMore(d, page, "New");
-    await d.tap(press(page, "Page"));
+    await job(d, page, "new-page");
     await d.type("Catering");
-    await d.tap(box(page, /^Title for search/));
-    await d.type("Catering from Example Bakery");
-    await d.tap(box(page, /^Description for search/));
-    await d.type("Trays of bread and pastries for offices and events, baked the same morning.");
     await d.tap(press(page, "Make the page"));
     await d.expectDrafted("Catering");
     await d.expectDrafted("Catering from Example Bakery");
-    await d.expectDrafted("Trays of bread and pastries for offices and events, baked the same morning.");
   },
   // The story about the shop is the first paragraph beside the photo.
   "about-story": (d, page) => words(d, page, field(page, "photo-text", "/paragraphs/0/text"), "Three generations have baked here."),
@@ -246,15 +246,15 @@ export const SCRIPTS: Record<string, JobScript> = {
   "booking-days": cannot("Booking is off on the sample site, and the editor has no screen for days that cannot be booked."),
   "catalog-piece": cannot("The sample site has no catalog."),
   "gift-card-amounts": cannot("Gift cards are off on the sample site, and the editor has no screen for their amounts."),
-  // A ready-made look: colors and fonts together.
+  // A ready-made look: colors and fonts together. Style is on Quick changes itself, under "Everything else".
   "logo-colors": async (d, page) => {
-    await barMore(d, page, "Style");
+    await quick(d, page);
+    await d.tap(press(page, "Style"));
     await d.tap(sheet(page).getByRole("button", { name: /Try the look/ }).first());
   },
-  // The title for search (the part named first). The row puts the cursor in the box.
+  // The title for search (the part named first). The job puts the cursor in the box.
   "search-text": async (d, page) => {
-    await barMore(d, page, "Switch page");
-    await d.tap(sheet(page).getByRole("button", { name: /^Title for search:/ }));
+    await job(d, page, "search-text");
     await d.type("Example Bakery | Fresh bread in Sample City", { replace: true });
     await d.tap(press(page, "Save"));
     await d.expectDrafted("Example Bakery | Fresh bread in Sample City");

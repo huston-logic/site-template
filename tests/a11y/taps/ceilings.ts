@@ -8,7 +8,7 @@ const over = (ceiling: number, taps: string): Ceiling => ({ ceiling, reason: `to
 const cannot = (reason: string): Ceiling => ({ ceiling: null, reason });
 
 export const CEILINGS: Record<string, Ceiling> = {
-  "closed-day": { ceiling: 3, sentence: true, reason: "the hours, A day off or different hours, Save; one sentence in the ask line does it alone" },
+  "closed-day": { ceiling: 3, sentence: true, reason: "Quick changes, the job, Save (the day is not a tap); one sentence in the ask line does it alone" },
   "regular-hours": within(2),
   announcement: within(2),
   "fix-words": within(2),
@@ -32,7 +32,7 @@ export const CEILINGS: Record<string, Ceiling> = {
   "hide-and-show": within(3),
   "areas-served": within(4),
   "menu-links": within(4),
-  "new-page": over(6, "More in the bar, New, Page, the title box, the description box, Make the page"),
+  "new-page": within(4),
   "about-story": within(2),
   hiring: within(3),
   "before-and-after": within(4),

@@ -6,6 +6,7 @@ import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX, validateFields } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
 import { blocksShowHours, businessState, googleProfile, type BusinessState } from "../../../src/edit-mode/business-state.ts";
+import { quickJobs, quickOrder, siteViewOf, type QuickJob } from "../../../src/edit-mode/capabilities.ts";
 import { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
 import { isAnnouncementDay, isAnnouncementWords, onItsOwn, partLine, partsOf, takenBack } from "../../../src/edit-mode/day-off.ts";
 import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, docFieldsAndBody, parseDocKey, pieceWholeField, type EditableBody } from "../../../src/edit-mode/doc-fields.ts";
@@ -14,9 +15,10 @@ import { ownerBodyChanges } from "../change-list-documents.ts";
 import { bodyProblems, sameBody } from "../../../src/edit-mode/post-body.ts";
 import { collectionFor } from "../../../src/collections/definitions.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
+import { tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
-import { EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
@@ -275,6 +277,8 @@ export interface EditStateData {
   docs?: EditorDoc[];
   /** The business facts and the voice with the draft applied (build 8, V2 and V3). Absent from a status answer. */
   business?: BusinessState;
+  /** Quick changes (build 12, 8.1): the jobs this site can do, in the order to show them. Absent from a status answer. */
+  jobs?: QuickJob[];
   /** Whether a live page shows the opening hours, with the draft applied (build 12, 6.2): where none does, a closure is always announced too. Absent from a status answer. */
   showsHours?: boolean;
   /** Where the owner updates the same hours on Google (build 12, 6.5). Absent from a status answer. */
@@ -601,6 +605,8 @@ export interface DraftDeps {
   /** The site's menu is code (`fixedMenu`): a page's menu name and a new page's menu entry are refused, and the sheet offers neither. */
   fixedMenu: boolean;
   readSite: () => Promise<Snapshot>;
+  /** Only the pages and settings (a partial snapshot): enough to say which jobs Quick changes offers. Defaults to `readSite`. */
+  readPagesAndSettings?: () => Promise<Snapshot>;
   build: (summary: string, operations: unknown, owner: Owner, snapshot: Snapshot) => Promise<BuildOutcome>;
   discardProposal: (id: string) => Promise<unknown>;
   /** The newest change and the change numbered `wanted`, with their states; null when GitHub cannot be reached. */
@@ -615,11 +621,15 @@ export interface DraftDeps {
   timedAuto?: boolean;
   /** Catalog editing is on (`editor.editMode.catalog`): catalog pieces are draft targets and the catalog routes answer. */
   catalog?: boolean;
+  /** Which features are set up, for the jobs Quick changes offers; missing means none of them. */
+  features?: { booking: boolean; giftCards: boolean };
   /** The owner may add a review (`editor.editMode.reviews`). Off, a new review is a request to Huston Logic. */
   reviews?: boolean;
 }
 
 export interface DraftMethods {
+  /** Quick changes outside the state answer (the owner page, `/owner/edit?job=`): `list` in the order to show, `doable` every id this site can do. */
+  quickJobs(): Promise<ToolResult<{ list: QuickJob[]; doable: string[] } | null>>;
   /** `path` null is the light status answer: the draft and the change states without reading the site. */
   editState(owner: Owner, path: string | null, docs?: readonly string[]): Promise<ToolResult<EditStateData | null>>;
   /** `page` is the target: a page path or a document key. */
@@ -778,11 +788,12 @@ const isTarget = (value: unknown): value is string => typeof value === "string" 
 const isPageTarget = (target: string): boolean => PAGE_PATH_RE.test(target);
 
 const META_FIELDS: readonly EditableText[] = [
-  { pointer: "/title", kind: "text", label: "Title for search", max: 60, min: 1, required: true, why: "Search results show about 60 characters of a title, so a longer one gets cut off." },
+  { pointer: "/title", kind: "text", label: "Title on Google", help: "The blue line people tap.", max: 60, min: 1, required: true, why: "Search results show about 60 characters of a title, so a longer one gets cut off." },
   {
     pointer: "/description",
     kind: "text",
-    label: "Description for search",
+    label: "The line under the title",
+    help: "One or two sentences that say what the page is about.",
     max: 160,
     min: 50,
     required: true,
@@ -863,7 +874,7 @@ const FACT_FIELDS = [
   { pointer: "/hours", label: "Opening hours" },
   { pointer: SPECIAL_POINTER, label: "Days off and different hours" },
   { pointer: "/social", label: "Social links" },
-  { pointer: "/serviceArea", label: "Service area" },
+  { pointer: "/serviceArea", label: AREAS },
   { pointer: "/address", label: "Address" },
   { pointer: "/hoursNote", label: "Hours note" },
 ] as const;
@@ -1184,7 +1195,10 @@ function locateFact(snapshot: Snapshot, pointer: string, value: unknown, today: 
     const next = currentSpecialHours(value, today);
     return { ok: true, field: shaped, current, value: deepEqual(next, currentSpecialHours(current, today)) ? current : next };
   }
-  if (pointer === "/social") return refuse(checkSocial(value)) ?? { ok: true, field: shaped, current, value };
+  if (pointer === "/social") {
+    const links = tidySocial(value);
+    return refuse(checkSocial(links)) ?? { ok: true, field: shaped, current, value: links };
+  }
   if (pointer === "/address") {
     const bad = refuse(checkAddress(value));
     if (bad) return bad;
@@ -2574,7 +2588,7 @@ function build(deps: DraftDeps): Built {
     if (addedPiece && isAdded(addedPiece)) return `${pieceWholeField(pointer)?.label.toLowerCase() ?? pointer.slice(1)} of ${String(addedPiece.added.name ?? "the new piece")}`;
     const edit = edited(after, page, pointer) ?? edited(before, page, pointer) ?? (pointer === "/start" ? (edited(after, page, "/end") ?? edited(before, page, "/end")) : undefined);
     const label = lowerFirst(edit?.label ?? "text");
-    if (page === BUSINESS_KEY) return pointer === SPECIAL_POINTER ? "your days off and different hours" : "your business facts";
+    if (page === BUSINESS_KEY) return pointer === SPECIAL_POINTER ? "your days off and different hours" : "your business details";
     if (page === NOTICE_KEY) return pointer === "/endsOn" ? "the announcement's last day" : value === "" || value === null ? "took the announcement down" : "the announcement";
     if (page === PRICING_KEY) return "your prices";
     if (page === VOICE_KEY) return "your voice";
@@ -2794,7 +2808,29 @@ function build(deps: DraftDeps): Built {
 
   const pricingRawOf = (snapshot: Snapshot, draft: Draft): unknown => withDraftEdits(snapshot.settings.get("pricing"), PRICING_KEY, heldAndDraft(draft));
 
+  /** The jobs this site can do, from the published pages and settings (never the draft). */
+  function jobsOf(snapshot: Snapshot): { list: QuickJob[]; doable: string[] } {
+    const view = siteViewOf({
+      pages: snapshot.pages.values(),
+      business: snapshot.settings.get("business"),
+      notice: snapshot.settings.get("notice"),
+      settings: { fixedMenu: deps.fixedMenu, fixedBrand: deps.fixedBrand, uploads: deps.uploadsOn, catalog: deps.catalog === true, reviews: deps.reviews === true, booking: false, giftCards: false, ...deps.features },
+    });
+    const list = quickJobs(view, quickOrder(snapshot.quickChanges));
+    // A link may only name a job the list offers: the browser knows no other.
+    return { list, doable: list.map((job) => job.id) };
+  }
+
   const inner: InnerMethods = {
+    async quickJobs() {
+      // A short cut, never the way in: whatever goes wrong here, the owner page and Edit mode still open without it.
+      try {
+        return { text: "Quick changes.", isError: false, data: jobsOf(await (deps.readPagesAndSettings ?? deps.readSite)()) };
+      } catch {
+        return { text: GITHUB_DOWN, isError: true, data: null };
+      }
+    },
+
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
         const draft = await load(owner);
@@ -2854,6 +2890,7 @@ function build(deps: DraftDeps): Built {
                 business: businessState(businessNow, withDraftEdits(snapshot.settings.get("voice"), VOICE_KEY, heldAndDraft(draft)), todayNow()),
                 showsHours: showsHours(snapshot, draft),
                 google: googleProfile(businessNow),
+                jobs: jobsOf(snapshot).list,
                 collections: collectionViews(found?.blocks ?? [], draft, path ?? ""),
                 items: addedItems(draft),
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],

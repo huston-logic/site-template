@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { tidyAddress, tidySocial } from "./tidy-address.ts";
+
+const hostOf = (address: string): string => new URL(address).host;
+
+test("an address typed without https:// gets it, and http:// becomes https://", () => {
+  for (const [typed, host] of [
+    ["instagram.com/examplebakery2", "instagram.com"],
+    ["  www.facebook.com/example ", "www.facebook.com"],
+    ["http://instagram.com/a", "instagram.com"],
+    ["HTTP://youtu.be/x", "youtu.be"],
+    ["https://x.com/a", "x.com"],
+  ] as const) {
+    const out = tidyAddress(typed);
+    assert.equal(new URL(out).protocol, "https:", typed);
+    assert.equal(hostOf(out), host, typed);
+  }
+  assert.equal(tidyAddress("instagram.com/examplebakery2"), "https://instagram.com/examplebakery2");
+});
+
+test("what is not an address is left as typed, for the check to refuse", () => {
+  for (const typed of ["examplebakery2", "@examplebakery", "my bakery.page", "mailto:a@example.com", "javascript:alert(1)", "a@example.com", ""]) assert.equal(tidyAddress(typed), typed.trim(), typed);
+});
+
+test("social links are tidied one by one, and anything that is not a list of them is left alone", () => {
+  assert.deepEqual(tidySocial([{ network: "instagram", url: "instagram.com/a" }]), [{ network: "instagram", url: "https://instagram.com/a" }]);
+  for (const other of [null, "x", [null], [{ network: "x" }]]) assert.deepEqual(tidySocial(other), other);
+});

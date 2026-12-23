@@ -187,6 +187,8 @@ export const thisThing = (word: string): string => (word === "About" ? "These wo
 
 /** How a section is named to its owner: never by the design's own title ("Hero", "Highlights"), but by the words at its top. */
 export const PART = "This part of the page";
+/** The business detail that lists where the business works: its box, its screen, its change row and a refusal all say this. */
+export const AREAS = "Towns and areas you serve";
 const PART_LETTERS = 40;
 
 /** A section's own heading as an owner reads it: no bold marks, on one line, cut at 40 letters; "" for a section with none. */

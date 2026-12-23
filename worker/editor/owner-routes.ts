@@ -2,6 +2,7 @@
 // come from this site's own form. A GET never changes anything, with two exceptions in Edit mode (edit-mode/routes.ts):
 // GET /owner/edit sets the hl_edit cookie (and refuses a cross-site request), and GET /owner/edit/state and /status may
 // tidy the owner's own draft (a published change that has finished is dropped from it).
+import { quickCardJobs } from "../../src/edit-mode/capabilities.ts";
 import type { EditorConfig } from "../config.ts";
 import { BASE_HEADERS, jsonResponse } from "../http.ts";
 import { readBody } from "../read-body.ts";
@@ -147,7 +148,11 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
   const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}), ...(ctx.kv ? { kv: ctx.kv } : {}), ...(ctx.now ? { now: ctx.now } : {}) }, owner, {
     notFound: () => message("Page not found", "There is nothing at this address.", 404),
-    crossSite: (to) => html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link: { href: to === null ? "/owner/edit" : `/owner/edit?to=${encodeURIComponent(to)}`, label: "Open Edit mode" } }), 403),
+    crossSite: (to, job) => {
+      const query = [to === null ? "" : `to=${encodeURIComponent(to)}`, job].filter((part) => part !== "").join("&");
+      const link = { href: query === "" ? "/owner/edit" : `/owner/edit?${query}`, label: "Open Edit mode" };
+      return html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link }), 403);
+    },
   });
   if (edit) return edit;
   const owned = await ownerPages(request, path, url, ctx, base, message);
@@ -177,7 +182,8 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const now = ctx.now ?? (() => new Date());
   const home = async (results?: UploadLine[], status = 200): Promise<Response> => {
-    const [waiting, recent, uploaded] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads()]);
+    const [waiting, recent, uploaded, quick] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads(), config.editMode ? editor.quickJobs() : null]);
+    const jobs = quick && !quick.isError && quick.data ? quickCardJobs(quick.data.list) : [];
     const limits = { photoBytes: config.uploads.maxPhotoBytes, pdfBytes: config.uploads.maxPdfBytes, expireDays: config.uploads.expireDays };
     const uploads: UploadsSection = {
       items: uploaded.isError ? null : uploaded.data,
@@ -188,7 +194,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     };
     const ask = config.editMode && config.ask.enabled && ctx.ask ? { usage: await ctx.ask.usage(), monthlyCredits: config.ask.monthlyCredits } : undefined;
     return html(
-      renderOwnerHome({ ...base, editMode: config.editMode, ...(ask ? { ask } : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
+      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(ask ? { ask } : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
       status,
       pageHeaders(undefined, HOME_CSP),
     );

@@ -53,8 +53,8 @@ test("a search title, description and menu name on a live page are accepted and 
   const menuRows = SITE.fixedMenu ? [] : [["/menu/label", "Name in the menu", "About"]];
   assert.equal(s.draft.count, 2 + menuRows.length);
   assert.deepEqual(s.draft.edits.map((e) => [e.pointer, e.label, e.before]), [
-    ["/title", "Title for search", "About"],
-    ["/description", "Description for search", "About the shop, who works in it and what we make there every week."],
+    ["/title", "Title on Google", "About"],
+    ["/description", "The line under the title", "About the shop, who works in it and what we make there every week."],
     ...menuRows,
   ]);
   assert.deepEqual(operationsFor({ edits: s.draft.edits, layouts: {}, pages: {} }), [
@@ -69,7 +69,7 @@ test("a description of 30 characters, a title over 60 and a menu name over 24 ar
   const t = make();
   const short = await save(t, "/about", "/description", "x".repeat(30));
   assert.equal(short.isError, true);
-  assert.match(problems(short)[0], /Description for search.*50 to 160/);
+  assert.match(problems(short)[0], /The line under the title.*50 to 160/);
   assert.equal((await save(t, "/about", "/description", "x".repeat(161))).isError, true);
   assert.equal((await save(t, "/about", "/title", "x".repeat(61))).isError, true);
   assert.equal((await save(t, "/about", "/title", "   ")).isError, true);
@@ -106,8 +106,8 @@ test("the state answer lists the pages and the meta fields with the draft's valu
   const noMenu = before.pages?.findIndex((p) => p.path === "/plain") ?? -1;
   assert.ok(menuFirst < noMenu);
   assert.deepEqual(before.meta?.fields.map((f) => [f.pointer, f.label, f.value, f.kind === "text" ? [f.min, f.max] : null]), [
-    ["/title", "Title for search", "About", [1, 60]],
-    ["/description", "Description for search", "About the shop, who works in it and what we make there every week.", [50, 160]],
+    ["/title", "Title on Google", "About", [1, 60]],
+    ["/description", "The line under the title", "About the shop, who works in it and what we make there every week.", [50, 160]],
     ...(SITE.fixedMenu ? [] : [["/menu/label", "Name in the menu", "About", [1, 24]]]),
   ]);
   ok(await save(t, "/about", "/title", "About our shop"));
@@ -311,10 +311,10 @@ test("an edit goes stale when the live value moves on: a meta edit after the tit
   t.github.commitToMain({ "src/content/pages/about.json": JSON.stringify(changedPage, null, 2) + "\n" });
   const late = await save(t, "/about", "/description", LONG);
   assert.equal(late.isError, true);
-  assert.match(problems(late)[0], /"Title for search" on \/about has changed since you edited it/);
+  assert.match(problems(late)[0], /"Title on Google" on \/about has changed since you edited it/);
   const review = await t.editor.editReview(owner);
   assert.equal(review.isError, true);
-  assert.match(review.text, /Title for search/);
+  assert.match(review.text, /Title on Google/);
   await t.editor.editDiscard(owner);
   const brand = JSON.parse(t.github.filesOn("main")["src/content/brand.json"]) as { colors: Record<string, string> };
   ok(await save(t, BRAND_TARGET, "/colors/accent", "#b91c1c"));

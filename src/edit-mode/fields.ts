@@ -15,6 +15,8 @@ export type EditableText = {
   required: boolean;
   /** Why the limit exists, shown with a refusal (build 7). */
   why?: string;
+  /** A line under the box's name that says what it is, shown all the time. */
+  help?: string;
   /** What the typing card's Format row offers for this text; absent means nothing (no Format button). */
   format?: readonly Format[];
 } & Partial<OwnerNames>;

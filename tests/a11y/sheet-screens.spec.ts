@@ -146,7 +146,7 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
   await sheet(page).getByRole("button", { name: "Back", exact: true }).tap();
   const pages = await openScreen(page, dlg, "Switch page", true);
   await snap("12-page");
-  const meta = pages.getByRole("button", { name: /^Title for search:/ });
+  const meta = pages.getByRole("button", { name: /^Title on Google:/ });
   if ((await meta.count()) > 0) {
     await meta.tap();
     await expect(sheet(page, "This page")).toBeVisible();
