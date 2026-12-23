@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { nextThing } from "./owner-note/rules.mjs";
-import { noteProblems, buildNote, renderNoteEmail, renderOwnerNote, renderReview, wordCount, noteText } from "./owner-note/render.mjs";
+import { OWNER_WORD_LIMIT, noteProblems, buildNote, renderNoteEmail, renderOwnerNote, renderReview, wordCount, noteText } from "./owner-note/render.mjs";
 import { gatherGithub, gatherGoogle, gatherKv, gatherLighthouse, mergeParts, spawnRunner } from "./owner-note/sources.mjs";
 import { worthALook } from "./owner-note/worth-a-look.mjs";
 
@@ -61,7 +61,8 @@ export async function buildData({ args, siteConfig, handoff, deps }) {
   const data = { month: args.month, plan, from, editMode: siteConfig.editor?.enabled === true && siteConfig.editor?.editMode?.enabled === true, ...merged, suggestions: plan === "plus" ? deps.suggestions ?? [] : [] };
   data.next = nextThing(data);
   const worth = worthALook({ month: args.month, siteConfig, ...(deps.contentDir ? { contentDir: deps.contentDir } : {}) });
-  if (worth !== undefined) data.worth = worth;
+  // An extra: it is left out of a note it would take past the word limit, so it can never be why a note is not saved.
+  if (worth !== undefined && wordCount(noteText(buildNote({ ...data, worth }))) < OWNER_WORD_LIMIT) data.worth = worth;
   return data;
 }
 

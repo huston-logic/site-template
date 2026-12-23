@@ -143,9 +143,55 @@ describe("the read", () => {
     site.built(moments({ notice, specialHours: [], events: [], pages: [], registry: [], timeZone: "UTC" }, 0));
     const [nudge] = await site.ask();
     assert.equal(nudge.question, "Your announcement ended on March 8 and still shows.");
-    assert.deepEqual((await site.answer(nudge.id, "show")).body.go, { screen: "announcement", pointer: "settings:notice/text", job: "announcement" });
-    assert.equal((await site.json("/owner/edit/draft", { page: "settings:notice", pointer: "/text", value: "" })).status, 200);
+    const done = await site.answer(nudge.id, "take-down");
+    assert.equal(done.body.go, undefined);
+    assert.equal(done.body.count, 1);
+    assert.deepEqual(done.body.nudges, []);
+    const { edits } = await draftOf(site);
+    assert.deepEqual(edits.map(({ page: at, pointer, value }) => [at, pointer, value]), [["settings:notice", "/text", ""]]);
     assert.deepEqual(await site.ask(), []);
+  });
+
+  const offer = (endsOn: string | null) => ({ type: "offer", content: { heading: "Two for one through March 7, 2026", body: "Say the word at the counter.", ...(endsOn === null ? {} : { endsOn }) } });
+  const offerPage = (endsOn: string | null) => ({ "src/content/pages/visit.json": page("/visit", "Visit", 1, [offer(endsOn)]) });
+  const waitsFor = (endsOn: string) => moments({ notice: null, specialHours: [], events: [], pages: [{ status: "live", blocks: [offer(endsOn)] }], registry: [{ type: "offer", endsOn: "endsOn" }], timeZone: "UTC" }, 0);
+
+  test("an offer whose last day has passed: asked about while the live build still shows it, and nothing in it is", async () => {
+    const site = await make(offerPage("2026-03-08"), QUIET);
+    assert.deepEqual(await site.ask(), [], "its words hold a passed date, but visitors no longer see them");
+    site.built(waitsFor("2026-03-08"));
+    const [nudge, ...rest] = await site.ask();
+    assert.equal(nudge.question, "Your offer ended on March 8 and still shows. Publish to take it down?");
+    assert.deepEqual(nudge.answers.map(({ label }) => label), ["Yes", "Not now"]);
+    assert.equal(rest.length, 0);
+    const running = await make(offerPage("2026-03-20"), QUIET);
+    assert.deepEqual(questions(await running.ask()), ["Your Visit page says 'Two for one through March 7, 2026'. That date has passed."], "an offer that still runs is read like any part of the page");
+  });
+
+  test("Yes to an ended offer leads to publishing: with nothing waiting the offer is hidden first, with a change waiting nothing is added", async () => {
+    const site = await make(offerPage("2026-03-08"), QUIET);
+    site.built(waitsFor("2026-03-08"));
+    const [nudge] = await site.ask();
+    const done = await site.answer(nudge.id, "publish");
+    assert.deepEqual(done.body.go, { screen: "publish", job: "publish" });
+    assert.equal(done.body.count, 1);
+    assert.deepEqual((await draftOf(site)).edits.map(({ page: at, pointer, value }) => [at, pointer, value]), [["/visit", "/blocks/1/hidden", true]]);
+    assert.deepEqual(await site.ask(), []);
+
+    const busy = await make(offerPage("2026-03-08"), QUIET);
+    busy.built(waitsFor("2026-03-08"));
+    assert.equal((await busy.json("/owner/edit/draft", { page: "/visit", pointer: "/blocks/0/content/title", value: "Come and see us" })).status, 200);
+    const tapped = await busy.tap({ nudge: nudge.id, answer: "publish" });
+    assert.equal(tapped.headers.get("location"), "/owner/edit?job=publish");
+    assert.equal((await draftOf(busy)).count, 1);
+  });
+
+  test("another last day in the draft settles it", async () => {
+    const site = await make(offerPage("2026-03-08"), QUIET);
+    site.built(waitsFor("2026-03-08"));
+    assert.equal((await site.ask()).length, 1);
+    assert.equal((await site.json("/owner/edit/draft", { page: "/visit", pointer: "/blocks/1/content/endsOn", value: "2026-03-20" })).status, 200);
+    assert.ok(!questions(await site.ask()).some((question) => question.startsWith("Your offer")));
   });
 
   test("an event that is over, only while the live build still lists it", async () => {
@@ -224,7 +270,7 @@ describe("the answers", () => {
     const done = await site.answer(THANKS, "closed");
     assert.equal(done.body.announced, true);
     assert.equal(done.body.text, "Closed Thursday, November 26.");
-    assert.equal((await draftOf(site)).count, 3);
+    assert.equal((await draftOf(site)).count, 1, "the day off and its announcement are one change");
   });
 
   test("where an announcement is showing, on a site with no hours, Yes saves nothing and opens the closure screen on that day", async () => {
@@ -398,13 +444,36 @@ describe("the switch and the guards", () => {
 });
 
 describe("the owner home's card", () => {
-  test("a question, its answers as plain forms, above the tiles; the address asks nothing of a script", async () => {
+  test("a question, its answers as plain forms, under Edit this site and above Quick changes; the address asks nothing of a script", async () => {
     const site = await make(WITH_HOURS, WEDNESDAY);
     const home = await site.home();
-    assert.ok(home.indexOf("A quick question") < home.indexOf("Edit this site"));
+    const [edit, card, quick, guide] = [">Edit this site<", "A quick question", "What do you want to do?", "Your guide"].map((words) => home.indexOf(words));
+    assert.ok(edit > 0 && edit < card && card < quick && quick < guide);
     assert.match(home, /<h3>Thursday, November 26 is Thanksgiving\. Are you closed\?<\/h3>/);
     assert.equal(home.match(/action="\/owner\/nudge"/g)?.length, 3);
     assert.match(home, /<input type="hidden" name="nudge" value="holiday:thanksgiving:2026"><input type="hidden" name="answer" value="closed">/);
+  });
+
+  test("the two cards share one read of the site, and Quick changes stands when the questions fail", async () => {
+    const reads = async (site: Site): Promise<number> => {
+      const { github } = site.rig.t;
+      const base = github.headOfMain.bind(github);
+      let count = 0;
+      github.headOfMain = () => {
+        count += 1;
+        return base();
+      };
+      assert.match(await site.home(), /What do you want to do\?/);
+      github.headOfMain = base;
+      return count;
+    };
+    const on = await reads(await make(WITH_HOURS, WEDNESDAY));
+    assert.equal(on, await reads(await make(WITH_HOURS, WEDNESDAY, { nudges: false })));
+    const failing = await make(WITH_HOURS, WEDNESDAY);
+    failing.rig.t.editor.nudgeSite = () => Promise.reject(new Error("no"));
+    const home = await failing.home();
+    assert.match(home, /What do you want to do\?/);
+    assert.doesNotMatch(home, /A quick question/);
   });
 
   test("without a question the page is the one with the switch off, to the byte", async () => {

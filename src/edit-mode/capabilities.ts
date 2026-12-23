@@ -188,7 +188,7 @@ const realDate = (value: string): boolean => {
 };
 
 /** Ids that are not jobs: the whole list, the change list, and the closure screen (which may start on a date). */
-export const OTHER_TARGETS: readonly string[] = ["list", "changes", "closure"];
+export const OTHER_TARGETS: readonly string[] = ["list", "changes", "publish", "closure"];
 
 /**
  * The URL fragment that takes a job to the editor's page (`#hl-job=<id>`, and `&date=` for the closure screen), or "" when

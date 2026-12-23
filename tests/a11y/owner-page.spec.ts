@@ -104,7 +104,7 @@ for (const [state, html] of Object.entries(states)) {
   }
 }
 
-test("the questions: two cards above the tiles, 44px buttons that say what they answer", async ({ page }) => {
+test("the questions: two cards between Edit this site and the other tiles, 44px buttons that say what they answer", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.setContent(states["home with questions"]);
   await expect(page.getByRole("heading", { name: "A quick question", level: 2 })).toBeVisible();
@@ -113,8 +113,10 @@ test("the questions: two cards above the tiles, 44px buttons that say what they 
   await expect(page.getByRole("button", { name: "Yes, closed: Thursday is Thanksgiving. Are you closed?" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Not now/ })).toHaveCount(2);
   for (const button of await cards.getByRole("button").all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const edit = (await page.locator(".tile").first().boundingBox())!;
+  expect((await page.getByRole("heading", { name: "A quick question" }).boundingBox())!.y - (edit.y + edit.height)).toBeGreaterThanOrEqual(16);
   const last = (await cards.last().boundingBox())!;
-  const tile = (await page.locator(".tile").first().boundingBox())!;
+  const tile = (await page.locator(".tile").nth(1).boundingBox())!;
   expect(tile.y - (last.y + last.height)).toBeGreaterThanOrEqual(16);
 });
 
@@ -229,6 +231,30 @@ test("a plain form on the owner page is accepted with the headers a real browser
   } finally {
     server.close();
   }
+});
+
+test.describe("the site's questions with JavaScript off", () => {
+  test.use({ javaScriptEnabled: false });
+  test("the answers are plain forms: Yes saves the day off, and the home says it is not published", async ({ page }) => {
+    const rig = await makeRig(pageFiles(), { nudges: {}, now: "2026-12-20T18:00:00.000Z" });
+    const server = await serveOwner(rig);
+    try {
+      for (const [width, height] of [[1280, 900], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        await page.goto(`${server.base}/owner`);
+        await expect(page.getByRole("heading", { name: "Friday is Christmas Day. Are you closed?" })).toBeVisible();
+        const tops = await Promise.all(["Edit this site", "A quick question", "What do you want to do?", "Your guide"].map(async (name) => (await page.getByRole("heading", { name, exact: true }).boundingBox())!.y));
+        expect(tops).toEqual([...tops].sort((a, b) => a - b));
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/owner-home-nojs-${width}.png`, fullPage: true });
+      }
+      await page.getByRole("button", { name: "Yes, closed: Friday is Christmas Day. Are you closed?" }).click();
+      await expect(page.getByText("Saved, not published. Choose Edit this site to publish it.")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Friday is Christmas Day. Are you closed?" })).toHaveCount(0);
+      expect(server.posts.map(({ status }) => status)).toEqual([303]);
+    } finally {
+      server.close();
+    }
+  });
 });
 
 const attr = (value: string): string => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

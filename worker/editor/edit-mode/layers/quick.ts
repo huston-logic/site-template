@@ -397,6 +397,7 @@ export const QUICK_SCRIPT = `
   function quickArrive(wanted) {
     if (dead || session || sh.open) return;
     if (wanted.id === "changes") { openChanges(); return; }
+    if (wanted.id === "publish") { reviewDraft(); return; }
     if (wanted.id === "list") { openSheet(quickCtx(), "quick"); return; }
     /* "closure": the screen for one day, filled in when a date came with it. */
     var job = wanted.id === "closure" ? { id: "closure", go: { screen: "closure" } } : quickJob(wanted.id);

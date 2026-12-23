@@ -32,7 +32,7 @@ export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 
 // The Worker's fakes are loaded by a variable path, so the site's type check (which leaves worker/ to its own tsconfig) does not read them.
 export interface OwnerRig {
-  t: { github: { merge(change: number): void; pulls: readonly { mergeCommitSha: string | null }[] }; assets: { commit: string | null } };
+  t: { github: { merge(change: number): void; pulls: readonly { mergeCommitSha: string | null }[] }; assets: { commit: string | null; fetch(request: Request | globalThis.Request): Promise<Response> } };
   handle(request: Request | globalThis.Request): Promise<Response>;
 }
 export interface RigOptions {
@@ -41,6 +41,10 @@ export interface RigOptions {
   /** A scripted mock big build runner (worker/editor/edit-mode/ask/big-build.ts). */
   bigRunner?: unknown;
   assets?: { fetch(request: Request | globalThis.Request): Promise<Response> };
+  /** Turns the site's questions on, for this country's holidays (US when it names none). */
+  nudges?: { country?: string };
+  /** The Worker's clock (ISO); it stands still. */
+  now?: string;
 }
 interface Rigs {
   makeOwnerRig(pages: Record<string, string>, options?: RigOptions): Promise<OwnerRig>;

@@ -91,7 +91,26 @@ describe("a draft left waiting", () => {
   });
 });
 
+test("the holiday window can be longer, for the demo", () => {
+  assert.deepEqual(questions({ holidayDays: 80 }), ["Monday, May 25 is Memorial Day. Are you closed?"]);
+  assert.equal(nudgesFor(input({ holidayDays: 365 })).length, 10, "every holiday but July 4, a Saturday, when this shop is closed anyway");
+});
+
 describe("something that has ended or passed", () => {
+  test("an offer, from the day after its last day", () => {
+    const ended = (endsOn: string) => nudgesFor(input({ offers: [{ page: "/", block: 2, endsOn }] }));
+    assert.deepEqual(ended(QUIET), []);
+    assert.deepEqual(ended("2026-03-08"), [
+      {
+        id: "ended:offer:/:2:2026-03-08",
+        question: "Your offer ended on March 8 and still shows. Publish to take it down?",
+        note: "The offer ended on March 8 and still shows.",
+        answers: [{ id: "publish", label: "Yes" }, { id: "not-now", label: "Not now" }],
+        data: { page: "/", block: "2", endsOn: "2026-03-08" },
+      },
+    ]);
+  });
+
   test("an announcement after its last day, never on it", () => {
     const today = "2027-01-06";
     const ended = (endsOn: string | null, words = "Closed for the holidays") => questions({ today, country: "ZZ", notice: { text: words, endsOn } });
@@ -101,7 +120,7 @@ describe("something that has ended or passed", () => {
     assert.deepEqual(ended(null), []);
     assert.deepEqual(ended("2027-01-05", " "), []);
     const [nudge] = nudgesFor(input({ today, country: "ZZ", notice: { text: "Closed", endsOn: "2027-01-05" } }));
-    assert.deepEqual(nudge.answers, [{ id: "show", label: "Take it down" }, { id: "not-now", label: "Not now" }]);
+    assert.deepEqual(nudge.answers, [{ id: "take-down", label: "Take it down" }, { id: "not-now", label: "Not now" }]);
     assert.equal(nudge.note, "The announcement ended on January 5 and still shows.");
   });
 

@@ -56,7 +56,7 @@ export interface HomeData extends PageBase {
   uploads?: UploadsSection;
   /** True while Edit mode is on: the page offers the "Edit this site" link. */
   editMode?: boolean;
-  /** The first of the Quick changes jobs, offered as links above the tiles while Edit mode is on. */
+  /** The first of the Quick changes jobs, offered as links between "Edit this site" and the other tiles while Edit mode is on. */
   jobs?: QuickJob[];
   /** The ask box's month so far, only while the box is on: counts and an estimate, never words. */
   ask?: { usage: AskUsage; monthlyCredits: number };
@@ -481,8 +481,8 @@ const HOME_SCREEN_TIP = `<details class="tip">
 </details>
 `;
 
-/** The four tiles. With a Quick changes card, "Edit this site" comes first and full width, then the card, then the other three. */
-function homeTiles(editMode: boolean, quick: string): string {
+/** The four tiles. With a card (the site's questions, Quick changes), "Edit this site" comes first and full width, then the cards, then the other three. */
+function homeTiles(editMode: boolean, cards: string): string {
   const tile = (href: string, name: string, line: string, tone?: string): string => `<li class="card tile"${tone ? ` data-tone="${tone}"` : ""}><h2><a href="${e(href)}">${e(name)}</a></h2><p>${e(line)}</p></li>`;
   const list = (kind: string, items: string): string => `<ul class="tiles ${kind}plain" role="list">
 ${items}
@@ -491,9 +491,9 @@ ${items}
   const rest = `${tile("/owner/guide", "Your guide", "How your site works and how to change it.")}
 ${tile("/owner/notes", "Your notes", "A short note on your site each month.")}
 ${tile("/owner/connections", "Connections", "What is connected to your site.")}`;
-  if (quick === "") return list("", `${first}\n${rest}`);
+  if (cards === "") return list("", `${first}\n${rest}`);
   return `${list("lead ", first)}
-${quick}${list("rest ", rest)}`;
+${cards}${list("rest ", rest)}`;
 }
 
 /** "What do you want to do?": the most common jobs as plain links into Edit mode, then the whole list. Nothing when there is no job to offer. */
@@ -516,7 +516,7 @@ ${link("/owner/edit?job=list", "More things you can do")}
 }
 
 /** Sent only with the card, so a home with no question is the same page as before. */
-const NUDGE_CSS = ".questions{margin:0 0 2rem}\n.questions h3{font-size:1.1875rem}\n";
+const NUDGE_CSS = ".ask-head{margin-top:1.5rem}\n.questions{margin:0 0 1.5rem}\n.questions h3{font-size:1.1875rem}\n";
 
 /** Said once: uploads.js takes the flag out of the address, so a reload does not repeat it. */
 const SAVED_NOTE = `<p class="results" id="saved-note" role="status">Saved, not published. Choose Edit this site to publish it.</p>\n`;
@@ -537,7 +537,7 @@ function nudgeCard(nudges: readonly Nudge[]): string {
 <div class="actions">${forms}</div>
 </li>`;
   };
-  return `<h2>A quick question</h2>
+  return `<h2 class="ask-head">A quick question</h2>
 <ul class="list questions" role="list">
 ${nudges.map(item).join("\n")}
 </ul>
@@ -557,10 +557,10 @@ export function renderOwnerHome(data: HomeData): string {
       : data.changes.length === 0
         ? `<p class="quiet">No changes yet.</p>`
         : `<div class="panel"><ol class="list" role="list">${data.changes.map(changeItem).join("\n")}</ol></div>`;
-  const tiles = homeTiles(data.editMode === true, data.editMode === true ? quickCard(data.jobs ?? []) : "");
+  const tiles = homeTiles(data.editMode === true, `${nudgeCard(data.nudges ?? [])}${data.editMode === true ? quickCard(data.jobs ?? []) : ""}`);
   const ask = data.ask ? askSection(data.ask) : "";
   const body = `<h1>Your site</h1>
-${data.saved ? SAVED_NOTE : ""}${nudgeCard(data.nudges ?? [])}${tiles}
+${data.saved ? SAVED_NOTE : ""}${tiles}
 ${HOME_SCREEN_TIP}<div class="split">
 <div>
 <div class="sec">

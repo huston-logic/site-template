@@ -3,6 +3,7 @@
 // shared by the site's owners) and `nudge:<ownerKey>` (what that owner hid, and until when); nothing personal is in either.
 import { nudgesFor, pickNudges, type Nudge, type NudgeAnswer, type NudgeFacts, type NudgeInput } from "../../../src/nudges/rules.ts";
 import { dayAfter, isDay } from "../../../src/settings/special-hours.ts";
+import type { QuickJob } from "../../../src/edit-mode/capabilities.ts";
 import { isObject } from "../json.ts";
 import { ownerKey } from "../owner-id.ts";
 import type { Owner, ToolResult } from "../types.ts";
@@ -12,6 +13,8 @@ import type { ClosureSaveData, DraftKv, DraftMethods } from "./drafts.ts";
 export type NudgeSite = Omit<NudgeInput, "country" | "facts"> & {
   /** Whether a live page shows the opening hours; without one a closure is said by the announcement (`saveClosure`). */
   showsHours: boolean;
+  /** The Quick changes jobs, from the same read of the site, for the owner home's other card. */
+  jobs: QuickJob[];
 };
 
 export const NUDGE_SITE_KEY = "nudge:site";
@@ -21,9 +24,9 @@ export const NOT_NOW_DAYS = 30;
 const SETTLED = "That question is already settled.";
 const NOT_KEPT = "That wasn't saved. Try again in a moment.";
 
-/** Where the browser goes to carry out an answer: a screen, a page and the thing on it, and the job that opens the same place: one of src/edit-mode/jobs.ts, or "changes" (the change list) or "closure" (Closed or different hours, on `date`). */
+/** Where the browser goes to carry out an answer: a screen, a page and the thing on it, and the job that opens the same place: one of src/edit-mode/jobs.ts, or "changes" (the change list), "publish" (the review before publishing) or "closure" (Closed or different hours, on `date`). */
 export interface NudgeGo {
-  screen?: "changes" | "announcement" | "hours" | "closure";
+  screen?: "changes" | "publish" | "announcement" | "hours" | "closure";
   page?: string;
   /** On `page`, a pointer in the page file; else the full key of a document's field ("settings:notice/text", "item:events/<slug>/name"). */
   pointer?: string;
@@ -33,7 +36,7 @@ export interface NudgeGo {
 }
 
 export type NudgeReply =
-  | { ok: true; nudges: Nudge[]; go?: NudgeGo; closure?: ClosureSaveData }
+  | { ok: true; nudges: Nudge[]; go?: NudgeGo; closure?: ClosureSaveData; /** The answer made a draft change: how many now wait. */ count?: number }
   /** `settled`: the question is not being asked any more (or never was), so nothing was done. */
   | { ok: false; message: string; settled: true; nudges: Nudge[] }
   | { ok: false; message: string; settled: false; problems: string[] };
@@ -57,21 +60,21 @@ const parseSnoozes = (value: unknown): Record<string, string> => (isObject(value
 
 function goFor(nudge: Nudge, answer: NudgeAnswer): NudgeGo {
   const { page, pointer, item } = nudge.data ?? {};
+  if (nudge.id.startsWith("ended:offer:")) return { screen: "publish", job: "publish" };
   if (answer === "publish") return { screen: "changes", job: "changes" };
   if (answer === "change-hours") return { screen: "hours", job: "regular-hours" };
   if (answer === "add-photos") return { page, job: "gallery-photos" };
-  if (nudge.id.startsWith("ended:notice:")) return { screen: "announcement", pointer: "settings:notice/text", job: "announcement" };
   if (item !== undefined) return { page, pointer: `item:${item}/name` };
   return { page, pointer };
 }
 
 export interface NudgeDesk {
   /** The questions to show this owner now, at most two, and how many of their changes are not published. Remembers the day the first time it runs on a site. */
-  list(owner: Owner): Promise<ToolResult<{ nudges: Nudge[]; waiting: number } | null>>;
+  list(owner: Owner): Promise<ToolResult<{ nudges: Nudge[]; waiting: number; jobs: QuickJob[] } | null>>;
   answer(owner: Owner, id: unknown, answer: unknown): Promise<NudgeReply>;
 }
 
-export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethods, "nudgeSite" | "saveClosure">; kv: DraftKv; country: string }): NudgeDesk {
+export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethods, "nudgeSite" | "saveClosure" | "editSave">; kv: DraftKv; country: string }): NudgeDesk {
   /** One read of the site and of both keys. `fresh` when the site had never been seen. */
   async function look(owner: Owner) {
     const snoozeKey = await nudgeOwnerKey(owner);
@@ -89,7 +92,7 @@ export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethod
       if (!seen.ok) return { text: seen.message, data: null, isError: true };
       // Two pages opened in the same second may both write it, and KV can refuse the second: the first one stands.
       if (seen.fresh) await remember(seen.facts).catch(() => undefined);
-      return { text: "The site's questions.", data: { nudges: pickNudges(every(seen.site, seen.facts), seen.snoozes, seen.site.today), waiting: seen.site.draft?.count ?? 0 } };
+      return { text: "The site's questions.", data: { nudges: pickNudges(every(seen.site, seen.facts), seen.snoozes, seen.site.today), waiting: seen.site.draft?.count ?? 0, jobs: seen.site.jobs } };
     },
 
     async answer(owner, id, answer) {
@@ -104,6 +107,15 @@ export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethod
       if (nudge === undefined || offered === undefined) return { ok: false, settled: true, message: SETTLED, nudges: pickNudges(every(site, facts), snoozes, today) };
       const data = nudge.data ?? {};
 
+      /** The questions left once a change is saved. Nothing in here may turn the answer into an error. */
+      const afterSave = async (): Promise<Nudge[]> => {
+        if (fresh) await remember(facts).catch(() => undefined);
+        // The draft has just changed, so the site is looked at again; the question answered is left out whatever that read says.
+        const after = await editor.nudgeSite(owner).catch(() => null);
+        const rest = after === null || after.isError || after.data === null ? every(site, facts) : every(after.data, facts);
+        return pickNudges(rest.filter((entry) => entry.id !== nudge.id), snoozes, today);
+      };
+
       if (offered.id === "closed" && !site.showsHours && announcing(site)) {
         // The announcement is the only place such a site can say it, and there is one: the closure screen shows what would be replaced first.
         return { ok: true, nudges: pickNudges(every(site, facts), snoozes, today), go: { screen: "closure", job: "closure", date: data.date } };
@@ -115,12 +127,18 @@ export function createNudges({ editor, kv, country }: { editor: Pick<DraftMethod
           const problems = saved.data !== null && "problems" in saved.data ? saved.data.problems : [saved.text];
           return { ok: false, settled: false, message: saved.text, problems };
         }
-        // The closure is saved, so nothing after this may turn the answer into an error.
-        if (fresh) await remember(facts).catch(() => undefined);
-        // The draft has just changed, so the site is looked at again; the question answered is left out whatever that read says.
-        const after = await editor.nudgeSite(owner).catch(() => null);
-        const rest = after === null || after.isError || after.data === null ? every(site, facts) : every(after.data, facts);
-        return { ok: true, closure: saved.data, nudges: pickNudges(rest.filter((entry) => entry.id !== nudge.id), snoozes, today) };
+        return { ok: true, closure: saved.data, count: saved.data.count, nudges: await afterSave() };
+      }
+
+      // An announcement comes down in one tap. An offer goes by itself at the next publish, so with nothing else to publish it is hidden: that is the change to publish.
+      const offer = nudge.id.startsWith("ended:offer:");
+      if (offered.id === "take-down" || (offer && offered.id === "publish" && (site.draft?.count ?? 0) === 0)) {
+        const saved = await editor.editSave(owner, offer ? { page: data.page, pointer: `/blocks/${data.block}/hidden`, value: true } : { page: "settings:notice", pointer: "/text", value: "" });
+        if (saved.isError || saved.data === null || "problems" in saved.data) {
+          const problems = saved.data !== null && "problems" in saved.data ? saved.data.problems : [saved.text];
+          return { ok: false, settled: false, message: saved.text, problems };
+        }
+        return { ok: true, count: saved.data.count, nudges: await afterSave(), ...(offer ? { go: goFor(nudge, offered.id) } : {}) };
       }
 
       const recorded = offered.id === "open" || offered.id === "hours-ok" || offered.id === "not-now";

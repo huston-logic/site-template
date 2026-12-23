@@ -1,0 +1,94 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { siteConfig } from "../../site.config";
+import { todayIn } from "../../src/settings/notice";
+import { activate, axeClean, expectNoWrites, isTouch, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { announcement, dayAfter, SAMPLE, special } from "./hours-support";
+import { answer, expectLineFits, question, shot, undoButton } from "./nudges-support";
+
+// Edit mode build 12, PR 7 in the demo: the site's questions, worked out in the tab from the sample page's own data. Nothing is asked of
+// /owner/ and nothing is written anywhere.
+// The sample's offer always runs three weeks from the build, so on these days of March 2026 nothing has ended and no holiday is near.
+const TODAY = todayIn(siteConfig.business.timeZone, new Date());
+const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode demo" });
+const at = (day: string): Date => new Date(`${day}T18:00:00.000Z`);
+
+let seen: ReturnType<typeof watch> = [];
+async function open(page: Page, touch: boolean, day: string): Promise<void> {
+  await page.setViewportSize(touch ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  await page.clock.setFixedTime(at(day));
+  await page.goto(`${SAMPLE}?try-it`);
+  await expect(bar(page).getByRole("button", { name: "Quick changes" })).toBeVisible();
+}
+test.beforeEach(async ({ page, browserName }) => {
+  await webkitHeaders(page, browserName);
+  seen = watch(page);
+});
+test.afterEach(() => {
+  expectNoWrites(seen);
+  expect(seen.filter((request) => new URL(request.url()).pathname.startsWith("/owner/"))).toEqual([]);
+});
+
+test("far from any holiday the next one is asked about; Yes changes the tab, with Undo", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, touch, "2026-03-10");
+  await expect(question(page)).toContainText("Monday, May 25 is Memorial Day. Are you closed?");
+  await expectLineFits(page);
+  await axeClean(page);
+  await shot(page, `demo-line-${testInfo.project.name}`);
+  await activate(page, answer(page, "Yes, closed"), touch);
+  await expect(undoButton(page)).toBeVisible();
+  await expect(page.getByText("Saved. It goes on your site when you tap Publish.")).toHaveCount(0);
+  await expect(bar(page).getByRole("button", { name: "1 change", exact: true })).toBeVisible();
+  await expect(special(page)).toContainText("Monday, May 25");
+  await activate(page, undoButton(page), touch);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await expect(question(page)).toContainText("Memorial Day", { timeout: 20_000 });
+});
+
+test("open as usual and Not now stay answered in this tab, and one question always shows after a reload", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, touch, "2026-03-10");
+  await activate(page, answer(page, "No, open as usual"), touch);
+  await expect(question(page)).toContainText("Juneteenth");
+  await activate(page, answer(page, "Not now"), touch);
+  await expect(question(page)).toBeHidden();
+  await page.reload();
+  await expect(question(page)).toBeVisible();
+  await expect(question(page)).not.toContainText(/Memorial Day|Juneteenth/);
+});
+
+test("the sample's offer after its last day: Yes hides it here and says where publishing is", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  // A holiday near that day is asked about first.
+  await open(page, touch, dayAfter(TODAY, 25));
+  for (let near = 0; near < 3; near++) {
+    await expect(question(page)).toBeVisible();
+    if ((await question(page).textContent())?.includes("offer")) break;
+    await activate(page, answer(page, "No, open as usual"), touch);
+    await page.reload();
+    await expect(question(page)).toBeVisible();
+  }
+  await expect(question(page)).toContainText(/Your offer ended on .+ and still shows\. Publish to take it down\?/);
+  await activate(page, answer(page, "Yes"), touch);
+  await expect(page.getByText("This is a demo. On your own site, this is where you publish.").first()).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: "1 change", exact: true })).toBeVisible();
+});
+
+test("the sample's announcement after its last day: Take it down is one change with Undo", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, touch, "2026-03-10");
+  await expect(question(page)).toBeVisible();
+  await activate(page, bar(page).getByRole("button", { name: "Quick changes" }), touch);
+  await activate(page, sheet(page).locator('[data-act="job-announcement"]'), touch);
+  const view = sheet(page, "Announcement");
+  await view.getByLabel("Show until").fill("2026-03-12");
+  await activate(page, view.getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(view.locator("p").filter({ hasText: "Saved, not published." })).toBeVisible();
+  await page.clock.setFixedTime(at("2026-03-14"));
+  await page.reload();
+  await expect(question(page)).toContainText("Your announcement ended on March 12 and still shows.");
+  await activate(page, answer(page, "Take it down"), touch);
+  await expect(undoButton(page)).toBeVisible();
+  await expect(announcement(page)).toHaveText("This line will be removed");
+  await axeClean(page);
+});

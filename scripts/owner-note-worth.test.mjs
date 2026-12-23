@@ -101,3 +101,21 @@ test("buildData reads the line from the site's files alone, and it reaches the w
   const out = writeOutputs(mkdtempSync(join(tmpdir(), "worth-out-")), data);
   assert.match(readFileSync(join(out, "note.html"), "utf8"), /Worth a look/);
 });
+
+test("a note with no room for the line goes without it, and can still be saved", async () => {
+  const offline = async () => ({ code: 1, stdout: Buffer.alloc(0), stderr: "no" });
+  const make = (words) =>
+    buildData({
+      args: { month: "2026-11", repo: "example/site", kv: false },
+      siteConfig: { editor: { enabled: false }, reports: {} },
+      handoff: { plan: "plus", from: { name: "Pat", business: "Example" } },
+      deps: { run: offline, getToken: async () => null, fetch: () => assert.fail("no network"), contentDir: content([home([hero("Open house March 3, 2026")])]), suggestions: [Array(words).fill("word").join(" ")] },
+    });
+  const base = wordCount(noteText(buildNote({ ...(await make(1)), worth: undefined })));
+  // One word under the limit without the line.
+  const full = await make(OWNER_WORD_LIMIT - base);
+  assert.equal("worth" in full, false);
+  assert.equal(wordCount(noteText(buildNote(full))), OWNER_WORD_LIMIT - 1);
+  assert.deepEqual(noteProblems(buildNote(full)), []);
+  assert.equal((await make(1)).worth, PASSED);
+});

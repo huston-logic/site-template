@@ -1,12 +1,12 @@
 // The questions the site asks its owner (build 12, 8.2): a pure function of the site's own files, the owner's draft and what is remembered.
 // No AI, no clock of its own (today is passed in), and a nudge never changes the site by itself. The Worker, the demo and the monthly note
-// share it. It imports only import-free rules, and its own names start with "nudge", so scripts/brand-judge.mjs can put these files in one scope.
+// share it. It imports only import-free rules, and its own names start with "nudge", so scripts/shared-rules.mjs can put these files in one scope (`HLNudges` in the editor).
 import { checkHours, formatHours, type Hours } from "../settings/business-facts.ts";
 import { currentSpecialHours, dayAfter, formatDates, isDay, shortDate, weekdayName } from "../settings/special-hours.ts";
 import { datesInWords } from "./dates-in-words.ts";
 import { holidaysBetween } from "./holidays.ts";
 
-export type NudgeAnswer = "closed" | "open" | "publish" | "show" | "hours-ok" | "change-hours" | "add-photos" | "not-now";
+export type NudgeAnswer = "closed" | "open" | "publish" | "take-down" | "show" | "hours-ok" | "change-hours" | "add-photos" | "not-now";
 
 export type Nudge = {
   /** The same for the same question on every visit: "Not now" is remembered under it. */
@@ -34,6 +34,8 @@ export type NudgeInput = {
   notice: unknown;
   /** The live events that are still in the site's list: `end` is the end, or the start when there is none. `item` ("events/<slug>") and `page` (where the list is) are passed on in the nudge's data. */
   events: { name: string; end: string; item?: string; page?: string }[];
+  /** The live sections with a last day, such as a special offer, that visitors may still see although that day has passed: the page, the section's place on it, and the day. */
+  offers?: { page: string; block: number; endsOn: string }[];
   /** The words on the live pages. */
   texts: { page: string; pageName: string; pointer: string; text: string }[];
   /** The page with the site's photo gallery. */
@@ -41,6 +43,8 @@ export type NudgeInput = {
   /** The owner's unpublished changes, and the instant (ISO) of the last one. */
   draft?: { count: number; lastChange: string };
   facts?: NudgeFacts;
+  /** How far ahead a holiday is asked about; NUDGE_HOLIDAY_DAYS when absent (the demo looks further). */
+  holidayDays?: number;
 };
 
 export const NUDGE_HOLIDAY_DAYS = 14;
@@ -63,10 +67,10 @@ function nudgeHours(business: unknown): Hours | null {
   return nudgeRecord(hours) && checkHours(hours) === null ? (hours as Hours) : null;
 }
 
-function nudgeHolidays({ today, country, business, facts }: NudgeInput): Nudge[] {
+function nudgeHolidays({ today, country, business, facts, holidayDays = NUDGE_HOLIDAY_DAYS }: NudgeInput): Nudge[] {
   const hours = nudgeHours(business);
   const special = currentSpecialHours(nudgeRecord(business) ? business.specialHours : undefined, today);
-  return holidaysBetween(country, today, dayAfter(today, NUDGE_HOLIDAY_DAYS)).flatMap(({ id, name, date }) => {
+  return holidaysBetween(country, today, dayAfter(today, holidayDays)).flatMap(({ id, name, date }) => {
     const year = date.slice(0, 4);
     if (special.some((entry) => entry.from <= date && date <= entry.to)) return [];
     if (facts?.openOn?.includes(`${id}:${year}`)) return [];
@@ -124,12 +128,18 @@ function nudgeQuote(text: string, words: string): string {
   return `${from > 0 ? "\u2026" : ""}${cut}${to < whole.length ? "\u2026" : ""}`;
 }
 
-function nudgeEnded({ today, notice, events, texts }: NudgeInput): Nudge[] {
+function nudgeEnded({ today, notice, events, offers = [], texts }: NudgeInput): Nudge[] {
   const out: Nudge[] = [];
   const takeDown = [{ id: "show", label: "Take it down" }, NUDGE_NOT_NOW] as Nudge["answers"];
   if (nudgeRecord(notice) && typeof notice.text === "string" && notice.text.trim() !== "" && isDay(notice.endsOn) && notice.endsOn < today) {
     const ended = `ended on ${shortDate(notice.endsOn, today)} and still shows.`;
-    out.push({ id: `ended:notice:${notice.endsOn}`, question: `Your announcement ${ended}`, note: `The announcement ${ended}`, answers: takeDown, data: { endsOn: notice.endsOn } });
+    out.push({ id: `ended:notice:${notice.endsOn}`, question: `Your announcement ${ended}`, note: `The announcement ${ended}`, answers: [{ id: "take-down", label: "Take it down" }, NUDGE_NOT_NOW], data: { endsOn: notice.endsOn } });
+  }
+  for (const { page, block, endsOn } of offers) {
+    if (!isDay(endsOn) || endsOn >= today) continue;
+    const ended = `offer ended on ${shortDate(endsOn, today)} and still shows.`;
+    // A build leaves an ended offer out by itself, so publishing is all it takes.
+    out.push({ id: `ended:offer:${page}:${block}:${endsOn}`, question: `Your ${ended} Publish to take it down?`, note: `The ${ended}`, answers: [{ id: "publish", label: "Yes" }, NUDGE_NOT_NOW], data: { page, block: String(block), endsOn } });
   }
   for (const { name, end, item, page } of events) {
     if (!isDay(end.slice(0, 10)) || end.slice(0, 10) >= today) continue;

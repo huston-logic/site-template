@@ -3488,7 +3488,7 @@ function build(deps: DraftDeps): Built {
   }
 
   /** Every section a visitor can see on the live pages as the draft leaves them, with its text fields and their words: nothing hidden or taken out. */
-  function shownSections(snapshot: Snapshot, draft: Draft): { page: PageEntry; type: string; content: unknown; texts: { field: EditableText; pointer: string; value: unknown }[] }[] {
+  function shownSections(snapshot: Snapshot, draft: Draft): { page: PageEntry; type: string; block: number; file: unknown; content: unknown; texts: { field: EditableText; pointer: string; value: unknown }[] }[] {
     const sections: ReturnType<typeof shownSections> = [];
     for (const entry of listPages(snapshot.pages.values())) {
       const page = snapshot.pages.get(entry.path);
@@ -3516,7 +3516,7 @@ function build(deps: DraftDeps): Built {
           const edit = heldAndDraft(draft).filter((item) => item.page === entry.path && item.pointer === pointer).pop();
           texts.push({ field, pointer, value: edit ? edit.value : valueAt(content, field.pointer) });
         }
-        sections.push({ page: entry, type: found.type, content, texts });
+        sections.push({ page: entry, type: found.type, block: index, file: block, content, texts });
       });
     }
     return sections;
@@ -3565,8 +3565,8 @@ function build(deps: DraftDeps): Built {
   const buildWaited = async (): Promise<readonly number[]> => (await deps.builtMoments?.()) ?? [];
 
   /** Whether the live pages still hold this ended thing. A page is made once, at the build: what ended before that is not on it, whatever its file says. */
-  const stillBuilt = (waited: readonly number[], what: { notice?: unknown; events?: readonly unknown[] }): boolean =>
-    moments({ notice: what.notice ?? null, specialHours: [], events: what.events ?? [], pages: [], registry: [], timeZone: deps.timeZone ?? "UTC" }, 0).some((moment) => waited.includes(moment));
+  const stillBuilt = (waited: readonly number[], what: { notice?: unknown; events?: readonly unknown[]; block?: unknown }): boolean =>
+    moments({ notice: what.notice ?? null, specialHours: [], events: what.events ?? [], pages: what.block === undefined ? [] : [{ status: "live", blocks: [what.block] }], registry, timeZone: deps.timeZone ?? "UTC" }, 0).some((moment) => waited.includes(moment));
 
   const sameWords = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" && value.trim().length <= SAME_WORDS_MAX ? value.trim() : null);
   const cutWords = (text: string): string => {
@@ -3591,7 +3591,17 @@ function build(deps: DraftDeps): Built {
         const [snapshot, draft] = await Promise.all([deps.readSite(), load(owner)]);
         const today = todayNow();
         const edits = heldAndDraft(draft);
-        const sections = shownSections(snapshot, draft);
+        const every = shownSections(snapshot, draft);
+        // A section whose last day has passed (a special offer) is not one visitors are meant to read: nothing in it is asked about, only the section itself.
+        const over = every.flatMap(({ page, type, block, file, content }) => {
+          const field = registry.find((definition) => definition.type === type)?.endsOn;
+          if (field === undefined) return [];
+          const edit = edits.filter((item) => item.page === page.path && item.pointer === `/blocks/${block}/content/${field}`).pop();
+          const endsOn = edit ? edit.value : valueAt(content, `/${field}`);
+          return isDay(endsOn) && endsOn < today ? [{ page: page.path, block, endsOn, file }] : [];
+        });
+        const sections = every.filter(({ page, block }) => !over.some((offer) => offer.page === page.path && offer.block === block));
+        const waited = over.length === 0 ? [] : await buildWaited();
         const pageWith = (type: string): string | undefined => sections.find((section) => section.type === type)?.page.path;
         // The change list's own times, else the newest step's: when the owner last changed the draft.
         const times = [...Object.values(draft.stamps ?? {}), Date.parse(draft.top?.undo?.at ?? "")].filter((time) => time > 0);
@@ -3605,6 +3615,8 @@ function build(deps: DraftDeps): Built {
           notice: ended && !stillBuilt(await buildWaited(), { notice }) ? null : notice,
           showsHours: showsHours(snapshot, draft),
           events: await eventsShown(snapshot, draft, pageWith("event-list"), today),
+          offers: over.filter(({ file }) => stillBuilt(waited, { block: file })).map(({ page, block, endsOn }) => ({ page, block, endsOn })),
+          jobs: jobsOf(snapshot).list,
           // A policy's dates are meant to be in the past.
           texts: sections.filter((section) => section.type !== "legal-sections").flatMap(({ page, texts }) => texts.flatMap(({ pointer, value }) => (typeof value === "string" ? [{ page: page.path, pageName: page.name, pointer, text: value }] : []))),
           gallery: gallery === undefined ? null : { page: gallery },

@@ -54,7 +54,7 @@ export function sameSitePath(value: string | null): string | null {
 /** The boot line: JSON on one line, with "<" and the two line separators escaped. No secrets. */
 function bootLine(ctx: EditRouteContext): string {
   const ask: { ask: AskBoot } | Record<string, never> = askService(ctx) ? { ask: { maxAskChars: ASK_LIMITS.maxAskChars, ...(askService(ctx)?.big ? { big: true } : {}) } } : {};
-  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX, ...(ctx.config.fixedMenu ? { fixedMenu: true } : {}), ...(ctx.config.catalog ? { catalog: true } : {}), ...ask };
+  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX, ...(ctx.config.fixedMenu ? { fixedMenu: true } : {}), ...(ctx.config.catalog ? { catalog: true } : {}), ...(nudgesOf(ctx) ? { nudges: true } : {}), ...ask };
   const json = JSON.stringify(boot).replace(/</g, "\\u003c").replace(new RegExp("[" + String.fromCharCode(0x2028, 0x2029) + "]", "g"), (c) => "\\u" + c.charCodeAt(0).toString(16));
   return `var HL_EDIT_BOOT = ${json};\n`;
 }
@@ -178,7 +178,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       const reply = await nudgesOf(ctx)?.answer(owner, body.id, body.answer);
       if (reply === undefined) return no(404, NOT_FOUND);
       if (!reply.ok) return reply.settled ? no(409, reply.message, { settled: true, nudges: reply.nudges }) : no(400, reply.message, { problems: reply.problems });
-      return jsonResponse(200, { ok: true, ...reply.closure, ...(reply.go ? { go: reply.go } : {}), nudges: reply.nudges });
+      return jsonResponse(200, { ok: true, ...reply.closure, ...(reply.count === undefined ? {} : { count: reply.count }), ...(reply.go ? { go: reply.go } : {}), nudges: reply.nudges });
     }
     case "same":
       return answer(await editor.editSame(owner, { value: body.value, page: body.page, pointer: body.pointer }));

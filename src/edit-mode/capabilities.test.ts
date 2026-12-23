@@ -149,6 +149,7 @@ test("the fragment the editor's page reads: a known job, list, changes, or closu
   assert.equal(jobFragment("new-page", null, doable), "#hl-job=new-page");
   assert.equal(jobFragment("list", null, []), "#hl-job=list");
   assert.equal(jobFragment("changes", null, []), "#hl-job=changes");
+  assert.equal(jobFragment("publish", null, []), "#hl-job=publish");
   assert.equal(jobFragment("closure", "2026-12-24", []), "#hl-job=closure&date=2026-12-24");
   assert.equal(jobFragment("closure", null, []), "#hl-job=closure");
   for (const bad of ["2026-13-01", "2026-02-30", "tomorrow", "2026-1-1", "2026-12-24&x=1", ""]) assert.equal(jobFragment("closure", bad, []), "#hl-job=closure", bad);

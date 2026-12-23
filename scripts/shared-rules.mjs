@@ -19,6 +19,7 @@ export const SHARED_RULES = [
   { global: "HLDayOff", entry: "src/edit-mode/day-off.ts", exports: ["closedOffer", "onItsOwn", "partLine", "partsOf", "takenBack"] },
   { global: "HLAddress", entry: "src/settings/tidy-address.ts", exports: ["tidyAddress", "tidySocial"] },
   { global: "HLNewPage", entry: "src/edit-mode/new-page-words.ts", exports: ["newPageWords"] },
+  { global: "HLNudges", entry: "src/nudges/rules.ts", exports: ["nudgesFor", "pickNudges"] },
   { global: "HLClosure", entry: "src/settings/closure-sentence.ts", exports: ["closureName", "closureNotice", "currentSpecialHours", "formatSpecialHours", "isDay", "parseClosure", "shortDate", "specialHoursChanges", "specialHoursProblems", "withSpecialHours"] },
 ];
 

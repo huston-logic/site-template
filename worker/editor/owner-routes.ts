@@ -178,9 +178,11 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const now = ctx.now ?? (() => new Date());
   const home = async (results?: UploadLine[], status = 200): Promise<Response> => {
-    // The questions are an extra: if they cannot be worked out, the page is the same page without them.
-    const [waiting, recent, uploaded, quick, asked] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads(), config.editMode ? editor.quickJobs() : null, nudges?.list(owner).catch(() => null)]);
-    const jobs = quick && !quick.isError && quick.data ? quickCardJobs(quick.data.list) : [];
+    // The questions are an extra: if they cannot be worked out, the page is the same page without them. Their one read of the site also gives the
+    // Quick changes card its jobs; with no questions to work out, that card reads for itself.
+    const questions = nudges?.list(owner).catch(() => null) ?? Promise.resolve(null);
+    const [waiting, recent, uploaded, asked, quick] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads(), questions, questions.then((found) => (config.editMode && !found?.data ? editor.quickJobs() : null))]);
+    const jobs = quickCardJobs(asked?.data?.jobs ?? (quick && !quick.isError && quick.data ? quick.data.list : []));
     const limits = { photoBytes: config.uploads.maxPhotoBytes, pdfBytes: config.uploads.maxPdfBytes, expireDays: config.uploads.expireDays };
     const uploads: UploadsSection = {
       items: uploaded.isError ? null : uploaded.data,
@@ -278,8 +280,8 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 /** Where an answer on the owner home leads: Edit mode, at the page and the job it opens, or back to the home, which says when the answer made a draft. */
 function nudgeTarget(reply: NudgeReply): string {
   if (!reply.ok) return "/owner";
-  const { go, closure } = reply;
-  if (go === undefined) return closure === undefined ? "/owner" : "/owner?saved=draft";
+  const { go, count } = reply;
+  if (go === undefined) return count === undefined ? "/owner" : "/owner?saved=draft";
   const query = [["to", go.page], ["job", go.job], ["date", go.date]].flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`]));
   return `/owner/edit${query.length > 0 ? `?${query.join("&")}` : ""}`;
 }
