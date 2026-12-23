@@ -30,7 +30,7 @@ describe("the try-it editor script", () => {
     const js = tryItEditorJs(opts(false));
     const [boot, ...rest] = js.split("\n");
     const parsed: unknown = JSON.parse((boot as string).replace(/^var HL_EDIT_BOOT = /, "").replace(/;$/, ""));
-    assert.deepEqual(parsed, { colors, uploadsOn: true, photoBytes: TRY_IT_LIMITS.maxPhotoBytes, altMax: ALT_MAX, timeZone: "UTC", tryIt: { ai: false, turnstileSiteKey: null } });
+    assert.deepEqual(parsed, { colors, uploadsOn: true, photoBytes: TRY_IT_LIMITS.maxPhotoBytes, altMax: ALT_MAX, ownPages: true, timeZone: "UTC", tryIt: { ai: false, turnstileSiteKey: null } });
     assert.equal(rest.join("\n"), editScript(TRY_IT_LAYERS).replace(ASK_MARKER + "\n", TRY_IT_SCRIPT + "\n"));
   });
 

@@ -26,6 +26,7 @@ export function arrowMark(char: string): { "data-hl-arrow"?: string } {
 /**
  * The wrapper attributes: the page path on the renderer's root, the block's index in the page file on each block. `own` says the page stands
  * for a made-up site of its own: its business details, announcement and items are that site's, so the owner's editor leaves them alone.
+ * For such a page on a live site. The sample page at /blocks/sample has no need of it: a production build leaves that page out.
  */
 export function pageMark(path: string, own = false): { "data-hl-page"?: string; "data-hl-own"?: string } {
   return EDIT_MARKERS ? { "data-hl-page": path, ...(own ? { "data-hl-own": "" } : {}) } : {};

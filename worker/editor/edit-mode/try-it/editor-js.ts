@@ -34,6 +34,8 @@ function bootLine(opts: TryItEditorOptions): string {
     photoBytes: opts.photoBytes,
     timeZone: opts.timeZone ?? "UTC",
     altMax: ALT_MAX,
+    // Only the demo has the documents of a page that stands for a made-up site of its own (data-hl-own).
+    ownPages: true,
     ...(opts.fixedMenu ? { fixedMenu: true } : {}),
     ...(opts.ai ? { ask: { maxAskChars: ASK_LIMITS.maxAskChars } } : {}),
     tryIt: { ai: opts.ai, turnstileSiteKey: opts.turnstileSiteKey },

@@ -194,6 +194,15 @@ test("the sample is a site of one page: it lists itself alone, its search text c
 
 test("a signed-in owner's editor leaves the made-up business alone: nothing there can change the site's own details", async ({ page, context, browserName }) => {
   await ownerSession(page, context, browserName, pageFiles(), { assets });
+  // The mark a made-up site's page carries on a live site (pageMark's `own`); the sample page itself never ships.
+  await page.route(`**${SAMPLE_PATH}`, async (route) => {
+    if (!route.request().isNavigationRequest()) return route.fallback();
+    const response = await route.fetch();
+    const mark = `data-hl-page="${SAMPLE_PATH}"`;
+    const html = await response.text();
+    expect(html).toContain(mark);
+    await route.fulfill({ response, body: html.replace(mark, `${mark} data-hl-own=""`) });
+  });
   await page.goto(SAMPLE_PATH);
   await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();
   await expect(page.locator("footer")).toContainText(sampleSite.business.phone);
