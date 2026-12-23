@@ -220,6 +220,8 @@ export function reachCases(mode: { open: (page: Page, browserName: string) => Pr
       await page.keyboard.press("Escape");
       await expect(page.locator("[contenteditable=true]")).toHaveCount(0);
       await expect(link).toBeFocused();
+      // The count of the letters goes with the typing.
+      await expect(label).not.toHaveAttribute("aria-describedby", /./);
     }
     // The browser's own shortcut for a link is left alone.
     expect(await link.evaluate((node) => {

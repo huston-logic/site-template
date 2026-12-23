@@ -16,6 +16,8 @@ const files = (site: { notice?: unknown; visit?: boolean; specialHours?: unknown
 /** Words of the page the rig has a file for: what a spec taps to reach More and Ask. */
 const phone = (page: Page): Locator => page.locator('[data-block="business-details"] [data-hl-f="/phone"]');
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
+/** A save that never reached the site, said on the way out. */
+const LOST = "Couldn't reach the site. Not saved yet. Try again, or leave again to drop it.";
 interface Sent { name: string; body: Record<string, unknown> }
 
 /** The rig, on `path`; `sent` holds what the editor posts, and `today` is the date the Worker says it is. */
@@ -411,7 +413,11 @@ test("after Yes the saved line says the hours changed", async ({ page, context, 
   await activate(page, announcement(page), touch);
   await (await typingBox(page, touch)).fill(`Closed ${days(day, day, today)}. Happy holidays!`);
   await press(page.getByRole("button", { name: "Done", exact: true }), touch);
-  await activate(page, bar(page).getByRole("button", { name: "Yes", exact: true }), touch);
+  const yes = bar(page).getByRole("button", { name: "Yes", exact: true });
+  await expect(yes).toBeVisible();
+  // The button is read with its question.
+  await expect(yes).toHaveAccessibleDescription(/\S.*\?$/);
+  await activate(page, yes, touch);
   await expect(bar(page).getByText(`${days(day, day, today)} now shows as closed in your hours. Saved, not published.`)).toBeVisible();
   // Any other save has its own line again.
   await activate(page, phone(page), touch);
@@ -558,7 +564,62 @@ test("leaving twice drops only what cannot be saved: the other days, the note an
   const again = await openHours(page, touch);
   await again.getByLabel("Note about hours").fill("Closed on snow days.");
   await page.keyboard.press("Escape");
-  await expect(again.getByRole("alert").filter({ hasText: drop })).toBeVisible();
+  await expect(again.getByRole("alert").filter({ hasText: LOST })).toBeVisible();
+  await expect(again.getByRole("alert").filter({ hasText: "Fix this" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(bar(page).getByRole("button", { name: "3 changes", exact: true })).toBeVisible();
+});
+
+test("a lost connection is no wrong value: the second way out sends everything again, and drops only what still cannot go", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { sent } = await start(page, context, browserName, touch);
+  const down = async (): Promise<void> => void (await page.route("**/owner/edit/draft", (route) => route.abort()));
+  const up = (): Promise<void> => page.unroute("**/owner/edit/draft");
+  const back = (dlg: Locator): Promise<void> => press(dlg.getByRole("button", { name: "Back", exact: true }), touch);
+  const list = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const contact = await openScreen(page, list, "Phone, email and address", touch);
+  // Down on the first way out, back on the second: both are saved, the one never tried too.
+  await down();
+  await contact.getByLabel("Phone", { exact: true }).fill("(555) 010-0177");
+  await contact.getByLabel("Address line 1").fill("9 Oven Lane");
+  await back(contact);
+  await expect(contact.getByRole("alert").filter({ hasText: LOST })).toBeVisible();
+  await expect(contact.getByLabel("Phone", { exact: true })).toBeFocused();
+  await expect(contact.getByLabel("Phone", { exact: true })).not.toHaveAttribute("aria-invalid", "true");
+  await axeClean(page);
+  await up();
+  sent.length = 0;
+  await back(contact);
+  await expect(sheet(page, "Business")).toBeVisible();
+  expect(sent.filter((s) => s.name === "draft").map((s) => s.body.pointer)).toEqual(["/phone", "/address"]);
+  await page.keyboard.press("Escape");
+  await expect(bar(page).getByRole("button", { name: "2 changes", exact: true })).toBeVisible();
+
+  // The announcement: its words and its day, the same way.
+  const again = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const notice = await openScreen(page, again, "Announcement", touch);
+  await down();
+  await notice.getByLabel("Words").fill("Back on Tuesday");
+  await page.keyboard.press("Escape");
+  await expect(notice.getByRole("alert").filter({ hasText: LOST })).toBeVisible();
+  await up();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(announcement(page)).toHaveText("Back on Tuesday");
+
+  // A wrong value beside a lost one: when the connection is back, only the wrong one is dropped.
+  const third = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const more = await openScreen(page, third, "Phone, email and address", touch);
+  await more.getByLabel("Email").fill("not an email");
+  await more.getByLabel("Address line 2").fill("Second floor");
+  await down();
+  await back(more);
+  await expect(more.getByRole("alert").filter({ hasText: LOST })).toBeVisible();
+  await up();
+  sent.length = 0;
+  await back(more);
+  await expect(sheet(page, "Business")).toBeVisible();
+  expect(sent.filter((s) => s.name === "draft").map((s) => s.body.pointer)).toEqual(["/email", "/address"]);
+  await expect.poll(async () => (await bar(page).innerText()).match(/\d+ changes/)?.[0]).toBe("3 changes");
 });

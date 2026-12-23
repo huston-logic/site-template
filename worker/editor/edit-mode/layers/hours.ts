@@ -16,6 +16,8 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   var NOT_KEPT = "Not saved yet. Press Save to keep this, or leave again to drop it.";
   /* Said on the first way out with a value that cannot be saved; the second one leaves and lets go of that value alone. */
   var LEAVE_AGAIN = "Not saved yet. Fix this, or leave again to drop it.";
+  /* The same for a save that never reached the site: nothing is wrong with the value, and the second way out sends it once more. */
+  var LEAVE_LOST = "Couldn't reach the site. Not saved yet. Try again, or leave again to drop it.";
   /* What the saved line says after "... now shows as closed in your hours."; the demo has its own words. */
   var HOURS_KEPT = NOT_YET;
   /* The bar with Publish is behind an open sheet, so a screen that saves inside it also says what to do next. */
@@ -220,6 +222,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   /* A refusal stands right under the box it is about, tied to it until the next try. */
   function hrRefuse(err, input, text) {
+    if (hrLast()) return;
     if (input) {
       if (!err.hlHome) err.hlHome = err.parentNode;
       var at = input.closest(".hrtimes") || input;
@@ -228,7 +231,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     err.textContent = hrStays(text);
     hrFit();
     if (!input) return;
-    input.setAttribute("aria-invalid", "true");
+    if (text !== NETWORK) input.setAttribute("aria-invalid", "true");
     setToken(input, err.id, true);
     input.focus({ preventScroll: true });
     showNear(input);
@@ -259,9 +262,10 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       return refresh().then(function () { free(); if (here()) done(res); });
     }).catch(function (e) {
       free();
+      if (hrLeaving()) hr.hold.lost = true;
       if (isSignin(e)) { hr.hold = null; closeSheet({ noFocus: true }); signedOut(); }
       else if (here() && refused && hrLeaving()) refused(NETWORK);
-      else if (here()) err.textContent = hrStays(NETWORK);
+      else if (here()) { if (!hrLast()) err.textContent = hrStays(NETWORK); }
       else sheetSay(NETWORK);
     });
   }
@@ -362,9 +366,21 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   /* The one rule of every screen that saves when it is left: what can be saved is; a value that cannot be keeps the screen open once, with the cursor on it and its reason, and the next way out with nothing changed leaves without it. */
   function hrLeave(next) {
-    if (!hrUnsaved() || hr.hold.stuck === hrTyped()) { hr.hold = null; next(); return; }
+    if (!hrUnsaved()) { hr.hold = null; next(); return; }
+    var again = hr.hold.stuck === hrTyped();
+    hr.hold.out = function () { hr.hold = null; next(); };
+    if (again && !hr.hold.lost) { hr.hold.out(); return; }
+    /* A lost connection is tried once more, and then it is left whatever comes back. */
+    hr.hold.last = again;
+    hr.hold.lost = false;
     hr.hold.leaving = true;
-    hr.hold.leave(function () { hr.hold = null; next(); });
+    hr.hold.leave(hr.hold.out);
+  }
+  /* The last try on the way out was refused too: it leaves without what could not be saved. */
+  function hrLast() {
+    if (!hrLeaving() || !hr.hold.last) return false;
+    hr.hold.out();
+    return true;
   }
   function hrLeaving() { return !!hr.hold && hr.hold.leaving; }
   /* A reason to stay, said for a save or for a way out: a way out remembers what it stayed for. words: what is said in place of the usual line. */
@@ -372,6 +388,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     if (!hrLeaving()) return text;
     hr.hold.leaving = false;
     hr.hold.stuck = hrTyped();
+    if (text === NETWORK) return LEAVE_LOST;
     return ((text || "") + " " + (words1 || LEAVE_AGAIN)).trim();
   }
   /* Everything the open screen holds, to tell a second way out from a new try. */
@@ -387,7 +404,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     return true;
   }
   function hrHold(dirty, leave) {
-    hr.hold = { screen: sh.body.firstChild, dirty: dirty, leave: leave, leaving: false, stuck: null };
+    hr.hold = { screen: sh.body.firstChild, dirty: dirty, leave: leave, leaving: false, stuck: null, lost: false, last: false, out: null };
   }
   backToMain = function () { hrLeave(hrGoBack); };
   var hrClose = closeSheet;

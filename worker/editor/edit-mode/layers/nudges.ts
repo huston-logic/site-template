@@ -132,7 +132,7 @@ export const NUDGES_SCRIPT = `
     if (nudge.text.scrollHeight > nudge.text.clientHeight + 1) nudge.text.setAttribute("tabindex", "0");
     else nudge.text.removeAttribute("tabindex");
     var tall = ui.bar.offsetHeight + nudge.wrap.offsetHeight;
-    document.body.style.paddingBottom = ui.basePad + tall + "px";
+    if (!ui.pressed) document.body.style.paddingBottom = ui.basePad + tall + "px";
     document.documentElement.style.scrollPaddingBottom = tall + "px";
   }
   /* The pressed button is gone: focus goes to what took its place. */
@@ -270,7 +270,9 @@ export const NUDGES_SCRIPT = `
       ".nsaved p{flex:1 1 100%}",
       ".nsaved{max-width:min(100%,36rem)}",
       /* A short screen: the answers wrap there too, and scroll down inside the line, never sideways. */
-      "@media (max-height:700px){.nudge .nx{flex:0 1 auto;min-height:48px;overflow-y:auto;padding:4px;margin:-4px}}"
+      "@media (max-height:700px){.nudge .nx{flex:0 1 auto;min-height:48px;overflow-y:auto;padding:4px;margin:-4px}}",
+      /* A screen as short as 400% zoom leaves: one line of the question and one row of answers, each scrolled inside the line. */
+      "@media (max-height:340px){.nudge .ol{gap:2px;padding:2px 12px}.nudge .nx{min-height:46px;padding:1px 0;margin:0}.nudge .nx button:focus-visible{outline-offset:-3px}}"
     ].join("\\n");
   };
   var nudgeBaseBuild = buildUi;

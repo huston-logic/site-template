@@ -579,3 +579,22 @@ test.describe("a post on its own page", () => {
     expect(await words(page).innerText()).toBe(was);
   });
 });
+
+test("two quotes in a post are told apart by the names of their buttons", async ({ page, context, browserName }, testInfo) => {
+  test.skip(!BLOG_BUILT, "this site builds no post pages");
+  const touch = isTouch(testInfo);
+  const files = (await support()).blogFiles();
+  const file = "src/content/collections/posts/example.json";
+  const post = JSON.parse(files[file]!) as { body: { type: string }[] };
+  const quote = post.body.find((part) => part.type === "quote")!;
+  await ownerSession(page, context, browserName, { ...pageFiles(), ...files, [file]: `${JSON.stringify({ ...post, body: [...post.body, { ...quote, text: "Second words from a guest." }] }, null, 2)}\n` }, { assets });
+  await page.goto("/blog/example");
+  await ready(page);
+  await activate(page, page.getByRole("button", { name: "Change this post", exact: true }), false);
+  const dlg = view(page, "Change this post");
+  for (const act of ["Move up", "Move down", "Remove"]) for (const n of [1, 2]) await expect(dlg.getByRole("button", { name: `${act}: quote ${n} of 2`, exact: true })).toHaveCount(1);
+  await axeClean(page);
+  // One of them gone, the other is just a quote again.
+  await activate(page, dlg.getByRole("button", { name: "Remove: quote 1 of 2" }), touch);
+  await expect(dlg.getByRole("button", { name: "Remove: a quote", exact: true })).toHaveCount(1);
+});

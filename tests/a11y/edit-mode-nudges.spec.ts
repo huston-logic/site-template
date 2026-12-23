@@ -253,6 +253,16 @@ test("on a very short screen the line keeps to a third, its words scroll and its
     await page.setViewportSize({ width, height });
     await expectLineFits(page);
     await expect(answer(page, "Yes, closed")).toBeInViewport({ ratio: 1 });
+    // Every answer can be reached and pressed, and the question read to its end, at the size 400% zoom leaves of a laptop's screen too.
+    for (const name of ["Not now", "No, open as usual", "Yes, closed"]) {
+      await answer(page, name).focus();
+      await expect(answer(page, name), `${name} at ${width} by ${height}`).toBeInViewport({ ratio: 0.99 });
+      const [x, y] = await answer(page, name).evaluate((node) => { const r = node.getBoundingClientRect(); return [r.left + r.width / 2, r.bottom - 3]; });
+      expect(await answer(page, name).evaluate((node, at) => (node.getRootNode() as ShadowRoot).elementFromPoint(at[0]!, at[1]!) === node, [x, y]), `${name} at ${width} by ${height}`).toBe(true);
+    }
+    const end = question(page).getByText(SMALL);
+    await end.scrollIntoViewIfNeeded();
+    await expect(end).toBeInViewport({ ratio: 0.45 });
   }
   await axeClean(page);
 });

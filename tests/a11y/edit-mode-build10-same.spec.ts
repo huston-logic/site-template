@@ -66,6 +66,46 @@ test.describe("the same words elsewhere, signed in, at 390 wide", () => {
     await expect(headline(page)).toHaveText("Welcome in");
   });
 
+  for (const [line, good] of [["an offer", false], ["the line after it", true]] as const) {
+    test(`at the very end of the page a tap lands on what is under the finger, with ${line} showing above the bar`, async ({ page }, testInfo) => {
+      const touch = isTouch(testInfo);
+      if (!touch) await page.setViewportSize({ width: 1280, height: 800 });
+      const bar = await ready(page);
+      const box = await startWords(page, headline(page), touch);
+      await typeWords(page, box, touch, "Come on in");
+      await expect(also(page)).toBeVisible();
+      if (good) {
+        await activate(page, changeToo(page), touch);
+        await expect(bar.getByText("Changed in the other place too.")).toBeVisible();
+      }
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+      const thing = page.locator('footer [data-hl-f="/phone"]');
+      // The line's own room is in the page, so there is something to lose.
+      const at = (await thing.boundingBox())!;
+      const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+      const under = (): Promise<boolean> => thing.evaluate((node, point) => node.contains(document.elementFromPoint(point.x, point.y)) || !!document.elementFromPoint(point.x, point.y)?.contains(node), { x, y });
+      expect(await under()).toBe(true);
+      if (touch) await page.touchscreen.tap(x, y);
+      else {
+        // Pressed, held a moment and let go, as a hand does.
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        expect((await thing.boundingBox())!.y).toBeCloseTo(at.y, 0);
+        await page.mouse.up();
+      }
+      await expect(sheet(page, "Phone, email and address")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+      // The room goes once the tap is over.
+      await expect.poll(() => page.evaluate(() => {
+        const root = document.getElementById("hl-edit-host")!.shadowRoot!;
+        const over = root.querySelector<HTMLElement>(".over")!;
+        return parseFloat(document.body.style.paddingBottom) - root.querySelector<HTMLElement>(".bar")!.offsetHeight - ([...over.children].some((n) => (n as HTMLElement).offsetHeight > 1) ? over.offsetHeight : 0);
+      })).toBeLessThan(2);
+    });
+  }
+
   test("Escape sends the offer away, and its button says what it agrees to", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await ready(page);

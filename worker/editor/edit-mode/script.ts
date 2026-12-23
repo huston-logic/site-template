@@ -1383,7 +1383,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
     document.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType || ""; lastDown = e.target; if (e.composedPath().indexOf(ui.over) < 0) { dropAlso(); ui.good.textContent = ""; } }, true);
     /* Whether the last thing the owner did was with a key: only then is a lost focus missed. */
     window.addEventListener("keydown", function () { ui.keyed = true; }, true);
-    window.addEventListener("pointerdown", function () { ui.keyed = false; }, true);
+    window.addEventListener("pointerdown", function () { ui.keyed = false; ui.pressed = true; window.clearTimeout(ui.lifting); }, true);
+    /* The room a line left goes once the click has been delivered; a press with no click (a scroll) ends a moment after it. */
+    var lifted = function (ms) {
+      return function () {
+        if (!ui.pressed) return;
+        window.clearTimeout(ui.lifting);
+        ui.lifting = window.setTimeout(function () { ui.pressed = false; fitBody(); }, ms);
+      };
+    };
+    window.addEventListener("click", lifted(0), true);
+    ["pointerup", "pointercancel", "blur"].forEach(function (name) { window.addEventListener(name, lifted(400), true); });
     new MutationObserver(clearFocus).observe(ui.over, { childList: true, characterData: true, subtree: true });
     /* Space presses a button; on the site's own buttons, which are links, it does so here. */
     document.addEventListener("keydown", function (e) {
@@ -1411,9 +1421,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function rescueFocus() {
     window.setTimeout(function () {
       if (!ui.keyed || session || sh.open || openDialogs > 0 || dead) return;
-      var at = document.activeElement;
-      if (!at || at === document.body || at === document.documentElement || (at === ui.host && !ui.root.activeElement)) toBar();
+      if (focusLost()) toBar();
     }, 0);
+  }
+  /* Nothing has the focus: a thing of the page or of the editor that has it keeps it. */
+  function focusLost() {
+    var at = document.activeElement;
+    return !at || at === document.body || at === document.documentElement || (at === ui.host && !ui.root.activeElement);
   }
   /* The page keeps clear of the bar, of a toolbar docked above it and of every line that stands above it, and a field scrolled into view stops above them all. */
   function fitBody() {
@@ -1421,7 +1435,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var dock = ui.tb && ui.tb.classList.contains("dock") ? ui.tb.offsetHeight + 16 : 0;
     var note = tour && tour.note ? tour.note.offsetHeight : 0;
     var lines = overRoom() + note;
-    document.body.style.paddingBottom = ui.basePad + bar + lines + "px";
+    var below = ui.basePad + bar + lines;
+    /* While a finger or a button is down the page never gets shorter: at its very end that would slide it under the finger, and the tap would land on something else. */
+    document.body.style.paddingBottom = (ui.pressed ? Math.max(below, parseFloat(document.body.style.paddingBottom) || 0) : below) + "px";
     document.documentElement.style.scrollPaddingBottom = bar + Math.max(dock, lines) + "px";
     if (note) tour.note.style.bottom = bar + Math.max(8, overRoom()) + "px";
   }
@@ -1726,6 +1742,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     node.removeAttribute("role");
     if (named === null) node.removeAttribute("aria-label"); else node.setAttribute("aria-label", named);
     node.removeAttribute("aria-invalid");
+    /* The count was for the typing; what the thing is described by is painted on its stop, which can be the link around it. */
+    node.removeAttribute("aria-describedby");
     node.removeAttribute("data-hl-editing");
     paintSame(slot);
     closeToolbar();
@@ -2174,6 +2192,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     openDialogs -= 1;
     session = null;
     slot.node.removeAttribute("data-hl-editing");
+    slot.node.removeAttribute("aria-describedby");
     paintSame(slot);
     update();
     stopOf(slot.node).focus({ preventScroll: true });
@@ -6536,7 +6555,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var usable = function (b) { return b && b.isConnected && !b.hidden && !b.disabled; };
     var other = pressed === ui.hundo ? ui.hredo : ui.hundo;
     /* A button switched off while the step was on its way has let go of the focus. */
-    if (usable(pressed)) { if (ui.keyed && (document.activeElement === document.body || !ui.root.activeElement)) pressed.focus({ preventScroll: true }); return; }
+    if (usable(pressed)) { if (ui.keyed && focusLost()) pressed.focus({ preventScroll: true }); return; }
+    /* The keyboard has gone on to something else meanwhile: it stays there. */
+    if (ui.keyed && !focusLost() && ui.root.activeElement !== pressed) return;
     var to = usable(other) ? other : usable(ui.changesBtn) ? ui.changesBtn : null;
     if (to) to.focus({ preventScroll: true }); else toBar();
   }
