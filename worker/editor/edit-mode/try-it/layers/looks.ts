@@ -79,4 +79,20 @@ export const TRY_IT_LOOKS_SCRIPT = String.raw`  var LG_OUTSIDE = "On your own si
     if (method === "POST" && url === "/owner/edit/review") return Promise.resolve({ ok: true, proposal: null, changeList: "", changes: tryRows() });
     return lgBaseApi(method, url, body);
   };
-  publish = function (id, ctl) { ctl.error(DEMO, true); };`;
+  /* Nothing is written anywhere, so the review never has to wait for the last write to settle. */
+  LG.apart = 0;
+  /* The demo's end: a screen of its own, with nothing left to publish on it. */
+  publish = function () {
+    publishedOnce();
+    var on = button("Keep trying things", "primary", function () { closeSheet({}); });
+    var foot = el("div", "acts");
+    foot.appendChild(on);
+    lgScreen({ id: "end", title: "This is a demo", nodes: [el("p", "snote", "On your own site, this is where your changes go live, in about five minutes."), foot], focus: on });
+  };
+  /* Kept per tab, so Reset brings the label on Publish back. */
+  LG_KEYS = { shown: ["sessionStorage", "hl-try-publish-hint"], done: ["sessionStorage", "hl-try-published"] };
+  var lgBaseDiscard = askDiscard;
+  askDiscard = function () {
+    [LG_KEYS.shown, LG_KEYS.done].forEach(function (k) { try { window[k[0]].removeItem(k[1]); } catch (e) { /* no storage */ } });
+    lgBaseDiscard();
+  };`;

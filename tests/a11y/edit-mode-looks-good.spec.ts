@@ -1,9 +1,10 @@
+import { registry } from "../../src/blocks/definitions";
 import { expect, test, type Frame, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, changeWords as typeWords, fromChanges, headline, isTouch, JPEG, openChooser, openOwnerDemo, openThing, OTHER_PAGE, otherPageUrl, ownerSession, press, READY, sheet, startWords, toReview, type OwnerRig } from "./edit-sheet-support";
+import { activate, assets, axeClean, changeWords as typeWords, fromChanges, headline, isTouch, JPEG, openChooser, openMore, openOwnerDemo, openScreen, openThing, OTHER_PAGE, otherPageUrl, ownerSession, press, READY, sheet, SITE, startWords, toReview, type OwnerRig } from "./edit-sheet-support";
 
 // Edit mode build 12, "Pristine by construction": Publish first checks how the changes look. The page's own HTML is measured in two
 // hidden frames under the site's real headers, the Worker looks at the words and the outside links, and what is worth a line stands on
-// one screen before the review. Nothing it says ever blocks.
+// one screen with the changes and the one publish button. Nothing it says ever blocks.
 
 const LONG = "Slow bread, honest prices, strong coffee and somewhere warm to sit down on market days";
 const CHECKING = "Checking how it looks\u2026";
@@ -41,6 +42,8 @@ const changeWords = async (page: Page, thing: Locator, touch: boolean, text: str
 };
 const hero = (page: Page): Locator => page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
 const publish = (page: Page, touch: boolean): Promise<void> => activate(page, bar(page).getByRole("button", { name: "Publish" }), touch);
+/** What the editor last said aloud. */
+const aloud = (page: Page): Promise<string> => page.evaluate(() => document.getElementById("hl-edit-host")!.shadowRoot!.querySelector('.bar .sr[aria-live="polite"]')!.textContent ?? "");
 const warning = (page: Page, kind: string): Locator => sheet(page, BEFORE).locator(`[data-warn="${kind}"]`);
 
 test("all quiet: the check, a small Looks good, the review with one button, and going live", async ({ page, context, browserName }, testInfo) => {
@@ -106,15 +109,40 @@ test("a headline too long for a phone: measured at both widths in frames that ru
   await expect.poll(() => page.frames().length).toBe(1);
   await axeClean(page);
 
-  // Show me closes the screen and outlines the words; Publish anyway is always there.
-  await activate(page, warning(page, "fit").getByRole("button", { name: /^Show me: Headline/ }), touch);
+  // One screen: the warnings, then the changes, then one publish button beside Keep editing.
+  await expect(before.getByRole("heading", { name: "Your changes" })).toBeVisible();
+  await expect(before.getByRole("list", { name: "What will change" })).toContainText("Headline: Slow bread");
+  await expect(before.locator(".lfoot").getByRole("button")).toHaveText(["Publish anyway", "Keep editing"]);
+  // Two presses in all: the bar's Publish, then Publish anyway.
+  await activate(page, before.getByRole("button", { name: "Publish anyway" }), touch);
   await expect(page.locator("dialog.sheet")).toBeHidden();
-  await expect(hero(page)).toHaveAttribute("data-hl-found", "");
-  await publish(page, touch);
-  await activate(page, sheet(page, BEFORE).getByRole("button", { name: "Publish anyway" }), touch);
-  await expect(sheet(page, READY).getByText("Looks good.")).toHaveCount(0);
-  await activate(page, sheet(page, READY).getByRole("button", { name: "Publish" }), touch);
   await expect(bar(page).getByText(GOING)).toBeVisible();
+});
+
+test("Show me, then Back to the list: the same screen, at the same row; it goes at the next tap elsewhere", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await openOwnerDemo(page, browserName, ["highlights"]);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, hero(page), touch, LONG);
+  await save(rig, "/blocks/1/content/heading", "WHAT WE BAKE EVERY DAY");
+  await publish(page, touch);
+  await expect(sheet(page, BEFORE)).toBeVisible();
+  let asks = 0;
+  page.on("request", (r) => { if (new URL(r.url()).pathname === "/owner/edit/looks") asks += 1; });
+  await activate(page, warning(page, "caps").getByRole("button", { name: /^Show me: Headline/ }), touch);
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(page.locator('[data-block="highlights"] [data-hl-found]')).toHaveCount(1);
+  const back = bar(page).getByRole("button", { name: "Back to the list" });
+  await expect(back).toBeVisible();
+  await axeClean(page);
+  await activate(page, back, touch);
+  await expect(warning(page, "caps").getByRole("button", { name: /^Show me/ })).toBeFocused();
+  expect(asks).toBe(0);
+  await activate(page, warning(page, "fit").getByRole("button", { name: /^Show me/ }), touch);
+  await expect(hero(page)).toHaveAttribute("data-hl-found", "");
+  await expect(back).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(back).toHaveCount(0);
 });
 
 test("a short headline is quiet; one very long word that runs past the phone's edge is not", async ({ page, browserName }, testInfo) => {
@@ -248,6 +276,7 @@ test("the check can be skipped or closed, a hard stop still says its own sentenc
   await activate(page, sheet(page, CHECKING).getByRole("button", { name: "Skip the check" }), touch);
   await expect(sheet(page, READY)).toBeVisible();
   await expect(sheet(page, READY).getByText("Looks good.")).toHaveCount(0);
+  await expect(sheet(page, READY).getByText("You skipped the check.", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(bar(page).getByRole("button", { name: "Publish" })).toBeFocused();
   // Closed while it is checking: nothing opens later by itself.
@@ -313,4 +342,214 @@ test("Shorten it for me uses an ask and says so; the version picked is one step 
   await expect(hero(page)).toHaveText("Slow bread and strong coffee");
   await activate(page, bar(page).getByRole("button", { name: /^Undo/ }), touch);
   await expect(hero(page)).toHaveText(LONG);
+});
+
+test("closing after Skip the check cancels the review: nothing opens by itself", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await ownerSession(page, context, browserName);
+  await page.goto("/");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, headline(page), touch, "Fresh bread daily");
+  let go = (): void => {};
+  const held = new Promise<void>((resolve) => { go = resolve; });
+  await page.route("**/owner/edit/review", async (route) => { await held; await route.fallback(); });
+  const asked = page.waitForRequest("**/owner/edit/review");
+  await publish(page, touch);
+  await activate(page, sheet(page, CHECKING).getByRole("button", { name: "Skip the check" }), touch);
+  await asked;
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  const answered = page.waitForResponse("**/owner/edit/review");
+  go();
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+});
+
+test("while a fix is saved and looked at again, nothing else can be pressed; then the title and the button change in place", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await openOwnerDemo(page, browserName, ["highlights"]);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, hero(page), touch, "WARM BREAD EVERY DAY");
+  await save(rig, "/blocks/1/content/heading", "WHAT WE BAKE EVERY DAY");
+  await publish(page, touch);
+  const before = sheet(page, BEFORE);
+  await expect(before.locator("[data-warn]")).toHaveCount(2);
+  await expect.poll(() => aloud(page)).toBe("2 things to look at before you publish");
+  // Each warning is an item of a list, and its buttons are named for the thing and described by its sentence.
+  await expect(before.getByRole("list", { name: "Things to look at" }).getByRole("listitem")).toHaveCount(2);
+  await expect(warning(page, "caps").first().getByRole("button", { name: "Show me: Headline \u201cWARM BREAD EVERY DAY\u201d" })).toHaveAccessibleDescription("This is all capitals. It reads as shouting.");
+  let go = (): void => {};
+  let held = new Promise<void>((resolve) => { go = resolve; });
+  await page.route("**/owner/edit/looks", async (route) => { await held; await route.fallback(); });
+  await activate(page, warning(page, "caps").first().getByRole("button", { name: /^Use normal capitals/ }), touch);
+  await expect(warning(page, "caps").first().getByText("Checking\u2026")).toBeVisible();
+  await expect.poll(() => aloud(page)).toBe("Checking\u2026");
+  const anyway = before.getByRole("button", { name: "Publish anyway" });
+  await expect(anyway).toHaveAttribute("aria-disabled", "true");
+  await expect(warning(page, "caps").last().getByRole("button", { name: /^Use normal capitals/ })).toHaveAttribute("aria-disabled", "true");
+  let published = 0;
+  page.on("request", (r) => { if (new URL(r.url()).pathname === "/owner/edit/publish") published += 1; });
+  await anyway.click({ force: true });
+  go();
+  await expect(before.locator("[data-warn]")).toHaveCount(1);
+  await expect.poll(() => aloud(page)).toBe("1 left");
+  expect(published).toBe(0);
+  held = Promise.resolve();
+  await activate(page, warning(page, "caps").getByRole("button", { name: /^Use normal capitals/ }), touch);
+  const ready = sheet(page, READY);
+  await expect(ready.getByText("Looks good.", { exact: true })).toBeVisible();
+  await expect.poll(() => aloud(page)).toBe("Looks good.");
+  await expect(ready.locator(".lfoot").getByRole("button")).toHaveText(["Publish"]);
+  await expect(ready.getByRole("list", { name: "What will change" })).toContainText("What we bake every day");
+  await activate(page, ready.getByRole("button", { name: "Publish" }), touch);
+  await expect(bar(page).getByText(GOING)).toBeVisible();
+});
+
+test("words that could not be measured from this page: no Looks good, and one line that says so", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await ownerSession(page, context, browserName, undefined, { assets });
+  await page.goto("/");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, headline(page), touch, "Fresh bread daily");
+  const added = await inside(rig).t.editor.layoutSave(owner, { page: OTHER_PAGE.path, action: "add", after: "0", type: "highlights", variant: "two-column" });
+  expect(added.isError, added.text).toBeUndefined();
+  await publish(page, touch);
+  const ready = sheet(page, READY);
+  await expect(ready.getByText("Not everything could be checked from this page.", { exact: true })).toBeVisible();
+  await expect(ready.getByText("Looks good.")).toHaveCount(0);
+});
+
+test("an eleventh outside link is asked in the next look, never taken as answering", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const example = registry.find((d) => d.type === "hiring")!.example as Record<string, unknown>;
+  const rig = await openOwnerDemo(page, browserName, ["highlights"], { fileBlocks: (blocks) => [...blocks, ...Array.from({ length: 11 }, (_, i) => ({ type: "hiring", content: { ...example, heading: `Job ${i + 1}` } }))] });
+  const url = (n: number): string => `https://links.example.org/${n}`;
+  // Whichever address is the eleventh in the first request is the dead one.
+  const gone: Record<string, number> = {};
+  const asked = dead(rig, gone);
+  let last = "";
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname !== "/owner/edit/looks" || last !== "") return;
+    last = (r.postDataJSON() as { links: string[] }).links[10];
+    gone[last] = 404;
+  });
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, hero(page), touch, "WARM BREAD EVERY DAY");
+  for (let n = 1; n <= 11; n += 1) await save(rig, `/blocks/${n + 1}/content/action/href`, url(n));
+  await publish(page, touch);
+  await expect(warning(page, "caps")).toBeVisible();
+  await expect(warning(page, "link")).toHaveCount(0);
+  await expect(sheet(page, BEFORE).getByText("Not everything could be checked from this page.")).toBeVisible();
+  await activate(page, warning(page, "caps").getByRole("button", { name: /^Use normal capitals/ }), touch);
+  await expect(warning(page, "link")).toContainText(last.replace("https://", ""));
+  expect(asked[asked.length - 1]).toBe(last);
+});
+
+test("a font picked in Style is the one the words are measured in", async ({ page, context, browserName }, testInfo) => {
+  test.skip(SITE.fixedBrand, "this site's fonts are set by Huston Logic");
+  const touch = isTouch(testInfo);
+  // Each measuring frame says, as it goes, which fonts it held and what its headline was drawn in.
+  await page.addInitScript(() => {
+    const seen: { fonts: string[]; family: string }[] = [];
+    (window as unknown as { hlSeen: typeof seen }).hlSeen = seen;
+    const remove = Element.prototype.remove;
+    Element.prototype.remove = function (this: Element) {
+      if (this instanceof HTMLIFrameElement && this.contentDocument) {
+        const node = this.contentDocument.querySelector("[data-hl-m]");
+        seen.push({ fonts: Array.from(this.contentDocument.fonts).filter((f) => f.status === "loaded").map((f) => f.family.replace(/["']/g, "")), family: node ? this.contentWindow!.getComputedStyle(node).fontFamily : "" });
+      }
+      remove.call(this);
+    };
+  });
+  await ownerSession(page, context, browserName);
+  await page.goto(OTHER_PAGE.path);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, page.locator(OTHER_PAGE.text.selector).first(), touch, "Fresh bread, over there");
+  await page.goto("/");
+  await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
+  await changeWords(page, headline(page), touch, "Fresh bread daily");
+  await openMore(page, headline(page), touch);
+  const style = await openScreen(page, sheet(page), "Style", touch);
+  await activate(page, style.getByRole("button", { name: /^Headings: / }), touch);
+  await sheet(page).locator('.sbody button[aria-pressed="false"]').first().click();
+  await expect(bar(page).getByText("3 changes", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await publish(page, touch);
+  await expect(page.getByRole("dialog", { name: /^(Before you publish|Ready to publish)$/ })).toBeVisible({ timeout: 15_000 });
+  const seen = await page.evaluate(() => (window as unknown as { hlSeen: { fonts: string[]; family: string }[] }).hlSeen);
+  expect(seen.length).toBe(4);
+  for (const frame of seen) {
+    const drawn = /"(HL Edit [^"]+)"/.exec(frame.family)?.[1];
+    expect(drawn, frame.family).toBeDefined();
+    expect(frame.fonts).toContain(drawn);
+  }
+});
+
+test("on a small phone, what holds focus is never under the publish button, and a fix keeps its place", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const rig = await openOwnerDemo(page, browserName, ["highlights"]);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, hero(page), touch, LONG);
+  const added = await inside(rig).t.editor.layoutSave(owner, { page: "/edit-demo", action: "add", after: "0", type: "price-list", variant: "list" });
+  expect(added.isError, added.text).toBeUndefined();
+  await save(rig, "/blocks/1/content/heading", "WHAT WE BAKE EVERY DAY");
+  await save(rig, "/blocks/1/content/items/0/title", "RYE BREAD EVERY DAY");
+  await publish(page, touch);
+  await expect(sheet(page, BEFORE)).toBeVisible();
+  const clear = (): Promise<string> => page.evaluate(() => {
+    const root = document.getElementById("hl-edit-host")!.shadowRoot!;
+    const on = root.activeElement!;
+    const body = root.querySelector(".sbody")!.getBoundingClientRect();
+    const foot = root.querySelector(".lfoot")!;
+    const r = on.getBoundingClientRect();
+    return foot.contains(on) || (r.top >= body.top - 1 && r.bottom <= foot.getBoundingClientRect().top + 1) ? "" : `${on.textContent} ${r.top} to ${r.bottom}`;
+  });
+  for (let i = 0; i < 12; i += 1) {
+    expect(await clear()).toBe("");
+    await page.keyboard.press("Tab");
+  }
+  await activate(page, warning(page, "caps").last().getByRole("button", { name: /^Use normal capitals/ }), touch);
+  await expect(warning(page, "caps")).toHaveCount(1);
+  expect(await clear()).toBe("");
+  // The fold's sign is drawn, not read out.
+  expect(await sheet(page).locator(".lfold summary").evaluate((n) => getComputedStyle(n, "::before").content)).toMatch(/\/ ""$/);
+});
+
+test("the first change of a session: Publish says what it does, until the next tap, and never again once published", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await ownerSession(page, context, browserName);
+  await page.goto("/");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  const label = page.getByText("Publish puts it on your site", { exact: true });
+  await expect(label).toHaveCount(0);
+  await changeWords(page, headline(page), touch, "Fresh bread daily");
+  await expect(label).toBeVisible();
+  const go = bar(page).getByRole("button", { name: "Publish" });
+  await expect(go).toHaveAccessibleDescription("Publish puts it on your site");
+  // Read once, with the button: the label itself is hidden from a screen reader, takes no taps and covers neither the button nor the edge.
+  await expect(label).toHaveAttribute("aria-hidden", "true");
+  await expect(label).toHaveCSS("pointer-events", "none");
+  const [l, b] = [(await label.boundingBox())!, (await go.boundingBox())!];
+  expect(l.y + l.height).toBeLessThanOrEqual(b.y);
+  expect(l.x).toBeGreaterThanOrEqual(0);
+  expect(l.x + l.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await axeClean(page);
+  await page.mouse.click(5, 5);
+  await expect(label).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await changeWords(page, headline(page), touch, "Fresh bread every day");
+  await expect(bar(page).getByText("Saved. It goes on your site when you tap Publish.")).toBeVisible();
+  await expect(label).toHaveCount(0);
+  const ready = await toReview(page, touch);
+  await activate(page, ready.getByRole("button", { name: "Publish" }), touch);
+  await expect(bar(page).getByText(GOING)).toBeVisible();
+  // A new session on the same phone: this owner has published, so it does not come back.
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await expect(bar(page)).toBeVisible();
+  await changeWords(page, headline(page), touch, "Fresh bread at seven");
+  await expect(bar(page).getByText("Saved. It goes on your site when you tap Publish.")).toBeVisible();
+  await expect(label).toHaveCount(0);
 });

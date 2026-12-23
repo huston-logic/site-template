@@ -1,10 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, changeWords as typeWords, expectNoWrites, isTouch, openTryDemo, sheet, startWords, watch } from "./edit-sheet-support";
+import { activate, axeClean, changeWords as typeWords, expectNoWrites, fromChanges, isTouch, openTryDemo, sheet, startWords, watch } from "./edit-sheet-support";
 
 // The demo's Publish: the same check, "Before you publish" and review as the owner's, from the tab's own changes. Nothing is written,
 // nothing goes to the owner's routes, and Publish only says where publishing is.
 
-const DEMO = "This is a demo. On your own site, this is where you publish.";
 const bar = (page: Page): Locator => page.getByRole("region", { name: /^Edit mode/ });
 /** Words typed and kept: with a keyboard they are saved in place, a moment after Enter. */
 const changeWords = async (page: Page, thing: Locator, touch: boolean, text: string): Promise<void> => {
@@ -31,8 +30,14 @@ test("the check, a warning with its one-tap fix, the review, and a Publish that 
   await expect(ready.getByRole("list", { name: "What will change" })).toContainText("Headline: Warm bread every day");
   await axeClean(page);
   await activate(page, ready.getByRole("button", { name: "Publish" }), touch);
-  await expect(ready.getByText(DEMO)).toBeVisible();
-  await page.keyboard.press("Escape");
+  // The demo's end: its own screen, with nothing left to publish on it.
+  const end = sheet(page, "This is a demo");
+  await expect(end.getByText("On your own site, this is where your changes go live, in about five minutes.")).toBeVisible();
+  await expect(end.getByRole("button", { name: /Publish/ })).toHaveCount(0);
+  await axeClean(page);
+  await activate(page, end.getByRole("button", { name: "Keep trying things" }), touch);
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
   await activate(page, bar(page).getByRole("button", { name: /^Undo/ }), touch);
   await expect(hero(page)).toHaveText("WARM BREAD EVERY DAY");
   expectNoWrites(seen);
@@ -53,7 +58,7 @@ test("too long for a phone: the sample shorter version is one step; an outside l
   await expect(goes).toBeHidden();
   await publish(page, touch);
   await expect(warning(page, "fit")).toContainText(/on a phone/);
-  await expect(warning(page, "fit").getByText("Sample")).toBeVisible();
+  await expect(warning(page, "fit").getByText("shows a sample answer here")).toBeVisible();
   await expect(sheet(page).getByText("On your own site, outside links are checked too.")).toBeVisible();
   await activate(page, warning(page, "fit").getByRole("button", { name: /^Shorten it for me/ }), touch);
   await activate(page, warning(page, "fit").locator('[data-act="shorter"]').first(), touch);
@@ -84,4 +89,23 @@ test("the sample page's phone number is refused in the card when it is not one",
   await page.keyboard.type("call us");
   await page.keyboard.press("Enter");
   await expect(page.getByText("That doesn't look like a phone number. Use numbers, like 555 0142.").filter({ visible: true }).first()).toBeVisible();
+});
+
+test("the first change in the demo: Publish says what it does, once; after the demo's end or a Reset it follows the owner's rule", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const seen = watch(page);
+  await page.goto("/blocks/sample?try-it");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  const words = page.locator('[data-hl-f="/title"]').first();
+  await changeWords(page, words, touch, "Fresh bread daily");
+  const label = page.getByText("Publish puts it on your site", { exact: true });
+  await expect(label).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(label).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, words, touch, "Fresh bread daily");
+  await expect(label).toBeVisible();
+  expectNoWrites(seen);
 });

@@ -154,9 +154,9 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     // Nothing is published: Publish in the review only says where publishing happens.
     const ready = await toReview(page, touch);
     await press(ready.getByRole("button", { name: "Publish" }), touch);
-    await expect(ready.getByText(NOTE)).toBeVisible();
+    await expect(sheet(page, "This is a demo").getByText("On your own site, this is where your changes go live, in about five minutes.")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(ready).toBeHidden();
+    await expect(page.locator("dialog.sheet")).toBeHidden();
 
     // Reset puts the page back as it was.
     await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
