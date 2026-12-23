@@ -30,7 +30,8 @@ test("three photos, sample words, Save: one change, kept across a reload, and on
   await expect(boxes(page)).toHaveCount(3);
   await expect(view(page).locator(".ssub")).toHaveText("These join “From the shop”.");
   await expect(view(page)).toHaveAccessibleDescription("These join “From the shop”.");
-  await expect(view(page).getByText("Sample. On your own site this uses 1 of your monthly AI asks.")).toBeVisible();
+  // Said before the tap: the words are examples, not about these photos.
+  await expect(view(page).getByText("A sample: this fills in example words, not words about your photos. On your own site the AI writes them from your photos, for 1 of your monthly AI asks.", { exact: true })).toBeVisible();
   await axeClean(page);
   await boxes(page).nth(1).fill("Two pears by the window");
   await activate(page, view(page).getByRole("button", { name: "Describe them for me" }), touch);
