@@ -97,10 +97,15 @@ Quick changes, **New** and the owner home offer a job only where the site has th
 find photos, prices (a field named `price`) and buttons by themselves; a section of yours says what else it is with `serves` in its
 definition, a list of needs from `src/edit-mode/jobs.ts`:
 
-- `faq`, `services`, `gallery`, `priceList`, `team`, `offer`, `hiring`, `beforeAfter`, `video`: the section holds that kind of list
-  (or part), and the job brings the owner to it. For a job that adds, the section needs a list the owner can add to.
-- `hours`: the section draws the business's opening hours (`docMark(BUSINESS_KEY)` around a `<dl>` marked `field("/hours")`, one
-  `<div>` of `<dt>` and `<dd>` per row, as `BusinessDetailsBlock` does), so an edit of the hours leads there and shows there.
+- `faq`, `services`, `gallery`, `beforeAfter`, `video`, `team`: the section holds that kind of list, as a `list` of `object`s the
+  owner can add to (above), and the job presses that list's Add. (A list of a collection's items, such as team members kept as files,
+  uses the library's section: a change to an item is only known to show there.)
+- `priceList`: a list whose price field is named `price`. `offer` and `hiring`: the part itself. These jobs point inside the section;
+  when two of your sections serve the same one, the first on the site is used.
+- `hours`: the section draws the business's opening hours, its days off and its hours note, all three, as `BusinessDetailsBlock`
+  does: `docMark(BUSINESS_KEY)` around a `<dl>` marked `field("/hours")` and one marked `field("/specialHours")` (each row a `<div>`
+  of `<dt>` and `<dd>`) and the note marked `field("/hoursNote")`. The editor then takes a day off as shown there, and no longer
+  says it only at the top of the site.
 
 ## Images the owner can change
 

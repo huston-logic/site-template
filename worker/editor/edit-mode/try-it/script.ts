@@ -225,7 +225,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }).catch(function () { return null; });
     return T.loading;
   }
-  /* What the page's own file says about the whole site (docs or site), else the build's file for the site (the request given). */
+  /* What the page's own file says about the whole site (docs, site or brand), else the build's file for the site (the request given). */
   function tryOwnOr(name, request) {
     var shared = request.then(function (response) {
       return response.ok ? response.json() : null;
@@ -637,9 +637,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   function tryBrandFile() {
     if (T.brand) return T.brand;
-    T.brand = fetch("/_try-it/brand.json", { credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
-      return response.ok ? response.json() : null;
-    }).then(function (file) {
+    T.brand = tryOwnOr("brand", fetch("/_try-it/brand.json", { credentials: "same-origin", headers: { accept: "application/json" } })).then(function (file) {
       return file && typeof file === "object" ? file : null;
     }).catch(function () { return null; });
     return T.brand;

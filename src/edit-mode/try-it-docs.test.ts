@@ -52,6 +52,11 @@ test("team members and the address and hours note are left out until a live page
   assert.ok(!JSON.stringify(docs).includes("Main Street") && !JSON.stringify(docs).includes("holidays"));
 });
 
+test("a site's own section that draws the hours offers the hours note too, never the address", () => {
+  const docs = tryItDocs([], business, { blockTypes: new Set(["our-hours"]) }, undefined, { notice: { text: "", endsOn: null }, today: "2026-12-01", hoursOnPage: true, timedAuto: false });
+  assert.deepEqual(docs.find((d) => d.key === "settings:business")?.fields.map((f) => f.pointer), ["/name", "/phone", "/hoursNote"]);
+});
+
 test("testimonials, videos and episodes are offered only where their own block is on a live page", () => {
   const items = [
     { kind: "testimonials", slug: "jo", data: { status: "live", quote: "Fast.", name: "Jo" } },

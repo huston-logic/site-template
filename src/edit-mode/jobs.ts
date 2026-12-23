@@ -31,6 +31,9 @@ export type Need =
   | "brand"
   | "uploads";
 
+/** The needs a site's own section can answer (`serves` in its definition). A photo, a price and a button are found in the content itself. */
+export type ServedNeed = Extract<Need, "hours" | "faq" | "services" | "gallery" | "priceList" | "team" | "offer" | "hiring" | "beforeAfter" | "video">;
+
 /**
  * Where the Quick changes screen takes the owner: a screen of the sheet (`focus` is the fact to start on), a thing to add,
  * a kind of thing to point at, or the ask line with words filled in. Where a job's own screen is not built yet, it names

@@ -196,7 +196,7 @@ export const QUICK_SCRIPT = `
     }
     var found = slots.filter(function (s) {
       /* An offer's last day is a date on the page: it is pointed at with the offer's words. */
-      if (kind === "words") return s.field.kind === "text" || (part === "offer" && s.field.kind === "date");
+      if (kind === "words") return s.field.kind === "text" || (job.id === "special-offer" && s.field.kind === "date");
       if (kind === "photo") return s.field.kind === "image";
       if (kind === "price") return /\\/price$/.test(String(s.ptr));
       if (!/\\/label$/.test(String(s.ptr)) || s.hrefOrig === null) return false;

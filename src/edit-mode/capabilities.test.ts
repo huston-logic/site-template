@@ -88,6 +88,12 @@ test("a video job goes to a video list, which can take one more, before a single
   assert.deepEqual(capabilities(view([pages[0]])).where.video, { page: "/", block: 0 });
 });
 
+test("a site's own video list comes before a single video", () => {
+  const sections = [{ type: "our-films", serves: ["video"] as const }];
+  const pages = [page("/", [block("video"), block("our-films", { items: [] })])];
+  assert.deepEqual(capabilities(siteViewOf({ pages, business: {}, notice: {}, settings: FLAGS, sections })).where.video, { page: "/", block: 1 });
+});
+
 test("where is the first such page in menu order and the section's place in the page file; hidden sections and archived pages do not count", () => {
   const pages = [
     page("/zeta", [block("gallery")]),

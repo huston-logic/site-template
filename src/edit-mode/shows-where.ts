@@ -22,11 +22,14 @@ const LISTED_IN: Record<string, readonly string[]> = {
   catalog: ["catalog"],
 };
 
-/** The map from each page's sections that show, pages in menu order. `registry` is the block registry: a site's own section that serves "hours" also stands for the business details. */
+/** The place in the map of a site's own section that draws the opening hours; no block type can hold an "@". */
+const OWN_HOURS = "@hours";
+
+/** The map from each page's sections that show, pages in menu order. `registry` is the block registry: a site's own section that serves "hours" is also noted under OWN_HOURS. */
 export function shownAt(pages: readonly { path: string; sections: readonly { type: string; key: string }[] }[], registry: readonly { type: string; serves?: readonly string[] }[] = []): ShownAt {
   const out: ShownAt = {};
-  const details = registry.filter((section) => section.serves?.includes("hours") === true).map((section) => section.type);
-  for (const { path, sections } of pages) for (const { type, key } of sections) for (const name of details.includes(type) ? [type, "business-details"] : [type]) if (!Object.prototype.hasOwnProperty.call(out, name)) out[name] = { page: path, key };
+  const hours = registry.filter((section) => section.serves?.includes("hours") === true).map((section) => section.type);
+  for (const { path, sections } of pages) for (const { type, key } of sections) for (const name of hours.includes(type) ? [type, OWN_HOURS] : [type]) if (!Object.prototype.hasOwnProperty.call(out, name)) out[name] = { page: path, key };
   return out;
 }
 
@@ -47,8 +50,8 @@ export function showsWhere(target: string, pointer: string, at: ShownAt, hours: 
   if (target === "settings:business") {
     if (pointer === "/phone" || pointer === "/email" || pointer === "/name" || pointer.indexOf("/social") === 0) return { href: "/", near: "footer" };
     if (pointer.indexOf("/address") === 0) return inSection(["business-details"], AI_READS);
-    if (pointer === "/hours" || pointer === "/hoursNote") return inSection(["business-details"], AI_READS);
-    if (pointer === "/specialHours") return hours ? inSection(["business-details"], AI_READS) : { href: null, note: AI_READS };
+    if (pointer === "/hours" || pointer === "/hoursNote") return inSection(["business-details", OWN_HOURS], AI_READS);
+    if (pointer === "/specialHours") return hours ? inSection(["business-details", OWN_HOURS], AI_READS) : { href: null, note: AI_READS };
     return { href: null, note: AI_READS };
   }
   if (target === "settings:voice") return { href: null, note: AI_READS };

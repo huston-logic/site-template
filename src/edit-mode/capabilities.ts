@@ -21,7 +21,7 @@ export type SiteFlags = Omit<SiteView["settings"], "blog">;
 export type Where = { page: string; block: number };
 /** `asks`: whether a job that only fills in the ask line can be carried out. */
 export type Capabilities = { can: Record<Need, boolean>; where: Partial<Record<Need, Where>>; asks: boolean };
-/** One job as the screen gets it. `part` is the type of a site's own section that a pointing job looks inside, in place of the library's. */
+/** One job as the screen gets it. `part` is the type of a site's own section that a pointing job looks inside, in place of the library's (the first one, when several serve the job). */
 export type QuickJob = { id: string; words: string; go: Go; where?: Where; adds?: string; part?: string };
 
 /** The reviews switch: an owner may add one only while Edit mode is on too (the editor's own rule, worker/config.ts). */
@@ -131,7 +131,7 @@ export function capabilities(view: SiteView): Capabilities {
     faq: section("faq"),
     events: section("events"),
     // A video list can take one more video; a single video's section cannot, so it is the second choice.
-    video: first("video", (block) => block.type === "video-list") || section("video"),
+    video: first("video", (block) => block.type === "video-list" || block.serves?.includes("video") === true) || section("video"),
     priceList: section("priceList"),
     offer: section("offer"),
     hiring: section("hiring"),

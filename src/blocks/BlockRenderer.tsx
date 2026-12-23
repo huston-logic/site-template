@@ -92,7 +92,7 @@ export function BlockRenderer({ blocks, page, path, own }: { blocks: readonly Bl
   // Which sections show, judged once at build time in the site's time zone (sequence.ts). A build that carries Edit mode marks keeps an empty stand-in for each section left out, for the editor's bar.
   const sequence = pageSequence(blocks, definitions, { today: todayIn(siteConfig.business.timeZone, new Date()), marks: EDIT_MARKERS, endedWord: chrome.endedWord, itemsOf: own ? own.items : getItems });
   return (
-    <div className="relative overflow-x-clip" {...(path === undefined ? {} : pageMark(path))}>
+    <div className="relative overflow-x-clip" {...(path === undefined ? {} : pageMark(path, own !== undefined))}>
       {sequence.map((slot) => {
         if ("gone" in slot) return <div key={`gone-${slot.gone.fileIndex}`} {...goneMark(slot.gone.fileIndex, slot.gone.name, slot.gone.ended)} />;
         const { block, items, fileIndex, index, previous } = slot.shown;
