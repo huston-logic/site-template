@@ -661,6 +661,16 @@ tap) and one sentence does it alone. 19, 23, 24, 25 and 33 are measured by way o
 "Everything else". The tiles are on the Quick changes screen itself, under "Everything else", not behind a row: a row would
 have made Style one tap longer (4 taps).
 
+**After PR 4** (22 December). The three jobs it is about, from `npm run report:taps`; 15 of the 33 jobs now meet their budget.
+
+| # | Taps | Screens | Most choices | How |
+| --- | --- | --- | --- | --- |
+| 1 | 3 | 2 | 26 | Tap the hours, A day off or different hours, Save; or the one sentence "We're closed Friday" alone, which is how it meets its budget |
+| 2 | 2 | 1 | 26 | Tap the hours, Save (46 choices before: the hours have a screen of their own) |
+| 3 | 2 | 1 | 6 | Tap the announcement, Done; its last day is in the same card |
+
+Social links and Areas served (19 and 23) keep their 4 taps; the most choices on their screen went from 47 to 29.
+
 ## 12. Pull requests, in order
 
 | PR | Part | What |
