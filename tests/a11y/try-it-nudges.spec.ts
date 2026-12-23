@@ -39,6 +39,7 @@ test("far from any holiday the next one is asked about; Yes changes the tab, wit
   await expect(page.locator(".nsaved p")).toHaveText("Monday, May 25 now shows as closed in your hours. Saved, not published.");
   await expect(page.locator(".nsaved").getByRole("button")).toHaveText(["Show me", "Also say so at the top", "Undo"]);
   await expect(page.getByText("Saved. It goes on your site when you tap Publish.")).toHaveCount(0);
+  await expect(page.locator("#hl-publish-hint")).toHaveCount(0);
   await expect(bar(page).getByRole("button", { name: "1 change", exact: true })).toBeVisible();
   await activate(page, page.getByRole("button", { name: "Show me" }), touch);
   await expect(page.locator("[data-hl-found]")).toContainText("Monday, May 25");
@@ -72,7 +73,7 @@ test("one question a visit; an answer stays answered in this tab, and the next v
   await expect(question(page)).not.toContainText(/Memorial Day|Juneteenth/);
 });
 
-test("the sample's offer after its last day: Yes hides it here and says where publishing is", async ({ page }, testInfo) => {
+test("the sample's offer after its last day: Yes hides it here and opens the screen before publishing", async ({ page }, testInfo) => {
   const touch = isTouch(testInfo);
   // A holiday near that day is asked about first.
   await open(page, touch, dayAfter(TODAY, 25));
@@ -87,7 +88,11 @@ test("the sample's offer after its last day: Yes hides it here and says where pu
   }
   await expect(question(page)).toContainText(/Your offer ended on .+ and still shows\. Publish to take it down\?/);
   await activate(page, answer(page, "Yes"), touch);
-  await expect(page.getByText("This is a demo. On your own site, this is where you publish.").first()).toBeVisible();
+  const ready = sheet(page, /^(Ready to publish|Before you publish)$/);
+  await expect(ready).toContainText("Hid this part of the page");
+  await activate(page, ready.getByRole("button", { name: /^Publish( anyway)?$/ }), touch);
+  await expect(sheet(page, "This is a demo")).toBeVisible();
+  await activate(page, sheet(page, "This is a demo").getByRole("button", { name: "Keep trying things" }), touch);
   await expect(bar(page).getByRole("button", { name: "1 change", exact: true })).toBeVisible();
 });
 

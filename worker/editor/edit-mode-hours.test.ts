@@ -131,9 +131,10 @@ describe("a draft edit on the announcement", () => {
     assert.equal((await state(t)).draft.count, 1);
     assert.deepEqual(await operations(t), [noticeSet("/text", ""), noticeSet("/link", null), noticeSet("/endsOn", null)]);
     assert.deepEqual(problems(await save(t, NOTICE_KEY, "/endsOn", day(5))), ["Write the announcement first, then pick its last day."]);
-    t.kv.strict = false;
+    t.kv.resetRequest();
     const review = await t.editor.editReview(owner);
     ok(review);
+    t.kv.resetRequest();
     const proposal = (review.data as { proposal: string }).proposal;
     const published = await t.editor.publish(proposal, "Yes", owner);
     ok(published);
@@ -163,14 +164,19 @@ describe("a draft edit on the announcement", () => {
     assert.deepEqual(await operations(t), [noticeSet("/text", "Open again."), noticeSet("/endsOn", null)]);
   });
 
-  test("words over 120 letters, on two lines, or with < or [[ are refused in plain words", async () => {
+  test("words over 120 letters, or with < or [[ are refused in plain words", async () => {
     const t = make();
     assert.match(problems(await save(t, NOTICE_KEY, "/text", "x".repeat(121)))[0], /It fits 120/);
-    assert.match(problems(await save(t, NOTICE_KEY, "/text", "one\ntwo"))[0], /one line/);
     assert.match(problems(await save(t, NOTICE_KEY, "/text", "<b>Hi</b>"))[0], /can't have </);
     assert.match(problems(await save(t, NOTICE_KEY, "/text", "[[Holiday]]"))[0], /placeholder/);
     assert.equal(problems(await save(t, NOTICE_KEY, "/link", null)).length, 1);
     assert.equal((await state(t)).draft.count, 0);
+  });
+
+  test("words pasted on two lines are kept on one", async () => {
+    const t = make();
+    ok(await save(t, NOTICE_KEY, "/text", "Closed\nMonday."));
+    assert.deepEqual((await state(t)).draft.edits.map((edit) => edit.value), ["Closed Monday."]);
   });
 
   test("taking back the first words of an announcement takes its last day back with them", async () => {
@@ -441,8 +447,7 @@ describe("one thing done is one change", () => {
       ok(await t.editor.editHistory(owner, step));
     }
     assert.deepEqual(await list(t), [[`Closed ${formatDates(day(3), day(3), TODAY)}`, "Also says so at the top of the site", until(day(3))]]);
-    // The review itself stores the draft twice, before and after its build.
-    t.kv.strict = false;
+    t.kv.resetRequest();
     const review = await t.editor.editReview(owner);
     ok(review);
     assert.equal((review.data as { changes: unknown[] }).changes.length, 1);
@@ -487,8 +492,7 @@ describe("one thing done is one change", () => {
     const t = make();
     ok(await save(t, BUSINESS_KEY, "/specialHours", [{ ...closed(day(3)), label: "Christmas" }]));
     assert.deepEqual(await list(t), [[`Closed ${formatDates(day(3), day(3), TODAY)} (Christmas)`]]);
-    // The review itself stores the draft twice, before and after its build.
-    t.kv.strict = false;
+    t.kv.resetRequest();
     const review = await t.editor.editReview(owner);
     ok(review);
     assert.ok((review.data as { changeList: string }).changeList.includes(`${formatDates(day(3), day(3), TODAY)}: closed (Christmas)`));

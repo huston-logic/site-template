@@ -82,7 +82,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     await fromChanges(page, /^Show (before|my changes)$/, touch);
 
     await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
-    const dialog = page.getByRole("dialog", { name: "Review your changes" });
+    const dialog = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(dialog).toContainText("A post title I typed");
     await expect(dialog).toContainText("555 0199");
     await axeClean(page);

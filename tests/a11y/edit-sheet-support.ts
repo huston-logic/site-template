@@ -402,6 +402,16 @@ export async function closeChanges(page: Page): Promise<void> {
   await expect(page.locator("dialog.sheet")).toBeHidden();
 }
 
+/** The screen Publish ends on when nothing is worth a line. */
+export const READY = "Ready to publish";
+/** Publish in the bar, to the one screen before publishing: "Ready to publish", or "Before you publish" where the check has something to say about the site's own words (an example's placeholder, say). */
+export async function toReview(page: Page, touch: boolean): Promise<Locator> {
+  await activate(page, page.getByRole("region", { name: /^Edit mode/ }).getByRole("button", { name: "Publish" }), touch);
+  const next = page.getByRole("dialog", { name: /^(Before you publish|Ready to publish)$/ });
+  await expect(next).toBeVisible({ timeout: 15_000 });
+  return next;
+}
+
 /** On a photo's screen, Choose a photo and the file picked in the chooser it opens. */
 export async function openChooser(page: Page, dlg: Locator, touch: boolean, file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
   const chooser = page.waitForEvent("filechooser");
@@ -456,6 +466,42 @@ export function watch(page: Page): PwRequest[] {
 export function expectNoWrites(seen: PwRequest[]): void {
   expect(seen.filter((r) => new URL(r.url()).pathname.startsWith("/owner/")).map((r) => r.url())).toEqual([]);
   expect(seen.filter((r) => r.method() !== "GET" && r.method() !== "HEAD").map((r) => `${r.method()} ${r.url()}`)).toEqual([]);
+}
+
+/**
+ * Opens `address`, which ends in a job's fragment, and once its screen (`title`) is up writes the fragment back into the address, as the
+ * page's own start-up does when it is late (the framework writes the address it was loaded with once more). The address must end clean
+ * and the job must not run again: not now, not after a reload (even one that is faster than the clean-up), not on Back.
+ */
+export async function comesBack(page: Page, address: string, title: string): Promise<void> {
+  const screen = sheet(page, title);
+  const bar = page.getByRole("region", { name: /^Edit mode/ });
+  const clean = (): Promise<void> => expect.poll(() => page.evaluate(() => location.hash)).toBe("");
+  const back = (reload: boolean): Promise<void> => page.evaluate(([to, again]) => { history.replaceState(history.state, "", to as string); if (again) location.reload(); }, [address, reload] as const);
+  const plain = async (): Promise<void> => {
+    await expect(bar).toBeVisible();
+    await clean();
+    // Longer than the editor takes to open a job.
+    await page.waitForTimeout(600);
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+  };
+  await page.goto(address);
+  await expect(screen).toBeVisible();
+  await clean();
+  await back(false);
+  await clean();
+  await expect(screen).toBeVisible();
+  await page.keyboard.press("Escape");
+  await plain();
+  await page.reload();
+  await plain();
+  const loaded = page.waitForEvent("load");
+  await back(true);
+  await loaded;
+  await plain();
+  await page.goto("/contact");
+  await page.goBack();
+  await plain();
 }
 
 /** The page's visible sections, by block type, in the order they show. */

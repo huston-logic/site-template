@@ -80,7 +80,7 @@ test.describe("Edit mode on the home page", () => {
     await expect(node).toHaveText("A headline I typed");
 
     await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
-    const dialog = page.getByRole("dialog", { name: "Review your changes" });
+    const dialog = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(dialog).toContainText("A headline I typed");
     await axeClean(page);
     // The script polls every 15 seconds, from a timer made when it publishes: fake the clock from here on.
@@ -93,10 +93,10 @@ test.describe("Edit mode on the home page", () => {
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
     rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
     await page.clock.fastForward(16_000);
-    await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();
+    await expect(bar.getByText("It's live.")).toBeVisible();
 
     await fromChanges(page, "Undo last change", touch);
-    const undo = page.getByRole("dialog", { name: "Review your changes" });
+    const undo = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(undo.getByRole("list", { name: "What will change" })).toContainText(`${HEADLINE_LABEL}: `);
     await activate(page, undo.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
@@ -191,7 +191,7 @@ test.describe("Edit mode on a photo", () => {
     await expect(img).toHaveCSS("object-position", /50% 0%|center top|top/);
 
     await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
-    const review = page.getByRole("dialog", { name: "Review your changes" });
+    const review = page.getByRole("dialog", { name: "Ready to publish" });
     // The owner reads the rows only: the chat's change list, with a definition's labels in it, is not there.
     await expect(review.getByRole("list", { name: "What will change" })).toContainText("Photo: new photo");
     await expect(review.locator("pre")).toHaveCount(0);

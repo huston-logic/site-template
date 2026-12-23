@@ -76,7 +76,7 @@ test("the rules an owner meets most are answered in their words, before the buil
   for (const words of ["Click here", "read more", "Learn more \u00bb", "Here."]) assert.equal(await said("/help", "/blocks/0/content/action/label", words), button, words);
   const photo = "Say what the photo shows in a few words, like 'A baker shaping loaves'.";
   for (const alt of ["", "  ", "photo", "IMG_2041", "team.jpg", "ab"]) assert.equal(await said("/help", "/blocks/2/content/image", { src: "/images/a.jpg", alt }), photo, alt);
-  for (const phone of ["call me", "12"]) assert.equal(await said("settings:business", "/phone", phone), "That doesn't look like a phone number.", phone);
+  for (const phone of ["call me", "12"]) assert.equal(await said("settings:business", "/phone", phone), "That doesn't look like a phone number. Use numbers, like 555 0142.", phone);
   for (const email of ["me at example.com", "me@example"]) assert.equal(await said("settings:business", "/email", email), "That doesn't look like an email address.", email);
   for (const href of ["/nowhere", "/nowhere#top", "/Not A Page"]) assert.equal(await said("/help", "/blocks/0/content/action/href", href), "That page isn't on your site. Pick one of your pages.", href);
   for (const href of ["http://example.com", "example.com", "javascript:alert(1)", "//example.com"]) assert.equal(await said("/help", "/blocks/0/content/action/href", href), "Type a web address that starts with https://", href);

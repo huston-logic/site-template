@@ -13,8 +13,8 @@ export const NUDGES_SCRIPT = `
   var NUDGE_READS = 20000;
   var NUDGE_AFTER_TAP = 400;
   var NUDGE_AGAIN = 800;
-  /* now: the question in the line; held: a finger is down, or a tap has only just ended; told: the question already read out; box: the line, text and acts its two parts. */
-  var nudge = { now: null, busy: false, held: false, holding: 0, again: 0, told: "", wrap: null, box: null, text: null, acts: null, err: null };
+  /* now: the question in the line; held: a finger is down, or a tap has only just ended; told: the question already read out; saved: the line after an answer that made a change, while it waits or stands; box: the line, text and acts its two parts. */
+  var nudge = { now: null, busy: false, held: false, holding: 0, again: 0, told: "", saved: null, wrap: null, box: null, text: null, acts: null, err: null };
 
   function nudgesOn() { return BOOT.nudges === true; }
 
@@ -87,7 +87,8 @@ export const NUDGES_SCRIPT = `
   function nudgeMay() {
     var ask = nudge.now;
     if (!ask || !st || dead || session || sh.open || pend || showBefore || openDialogs > 0) return false;
-    if (ui.savedWaits || ui.alsoWaits || quick.point || (tour && tour.note)) return false;
+    /* LG: the way to Publish and the first hint over it (the looks layer), which stands in the same place. */
+    if (ui.savedWaits || ui.alsoWaits || (LG.labelWaits && !ui.review.hidden) || LG.label || quick.point || (tour && tour.note)) return false;
     return ui.over.textContent === "";
   }
   /* Hidden at once; shown only when no finger is down and the tap that cleared the way is over, so it is never pressed by a tap meant for the page. */
@@ -179,6 +180,10 @@ export const NUDGES_SCRIPT = `
     hintDone();
     ui.savedWaits = false;
     ui.saved.textContent = "";
+    /* This is a first change like any other: the hint over Publish comes after this line, never beside it. */
+    var hint = LG.labelWaits || !!LG.label || (!lgFlag("shown") && !lgFlag("done"));
+    lgUnlabel();
+    if (hint) { lgFlag("shown", true); LG.labelWaits = true; }
     dropAlso(true);
     var day = ask.data ? ask.data.date : "";
     var box = el("div", "ol nsaved");
@@ -205,6 +210,7 @@ export const NUDGES_SCRIPT = `
         window.setTimeout(function () { if (ui.good.textContent === said) say(""); }, NUDGE_STAYS);
       });
     });
+    nudge.saved = box;
     ui.alsoWaits = box;
     showAlso();
     window.setTimeout(function () { if (ui.also === box) box.querySelector("button").focus({ preventScroll: true }); }, 0);
@@ -215,6 +221,15 @@ export const NUDGES_SCRIPT = `
     };
     window.setTimeout(goes, NUDGE_READS);
   }
+
+  /* The line is gone: the hint that waited behind it has its turn, once the tap that sent the line away is over. */
+  var nudgeBaseDrop = dropAlso;
+  dropAlso = function (waiting) {
+    nudgeBaseDrop(waiting);
+    if (!nudge.saved || ui.also === nudge.saved || ui.alsoWaits === nudge.saved) return;
+    nudge.saved = null;
+    if (LG.labelWaits) window.setTimeout(function () { showSaved(); }, NUDGE_AFTER_TAP);
+  };
 
   /* An answer that opens something goes the way Quick changes goes: the job, on its own page; else the page, with the thing outlined. */
   function nudgeGo(go) {

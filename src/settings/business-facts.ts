@@ -23,6 +23,19 @@ export const ADDRESS_LINES_MAX = 4;
 export const ADDRESS_LINE_MAX = 80;
 export const SOCIAL_MAX = 8;
 
+/** One email address, as the business file's check reads it (business.ts). */
+export const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+
+const PHONE_CHARS = /^[0-9 +()\-.]+$/;
+
+/** True for a real phone number: digits, spaces and + ( ) - . only, 7 to 20 characters, at least 7 digits. */
+export function isPhone(value: string): boolean {
+  return value.length >= 7 && value.length <= 20 && PHONE_CHARS.test(value) && value.replace(/\D/g, "").length >= 7;
+}
+
+/** True for one plain email address. */
+export const isEmail = (value: string): boolean => EMAIL_RE.test(value);
+
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));

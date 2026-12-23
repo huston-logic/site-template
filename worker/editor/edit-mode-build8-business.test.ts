@@ -137,7 +137,9 @@ describe("business facts in the draft", () => {
     ok(await saveFact(t, "/serviceArea", "  The river towns "));
     assert.equal((await state(t)).business?.facts.serviceArea, "The river towns");
     assert.match(problems(await saveFact(t, "/serviceArea", "x".repeat(121)))[0], /Towns and areas you serve.*up to 120 characters/);
-    assert.match(problems(await saveFact(t, "/serviceArea", "one\ntwo"))[0], /one line/);
+    // Build 12: a line break typed or pasted is tidied to a space, not refused.
+    ok(await saveFact(t, "/serviceArea", "one\ntwo"));
+    assert.equal((await state(t)).business?.facts.serviceArea, "one two");
     ok(await saveFact(t, "/serviceArea", ""));
     // Back to what was published would be no change, so empty it against a file that has one.
     const s = await state(t);
@@ -206,13 +208,14 @@ describe("business facts in the draft", () => {
     assert.deepEqual((await state(u)).draft.edits.map((e) => e.pointer), ["/address/1"]);
   });
 
-  test("five address lines, a long line and a line break are refused", async () => {
+  test("five address lines and a long line are refused; a line break in a line becomes a space", async () => {
     const t = make();
     assert.match(problems(await saveFact(t, "/address", ["a", "b", "c", "d", "e"]))[0], /at most 4/);
     assert.match(problems(await saveFact(t, "/address", ["x".repeat(81)]))[0], /too long/);
-    assert.match(problems(await saveFact(t, "/address", ["a\nb"]))[0], /one line/);
     assert.equal(checkAddress(["a", "b"]), null);
     assert.equal((await state(t)).draft.count, 0);
+    ok(await saveFact(t, "/address", ["a\nb"]));
+    assert.deepEqual((await state(t)).business?.facts.address, ["a b"]);
   });
 
   test("the ordinary business lines still save as before, beside the new ones", async () => {
@@ -261,16 +264,17 @@ describe("the voice in the draft", () => {
     assert.equal((await state(t)).draft.edits.length, 1);
   });
 
-  test("the caps, a < or >, a line break and a [[placeholder]] are refused in words", async () => {
+  test("the caps, a < or > and a [[placeholder]] are refused in words; a line break becomes a space", async () => {
     const t = make();
     assert.match(problems(await saveVoice(t, "/tone", "x".repeat(61)))[0], /takes up to 60 characters/);
     assert.match(problems(await saveVoice(t, "/speaks", "x".repeat(301)))[0], /up to 300/);
     assert.match(problems(await saveVoice(t, "/use", "<b>bold</b>"))[0], /< or >/);
     assert.match(problems(await saveVoice(t, "/use", "a > b"))[0], /< or >/);
-    assert.match(problems(await saveVoice(t, "/example", "line one\nline two"))[0], /one line/);
     assert.match(problems(await saveVoice(t, "/example", "[[words]]"))[0], /placeholder/);
     assert.match(problems(await saveVoice(t, "/mood", "calm"))[0], /can't be changed here/);
     assert.equal((await state(t)).draft.count, 0);
+    ok(await saveVoice(t, "/example", "line one\nline two"));
+    assert.deepEqual((await state(t)).draft.edits.map((edit) => edit.value), ["line one line two"]);
   });
 });
 

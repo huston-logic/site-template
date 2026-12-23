@@ -10,7 +10,7 @@ import { isObject } from "../json.ts";
 export const RULE_WORDS = {
   button: "A button should say what it does, like 'Book a visit'.",
   photo: "Say what the photo shows in a few words, like 'A baker shaping loaves'.",
-  phone: "That doesn't look like a phone number.",
+  phone: "That doesn't look like a phone number. Use numbers, like 555 0142.",
   email: "That doesn't look like an email address.",
   noPage: "That page isn't on your site. Pick one of your pages.",
   menuName: (name: string) => `A menu name like \u201c${name}\u201d doesn't say where it goes. Use the page's own name.`,

@@ -25,6 +25,8 @@ const DECEMBER = "2026-12-20T18:00:00.000Z";
 const QUIET = "2026-03-10T18:00:00.000Z";
 const CHRISTMAS = "Friday is Christmas Day. Are you closed?";
 const NEW_YEAR = "Friday, January 1 is New Year's Day. Are you closed?";
+/** The one screen before publishing; the rig's pages are not all in this build, so its check may leave a warning. */
+const READY = /^(Ready to publish|Before you publish)$/;
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode", exact: true });
 
 /** The live build's own list of what it still waited for, so the Worker knows an ended thing still shows. */
@@ -82,8 +84,17 @@ test("a holiday: Yes says what changed; Show me rings the day; one question a vi
   await expect(ringed(page)).toHaveCount(1);
   await expect(ringed(page)).toContainText("Friday, December 25");
   await expect(ringed(page)).toBeInViewport();
+  // The first change's hint over Publish waits behind the saved line, and comes when that is gone.
+  const hint = page.locator("#hl-publish-hint");
+  await expect(hint).toHaveCount(0);
   await page.waitForTimeout(700);
   await shot(page, `f1-show-me-${testInfo.project.name}`);
+  await special(page).evaluate((node) => (node as HTMLElement).blur());
+  await page.mouse.click(5, 200);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".nsaved")).toHaveCount(0);
+  await expect(hint).toBeVisible();
+  await shot(page, `f2-hint-${testInfo.project.name}`);
   // No second question in this visit, on this page or after a reload.
   await page.reload();
   await expect(bar(page).getByRole("button", { name: "1 change", exact: true })).toBeVisible();
@@ -287,8 +298,8 @@ test("an offer that ended: Yes opens the review before publishing", async ({ pag
   await expect(question(page).getByRole("button")).toHaveText(["Yes", "Not now"]);
   await expectLineFits(page);
   await activate(page, answer(page, "Yes"), touch);
-  const review = page.getByRole("dialog", { name: "Review your changes" });
-  await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
+  const review = page.getByRole("dialog", { name: READY });
+  await expect(review.getByRole("button", { name: /^Publish( anyway)?$/ })).toBeVisible();
   await axeClean(page);
 });
 
@@ -306,10 +317,10 @@ test("the owner home's links: publish opens the review, and the switch off asks 
   const touch = isTouch(testInfo);
   await start(page, context, browserName, touch, QUIET, { "src/content/pages/visit.json": visit([OFFER]) }, builtWith({ blocks: [OFFER] }));
   await activate(page, answer(page, "Yes"), touch);
-  await expect(page.getByRole("dialog", { name: "Review your changes" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: READY })).toBeVisible();
   await page.goto("about:blank");
   await page.goto(`${SAMPLE}#hl-job=publish`);
-  await expect(page.getByRole("dialog", { name: "Review your changes" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: READY })).toBeVisible();
 
   const asked: string[] = [];
   page.on("request", (request) => void (request.url().includes("/owner/edit/nudge") && asked.push(request.url())));
@@ -332,7 +343,7 @@ test("a waiting draft: Publish it opens the review", async ({ page, context, bro
   await page.reload();
   await expect(question(page)).toContainText("You have 1 change waiting to be published.");
   await activate(page, answer(page, "Publish it"), touch);
-  await expect(page.getByRole("dialog", { name: "Review your changes" }).getByRole("button", { name: "Publish", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: READY }).getByRole("button", { name: /^Publish( anyway)?$/ })).toBeVisible();
 });
 
 /** The rig's clock moved on, and a new visit. */

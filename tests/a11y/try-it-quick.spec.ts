@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, isTouch, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, comesBack, expectNoWrites, isTouch, sheet, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3, in try-it mode: Quick changes on the sample business page. Nothing is sent, and no job is a dead end.
 const TITLE = "What do you want to do?";
@@ -150,5 +150,12 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   await axeClean(page);
   await activate(page, list(page).locator('[data-act="own-job"]'), touch);
   await expect(sheet(page, "Social media links").getByRole("textbox", { name: "Instagram", exact: true })).toBeVisible();
+  expectNoWrites(seen);
+});
+
+test("in the demo too, a job's address that comes back is cleaned again and never run again", async ({ page }) => {
+  test.slow();
+  const seen = watch(page);
+  await comesBack(page, "/?try-it#hl-job=list", TITLE);
   expectNoWrites(seen);
 });

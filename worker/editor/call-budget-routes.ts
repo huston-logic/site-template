@@ -23,6 +23,15 @@ const PAGE = "/page-5";
 const TITLE = "/blocks/0/content/title";
 const draft = (w: World, page = PAGE, pointer = TITLE, value = "A new headline") => w.owner("POST", "/owner/edit/draft", { page, pointer, value });
 const withDraft = async (w: World) => void (await w.quietly(() => draft(w)));
+/** Changes on three pages that the check has looked at. */
+const checkedDraft = async (w: World): Promise<void> => {
+  for (const page of [PAGE, "/page-6", "/page-7"]) {
+    const saved = await w.quietly(() => draft(w, page, TITLE, `A LOUD NEW HEADLINE FOR ${page.slice(1).toUpperCase()}`));
+    if (!jsonOk(saved)) throw new Error(`prep: the draft was not saved: ${JSON.stringify(saved.body)}`);
+  }
+  const looked = await w.quietly(() => w.owner("POST", "/owner/edit/looks", { links: ["https://links.example.org/menu"] }));
+  if (!jsonOk(looked)) throw new Error("prep: the check did not answer");
+};
 const id = (answer: Settled, key: string): string => String((answer.body as Record<string, unknown>)[key]);
 
 /** A waiting proposal: the owner's AI app proposed one change to a page. */
@@ -214,6 +223,19 @@ export const scenarios: Scenario[] = [
     name: "POST /owner/edit/page/drop",
     prep: async (w) => void (await w.quietly(() => w.owner("POST", "/owner/edit/page", { name: "Holiday hours", title: "Holiday hours at the shop", description: "When the shop is open over the holidays, and when it is not, in one place.", menu: false }))),
     run: (w) => w.owner("POST", "/owner/edit/page/drop", { path: "/holiday-hours" }),
+    ok: jsonOk,
+  },
+  // Ten links, each refusing HEAD, and a draft in capitals (the business file is read for its name): the most this route ever calls.
+  { name: "POST /owner/edit/looks", prep: async (w) => void (await w.quietly(() => draft(w, PAGE, TITLE, "A LOUD NEW HEADLINE"))), run: (w) => w.owner("POST", "/owner/edit/looks", { links: Array.from({ length: 12 }, (_, i) => `https://links.example.org/${i}`) }), ok: jsonOk },
+  // The way to a publish with the check in front of it: words and links looked at, then the review, then the publish, each its own request.
+  { name: "POST /owner/edit/review (after the check)", prep: checkedDraft, run: (w) => w.owner("POST", "/owner/edit/review", {}), ok: jsonOk },
+  {
+    name: "POST /owner/edit/publish (after the check)",
+    prep: async (w) => {
+      await checkedDraft(w);
+      return id(await w.quietly(() => w.owner("POST", "/owner/edit/review", {})), "proposal");
+    },
+    run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }),
     ok: jsonOk,
   },
   { name: "POST /owner/edit/request", run: (w) => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE, what: "the headline" }), ok: jsonOk },

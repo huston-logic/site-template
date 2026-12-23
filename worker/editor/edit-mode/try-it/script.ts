@@ -747,11 +747,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var piece = null;
       T.sec.forEach(function (x) { if (x.type === e.type && x.variant === e.variant) piece = x; });
       if (!piece || !Array.isArray(piece.fields)) return;
-      var fields = piece.fields.map(function (f) {
-        var copy = Object.assign({}, f);
-        if (T.pages[path] && e.position === "first" && f.pointer === "/title") copy.value = T.pages[path].name;
-        return copy;
-      });
+      /* A new page's top part holds the page's name and nothing else, as the Worker makes it (heroFor in drafts.ts). */
+      var named = T.pages[path] && e.position === "first" ? piece.fields.filter(function (f) { return f.pointer === "/title"; }) : [];
+      var fields = named.length > 0 ? [Object.assign({}, named[0], { value: T.pages[path].name })] : piece.fields.map(function (f) { return Object.assign({}, f); });
       blocks.push({ index: e.key, type: e.type, fields: fields });
     });
     return blocks;
@@ -2276,8 +2274,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     try { sessionStorage.removeItem(TRY_HINT); } catch (e) { /* no storage */ }
     location.reload();
   };
-  /* Nothing is published from the demo: the button is there, and says where it leads. */
-  reviewDraft = function () { say(DEMO, true); };
 
   /* ---------- the demo bar ---------- */
 
