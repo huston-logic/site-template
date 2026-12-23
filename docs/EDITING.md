@@ -918,6 +918,45 @@ The `outcome` is `done` or `gave-up`. Each session writes to `out-sim/<name>/`: 
 - The main reviewer judges from the log and the final draft, not from the simulated owner's own verdict.
 - Before a pull request is called done, all three run the jobs it changes. Trips are fixed and the jobs run again. At the end of a build they run all the jobs, until every job in tiers 1 and 2 is done by all three with no wrong tap.
 
+#### The final round (23 December 2026)
+
+Three simulated owners (hurried, cautious, not technical) did the 29 jobs on the sample page, 87 sessions, each judged from the draft it saved, not from what it said. Taps and wrong taps are in the order hurried, cautious, not technical, and a session's taps count every tap, also looking around.
+
+| Job | Done | Taps | Wrong taps | Where one tripped |
+| --- | --- | --- | --- | --- |
+| 1 Closed this Friday | 3 of 3 | 3, 6, 4 | 0, 0, 0 | |
+| 2 Saturday closes at 4 | 3 of 3 | 4, 5, 5 | 0, 0, 0 | |
+| 3 An announcement at the top | 3 of 3 | 2, 2, 2 | 0, 0, 0 | |
+| 4 Change the headline | 3 of 3 | 2, 2, 2 | 0, 0, 0 | |
+| 5 Swap a photo | 3 of 3 | 4, 5, 5 | 0, 0, 0 | |
+| 6 Change a price | 3 of 3 | 4, 3, 3 | 0, 0, 0 | |
+| 7 New phone number | 3 of 3 | 4, 5, 4 | 0, 0, 0 | |
+| 8 Add photos of recent work | 3 of 3 | 4, 7, 8 | 0, 0, 1 | The demo's sample descriptions were about other pictures |
+| 9 Add a review | 3 of 3 | 7, 5, 5 | 0, 0, 0 | |
+| 10 Add a service | 3 of 3 | 4, 4, 4 | 0, 0, 0 | |
+| 11 Add a team member | 3 of 3 | 6, 5, 5 | 0, 1, 1 | The site's own Menu, looking for a team page |
+| 12 An offer's last day | 3 of 3 | 5, 4, 5 | 0, 0, 0 | |
+| 13 Add a question | 3 of 3 | 4, 4, 4 | 0, 0, 0 | |
+| 14 Write a post | 3 of 3 | 5, 6, 6 | 0, 0, 0 | |
+| 15 Add an event | 3 of 3 | 9, 6, 6 | 1, 0, 0 | A sentence typed into the demo's ask line |
+| 16 Add a price | 3 of 3 | 5, 5, 5 | 0, 0, 0 | |
+| 17 Change a button's words | 3 of 3 | 2, 2, 2 | 0, 0, 0 | |
+| 18 Change where a button goes | 3 of 3 | 4, 5, 5 | 0, 0, 1 | An address without https:// was refused |
+| 19 A new social link | 3 of 3 | 5, 4, 3 | 0, 0, 0 | |
+| 20 Add a video | 3 of 3 | 5, 6, 5 | 1, 1, 1 | The site's own Menu, looking for a videos page |
+| 22 Hide a section | 3 of 3 | 4, 6, 4 | 0, 0, 0 | |
+| 23 A new place served | 3 of 3 | 5, 6, 6 | 0, 0, 0 | |
+| 24 Rename a menu link | 2 of 3 | 11, 10, 14 | 3, 1, 3 | A tap on the link said Huston Logic must change it |
+| 25 A new page | 3 of 3 | 4, 18, 11 | 0, 1, 1 | A new page gave no next step |
+| 26 Change a paragraph | 3 of 3 | 4, 4, 4 | 0, 0, 0 | |
+| 27 Hide the hiring section | 3 of 3 | 4, 6, 4 | 0, 0, 0 | |
+| 28 Before and after photos | 3 of 3 | 8, 6, 5 | 1, 1, 0 | The test rig handed over the same photo twice |
+| 32 The main color | 3 of 3 | 4, 5, 5 | 0, 0, 0 | |
+| 33 The line under the name on Google | 3 of 3 | 7, 6, 6 | 2, 0, 0 | "Fix or change some words" tried first |
+
+Jobs 21, 29, 30 and 31 are not on the sample page.
+PLACEHOLDER: what changed after this round.
+
 ### The owner home
 
 `/owner` is the owner's home. Four tiles sit at the top, each a link with one line: **Edit this site** (`/owner/edit`; with Edit mode off the tile says "Edit mode isn't on for this site yet." and goes to the waiting list further down), **Your guide** (`/owner/guide`), **Your notes** (`/owner/notes`, a list, and `/owner/notes/<YYYY-MM>` for one month) and **Connections** (`/owner/connections`). Under them is what was always there: the waiting list, uploads, recent changes and how to connect an AI app. The editor's **Switch page** screen has an **Owner home** link back (the try-it demo has none: it has no owner page).
