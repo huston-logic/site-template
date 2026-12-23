@@ -1,5 +1,6 @@
-// How an owner's words are kept tidy and what is worth a warning about them (build 12, "Pristine by construction"). No imports,
-// so the Worker, the browser (HLPristine) and the tests run one copy.
+// How an owner's words are kept tidy and what is worth a warning about them (build 12, "Pristine by construction"). Imports only
+// price.ts, so the Worker, the browser (HLPristine) and the tests run one copy.
+import { parsePrice } from "./price.ts";
 
 /** Everything that breaks a line, a tab included. A non-breaking space is not here: someone put it there to hold two words together. */
 const BREAKS = /[\t\n\v\f\r\u0085\u2028\u2029]+/g;
@@ -67,8 +68,13 @@ function sentenceCase(text: string, keep: readonly string[]): string {
   return asWritten(cased, keep).replace(/\uE000/g, () => held[next++] ?? "");
 }
 
-/** A price of nothing: an example left as it came. */
-const ZERO_PRICE = /^(?:from\s+)?\$\s*0+(?:\.0+)?$/i;
+/** A price of nothing, read as the price card reads it (price.ts): an example left as it came. A sentence with a "$0" in it is the owner's. */
+export function isZeroPrice(text: string): boolean {
+  const price = parsePrice(text.replace(/\*\*/g, "").trim());
+  if (price === null || price.number !== 0 || !/[$\u00a3\u20ac]/.test(price.before + price.after)) return false;
+  const [before, after] = [price.before, price.after].map((side) => side.replace(/[$\u00a3\u20ac]/g, "").trim());
+  return /^(?:from)?$/i.test(before) && /^(?:each|per \S+|\/ ?\S+)?$/i.test(after);
+}
 
 /**
  * What is worth one line about these words, never a refusal. `word` is what the thing is called ("Headline"); `keep` holds the
@@ -79,7 +85,7 @@ export function wordsWarnings(text: string, word: string, keep: readonly string[
   const found: WordsWarning[] = [];
   const placeholder = text.match(PLACEHOLDER)?.[0];
   if (placeholder !== undefined) found.push({ id: "placeholder", line: `This still says ${placeholder}.` });
-  if (ZERO_PRICE.test(text.replace(/\*\*/g, "").trim())) found.push({ id: "zero-price", line: "This price is still the example's. Type the real one." });
+  if (isZeroPrice(text)) found.push({ id: "zero-price", line: "This price is still the example's. Type the real one." });
   const calm = allCapitals(text) ? sentenceCase(text, keep) : text;
   // Nothing to change (a name the site itself writes in capitals) is nothing to say.
   if (calm !== text) found.push({ id: "caps", line: "This is all capitals. It reads as shouting.", fix: { label: "Use normal capitals", value: calm } });

@@ -9,7 +9,7 @@ import { activate, assets, axeClean, headline, isTouch, openMore, openScreen, ow
 
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
 
-test("a new page shows its name and no example words, and the check before publishing is quiet about it", async ({ page, context, browserName }, testInfo) => {
+test("a new page shows its name and no example words, and the check says only that the page is still empty", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName, undefined, { assets });
   await page.goto("/");
@@ -31,7 +31,22 @@ test("a new page shows its name and no example words, and the check before publi
   await axeClean(page);
   const next = await toReview(page, touch);
   await expect(next.getByText(/example/)).toHaveCount(0);
-  await expect(next.locator("[data-warn]")).toHaveCount(0);
+  // One line only: the page is still empty but for its name. Show me goes to it, and it never blocks.
+  await expect(next.locator("[data-warn]")).toHaveCount(1);
+  const row = next.locator('[data-warn="name-only"]');
+  await expect(row).toContainText("Page \u201cOur classes\u201d");
+  await expect(row).toContainText("This new page has only its name so far. Add a part to it, or it will look empty.");
+  await expect(row.getByRole("button")).toHaveCount(1);
+  await expect(next.getByRole("button", { name: "Publish anyway" })).toBeVisible();
+  await activate(page, row.getByRole("button", { name: /^Show me: Page/ }), touch);
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(fresh.locator("[data-hl-f]").first()).toHaveAttribute("data-hl-found", "");
+  // From another page, Show me opens the new one.
+  await page.goto("/");
+  await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
+  const again = await toReview(page, touch);
+  await activate(page, again.getByRole("button", { name: /^Show me: Page/ }), touch);
+  await expect(fresh.getByRole("heading", { level: 1 })).toHaveText("Our classes");
 });
 
 test("every design the owner can add draws no field its draft does not hold", async ({ page }) => {

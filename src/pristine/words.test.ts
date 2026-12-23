@@ -92,8 +92,8 @@ test("a placeholder left in names its own words and offers no fix", () => {
 
 test("a price that is zero", () => {
   const line = "This price is still the example's. Type the real one.";
-  for (const text of ["$00", "$0", "$0.00", "from $00", "From $0.00", "  $00  ", "**$00**"]) assert.deepEqual(wordsWarnings(text, "Price"), [{ id: "zero-price", line }], text);
-  for (const text of ["$10", "$100", "$0.50", "from $25", "Save $00 and more", "00", "Free"]) assert.deepEqual(wordsWarnings(text, "Price"), [], text);
+  for (const text of ["$00", "$0", "$0.00", "from $00", "From $0.00", "  $00  ", "**$00**", "$00 each", "from $00 per person", "\u20ac0", "0 \u20ac", "$000"]) assert.deepEqual(wordsWarnings(text, "Price"), [{ id: "zero-price", line }], text);
+  for (const text of ["$10", "$100", "$0.50", "from $25", "Save $00 and more", "$0 down, then $40 a month", "$0 delivery", "00", "0 left", "Free"]) assert.deepEqual(wordsWarnings(text, "Price"), [], text);
 });
 
 test("quiet words warn of nothing", () => {

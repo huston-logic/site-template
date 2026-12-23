@@ -13,7 +13,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
   var LG_MS = 8000;
   var LG_ALL_MS = 12000;
   /* Worst first. */
-  var LG_RANK = { fit: 0, link: 1, placeholder: 2, example: 3, "zero-price": 4, caps: 5, alt: 6 };
+  var LG_RANK = { fit: 0, link: 1, placeholder: 2, example: 3, "zero-price": 4, caps: 5, alt: 6, "name-only": 7 };
   var LG_NARROW = "Measured at this screen's width only.";
   var LG_PART = "Not everything could be checked from this page.";
   var LG_SKIPPED = "You skipped the check.";
@@ -92,7 +92,8 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
       if (s.field.kind === "text" && edits[s.full] && s.node.isConnected && shown(s) !== "") add(pagePath, { key: s.full, page: s.target, pointer: s.ptr, word: s.field.word, node: s.node });
     });
     lgEdits().forEach(function (e) {
-      if (typeof e.value !== "string" || e.value.trim() === "" || /\/(href|style|hidden|variant|url|endsOn|serviceArea)$/.test(e.pointer)) return;
+      /* A day (or a day and a time) is written out by the page itself. */
+      if (typeof e.value !== "string" || e.value.trim() === "" || /^\d{4}-\d\d-\d\d(T|$)/.test(e.value) || /\/(href|style|hidden|variant|url|endsOn|serviceArea)$/.test(e.pointer)) return;
       /* Words of a document that this page does not show (the brand, the voice and the prices are no words of a page). */
       if (String(e.page).charAt(0) !== "/") { if (!/^settings:(brand|voice|pricing)$/.test(e.page) && !lgSlot(e.page + e.pointer)) out.missed = true; return; }
       if (e.page === pagePath) return;
@@ -109,7 +110,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
   }
   /* A copy that runs nothing and asks for nothing but the site's own style sheets, fonts and photos. */
   function lgCopy(root) {
-    root.querySelectorAll("script,noscript,template,iframe,object,embed,video,audio,base,meta[http-equiv],link:not([rel=stylesheet]),#hl-edit-host").forEach(function (n) { n.remove(); });
+    root.querySelectorAll("script,noscript,template,iframe,object,embed,video,audio,base,meta[http-equiv],link:not([rel=stylesheet]),#hl-edit-host,[data-hl-strip]").forEach(function (n) { n.remove(); });
     root.querySelectorAll("img,source").forEach(function (n) {
       ["src", "srcset"].forEach(function (name) {
         var at = n.getAttribute(name);
@@ -481,6 +482,12 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     var target = foundNode(key) ? key : "";
     /* The address is saved as a whole, and shows line by line. */
     if (!target) slots.forEach(function (s) { if (!target && s.full.indexOf(key + "/") === 0 && s.node.isConnected) target = s.full; });
+    /* A page made in this draft has a way of its own to be opened. */
+    if (!target && w.page !== pagePath && ((st && st.newPages) || []).some(function (p) { return p.path === w.page; })) {
+      if (!lay.inPlace) lgLater(w.page, { act: "list", at: i });
+      Promise.resolve(gotoNewPage(w.page)).then(function () { lgBackLine(i); });
+      return;
+    }
     if (!target && w.page !== pagePath && w.page.charAt(0) === "/") {
       lgLater(w.page, { act: "list", at: i });
       showRow({ href: w.page, target: w.pointer.replace(/\/href$/, "/label") });

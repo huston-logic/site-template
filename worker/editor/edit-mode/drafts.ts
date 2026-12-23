@@ -29,7 +29,7 @@ import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwa
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
-import { exampleWarnings, type AddedLine } from "../../../src/pristine/example.ts";
+import { exampleWarnings, nameOnlyWarning, type AddedLine } from "../../../src/pristine/example.ts";
 import { tidyWords, wordsWarnings, type WordsWarning } from "../../../src/pristine/words.ts";
 import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
 import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/edit-mode/looks.ts";
@@ -171,7 +171,7 @@ interface Draft {
 }
 
 /** One thing worth a line about the draft's words: where it is, what the owner calls it, the words, and the warning. */
-export type DraftWord = { page: string; pointer: string; word: string; text: string } & (WordsWarning | { id: "example"; line: string });
+export type DraftWord = { page: string; pointer: string; word: string; text: string } & (WordsWarning | { id: "example" | "name-only"; line: string });
 
 /** Words the draft holds; `fixable` says whether the draft route can take new ones at this place. */
 type Worded = { page: string; pointer: string; word: string; text: string; fixable: boolean };
@@ -255,6 +255,19 @@ function draftExamples(registry: readonly AnyBlockDefinition[], draft: Draft): D
     }
   }
   return found;
+}
+
+/** The pages the draft makes that hold only their name. A page on the site is never judged. */
+function emptyPages(registry: readonly AnyBlockDefinition[], draft: Draft): DraftWord[] {
+  return Object.entries(draft.pages).flatMap(([page, info]) => {
+    const parts = (own(draft.layouts, page) ?? []).filter(isNewEntry).filter((entry) => entry.removed !== true);
+    const held = parts.map((entry) => {
+      const content = foldedContent(entry, page, draft.edits);
+      return (fieldsOf(registry, { type: entry.type, content })?.fields ?? []).filter((field) => ![undefined, null, ""].includes(valueAt(content, field.pointer) as string | null | undefined)).length;
+    });
+    const warning = nameOnlyWarning(held);
+    return warning === null ? [] : [{ page, pointer: parts[0] ? `/blocks/@${parts[0].id}/content/title` : "/title", word: "Page", text: info.name, ...warning }];
+  });
 }
 
 /** `label` is the definition's own name, for the AI; `word` (and `row` inside a list) is what the owner reads. */
@@ -3609,7 +3622,7 @@ function build(deps: DraftDeps): Built {
           // Without the name a fix could rewrite it, so the line is shown alone.
           return { ...place, ...line, ...(fix !== undefined && fixable && named ? { fix } : {}) };
         });
-      return [...draftExamples(registry, draft), ...lines];
+      return [...draftExamples(registry, draft), ...lines, ...emptyPages(registry, draft)];
     },
     editSame: (owner, input) =>
       guarded<{ places: SamePlace[]; total: number } | { problems: string[] }>(async () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exampleWarnings, type AddedLine } from "./example.ts";
+import { exampleWarnings, nameOnlyWarning, type AddedLine } from "./example.ts";
 
 const example = [
   { pointer: "/heading", value: "A short heading" },
@@ -37,4 +37,17 @@ test("what is still the example's in something added", () => {
 
 test("the warning carries the first line's own word and words", () => {
   assert.deepEqual(exampleWarnings(all, example), [{ pointer: "/heading", word: "Headline", text: "A short heading", id: "example", line: many(4) }]);
+});
+
+test("a new page with only its name so far: one line, and none once it holds anything more", () => {
+  const line = "This new page has only its name so far. Add a part to it, or it will look empty.";
+  const table: [string, number[], boolean][] = [
+    ["its name and nothing else", [1], true],
+    ["its name taken out too", [0], true],
+    ["no part at all", [], true],
+    ["a line under the name", [2], false],
+    ["a part under the top one", [1, 5], false],
+    ["a part whose words are still to come", [1, 0], false],
+  ];
+  for (const [name, parts, warned] of table) assert.equal(nameOnlyWarning(parts)?.line, warned ? line : undefined, name);
 });

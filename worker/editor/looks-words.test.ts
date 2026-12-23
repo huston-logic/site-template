@@ -148,3 +148,30 @@ test("a new page's example words are said too, and a published section with the 
   assert.equal(under.isError, undefined, under.text);
   assert.deepEqual((await onPage()).map((entry) => entry[2]), ["This new part still has 5 lines of example words."]);
 });
+
+test("a new page with only its name is said, last of all; a part on it ends that, and a published page is never judged", async () => {
+  const rig = await make();
+  // Home and Contact hold one top part with little in it: they are on the site, so nothing is said of them.
+  await save(rig, "/contact", "/blocks/0/content/title", "COME AND SEE US TODAY");
+  assert.deepEqual((await words(rig)).map((entry) => entry.id), ["caps"]);
+  rig.t.kv.resetRequest();
+  const made = await rig.t.editor.pageSave(owner, { name: "Our classes", title: "Classes at Acme Pottery", description: "Evening classes at the pottery, for beginners and for people who have made a bowl before.", menu: false });
+  assert.equal(made.isError, undefined, made.text);
+  const first = (made.data as { first: string }).first;
+  const found = await words(rig);
+  assert.deepEqual(found.map((entry) => entry.id), ["caps", "name-only"]);
+  assert.deepEqual(found[1], { page: "/our-classes", pointer: `/blocks/${first}/content/title`, word: "Page", text: "Our classes", id: "name-only", line: "This new page has only its name so far. Add a part to it, or it will look empty." });
+  rig.t.kv.resetRequest();
+  const under = await rig.t.editor.layoutSave(owner, { page: "/our-classes", action: "add", after: first, type: "faq", variant: "default" });
+  assert.equal(under.isError, undefined, under.text);
+  assert.ok(!(await words(rig)).some((entry) => entry.id === "name-only"));
+});
+
+test("an item the owner filled in line by line is theirs, whatever lines they left out", async () => {
+  const example = registry.find((entry) => entry.type === "highlights")!.example as Record<string, unknown>;
+  const live = json({ ...(JSON.parse(home) as object), blocks: [...(JSON.parse(home) as { blocks: unknown[] }).blocks, { type: "highlights", content: example }] });
+  const rig = await makeOwnerRig({ "src/content/pages/home.json": live, "src/content/pages/contact.json": contact, "src/content/business.json": business });
+  const item = await rig.t.editor.layoutSave(owner, { page: "/", action: "add-item", block: 1, list: "/items", content: { title: "Mugs", body: "Made to order." } });
+  assert.equal(item.isError, undefined, item.text);
+  assert.deepEqual(await words(rig), []);
+});

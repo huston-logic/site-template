@@ -606,3 +606,26 @@ test("a new part's example words are one row, just under a placeholder; Show me 
   await activate(page, next.getByRole("button", { name: "Publish anyway" }), touch);
   await expect(bar(page).getByText(GOING)).toBeVisible();
 });
+
+test("the editor's own Add buttons and dots are in no measuring frame, and gone while a change goes live", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await page.addInitScript(() => {
+    const seen: number[] = [];
+    (window as unknown as { hlFur: number[] }).hlFur = seen;
+    const remove = Element.prototype.remove;
+    Element.prototype.remove = function (this: Element) {
+      if (this instanceof HTMLIFrameElement && this.contentDocument) seen.push(this.contentDocument.querySelectorAll("[data-hl-strip],#hl-edit-host").length);
+      remove.call(this);
+    };
+  });
+  await openOwnerDemo(page, browserName, ["highlights"]);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  const furniture = page.locator("[data-hl-strip]").filter({ visible: true });
+  await expect(furniture).not.toHaveCount(0);
+  await changeWords(page, hero(page), touch, "Fresh bread daily");
+  const ready = await toReview(page, touch);
+  expect(await page.evaluate(() => (window as unknown as { hlFur: number[] }).hlFur)).toEqual([0, 0]);
+  await activate(page, ready.getByRole("button", { name: "Publish" }), touch);
+  await expect(bar(page).getByText(GOING)).toBeVisible();
+  await expect(furniture).toHaveCount(0);
+});

@@ -49,6 +49,18 @@ export const TRY_IT_LOOKS_SCRIPT = String.raw`  var LG_OUTSIDE = "On your own si
       });
     });
     lgTryExamples().forEach(function (w) { found.push(w); });
+    /* A page made in this tab that holds only its name. */
+    T.order.forEach(function (path) {
+      var parts = tryBlocks(path, null);
+      var one = HLPristine.nameOnlyWarning(parts.map(function (b) {
+        return b.fields.filter(function (f) {
+          var e = T.edits[tryEditKey("/blocks/" + b.index + "/content" + f.pointer, path)];
+          var v = e ? e.value : f.value;
+          return v !== undefined && v !== null && v !== "";
+        }).length;
+      }));
+      if (one) found.push(Object.assign({ page: path, pointer: parts[0] ? "/blocks/" + parts[0].index + "/content/title" : "/title", word: "Page", text: T.pages[path].name }, one));
+    });
     Object.keys(T.dx).forEach(function (k) {
       var made = T.dx[k].added;
       if (made) ["name", "title", "role", "bio", "summary"].forEach(function (key) { add("item:" + k, "/" + key, cap(key), made[key], false); });

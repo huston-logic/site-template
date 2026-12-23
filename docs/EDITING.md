@@ -308,6 +308,7 @@ Nothing an owner does should make a page look worse. Each rule below has one hom
 | All capitals (two words and 8 letters or more) | | "This is all capitals. It reads as shouting." with **Use normal capitals** | | `wordsWarnings` in `src/pristine/words.ts` |
 | Example words left in | | "This still says [[Hero headline]]." | A new placeholder | the same; the block check |
 | The example's words left in a part, an item or a page added in this draft | | "These are still the example's words. Type your own, or take the line out." Several in one part are one row: "This new part still has 4 lines of example words." Words already published are never compared | | `exampleWarnings` in `src/pristine/example.ts` |
+| A page made in this draft that holds only its name | | "This new page has only its name so far. Add a part to it, or it will look empty.", last of all. A published page is never judged | | `nameOnlyWarning` in `src/pristine/example.ts` |
 | A price that is still the example's ($00) | | "This price is still the example's. Type the real one." | | the same |
 | Too many letters for the spot | | The count, and **Shorten it for me** | Done waits until it fits | the field's `max`; `tooLong` in `src/edit-mode/owner-words.ts` |
 | Words that do not fit on a phone or a wide screen | | "This headline runs to 5 lines on a phone. Shorter reads better." or "This button's words don't fit on a phone.", with **Shorten it for me** (uses 1 ask) | | `src/pristine/fit.ts` (the lines each kind may take) and the measure pass, `layers/looks.ts` |
