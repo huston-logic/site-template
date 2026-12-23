@@ -110,7 +110,14 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
   }
   /* A copy that runs nothing and asks for nothing but the site's own style sheets, fonts and photos. */
   function lgCopy(root) {
-    root.querySelectorAll("script,noscript,template,iframe,object,embed,video,audio,base,meta[http-equiv],link:not([rel=stylesheet]),#hl-edit-host,[data-hl-strip]").forEach(function (n) { n.remove(); });
+    root.querySelectorAll("script,noscript,template,iframe,object,embed,video,audio,base,meta[http-equiv],link:not([rel=stylesheet]),set,animate,animateMotion,animateTransform,#hl-edit-host,[data-hl-strip]").forEach(function (n) { n.remove(); });
+    /* The frame's sandbox would stop these too, but the copy holds nothing that could even ask: no handler, no script address, no style sheet from elsewhere. */
+    [root].concat(Array.prototype.slice.call(root.querySelectorAll("*"))).forEach(function (n) {
+      Array.prototype.slice.call(n.attributes).forEach(function (a) {
+        if (/^on/i.test(a.name) || /^javascript:/i.test(a.value.replace(/[\s\u0000-\u001f]/g, ""))) n.removeAttribute(a.name);
+      });
+      if (n.tagName === "LINK" && new URL(n.getAttribute("href") || "", location.href).origin !== location.origin) n.remove();
+    });
     root.querySelectorAll("img,source").forEach(function (n) {
       ["src", "srcset"].forEach(function (name) {
         var at = n.getAttribute(name);

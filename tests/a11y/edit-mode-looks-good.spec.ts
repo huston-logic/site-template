@@ -1,10 +1,11 @@
 import { registry } from "../../src/blocks/definitions";
-import { expect, test, type Frame, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { activate, assets, axeClean, changeWords as typeWords, fromChanges, headline, isTouch, JPEG, openChooser, openMore, openOwnerDemo, openScreen, openThing, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, READY, sheet, SITE, toReview, type OwnerRig } from "./edit-sheet-support";
 
 // Edit mode build 12, "Pristine by construction": Publish first checks how the changes look. The page's own HTML is measured in two
 // hidden frames under the site's real headers, the Worker looks at the words and the outside links, and what is worth a line stands on
-// one screen with the changes and the one publish button. Nothing it says ever blocks.
+// one screen with the changes and the one publish button. Nothing it says ever blocks. What the frames hold and ask for is in
+// edit-mode-looks-frames.spec.ts.
 
 const LONG = "Slow bread, honest prices, strong coffee and somewhere warm to sit down on market days";
 const CHECKING = "Checking how it looks\u2026";
@@ -85,28 +86,16 @@ test("all quiet: the check, a small Looks good, the review with one button, and 
   await expect(bar(page).getByText(GOING)).toBeVisible();
 });
 
-test("a headline too long for a phone: measured at both widths in frames that run nothing and ask the owner's routes for nothing", async ({ page, browserName }, testInfo) => {
+test("a headline too long for a phone: one screen with the warning, the changes and one publish button", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await openOwnerDemo(page, browserName, ["highlights"]);
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
   await changeWords(page, hero(page), touch, LONG);
-  const inFrames: { url: string; type: string }[] = [];
-  const frames: Frame[] = [];
-  const said: string[] = [];
-  page.on("console", (message) => { if (/script|refused|blocked/i.test(message.text())) said.push(message.text()); });
-  page.on("frameattached", (frame) => frames.push(frame));
-  page.on("request", (request) => { if (request.frame() !== page.mainFrame()) inFrames.push({ url: request.url(), type: request.resourceType() }); });
   await publish(page, touch);
   const before = sheet(page, BEFORE);
   await expect(warning(page, "fit")).toContainText(/This headline runs to \d+ lines on a phone\. Shorter reads better\./);
   await expect(warning(page, "fit")).toContainText("Headline \u201cSlow bread, honest prices");
   await expect(before.getByText(/Measured at/)).toHaveCount(0);
-  expect(frames.length).toBe(2);
-  expect(inFrames.filter((r) => new URL(r.url).pathname.startsWith("/owner/") || new URL(r.url).origin !== new URL(page.url()).origin)).toEqual([]);
-  expect(inFrames.filter((r) => !["stylesheet", "font", "image"].includes(r.type))).toEqual([]);
-  expect(said).toEqual([]);
-  // They leave nothing behind.
-  await expect.poll(() => page.frames().length).toBe(1);
   await axeClean(page);
 
   // One screen: the warnings, then the changes, then one publish button beside Keep editing.
