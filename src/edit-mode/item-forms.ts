@@ -1,7 +1,9 @@
 // Adding and taking out collection items by tapping (Edit mode build 9, T1): the short form each kind offers, the item it makes and the
 // words that go with it. Import-free apart from the embed allowlist, so the Worker, the demo (scripts/brand-judge.mjs flattens it into
 // `window.HLItems`) and the tests share one set of rules. Single-line imports only: the flattening drops them.
+import type { BodyPart } from "../blocks/schema.ts";
 import { parseAudioUrl, parseVideoUrl } from "../blocks/embeds.ts";
+import { bodyProblems } from "./post-body.ts";
 
 export type ItemKindWord = "posts" | "team" | "videos" | "episodes" | "testimonials" | "events";
 
@@ -38,8 +40,8 @@ export const ITEM_ADD: Record<string, { singular: string; fields: AddField[] } |
     singular: "post",
     fields: [
       { name: "title", label: "Title", kind: "text", max: 90 },
-      { name: "description", label: "Summary", kind: "text", max: 170, help: "One line for the list and for search results." },
-      { name: "body", label: "First paragraph", kind: "text", max: 600, help: "You can add the rest by tapping the post once it is published." },
+      { name: "description", label: "Summary", kind: "text", max: 170, help: "Shown in the list of posts and in search results." },
+      { name: "body", label: "First paragraph", kind: "text", max: 600 },
     ],
   },
   team: {
@@ -151,7 +153,8 @@ function eventParts(given: Record<string, unknown>, kept: Record<string, string>
 /**
  * The item a filled form makes, as `add_item` takes it. `today` is YYYY-MM-DD, `nextOrder` the place after the last item of a
  * kind that is listed by order, `taken` the slugs the kind already holds. Nothing is invented: an optional answer left empty is
- * left out. An event may give its whole `start` in place of the form's day and time, as a plan does.
+ * left out. An event may give its whole `start` in place of the form's day and time, as a plan does. A post's `body` is its first
+ * paragraph or its whole list of parts, and it may bring an `image` (build 12); the site's checks judge both.
  */
 export function newItemFor(kind: string, values: unknown, today: string, nextOrder: number, taken: ReadonlySet<string>, options: AddOptions = {}): NewItem {
   const form = addFormFor(kind, options);
@@ -161,6 +164,11 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   const problems: string[] = [];
   const kept: Record<string, string> = {};
   for (const field of form.fields) {
+    const raw = given[field.name];
+    if (kind === "posts" && field.name === "body" && Array.isArray(raw)) {
+      problems.push(...bodyProblems(raw));
+      continue;
+    }
     const text = typed(given[field.name]);
     if (text === "") {
       if (field.optional !== true && !(field.name === "day" && wholeStart)) problems.push(`Fill in "${field.label}".`);
@@ -182,33 +190,52 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   const slug = slugFrom(kept[nameFieldOf(kind)], kind, taken);
   const status = "live";
   const line = kept.description === undefined ? {} : { description: kept.description };
-  if (kind === "posts") return { ok: true, slug, item: { status, title: kept.title, ...line, date: today, body: [{ type: "paragraph", text: kept.body }] } };
+  if (kind === "posts") {
+    const body = Array.isArray(given.body) ? (given.body as BodyPart[]) : [{ type: "paragraph", text: kept.body }];
+    return { ok: true, slug, item: { status, title: kept.title, ...line, date: today, ...(given.image === undefined || given.image === null ? {} : { image: given.image }), body } };
+  }
   if (kind === "events") return { ok: true, slug, item: { status, name: kept.name, ...event, ...line } };
   if (kind === "team") return { ok: true, slug, item: { status, name: kept.name, role: kept.role, order: nextOrder } };
   if (kind === "testimonials") return { ok: true, slug, item: { status, quote: kept.quote, name: kept.name, ...(kept.role === undefined ? {} : { role: kept.role }), order: nextOrder } };
   return { ok: true, slug, item: { status, title: kept.title, url: kept.url, date: today } };
 }
 
+/** A body's first paragraph of plain words, the one the short form shows. */
+const plainParagraph = (body: readonly unknown[]): { type: "paragraph"; text: string } | undefined =>
+  body.find((part): part is { type: "paragraph"; text: string } => isRecord(part) && part.type === "paragraph" && typeof part.text === "string");
+
 /** The answers that fill the form again for an item it made: the other way round of `newItemFor`. Empty for a kind with no form. */
 export function formValuesOf(kind: string, item: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
   const start = typed(item.start);
-  const first: unknown = Array.isArray(item.body) ? item.body[0] : undefined;
   for (const field of ITEM_ADD[kind]?.fields ?? []) {
     if (field.name === "day") out.day = start.slice(0, 10);
     else if (field.name === "time") out.time = start.slice(11);
     else if (field.name === "end") out.end = typed(item.end).slice(11);
-    else if (field.name === "body") out.body = isRecord(first) ? typed(first.text) : "";
+    else if (field.name === "body") out.body = Array.isArray(item.body) ? typed(plainParagraph(item.body)?.text) : "";
     else out[field.name] = typed(item[field.name]);
   }
   return out;
 }
 
+/** A post added with more than one plain paragraph keeps the rest: the form's words replace only the paragraph it showed. */
+function keptBody(body: unknown, values: unknown): unknown {
+  if (!Array.isArray(body) || !isRecord(values) || Array.isArray(values.body)) return values;
+  const shown = plainParagraph(body);
+  if (body.length === 1 && shown) return values;
+  const text = typed(values.body);
+  if (shown) return text === "" ? values : { ...values, body: body.map((part) => (part !== shown ? part : text === shown.text.trim() ? shown : { ...shown, text })) };
+  return { ...values, body: text === "" ? body : [{ type: "paragraph", text }, ...body] };
+}
+
 /** An item added in this draft with the form's new answers: its date and place in the list stay, and so does what the form does not ask for. */
 export function changedItem(kind: string, was: Record<string, unknown>, values: unknown, options: AddOptions = {}): NewItem {
-  const made = newItemFor(kind, values, typed(was.date), typeof was.order === "number" ? was.order : 0, new Set(), options);
+  const given = kind === "posts" ? keptBody(was.body, values) : values;
+  const made = newItemFor(kind, given, typed(was.date), typeof was.order === "number" ? was.order : 0, new Set(), options);
   if (!made.ok) return made;
   const asked = new Set((ITEM_ADD[kind]?.fields ?? []).map((field) => (field.name === "day" || field.name === "time" ? "start" : field.name)));
+  // The post screen says `image: null` when the owner took the photo out.
+  if (kind === "posts" && isRecord(values) && values.image === null) asked.add("image");
   const kept = Object.fromEntries(Object.entries(was).filter(([key]) => !asked.has(key)));
   return { ok: true, slug: made.slug, item: { ...kept, ...made.item } };
 }

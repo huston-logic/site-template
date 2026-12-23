@@ -98,7 +98,7 @@ const normalise = (text: string) =>
 const GENERIC_PHRASE = /^(?:images?|photos?|pictures?|photographs?|graphics?|icons?|logos?)(?: of)?$/;
 const CAMERA_NAME = /^(?:img|dsc|dscn|dscf|pxl|image|photo|pic|picture|screenshot) ?\d[\d ]*$/;
 
-/** Same rules as altTextProblem in scripts/image-alt.mjs. */
+/** Why a photo's description does not describe it, or null. Same rules as altTextProblem in scripts/image-alt.mjs. */
 export function altProblem(text: string): string | null {
   const trimmed = text.trim();
   const words = normalise(text);

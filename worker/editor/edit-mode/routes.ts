@@ -2,7 +2,7 @@
 // while Edit mode is off. JSON in and out, never cached; a POST must come from this site's own page.
 import type { EditorConfig } from "../../config.ts";
 import { BASE_HEADERS, jsonResponse } from "../../http.ts";
-import { readBody } from "../../read-body.ts";
+import { readBytes } from "../../read-body.ts";
 import { catalogWords } from "../../../src/content/catalog.ts";
 import { OTHER_TARGETS, jobFragment } from "../../../src/edit-mode/capabilities.ts";
 import { JOBS } from "../../../src/edit-mode/jobs.ts";
@@ -11,7 +11,7 @@ import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { isObject } from "../json.ts";
 import type { ThemeColors } from "../owner-page.ts";
 import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
-import { ASK_LIMITS, ASK_MARKER, type AskBoot } from "./ask/contract.ts";
+import { ASK_LIMITS, ASK_MARKER, TIDY_TOO_LONG, type AskBoot } from "./ask/contract.ts";
 import type { AskService } from "./ask/service.ts";
 import { ASK_SCRIPT } from "./ask-script.ts";
 import { createNudges, type NudgeDesk } from "./nudges.ts";
@@ -40,13 +40,16 @@ export const PIECES_PATH = "/_sections/pieces.json";
 const MAX_BODY = 16 * 1024;
 /** A price change sends whole parts of the pricing table (a catalog of hundreds of pieces has hundreds of amounts), so its routes take more. */
 const MAX_CATALOG_BODY = 512 * 1024;
+/** A post's whole body, a new post with one, or several new list items at once (build 12): the size a proposal already may have. Nothing else on their routes may be bigger than MAX_BODY. */
+const MAX_WIDE_BODY = 64 * 1024;
 const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
+const TOO_BIG = "That is too much to send at once.";
 const NOT_FOUND = "There is nothing at this address.";
 
 const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "looks", "closure", "nudge", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
-const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
+const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel", "ask/describe", "ask/tidy"]);
 
 /** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
 export function sameSitePath(value: string | null): string | null {
@@ -81,15 +84,25 @@ function answer(result: ToolResult, extra: Record<string, unknown> = {}): Respon
   return jsonResponse(200, { ok: true, ...(isObject(result.data) ? result.data : {}), ...extra });
 }
 
-async function readJson(request: Request, config: EditorConfig, max = MAX_BODY): Promise<Record<string, unknown> | Response> {
+/** Whether a request to `draft` or `layout` is one of those that carry a whole post or several new items. */
+function mayBeWide(name: string, body: Record<string, unknown>): boolean {
+  if (name === "draft") return body.pointer === "/body" && typeof body.page === "string" && body.page.startsWith("item:posts/") && body.targets === undefined;
+  if (name !== "layout") return false;
+  return (body.action === "add-doc" && body.kind === "posts") || (body.action === "change-doc" && typeof body.key === "string" && body.key.startsWith("posts/")) || (body.action === "add-item" && Array.isArray(body.items));
+}
+
+/** `wide` lets the few requests it names be bigger than `max`, up to its own size: what a request is can only be told once it is read. */
+async function readJson(request: Request, config: EditorConfig, max = MAX_BODY, wide?: { max: number; allows: (body: Record<string, unknown>) => boolean }): Promise<Record<string, unknown> | Response> {
   const site = request.headers.get("Sec-Fetch-Site");
   if (request.headers.get("Origin") !== config.siteUrl || (site !== null && site !== "same-origin")) return no(403, "That didn't come from this site's own page.");
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return no(415, "That wasn't sent the way this page sends it.");
-  if (Number(request.headers.get("content-length") ?? 0) > max) return no(413, "That is too much to send at once.");
-  const raw = await readBody(request, max);
-  if (raw === null) return no(413, "That is too much to send at once.");
+  const most = wide?.max ?? max;
+  if (Number(request.headers.get("content-length") ?? 0) > most) return no(413, TOO_BIG);
+  const raw = await readBytes(request, most);
+  if (raw === null) return no(413, TOO_BIG);
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(raw));
+    if (raw.byteLength > max && !(isObject(parsed) && wide?.allows(parsed))) return no(413, TOO_BIG);
     if (isObject(parsed)) return parsed;
   } catch {
     // Falls through to the same refusal.
@@ -130,18 +143,17 @@ async function latestChange(editor: Editor): Promise<number | null> {
 }
 
 async function postAsk(name: string, body: Record<string, unknown>, ask: AskService, owner: Owner, editor: Editor): Promise<Response> {
-  const done =
-    name === "ask"
-      ? await ask.ask(owner, body)
-      : name === "ask/suggest"
-        ? await ask.suggest(owner, body)
-        : name === "ask/build"
-          ? await ask.build(owner, body)
-          : name === "ask/cancel"
-            ? await ask.cancel(owner)
-            : name === "ask/drop"
-              ? await ask.drop(owner)
-              : await ask.send(owner, body);
+  const routes: Record<string, () => Promise<{ status: number; body: unknown }>> = {
+    ask: () => ask.ask(owner, body),
+    "ask/suggest": () => ask.suggest(owner, body),
+    "ask/describe": () => ask.describe(owner, body),
+    "ask/tidy": () => ask.tidy(owner, body),
+    "ask/build": () => ask.build(owner, body),
+    "ask/cancel": () => ask.cancel(owner),
+    "ask/drop": () => ask.drop(owner),
+    "ask/send": () => ask.send(owner, body),
+  };
+  const done = await routes[name]();
   // An ask, a build or a drop changes the draft: the answer carries the new Undo and Redo words (build 9, F1).
   if (done.status === 200 && (name === "ask" || name === "ask/build" || name === "ask/drop") && isObject(done.body)) return jsonResponse(200, { ...done.body, history: await editor.historyLabels(owner) });
   return jsonResponse(done.status, done.body);
@@ -174,6 +186,8 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       return ctx.kv ? postRequest(body, typeof body.page === "string" ? sameSitePath(body.page) : null, editor, ctx.kv, owner, (ctx.now ?? (() => new Date()))()) : no(404, NOT_FOUND);
     case "draft":
       // "Everywhere" (build 10, E1): the same words in several places, saved all or none as one step of history.
+      // The post screen's Save (build 12, 7.4): a post's title, summary, photo and body, all or none, as one step of history.
+      if (body.pointer === "/body" && isObject(body.post)) return answer(await editor.editSavePost(owner, { page: body.page, title: body.post.title, description: body.post.description, image: body.post.image, body: body.value }));
       if (body.targets !== undefined) return answer(await editor.editSaveGroup(owner, { targets: body.targets, value: body.value, was: body.was }));
       return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value, ...("end" in body ? { end: body.end } : {}), consent: body.consent, ...(body.endsOn === undefined ? {} : { endsOn: body.endsOn }) }));
     case "closure":
@@ -199,7 +213,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       return answer(await editor.editDiscard(owner));
     case "layout":
       if (body.action === "add-doc" || body.action === "change-doc" || body.action === "remove-doc" || body.action === "restore-doc") return answer(await editor.itemSave(owner, { action: body.action, kind: body.kind, values: body.values, item: body.item, key: body.key, consent: body.consent }));
-      return answer(await editor.layoutSave(owner, { page: body.page, action: body.action, after: body.after, type: body.type, variant: body.variant, block: body.block, direction: body.direction, to: body.to, list: body.list, index: body.index, ...("content" in body ? { content: body.content } : {}) }));
+      return answer(await editor.layoutSave(owner, { page: body.page, action: body.action, after: body.after, type: body.type, variant: body.variant, block: body.block, direction: body.direction, to: body.to, list: body.list, index: body.index, batch: body.batch, ...("content" in body ? { content: body.content } : {}), ...("items" in body ? { items: body.items } : {}) }));
     case "page": {
       const made = await editor.pageSave(owner, { name: body.name, title: body.title, description: body.description, menu: body.menu });
       return answer(made);
@@ -330,7 +344,9 @@ export async function handleEditMode(
   const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;
   if (!POSTS.has(sub) && !ask) return no(404, NOT_FOUND);
   if (method !== "POST") return no(405, "That is not something this page does.", {});
-  const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY);
-  if (body instanceof Response) return body;
+  const wide = sub === "draft" || sub === "layout" ? { max: MAX_WIDE_BODY, allows: (sent: Record<string, unknown>) => mayBeWide(sub, sent) } : undefined;
+  const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY, wide);
+  // Notes too long for any request get the words for notes that are too long, not the words for a request that is.
+  if (body instanceof Response) return body.status === 413 && sub === "ask/tidy" ? no(400, TIDY_TOO_LONG, { outcome: "refused" }) : body;
   return ask ? postAsk(sub, body, ask, owner, ctx.editor) : post(sub, body, ctx, owner);
 }

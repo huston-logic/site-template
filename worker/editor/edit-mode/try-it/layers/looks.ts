@@ -63,7 +63,7 @@ export const TRY_IT_LOOKS_SCRIPT = String.raw`  var LG_OUTSIDE = "On your own si
     });
     Object.keys(T.dx).forEach(function (k) {
       var made = T.dx[k].added;
-      if (made) ["name", "title", "role", "bio", "summary"].forEach(function (key) { add("item:" + k, "/" + key, cap(key), made[key], false); });
+      if (made) ["name", "title", "role", "bio", "summary", "description"].forEach(function (key) { add("item:" + k, "/" + key, cap(key), made[key], false); });
     });
     return found;
   }
@@ -139,7 +139,7 @@ export const TRY_IT_LOOKS_SCRIPT = String.raw`  var LG_OUTSIDE = "On your own si
   LG_KEYS = { shown: ["sessionStorage", "hl-try-publish-hint"], done: ["sessionStorage", "hl-try-published"] };
   LG_HINT = "On your own site, Publish puts it live";
   function lgForget() {
-    [LG_KEYS.shown, LG_KEYS.done].forEach(function (k) { try { window[k[0]].removeItem(k[1]); } catch (e) { /* no storage */ } });
+    [LG_KEYS.shown, LG_KEYS.done, ["sessionStorage", ALT_KEPT]].forEach(function (k) { try { window[k[0]].removeItem(k[1]); } catch (e) { /* no storage */ } });
   }
   var lgBaseDiscard = askDiscard;
   askDiscard = function () { lgForget(); lgBaseDiscard(); };

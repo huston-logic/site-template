@@ -1,5 +1,6 @@
 import type { LoadedItem } from "@/collections/schema";
 import { blog } from "@/content/blog";
+import { bareMark } from "@/edit-mode/markers";
 import { formatDate, postData, postPath } from "@/lib/blog";
 import { Text } from "@/components/ui/Text";
 import { Eyebrow } from "./Eyebrow";
@@ -51,26 +52,43 @@ export function PostCard({ post, layout }: { post: LoadedItem; layout: "card" | 
       </article>
     );
   }
+  const top = (image: typeof data.image) =>
+    image ? (
+      <Photo image={image} shape="3:2" sizes={CARD_SIZES} />
+    ) : (
+      // From tablet width up the date sits on a tint panel so a row of cards keeps one shape; on phones the panel would
+      // be an empty block per card, so the date moves above the title as an eyebrow instead.
+      <div className="hidden aspect-photo-3-2 w-full items-end rounded-card bg-tint p-6 md:flex">
+        <PostTime date={data.date} className="font-ui text-item font-semibold text-green" />
+      </div>
+    );
+  const line = (photo: boolean) => (
+    <div className={`${photo ? "mt-5" : "md:mt-5"} flex flex-wrap items-center gap-3`}>
+      {photo ? <PostTime date={data.date} className="font-ui text-small font-medium text-ink-2" /> : null}
+      {photo ? null : (
+        <Eyebrow className="md:hidden">
+          <PostTime date={data.date} />
+        </Eyebrow>
+      )}
+      {draft ? <DraftTag /> : null}
+    </div>
+  );
+  // Only in a build with Edit mode: the editor draws a new post that has no photo from this.
+  const bare = data.image ? bareMark() : null;
   return (
     <article className="relative">
-      {data.image ? (
-        <Photo image={data.image} shape="3:2" sizes={CARD_SIZES} />
+      {top(data.image)}
+      {bare ? (
+        <>
+          {line(true)}
+          <div {...bare}>
+            {top(undefined)}
+            {line(false)}
+          </div>
+        </>
       ) : (
-        // From tablet width up the date sits on a tint panel so a row of cards keeps one shape; on phones the panel would
-        // be an empty block per card, so the date moves above the title as an eyebrow instead.
-        <div className="hidden aspect-photo-3-2 w-full items-end rounded-card bg-tint p-6 md:flex">
-          <PostTime date={data.date} className="font-ui text-item font-semibold text-green" />
-        </div>
+        line(Boolean(data.image))
       )}
-      <div className={`${data.image ? "mt-5" : "md:mt-5"} flex flex-wrap items-center gap-3`}>
-        {data.image ? <PostTime date={data.date} className="font-ui text-small font-medium text-ink-2" /> : null}
-        {data.image ? null : (
-          <Eyebrow className="md:hidden">
-            <PostTime date={data.date} />
-          </Eyebrow>
-        )}
-        {draft ? <DraftTag /> : null}
-      </div>
       <h3 className="mt-2 font-ui text-item font-semibold">{title}</h3>
       <p className="mt-2 text-list">
         <Text>{data.description}</Text>

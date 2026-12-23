@@ -5,7 +5,7 @@
 // tidy the owner's own draft (a published change that has finished is dropped from it).
 import { quickCardJobs } from "../../src/edit-mode/capabilities.ts";
 import type { EditorConfig } from "../config.ts";
-import { BASE_HEADERS } from "../http.ts";
+import { BASE_HEADERS, jsonResponse } from "../http.ts";
 import { readBody } from "../read-body.ts";
 import { connectionRows, type ConnectionsConfig } from "./connections.ts";
 import { ownerFromRequest } from "./access.ts";
@@ -81,6 +81,9 @@ export interface OwnerContext {
 }
 
 const MAX_BODY = 8 * 1024;
+/** The owner rate limit's period in seconds (scripts/config-rules.mjs, EDITOR_RATE_LIMIT). */
+const LIMIT_WINDOW_S = 60;
+const SLOW_DOWN = "Slow down for a minute, then try again.";
 const PUBLISH_WORDS = "Approved on the owner page by the signed-in owner.";
 const BASE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
@@ -135,7 +138,13 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   if (ctx.rateLimit) {
     const { success } = await ctx.rateLimit.limit({ key: `user:${await ownerKey(owner.email)}` });
-    if (!success) return message("Too many requests", "Slow down for a minute, then try again.", 429);
+    if (!success && (request.headers.get("accept") ?? "").includes("application/json")) {
+      // The editor's own requests ask for JSON; a page here would read as Access's sign-in page. The binding does not say when its window
+      // resets, so this is the time to the next clock minute: near enough to wait for, and a script that is still too early is told again.
+      const wait = Math.max(1, Math.ceil(LIMIT_WINDOW_S - ((ctx.now?.() ?? new Date()).getTime() / 1000) % LIMIT_WINDOW_S));
+      return jsonResponse(429, { ok: false, wait, message: SLOW_DOWN }, { "retry-after": String(wait) });
+    }
+    if (!success) return message("Too many requests", SLOW_DOWN, 429);
   }
 
   const url = new URL(request.url);

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { commandServer, describeHit, parseArgs, parseBody, pickedValue, setPicker } from "./owner-sim.mjs";
+import { commandServer, describeHit, parseArgs, parseBody, photosFor, pickedValue, setPicker } from "./owner-sim.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./owner-sim.mjs", import.meta.url));
 const hit = (over) => ({ tag: "div", role: "", label: "", text: "", alt: "", type: "", inEditor: false, ...over });
@@ -97,4 +97,11 @@ test("the box is set as a pick on a phone sets it: the value, then input and cha
   box.type = "text";
   assert.equal(setPicker("x"), null);
   assert.equal(box.value, "16:00");
+});
+
+test("a chooser for one photo gets one; a chooser for several gets several different ones", () => {
+  const roll = ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"];
+  assert.deepEqual(photosFor(false, roll), ["a.jpg"]);
+  assert.deepEqual(photosFor(true, roll), ["a.jpg", "b.jpg", "c.jpg", "d.jpg"]);
+  assert.deepEqual(photosFor(true, ["only.jpg"]), ["only.jpg"]);
 });

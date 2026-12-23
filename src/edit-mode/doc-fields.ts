@@ -1,4 +1,4 @@
-// What Edit mode may change in a document (design E15): a post's title, summary and photo, a team member's photo, and the
+// What Edit mode may change in a document (design E15): a post's title, summary, photo and body, a team member's photo, and the
 // business details a page shows. A document is an item file under src/content/collections or a settings file. Import-free
 // apart from the shared rules, so the Worker, the try-it build and the tests share it. Pointers are RFC 6901, relative to
 // the document, and keys name a document: `item:<kind>/<slug>` and `settings:business`.
@@ -17,9 +17,14 @@ export type DocTarget = { type: "item"; kind: CollectionKind; slug: string } | {
 /** The most document keys one state call may ask about. */
 export const MAX_DOC_KEYS = 20;
 
+/** A post's body (build 12): changed whole, never word by word, on a screen of its own (src/edit-mode/post-body.ts). */
+export type EditableBody = { pointer: string; kind: "body"; label: string; required: boolean; maxParts: number; maxChars: number };
+export type DocField = EditableDocField | EditableBody;
+type NamedField = EditableDocField & OwnerNames;
+
 /** Which fields of an item kind the owner may tap to change. */
 const ITEM_FIELDS: Partial<Record<CollectionKind, readonly string[]>> = {
-  posts: ["title", "description", "image"],
+  posts: ["title", "description", "image", "body"],
   testimonials: ["quote", "name", "role", "organization"],
   videos: ["title", "caption"],
   episodes: ["title", "summary"],
@@ -88,13 +93,13 @@ function fieldsFor(target: DocTarget): Fields | null {
 }
 
 /** The announcement: its words and its last day (build 12, 6.1). Both are offered while it is empty, so one can be added. Its link stays a chat task. */
-const NOTICE_FIELDS: readonly (EditableDocField & OwnerNames)[] = [
+const NOTICE_FIELDS: readonly NamedField[] = [
   { pointer: "/text", kind: "text", label: "Announcement", max: NOTICE_MAX, min: 0, required: false, word: "Announcement" },
   { pointer: "/endsOn", kind: "date", label: "Last day", required: false, word: "Date", row: "Last day" },
 ];
 
-/** Every field Edit mode may change in the document `doc` (as its file holds it), where the document holds a value. Only a live item (a catalog piece may be in any state, so a hidden or draft piece can still be changed); an unknown key gives none. Each carries the word the owner reads for it. */
-export function docEditableFields(key: string, doc: unknown): (EditableDocField & OwnerNames)[] {
+/** Every field Edit mode may change in the document `doc` (as its file holds it), where the document holds a value. Only a live item (a catalog piece may be in any state, so a hidden or draft piece can still be changed); an unknown key gives none. Each tapped field carries the word the owner reads for it. */
+export function docEditableFields(key: string, doc: unknown): (NamedField | EditableBody)[] {
   const target = parseDocKey(key);
   if (!target || !isRecord(doc)) return [];
   if (target.type === "item" && doc.status !== "live" && target.kind !== "catalog") return [];
@@ -104,11 +109,22 @@ export function docEditableFields(key: string, doc: unknown): (EditableDocField 
   // Every voice field is offered, even one the file leaves out: it is empty until the owner writes it.
   const found = target.type === "settings" && target.name === "voice" ? editableFields(fields, Object.fromEntries(VOICE_KEYS.map((name) => [name, typeof doc[name] === "string" ? doc[name] : ""]))) : editableFields(fields, doc);
   // A document's words are drawn without `Text` (phone, hours, voice) or are not offered a format here: the typing card shows no Format button.
-  return distinctNames(found.map((entry) => {
+  const out: (NamedField | EditableBody)[] = distinctNames(found.map((entry) => {
     const named = { ...entry, ...ownerNames(entry, fields, { target: key }, valueAt(doc, entry.pointer)) };
     if (named.kind === "text") delete named.format;
     // The voice screen shows each of its boxes under its own label.
     if (key === VOICE_KEY) named.row = entry.label;
     return named;
   }));
+  for (const [name, field] of Object.entries(fields)) {
+    if (field.kind === "body" && Array.isArray(doc[name])) out.push({ pointer: `/${name}`, kind: "body", label: "Post body", required: true, maxParts: field.maxParts, maxChars: field.maxChars });
+  }
+  return out;
+}
+
+/** The same, with a post's body apart from the fields that are tapped on the page: the state answer and the demo carry it under a key of its own, `body`. */
+export function docFieldsAndBody(key: string, doc: unknown): { fields: NamedField[]; body?: EditableBody } {
+  const offered = docEditableFields(key, doc);
+  const body = offered.find((field) => field.kind === "body");
+  return { fields: offered.filter((field): field is NamedField => field.kind !== "body"), ...(body ? { body } : {}) };
 }

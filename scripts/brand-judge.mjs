@@ -44,7 +44,7 @@ export function factsScript() {
   return `(function () {\n${parts.join("\n")}\nwindow.HLFacts = { formatHours: formatHours, checkHours: checkHours, checkSocial: checkSocial, checkAddress: checkAddress, aiVoice: aiVoice, aiFacts: aiFacts };\n})();\n`;
 }
 
-const ITEM_SOURCES = ["../src/blocks/embeds.ts", "../src/edit-mode/item-forms.ts"];
+const ITEM_SOURCES = ["../src/blocks/embeds.ts", "../src/edit-mode/post-body.ts", "../src/edit-mode/item-forms.ts"];
 
 /** The script text: defines `window.HLItems` (the short forms for adding a collection item, with the review form apart because a review is added only where the site allows it, and the address rules of videos and episodes), from the files the Worker runs. */
 export function itemsScript() {

@@ -16,6 +16,8 @@ const RAW = new Set(["script", "style", "template"]);
 const BLOCK_WORDS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "figcaption", "blockquote", "dt", "dd"]);
 /** Fields drawn as a whole structure on purpose (the opening hours are a list of days and times), so their own words are many elements. */
 const WHOLE_STRUCTURE = /^\/(hours|social)$/;
+/** A post's body is one field of many paragraphs, headings and lists, opened on a screen of its own (a block's own `/body` is one text). */
+const isPostBody = (pointer, doc) => pointer === "/body" && doc.startsWith("item:posts/");
 
 /** Text fields that are drawn only in a state the showcase does not show; each says why, so the report stays clean for the template. */
 export const STATE_ONLY = {
@@ -115,19 +117,20 @@ function otherWords(node, found = []) {
  */
 export function findWrappingMarks(html, page = "") {
   const found = [];
-  const visit = (node, block) => {
+  const visit = (node, block, doc) => {
     for (const child of elements(node)) {
       const here = child.attrs["data-hl-b"] !== undefined ? (child.attrs["data-block"] ?? "") : block;
+      const inDoc = child.attrs["data-hl-doc"] ?? doc;
       const pointer = child.attrs["data-hl-f"];
       if (pointer !== undefined && !WHOLE_STRUCTURE.test(pointer)) {
         const inner = [...descendants(child)].find((d) => d.attrs["data-hl-f"] !== undefined);
         if (inner !== undefined) found.push({ page, block: here, pointer, why: `holds another mark (${inner.attrs["data-hl-f"]})` });
-        else if (otherWords(child).length > 0) found.push({ page, block: here, pointer, why: `holds words that are not its own field (inside a <${otherWords(child)[0].name}>)` });
+        else if (!isPostBody(pointer, inDoc) && otherWords(child).length > 0) found.push({ page, block: here, pointer, why: `holds words that are not its own field (inside a <${otherWords(child)[0].name}>)` });
       }
-      visit(child, here);
+      visit(child, here, inDoc);
     }
   };
-  visit(parseTree(html), "");
+  visit(parseTree(html), "", "");
   return found;
 }
 

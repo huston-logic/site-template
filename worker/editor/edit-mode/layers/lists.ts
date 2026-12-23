@@ -39,6 +39,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       "[data-hl-skipped]{display:none!important}" +
       "[data-hl-newdoc]{cursor:pointer;position:relative}" +
       "[data-hl-newdoc]:not([data-hl-off])::before{content:'New, not published';position:absolute;z-index:4;left:0;bottom:calc(100% - 10px);max-width:calc(100% - 48px);padding:3px 10px;border-radius:10px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.white + ";background:" + C.acc + "}" +
+      "[data-hl-newdoc][data-hl-nophoto]:not([data-hl-off])::before{bottom:100%}" +
       "[data-hl-newdoc] [role=button]:focus-visible{outline:3px solid " + C.acc + ";outline-offset:3px}";
   }
 
@@ -81,6 +82,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   function partOf(wrap, key) {
     return sectionName(wrap, key).replace(/^\u201c|\u201d$/g, "");
   }
+  /* What the Add under a list is called. */
+  function addLabel(list) { return "Add " + withA(itemOne(list)); }
   function addButton(node, key, label, part, run) {
     var made = putAfter(node, "add:" + key);
     var row = el("div", "addrow");
@@ -218,7 +221,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       addHandle({ el: found.els[ref], list: list, ref: ref, doc: null, word: list.itemWord, place: place + 1, total: here.length, part: part, name: list.itemWord + " " + (place + 1) + " of " + here.length });
     });
     var key = list.block + list.pointer;
-    if (list.canAdd) addButton(last, key, "Add " + withA(itemOne(list)), part, function () { addItem(freshList(list) || list); });
+    if (list.canAdd) addButton(last, key, addLabel(list), part, function () { addItem(freshList(list) || list); });
     else addNote(last, key, "This list holds " + list.max + " " + itemMany(list) + ".");
   }
   /* A section that is not on the site yet: the draft keeps its words apart from its lists, so its lists wait. */
@@ -347,13 +350,32 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     if (it.values.day) out["/start"] = HLWhen.formatEventWhen(startOf(it), it.values.end ? it.values.day + "T" + it.values.end : undefined);
     return out;
   }
+  /* A new post's top as the page will show it: its photo, or what the design shows without one (a hidden copy beside a card with a photo). */
+  function drawTop(c, image) {
+    var img = c.querySelector("img");
+    var bare = c.querySelector("[data-hl-bare]");
+    if (image && img) {
+      ["srcset", "sizes", "loading"].forEach(function (a) { img.removeAttribute(a); });
+      img.setAttribute("src", previewUrl(image.src));
+      img.setAttribute("alt", image.alt || "");
+      img.style.objectPosition = image.focus || "center";
+    } else if (bare) {
+      while (bare.previousSibling) bare.previousSibling.remove();
+      while (bare.firstChild) bare.parentNode.insertBefore(bare.firstChild, bare);
+    } else if (img) {
+      var box = img;
+      while (box.parentNode !== c && box.parentNode.children.length === 1 && box.parentNode.textContent.trim() === "") box = box.parentNode;
+      box.remove();
+    }
+    if (bare) bare.remove();
+  }
   function drawDoc(els, it) {
     var words1 = docWords(it);
     var from = null;
     var least = 1e9;
     els.forEach(function (n) {
       var here = Array.prototype.map.call(n.querySelectorAll("[data-hl-f]"), function (f) { return f.getAttribute("data-hl-f"); });
-      var off = here.filter(function (p) { return !words1[p]; }).length + Object.keys(words1).filter(function (p) { return here.indexOf(p) < 0; }).length + (n.querySelector("img") ? 1 : 0);
+      var off = here.filter(function (p) { return !words1[p]; }).length + Object.keys(words1).filter(function (p) { return here.indexOf(p) < 0; }).length + (!n.querySelector("img") === !(it.post && it.post.image) ? 0 : 1);
       if (off < least) { from = n; least = off; }
     });
     if (!from) return null;
@@ -375,7 +397,12 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (words1[p]) renderText(n, words1[p]);
       else if (!n.querySelector("img")) n.remove();
     });
-    Array.prototype.forEach.call(c.querySelectorAll("img"), function (n) { n.remove(); });
+    if (it.kind === "posts") {
+      drawTop(c, it.post && it.post.image);
+      /* Its first line is the day: the tag stands above it, not over it. */
+      if (!c.querySelector("img")) c.setAttribute("data-hl-nophoto", "");
+    }
+    else Array.prototype.forEach.call(c.querySelectorAll("img"), function (n) { n.remove(); });
     Array.prototype.forEach.call(c.querySelectorAll("time"), function (n) { if (!it.values.day) n.textContent = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); });
     var old = initialsOf(was["/name"] || "");
     if (old && it.values.name) Array.prototype.forEach.call(c.querySelectorAll("[aria-hidden=true]"), function (n) { if (n.children.length === 0 && n.textContent.trim() === old) n.textContent = initialsOf(it.values.name); });
@@ -578,7 +605,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       };
     }
     var ctx = ctxFor(t);
-    if (!ctx || !(typedKind(ctx) || /^(photo|logo|hours|closure|announcement|piece|docform|outdoc)$/.test(ctx.kind))) return null;
+    if (!ctx || !(typedKind(ctx) || /^(photo|logo|hours|closure|announcement|piece|docform|outdoc|postbody)$/.test(ctx.kind))) return null;
     return function () {
       var node = t;
       if (!t.isConnected && ctx.slot) slots.forEach(function (s) { if (s.full === ctx.slot.full && s.node.isConnected) node = s.node; });
@@ -1218,7 +1245,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var list = p.list;
     var content = {};
     Object.keys(p.values).forEach(function (k) { if (p.values[k] !== "") content[k] = p.values[k]; });
-    Object.keys(p.photos).forEach(function (k) { content[k] = { src: "upload:" + p.photos[k].id, alt: p.photos[k].alt.trim() }; });
+    Object.keys(p.photos).forEach(function (k) { content[k] = photoValue(p.photos[k].id, p.photos[k].alt, p.photos[k].focus); });
     s.saving = true;
     s.err.textContent = "";
     s.done.setAttribute("aria-disabled", "true");
@@ -1291,7 +1318,6 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       row.appendChild(choose);
       box.appendChild(row);
       var note = el("p", "help");
-      note.setAttribute("role", "status");
       box.appendChild(note);
       var said = el("div", "");
       said.hidden = true;
@@ -1325,25 +1351,27 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
         if (choose.getAttribute("aria-disabled") === "true") return;
         var p = pend;
         var s = session;
-        chooseFile("image/*", function (input) {
-          upload(input, {
-            error: function (text) { s.err.textContent = text || ""; },
-            busy: function (on) { s.waits = (s.waits || 0) + (on ? 1 : -1); busyOf(choose)(on); },
-            close: function () { if (pend === p) dropPend(); },
-            done: function (rec) {
-              if (pend !== p || session !== s) return;
-              note.textContent = "";
-              p.photos[f.name] = { id: rec.id, alt: alt.value };
-              thumb.hidden = false;
-              said.hidden = false;
-              choose.classList.remove("primary");
-              var img = p.nodes[f.name] ? p.nodes[f.name].querySelector("img") : null;
-              if (img) { img.setAttribute("src", previewUrl("upload:" + rec.id)); img.setAttribute("alt", ""); img.style.visibility = ""; img.style.objectPosition = "center"; }
-              s.measure = true;
-              cardPlace();
-              alt.focus({ preventScroll: true });
-            }
-          }, thumb, note, { id: null });
+        chooseFile("image/*", function (picked) {
+          readyPhoto(picked, f.shape, p.nodes[f.name], { note: note, choose: choose, tell: function (text) { s.err.textContent = text || ""; }, busy: function (on) { s.waits = (s.waits || 0) + (on ? 1 : -1); busyOf(choose)(on); }, here: function () { return pend === p && session === s; }, show: function (url) { thumb.setAttribute("src", url); thumb.hidden = false; s.measure = true; cardPlace(); } }, function (input) {
+            upload(input, {
+              error: function (text) { s.err.textContent = text || ""; },
+              busy: function (on) { s.waits = (s.waits || 0) + (on ? 1 : -1); busyOf(choose)(on); },
+              close: function () { if (pend === p) dropPend(); },
+              done: function (rec) {
+                if (pend !== p || session !== s) return;
+                note.textContent = "";
+                p.photos[f.name] = { id: rec.id, alt: alt.value, focus: input.focus };
+                thumb.hidden = false;
+                said.hidden = false;
+                choose.classList.remove("primary");
+                var img = p.nodes[f.name] ? p.nodes[f.name].querySelector("img") : null;
+                if (img) { img.setAttribute("src", previewUrl("upload:" + rec.id)); img.setAttribute("alt", ""); img.style.visibility = ""; img.style.objectPosition = input.focus || "center"; }
+                s.measure = true;
+                cardPlace();
+                alt.focus({ preventScroll: true });
+              }
+            }, thumb, note, { id: null });
+          });
         }, s.card);
       });
       nodes.push(box);

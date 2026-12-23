@@ -2,7 +2,7 @@
 // what the owner filled in, in the owner's words. The Worker and the demo's build share it.
 import { altProblem } from "../blocks/validate.ts";
 import { IMAGE_FOCUS } from "../blocks/schema.ts";
-import type { Field, ListField, ObjectField } from "../blocks/schema.ts";
+import type { Field, ImageShape, ListField, ObjectField } from "../blocks/schema.ts";
 import { ALT_MAX } from "./fields.ts";
 import { VIDEO_WHY, isDay, linkProblem, PICK_DAY } from "./item-forms.ts";
 import { EMPTY_LINE, UNFIT, boxName, ownerWord, thisThing, tooLong } from "./owner-words.ts";
@@ -15,6 +15,8 @@ export interface NewItemField {
   box?: string;
   kind: "text" | "image" | "date";
   max?: number;
+  /** A photo's shape on the page, for the crop the editor picks. */
+  shape?: ImageShape;
   required: boolean;
 }
 
@@ -39,7 +41,7 @@ export function newItemFields(type: string, list: ListField & { of: ObjectField 
     const max = field.kind === "text" ? field.max : field.kind === "video" ? ADDRESS_MAX : undefined;
     const word = field.kind === "video" ? (field.word ?? "Link") : ownerWord({ kind, pointer: `/${name}`, label: field.label, word: field.word, value: sample, max });
     const box = field.word === undefined && field.kind !== "video" ? boxName(type, list.of.fields, name, word) : word;
-    return [{ name, word: kind === "image" ? word : box, ...(kind === "image" && box !== word ? { box } : {}), kind, ...(max === undefined ? {} : { max }), required: field.required !== false }];
+    return [{ name, word: kind === "image" ? word : box, ...(kind === "image" && box !== word ? { box } : {}), kind, ...(max === undefined ? {} : { max }), ...(field.kind === "image" ? { shape: field.shape } : {}), required: field.required !== false }];
   });
 }
 

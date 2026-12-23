@@ -1,5 +1,6 @@
 // The ask box's contract (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md): route bodies and answers, the
-// caps and the price table. The Worker (ask/*.ts) and the browser (../ask-script.ts) both follow it. Import-free.
+// caps and the price table. The Worker (ask/*.ts) and the browser (../ask-script.ts) both follow it. Import-free apart from types.
+import type { BodyPart } from "../../../../src/blocks/schema.ts";
 
 /** The models a site may choose (`editor.editMode.ai.model`). */
 export const ASK_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5"] as const;
@@ -63,10 +64,18 @@ export const ASK_LIMITS = {
   /** The part of a medium ask that needs Huston Logic, as a line. */
   maxHustonPartChars: 300,
   maxFiles: 60,
+  /** One describe call takes at most this many photos, each downsized to `planPhotoPx` (build 12). */
+  maxDescribePhotos: 6,
+  maxDescribeOutputTokens: 1000,
+  /** Tidy (build 12): the owner's notes and title, what the post may take to write, and how long it is waited for. */
+  maxNotesChars: 6000,
+  maxTidyTitleChars: 90,
+  maxTidyOutputTokens: 4000,
+  tidyTimeoutMs: 60_000,
 } as const;
 
-/** What an ask costs in credits (A6): a small ask is paid on the first call, a medium ask pays the rest on Build. */
-export const ASK_COSTS = { small: 1, medium: 5 } as const;
+/** What an ask costs in credits (A6): a small ask is paid on the first call, a medium ask pays the rest on Build. Describing up to six photos is 1, tidying notes into a post 2 (build 12). */
+export const ASK_COSTS = { small: 1, medium: 5, describe: 1, tidy: 2 } as const;
 
 /** The triage tool offered with the small tools in the first call (A1). */
 export const SIZE_TOOL = "size_up";
@@ -271,6 +280,61 @@ export interface SuggestAnswer {
   /** refused: why, in plain words. */
   problems?: string[];
 }
+
+/** The one tool a describe call must use (build 12, spec 7.3). */
+export const DESCRIBE_TOOL = "describe_photos";
+/** The one tool a tidy call must use (build 12, spec 7.4). */
+export const TIDY_TOOL = "write_post";
+
+/** POST /owner/edit/ask/describe: 1 to `maxDescribePhotos` ids of photos in the owner's uploads. */
+export interface DescribeRequest {
+  uploads: string[];
+}
+
+export interface PhotoDescription {
+  id: string;
+  alt: string;
+}
+
+/**
+ * The answers to POST /owner/edit/ask/describe and /owner/edit/ask/tidy. HTTP 200 for done and unusable (the AI answered, so the credits
+ * are used); 400 for a request refused before the AI (no credit used); 429 for no-credits and too-fast; 502 for unavailable (the credits
+ * were given back). One unusable answer gives them back too: a post withheld because it names a web address the notes do not hold. Nothing is saved. `message` is always plain words.
+ */
+export type ExtraOutcome = "done" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";
+
+export interface ExtraAnswer {
+  ok: boolean;
+  outcome: ExtraOutcome;
+  message: string;
+  /** Absent only on a 400 for a malformed body. */
+  credits?: AskCredits;
+}
+
+export interface DescribeAnswer extends ExtraAnswer {
+  /** done: one for each photo the AI described within the site's rules; a photo that is missing here keeps its empty box. */
+  descriptions?: PhotoDescription[];
+}
+
+/** POST /owner/edit/ask/tidy: rough notes (line breaks allowed) and, when the owner typed one, the title. */
+export interface TidyRequest {
+  title?: string;
+  notes: string;
+}
+
+/** A post as the AI wrote it, already within the posts collection's rules. */
+export interface TidyPost {
+  title: string;
+  summary: string;
+  body: BodyPart[];
+}
+
+export interface TidyAnswer extends ExtraAnswer {
+  /** done: the post, for the owner to read and change; it is saved only when they press Save. */
+  post?: TidyPost;
+}
+
+export const TIDY_TOO_LONG = "That's too long to tidy in one go. Tidy it in two parts.";
 
 /** The big build's states, as the runner reports them (B9). */
 export const BIG_STATES = ["queued", "building", "checks", "ready", "failed"] as const;

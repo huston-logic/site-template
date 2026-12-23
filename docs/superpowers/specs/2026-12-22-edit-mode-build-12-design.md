@@ -692,6 +692,15 @@ until PR 6.
 | 27 | 3 | 1 | 7 |
 | 28 | 4 | 1 | 5 |
 
+**After PR 6 (many photos at once, and a whole post).** The same 29 jobs can be done and 27 meet their budget. Job 8 adds three
+photos: Add photos, Describe them for me, Save. Job 14 types the title, taps into the post, types it and saves; the summary fills itself
+with the post's own first words, and shows, until the owner types one. Still over: 9 (a review) and 25 (a new page).
+
+| # | Taps after PR 6 | Screens | Most choices |
+| --- | --- | --- | --- |
+| 8 | 3 | 1 | 6 |
+| 14 | 3 | 1 | 12 |
+
 ## 12. Pull requests, in order
 
 | PR | Part | What |

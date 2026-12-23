@@ -320,7 +320,7 @@ test("Shorten it for me uses an ask and says so; the version picked is one step 
   await page.route("**/owner/edit/ask/suggest", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, outcome: "options", options: ["Slow bread and strong coffee", "Bread, coffee and a warm seat"], message: "" }) }));
   await publish(page, touch);
   const fit = warning(page, "fit");
-  await expect(fit.getByText("uses 1 ask")).toBeVisible();
+  await expect(fit.getByText(/^Uses 1 of your AI asks\. \d+ left this month\.$/)).toBeVisible();
   await activate(page, fit.getByRole("button", { name: /^Shorten it for me/ }), touch);
   await activate(page, fit.getByRole("button", { name: "Slow bread and strong coffee" }), touch);
   await expect(sheet(page, READY).locator(".lgood")).toBeVisible();

@@ -4,7 +4,7 @@ import { registry } from "../blocks/definitions.ts";
 import { defineBlock, type Fields } from "../blocks/schema.ts";
 import { collections } from "../collections/definitions.ts";
 import { VOICE_FIELDS } from "../settings/voice.ts";
-import { docEditableFields } from "./doc-fields.ts";
+import { docFieldsAndBody } from "./doc-fields.ts";
 import { blockFields, type EditableDocField } from "./fields.ts";
 import { newItemFields } from "./new-item.ts";
 import { OWNER_WORDS, aThing, boxName, changeName, comesDownLine, endsNote, endsRow, distinctNames, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
@@ -26,12 +26,12 @@ test("every field of every section, collection and settings document has a word 
   }
   for (const definition of collections) {
     for (const item of definition.example) {
-      for (const field of docEditableFields(`item:${definition.kind}/example`, { ...item.data, status: "live" })) assert.ok(OWNER_WORDS.includes(field.word), `${definition.kind} ${field.pointer}`);
+      for (const field of docFieldsAndBody(`item:${definition.kind}/example`, { ...item.data, status: "live" }).fields) assert.ok(OWNER_WORDS.includes(field.word), `${definition.kind} ${field.pointer}`);
     }
   }
   const business = { name: "Acme", phone: "555 0142", email: "hi@example.com", address: ["1 Main Street"], hoursNote: "Closed on holidays." };
   for (const [key, doc] of [["settings:business", business], ["settings:voice", {}]] as const) {
-    const fields = docEditableFields(key, doc);
+    const { fields } = docFieldsAndBody(key, doc);
     assert.equal(fields.length, key === "settings:business" ? 5 : Object.keys(VOICE_FIELDS).length);
     for (const field of fields) assert.ok(OWNER_WORDS.includes(field.word), `${key} ${field.pointer}`);
   }
@@ -145,9 +145,9 @@ test("no two fields of one thing share a change name, over every section, collec
     assert.deepEqual(all.filter((name, at) => all.indexOf(name) !== at), [], what);
   };
   for (const definition of registry) names(definition.type, blockFields(definition.type, definition.fields, definition.example));
-  for (const definition of collections) for (const item of definition.example) names(definition.kind, docEditableFields(`item:${definition.kind}/example`, { ...item.data, status: "live" }));
-  names("voice", docEditableFields("settings:voice", {}));
-  const business = docEditableFields("settings:business", { name: "Acme", phone: "555 0142", email: "hi@example.com", address: ["1 Main Street", "Springfield"], hoursNote: "Closed." });
+  for (const definition of collections) for (const item of definition.example) names(definition.kind, docFieldsAndBody(`item:${definition.kind}/example`, { ...item.data, status: "live" }).fields);
+  names("voice", docFieldsAndBody("settings:voice", {}).fields);
+  const business = docFieldsAndBody("settings:business", { name: "Acme", phone: "555 0142", email: "hi@example.com", address: ["1 Main Street", "Springfield"], hoursNote: "Closed." }).fields;
   names("business", business);
   assert.deepEqual(business.filter((field) => field.word === "Address").map(changeName), ["Address, line 1", "Address, line 2"]);
   assert.deepEqual(block("before-after").filter((field) => field.kind === "image").slice(0, 2).map(changeName), ["Pair 1, photo before", "Pair 1, photo after"]);

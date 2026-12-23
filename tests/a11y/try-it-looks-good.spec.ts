@@ -58,8 +58,7 @@ test("too long for a phone: the sample shorter version is one step; an outside l
   await expect(goes).toBeHidden();
   await publish(page, touch);
   await expect(warning(page, "fit")).toContainText(/on a phone/);
-  // No note beside the button; the answer it opens says it is a sample.
-  await expect(warning(page, "fit").getByText(/sample|uses 1 ask/i)).toHaveCount(0);
+  await expect(warning(page, "fit").getByText("Sample. On your own site this uses 1 of your monthly AI asks.", { exact: true })).toBeVisible();
   await expect(sheet(page).getByText("On your own site, outside links are checked too.")).toBeVisible();
   await activate(page, warning(page, "fit").getByRole("button", { name: /^Shorten it for me/ }), touch);
   await expect(warning(page, "fit").getByText("Sample answer", { exact: true })).toBeVisible();

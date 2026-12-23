@@ -22,11 +22,11 @@ test("every list and every collection on the sample page ends with its Add", asy
   const seen = watch(page);
   await openSample(page, browserName);
   const adds: [string, string][] = [
-    ["photo-text", "Add a paragraph"], ["highlights", "Add an item"], ["price-list", "Add an item"], ["gallery", "Add a photo"], ["before-after", "Add a pair"], ["testimonials", "Add a review"], ["team", "Add a team member"],
+    ["photo-text", "Add a paragraph"], ["highlights", "Add an item"], ["price-list", "Add an item"], ["gallery", "Add photos"], ["before-after", "Add a pair"], ["testimonials", "Add a review"], ["team", "Add a team member"],
     ["faq", "Add a question"], ["event-list", "Add an event"], ["video-list", "Add a video"], ["latest-posts", "Add a post"], ["hiring", "Add a job"],
   ];
   for (const [type, name] of adds) await expect(add(page, type, name), type).toBeVisible();
-  await expect(page.locator("main").getByRole("button", { name: /^Add an? / })).toHaveCount(adds.length);
+  await expect(page.locator("main").getByRole("button", { name: /^Add (an? |photos)/ })).toHaveCount(adds.length);
   await axeClean(page);
   // No Add wraps, at 390 or at 320.
   for (const width of [390, 320]) {
@@ -151,7 +151,8 @@ test("an event with no time, a post and a review are drawn at once, open again a
   await activate(page, add(page, "latest-posts", "Add a post"), touch);
   await page.keyboard.type("Warm rolls on Sundays");
   await sheet(page).getByLabel("Summary").fill("Rolls, every Sunday.");
-  await sheet(page).getByLabel("First paragraph").fill("Come early.");
+  await sheet(page).getByRole("textbox", { name: "Your post" }).click();
+  await page.keyboard.type("Come early.");
   await activate(page, sheet(page).getByRole("button", { name: "Save" }), touch);
   await closed(page);
   const post = page.locator('[data-hl-newdoc="posts/warm-rolls-on-sundays"]');
@@ -159,8 +160,8 @@ test("an event with no time, a post and a review are drawn at once, open again a
   // The paragraph is kept in the tab too.
   await page.reload();
   await activate(page, touch ? post : post.getByRole("button", { name: /^Warm rolls/ }), touch);
-  await expect(sheet(page, "Post").getByLabel("First paragraph")).toHaveValue("Come early.");
-  await activate(page, sheet(page, "Post").getByRole("button", { name: "Remove" }), touch);
+  await expect(sheet(page, "Change this post").getByRole("textbox", { name: "Your post" })).toHaveText("Come early.");
+  await activate(page, sheet(page, "Change this post").getByRole("button", { name: "Remove" }), touch);
   await expect(post).toHaveCount(0);
 
   await activate(page, add(page, "testimonials", "Add a review"), touch);

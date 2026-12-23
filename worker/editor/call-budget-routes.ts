@@ -106,6 +106,38 @@ const uploaded = async (w: World): Promise<string> => {
 
 /** Tomorrow by the test clock (TEST_NOW), for a closure. */
 const tomorrow = (): string => new Date(Date.parse(TEST_NOW) + 86_400_000).toISOString().slice(0, 10);
+/** Six photos in the owner's inbox. */
+const sixPhotos = async (w: World): Promise<string[]> => {
+  for (let i = 0; i < 6; i++) await uploaded(w);
+  const listed = await w.quietly(() => w.mcp("list_uploads"));
+  return [...(listed.body as { text: string }).text.matchAll(/^([a-z0-9]{8}): /gm)].map((m) => m[1]);
+};
+
+/** Twelve new photos and a brand color in a draft, and ten branches earlier previews left behind: its review makes the preview. */
+const fullDraftWithBrand = async (w: World): Promise<void> => {
+  await fullDraft(w);
+  const colored = await w.quietly(() => w.owner("POST", "/owner/edit/draft", { page: "settings:brand", pointer: "/colors/brand", value: "#1f6b3a" }));
+  if (!jsonOk(colored)) throw new Error(`prep: color failed: ${JSON.stringify(colored.body).slice(0, 300)}`);
+  const main = (await w.github.headOfMain()).commit;
+  for (let n = 0; n < 10; n++) await w.github.setBranch(`change/owner-left000${n}`, main);
+};
+
+/** A reviewed Edit mode draft with 12 new photos: ten added to a gallery and two put in the place of its own. */
+const fullDraft = async (w: World): Promise<string> => {
+  const gallery = { type: "gallery", content: { heading: "Around the shop", photos: [1, 2].map((n) => ({ image: { src: "/images/team.png", alt: `Customers browsing the shelves, view ${n}` } })) } };
+  w.github.commitToMain({ "src/content/pages/page-5.json": JSON.stringify({ ...JSON.parse(w.github.filesOn("main")["src/content/pages/page-5.json"]), blocks: [{ type: "hero", content: { title: "Page 5 headline" } }, gallery] }) });
+  for (let i = 0; i < 12; i++) await uploaded(w);
+  const listed = await w.quietly(() => w.mcp("list_uploads"));
+  const ids = [...(listed.body as { text: string }).text.matchAll(/^([a-z0-9]{8}): /gm)].map((m) => m[1]);
+  if (ids.length !== 12) throw new Error(`prep: expected 12 uploads, found ${ids.length}`);
+  const image = (i: number) => ({ src: `upload:${ids[i]}`, alt: `The shop front in the morning, view ${i + 1}` });
+  const added = await w.quietly(() => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/photos", items: ids.slice(0, 10).map((_, i) => ({ image: image(i) })) }));
+  if (!jsonOk(added)) throw new Error(`prep: add failed: ${JSON.stringify(added.body).slice(0, 300)}`);
+  for (const at of [0, 1]) await w.quietly(() => draft(w, PAGE, `/blocks/1/content/photos/${at}/image`, image(10 + at) as unknown as string));
+  const reviewed = await w.quietly(() => w.owner("POST", "/owner/edit/review", {}));
+  if (!jsonOk(reviewed)) throw new Error(`prep: review failed: ${JSON.stringify(reviewed.body).slice(0, 300)}`);
+  return id(reviewed, "proposal");
+};
 
 const NEW_YEAR = "holiday:new-years-day:2026";
 
@@ -193,6 +225,8 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/nudge", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/nudge", { id: NEW_YEAR, answer: "closed" }), ok: (a) => jsonOk(a) && "closure" in (a.body as object) },
   { name: "POST /owner/edit/draft (the announcement)", prep: withDraft, run: (w) => draft(w, "settings:notice", "/text", "Closed on Monday."), ok: jsonOk },
   { name: "POST /owner/edit/draft (the announcement and its last day)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/draft", { page: "settings:notice", pointer: "/text", value: "Closed on Monday.", endsOn: tomorrow() }), ok: jsonOk },
+  { name: "POST /owner/edit/draft (a post's body)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/draft", { page: "item:posts/item-1", pointer: "/body", value: [{ type: "paragraph", text: "New words for the whole post." }] }), ok: jsonOk },
+  { name: "POST /owner/edit/draft (the whole post screen)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/draft", { page: "item:posts/item-1", pointer: "/body", value: [{ type: "paragraph", text: "New words for the whole post." }], post: { title: "A new title for the post", description: "What the post is about now." } }), ok: jsonOk },
   { name: "POST /owner/edit/same", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/same", { value: "A new headline", page: PAGE, pointer: TITLE }), ok: jsonOk },
   { name: "POST /owner/edit/revert", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/revert", { page: PAGE, pointer: TITLE }), ok: jsonOk },
   { name: "POST /owner/edit/history", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/history", { action: "undo" }), ok: jsonOk },
@@ -207,6 +241,25 @@ export const scenarios: Scenario[] = [
       return uploaded(w);
     },
     run: (w, upload) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/photos", content: { image: { src: `upload:${String(upload)}`, alt: "The shop front in the morning" } } }),
+    ok: jsonOk,
+  },
+  {
+    name: "POST /owner/edit/layout (ten new list items with uploaded photos)",
+    prep: async (w) => {
+      const gallery = { type: "gallery", content: { heading: "Around the shop", photos: [1, 2].map((n) => ({ image: { src: "/images/team.png", alt: `Customers browsing the shelves, view ${n}` } })) } };
+      w.github.commitToMain({ "src/content/pages/page-5.json": JSON.stringify({ ...JSON.parse(w.github.filesOn("main")["src/content/pages/page-5.json"]), blocks: [{ type: "hero", content: { title: "Page 5 headline" } }, gallery] }) });
+      const ids: string[] = [];
+      for (let n = 1; n <= 10; n += 1) {
+        const form = new FormData();
+        form.append("file", new File([JPEG], `loaf-${n}.jpg`, { type: "image/jpeg" }));
+        await w.quietly(() => w.owner("POST", "/owner/uploads", form, { accept: "application/json" }));
+      }
+      const listed = await w.quietly(() => w.mcp("list_uploads"));
+      for (const found of (listed.body as { text: string }).text.matchAll(/^([a-z0-9]{8}): /gm)) ids.push(found[1]);
+      if (ids.length !== 10) throw new Error(`prep: expected 10 uploads, found ${ids.length}`);
+      return ids;
+    },
+    run: (w, ids) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/photos", items: (ids as string[]).map((id, i) => ({ image: { src: `upload:${id}`, alt: `The shop front in the morning, view ${i + 1}` } })) }),
     ok: jsonOk,
   },
   { name: "POST /owner/edit/layout (a new event)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-doc", kind: "events", values: { name: "Bread fair", day: "2026-06-05" } }), ok: jsonOk },
@@ -265,12 +318,16 @@ export const scenarios: Scenario[] = [
 
   { name: "POST /owner/edit/undo (merged change touching 20 files)", prep: bigChangeMerged, run: (w) => w.owner("POST", "/owner/edit/undo", {}), ok: jsonOk },
   { name: "POST /owner/edit/publish (3 uploaded photos)", prep: proposeWithPhotos, run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }), ok: jsonOk },
+  { name: "POST /owner/edit/review (a brand change, 12 new photos and 10 leftover branches)", prep: fullDraftWithBrand, run: (w) => w.owner("POST", "/owner/edit/review", {}), ok: (a) => jsonOk(a) && (a.body as { preview?: unknown }).preview !== undefined },
+  { name: "POST /owner/edit/publish (12 new photos, the most a draft holds)", prep: fullDraft, run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }), ok: jsonOk },
 
   // ------------------------------------------------------------------------------------------------- the ask box (the scripted AI)
   { name: "POST /owner/edit/ask", run: (w) => askWords(w, "Please change the headline."), ok: jsonOk },
   { name: "POST /owner/edit/ask (a closure)", run: (w) => askWords(w, "we're closed the week of the 4th"), ok: jsonOk },
   { name: "POST /owner/edit/ask/build", prep: (w) => w.quietly(() => askWords(w, "Make over the home page for me.", "/")), run: (w) => w.owner("POST", "/owner/edit/ask/build", {}), ok: jsonOk },
   { name: "POST /owner/edit/ask/suggest", run: (w) => w.owner("POST", "/owner/edit/ask/suggest", { page: PAGE, pointer: "/blocks/1/content/heading", style: "shorter" }), ok: jsonOk },
+  { name: "POST /owner/edit/ask/describe (6 photos)", prep: sixPhotos, run: (w, uploads) => w.owner("POST", "/owner/edit/ask/describe", { uploads }), ok: (a) => jsonOk(a) && (a.body as { descriptions?: unknown[] }).descriptions?.length === 6 },
+  { name: "POST /owner/edit/ask/tidy", run: (w) => w.owner("POST", "/owner/edit/ask/tidy", { title: "Holiday hours", notes: "Open late in December.\nClosed on the 25th." }), ok: jsonOk },
   { name: "POST /owner/edit/ask/drop", prep: (w) => w.quietly(() => askWords(w, "Please change the headline.")), run: (w) => w.owner("POST", "/owner/edit/ask/drop", {}), ok: jsonOk },
   // An ask the sections cannot do is held for "Send this to Huston Logic".
   { name: "POST /owner/edit/ask/send", prep: (w) => w.quietly(() => askWords(w, "I want payments on my site")), run: (w) => w.owner("POST", "/owner/edit/ask/send", {}), ok: jsonOk },

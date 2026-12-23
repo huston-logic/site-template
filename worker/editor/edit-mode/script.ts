@@ -1754,13 +1754,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       lim.btn = button("Shorten it for me", "", function () { shortenWords(); });
       lim.btn.setAttribute("data-act", "shorten");
       row.appendChild(lim.btn);
-      /* The prepared answer costs nothing, so there is nothing to say beside the button. */
-      if (!SHORTEN) {
-        var cost = el("span", "note", "uses 1 ask");
-        cost.id = "hl-shorten-cost";
-        lim.btn.setAttribute("aria-describedby", cost.id);
-        row.appendChild(cost);
-      }
+      var cost = el("span", "note", askCost(1));
+      cost.id = "hl-shorten-cost";
+      lim.btn.setAttribute("aria-describedby", cost.id);
+      row.appendChild(cost);
       lim.over.appendChild(row);
     }
     lim.list.setAttribute("role", "group");
@@ -3084,7 +3081,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     frame.appendChild(img);
     body.appendChild(frame);
     var note = el("p", "help");
-    note.setAttribute("role", "status");
     var err = sh.err;
     /* Off while a chosen photo goes in: what they save would be lost under it, or go on the photo before. */
     var small = [];
@@ -3098,6 +3094,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       });
     }
     if (picked) {
+      var kept1 = el("p", "snote");
+      kept1.setAttribute("role", "status");
+      body.appendChild(kept1);
+      savedSay(kept1, NOT_YET);
       var ask = el("div", "stillfits");
       ask.appendChild(el("p", "", "Does the description still fit?"));
       ask.id = "hl-still-fits";
@@ -3143,11 +3143,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
         /* As they are now, not as they were when the upload began. */
         var old = shown(slot) || {};
         var describe = function () {
-          if (here()) pickDescribe(slot, rec);
+          if (here()) pickDescribe(slot, rec, input.focus);
           else say(PHOTO_WORDS);
         };
         if (String(old.alt || "").trim() === "") { describe(); return; }
-        savePhoto(slot, { src: "upload:" + rec.id, alt: old.alt, focus: old.focus || "center" }, err, busy, {
+        savePhoto(slot, { src: "upload:" + rec.id, alt: old.alt, focus: input.focus || old.focus || "center" }, err, busy, {
           tell: tell,
           done: function () {
             if (!here()) return;
@@ -3212,7 +3212,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (c.canAdd) out.push({ label: "Add " + withA(c.word), key: "add-one", why: "", run: function () { addDocView(c); } });
     });
     listsOf(ctx.sectionKey).forEach(function (l) {
-      if (l.canAdd) out.push({ label: "Add " + withA(itemOne(l)), key: "add-" + l.pointer.slice(1), why: "", run: function () { addItem(l); } });
+      if (l.canAdd) out.push({ label: addLabel(l), key: "add-" + l.pointer.slice(1), why: "", run: function () { addItem(l); } });
     });
     return out;
   }
@@ -3849,6 +3849,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function newView(ctx) {
     var host = el("div", "");
+    newAdds(host, ctx);
     var entry = ctx.sectionKey !== null ? entryByKey(ctx.sectionKey) : null;
     var after = entry && !entry.removed && (pieceFor(entry.type, null) || {}).position !== "last" ? entry : lastAddable();
     var why = lay.frozen ? FROZEN : "";
@@ -5656,12 +5657,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function filesOn() {
     return !!BOOT.uploadsOn && !!st && Array.isArray(st.uploads);
   }
-  /* host: the card the file is for; without one it is for the open sheet. */
-  function chooseFile(accept, onFile, host) {
+  /* host: the card the file is for; without one it is for the open sheet. many: several at once. */
+  function chooseFile(accept, onFile, host, many) {
     if (sh.file) sh.file.remove();
     var input = el("input", "");
     input.setAttribute("type", "file");
     input.setAttribute("accept", accept);
+    if (many) input.setAttribute("multiple", "");
     input.setAttribute("tabindex", "-1");
     input.hidden = true;
     (host || sh.body).appendChild(input);
@@ -5799,7 +5801,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.err = err;
   }
   /* A picked photo whose place has no description yet: the same required step a new photo gets. */
-  function pickDescribe(slot, rec) {
+  function pickDescribe(slot, rec, focus) {
     var prev = el("img", "prev");
     prev.setAttribute("alt", "");
     prev.setAttribute("src", previewUrl("upload:" + rec.id));
@@ -5810,7 +5812,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var save = button("Save", "primary", function () {
       var text = needAlt(block.alt, err);
       if (!text) return;
-      savePhoto(slot, { src: "upload:" + rec.id, alt: text, focus: current.focus || "center" }, err, busyOf(save));
+      savePhoto(slot, { src: "upload:" + rec.id, alt: text, focus: focus || current.focus || "center" }, err, busyOf(save));
     });
     var acts = el("div", "acts");
     acts.appendChild(save);
@@ -6606,10 +6608,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (same(shownValue, before)) delete edits[slot.full];
       else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: shownValue, before: before, label: changeName(slot.field) };
       st.draft.count = res.count;
-      if (!then) closeSheet({ noFocus: true });
+      /* A save that comes back late closes only its own screen, never one opened since. */
+      var mine = !then && err.isConnected;
+      if (mine) closeSheet({ noFocus: true });
       paintSame(slot);
       update();
-      if (!then) slot.node.focus({ preventScroll: true });
+      if (mine) slot.node.focus({ preventScroll: true });
       pop(slot.node);
       announce(CHANGED);
       if (then) then.done();
@@ -6649,6 +6653,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     acts.appendChild(save);
     showView({ id: "focus", title: "Choose what shows", sub: quoted(slot), nodes: [fs, err, acts], focus: fs.querySelector("input:checked") });
   }
+  /* The photos whose description the owner read and saved as it was: Publish does not ask about those again. */
+  var ALT_KEPT = "hl-alt-kept";
+  function altKept() {
+    try { return JSON.parse(sessionStorage.getItem(ALT_KEPT) || "[]"); } catch (e) { return []; }
+  }
+  function keepAlt(src) {
+    try { sessionStorage.setItem(ALT_KEPT, JSON.stringify(altKept().concat([src]))); } catch (e) { /* no storage */ }
+  }
   function altView(slot) {
     var current = shown(slot);
     var block = altBlock(slot, current.alt);
@@ -6657,6 +6669,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var save = button("Save", "primary", function () {
       var text = needAlt(block.alt, err);
       if (!text) return;
+      if (text === current.alt) keepAlt(current.src);
       savePhoto(slot, { src: current.src, alt: text, focus: current.focus || "center" }, err, busyOf(save));
     });
     var acts = el("div", "acts");
@@ -6679,29 +6692,39 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!isPdf(file) && file.size > BOOT.photoBytes) { ctl.error("That photo is too big. The most is " + megabytes(BOOT.photoBytes) + "."); return; }
     var form = new FormData();
     form.append("file", file);
-    var xhr = new XMLHttpRequest();
-    xhr.open("POST", "/owner/uploads");
-    xhr.setRequestHeader("accept", "application/json");
-    xhr.upload.onprogress = function (e) {
-      if (e.lengthComputable) note.textContent = "Uploading " + Math.round((e.loaded / e.total) * 100) + "%";
-    };
-    note.textContent = "Uploading";
     ctl.busy(true);
-    xhr.onload = function () {
-      ctl.busy(false);
-      var res = null;
-      try { res = JSON.parse(xhr.responseText); } catch (e) { res = null; }
-      if (!res) { note.textContent = ""; ctl.close(); signedOut(); return; }
-      if (!res.ok || !res.upload) { note.textContent = ""; ctl.error(res.message || "That photo could not be added."); return; }
-      chosen.id = res.upload.id;
-      chosen.record = res.upload;
-      if (res.upload.kind !== "pdf") prev.setAttribute("src", "/owner/uploads/" + res.upload.id + "/preview");
-      note.textContent = res.upload.kind === "pdf" ? "File added." : "Photo added.";
-      noteUpload(res.upload);
-      if (ctl.done) ctl.done(res.upload);
+    var send = function () {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/owner/uploads");
+      xhr.setRequestHeader("accept", "application/json");
+      xhr.upload.onprogress = function (e) {
+        if (e.lengthComputable) note.textContent = "Uploading " + Math.round((e.loaded / e.total) * 100) + "%";
+      };
+      note.textContent = "Uploading";
+      xhr.onload = function () {
+        var res = null;
+        try { res = JSON.parse(xhr.responseText); } catch (e) { res = null; }
+        /* Too many in a minute: the same file goes again by itself once the wait is over. */
+        if (res && res.ok === false && typeof res.wait === "number") {
+          note.textContent = "One moment. This goes on by itself.";
+        announce("One moment. This goes on by itself.");
+          window.setTimeout(function () { if (!ctl.stopped || !ctl.stopped()) send(); }, res.wait * 1000);
+          return;
+        }
+        ctl.busy(false);
+        if (!res) { note.textContent = ""; ctl.close(); signedOut(); return; }
+        if (!res.ok || !res.upload) { note.textContent = ""; ctl.error(res.message || "That photo could not be added."); return; }
+        chosen.id = res.upload.id;
+        chosen.record = res.upload;
+        if (res.upload.kind !== "pdf") prev.setAttribute("src", input.view || "/owner/uploads/" + res.upload.id + "/preview");
+        note.textContent = res.upload.kind === "pdf" ? "File added." : "Photo added.";
+        noteUpload(res.upload);
+        if (ctl.done) ctl.done(res.upload);
+      };
+      xhr.onerror = function () { ctl.busy(false); note.textContent = ""; ctl.error(NETWORK); };
+      xhr.send(form);
     };
-    xhr.onerror = function () { ctl.busy(false); note.textContent = ""; ctl.error(NETWORK); };
-    xhr.send(form);
+    send();
   }
 
   /* ---------- sections: add, move and remove sections, and make a new page (edit mode build 4) ---------- */

@@ -2,7 +2,7 @@
 // code: a plain Add at the end of every list, a new item line by line, every item's handle and sheet, a price as a price, a day as a
 // day, and reviews behind their switch. Phone (390 wide, touch) and 1280 by 800 by keyboard alone.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, chooseFile, isTouch, openMore, openOwnerDemo, PNG, press, sheet } from "./edit-sheet-support";
+import { activate, axeClean, chooseFile, isTouch, openMore, openOwnerDemo, press, sheet, makePng } from "./edit-sheet-support";
 
 const card = (page: Page): Locator => page.locator("dialog.card[open]");
 const cardButton = (page: Page, name: string): Locator => card(page).getByRole("button", { name, exact: true });
@@ -155,7 +155,7 @@ test("a pair takes two photos, each with its description, on one screen", async 
   for (const [i, name] of ["Before", "After"].entries()) {
     const chooser = page.waitForEvent("filechooser");
     await press(card(page).getByRole("group", { name }).getByRole("button", { name: "Choose a photo" }), touch);
-    await chooseFile(page, await chooser, { name: `shop-${i}.png`, mimeType: "image/png", buffer: PNG });
+    await chooseFile(page, await chooser, { name: `shop-${i}.png`, mimeType: "image/png", buffer: makePng(1200, 900) });
     await expect(card(page).getByRole("group", { name }).getByRole("textbox", { name: "Describe the photo" })).toBeFocused();
     if (i === 1) {
       await press(cardButton(page, "Done"), touch);

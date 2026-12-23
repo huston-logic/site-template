@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { sampleSite } from "../../src/content/sample-site";
 import { moments } from "../../src/timed/moments";
-import { activate, assets, axeClean, headline, HEADLINE, HEADLINE_LABEL, isTouch, openAsk, openOwnerDemo, ownerSession, pageFiles, press, sheet, webkitHeaders, withHeadline, type OwnerRig } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE, HEADLINE_LABEL, holdBack, isTouch, openAsk, openOwnerDemo, ownerSession, pageFiles, press, sheet, subjectAtTop, support, webkitHeaders, withHeadline, type OwnerRig } from "./edit-sheet-support";
 import { announcement, openClosure, SAMPLE, save, says, special } from "./hours-support";
 import { answer, expectLineFits, question, shot, SMALL, undoButton } from "./nudges-support";
 
@@ -383,8 +383,47 @@ test("Add photos opens the gallery's own Add", async ({ page, browserName }, tes
     },
   });
   await expect(question(page)).toContainText("Got a photo of recent work?");
+  const chooser = page.waitForEvent("filechooser");
   await activate(page, answer(page, "Add photos"), touch);
-  await expect(page.locator("dialog[open]").getByRole("button", { name: "Choose a photo" })).toBeVisible();
+  // The phone's own chooser, at once; until something is picked the Add wears its ring and the line says to tap it.
+  const opened = await chooser;
+  expect(opened.isMultiple()).toBe(true);
+  await expect(page.getByText("Tap Add photos.", { exact: true })).toBeVisible();
+  await expect(question(page)).toBeHidden();
+  await opened.setFiles(["one", "two"].map((name) => ({ name: `${name}.png`, mimeType: "image/png", buffer: subjectAtTop(800, 1200) })));
+  const view = sheet(page, "Your new photos");
+  await expect(view.getByRole("textbox", { name: /^What does this photo show\?/ })).toHaveCount(2);
+  await expect(page.locator("[data-hl-point]")).toHaveCount(0);
+  await expect(question(page)).toBeHidden();
+});
+
+test("a post's photo that arrives after its screen closed is said above the bar, and the question waits for that line", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openOwnerDemo(page, browserName, ["gallery", "latest-posts"], {
+    files: (await support()).blogFiles(),
+    nudges: { country: "ZZ" },
+    now: QUIET,
+    domTweak: async (at, rig) => {
+      await at.evaluate(() => fetch("/owner/edit/nudges"));
+      rig.t.now.value = new Date("2026-06-12T18:00:00.000Z");
+    },
+  });
+  await expect(question(page)).toBeVisible();
+  await activate(page, page.getByRole("button", { name: /^Add a post to / }), touch);
+  await expect(sheet(page, "Write a post").getByLabel("Title")).toBeFocused();
+  await page.keyboard.type("Rye is back");
+  const upload = await holdBack(page, "**/owner/uploads");
+  const chooser = page.waitForEvent("filechooser");
+  await activate(page, sheet(page, "Write a post").getByRole("button", { name: "Choose a photo" }), touch);
+  await (await chooser).setFiles({ name: "rye.png", mimeType: "image/png", buffer: subjectAtTop(900, 1200) });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const came = page.waitForResponse("**/owner/uploads");
+  upload.letGo();
+  await came;
+  await expect(page.getByText("Your post isn't saved yet. Open it again to finish it.").filter({ visible: true }).first()).toBeVisible();
+  await page.waitForTimeout(700);
+  await expect(question(page)).toBeHidden();
 });
 
 test("an event that is over: Take it down takes it out with Undo; the owner home's link opens it with its sheet", async ({ page, context, browserName }, testInfo) => {

@@ -23,6 +23,9 @@ export const SHARED_RULES = [
   { global: "HLNudges", entry: "src/nudges/rules.ts", exports: ["NUDGE_SAID", "NUDGE_SMALL", "nudgesFor", "pickNudges"] },
   { global: "HLShows", entry: "src/edit-mode/shows-where.ts", exports: ["showsWhere"] },
   { global: "HLClosure", entry: "src/settings/closure-sentence.ts", exports: ["closureName", "closureNotice", "currentSpecialHours", "formatSpecialHours", "isDay", "parseClosure", "shortDate", "specialHoursChanges", "specialHoursProblems", "withSpecialHours"] },
+  { global: "HLPhoto", entry: "src/pristine/photo.ts", exports: ["scaleFor", "shapeRatio", "tooSmall", "widestShown"] },
+  { global: "HLFocus", entry: "src/pristine/focus.ts", exports: ["energyOf", "pickFocus"] },
+  { global: "HLPost", entry: "src/edit-mode/post-body.ts", exports: ["bodyFromNodes", "bodyProblems", "nodesFromBody", "sameBody"] },
 ];
 
 const read = (path) => readFileSync(join(ROOT, path), "utf8");

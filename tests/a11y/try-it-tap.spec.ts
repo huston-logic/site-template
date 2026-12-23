@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openChooser, openThing, openTryDemo, PNG, press, sheet, tile, typingBox, watch, webkitHeaders, fromChanges, toReview } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openChooser, openThing, openTryDemo, press, sheet, tile, typingBox, watch, webkitHeaders, fromChanges, makePng, toReview } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 2, in try-it mode (no sign-in): the same taps as edit-mode-tap.spec.ts, answered in the tab. Nothing is sent.
 const demoBar = (page: Page) => page.getByRole("region", { name: "Edit mode demo" });
@@ -34,7 +34,7 @@ test("a photo: one change as soon as it is chosen, and its Ask has no headline s
   const dlg = await openThing(page, holder, touch, "Photo");
   await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Choose a photo", "Choose what shows", "Describe it", "Ask", "More"]);
   await axeClean(page);
-  await openChooser(page, dlg, touch, { name: "team.png", mimeType: "image/png", buffer: PNG });
+  await openChooser(page, dlg, touch, { name: "team.png", mimeType: "image/png", buffer: makePng(1200, 900) });
   await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
   await expect(holder.locator("img")).toHaveAttribute("src", /^data:image\/png/);
   await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
@@ -92,7 +92,7 @@ test("words that are too long: one prepared shorter version, marked as a sample 
   await box.press("Control+A");
   await page.keyboard.insertText("Fresh bread baked every morning ".repeat(8));
   await expect(page.getByText(/^\d+ letters too many$/)).toBeVisible();
-  await expect(page.getByText(/sample|uses 1 ask/i)).toHaveCount(0);
+  await expect(page.getByText("Sample. On your own site this uses 1 of your monthly AI asks.", { exact: true })).toBeVisible();
   await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
   await expect(page.getByRole("group", { name: "Shorter versions" }).getByText("Sample answer", { exact: true })).toBeVisible();
   const shorter = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");

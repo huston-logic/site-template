@@ -37,7 +37,7 @@ test("the state answer lists only the jobs this site can do, in the file's order
   assert.deepEqual(ids.slice(0, 8), JOBS.map((job) => job.id).filter((id) => ids.includes(id)).slice(0, 8));
   for (const id of ["closed-day", "fix-words", "question-answer", "button-words", "new-page", "menu-links"]) assert.ok(ids.includes(id), id);
   for (const id of ["gallery-photos", "swap-photo", "add-review", "write-post", "booking-days", "gift-card-amounts", "catalog-piece"]) assert.ok(!ids.includes(id), id);
-  assert.deepEqual(jobs.find((job) => job.id === "question-answer"), { id: "question-answer", words: "Add a question and answer", go: { add: "faq" }, where: { page: "/shop", block: 1 } });
+  assert.deepEqual(jobs.find((job) => job.id === "question-answer"), { id: "question-answer", words: "Add a question and answer", adds: "A question and answer", go: { add: "faq" }, where: { page: "/shop", block: 1 } });
 });
 
 test("the order file in the repo reorders the jobs and leaves some out", async () => {

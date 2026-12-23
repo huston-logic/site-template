@@ -1,5 +1,6 @@
 // The editor's markers, layers and shared rules (docs/EDITING.md, "Layers and shared rules").
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ASK_MARKER } from "./edit-mode/ask/contract.ts";
 import { FREE_SCRIPT } from "./edit-mode/free-commands.ts";
@@ -44,4 +45,13 @@ test("the shared rules are the editor's own variables, in both scripts, and the 
   assert.ok(EDIT_SCRIPT.indexOf(SHARED_SCRIPT) > EDIT_SCRIPT.indexOf("(function"));
   assert.ok(tryItEditorJs({ colors, photoBytes: 1, ai: false, turnstileSiteKey: null }).includes(SHARED_SCRIPT));
   assert.match(RAW_SCRIPT, /HLWords\.whyShort\(/);
+});
+
+test("a changed post is drawn in the looks the site's own component has", () => {
+  const component = readFileSync(new URL("../../src/components/hl/PostBody.tsx", import.meta.url), "utf8");
+  const looks = /var POST_LOOK = \{([\s\S]*?)\n {2}\};/.exec(EDIT_SCRIPT)?.[1] ?? "";
+  const classes = [...looks.matchAll(/^ +(\w+): "([^"]+)"/gm)].map(([, tag, value]) => [tag, value]);
+  assert.equal(classes.length, 7);
+  // The list's marker is chosen in the component, so the two halves are looked for apart.
+  for (const [tag, value] of classes) for (const part of value.split(/ (?=list-(?:disc|decimal)$)/)) assert.ok(component.includes(part), `${tag}: ${part}`);
 });

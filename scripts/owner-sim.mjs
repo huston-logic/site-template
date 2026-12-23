@@ -113,8 +113,12 @@ const number = (value, name) => {
   return value;
 };
 
+const MANY_PHOTOS = 4;
+/** What a camera roll hands over: one photo, or several different ones where the chooser takes many. */
+export const photosFor = (many, photos) => (many ? photos.slice(0, MANY_PHOTOS) : photos.slice(0, 1));
+
 /** The sessions of one run: one browser, one context each. Actions on one session run one after another. */
-function makeSessions({ browser, origin, outRoot, photo }) {
+function makeSessions({ browser, origin, outRoot, photos }) {
   const sessions = new Map();
   const opening = new Set();
   let ids = 0;
@@ -139,6 +143,7 @@ function makeSessions({ browser, origin, outRoot, photo }) {
     const result = await shoot(session);
     const line = { time: new Date().toISOString(), action, ...extra, surface, changes: await countOf(session.page), url: session.page.url().slice(origin.length), events, shot: result.n };
     appendFileSync(join(session.dir, "log.jsonl"), `${JSON.stringify(line)}\n`);
+    if (events.includes("photo chooser for several")) return { ...result, picked: `${Math.min(photos.length, MANY_PHOTOS)} different photos from the camera roll` };
     return events.includes("photo chooser") ? { ...result, picked: "a photo from the camera roll" } : result;
   }
 
@@ -159,8 +164,8 @@ function makeSessions({ browser, origin, outRoot, photo }) {
       const page = await context.newPage();
       const session = { id: `${name}-${(ids += 1)}`, name, dir, context, page, n: 0, events: [], screens: [], taps: 0, backs: 0, typed: 0, queue: Promise.resolve() };
       page.on("filechooser", (chooser) => {
-        session.events.push("photo chooser");
-        chooser.setFiles(photo).catch(() => session.events.push("the photo could not be given"));
+        session.events.push(chooser.isMultiple() ? "photo chooser for several" : "photo chooser");
+        chooser.setFiles(photosFor(chooser.isMultiple(), photos)).catch(() => session.events.push("the photo could not be given"));
       });
       page.on("dialog", (dialog) => {
         session.events.push(`browser dialog: ${dialog.message().slice(0, 120)}`);
@@ -317,13 +322,13 @@ export async function main(argv) {
     console.error("Run npm run build first.");
     return 1;
   }
-  const photoName = readdirSync(PHOTOS).filter((name) => /\.jpe?g$/.test(name)).sort()[0];
-  if (!photoName) throw new Error(`There is no .jpg photo in ${PHOTOS}.`);
+  const photoNames = readdirSync(PHOTOS).filter((name) => /\.jpe?g$/.test(name)).sort();
+  if (photoNames.length === 0) throw new Error(`There is no .jpg photo in ${PHOTOS}.`);
   const { chromium } = await import("@playwright/test");
   const { startPreviewServer } = await import("./preview.mjs");
   const preview = await startPreviewServer({ outDir, port: 0, host: "127.0.0.1" });
   const browser = await chromium.launch({ executablePath: process.env.PW_CHROME || process.env.SHOWCASE_CHROME || "/usr/bin/google-chrome" });
-  const sessions = makeSessions({ browser, origin: `http://127.0.0.1:${preview.port}`, outRoot: resolve(args.out), photo: join(PHOTOS, photoName) });
+  const sessions = makeSessions({ browser, origin: `http://127.0.0.1:${preview.port}`, outRoot: resolve(args.out), photos: photoNames.map((name) => join(PHOTOS, name)) });
   const server = commandServer(sessions);
   await new Promise((done, failed) => {
     server.once("error", failed);
