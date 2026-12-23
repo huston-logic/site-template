@@ -1754,13 +1754,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       lim.btn = button("Shorten it for me", "", function () { shortenWords(); });
       lim.btn.setAttribute("data-act", "shorten");
       row.appendChild(lim.btn);
-      /* The prepared answer costs nothing, so there is nothing to say beside the button. */
-      if (!SHORTEN) {
-        var cost = el("span", "note", askCost(1));
-        cost.id = "hl-shorten-cost";
-        lim.btn.setAttribute("aria-describedby", cost.id);
-        row.appendChild(cost);
-      }
+      var cost = el("span", "note", askCost(1));
+      cost.id = "hl-shorten-cost";
+      lim.btn.setAttribute("aria-describedby", cost.id);
+      row.appendChild(cost);
       lim.over.appendChild(row);
     }
     lim.list.setAttribute("role", "group");
@@ -6529,10 +6526,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (same(shownValue, before)) delete edits[slot.full];
       else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: shownValue, before: before, label: changeName(slot.field) };
       st.draft.count = res.count;
-      if (!then) closeSheet({ noFocus: true });
+      /* A save that comes back late closes only its own screen, never one opened since. */
+      var mine = !then && err.isConnected;
+      if (mine) closeSheet({ noFocus: true });
       paintSame(slot);
       update();
-      if (!then) slot.node.focus({ preventScroll: true });
+      if (mine) slot.node.focus({ preventScroll: true });
       pop(slot.node);
       announce(CHANGED);
       if (then) then.done();
@@ -6572,6 +6571,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     acts.appendChild(save);
     showView({ id: "focus", title: "Choose what shows", sub: quoted(slot), nodes: [fs, err, acts], focus: fs.querySelector("input:checked") });
   }
+  /* The photos whose description the owner read and saved as it was: Publish does not ask about those again. */
+  var ALT_KEPT = "hl-alt-kept";
+  function altKept() {
+    try { return JSON.parse(sessionStorage.getItem(ALT_KEPT) || "[]"); } catch (e) { return []; }
+  }
+  function keepAlt(src) {
+    try { sessionStorage.setItem(ALT_KEPT, JSON.stringify(altKept().concat([src]))); } catch (e) { /* no storage */ }
+  }
   function altView(slot) {
     var current = shown(slot);
     var block = altBlock(slot, current.alt);
@@ -6580,6 +6587,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var save = button("Save", "primary", function () {
       var text = needAlt(block.alt, err);
       if (!text) return;
+      if (text === current.alt) keepAlt(current.src);
       savePhoto(slot, { src: current.src, alt: text, focus: current.focus || "center" }, err, busyOf(save));
     });
     var acts = el("div", "acts");

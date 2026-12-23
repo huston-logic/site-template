@@ -370,7 +370,7 @@ test.describe("typing, signed in", () => {
     await box.press("Control+A");
     await page.keyboard.insertText(LONG);
     expect(asks).toEqual([]);
-    await expect(page.getByText(/^Uses 1 of your asks\. \d+ left this month\.$/)).toBeVisible();
+    await expect(page.getByText(/^Uses 1 of your AI asks\. \d+ left this month\.$/)).toBeVisible();
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/suggest");
     await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
     expect((await sent).postDataJSON()).toMatchObject({ style: "shorter", typed: LONG });

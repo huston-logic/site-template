@@ -414,10 +414,10 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     next();
   }
 
-  /* What a button that spends asks says under it: how many, and how many are left when that is known. */
+  /* What every button that spends asks says beside it: how many, and how many are left when that is known. The demo has its own. */
   function askCost(n) {
     var c = ASKHOOK ? ASKHOOK.credits() : null;
-    return c && typeof c.left === "number" ? "Uses " + n + " of your asks. " + c.left + " left this month." : "Uses " + n + " of your monthly asks.";
+    return c && typeof c.left === "number" ? "Uses " + n + " of your AI asks. " + c.left + " left this month." : "Uses " + n + " of your monthly AI asks.";
   }
   /* Whether the button that describes photos is there, and what stands under it. The demo has its own. */
   function photosAskOk() { return askOn() && askLeft(); }

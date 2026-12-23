@@ -92,7 +92,7 @@ test("words that are too long: one prepared shorter version, marked as a sample 
   await box.press("Control+A");
   await page.keyboard.insertText("Fresh bread baked every morning ".repeat(8));
   await expect(page.getByText(/^\d+ letters too many$/)).toBeVisible();
-  await expect(page.getByText(/sample|uses 1 ask/i)).toHaveCount(0);
+  await expect(page.getByText("Sample. On your own site this uses 1 of your monthly AI asks.", { exact: true })).toBeVisible();
   await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
   await expect(page.getByRole("group", { name: "Shorter versions" }).getByText("Sample answer", { exact: true })).toBeVisible();
   const shorter = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");

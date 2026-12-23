@@ -56,6 +56,11 @@ export function logoMark(labelPattern: string): { "data-hl-logo"?: string } {
   return EDIT_MARKERS ? { "data-hl-logo": labelPattern } : {};
 }
 
+/** On a hidden copy of how a card's top looks with no photo, beside a card that has one: the editor draws a new post without a photo from it. Null in a build without markers. */
+export function bareMark(): { "data-hl-bare": string; hidden: true } | null {
+  return EDIT_MARKERS ? { "data-hl-bare": "", hidden: true } : null;
+}
+
 export type LookMark = { "data-hl-look"?: string; "data-hl-look-set"?: string };
 
 /** On a button's link: which look it has now ("button" or "link"), so the editor can tell and swap it. Nothing in a build without markers. */

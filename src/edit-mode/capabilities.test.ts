@@ -168,7 +168,11 @@ test("the module reads no file and no environment, so the Worker, the build and 
   assert.doesNotMatch(source, /node:|process\.env|site\.ts|site\.config/);
 });
 
-test("past the first eight, social links, towns, the look and Google come first; a site's own order is left as it is", () => {
+test("past the first eight: what can be added, then social links, towns, the look and Google; a site's own order is left as it is", () => {
+  const all = idsOf(sample, { reviews: true });
+  const adds = ["write-post", "add-event", "question-answer", "services", "team-member", "add-video", "add-review", "before-and-after"].filter((id) => !all.slice(0, 8).includes(id));
+  assert.deepEqual(all.slice(8, 8 + adds.length), adds);
+  assert.ok(all.slice(8 + adds.length).every((id) => JOBS.find((job) => job.id === id)?.adds === undefined));
   const ids = idsOf(starter);
   assert.deepEqual(ids.slice(8, 16), ["social-links", "areas-served", "logo-colors", "search-text", "menu-links", "new-page", "about-story", "hide-and-show"]);
   assert.deepEqual(ids.slice(0, 8), JOBS.map((job) => job.id).filter((id) => ids.includes(id)).slice(0, 8));

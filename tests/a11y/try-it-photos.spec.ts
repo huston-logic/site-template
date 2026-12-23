@@ -27,7 +27,7 @@ test("three photos, sample words, Save: one change, kept across a reload, and on
   await openSample(page, browserName);
   await choose(page, touch, real(3));
   await expect(boxes(page)).toHaveCount(3);
-  await expect(view(page).getByText("Sample. On your own site this uses 1 of your monthly asks.")).toBeVisible();
+  await expect(view(page).getByText("Sample. On your own site this uses 1 of your monthly AI asks.")).toBeVisible();
   await axeClean(page);
   await boxes(page).nth(1).fill("Two pears by the window");
   await activate(page, view(page).getByRole("button", { name: "Describe them for me" }), touch);

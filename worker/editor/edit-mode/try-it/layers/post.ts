@@ -3,7 +3,6 @@
 // Spliced after the owner's layer of the same name, so a function defined here wins in the demo.
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace, nodes only through createElement and textContent.
 export const TRY_IT_POST_SCRIPT = String.raw`  postAskOk = function () { return true; };
-  postAskNote = function () { return "Turns your notes into a post in your site's voice. Sample. On your own site this uses 2 of your monthly asks."; };
   var TRY_POST = {
     title: "A busy week at the shop",
     summary: "What is new this week, and when to come by.",

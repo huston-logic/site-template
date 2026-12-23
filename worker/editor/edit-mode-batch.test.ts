@@ -179,3 +179,9 @@ test("changing an added post's title keeps the rest of its body, and its words r
   assert.deepEqual(reworded.item.body, [body[0], { type: "paragraph", text: "Shorter hours." }, body[2]]);
   assert.equal(changedItem("posts", made.item, { ...values, body: "" }).ok, false);
 });
+
+test("photos added with only their descriptions leave no example words behind for the check before publishing", async () => {
+  const t = make();
+  data(await addAll(t, photos(3, 5)));
+  assert.deepEqual(await t.editor.editWords(owner), []);
+});

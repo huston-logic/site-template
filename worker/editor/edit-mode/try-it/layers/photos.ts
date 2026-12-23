@@ -8,7 +8,7 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
   /* The tab holds each photo itself, so that is what is shown. */
   previewUrl = photosBasePreview;
   photosAskOk = function () { return true; };
-  photosAskNote = function (n) { return "Sample. On your own site this uses " + Math.max(1, Math.ceil(n / 6)) + " of your monthly asks."; };
+  askCost = function (n) { return "Sample. On your own site this uses " + n + " of your monthly AI asks."; };
   PHOTO_SAMPLE = "Sample answer";
   /* Read as real descriptions do; that they are a sample is said beside the box, never in it. */
   var TRY_SAYS = ["A round cake with white icing on a stand", "A tray of warm rolls on the counter", "Two loaves of rye on a wooden board", "A basket of croissants by the window", "A slice of apple pie on a blue plate", "Fresh bread cooling on a rack"];

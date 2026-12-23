@@ -276,7 +276,7 @@ The catalog in Edit mode has its own 5-step phone check. See "Phone check, 5 ste
 **Quick changes** is the first button of the bar. It opens one screen, "What do you want to do?":
 
 1. The ask line, with the placeholder "Say it in a sentence…" (also the box's name, without the dots) and the microphone. On a touch screen the box is not focused for you, so the keyboard stays down.
-2. The jobs this site can do, in the owner's words, at most eight, then **More things you can do**, which shows the rest on the same screen: social media links, towns and areas, the look, Google, the menu, a new page, the story, hide and show, then the others.
+2. The jobs this site can do, in the owner's words, at most eight, then **More things you can do**, which shows the rest on the same screen: what can be added first (a post or some news, an event, a question and answer, a service, a team member, a video, a review, a before and after pair), then social media links, towns and areas, the look, Google, the menu, a new page, the story, hide and show, then the others.
 3. **Everything else**: the tiles (**Switch page**, **New**, **Files**, **Style**, **Business**, **Catalog** where there is one) and **Send this to Huston Logic**.
 
 Choosing a job is free; it never calls AI.
@@ -332,7 +332,7 @@ Nothing an owner does should make a page look worse. Each rule below has one hom
 | A photo's file is big or holds camera and location data | Kept as WebP, at most 1600 px and 450 KB, with the hidden data removed | | Over 20 MB, or not a photo type we take | `worker/uploads/` |
 | A photo is the wrong shape for its place | Cropped to the place; the owner picks what shows | | | `focusView` in `script.ts`, `focus` in the photo's value |
 | A photo has no description, or a file name | | | "Say what the photo shows in a few words…" | `altProblem` in `src/blocks/validate.ts`, `own-rules.ts` |
-| A new photo kept the old description | | "New photo, old description. Still right?" with **Change the description** | | `lgPhotos` in `layers/looks.ts` |
+| A new photo kept the old description | | "New photo, old description. Still right?" with **Change the description**; saving it as it is answers it for this visit | | `lgPhotos` in `layers/looks.ts` |
 | Doubled spaces, spaces at the ends, line breaks, spaces inside brackets | Tidied; the page shows the words as they are kept | | | `tidyWords` in `src/pristine/words.ts` |
 | Pasted formatting | Only the words are kept | | | the card and the in-place editor, `script.ts` |
 | All capitals (two words and 8 letters or more) | | "This is all capitals. It reads as shouting." with **Use normal capitals** | | `wordsWarnings` in `src/pristine/words.ts` |
@@ -341,7 +341,7 @@ Nothing an owner does should make a page look worse. Each rule below has one hom
 | A page made in this draft that holds only its name | | "This new page has only its name so far. Add a part to it, or it will look empty.", last of all. A published page is never judged | | `nameOnlyWarning` in `src/pristine/example.ts` |
 | A price that is still the example's ($00) | | "This price is still the example's. Type the real one." | | the same |
 | Too many letters for the spot | | The count, and **Shorten it for me** | Done waits until it fits | the field's `max`; `tooLong` in `src/edit-mode/owner-words.ts` |
-| Words that do not fit on a phone or a wide screen | | "This headline runs to 5 lines on a phone. Shorter reads better." or "This button's words don't fit on a phone.", with **Shorten it for me** (uses 1 ask) | | `src/pristine/fit.ts` (the lines each kind may take) and the measure pass, `layers/looks.ts` |
+| Words that do not fit on a phone or a wide screen | | "This headline runs to 5 lines on a phone. Shorter reads better." or "This button's words don't fit on a phone.", with **Shorten it for me** (1 ask, said beside it by `askCost` in `layers/photos.ts`, as beside every button that spends asks) | | `src/pristine/fit.ts` (the lines each kind may take) and the measure pass, `layers/looks.ts` |
 | A required line is empty | | | "This line can't be empty." | `drafts.ts` |
 | A button says only "Click here" | | | "A button should say what it does, like 'Book a visit'." | `own-rules.ts` |
 | A button goes to a page the site does not have | | | "That page isn't on your site. Pick one of your pages." | `own-rules.ts` |
@@ -452,7 +452,7 @@ The code is `worker/editor/edit-mode/layers/photos.ts`; the numbers it judges by
 - **Add photos.** A list whose items are one photo each (a gallery) has **Add photos** in place of its Add. The chooser takes many. They go in one at a time under "Adding photo 5 of 12". When the owner's limit of 30 requests a minute is reached, the upload waits and goes on by itself. Then one screen, **Your new photos**, shows each photo cropped as it will show, with "What does this photo show?" and a box. **Save** is off until every box has words, and sends one `add-item` with `items`: one change, one Undo step, one row. A small photo has **Leave out photo 3**. **Add a caption** opens a box for one, where the list's items have a caption.
 - **Too many.** The gallery's own room: "This gallery holds 12 photos. The first 4 were added." The room in one publish: "One publish can carry 12 new photos. The first 4 were added. Publish, then add the rest." When the publish has less room than the gallery, the screen says how many can be added before the chooser opens.
 - **Leaving loses nothing** until the page is reloaded. The photos, their words and captions wait, and **Add photos** shows them again: "You have 3 photos waiting. Finish them or leave them out." An upload under way finishes; the rest go on when the screen is open again. A refusal that comes back after the screen was closed is said in the bar.
-- **Describe them for me** (ask box on) uses 1 ask for up to 6 photos and fills only the boxes that are empty. The line under it says what is left ("Uses 1 of your asks. 27 left this month."). Closing the screen stops any further ask, and what one already gave is kept. Choosing, typing and saving never call the AI.
+- **Describe them for me** (ask box on) uses 1 ask for up to 6 photos and fills only the boxes that are empty. The line under it says what is left ("Uses 1 of your AI asks. 27 left this month."). Closing the screen stops any further ask, and what one already gave is kept. Choosing, typing and saving never call the AI.
 - `openPhotosJob()` opens the chooser of the page's gallery (Quick changes and New). A browser opens a chooser only from a tap, so when the job brings the owner to another page the gallery's Add is ringed there, with "Tap Add photos."
 - In the demo the photos stay in the tab and the words are prepared ones, with "Sample answer" beside each box.
 
@@ -466,6 +466,8 @@ The code is `worker/editor/edit-mode/layers/post.ts`; how a body is stored and w
 - **Save** is one Undo step. A new post is one change ("New post: ..."). A published post is saved with `POST /owner/edit/draft` and `{ page, pointer: "/body", value, post: { title, description, image } }`, all or none; each line that changed has its own row, and the body's row ("Post body changed") lists only the parts that differ. When some of those words are cut it says "Open the post to read all of it."
 - **Closing the screen loses nothing** until the page is reloaded: what was typed is there again the next time it opens, with a photo that arrived late, a tidied post and **Put my notes back**. **Start over** drops it.
 - **Tidy it up** (ask box on) uses 2 asks and turns rough notes into a title, a summary and a body. **Put my notes back** undoes it. While it runs the boxes are read-only. The AI is told to add no facts, and any web address that is not in the notes withholds the whole answer; the owner reads the post before saving.
+- On the page a new post is drawn as the site will show it: with its photo, or as the design shows a post without one. The design keeps that second look in a hidden copy beside each card with a photo (`bareMark` in `src/edit-mode/markers.ts`, only in a build with Edit mode); a design without one loses the photo's box.
+- **Publish** checks the outside links in a post too. A new post's row lists where each of its links goes.
 - In the demo the post stays in the tab, and Tidy it up gives one prepared post, marked "Sample answer".
 
 #### Prices and days

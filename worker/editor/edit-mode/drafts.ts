@@ -11,7 +11,7 @@ import { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/e
 import { isAnnouncementDay, isAnnouncementWords, onItsOwn, partLine, partsOf, takenBack } from "../../../src/edit-mode/day-off.ts";
 import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, docFieldsAndBody, parseDocKey, pieceWholeField, type EditableBody } from "../../../src/edit-mode/doc-fields.ts";
 import { makeCtx } from "../change-list.ts";
-import { ownerBodyChanges } from "../change-list-documents.ts";
+import { newPostLinks, ownerBodyChanges } from "../change-list-documents.ts";
 import { bodyProblems, sameBody } from "../../../src/edit-mode/post-body.ts";
 import { collectionFor } from "../../../src/collections/definitions.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
@@ -2637,7 +2637,8 @@ function build(deps: DraftDeps): Built {
       const json = isAdded(entry) ? entry.added : snapshot?.items.get(key);
       const name = nameOfItem(json);
       const base = { id: `i:${key}`, where: upperFirst(named.kind), href: null, target: null };
-      if (isAdded(entry)) add({ ...base, text: `${named.kind === "posts" ? "New post" : `Added ${word}`}: ${name ?? named.slug}${entry.status === "draft" ? " (not shown yet)" : ""}`, back: { route: "layout", body: { page: "/", action: "remove-doc", item: key } } });
+      const links = isAdded(entry) && named.kind === "posts" ? newPostLinks(entry.added.body) : [];
+      if (isAdded(entry)) add({ ...base, ...(links.length === 0 ? {} : { parts: links }), text: `${named.kind === "posts" ? "New post" : `Added ${word}`}: ${name ?? named.slug}${entry.status === "draft" ? " (not shown yet)" : ""}`, back: { route: "layout", body: { page: "/", action: "remove-doc", item: key } } });
       else if (isStatusChange(entry)) add({ ...base, text: entry.status === "live" ? `Showed ${word} again: ${name ?? named.slug}` : `Hid ${word}: ${name ?? named.slug}`, back: { route: "layout", body: { page: "/", action: "restore-doc", item: key } } });
       else add({ ...base, text: `Took out ${word}: ${name ?? named.slug}`, back: { route: "layout", body: { page: "/", action: "restore-doc", item: key } } });
     }

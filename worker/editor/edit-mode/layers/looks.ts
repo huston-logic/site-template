@@ -292,7 +292,14 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
   /* The outside addresses among the changes. */
   function lgLinks() {
     var list = [];
+    var post = function (key, body) {
+      HLPost.nodesFromBody(Array.isArray(body) ? body : []).forEach(function (n) {
+        (n.runs || []).forEach(function (line) { line.forEach(function (r) { if (r.href) list.push({ page: key, pointer: "/body", href: r.href, label: "Link" }); }); });
+      });
+    };
+    ((st && st.items) || []).forEach(function (it) { if (it.post) post("item:" + it.key, it.post.body); });
     lgEdits().forEach(function (e) {
+      if (e.pointer === "/body") { post(e.page, e.value); return; }
       if (typeof e.value === "string" && /\/(href|url)$/.test(String(e.pointer))) list.push({ page: e.page, pointer: e.pointer, href: e.value, label: e.label });
       else if (e.pointer === "/social" && Array.isArray(e.value)) e.value.forEach(function (s) { if (s && typeof s.url === "string") list.push({ page: e.page, pointer: e.pointer, href: s.url, label: "Link" }); });
     });
@@ -309,10 +316,11 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     var w = cutWords(text, 40);
     return w === "" ? word : word + " \u201c" + w + "\u201d";
   }
-  /* A new photo that kept the old one's description. */
+  /* A new photo that kept the old one's description, unless the owner read it and saved it as it was. */
   function lgPhotos() {
+    var kept = altKept();
     return lgEdits().filter(function (e) {
-      return e.value && e.before && typeof e.value.src === "string" && typeof e.before.src === "string" && e.value.src !== e.before.src && typeof e.value.alt === "string" && e.value.alt.trim() !== "" && e.value.alt === e.before.alt;
+      return e.value && kept.indexOf(e.value.src) < 0 && e.before && typeof e.value.src === "string" && typeof e.before.src === "string" && e.value.src !== e.before.src && typeof e.value.alt === "string" && e.value.alt.trim() !== "" && e.value.alt === e.before.alt;
     });
   }
   function lgCollect(out, links) {
@@ -323,7 +331,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     Object.keys(out.fit).forEach(function (key) {
       var t = out.fit[key].thing;
       var slot = t.page === pagePath ? lgSlot(key) : null;
-      add("fit", t.page, t.pointer, lgName(t.word, slot ? visible(slot, shown(slot)) : t.node ? t.node.textContent : t.text), out.fit[key].line, slot && (LG.shorten || suggestOk(slot)) ? { act: "shorten", label: "Shorten it for me", cost: LG.shorten ? "" : "uses 1 ask" } : null);
+      add("fit", t.page, t.pointer, lgName(t.word, slot ? visible(slot, shown(slot)) : t.node ? t.node.textContent : t.text), out.fit[key].line, slot && (LG.shorten || suggestOk(slot)) ? { act: "shorten", label: "Shorten it for me", cost: askCost(1) } : null);
     });
     links.forEach(function (l) {
       if (!LG.links[l.href]) return;
@@ -501,6 +509,13 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
       return;
     }
     lgBackLine(i);
+    /* A link in a post: the post opens, where the link can be changed. */
+    if (w.pointer === "/body") {
+      var key1 = w.page.slice(5);
+      var post = document.querySelector('[data-hl-newdoc="' + key1 + '"] [role=button]') || document.querySelector('[data-hl-doc="' + w.page + '"] [data-hl-f="/body"]');
+      var ctx = post ? ctxFor(post) : null;
+      if (ctx) { openThing(ctx); return; }
+    }
     if (target || w.page === pagePath) showRow({ href: pagePath, target: target || key });
     /* A business detail opens on the screen that holds it, with its box ready. */
     else if (w.page === "settings:business") {

@@ -30,9 +30,9 @@ export const reviewsOn = (editMode: unknown): boolean => isRecord(editMode) && e
 /** The ask cannot change the announcement, booking days or gift card amounts, the things the ask-only jobs are about. */
 const ASK_CARRIES: boolean = false;
 
-/** How many jobs the Quick changes screen shows before "More things you can do", and the order of the rest. */
+/** How many jobs the Quick changes screen shows before "More things you can do", and the order of the rest: what can be added, then the others. */
 const FIRST_JOBS = 8;
-const REST_ORDER: readonly string[] = ["social-links", "areas-served", "logo-colors", "search-text", "menu-links", "new-page", "about-story", "hide-and-show"];
+const REST_ORDER: readonly string[] = ["write-post", "add-event", "question-answer", "services", "team-member", "add-video", "add-review", "before-and-after", "social-links", "areas-served", "logo-colors", "search-text", "menu-links", "new-page", "about-story", "hide-and-show"];
 
 /** The sections that answer a need. */
 const SECTIONS: Partial<Record<Need, readonly string[]>> = {

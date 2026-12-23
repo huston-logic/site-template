@@ -3,7 +3,7 @@
 // photo kept. Phone (390 wide, touch) and 1280 by 800 by keyboard alone.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { collections } from "../../src/collections/definitions";
-import { activate, assets, axeClean, BLOG_BUILT, chooseFile, isTouch, openOwnerDemo, ownerSession, pageFiles, press, sheet, subjectAtTop, support, type RigOptions } from "./edit-sheet-support";
+import { activate, assets, axeClean, BLOG_BUILT, chooseFile, isTouch, openOwnerDemo, ownerSession, pageFiles, press, sheet, subjectAtTop, support, toReview, type RigOptions } from "./edit-sheet-support";
 
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
 const closed = async (page: Page): Promise<void> => expect(page.locator("dialog[open]")).toHaveCount(0);
@@ -127,6 +127,14 @@ test("a post with a heading, bold words, a list and a link is saved as those par
   ]);
   const fresh = page.locator('[data-hl-newdoc="posts/rye-is-back"]');
   await expect(fresh).toContainText("Rye is back");
+  // With no photo it is drawn as the site shows it: the day over the title on a phone, on a panel in the photo's shape on a wide screen.
+  await expect(fresh.locator("img, [data-hl-bare]")).toHaveCount(0);
+  await expect(fresh.locator("time").filter({ visible: true })).toHaveText([new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })]);
+  const [card, name] = [(await fresh.locator("article").boundingBox())!, (await fresh.locator("h3").boundingBox())!];
+  if (touch) expect(name.y - card.y).toBeLessThan(70);
+  else expect(name.y - card.y).toBeGreaterThan(card.width * 0.6);
+  // The "New, not published" tag stands above the day, never over it.
+  expect(await fresh.evaluate((node) => parseFloat(getComputedStyle(node, "::before").bottom) - node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(-1);
   await activate(page, bar(page).getByRole("button", { name: "1 change", exact: true }), touch);
   await expect(sheet(page, "Your changes").getByText("New post: Rye is back")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -195,6 +203,38 @@ test("a post's photo: chosen, described and saved with it; a small one is asked 
   await activate(page, view(page).getByRole("button", { name: "Save" }), touch);
   await closed(page);
   expect((layouts[0]!.values as { image: unknown }).image).toEqual({ src: expect.stringMatching(/^upload:/), alt: "Two rye loaves on a board", focus: "top" });
+  // The post on the page shows that photo.
+  const shown = page.locator('[data-hl-newdoc="posts/rye-is-back"] img');
+  await expect(shown).toHaveAttribute("alt", "Two rye loaves on a board");
+  await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+});
+
+test("Publish says when a post's link does not answer, and where each new link goes", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const looked: string[][] = [];
+  const address = "https://links.example.org/rye";
+  await openNew(page, browserName, touch);
+  await page.route("**/owner/edit/looks", async (route) => {
+    const { links } = route.request().postDataJSON() as { links: string[] };
+    looked.push(links);
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, skipped: 0, words: [], dead: links.map((href) => ({ href, why: "gone" })) }) });
+  });
+  await page.keyboard.type("Rye is back");
+  await intoBody(page, touch);
+  await page.keyboard.type("Come by for rye");
+  await activate(page, tool(page, "Link"), touch);
+  await page.getByRole("dialog").getByLabel("Web address").fill("links.example.org/rye");
+  await activate(page, page.getByRole("dialog").getByRole("button", { name: "Use this address" }), touch);
+  await activate(page, view(page).getByRole("button", { name: "Save" }), touch);
+  await closed(page);
+  const before = await toReview(page, touch);
+  expect(looked).toEqual([[address]]);
+  await expect(before.locator("[data-warn]")).toHaveCount(1);
+  await expect(before.locator('[data-warn="link"]')).toContainText(`This link's address doesn't answer: ${new URL(address).host}${new URL(address).pathname}`);
+  await expect(before.getByText(`New link: "rye" goes to ${address}`)).toBeVisible();
+  await axeClean(page);
+  await activate(page, before.getByRole("button", { name: /^Show me/ }), touch);
+  await expect(sheet(page, "Change this post").locator(".pbox a")).toHaveText("rye");
 });
 
 test("Tidy it up fills the title, the summary and the body for two asks, and Put my notes back undoes it", async ({ page, browserName }, testInfo) => {
@@ -203,7 +243,7 @@ test("Tidy it up fills the title, the summary and the body for two asks, and Put
   const layouts = sent(page, "/owner/edit/layout");
   await openNew(page, browserName, touch, { ai: { monthlyCredits: 3 } });
   const tidy = view(page).getByRole("button", { name: "Tidy it up" });
-  await expect(view(page).getByText("Turns your notes into a post in your site's voice. Uses 2 of your asks. 3 left this month.", { exact: true })).toBeVisible();
+  await expect(view(page).getByText("Turns your notes into a post in your site's voice. Uses 2 of your AI asks. 3 left this month.", { exact: true })).toBeVisible();
   await activate(page, tidy, touch);
   await expect(view(page).getByRole("alert")).toHaveText("Type your notes first, then tidy them up.");
   await expect(body(page)).toBeFocused();

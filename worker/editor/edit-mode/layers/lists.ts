@@ -39,6 +39,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       "[data-hl-skipped]{display:none!important}" +
       "[data-hl-newdoc]{cursor:pointer;position:relative}" +
       "[data-hl-newdoc]:not([data-hl-off])::before{content:'New, not published';position:absolute;z-index:4;left:0;bottom:calc(100% - 10px);max-width:calc(100% - 48px);padding:3px 10px;border-radius:10px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.white + ";background:" + C.acc + "}" +
+      "[data-hl-newdoc][data-hl-nophoto]:not([data-hl-off])::before{bottom:100%}" +
       "[data-hl-newdoc] [role=button]:focus-visible{outline:3px solid " + C.acc + ";outline-offset:3px}";
   }
 
@@ -349,13 +350,32 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     if (it.values.day) out["/start"] = HLWhen.formatEventWhen(startOf(it), it.values.end ? it.values.day + "T" + it.values.end : undefined);
     return out;
   }
+  /* A new post's top as the page will show it: its photo, or what the design shows without one (a hidden copy beside a card with a photo). */
+  function drawTop(c, image) {
+    var img = c.querySelector("img");
+    var bare = c.querySelector("[data-hl-bare]");
+    if (image && img) {
+      ["srcset", "sizes", "loading"].forEach(function (a) { img.removeAttribute(a); });
+      img.setAttribute("src", previewUrl(image.src));
+      img.setAttribute("alt", image.alt || "");
+      img.style.objectPosition = image.focus || "center";
+    } else if (bare) {
+      while (bare.previousSibling) bare.previousSibling.remove();
+      while (bare.firstChild) bare.parentNode.insertBefore(bare.firstChild, bare);
+    } else if (img) {
+      var box = img;
+      while (box.parentNode !== c && box.parentNode.children.length === 1 && box.parentNode.textContent.trim() === "") box = box.parentNode;
+      box.remove();
+    }
+    if (bare) bare.remove();
+  }
   function drawDoc(els, it) {
     var words1 = docWords(it);
     var from = null;
     var least = 1e9;
     els.forEach(function (n) {
       var here = Array.prototype.map.call(n.querySelectorAll("[data-hl-f]"), function (f) { return f.getAttribute("data-hl-f"); });
-      var off = here.filter(function (p) { return !words1[p]; }).length + Object.keys(words1).filter(function (p) { return here.indexOf(p) < 0; }).length + (n.querySelector("img") ? 1 : 0);
+      var off = here.filter(function (p) { return !words1[p]; }).length + Object.keys(words1).filter(function (p) { return here.indexOf(p) < 0; }).length + (!n.querySelector("img") === !(it.post && it.post.image) ? 0 : 1);
       if (off < least) { from = n; least = off; }
     });
     if (!from) return null;
@@ -377,7 +397,12 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (words1[p]) renderText(n, words1[p]);
       else if (!n.querySelector("img")) n.remove();
     });
-    Array.prototype.forEach.call(c.querySelectorAll("img"), function (n) { n.remove(); });
+    if (it.kind === "posts") {
+      drawTop(c, it.post && it.post.image);
+      /* Its first line is the day: the tag stands above it, not over it. */
+      if (!c.querySelector("img")) c.setAttribute("data-hl-nophoto", "");
+    }
+    else Array.prototype.forEach.call(c.querySelectorAll("img"), function (n) { n.remove(); });
     Array.prototype.forEach.call(c.querySelectorAll("time"), function (n) { if (!it.values.day) n.textContent = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); });
     var old = initialsOf(was["/name"] || "");
     if (old && it.values.name) Array.prototype.forEach.call(c.querySelectorAll("[aria-hidden=true]"), function (n) { if (n.children.length === 0 && n.textContent.trim() === old) n.textContent = initialsOf(it.values.name); });

@@ -201,6 +201,9 @@ export function ownerBodyChanges(was: unknown, now: unknown, ctx: Ctx): string[]
   return [...shown, ...linksUnseen(was, now, shown, OWNER_BODY_WORDS), OWNER_BODY_WORDS.cut];
 }
 
+/** Where each link of a new post goes, one row each. */
+export const newPostLinks = (body: unknown): string[] => linksUnseen([], body, [], OWNER_BODY_WORDS);
+
 /** What changed in a post's body, one row for each part taken out or added and two for each part changed, in order. */
 export function bodyChanges(was: unknown, now: unknown, ctx: Ctx, say: BodyWords = CHAT_WORDS): string[] {
   const before = parts(was).map((part) => partRow(part, ctx));

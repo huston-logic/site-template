@@ -34,6 +34,8 @@ test("every job on the sample page goes somewhere, and none sends anything", asy
   await expect(list(page).locator('[data-act^="job-"]')).toHaveCount(8);
   await activate(page, list(page).getByRole("button", { name: "More things you can do" }), touch);
   const ids = await list(page).locator('[data-act^="job-"]').evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-act")!.slice(4)));
+  // What can be added comes first under "More things you can do".
+  expect(ids.slice(8, 12)).toEqual(["write-post", "add-event", "question-answer", "services"]);
   for (const id of ["swap-photo", "gallery-photos", "team-member", "write-post", "add-review", "change-price", "special-offer", "before-and-after", "hiring", "price-list-item"]) expect(ids).toContain(id);
   for (const id of ["booking-days", "catalog-piece", "gift-card-amounts"]) expect(ids).not.toContain(id);
   await axeClean(page);

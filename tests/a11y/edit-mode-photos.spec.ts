@@ -2,7 +2,7 @@
 // made ready in the browser, one screen of new photos, one save; a small photo; each limit said when photos are added; a slow-down.
 // Phone (390 wide, touch) and 1280 by 800 by keyboard alone.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, chooseFile, exampleItems, isTouch, openOwnerDemo, sheet, subjectAtTop } from "./edit-sheet-support";
+import { activate, axeClean, changeWords, chooseFile, exampleItems, isTouch, openOwnerDemo, sheet, subjectAtTop, toReview } from "./edit-sheet-support";
 
 type File = { name: string; mimeType: string; buffer: Buffer };
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
@@ -72,7 +72,7 @@ test("six photos in three taps: one Add, Describe them for me, Save: one request
   const view = sheet(page, "Your new photos");
   await expect(boxes(page)).toHaveCount(6);
   expect(sent).toHaveLength(6);
-  await expect(view.getByText(/^Uses 1 of your asks\. \d+ left this month\.$/)).toBeVisible();
+  await expect(view.getByText(/^Uses 1 of your AI asks\. \d+ left this month\.$/)).toBeVisible();
   // Off, with its reason, until every photo has words.
   await expect(save(page)).toHaveAttribute("aria-disabled", "true");
   await expect(view.getByText("Each photo needs a few words for people who can't see it.")).toBeVisible();
@@ -246,6 +246,67 @@ test("Choose a photo on one photo: the crop follows its subject, and a small one
   await expect.poll(() => drafts.length).toBe(2);
 });
 
+test("before publishing: a new photo whose old description was skipped gets a line, one the owner read and saved gets none", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await start(page, browserName);
+  const photo = gallery(page).locator('[data-hl-f="/photos/0/image"]');
+  const swap = async (): Promise<void> => {
+    await activate(page, photo, touch);
+    const chooser = page.waitForEvent("filechooser");
+    await activate(page, sheet(page).getByRole("button", { name: "Choose a photo", exact: true }), touch);
+    await chooseFile(page, await chooser, files(1)[0]!);
+    await expect(sheet(page).getByText("Does the description still fit?")).toBeVisible();
+  };
+  await swap();
+  await activate(page, sheet(page).getByRole("button", { name: "Describe it", exact: true }), touch);
+  await activate(page, sheet(page, "Describe it").getByRole("button", { name: "Save", exact: true }), touch);
+  await closed(page);
+  await expect((await toReview(page, touch)).locator("[data-warn]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await swap();
+  await page.keyboard.press("Escape");
+  const before = await toReview(page, touch);
+  await expect(before.locator('[data-warn="alt"]')).toContainText("New photo, old description. Still right?");
+  // Saving it as it is from there answers it too, and a save that comes back late never closes the screen opened since.
+  await page.route("**/owner/edit/draft", async (route) => { await new Promise((go) => setTimeout(go, 700)); await route.fallback(); }, { times: 1 });
+  await activate(page, before.getByRole("button", { name: /^Change the description/ }), touch);
+  await activate(page, sheet(page, "Describe it").getByRole("button", { name: "Save", exact: true }), touch);
+  await page.keyboard.press("Escape");
+  await closed(page);
+  const last = await toReview(page, touch);
+  await page.waitForTimeout(900);
+  await expect(last).toBeVisible();
+  await expect(last.locator("[data-warn]")).toHaveCount(0);
+});
+
+test("photos that wait and photos just added leave nothing of the editor in the measuring frames, and no line about example words", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await page.addInitScript(() => {
+    const seen: number[] = [];
+    (window as unknown as { hlFur: number[] }).hlFur = seen;
+    const remove = Element.prototype.remove;
+    Element.prototype.remove = function (this: Element) {
+      if (this instanceof HTMLIFrameElement && this.contentDocument) seen.push([...this.contentDocument.querySelectorAll("body *")].filter((n) => n.matches("[data-hl-strip],#hl-edit-host") || /^(Add photos|\d+ photos? waiting.*)$/.test(n.textContent!.trim())).length);
+      remove.call(this);
+    };
+  });
+  await start(page, browserName);
+  await choose(page, touch, files(2));
+  await boxes(page).nth(0).fill("A tray of rolls");
+  await boxes(page).nth(1).fill("Two loaves on a board");
+  await activate(page, save(page), touch);
+  await closed(page);
+  await choose(page, touch, files(2));
+  await expect(boxes(page)).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await closed(page);
+  await changeWords(page, gallery(page).locator('[data-hl-f="/heading"]'), touch, "Our week");
+  await expect(page.locator("[contenteditable]")).toHaveCount(0);
+  const review = await toReview(page, touch);
+  await expect(review.locator("[data-warn]")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { hlFur: number[] }).hlFur)).toEqual([0, 0]);
+});
+
 test("leaving loses nothing: photos on their way, their words and a caption are there when Add photos is pressed again", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const layouts = posts(page, "/owner/edit/layout");
@@ -309,7 +370,7 @@ test("waiting photos can be dropped; a closed screen spends no further ask, and 
   await start(page, browserName, 4, {});
   await choose(page, touch, files(8));
   await expect(boxes(page)).toHaveCount(8);
-  await expect(sheet(page).getByText(/^Uses 2 of your asks\./)).toBeVisible();
+  await expect(sheet(page).getByText(/^Uses 2 of your AI asks\./)).toBeVisible();
   await page.route("**/owner/edit/ask/describe", async (route) => { await new Promise((go) => setTimeout(go, 700)); await route.fallback(); });
   await activate(page, sheet(page).getByRole("button", { name: "Describe them for me" }), touch);
   await page.keyboard.press("Escape");
@@ -319,7 +380,7 @@ test("waiting photos can be dropped; a closed screen spends no further ask, and 
   await activate(page, add(page), touch);
   await expect(boxes(page).nth(5)).toHaveValue(/sixth shelf$/);
   await expect(boxes(page).nth(6)).toHaveValue("");
-  await expect(sheet(page).getByText(/^Uses 1 of your asks\./)).toBeVisible();
+  await expect(sheet(page).getByText(/^Uses 1 of your AI asks\./)).toBeVisible();
   await activate(page, sheet(page).getByRole("button", { name: "Leave them all out" }), touch);
   await closed(page);
   const chooser = page.waitForEvent("filechooser");

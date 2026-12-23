@@ -46,7 +46,6 @@ test("a body is saved whole as one change, with one plain row and one Undo step,
   const now = await state(rig);
   assert.deepEqual(now.draft.edits, [{ page: POST, pointer: "/body", value: next, before: body, label: "Post body" }]);
   assert.deepEqual(now.draft.changes?.map((row) => [row.text, row.where, row.back]), [["Post body changed", "Your post A sample post", { route: "revert", body: { page: POST, pointer: "/body" } }]]);
-  rig.t.kv.strict = false; // The review writes the draft twice (call-budget-support.ts says so); it is not what is tested here.
   const review = await send(rig, "/owner/edit/review", {});
   assert.equal(review.status, 200, JSON.stringify(review.body));
   assert.match(String(review.body.changeList), /Part 1 \(heading, level 2\), was: "Old heading"\n    Part 1 \(heading, level 2\), now: "New heading"/);
@@ -136,7 +135,6 @@ test("a new post takes its whole body and a photo at once, as one change", async
   const made = await add({ body: [...next, ...long], image });
   assert.equal(made.status, 200, JSON.stringify(made.body));
   assert.equal(made.body.count, 1);
-  rig.t.kv.strict = false; // The review writes the draft twice (call-budget-support.ts says so); it is not what is tested here.
   const review = await send(rig, "/owner/edit/review", {});
   await send(rig, "/owner/edit/publish", { proposal: review.body.proposal });
   rig.t.github.merge(1);
@@ -181,6 +179,28 @@ test("the post screen's Save keeps the title, the summary and the body as one Un
   // What did not change is no change.
   assert.equal((await whole({ title: "A sample post", description: "What it is about." })).body.count, 1);
   assert.equal((await send(rig, "/owner/edit/draft", { page: "item:team/sam", pointer: "/body", value: next, post: { title: "A" } })).status, 400);
+});
+
+test("a title is tidied as it is saved; the body keeps its parts, its own spaces and its lines apart", async () => {
+  const rig = await rigWith();
+  const typed: BodyPart[] = [{ type: "heading", level: 2, text: "What is new" }, { type: "paragraph", text: "First line, with  two spaces ( here )." }, { type: "paragraph", text: ["Second line, ", { text: "a link", href: "/about" }, " and **bold** words."] }, { type: "list", style: "bullet", items: ["One", "Two"] }];
+  const saved = await send(rig, "/owner/edit/draft", { page: POST, pointer: "/body", value: typed, post: { title: "  A  better\ntitle ", description: "New  summary." } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const now = await state(rig);
+  const value = (pointer: string): unknown => now.draft.edits.find((edit) => edit.pointer === pointer)?.value;
+  assert.deepEqual([value("/title"), value("/description")], ["A better title", "New summary."]);
+  assert.deepEqual(value("/body"), typed);
+  const made = await send(rig, "/owner/edit/layout", { action: "add-doc", kind: "posts", page: "/blog", values: { title: "Summer loaves", description: "What we bake.", body: typed } });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.deepEqual((await state(rig)).items?.[0].post?.body, typed);
+});
+
+test("before publishing, a post the owner wrote gets no line about its words, and its row says where each link goes", async () => {
+  const rig = await rigWith();
+  const made = await send(rig, "/owner/edit/layout", { action: "add-doc", kind: "posts", page: "/blog", values: { title: "Summer loaves", description: "What we bake.", body: next, image: { src: "/images/team.png", alt: "The bakers at the big table" } } });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.deepEqual((await send(rig, "/owner/edit/looks", { links: [] })).body.words, []);
+  assert.deepEqual((await state(rig)).draft.changes?.map((row) => [row.text, row.parts]), [["New post: Summer loaves", ['New link: "the about page" goes to /about']]]);
 });
 
 test("a new post is changed again whole, its photo and all, and its answers carry its body and photo", async () => {

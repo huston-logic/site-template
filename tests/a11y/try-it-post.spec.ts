@@ -19,7 +19,7 @@ test("notes become a sample post and go back; a post with a list is kept across 
   await openSample(page, browserName);
   await activate(page, page.locator('[data-block="latest-posts"]').getByRole("button", { name: /^Add a post to / }), touch);
   const view = sheet(page, "Write a post");
-  await expect(view.getByText("Turns your notes into a post in your site's voice. Sample. On your own site this uses 2 of your monthly asks.")).toBeVisible();
+  await expect(view.getByText("Turns your notes into a post in your site's voice. Sample. On your own site this uses 2 of your monthly AI asks.")).toBeVisible();
   await page.keyboard.type("Warm rolls on Sundays");
   await body(page).click();
   await page.keyboard.type("Rolls every Sunday");
@@ -37,6 +37,10 @@ test("notes become a sample post and go back; a post with a list is kept across 
   await closed(page);
   const post = page.locator('[data-hl-newdoc="posts/warm-rolls-on-sundays"]');
   await expect(post).toContainText("Rolls every Sunday");
+  // Drawn as the site shows a post without a photo: no empty box, the day in sight.
+  await expect(post.locator("img, [data-hl-bare]")).toHaveCount(0);
+  await expect(post.locator("time").filter({ visible: true })).toHaveCount(1);
+  if (touch) expect((await post.locator("h3").boundingBox())!.y - (await post.locator("article").boundingBox())!.y).toBeLessThan(70);
   await page.reload();
   await activate(page, touch ? post : post.getByRole("button", { name: /^Warm rolls/ }), touch);
   await expect(sheet(page, "Change this post").locator(".pbox ul > li")).toHaveText("Rolls every Sunday");
