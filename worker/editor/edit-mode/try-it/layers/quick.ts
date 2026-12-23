@@ -32,7 +32,7 @@ export const TRY_IT_QUICK_SCRIPT = `
     [/\\bclosed\\b/i, "closed-day"],
     [/\\bhours\\b/i, "regular-hours"],
     [/\\bphotos?\\b/i, "swap-photo"],
-    [/\\bpages?\\b/i, "new-page"]
+    [/\\b(new page|add a page|another page)\\b/i, "new-page"]
   ];
   var TRY_ASKS_AI = "On your own site, this asks the AI.";
   var tryOwnRow = null;

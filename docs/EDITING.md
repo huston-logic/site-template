@@ -289,7 +289,7 @@ Choosing a job is free; it never calls AI.
 
 The code is `worker/editor/edit-mode/layers/quick.ts` (the demo's twin is in `try-it/layers/`). Browser tests: `tests/a11y/edit-mode-quick.spec.ts` and `try-it-quick.spec.ts`.
 
-**In the demo with the ask off.** When a typed sentence names a job on the list (Instagram, a town or delivery, a color, Google, closed, hours, a photo, a page), the answer is "You can do that yourself:" with that job's button under it. Otherwise it is "On your own site, this asks the AI.", with "Try a sample below." only where samples are below.
+**In the demo with the ask off.** When a typed sentence names a job on the list (Instagram, a town or delivery, a color, Google, closed, hours, a photo, or "new page", "add a page" or "another page"), the answer is "You can do that yourself:" with that job's button under it. Otherwise it is "On your own site, this asks the AI.", with "Try a sample below." only where samples are below.
 
 ### Tapping what you meant (build 10)
 

@@ -126,7 +126,11 @@ export const QUICK_SCRIPT = `
       if (row) row.focus({ preventScroll: true });
       return;
     }
-    if (sh.quickChild && (sh.view === sh.quickChild || sh.base === "quick")) { quickView(sh.ctx); return; }
+    if (sh.quickChild && (sh.view === sh.quickChild || sh.base === "quick")) {
+      if (sh.quickCtx) sh.ctx = sh.quickCtx;
+      quickView(sh.ctx);
+      return;
+    }
     quickBaseBack();
   };
 
@@ -135,6 +139,7 @@ export const QUICK_SCRIPT = `
     if (session) return;
     quickEnd();
     sh.quickChild = "";
+    sh.quickCtx = null;
     sh.quickFrom = false;
     sh.lastJob = "";
     quick.all = false;
@@ -178,8 +183,9 @@ export const QUICK_SCRIPT = `
       return parts.filter(function (n) { return isShowable(n) && (!part || n.getAttribute("data-block") === part); });
     }
     var found = slots.filter(function (s) {
-      if (kind === "words") return s.field.kind === "text";
-      if (kind === "photo") return s.field.kind !== "text";
+      /* An offer's last day is a date on the page: it is pointed at with the offer's words. */
+      if (kind === "words") return s.field.kind === "text" || (part === "offer" && s.field.kind === "date");
+      if (kind === "photo") return s.field.kind === "image";
       if (kind === "price") return /\\/price$/.test(String(s.ptr));
       if (!/\\/label$/.test(String(s.ptr)) || s.hrefOrig === null) return false;
       return job.id !== "replace-pdf" || String(s.hrefOrig).indexOf("/files/") === 0;
@@ -258,23 +264,32 @@ export const QUICK_SCRIPT = `
     sh.base = "quick";
   }
 
-  /* An add: the part of the page is brought into view, then its Add. A form for a team member, a post or an event; the New
-     screen's row for a list; where neither can add one, a line that says so. */
+  /* An add: the list's own Add, at its end, is brought into view and pressed: a new item walked line by line, or the short form of
+     a team member, a post, an event or a video. Where the part has no Add, one line says so. */
   function quickAdd(job) {
     var key = job.where ? String(job.where.block) : "";
     var wrap = key ? wrapOf(key) : null;
     if (!wrap) { newView(sh.ctx); return; }
-    wrap.scrollIntoView({ block: "start", behavior: "auto" });
-    openSheet(sectionCtx(wrap, key));
-    sh.lastJob = job.id;
+    var list = listsOf(key).filter(function (l) { return l.canAdd; })[0];
     var cols = collectionsOf(key);
-    var open = cols.filter(function (c) { return c.canAdd; })[0];
-    if (open) addDocView(open);
-    else if (listsOf(key).length > 0 || cols.some(function (c) { return c.kind !== "testimonials"; })) {
-      newView(sh.ctx);
-      var row = sh.body.querySelector('[data-act^="item-"],[data-act="doc-add"]');
-      if (row) { row.scrollIntoView({ block: "nearest" }); row.focus({ preventScroll: true }); }
-    } else quickNothing(cols);
+    var col = cols.filter(function (c) { return c.canAdd; })[0];
+    var name = col ? key + col.kind : list ? list.block + list.pointer : "";
+    var add = fur.hosts.filter(function (h) { return h.key === name && h.btn; })[0];
+    if (!add) {
+      wrap.scrollIntoView({ block: "start", behavior: "auto" });
+      openSheet(sectionCtx(wrap, key));
+      sh.lastJob = job.id;
+      quickNothing(cols);
+    } else {
+      var from = sh.ctx;
+      add.outer.scrollIntoView({ block: "center", behavior: "auto" });
+      closeSheet({ noFocus: true });
+      add.btn.click();
+      /* A walk is a card of its own; a form is in the sheet, with Back to the list. */
+      if (!sh.open) return;
+      sh.quickCtx = from;
+      sh.lastJob = job.id;
+    }
     sh.quickChild = sh.view;
     sh.back.hidden = false;
   }

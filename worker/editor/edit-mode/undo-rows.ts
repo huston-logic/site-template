@@ -4,7 +4,7 @@ import type { AnyBlockDefinition } from "../../../src/blocks/schema.ts";
 import { PIECE_WHOLE_FIELDS, docEditableFields } from "../../../src/edit-mode/doc-fields.ts";
 import { blockFields, valueAt, type EditableDocField } from "../../../src/edit-mode/fields.ts";
 import { ITEM_LINK, ITEM_WORD } from "../../../src/edit-mode/item-forms.ts";
-import { changeName, itemWords, partHeading, partOfPage, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { AREAS, changeName, itemWords, partHeading, partOfPage, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { listPages } from "../../../src/edit-mode/site-view.ts";
 import { isObject } from "../json.ts";
 import { deepEqual } from "../operations.ts";
@@ -20,7 +20,7 @@ interface Sides {
 }
 type Named = EditableDocField & OwnerNames;
 
-const BUSINESS_FACTS = [["/hours", "Opening hours"], ["/specialHours", "Days off and different hours"], ["/social", "Social links"], ["/serviceArea", "Service area"]] as const;
+const BUSINESS_FACTS = [["/hours", "Opening hours"], ["/specialHours", "Days off and different hours"], ["/social", "Social links"], ["/serviceArea", AREAS]] as const;
 const SETTINGS: Record<string, { where: string; word: string }> = {
   business: { where: "Your business details", word: "Business details" },
   brand: { where: "Your brand", word: "Colors, fonts or logo" },

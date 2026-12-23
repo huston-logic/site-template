@@ -14,7 +14,7 @@ import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../.
 import { tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
-import { EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
@@ -846,7 +846,7 @@ const FACT_FIELDS = [
   { pointer: "/hours", label: "Opening hours" },
   { pointer: SPECIAL_POINTER, label: "Days off and different hours" },
   { pointer: "/social", label: "Social links" },
-  { pointer: "/serviceArea", label: "Service area" },
+  { pointer: "/serviceArea", label: AREAS },
   { pointer: "/address", label: "Address" },
   { pointer: "/hoursNote", label: "Hours note" },
 ] as const;

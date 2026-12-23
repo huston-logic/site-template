@@ -34,19 +34,23 @@ test("every job on the sample page goes somewhere, and none sends anything", asy
   await expect(list(page).locator('[data-act^="job-"]')).toHaveCount(8);
   await activate(page, list(page).getByRole("button", { name: "More things you can do" }), touch);
   const ids = await list(page).locator('[data-act^="job-"]').evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-act")!.slice(4)));
-  for (const id of ["swap-photo", "gallery-photos", "team-member", "write-post"]) expect(ids).toContain(id);
-  for (const id of ["add-review", "change-price", "booking-days", "catalog-piece", "gift-card-amounts"]) expect(ids).not.toContain(id);
+  for (const id of ["swap-photo", "gallery-photos", "team-member", "write-post", "add-review", "change-price", "special-offer", "before-and-after", "hiring", "price-list-item"]) expect(ids).toContain(id);
+  for (const id of ["booking-days", "catalog-piece", "gift-card-amounts"]) expect(ids).not.toContain(id);
   await axeClean(page);
   await page.keyboard.press("Escape");
   for (const id of ids) {
-    await expect(page.locator("dialog.sheet")).toBeHidden();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
     await openList(page, touch);
     await choose(page, id, touch);
     await expect(list(page)).toBeHidden();
     const pointing = page.getByText(/^Tap the .* you want to (change|hide)\.$/);
     await expect(sheet(page).or(pointing).first()).toBeVisible();
-    if (await page.locator("dialog.sheet").isVisible()) await page.keyboard.press("Escape");
-    else await expect(page.locator("[data-hl-point]").first()).toBeAttached();
+    if ((await page.locator("dialog[open]").count()) > 0) {
+      await page.keyboard.press("Escape");
+    } else {
+      /* The next round's tap on the bar's button ends the pointing. */
+      await expect(page.locator("[data-hl-point]").first()).toBeAttached();
+    }
   }
   expectNoWrites(seen);
 });
@@ -56,11 +60,16 @@ test("each kind of job lands on its thing", async ({ page }, testInfo) => {
   const seen = watch(page);
   await open(page, "/blocks/sample?try-it");
 
-  await openList(page, touch);
-  await choose(page, "gallery-photos", touch);
-  await expect(sheet(page, "New").locator('[data-act^="item-"]')).toBeFocused();
-  await axeClean(page);
-  await page.keyboard.press("Escape");
+  // A photo, a pair: the list's own Add, scrolled into view, and its walk.
+  for (const [id, block] of [["gallery-photos", "gallery"], ["before-and-after", "before-after"]] as const) {
+    await openList(page, touch);
+    await choose(page, id, touch);
+    await expect(page.locator("dialog.card[open]"), id).toBeVisible();
+    await expect(page.locator(`[data-block="${block}"] [data-hl-item="new"]`), id).toHaveCount(1);
+    await axeClean(page);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  }
 
   await openList(page, touch);
   await choose(page, "team-member", touch);
@@ -68,6 +77,17 @@ test("each kind of job lands on its thing", async ({ page }, testInfo) => {
   await activate(page, sheet(page, "Add a team member").getByRole("button", { name: "Back", exact: true }), touch);
   await expect(job(page, "team-member")).toBeFocused();
   await page.keyboard.press("Escape");
+
+  // The sample's new sections: an offer's words and its last day, a price list's prices, and "We're hiring".
+  for (const [id, line, block] of [["special-offer", "Tap the words you want to change.", "offer"], ["price-list-item", "Tap the price you want to change.", "price-list"], ["hiring", "Tap the part of the page you want to hide.", "hiring"]] as const) {
+    await openList(page, touch);
+    await choose(page, id, touch);
+    await expect(page.getByText(line), id).toBeVisible();
+    const inside = await page.locator(`[data-block="${block}"] [data-hl-point], [data-block="${block}"][data-hl-point]`).count();
+    expect(inside, id).toBeGreaterThan(0);
+    await expect(page.locator("[data-hl-point]"), id).toHaveCount(inside);
+    if (id === "special-offer") await expect(page.locator('[data-block="offer"] [data-hl-f="/endsOn"][data-hl-point]')).toHaveCount(1);
+  }
 
   await openList(page, touch);
   await choose(page, "swap-photo", touch);
@@ -96,7 +116,7 @@ test("on the site's own pages a job goes to the page that has its thing", async 
   await openList(page, touch);
   await choose(page, "question-answer", touch);
   await expect(page).toHaveURL(/\/services\/?(\?|$)/);
-  await expect(sheet(page, "New").locator('[data-act^="item-"]')).toBeFocused();
+  await expect(page.locator("dialog.card[open]")).toBeVisible();
   expectNoWrites(seen);
 });
 
@@ -112,6 +132,15 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   await activate(page, send, touch);
   await expect(list(page).locator("#hl-line-status")).toHaveText("On your own site, this asks the AI.");
   await expect(list(page).locator('[data-act="own-job"]')).toHaveCount(0);
+  // The bare word "page" asks for nothing new.
+  await box.fill("make the whole page friendlier");
+  await activate(page, send, touch);
+  await expect(list(page).locator('[data-act="own-job"]')).toHaveCount(0);
+  for (const [said, words] of [["I want a new page about catering", "Make a new page"], ["can you add a page", "Make a new page"], ["we need another page", "Make a new page"]] as const) {
+    await box.fill(said);
+    await activate(page, send, touch);
+    await expect(list(page).locator('[data-act="own-job"]'), said).toHaveText(words);
+  }
   await box.fill("We have a new Instagram page");
   await activate(page, send, touch);
   await expect(list(page).locator("#hl-line-status")).toHaveText("You can do that yourself:");

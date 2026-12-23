@@ -178,24 +178,23 @@ test("the pointing line never hides what the keyboard scrolls to", async ({ page
   await expect.poll(clear).toBeLessThan(640 - top);
 });
 
-test("an add on another page goes there, opens its Add once, and is never replayed", async ({ page, context, browserName }, testInfo) => {
+test("an add on another page goes there, opens the list's Add once, and is never replayed", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName);
   await open(page, "/");
   await openList(page, touch);
   await choose(page, "question-answer", touch);
   await expect(page).toHaveURL(/\/services\/?$/);
-  const dlg = sheet(page, "New");
-  await expect(dlg.locator('[data-act^="item-"]')).toBeFocused();
-  await expect(page.locator('[data-block="faq"]')).toBeInViewport();
+  // The new question is walked line by line, as the list's own Add does it.
+  const card = page.locator("dialog.card[open]");
+  await expect(card.locator(":focus")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Add a question/ })).toBeInViewport();
   await axeClean(page);
-  await activate(page, dlg.getByRole("button", { name: "Back", exact: true }), touch);
-  await expect(list(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
   await page.reload();
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
-  await expect(page.locator("dialog.sheet")).toBeHidden();
-  await open(page, "/");
-  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
 test("a pointing job closes the screen, rings the things and says what to tap, until the next tap", async ({ page, context, browserName }, testInfo) => {
@@ -269,7 +268,7 @@ test("a job in the address opens its screen and leaves the address", async ({ pa
 
   await page.goto("/about#hl-job=question-answer");
   await expect(page).toHaveURL(/\/services\/?$/);
-  await expect(sheet(page, "New")).toBeVisible();
+  await expect(page.locator("dialog.card[open]")).toBeVisible();
 
   await page.goto("/#hl-job=fix-words");
   await expect(page.getByText("Tap the words you want to change.")).toBeVisible();

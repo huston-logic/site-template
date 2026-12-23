@@ -5,7 +5,7 @@
 // nodes only through createElement and textContent.
 export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screens with one Save each (build 12) ---------- */
 
-  var BIZ_TITLES = { contact: "Phone, email and address", social: "Social media links", areas: "Towns and areas you serve", sound: "How your site sounds" };
+  var BIZ_TITLES = { contact: "Phone, email and address", social: "Social media links", areas: HLWords.AREAS, sound: "How your site sounds" };
   var bizN = 0;
 
   function businessView(ctx) {
@@ -123,7 +123,7 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
         }
       });
     } else if (kind === "areas") {
-      one(HOURS_OF, "/serviceArea", bizBox(host, "Towns and areas you serve", F.serviceArea, FACT_MAX.serviceArea, "text"));
+      one(HOURS_OF, "/serviceArea", bizBox(host, HLWords.AREAS, F.serviceArea, FACT_MAX.serviceArea, "text"));
     } else {
       host.appendChild(el("p", "snote", "Suggestions will sound like this."));
       (biz.voiceFields || []).forEach(function (vf) {

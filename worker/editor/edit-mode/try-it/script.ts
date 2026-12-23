@@ -43,7 +43,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var VOICE_PAGE = "settings:voice";
   var FACTS_DOC = "facts:business";
   var ADDRESS_LINE = /^\/address\/(0|[1-9][0-9]*)$/;
-  var FACT_LABELS = { "/hours": "Opening hours", "/social": "Social links", "/serviceArea": "Service area", "/address": "Address" };
+  var FACT_LABELS = { "/hours": "Opening hours", "/social": "Social links", "/serviceArea": HLWords.AREAS, "/address": "Address" };
   var LOOK_POINTERS = ["/colors/brand", "/colors/accent", "/fonts/display", "/fonts/body", "/fonts/accent"];
   var LOOK_GONE = "That look isn't offered any more. Pick another.";
   /* The photo kinds the demo keeps, as data: URLs; never SVG. */
@@ -913,9 +913,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       problem = H.checkAddress(value);
       if (!problem) value = value.map(function (l) { return l.trim(); }).filter(function (l) { return l !== ""; });
     } else {
-      if (typeof value !== "string") problem = '"Service area" takes text.';
-      else if (BREAK.test(value)) problem = '"Service area" must be one line.';
-      else if (value.trim().length > 120) problem = '"Service area" takes up to 120 characters; this has ' + value.trim().length + ".";
+      if (typeof value !== "string") problem = '"' + HLWords.AREAS + '" takes text.';
+      else if (BREAK.test(value)) problem = '"' + HLWords.AREAS + '" must be one line.';
+      else if (value.trim().length > 120) problem = '"' + HLWords.AREAS + '" takes up to 120 characters; this has ' + value.trim().length + ".";
       else value = value.trim();
     }
     if (problem) return tryRefuse(problem);

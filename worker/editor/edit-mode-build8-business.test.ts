@@ -136,7 +136,7 @@ describe("business facts in the draft", () => {
     const t = make();
     ok(await saveFact(t, "/serviceArea", "  The river towns "));
     assert.equal((await state(t)).business?.facts.serviceArea, "The river towns");
-    assert.match(problems(await saveFact(t, "/serviceArea", "x".repeat(121)))[0], /up to 120 characters/);
+    assert.match(problems(await saveFact(t, "/serviceArea", "x".repeat(121)))[0], /Towns and areas you serve.*up to 120 characters/);
     assert.match(problems(await saveFact(t, "/serviceArea", "one\ntwo"))[0], /one line/);
     ok(await saveFact(t, "/serviceArea", ""));
     // Back to what was published would be no change, so empty it against a file that has one.
@@ -145,7 +145,8 @@ describe("business facts in the draft", () => {
     assert.deepEqual(await operations(t), [{ op: "set", settings: "business", pointer: "/serviceArea", value: null }]);
     const review = await t.editor.editReview(owner);
     ok(review);
-    assert.match((review.data as EditReviewData).changeList, /Service area/);
+    assert.match((review.data as EditReviewData).changeList, /Towns and areas you serve/);
+    assert.doesNotMatch((review.data as EditReviewData).changeList, /Service area/);
   });
 
   test("a file without a service area: saving it empty is no change", async () => {
