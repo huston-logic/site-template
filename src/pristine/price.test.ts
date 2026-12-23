@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bigChange, formatPrice, newPrice, parsePrice, readTyped } from "./price.ts";
+import { bigChange, formatPrice, newPrice, parsePrice, readTyped, withCents } from "./price.ts";
 
 test("a price is read as the words around one number", () => {
   const table: [string, string, number, string, 0 | 2, boolean][] = [
@@ -83,4 +83,8 @@ test("a new price takes what the owner types, with the list's sign put in only w
   for (const [typed, kept] of [["3.75", "$3.75"], ["6", "$6"], ["1,200", "$1,200"], ["from 45", "from $45"], ["45 each", "$45 each"], ["$4 each", "$4 each"], [" from  $45 ", "from $45"], ["Ask us", "Ask us"], ["4 to 6", "4 to 6"]]) assert.equal(newPrice(typed, dollar), kept, typed);
   assert.equal(newPrice("45", { before: "", after: " \u20ac" }), "45 \u20ac");
   assert.equal(newPrice("45", { before: "", after: "" }), "45");
+  // Half a cent amount is filled in only where the list writes two decimals.
+  for (const [typed, kept] of [["6.5", "$6.50"], ["$6.5", "$6.50"], ["from 6.5 each", "from $6.50 each"], ["6.25", "$6.25"], ["6", "$6"], ["Ask us", "Ask us"]]) assert.equal(newPrice(typed, dollar, true), kept, typed);
+  assert.equal(newPrice("6.5", dollar), "$6.5");
+  assert.deepEqual(["$7.50", "from $45.00", "$45", "7.5", "$1 to $2.50"].map(withCents), [true, true, false, false, false]);
 });

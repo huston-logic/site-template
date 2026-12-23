@@ -74,6 +74,28 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     expectNoWrites(seen);
   });
 
+  test("Drop it pressed in the very tick the note is drawn takes the build back", async ({ page }, testInfo) => {
+    const touch = touchOf(testInfo);
+    await page.addInitScript(() => {
+      const base = Element.prototype.appendChild;
+      Element.prototype.appendChild = function <T extends Node>(node: T): T {
+        const added = base.call(this, node) as T;
+        if (node instanceof HTMLButtonElement && node.textContent === "Drop it") queueMicrotask(() => node.click());
+        return added;
+      };
+    });
+    await page.goto("/?try-it");
+    const bar = page.getByRole("region", { name: "Edit mode demo" });
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    const ask = await openAsk(page, headline(page), touch);
+    await activate(page, ask.getByRole("button", { name: new RegExp("^" + EVENTS) }), touch);
+    const loaded = page.waitForEvent("load");
+    await activate(page, sheet(page, "Sample answer").getByRole("button", { name: "Build", exact: true }), touch);
+    await loaded;
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Open evening" })).toHaveCount(0);
+  });
+
   test("Drop it takes the whole build back in one step", async ({ page }, testInfo) => {
     const touch = touchOf(testInfo);
     await page.goto("/?try-it");
@@ -83,7 +105,10 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await activate(page, ask.getByRole("button", { name: new RegExp("^" + EVENTS) }), touch);
     await activate(page, sheet(page, "Sample answer").getByRole("button", { name: "Build", exact: true }), touch);
     await expect(note(page)).toBeVisible();
+    // The new page goes, so the demo loads the page it came from again: wait for that load, which a busy computer can make slow.
+    const loaded = page.waitForEvent("load");
     await activate(page, note(page).getByRole("button", { name: "Drop it", exact: true }), touch);
+    await loaded;
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Open evening" })).toHaveCount(0);
   });

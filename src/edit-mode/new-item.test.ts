@@ -22,19 +22,19 @@ const problem = (list: ItemList, word: string, content: unknown, others: unknown
   return checked.ok ? "" : checked.problem;
 };
 
-test("what a new item holds: its words, limits and the design's example words, in the definition's order", () => {
+test("what a new item holds: its words and limits, and none of the design's example words, in the definition's order", () => {
   assert.deepEqual(newItemFields("faq", faq.list, faq.example), [
-    { name: "question", word: "Question", kind: "text", max: 140, required: true, example: "A question a visitor might ask?" },
-    { name: "answer", word: "Answer", kind: "text", max: 900, required: true, example: "A plain answer that describes itself." },
+    { name: "question", word: "Question", kind: "text", max: 140, required: true },
+    { name: "answer", word: "Answer", kind: "text", max: 900, required: true },
   ]);
   assert.deepEqual(newItemFields("gallery", gallery.list, gallery.example), [
     { name: "image", word: "Photo", kind: "image", required: true },
-    { name: "caption", word: "Caption", kind: "text", max: 140, required: false, example: "A short caption for the first photo." },
+    { name: "caption", word: "Caption", kind: "text", max: 140, required: false },
   ]);
   const prices = listOf("price-list", "items");
-  assert.deepEqual(newItemFields("price-list", prices.list, prices.example).map((field) => [field.name, field.word, field.example]), [["name", "Name", "A short name for the first thing"], ["detail", "Description", "A line that says what is included."], ["price", "Price", "$00"]]);
+  assert.deepEqual(newItemFields("price-list", prices.list, prices.example).map((field) => [field.name, field.word]), [["name", "Name"], ["detail", "Description"], ["price", "Price"]]);
   const videos = listOf("video-grid", "videos");
-  assert.deepEqual(newItemFields("video-grid", videos.list, videos.example)[0], { name: "url", word: "Link", kind: "text", max: 300, required: true, example: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" });
+  assert.deepEqual(newItemFields("video-grid", videos.list, videos.example)[0], { name: "url", word: "Link", kind: "text", max: 300, required: true });
 });
 
 test("a new item's words are the words its fields go by once it is on the page, in every section", () => {

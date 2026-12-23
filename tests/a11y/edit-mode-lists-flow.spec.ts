@@ -214,3 +214,20 @@ test("a published review's words and name are sent with the owner's tick, by tou
   expect(bodies[0]).toMatchObject({ pointer: "/name", value: "Kim V.", consent: true });
   await expect(name).toContainText("Kim V.");
 });
+
+test("words in an offer with no last day give it one in one tap; an empty line stays and says why", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openOwnerDemo(page, browserName, ["offer"]);
+  await ready(page);
+  await activate(page, block(page, "offer").locator('[data-hl-f="/heading"]'), touch);
+  const give = page.getByRole("button", { name: "Give it a last day", exact: true });
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
+  await press(give, touch);
+  await expect(page.getByRole("alert").filter({ hasText: "This line can't be empty." })).toBeVisible();
+  await expect(card(page).getByLabel("Day", { exact: true })).toHaveCount(0);
+  await page.keyboard.type("Two for one");
+  await press(give, touch);
+  await expect(card(page).getByLabel("Day", { exact: true })).toBeFocused();
+  await expect(block(page, "offer").locator('[data-hl-f="/heading"]')).toHaveText("Two for one");
+});

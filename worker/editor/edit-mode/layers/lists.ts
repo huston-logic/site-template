@@ -15,6 +15,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       ".dots span{display:flex;align-items:center;justify-content:center;width:36px;height:22px;border:1px solid " + C.acc + ";border-radius:999px;background:" + C.white + ";color:" + C.acc2 + "}",
       ".dots svg{stroke-width:4}",
       ".daynote{padding:8px 0}",
+      ".dayoffer{margin:4px 0}",
+      ".dayoffer .quietbtn{padding-left:0}",
       ".endline{margin:8px 0 0;color:" + C.ink + "}",
       ".valuerow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:1.125rem}",
       ".valuerow input{flex:1 1 7rem;width:7rem;min-width:0;max-width:14rem;font-size:1.25rem}",
@@ -32,7 +34,9 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     ];
   }
   function listsPageCss() {
-    return "[data-hl-standin]{font-style:italic;opacity:.8}" +
+    return "[data-hl-standin]{min-width:3em;min-height:1.2em;border-radius:6px;background:rgba(109,40,217,.14)}" +
+      "[data-hl-standin=inline]{display:inline-block;min-width:5em;vertical-align:middle}" +
+      "[data-hl-skipped]{display:none!important}" +
       "[data-hl-newdoc]{cursor:pointer;position:relative}" +
       "[data-hl-newdoc]:not([data-hl-off])::before{content:'New, not published';position:absolute;z-index:4;left:0;bottom:calc(100% - 10px);max-width:calc(100% - 48px);padding:3px 10px;border-radius:10px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.white + ";background:" + C.acc + "}" +
       "[data-hl-newdoc] [role=button]:focus-visible{outline:3px solid " + C.acc + ";outline-offset:3px}";
@@ -899,10 +903,61 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   function dayRow(host, ctx) {
     var key = ctx.sectionKey;
-    var field = key === null || key === undefined || ctx.bare ? null : dayFieldOf(key);
-    if (!field || shown(daySlotOf(key, field))) return;
-    addAct(host, "Give it a last day", function () { giveDay(key, field, ctx); }, lay.frozen ? FROZEN : "", "last-day");
+    var day = key === null || key === undefined || ctx.bare ? null : lastDayOf(key);
+    if (!day) return;
+    if (day.line) host.appendChild(el("p", "endline", day.line));
+    addAct(host, day.label, function () { openLastDay(key, ctx); }, lay.frozen ? FROZEN : "", "last-day");
   }
+  /* What a part that ends, or can end, says about its last day, and what its button is called; null for any other part. */
+  function lastDayOf(key) {
+    var field = anyDayOf(key);
+    if (!field) return null;
+    var slot = daySlotOf(key, field);
+    var value = shown(slot);
+    return { line: value ? dayText(slot, value) : "", label: value ? "Change the last day" : "Give it a last day" };
+  }
+  /* The day's own mark on the page when it has one, else the day the editor writes under the part. */
+  function openLastDay(key, ctx) {
+    var field = anyDayOf(key);
+    if (!field) return;
+    var mark = null;
+    slots.forEach(function (s) { if (s.full === "/blocks/" + key + "/content" + field.pointer && s.node.isConnected) mark = s; });
+    if (!mark) { giveDay(key, field, ctx); return; }
+    closeSheet({ noFocus: true, quiet: true });
+    dayCard(mark);
+    if (session) session.ctx = ctx;
+  }
+  /* The same button under words being typed: what was typed is kept first, as a tap on another thing keeps it. */
+  function dayUnderWords(host, before) {
+    var slot = session && session.slot;
+    var at = slot && !slot.pending && slot.target === pagePath ? /^\/blocks\/(\d+)\/content\//.exec(String(slot.full)) : null;
+    var day = at ? lastDayOf(at[1]) : null;
+    if (!day || lay.frozen) return;
+    var row = el("div", "dayoffer");
+    if (day.line) row.appendChild(el("p", "endline", day.line));
+    var b = button(day.label, "quietbtn", function () {
+      var ctx = session ? session.ctx : null;
+      afterWords(function () { openLastDay(at[1], ctx); });
+    });
+    b.setAttribute("data-act", "last-day");
+    row.appendChild(b);
+    host.insertBefore(row, before);
+  }
+  var listsBaseCard = openCard;
+  openCard = function (slot) {
+    if (session) return;
+    listsBaseCard(slot);
+    if (!session || !session.card) return;
+    dayUnderWords(session.card, session.card.querySelector(".acts"));
+    session.measure = true;
+    cardPlace();
+  };
+  var listsBaseToolbar = openToolbar;
+  openToolbar = function () {
+    listsBaseToolbar();
+    dayUnderWords(ui.tb, ui.tb.querySelector(".quietrow"));
+    placeToolbar();
+  };
   function giveDay(key, field, ctx) {
     closeSheet({ noFocus: true, quiet: true });
     dayCard(daySlotOf(key, field));
@@ -1000,10 +1055,13 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var node = plainCopy(from, "p" + list.block);
     renumber(node, list.refs.length + 1);
     node.setAttribute("data-hl-item", "new");
+    /* Nothing in it can be used until it is saved. */
+    node.setAttribute("inert", "");
     pend = { list: list, el: node, values: {}, photos: {}, nodes: {}, steps: [], at: 0, sent: false };
     var wanted = {};
     var photos = [];
     var lines = [];
+    var bare = [];
     list.fields.forEach(function (f) {
       if (f.kind === "image") { if (f.required || list.needsPhoto) { photos.push(f); wanted[f.name] = f; } } else { lines.push(f); wanted[f.name] = f; }
     });
@@ -1015,9 +1073,10 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (!f) { n.remove(); return; }
       pend.nodes[f.name] = n;
       if (f.kind === "image") Array.prototype.forEach.call(n.querySelectorAll("img"), function (i) { i.removeAttribute("srcset"); i.removeAttribute("sizes"); i.style.visibility = "hidden"; });
-      else standIn(n, f);
+      else bare.push(n);
     });
     last.parentNode.insertBefore(node, last.nextSibling);
+    bare.forEach(standIn);
     /* An item that is only photos (a gallery's, a pair) is one screen, with its optional line on it. */
     if (photos.length > 0 && !lines.some(function (f) { return f.required; })) pend.steps = [{ photos: photos, lines: lines }];
     else {
@@ -1026,10 +1085,21 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     }
     openStep(0);
   }
-  /* The design's own example words, in grey, until the owner types. */
-  function standIn(node, f) {
-    renderText(node, f.example || f.word);
-    node.setAttribute("data-hl-standin", "");
+  /* A line not typed yet is an empty pale bar: no words that could be taken for the site's own. There is nothing in it to read out. */
+  function standIn(node) {
+    clear(node);
+    node.removeAttribute("data-hl-skipped");
+    node.removeAttribute("data-hl-standin");
+    node.setAttribute("data-hl-standin", window.getComputedStyle(node).display === "inline" ? "inline" : "block");
+    node.setAttribute("aria-hidden", "true");
+  }
+  function typedIn(node) {
+    ["data-hl-standin", "data-hl-skipped", "aria-hidden"].forEach(function (a) { node.removeAttribute(a); });
+  }
+  /* An optional line left empty is on the page no more. */
+  function skipped(node) {
+    standIn(node);
+    node.setAttribute("data-hl-skipped", "");
   }
   function pendSlot(f) {
     var node = pend.nodes[f.name];
@@ -1039,6 +1109,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   function openStep(at, message) {
     pend.at = at;
     var step = pend.steps[at];
+    var shownNow = step.line ? pend.nodes[step.line.name] : null;
+    if (shownNow && !pend.values[step.line.name]) standIn(shownNow);
     var word = at === pend.steps.length - 1 ? "Done" : "Next";
     var back = at > 0 ? function (keep) { stepBack(keep); } : null;
     if (step.photos) photoStep(step, word, back);
@@ -1055,9 +1127,9 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       session.finish = function (next, outside) {
         var raw = readRaw(session.ta).trim();
         /* A number alone is written the way the list writes its other prices. */
-        if (step.line.word === "Price") raw = HLPrice.newPrice(raw, neighborSign() || { before: "", after: "" });
+        if (step.line.word === "Price") raw = HLPrice.newPrice(raw, neighborSign() || { before: "", after: "" }, neighborCents());
         if (raw.length > room(slot)) { cardWrong(TOO_LONG, session.ta); return; }
-        if (step.line.word === "Price" && raw !== "" && !slot.nowhere) { slot.node.removeAttribute("data-hl-standin"); renderText(slot.node, raw); }
+        if (step.line.word === "Price" && raw !== "" && !slot.nowhere) { typedIn(slot.node); renderText(slot.node, raw); }
         keepLine(step.line, raw, outside, next);
       };
       session.ta.addEventListener("input", function () { session.ta.removeAttribute("aria-invalid"); });
@@ -1089,6 +1161,23 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     });
     return found && (found.before || found.after) ? found : null;
   }
+  /* Whether the list's other prices are written with two decimals. */
+  function neighborCents() {
+    var head = "/blocks/" + pend.list.block + "/content" + pend.list.pointer + "/";
+    return slots.some(function (s) { return s.full.indexOf(head) === 0 && s.field.word === "Price" && HLPrice.withCents(String(shown(s))); });
+  }
+  /* A new item just saved is brought into sight with its tag, between the site's own top bar and the editor's. Closing the sheet steps back in the browser's history, which puts the page back where it was: then it is done once more. */
+  function showNew(node) {
+    var go = function () {
+      if (!node.isConnected) return;
+      var r = node.getBoundingClientRect();
+      var top = 96;
+      var room = window.innerHeight - ui.bar.offsetHeight - 16 - top;
+      window.scrollBy({ top: Math.round(r.top - top - Math.max(0, (room - r.height) / 2)), behavior: "instant" });
+    };
+    go();
+    if (sh.ignorePop > 0) window.addEventListener("popstate", function () { window.requestAnimationFrame(go); }, { once: true });
+  }
   function finishFirst() {
     cardWrong("Finish this " + itemOne(pend.list) + ", or tap Cancel.", session.ta);
   }
@@ -1104,7 +1193,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     if (pend.at === pend.steps.length - 1) { sendPend(); return; }
     var n = pend.nodes[f.name];
     closeCard();
-    if (n && value === "") standIn(n, f);
+    if (n && value === "") skipped(n);
     openStep(pend.at + 1);
   }
   function pendWhole() {
@@ -1140,7 +1229,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       var node = lay.clones[list.block + "|" + list.pointer + "|" + String(res.id || "").replace("@", "")];
       announce("Added the new " + itemOne(list) + ", not published.");
       if (!node) return;
-      if (node.scrollIntoView) node.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+      if (!next) showNew(node);
       pop(node);
       var first = firstSlotIn(node);
       if (first) first.node.focus({ preventScroll: true });
@@ -1178,7 +1267,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       var half = halfTyped([inp]);
       if (half) { cardWrong(half.text, half.box); return; }
       var n = pend.nodes[f.name];
-      if (n && inp.value) { n.removeAttribute("data-hl-standin"); n.textContent = HLEnds.endLine("", inp.value, today()).trim(); }
+      if (n && inp.value) { typedIn(n); n.textContent = HLEnds.endLine("", inp.value, today()).trim(); }
       keepLine(f, inp.value, outside, next);
     } });
   }
@@ -1273,8 +1362,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       var n = pend.nodes[f.name];
       inp.addEventListener("input", function () {
         if (!n) return;
-        if (inp.value === "") standIn(n, f);
-        else { n.removeAttribute("data-hl-standin"); n.textContent = inp.value; }
+        if (inp.value === "") standIn(n);
+        else { typedIn(n); n.textContent = inp.value; }
       });
       return { f: f, inp: inp };
     });
@@ -1307,8 +1396,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     if (!slot || !slot.pending) { listsBaseCardPaint(); return; }
     var raw = readRaw(session.ta);
     if (!slot.nowhere) {
-      if (raw.trim() === "") standIn(slot.node, slot.pending);
-      else { slot.node.removeAttribute("data-hl-standin"); renderText(slot.node, raw); }
+      if (raw.trim() === "") standIn(slot.node);
+      else { typedIn(slot.node); renderText(slot.node, raw); }
     }
     limitPaint();
   };
@@ -1389,7 +1478,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
         var node = document.querySelector('[data-hl-newdoc="' + key + '"]');
         if (next) { next(); return; }
         if (!node) { focusAdd("new:" + key); return; }
-        node.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+        showNew(node);
         pop(node);
         var first = node.querySelector("[role=button]");
         if (first) first.focus({ preventScroll: true });

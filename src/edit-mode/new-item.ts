@@ -16,7 +16,6 @@ export interface NewItemField {
   kind: "text" | "image" | "date";
   max?: number;
   required: boolean;
-  example?: string;
 }
 
 /** A video's address is typed as words. */
@@ -30,7 +29,7 @@ function kindOf(field: Field): NewItemField["kind"] | null {
   return field.kind === "image" || field.kind === "date" ? field.kind : null;
 }
 
-/** The things an item of the list holds that the owner can fill in, in the definition's order. `type` is the section's type, `example` is the design's own example of the list. */
+/** The things an item of the list holds that the owner can fill in, in the definition's order. `type` is the section's type, `example` is the design's own example of the list: only how its values are written (a price) counts, no word of it is offered. */
 export function newItemFields(type: string, list: ListField & { of: ObjectField }, example: unknown): NewItemField[] {
   const first: unknown = Array.isArray(example) ? example[0] : undefined;
   return Object.entries(list.of.fields).flatMap(([name, field]): NewItemField[] => {
@@ -40,7 +39,7 @@ export function newItemFields(type: string, list: ListField & { of: ObjectField 
     const max = field.kind === "text" ? field.max : field.kind === "video" ? ADDRESS_MAX : undefined;
     const word = field.kind === "video" ? (field.word ?? "Link") : ownerWord({ kind, pointer: `/${name}`, label: field.label, word: field.word, value: sample, max });
     const box = field.word === undefined && field.kind !== "video" ? boxName(type, list.of.fields, name, word) : word;
-    return [{ name, word: kind === "image" ? word : box, ...(kind === "image" && box !== word ? { box } : {}), kind, ...(max === undefined ? {} : { max }), required: field.required !== false, ...(kind === "text" && typeof sample === "string" ? { example: sample } : {}) }];
+    return [{ name, word: kind === "image" ? word : box, ...(kind === "image" && box !== word ? { box } : {}), kind, ...(max === undefined ? {} : { max }), required: field.required !== false }];
   });
 }
 

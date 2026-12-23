@@ -122,8 +122,8 @@ test("each list says what a new item holds and whether it needs a photo", async 
   const [faq, services] = s.lists ?? [];
   assert.equal(faq.needsPhoto, false);
   assert.deepEqual(faq.fields, [
-    { name: "question", word: "Question", kind: "text", max: 140, required: true, example: "A question a visitor might ask?" },
-    { name: "answer", word: "Answer", kind: "text", max: 900, required: true, example: "A plain answer that describes itself." },
+    { name: "question", word: "Question", kind: "text", max: 140, required: true },
+    { name: "answer", word: "Answer", kind: "text", max: 900, required: true },
   ]);
   assert.equal(services.needsPhoto, true);
   assert.deepEqual(services.fields.map((field) => [field.name, field.kind]), [["title", "text"], ["body", "text"], ["image", "image"]]);

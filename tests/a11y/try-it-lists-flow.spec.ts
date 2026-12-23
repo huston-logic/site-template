@@ -59,9 +59,12 @@ test("a tap on another thing keeps the open words and opens that thing: words, a
   await closed(page);
   await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
   // Words, then a day.
-  const heading = field(page, "offer", "/heading");
+  // From the part below with a mouse: the small box beside the words stands under them, over what comes next.
+  const from = touch ? field(page, "offer", "/heading") : block(page, "photo-text").locator('[data-hl-f$="/heading"],[data-hl-f$="/text"]').first();
   await center(field(page, "offer", "/endsOn"));
-  await press(heading, touch);
+  await press(from, touch);
+  // The words being typed are brought to the middle, which puts the day under the site's own top bar: scroll up a little, as anyone would.
+  if (!touch) await page.mouse.wheel(0, -200);
   await tapAt(page, field(page, "offer", "/endsOn"), touch);
   await expect(card(page).getByLabel("Day", { exact: true })).toBeFocused();
   // A tap on something that cannot change only closes.
@@ -289,4 +292,94 @@ test("a handle stays out of the words above it", async ({ page, browserName }) =
     return bad;
   });
   expect(over).toEqual([]);
+});
+
+test("words in a part that ends offer its last day in one tap, and what was typed is kept", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openSample(page, browserName);
+  const heading = field(page, "offer", "/heading");
+  await activate(page, heading, touch);
+  // In the card on a touch screen, in the small box beside the words with a mouse or keys.
+  const offer = page.getByRole("button", { name: "Change the last day", exact: true });
+  await expect(offer).toBeVisible();
+  await expect(page.getByText(/^Ends [A-Z][a-z]+ \d+(, \d{4})?$/)).toHaveCount(2);
+  expect((await offer.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await axeClean(page);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("A smaller cake offer");
+  await press(offer, touch);
+  const day = card(page).getByLabel("Day", { exact: true });
+  await expect(day).toBeFocused();
+  await expect(heading).toHaveText("A smaller cake offer");
+  await day.fill(`${nextYear}-12-24`);
+  await press(cardButton(page, "Done"), touch);
+  await closed(page);
+  await expect(field(page, "offer", "/endsOn")).toHaveText(`Ends December 24, ${nextYear}`);
+  await expect(bar(page).getByText("2 changes", { exact: true })).toBeVisible();
+  // Words in a part that never ends have no such button.
+  await activate(page, field(page, "faq", "/heading"), touch);
+  await expect(page.getByRole("button", { name: /last day$/ })).toHaveCount(0);
+});
+
+test("a new item shows only what was typed: pale bars for the rest, and a skipped line is gone at once", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openSample(page, browserName);
+  await activate(page, add(page, "price-list", "Add an item"), touch);
+  const row = block(page, "price-list").locator('[data-hl-item="new"]');
+  const bars = row.locator("[data-hl-standin]");
+  await expect(bars).toHaveCount(3);
+  expect((await row.innerText()).trim()).toBe("");
+  for (const bare of await bars.all()) {
+    const box = (await bare.boundingBox())!;
+    expect(box.width).toBeGreaterThan(20);
+    expect(box.height).toBeGreaterThan(10);
+  }
+  await axeClean(page);
+  await page.keyboard.type("Plum tart");
+  expect((await row.innerText()).trim()).toBe("Plum tart");
+  await press(cardButton(page, "Next"), touch);
+  await press(cardButton(page, "Next"), touch);
+  await expect(row.locator("[data-hl-skipped]")).toBeHidden();
+  await expect(bars.filter({ visible: true })).toHaveCount(1);
+  // Back brings the skipped line's bar back.
+  await press(cardButton(page, "Back"), touch);
+  await expect(row.locator("[data-hl-skipped]")).toHaveCount(0);
+  await press(cardButton(page, "Next"), touch);
+  // A half-written amount is written the way the list writes its others.
+  await page.keyboard.type("6.5");
+  await press(cardButton(page, "Done"), touch);
+  await closed(page);
+  await expect(row).toContainText("$6.50");
+});
+
+test("a saved new item is in sight with its tag, from a walk and from a form, and stays there", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openSample(page, browserName);
+  const inSight = async (item: Locator): Promise<void> => {
+    // The sheet's own step back in the history must not put the page back where it was.
+    await page.waitForTimeout(700);
+    const box = (await item.boundingBox())!;
+    const low = (await bar(page).boundingBox())!.y;
+    expect(box.y).toBeGreaterThan(70);
+    expect(Math.min(box.y + box.height, box.y + 200)).toBeLessThan(low);
+  };
+  await activate(page, add(page, "faq", "Add a question"), touch);
+  await page.keyboard.type("Do you deliver?");
+  await press(cardButton(page, "Next"), touch);
+  await page.keyboard.type("Yes.");
+  await press(cardButton(page, "Done"), touch);
+  await closed(page);
+  await inSight(block(page, "faq").locator('[data-hl-item="new"]'));
+  for (const [type, name, first] of [["latest-posts", "Add a post", "Warm rolls on Sundays"], ["event-list", "Add an event", "Pie day"]] as const) {
+    await activate(page, add(page, type, name), touch);
+    await page.keyboard.type(first);
+    if (type === "event-list") await sheet(page).getByLabel("Day", { exact: true }).fill("2001-01-01");
+    else {
+      await sheet(page).getByLabel("Summary").fill("Rolls, every Sunday.");
+      await sheet(page).getByLabel("First paragraph").fill("Come early.");
+    }
+    await activate(page, sheet(page).getByRole("button", { name: "Save" }), touch);
+    await closed(page);
+    await inSight(block(page, type).locator("[data-hl-newdoc]"));
+  }
 });

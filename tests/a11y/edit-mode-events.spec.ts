@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE, HEADLINE_LABEL, ownerSession, sheet, openAsk } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE, HEADLINE_LABEL, ownerSession, sheet, openAsk, press } from "./edit-sheet-support";
 
 // Edit mode build 10, PR D at 390 wide, signed in as the owner, with the rig's scripted fake AI: the events page ask (V3) with its
 // two-part say-back and three choices, and the show-what-changed tour (A1) for an ask whose changes are far apart. Nothing is
@@ -152,5 +152,88 @@ test.describe("show what changed, signed in, at 390 wide", () => {
       await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
       await page.goto("/");
     }
+  });
+});
+
+test.describe("the note never loses a press on Undo or Drop it, signed in, at 390 wide", () => {
+  /** Presses every button with these words in the very tick it is drawn. */
+  const pressAtOnce = async (page: Page, words: string): Promise<void> => {
+    await page.addInitScript((label) => {
+      const base = Element.prototype.appendChild;
+      Element.prototype.appendChild = function <T extends Node>(node: T): T {
+        const added = base.call(this, node) as T;
+        if (node instanceof HTMLButtonElement && node.textContent === label) queueMicrotask(() => node.click());
+        return added;
+      };
+    }, words);
+  };
+
+  test("Drop it pressed the moment the note is drawn takes the build back", async ({ page, context, browserName }, testInfo) => {
+    const touch = touchOf(testInfo);
+    await pressAtOnce(page, "Drop it");
+    const bar = await start(page, context, browserName);
+    const view = await send(page, "Make me an events page tied to my calendar", touch);
+    await activate(page, view.getByRole("button", { name: "Build", exact: true }), touch);
+    await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
+    await expect(bar.getByText("No changes yet")).toBeVisible({ timeout: 20_000 });
+  });
+
+  test("while another change is on its way both are off and say why; then they take a step back, and a failed step keeps the note", async ({ page, context, browserName }, testInfo) => {
+    const touch = touchOf(testInfo);
+    const bar = await start(page, context, browserName);
+    const original = await headline(page).innerText();
+    const view = await send(page, "Make me a tour of fresh words", touch);
+    await activate(page, view.getByRole("button", { name: "Build", exact: true }), touch);
+    const changed = note(page);
+    const undo = changed.getByRole("button", { name: "Undo", exact: true });
+    await expect(undo).toBeVisible();
+    await expect(undo).not.toHaveAttribute("aria-disabled", "true");
+    // The bar's own Undo is held on its way: the note's Undo is off until it is answered, and a press neither ends the note nor sends a second one.
+    let sent = 0;
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/owner/edit/history", async (route) => {
+      sent += 1;
+      await held;
+      await route.abort();
+    });
+    await press(bar.getByRole("button", { name: /^Undo/ }), touch);
+    await undo.dispatchEvent("click");
+    await expect(changed).toBeVisible();
+    await expect(undo).toHaveAttribute("aria-disabled", "true");
+    await expect(changed.getByText("One moment, then try again.")).toBeVisible();
+    await expect(undo).toHaveAccessibleDescription("One moment, then try again.");
+    await axeClean(page);
+    release();
+    // That step did not go, so the note can still take it back, and its own failure keeps it too.
+    await expect(undo).not.toHaveAttribute("aria-disabled", "true");
+    expect(sent).toBe(1);
+    await press(undo, touch);
+    await expect.poll(() => sent).toBe(2);
+    await expect(changed).toBeVisible();
+    await expect(headline(page)).toHaveText("A fresh headline");
+    await page.unroute("**/owner/edit/history");
+    await expect(undo).not.toHaveAttribute("aria-disabled", "true");
+    await press(undo, touch);
+    await expect(headline(page)).toHaveText(original);
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    await expect(changed).toHaveCount(0);
+  });
+
+  test("while words are typed in place the note says to finish them first", async ({ page, context, browserName }, testInfo) => {
+    test.skip(touchOf(testInfo), "words are typed in a card there, over the note");
+    const bar = await start(page, context, browserName);
+    const view = await send(page, "Make me a tour of fresh words", false);
+    await activate(page, view.getByRole("button", { name: "Build", exact: true }), false);
+    const undo = note(page).getByRole("button", { name: "Undo", exact: true });
+    await expect(undo).toBeVisible();
+    await activate(page, headline(page), false);
+    await expect(page.locator("[contenteditable]")).toHaveCount(1);
+    await undo.dispatchEvent("click");
+    await expect(undo).toHaveAttribute("aria-disabled", "true");
+    await expect(note(page).getByText("Finish the words you are typing first.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await press(undo, false);
+    await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 });

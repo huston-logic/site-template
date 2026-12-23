@@ -52,12 +52,12 @@ async function publish(t: UploadsEditor): Promise<{ blocks: { type: string; cont
 test("the state answer lists each list of objects in the live page's sections, with its limits", async () => {
   const s = await state(make());
   const question = [
-    { name: "question", word: "Question", kind: "text" as const, max: 140, required: true, example: "A question a visitor might ask?" },
-    { name: "answer", word: "Answer", kind: "text" as const, max: 900, required: true, example: "A plain answer that describes itself." },
+    { name: "question", word: "Question", kind: "text" as const, max: 140, required: true },
+    { name: "answer", word: "Answer", kind: "text" as const, max: 900, required: true },
   ];
   const oneStep = [
-    { name: "lead", word: "Name", kind: "text" as const, max: 80, required: true, example: "The first step." },
-    { name: "body", word: "Description", kind: "text" as const, max: 400, required: true, example: "A sentence that describes the first step." },
+    { name: "lead", word: "Name", kind: "text" as const, max: 80, required: true },
+    { name: "body", word: "Description", kind: "text" as const, max: 400, required: true },
   ];
   assert.deepEqual(s.lists, [
     { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", itemWord: "Question", min: 1, max: 12, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true, needsPhoto: false, fields: question },

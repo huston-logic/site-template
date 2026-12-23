@@ -70,11 +70,18 @@ export function readTyped(text: string): number | null {
   return number > 0 && number <= TYPED_MAX ? number : null;
 }
 
-/** A new price as the owner typed it, with the list's own currency sign put in when they typed only the number: "3.75" is "$3.75" and "from 45" "from $45". Words with a sign of their own, and words that hold no one price, stay as they are. */
-export function newPrice(text: string, sign: { before: string; after: string }): string {
-  const typed = text.replace(/\s+/g, " ").trim();
-  const parts = parsePrice(typed);
-  if (parts === null || /[$\u00a3\u20ac]/.test(typed)) return typed;
+/** Whether a price is written with two decimals ("$7.50", "from $45.00"). */
+export const withCents = (text: string): boolean => parsePrice(text) !== null && /\.\d{2}(?!\d)/.test(text);
+
+/** A new price as the owner typed it, with the list's own currency sign put in when they typed only the number: "3.75" is "$3.75" and "from 45" "from $45". Words with a sign of their own, and words that hold no one price, stay as they are. With `cents` (the list's other prices are written with two decimals) "6.5" is "$6.50". */
+export function newPrice(text: string, sign: { before: string; after: string }, cents = false): string {
+  const said = text.replace(/\s+/g, " ").trim();
+  // One decimal is read as two: "6.5" is six fifty.
+  const whole = said.replace(/(\d?\.\d)(?!\d)/, "$10");
+  const parts = parsePrice(whole);
+  if (parts === null) return said;
+  const typed = cents ? whole : said;
+  if (/[$\u00a3\u20ac]/.test(typed)) return typed;
   const amount = typed.slice(parts.before.length, typed.length - parts.after.length);
   return `${parts.before}${sign.before}${amount}${sign.after}${parts.after}`;
 }

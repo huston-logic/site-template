@@ -664,6 +664,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       tour.note.appendChild(tour.line);
       tour.acts = el("div", "row");
       tour.note.appendChild(tour.acts);
+      tour.why = el("p", "why");
+      tour.why.id = "hl-tour-why";
+      tour.why.hidden = true;
+      tour.note.appendChild(tour.why);
       ui.root.appendChild(tour.note);
     }
     clear(tour.acts);
@@ -675,22 +679,53 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var next = button("Next change (" + (tour.i + 2) + " of " + tour.targets.length + ")", "", function () { tourShow(tour.i + 1, true); });
       tour.acts.appendChild(next);
     }
-    tour.acts.appendChild(button("Undo", "", function () { tourUndo(); }));
+    var back = button("Undo", "", function () { tourUndo(); });
+    tour.acts.appendChild(back);
+    tour.takes = Array.prototype.filter.call(tour.acts.querySelectorAll("button"), function (b) { return b === back || b.textContent === "Drop it"; });
     var fin = button("Done", "", function () { tourEnd(); say(""); });
     tour.acts.appendChild(fin);
     fitBody();
     /* The button that was pressed is gone: the keyboard stays on the note, on the next step or, at the end, on Done. */
     if (refocus) (next || fin).focus({ preventScroll: true });
+    tourPaint();
+  }
+  /* Why the note's Undo and Drop it cannot take anything back right now; "" when they can. */
+  function tourBlocked() {
+    if (session) return "Finish the words you are typing first.";
+    if (lay.busy || ui.stepping) return BUSY_WORDS;
+    return st && st.history && st.history.undo ? "" : "There is nothing to undo.";
+  }
+  /* Both are off, with the reason under them, for as long as the editor cannot take a step back. */
+  function tourPaint() {
+    if (!tour || !tour.note || !tour.takes) return;
+    var why = tourBlocked();
+    tour.takes.forEach(function (b) {
+      if (why) { b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-describedby", tour.why.id); }
+      else { b.removeAttribute("aria-disabled"); b.removeAttribute("aria-describedby"); }
+    });
+    if (tour.why.textContent === why) return;
+    tour.why.textContent = why;
+    tour.why.hidden = why === "";
+    fitBody();
   }
   function tourSays(text) {
     if (tour && tour.line) tour.line.textContent = text;
   }
   function tourUndo() {
     var was = tour;
-    var go = ui.hundo && !ui.hundo.disabled;
-    if (was) { was.undoing = true; }
-    tourEnd();
-    if (go) stepHistory("undo");
+    if (!was) return;
+    var why = tourBlocked();
+    if (why) { tourPaint(); announce(why); return; }
+    /* The step may leave this page, so the tour is not kept for the next one; the note stays until the step is back. */
+    try { window.sessionStorage.removeItem(TOUR_KEY); } catch (e) { /* no storage */ }
+    stepHistory("undo").then(function (r) {
+      if (tour !== was) return;
+      if (r.ok || !r.message) { tourEnd(); if (!ui.root.activeElement) afterStep(null); return; }
+      tourSave();
+      tourSays(r.message);
+      tourPaint();
+    });
+    tourPaint();
   }
   /* Shows target i: its page (leaving this one when it is elsewhere), the outline, the fade and the note. */
   function tourShow(i, fromUser) {
@@ -1351,6 +1386,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.changesBtn.hidden = !waiting;
     ui.hundo.hidden = n === 0;
     ui.hundo.disabled = !hist.undo || busy;
+    tourPaint();
     [["hundo", "Undo", hist.undo], ["hundo2", "Undo", hist.undo], ["hredo", "Redo", hist.redo]].forEach(function (p) {
       var full = p[2] ? p[1] + ": " + p[2] : p[1];
       ui[p[0]].setAttribute("aria-label", full);
@@ -2972,6 +3008,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     else if (ctx.kind === "link") addAct(body, "Go to this page", function () { leaveTo(ctx.href); }, "", "go");
     else if (ctx.kind === "outdoc") addAct(body, "Take back", function () { restoreDoc(ctx.outDoc); }, lay.frozen ? FROZEN : "", "doc-back");
     else sendRow(body, ctx);
+    if (ctx.kind !== "section") dayRow(body, ctx);
     body.appendChild(sh.err);
     body.appendChild(quietRow(function () { return sh.ctx; }));
     body.scrollTop = 0;
@@ -6574,7 +6611,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         say(text, true);
         afterStep(pressed);
       });
-    }).catch(function (err) { if (!isSignin(err)) result.message = NETWORK; failed(err); }).then(function () { ui.stepping = false; return result; });
+    }).catch(function (err) { if (!isSignin(err)) result.message = NETWORK; failed(err); }).then(function () { ui.stepping = false; tourPaint(); return result; });
   }
   /* Redo is pressed in Your changes: the list is drawn again there, and what happened is said there too, where the owner is looking. */
   function redone(result) {
@@ -7155,9 +7192,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lay.busy = true;
     report("");
     return api("POST", LAYOUT_URL, Object.assign({ page: pagePath }, body)).then(function (res) {
-      if (!res.ok) { lay.busy = false; report(words(res.problems, res.message || "That could not be changed.")); return false; }
+      if (!res.ok) { lay.busy = false; update(); report(words(res.problems, res.message || "That could not be changed.")); return false; }
       return kept(res, done);
-    }).catch(function (err) { lay.busy = false; failed(err, report); return false; });
+    }).catch(function (err) { lay.busy = false; update(); failed(err, report); return false; });
   }
   /* The change is in: only drawing it is left. When the page cannot be asked for, it is asked again, and never sent a second time. Answers "kept" when it is in and not drawn yet. */
   function kept(res, done) {
@@ -7388,9 +7425,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lay.busy = true;
     report("");
     return api("POST", "/owner/edit/draft", { page: pagePath, pointer: pointer, value: value }).then(function (res) {
-      if (!res.ok) { lay.busy = false; report(words(res.problems, res.message || "That could not be changed.")); return false; }
+      if (!res.ok) { lay.busy = false; update(); report(words(res.problems, res.message || "That could not be changed.")); return false; }
       return refresh().then(function () { lay.busy = false; update(); done(res); return true; });
-    }).catch(function (err) { lay.busy = false; failed(err, report); return false; });
+    }).catch(function (err) { lay.busy = false; update(); failed(err, report); return false; });
   }
   /* One thin bar: what is hidden, and one button to show it again (or hide it again). It stands where the hidden thing was. */
   function thinBar(host, root, text, name, buttonLabel, run) {

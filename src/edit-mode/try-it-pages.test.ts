@@ -84,9 +84,9 @@ describe("tryItPage lists (build 6)", () => {
     assert.deepEqual(page.lists.map((entry) => entry.block), [1]);
     assert.deepEqual([list.pointer, list.min, list.max, list.live], ["/items", spec.min, spec.max, (faq.example as { items: unknown[] }).items.length]);
     assert.equal(list.needsPhoto, false);
-    assert.deepEqual(list.fields.map((field) => [field.name, field.word, field.kind, field.max, field.required, field.example]), [
-      ["question", "Question", "text", 140, true, "A question a visitor might ask?"],
-      ["answer", "Answer", "text", 900, true, "A plain answer that describes itself."],
+    assert.deepEqual(list.fields.map((field) => [field.name, field.word, field.kind, field.max, field.required]), [
+      ["question", "Question", "text", 140, true],
+      ["answer", "Answer", "text", 900, true],
     ]);
     const image = { src: "/images/a.jpg", alt: "A table by a window" };
     const ideas = tryItPage({ path: "/z", status: "live", blocks: [{ type: "highlights", content: { heading: "Services", items: [{ title: "A", body: "B", image }, { title: "C", body: "D", image }] } }] }, registry);
