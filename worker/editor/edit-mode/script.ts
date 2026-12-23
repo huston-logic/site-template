@@ -1698,6 +1698,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* The demo's prepared answer to "Shorten it for me"; null where the AI gives it. */
   var SHORTEN = null;
+  var SAMPLE_COST = "shows a sample answer here";
   function limitParts() {
     var slot = session.slot;
     var lim = { count: el("p", "help count"), over: el("div", "over1"), list: el("div", ""), state: "" };
@@ -1708,7 +1709,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var row = el("div", "shorten");
       lim.btn = button("Shorten it for me", "", function () { shortenWords(); });
       lim.btn.setAttribute("data-act", "shorten");
-      var cost = el("span", "note", SHORTEN ? "Sample" : "uses 1 ask");
+      var cost = el("span", "note", SHORTEN ? SAMPLE_COST : "uses 1 ask");
       cost.id = "hl-shorten-cost";
       lim.btn.setAttribute("aria-describedby", cost.id);
       row.appendChild(lim.btn);
@@ -6536,7 +6537,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.err.className = result.ok ? "err note" : "err";
     sheetSay(result.ok ? result.text : result.message);
   }
-  /* reviewDraft (what Publish in the bar does) and openReview are in layers/looks.ts. */
+  /* reviewDraft (what Publish in the bar does), openReview and publishedOnce are in layers/looks.ts. */
   function undoLast() {
     say("");
     api("POST", "/owner/edit/undo").then(function (res) {
@@ -6551,6 +6552,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ctl.busy(false);
       if (!res.ok) { ctl.error(res.message || "That could not be published."); return; }
       ctl.close();
+      publishedOnce();
       var sectionsMoved = layoutChanged();
       var moved = st.draft.count > 0;
       if (moved) {

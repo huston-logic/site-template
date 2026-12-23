@@ -92,7 +92,7 @@ test("words that are too long: one prepared shorter version, marked Sample", asy
   await box.press("Control+A");
   await page.keyboard.insertText("Fresh bread baked every morning ".repeat(8));
   await expect(page.getByText(/^\d+ letters too many$/)).toBeVisible();
-  await expect(page.getByText("Sample", { exact: true })).toBeVisible();
+  await expect(page.getByText("shows a sample answer here", { exact: true })).toBeVisible();
   await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
   const shorter = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");
   await expect(shorter).toHaveCount(1);
@@ -127,10 +127,10 @@ test("the demo's bar: Demo, the count, Undo and Publish, which says where publis
   await expect(page.getByText("Tap to change", { exact: true })).toHaveCount(0);
   const ready = await toReview(page, touch);
   await activate(page, ready.getByRole("button", { name: "Publish" }), touch);
-  await expect(ready.getByText("This is a demo. On your own site, this is where you publish.")).toBeVisible();
+  await expect(sheet(page, "This is a demo").getByText("On your own site, this is where your changes go live, in about five minutes.")).toBeVisible();
   await axeClean(page);
   await page.keyboard.press("Escape");
-  await expect(ready).toBeHidden();
+  await expect(page.locator("dialog.sheet")).toBeHidden();
   await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
   await expect(bar.getByText("No changes yet")).toBeVisible();
   await expect(page.getByText("Tap to change", { exact: true })).toBeVisible();
