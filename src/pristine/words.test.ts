@@ -135,3 +135,9 @@ test("the fix keeps the business's own name as the site writes it", () => {
 test("a name the site itself writes in capitals is not shouting", () => {
   assert.deepEqual(wordsWarnings("ACME POTTERY", "Headline", ["ACME POTTERY"]), []);
 });
+
+test("the capitals fix leaves a number's own letters alone: no capital straight after a digit", () => {
+  for (const [typed, fixed] of [["1ST CHOICE PLUMBING", "1st choice plumbing"], ["24 HOUR EMERGENCY SERVICE", "24 hour emergency service"], ["OPEN LATE. 7 DAYS A WEEK", "Open late. 7 days a week"], ["(2ND FLOOR) RING THE BELL", "(2nd floor) ring the bell"]]) {
+    assert.equal(wordsWarnings(typed, "Headline")[0]?.fix?.value, fixed);
+  }
+});

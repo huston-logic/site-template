@@ -400,16 +400,12 @@ export async function closeChanges(page: Page): Promise<void> {
 
 /** The screen Publish ends on when nothing is worth a line. */
 export const READY = "Ready to publish";
-/** Publish in the bar, then past what the check says about the site's own words (an example's placeholder, say), to the review. */
+/** Publish in the bar, to the one screen before publishing: "Ready to publish", or "Before you publish" where the check has something to say about the site's own words (an example's placeholder, say). */
 export async function toReview(page: Page, touch: boolean): Promise<Locator> {
   await activate(page, page.getByRole("region", { name: /^Edit mode/ }).getByRole("button", { name: "Publish" }), touch);
   const next = page.getByRole("dialog", { name: /^(Before you publish|Ready to publish)$/ });
   await expect(next).toBeVisible({ timeout: 15_000 });
-  const anyway = next.getByRole("button", { name: "Publish anyway" });
-  if (await anyway.isVisible()) await activate(page, anyway, touch);
-  const ready = sheet(page, READY);
-  await expect(ready).toBeVisible();
-  return ready;
+  return next;
 }
 
 /** On a photo's screen, Choose a photo and the file picked in the chooser it opens. */

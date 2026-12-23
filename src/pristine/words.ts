@@ -61,8 +61,8 @@ function sentenceCase(text: string, keep: readonly string[]): string {
   const cased = text
     .replace(PLACEHOLDER, HELD)
     .toLowerCase()
-    // The dot that ends "i.e." or "a.m." does not end a sentence.
-    .replace(/(^|(?<!\.\p{L})[.!?](?:\*\*)? )([^\p{L}\uE000]*)(\p{L})/gu, (_, start: string, between: string, letter: string) => start + between + letter.toUpperCase())
+    // A letter after a digit belongs to the number ("1st", "24 hour"). The dot that ends "i.e." or "a.m." does not end a sentence.
+    .replace(/(^|(?<!\.\p{L})[.!?](?:\*\*)? )([^\p{L}\p{N}\uE000]*)(\p{L})/gu, (_, start: string, between: string, letter: string) => start + between + letter.toUpperCase())
     .replace(LONE_I, "I");
   return asWritten(cased, keep).replace(/\uE000/g, () => held[next++] ?? "");
 }
