@@ -29,8 +29,8 @@ export function listPages(pages: Iterable<unknown>): PageEntry[] {
     const menu = isRecord(page.menu) && typeof page.menu.label === "string" && page.menu.label !== "" ? page.menu : null;
     const order = menu !== null && typeof menu.order === "number" ? menu.order : menu !== null ? 0 : null;
     const menuLabel = menu === null ? null : String(menu.label);
-    // The home page's search title is a sentence for search results, not a name; it is "Home" unless the menu names it.
-    const name = menuLabel ?? (page.path === "/" ? "Home" : title);
+    // The home page is always "Home" to its owner: its search title is a sentence, and a menu may call it an invitation ("Say hello").
+    const name = page.path === "/" ? "Home" : (menuLabel ?? title);
     found.push({ entry: { path: page.path, name, title, description, menuLabel }, order });
   }
   found.sort((a, b) => {
