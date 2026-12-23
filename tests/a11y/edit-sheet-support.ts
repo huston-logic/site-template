@@ -714,6 +714,32 @@ export async function whollySeen(page: Page, things: Locator, edge: Locator): Pr
 export async function comesIntoSight(page: Page, things: Locator, edge: Locator, what?: string): Promise<void> {
   await expect.poll(() => whollySeen(page, things, edge), { message: what, timeout: 2_000, intervals: [50] }).toBeGreaterThan(0);
 }
+/** A page of the demo or the rig with one part made taller than the screen, scrolled so that its top is well above it. */
+export async function midwayDownATallPart(page: Page): Promise<void> {
+  await page.locator("[data-hl-page] > [data-hl-b]").nth(1).evaluate((n) => {
+    (n as HTMLElement).style.minHeight = "2000px";
+    window.scrollBy({ top: n.getBoundingClientRect().top + 700, behavior: "instant" });
+  });
+}
+/** The keyboard is on a part's own mark, and the mark is wholly in sight. */
+export async function markInSight(page: Page, line: Locator): Promise<void> {
+  const mark = page.getByRole("button", { name: /^Section \d+ of \d+/ }).and(page.locator(":focus"));
+  await expect(mark).toHaveCount(1);
+  await comesIntoSight(page, mark, line);
+}
+/** Types into the open form's first box, goes Back as a phone does, and says what became of the form. The page must still be there. */
+export async function backFromForm(page: Page, form: Locator): Promise<{ open: boolean; typed: string | null }> {
+  const address = page.url();
+  const box = form.getByRole("textbox").first();
+  await box.fill("Sam Example");
+  await page.goBack();
+  // Longer than a page takes to go, and a sheet to close.
+  await page.waitForTimeout(700);
+  expect(page.url()).toBe(address);
+  await expect(page.getByRole("region", { name: /^Edit mode/ })).toHaveCount(1);
+  const open = await form.isVisible();
+  return { open, typed: open ? await box.inputValue() : null };
+}
 /** Counts every move of the page from here on; the answer reads it once the sheet's own history entry is gone and the page has had time to draw. */
 export async function watchMoves(page: Page): Promise<() => Promise<number>> {
   await page.evaluate(() => {

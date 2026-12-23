@@ -1,7 +1,7 @@
 // What a job shows once its sheet has closed (Edit mode build 12, the final round), in the demo on the sample page. See
 // edit-mode-quick-sight.spec.ts; here the page is long, so a thing left where it was is thousands of pixels away.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, comesIntoSight, expectNoWrites, isTouch, openAsk, sheet, tile, watch, watchMoves, webkitHeaders, whollySeen } from "./edit-sheet-support";
+import { activate, backFromForm, comesIntoSight, expectNoWrites, isTouch, markInSight, midwayDownATallPart, openAsk, sheet, tile, watch, watchMoves, webkitHeaders, whollySeen } from "./edit-sheet-support";
 import { demoReady, openSample } from "./taps/driver";
 
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode demo" });
@@ -92,4 +92,30 @@ test("an ask's first change is in sight before its words change", async ({ page,
   await activate(page, sheet(page, "Sample answer").getByRole("button", { name: /^Build/ }), touch);
   const at = await page.waitForFunction(() => (window as unknown as { hlChangedAt?: number }).hlChangedAt !== undefined && { top: (window as unknown as { hlChangedAt: number }).hlChangedAt });
   expect(((await at.jsonValue()) as { top: number }).top).toBeGreaterThanOrEqual(0);
+});
+
+test("hide a part, from midway down a tall one: the keyboard is on a mark that is in sight", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openSample(page, browserName);
+  await midwayDownATallPart(page);
+  await choose(page, "hide-and-show", touch);
+  const line = page.getByText("Tap the part of the page you want to hide.");
+  await expect(line).toBeVisible();
+  await markInSight(page, line);
+});
+
+test("Back on a short form opened from the list does what it does on one opened from the page", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openSample(page, browserName);
+  const form = sheet(page, "Add a team member");
+  await activate(page, page.locator("main").getByRole("button", { name: /^Add a team member/ }), touch);
+  await expect(form).toBeVisible();
+  const fromPage = await backFromForm(page, form);
+  if (fromPage.open) await page.keyboard.press("Escape");
+  await expect(form).toBeHidden();
+  await choose(page, "team-member", touch);
+  await expect(form).toBeVisible();
+  // The step back of the list's own sheet is over, and the form has its place in the history.
+  await expect.poll(() => page.evaluate(() => (history.state as { hlSheet?: number } | null)?.hlSheet ?? 0)).toBe(1);
+  expect(await backFromForm(page, form)).toEqual(fromPage);
 });

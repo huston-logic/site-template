@@ -2410,8 +2410,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lineMax(ASKHOOK && BOOT.ask && BOOT.ask.maxAskChars ? BOOT.ask.maxAskChars : SEND_MAX);
     if (!was) {
       sh.opener = ctx.node;
-      if (!sh.pushed && sh.ignorePop === 0) { window.history.pushState({ hlSheet: 1 }, ""); sh.pushed = true; }
       sh.open = true;
+      sheetEntry();
       openDialogs += 1;
       panelRoom(true);
       sh.dlg.showModal();
@@ -2431,6 +2431,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
     else if (first === "quick") quickView(ctx);
     else if (first) moreView(ctx);
     else renderMain();
+  }
+  /* The open sheet's own history entry, which the phone's Back uses up. A sheet opened while the one before it still steps back over its entry gets its own once that is over. */
+  function sheetEntry() {
+    if (!sh.open || sh.pushed) return;
+    if (sh.ignorePop > 0) { afterPop(sheetEntry); return; }
+    window.history.pushState({ hlSheet: 1 }, "");
+    sh.pushed = true;
   }
   /* A sheet closes for one of: its Close button, Escape (the dialog's own), the phone's Back (popstate), a swipe down or a tap on the page behind it. */
   function closeSheet(opts) {

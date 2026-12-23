@@ -353,14 +353,16 @@ export const QUICK_SCRIPT = `
     fitBody();
     hintPlace();
     var first = quickFirst(nodes);
-    quickLand(kind, first);
+    var on = quickLand(kind, first);
     afterPop(function () {
       /* A tap in the meantime ended the pointing. */
       if (quick.nodes !== nodes) return;
       /* The page may have been put back to where another of them is in sight. */
       var now = quickFirst(nodes);
-      if (now !== first) quickLand(kind, now);
+      if (now !== first) on = quickLand(kind, now);
       if (now && !inSight(now)) bringTo(now);
+      /* What the keyboard is on has to be seen too: a tall part can fill the screen while the mark at its top is above it. */
+      else if (on && !inSight(on)) bringTo(kind === "section" ? now : on);
     });
   }
   /* The first of the things that is in sight, else the first. */
@@ -368,11 +370,12 @@ export const QUICK_SCRIPT = `
     for (var i = 0; i < nodes.length; i++) if (inSight(nodes[i])) return nodes[i];
     return nodes[0];
   }
-  /* The keyboard lands on the first thing; a part of the page is reached by its own quiet mark. */
+  /* The keyboard lands on the first thing; a part of the page is reached by its own quiet mark. Answers what it landed on, or null for the bar. */
   function quickLand(kind, first) {
     var mark = kind === "section" && first ? marks[first.getAttribute("data-hl-b")] : null;
     var to = mark && mark.btn.isConnected ? mark.btn : !useCard() && first && first.hasAttribute("tabindex") ? stopOf(first) : null;
     if (to) to.focus({ preventScroll: true }); else toBar();
+    return to;
   }
   var quickBaseHint = hintPlace;
   hintPlace = function () {
