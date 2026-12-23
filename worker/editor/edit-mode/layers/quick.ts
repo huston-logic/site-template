@@ -307,7 +307,7 @@ export const QUICK_SCRIPT = `
 
   /* ---------- New: what this site can add, each straight to its Add (the jobs that add something) ---------- */
 
-  var NEW_ORDER = ["write-post", "add-event", "team-member", "question-answer", "gallery-photos"];
+  var NEW_ORDER = ["write-post", "add-event", "team-member", "question-answer", "gallery-photos", "add-review", "services", "add-video", "before-and-after"];
   function newAdds(host, ctx) {
     var rank = function (j) { var at = NEW_ORDER.indexOf(j.id); return at < 0 ? NEW_ORDER.length : at; };
     /* A thing added from inside its own part has its row there already. */
