@@ -2,6 +2,7 @@
 // No React, no file reads, so they have plain tests (chrome-view.test.ts).
 import type { Logo } from "../settings/brand.ts";
 import { SOCIAL_NETWORKS, formatHours, telHref, type BusinessData } from "../settings/business.ts";
+import { currentSpecialHours, formatSpecialHours } from "../settings/special-hours.ts";
 import { noticeShows, todayIn, type NoticeData } from "../settings/notice.ts";
 
 /** Where the logo shows; the image is scaled to this height in pixels (docs: ruling 20). */
@@ -39,17 +40,21 @@ export type BusinessDetailsView = {
   address: string[];
   contact: ContactLine[];
   hours: { days: string; time: string }[];
+  /** Days off and different hours that have not ended, soonest first. Shown only with the weekly hours. */
+  specialHours: { days: string; time: string }[];
   hoursNote: string | null;
 };
 
-/** What the business-details block shows, with every empty part left out. */
-export function businessDetailsView(business: BusinessData): BusinessDetailsView {
+/** What the business-details block shows on `today` (in the site's time zone), with every empty part left out. */
+export function businessDetailsView(business: BusinessData, today: string): BusinessDetailsView {
   const { phone, email } = contactLines(business);
   const note = business.hoursNote?.trim() ?? "";
   return {
     address: business.address.map((line) => line.trim()).filter((line) => line !== ""),
     contact: [phone, email].filter((line): line is ContactLine => line !== null),
     hours: formatHours(business.hours),
+    // A site that shows no weekly hours shows no special ones: its closure is the announcement (build 12, 6.2).
+    specialHours: business.hours === null ? [] : currentSpecialHours(business.specialHours, today).map((entry) => formatSpecialHours(entry, today)),
     hoursNote: note === "" ? null : note,
   };
 }

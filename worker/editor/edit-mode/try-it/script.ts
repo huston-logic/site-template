@@ -1522,7 +1522,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (list && m) list.forEach(function (x) { if (x.key === m[1] && x.removed) gone = true; });
       if (gone || tryItemGone(e)) return;
       var onPage = e.page.charAt(0) === "/";
-      var ends = HLWords.isEnding(String(e.label)) && typeof e.value === "string" ? HLWords.endsNote(e.value, tryToday(), !!(st && st.timed === true)) : undefined;
+      var ends = HLWords.isEnding(String(e.label)) && typeof e.value === "string" ? HLWords.endsNote(e.value, tryToday(), comesDownAlone()) : undefined;
       add({ id: "e:" + e.page + "|" + e.pointer, was: tryWas(e), note: ends, text: tryEditWords(e), where: tryWhere(e.page), href: onPage ? e.page : null, target: onPage ? e.pointer : e.page + e.pointer, back: { route: "revert", body: { page: e.page, pointer: e.pointer } } });
     });
     if (T.look && Object.keys(lookCovered).length > 0) add({ id: "look", text: "Look: " + T.look.name, where: "Your brand", href: null, target: null, back: { route: "revert", body: { page: BRAND_PAGE, pointer: "/look" } } });

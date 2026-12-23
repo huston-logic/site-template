@@ -311,8 +311,8 @@ The harness's numbers on `main` are recorded in section 11 by PR 1, before any e
   moment. The hook's address must be `https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/<id>`; anything
   else is refused. The log holds fixed event names and status numbers, never the address.
 - With `timed.rebuild` off, or the secret missing, nothing changes from today: a thing that has ended comes down at the
-  next publish. The editor says which is true on its screens: "It comes down on its own after December 26." or "After December
-  26 it stops showing the next time you publish."
+  next publish. The editor says which is true on its screens: "It shows through December 26, then comes down by itself." or "It
+  shows through December 26. After that it comes down the next time you publish a change." (one helper, `comesDownLine`).
 - **Needs Grant** (a secret and a Cloudflare setting): per site, make a deploy hook for the production branch (Workers
   and Pages, the Worker, Settings, Builds, Deploy Hooks), `npx wrangler secret put REBUILD_HOOK_URL`, set
   `timed.rebuild: true`, `npm run sync:config`, pull request. Mocks cannot prove that the hook starts a build with no
@@ -652,6 +652,16 @@ job can be done by a sentence in the demo yet: its ask line runs only the free c
 | 26 | 4 | 3 | 13 | 2 | 1 | 5 |
 | 32 | 3 | 2 | 33 | 3 | 2 | 33 |
 | 33 | 4 | 3 | 13 | 4 | 3 | 8 |
+
+**After PR 4** (22 December). The three jobs it is about, from `npm run report:taps`; 15 of the 33 jobs now meet their budget.
+
+| # | Taps | Screens | Most choices | How |
+| --- | --- | --- | --- | --- |
+| 1 | 3 | 2 | 26 | Tap the hours, A day off or different hours, Save; or the one sentence "We're closed Friday" alone, which is how it meets its budget |
+| 2 | 2 | 1 | 26 | Tap the hours, Save (46 choices before: the hours have a screen of their own) |
+| 3 | 2 | 1 | 6 | Tap the announcement, Done; its last day is in the same card |
+
+Social links and Areas served (19 and 23) keep their 4 taps; the most choices on their screen went from 47 to 29.
 
 **After PR 5 (lists, on the page).** 27 jobs can be done and 23 meet their budget. Jobs 6, 9, 12, 16, 27 and 28 can be done for the
 first time. Two of the jobs this pull request changed stay one tap over: 9 (a review: the box for their name and the tick are each

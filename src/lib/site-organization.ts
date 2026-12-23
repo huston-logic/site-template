@@ -1,4 +1,6 @@
 import { siteConfig } from "@/content/site";
+import { todayIn } from "../settings/notice";
+import { siteConfig as base } from "../../site.config";
 import { getBrand, getBusiness } from "./settings";
 import { buildOrganizationJsonLd, type OrganizationJsonLd } from "./organization-jsonld";
 
@@ -23,5 +25,6 @@ export function organizationJsonLd(): OrganizationJsonLd | null {
     sameAs: [...business.social.map((link) => link.url), ...(business.listings ?? [])],
     address: staffed ? business.address : null,
     hours: staffed ? business.hours : null,
+    specialHours: staffed && business.specialHours ? { list: business.specialHours, today: todayIn(base.business.timeZone, new Date()) } : null,
   });
 }

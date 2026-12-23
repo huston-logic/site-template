@@ -22,6 +22,8 @@ export type EditableImage = { pointer: string; kind: "image"; label: string; sha
 /** A day (`date`, written YYYY-MM-DD), or a day and a time (`datetime`, YYYY-MM-DDTHH:MM; with `dayAlone` the time may be left out). */
 export type EditableDate = { pointer: string; kind: "date" | "datetime"; label: string; required: boolean; dayAlone?: true } & Partial<OwnerNames>;
 export type EditableField = EditableText | EditableImage | EditableDate;
+/** A document's field (doc-fields.ts): the same kinds; the announcement's last day has no element of its own on a page. */
+export type EditableDocField = EditableField;
 
 /** The fields an ask may change: words and photos. A day is only ever picked by the owner. */
 export const isAskable = <F extends EditableField>(field: F): field is F & (EditableText | EditableImage) => field.kind === "text" || field.kind === "image";

@@ -8,9 +8,9 @@ const over = (ceiling: number, taps: string): Ceiling => ({ ceiling, reason: `to
 const cannot = (reason: string): Ceiling => ({ ceiling: null, reason });
 
 export const CEILINGS: Record<string, Ceiling> = {
-  "closed-day": cannot("hours are weekly only, and the announcement cannot be edited"),
+  "closed-day": { ceiling: 3, sentence: true, reason: "the hours, A day off or different hours, Save; one sentence in the ask line does it alone" },
   "regular-hours": within(2),
-  announcement: cannot('the announcement says "Huston Logic can change it for you", and has no end date'),
+  announcement: within(2),
   "fix-words": within(2),
   "swap-photo": within(2),
   "change-price": within(2),

@@ -5,12 +5,12 @@ import { defineBlock, type Fields } from "../blocks/schema.ts";
 import { collections } from "../collections/definitions.ts";
 import { VOICE_FIELDS } from "../settings/voice.ts";
 import { docEditableFields } from "./doc-fields.ts";
-import { blockFields, type EditableField } from "./fields.ts";
+import { blockFields, type EditableDocField } from "./fields.ts";
 import { newItemFields } from "./new-item.ts";
 import { OWNER_WORDS, aThing, boxName, changeName, comesDownLine, endsNote, endsRow, distinctNames, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
 
 const text = (pointer: string, more: Partial<Parameters<typeof ownerWord>[0]> = {}): string => ownerWord({ kind: "text", pointer, label: "A label", ...more });
-const wordOf = (fields: EditableField[], pointer: string): string | undefined => fields.find((field) => field.pointer === pointer)?.word;
+const wordOf = (fields: EditableDocField[], pointer: string): string | undefined => fields.find((field) => field.pointer === pointer)?.word;
 const block = (type: string) => {
   const definition = registry.find((entry) => entry.type === type);
   assert.ok(definition, type);
@@ -140,7 +140,7 @@ test("where a button goes is said as its owner would say it", () => {
 });
 
 test("no two fields of one thing share a change name, over every section, collection and settings document", () => {
-  const names = (what: string, fields: EditableField[]) => {
+  const names = (what: string, fields: EditableDocField[]) => {
     const all = fields.map(changeName);
     assert.deepEqual(all.filter((name, at) => all.indexOf(name) !== at), [], what);
   };

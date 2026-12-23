@@ -141,3 +141,10 @@ test("telHref strips separators and keeps a leading +", () => {
   assert.equal(telHref("[[Phone number]]"), null);
   assert.equal(telHref("call us"), null);
 });
+
+test("specialHours: optional; a broken entry is named, an ended or far-off one is left to the editor", () => {
+  assert.deepEqual(validateBusiness({ ...good, specialHours: [{ from: "2020-12-24", to: "2020-12-24", closed: true }, { from: "2099-12-31", to: "2099-12-31", opens: "09:00", closes: "13:00" }] }, ctx), []);
+  assert.deepEqual(validateBusiness({ ...good, specialHours: [] }, ctx), []);
+  assert.ok(validateBusiness({ ...good, specialHours: [{ from: "2026-12-24", to: "2026-12-24", closed: true, why: "x" }] }, ctx).some((m) => /"specialHours": "why" is not part of/.test(m)));
+  assert.equal(validateBusiness({ ...good, specialHours: "closed" }, ctx).length, 1);
+});

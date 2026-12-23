@@ -4,6 +4,7 @@ import type { BusinessData } from "../settings/business.ts";
 import type { NoticeData } from "../settings/notice.ts";
 import { businessDetailsView, contactLines, logoImage, noticeToShow, socialLinks } from "./chrome-view.ts";
 
+const TODAY = "2026-12-01";
 const business: BusinessData = {
   name: "Maple Dental",
   phone: "+1 (555) 014-2000",
@@ -51,7 +52,7 @@ test("empty lines are left out and a placeholder shows its text with no link", (
 });
 
 test("business details: empty address lines dropped, hours grouped, note trimmed", () => {
-  const view = businessDetailsView(business);
+  const view = businessDetailsView(business, TODAY);
   assert.deepEqual(view.address, ["12 Main Street", "Springfield"]);
   assert.deepEqual(view.hours, [
     { days: "Monday to Thursday", time: "9 am to 5 pm" },
@@ -60,8 +61,19 @@ test("business details: empty address lines dropped, hours grouped, note trimmed
   ]);
   assert.equal(view.hoursNote, "Closed on public holidays");
   assert.equal(view.contact.length, 2);
-  const bare = businessDetailsView({ ...business, address: [], phone: "", email: "", hours: null, hoursNote: undefined });
-  assert.deepEqual(bare, { address: [], contact: [], hours: [], hoursNote: null });
+  const bare = businessDetailsView({ ...business, address: [], phone: "", email: "", hours: null, hoursNote: undefined }, TODAY);
+  assert.deepEqual(bare, { address: [], contact: [], hours: [], specialHours: [], hoursNote: null });
+});
+
+test("special hours show under the weekly rows until their last day has passed, and never on a site that shows no hours", () => {
+  const specialHours: BusinessData["specialHours"] = [{ from: "2026-12-31", to: "2026-12-31", opens: "09:00", closes: "13:00" }, { from: "2026-12-24", to: "2026-12-26", closed: true }, { from: "2026-11-26", to: "2026-11-26", closed: true }];
+  assert.deepEqual(businessDetailsView({ ...business, specialHours }, TODAY).specialHours, [
+    { days: "Thursday, December 24 to Saturday, December 26", time: "closed" },
+    { days: "Thursday, December 31", time: "9 am to 1 pm" },
+  ]);
+  assert.equal(businessDetailsView({ ...business, specialHours }, "2026-12-27").specialHours.length, 1);
+  assert.deepEqual(businessDetailsView({ ...business, hours: null, specialHours }, TODAY).specialHours, []);
+  assert.deepEqual(businessDetailsView(business, TODAY).specialHours, []);
 });
 
 test("the notice shows only while it has text and its last day has not passed in the site's time zone", () => {

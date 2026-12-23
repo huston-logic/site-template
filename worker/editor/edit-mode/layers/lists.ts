@@ -574,7 +574,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       };
     }
     var ctx = ctxFor(t);
-    if (!ctx || !(typedKind(ctx) || /^(photo|logo|hours|piece|docform|outdoc)$/.test(ctx.kind))) return null;
+    if (!ctx || !(typedKind(ctx) || /^(photo|logo|hours|closure|announcement|piece|docform|outdoc)$/.test(ctx.kind))) return null;
     return function () {
       var node = t;
       if (!t.isConnected && ctx.slot) slots.forEach(function (s) { if (s.full === ctx.slot.full && s.node.isConnected) node = s.node; });
@@ -838,7 +838,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     line1.id = "hl-day-line";
     line1.setAttribute("role", "status");
     var tell = function () {
-      line1.textContent = ends && day.value ? HLWords.endsNote(day.value, siteToday(), !!(st && st.timed === true)) : "";
+      line1.textContent = ends && day.value ? HLWords.endsNote(day.value, siteToday(), comesDownAlone()) : "";
       line1.hidden = line1.textContent === "";
       if (session) session.measure = true;
     };

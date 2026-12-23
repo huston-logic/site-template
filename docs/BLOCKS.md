@@ -355,6 +355,7 @@ The business details every page can show: name, phone, email, address, hours and
 | `email` | yes | One email address. "" for none. |
 | `address` | yes | Up to 4 address lines, each up to 80 characters. [] for none. |
 | `hours` | yes | null (no hours shown) or all seven days (monday, tuesday, wednesday, thursday, friday, saturday, sunday), each "closed" or { "opens": "09:00", "closes": "17:00" } in 24-hour time, closing after opening. |
+| `specialHours` | no | Days off and days with different hours, up to 30, each { "from", "to", "closed": true } or { "from", "to", "opens", "closes" }: the first and last day as YYYY-MM-DD (the same day for one day), times in 24-hour time, no day in two entries. A "label" of up to 40 characters is optional. They show under the weekly hours until the last day has passed. |
 | `hoursNote` | no | A note under the hours, up to 120 characters. |
 | `social` | yes | Up to 8 links, each { "network", "url" }. Networks: instagram, facebook, linkedin, youtube, tiktok, x, pinterest, threads. The address must be https:// and on that network's own site. |
 

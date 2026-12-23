@@ -16,6 +16,7 @@ import {
 } from "../src/catalog/schema.ts";
 import { LOGO_MAX_RATIO, LOGO_MIN_HEIGHT, LOGO_MIN_WIDTH } from "../src/settings/brand.ts";
 import { SOCIAL_NETWORKS, WEEKDAYS } from "../src/settings/business.ts";
+import { SPECIAL_HOURS_MAX, SPECIAL_LABEL_MAX } from "../src/settings/special-hours.ts";
 import { ACTION_STYLES, BOOKING_LINK, CONTACT_PATH, GENERIC_ALT_WORDS, MENU_PLACES, REQUIRED_LIVE, RESERVED_PATHS } from "../src/blocks/schema.ts";
 import { DESCRIPTION_MAX, MAX_BLOCKS, MAX_HEADER_LINKS, MENU_LABEL_MAX, PAGE_KEYS, TITLE_MAX } from "../src/blocks/validate.ts";
 
@@ -200,6 +201,11 @@ export function buildSettings() {
         { name: "email", required: true, rule: 'One email address. "" for none.' },
         { name: "address", required: true, rule: "Up to 4 address lines, each up to 80 characters. [] for none." },
         { name: "hours", required: true, rule: `null (no hours shown) or all seven days (${WEEKDAYS.join(", ")}), each "closed" or { "opens": "09:00", "closes": "17:00" } in 24-hour time, closing after opening.` },
+        {
+          name: "specialHours",
+          required: false,
+          rule: `Days off and days with different hours, up to ${SPECIAL_HOURS_MAX}, each { "from", "to", "closed": true } or { "from", "to", "opens", "closes" }: the first and last day as YYYY-MM-DD (the same day for one day), times in 24-hour time, no day in two entries. A "label" of up to ${SPECIAL_LABEL_MAX} characters is optional. They show under the weekly hours until the last day has passed.`,
+        },
         { name: "hoursNote", required: false, rule: "A note under the hours, up to 120 characters." },
         { name: "social", required: true, rule: `Up to 8 links, each { "network", "url" }. Networks: ${SOCIAL_NETWORKS.map((n) => n.id).join(", ")}. The address must be https:// and on that network's own site.` },
       ],

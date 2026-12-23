@@ -15,7 +15,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   if (window.__hlEditLoaded) return;
   window.__hlEditLoaded = true;
   var BOOT = HL_EDIT_BOOT;
-  /* The rules shared with the Worker, each a plain variable of this function (scripts/shared-rules.mjs): HLWords, HLPrice, HLWhen, HLEnds. */
+  /* The rules shared with the Worker, each a plain variable of this function (scripts/shared-rules.mjs): HLWords, HLPrice, HLWhen, HLEnds, HLDayOff, HLClosure. */
 /*HL_SHARED*/
   /* The editor's own look: one fixed palette, apart from the site's brand (build 5, P8). */
   var C = { ink: "#1f1b2d", muted: "#4b4560", white: "#ffffff", soft: "#f3f0ff", line: "#d9d3ea", edge: "#7c7396", acc: "#6d28d9", acc2: "#5b21b6", warn: "#b42318", good: "#067647" };
@@ -147,7 +147,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A change was kept: one line says so and says what happens next. A step that leaves nothing to publish, and Undo, say their own words. */
   function noteSaved(name, body, res) {
-    if (!/^(draft|layout|page|catalog\/(save|new|status))$/.test(String(name)) || !res || res.ok === false || res.count === 0 || (body && body.targets)) return;
+    if (!/^(draft|closure|layout|page|catalog\/(save|new|status))$/.test(String(name)) || !res || res.ok === false || res.count === 0 || (body && body.targets)) return;
     hintDone();
     if (ui.savedTimer) window.clearTimeout(ui.savedTimer);
     ui.savedTimer = 0;
@@ -859,7 +859,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return known[e.page] ? e.page + e.pointer : null;
   }
   function ingest(res) {
-    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business", "showsHours", "google"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
     edits = {};
@@ -958,11 +958,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "label.fld{display:block;font-weight:600;margin:12px 0 4px}",
       "legend.fld{font-weight:600;padding:0 4px}",
       "h3.part{font-size:1.0625rem;line-height:1.3;margin:14px 0 4px}",
-      /* A day is one row: its name and Open on top, then opens and closes side by side, so the two times line up day after day. */
-      ".hrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:4px 10px;border-top:1px solid " + C.line + ";padding:6px 0}",
-      ".hrow .dn{font-weight:600}",
-      ".hrow label.tm{display:flex;flex-direction:column;font-size:.875rem;color:" + C.muted + "}",
-      "input[type=time]{min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
+      "input[type=time],input[type=date]{min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
       "input[type=tel],input[type=email],input[type=url],input[type=text]{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
       "input[type=checkbox]{width:20px;height:20px}",
       ".sbar{background:" + C.soft + ";color:" + C.ink + ";border:2px solid " + C.line + ";border-radius:16px;margin:8px 12px;padding:8px 12px;font:16px/1.4 system-ui,sans-serif}",
@@ -2648,7 +2644,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     var link = t.closest("a[href]");
     var sameLink = link && sameSite(link) ? link : null;
-    var hours = t.closest('[data-hl-doc="settings:business"] [data-hl-f="/hours"]');
+    var hours = t.closest('[data-hl-doc="settings:business"] [data-hl-f="/hours"],[data-hl-doc="settings:business"] [data-hl-f="/specialHours"]');
     if (link && link.hasAttribute("data-hl-logo") && link.querySelector("img") && brandOf()) {
       ctx.kind = "logo";
       ctx.mark = link;
@@ -2657,6 +2653,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     } else if (hours && st && st.business) {
       ctx.kind = "hours";
       ctx.mark = hours;
+      ctx.node = hours;
       ctx.heading = "These hours";
     } else if (slot) ctx = slotCtx(slot);
     else if (t.closest("summary")) return null;
@@ -2950,7 +2947,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.sub.hidden = sh.sub.textContent === "";
     sh.err = el("p", "err");
     sh.err.setAttribute("role", "alert");
-    /* Three things have a screen of their own already: it is the thing's screen, with the quiet row under it. */
+    /* Two things have a screen of their own already: it is the thing's screen, with the quiet row under it. The hours and the announcement have theirs in the hours layer. */
     if (ctx.kind === "logo") {
       var fixed = brandOf().fixed;
       sh.mainId = fixed ? "style" : "logo";
@@ -2965,17 +2962,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ctx.kind === "docform") {
       sh.mainId = "add-doc";
       addDocView(ctx.col, ctx.fresh);
-      return;
-    }
-    if (ctx.kind === "hours") {
-      sh.mainId = "business";
-      businessView(ctx);
-      var hoursBox = sh.body.querySelector("#hl-biz-nohours");
-      if (hoursBox) {
-        /* The sheet's own body is scrolled, never the sheet: its heading and Close stay where they are. */
-        sh.body.scrollTop += (hoursBox.closest("fieldset,[role=group]") || hoursBox).getBoundingClientRect().top - sh.body.getBoundingClientRect().top;
-        hoursBox.focus({ preventScroll: true });
-      }
       return;
     }
     var body = sh.body;
@@ -5155,6 +5141,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
       return g;
     };
 
+    /* The hours and the announcement have screens of their own (the hours layer). */
+    nodes.push(hoursWays(ctx, leaveBusiness));
+
     /* Facts */
     var F = biz.facts;
     var gf = part("facts", "Facts");
@@ -5192,87 +5181,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     } };
     facts.push(addr);
     var area = txt("serviceArea", "Service area", "/serviceArea", F.serviceArea, FACT_MAX.serviceArea, "text");
-    void area;
 
-    /* Opening hours: seven rows, and a box to show none. */
-    var hoursBase = normHours(F.hours);
-    var hg = el("fieldset", "");
-    var lg = el("legend", "fld", "Opening hours");
-    hg.appendChild(lg);
-    var none = el("input", "");
-    none.setAttribute("type", "checkbox");
-    none.id = "hl-biz-nohours";
-    none.checked = hoursBase === null;
-    var noneLab = el("label", "opt");
-    noneLab.setAttribute("for", none.id);
-    noneLab.appendChild(none);
-    noneLab.appendChild(el("span", "", "Don't show opening hours"));
-    hg.appendChild(noneLab);
-    var hrows = {};
-    DAYS.forEach(function (d) {
-      var cur = hoursBase ? hoursBase[d] : "closed";
-      var open = cur !== "closed";
-      var row = el("div", "hrow");
-      var dn = el("span", "dn", cap(d));
-      var oid = "hl-biz-open-" + d;
-      var cb = el("input", "");
-      cb.setAttribute("type", "checkbox");
-      cb.id = oid;
-      cb.setAttribute("aria-label", cap(d) + " open");
-      cb.checked = open;
-      var ol = el("label", "opt");
-      ol.setAttribute("for", oid);
-      ol.appendChild(cb);
-      ol.appendChild(el("span", "", "Open"));
-      var ti = function (which, v) {
-        var tl = el("label", "tm", cap(d) + " " + which);
-        var inp = el("input", "");
-        inp.setAttribute("type", "time");
-        inp.id = "hl-biz-" + which + "-" + d;
-        tl.setAttribute("for", inp.id);
-        inp.value = v;
-        tl.appendChild(inp);
-        return { label: tl, input: inp };
-      };
-      var o = ti("opens", open ? cur.opens : "09:00");
-      var c = ti("closes", open ? cur.closes : "17:00");
-      var sync = function () {
-        o.input.disabled = !cb.checked || none.checked;
-        c.input.disabled = !cb.checked || none.checked;
-        cb.disabled = none.checked;
-      };
-      cb.addEventListener("change", sync);
-      none.addEventListener("change", sync);
-      row.appendChild(dn);
-      row.appendChild(ol);
-      row.appendChild(o.label);
-      row.appendChild(c.label);
-      hg.appendChild(row);
-      hrows[d] = { cb: cb, o: o.input, c: c.input, sync: sync };
-      sync();
-    });
-    gf.appendChild(hg);
-    var hoursErr = errNode([]);
-    hg.appendChild(hoursErr);
-    if (!document.querySelector('[data-hl-doc="settings:business"] [data-hl-f="/hours"]')) hg.appendChild(el("p", "help", "Opening hours show on the page once you publish."));
-    var hoursF = { key: "hours", pointer: "/hours", err: hoursErr, group: hg, input: none, label: "Opening hours", base: JSON.stringify(hoursBase), ser: JSON.stringify, read: function () {
-      if (none.checked) return null;
-      var out = {};
-      DAYS.forEach(function (d) {
-        var r = hrows[d];
-        out[d] = r.cb.checked ? { opens: r.o.value, closes: r.c.value } : "closed";
-      });
-      return out;
-    }, target: function (msg) {
-      var first = null;
-      for (var i = 0; i < DAYS.length; i++) {
-        var r = hrows[DAYS[i]];
-        if (!first && r.cb.checked) first = r.o;
-        if (msg.indexOf(cap(DAYS[i])) >= 0 && r.cb.checked) return /real times/.test(msg) ? r.o : r.c;
-      }
-      return first || hrows.monday.o;
-    } };
-    facts.push(hoursF);
     txt("hoursNote", "Note about hours", "/hoursNote", F.hoursNote, FACT_MAX.hoursNote, "text");
 
     /* Social links: one https:// field for each network. */
@@ -5298,7 +5207,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sg.appendChild(el("p", "help", "Social links show in the footer once you publish."));
     gf.appendChild(sg);
     var socialBase = JSON.stringify(readSocial());
-    facts.push({ key: "social", pointer: "/social", err: socErr, input: socials.length ? socials[0].input : none, label: "Social links", base: socialBase, ser: JSON.stringify, read: readSocial, target: function (msg) {
+    facts.push({ key: "social", pointer: "/social", err: socErr, input: socials.length ? socials[0].input : area.input, label: "Social links", base: socialBase, ser: JSON.stringify, read: readSocial, target: function (msg) {
       var net = (biz.networks || []).filter(function (n) { return msg.indexOf(n.label) >= 0; })[0];
       var hit = net ? socials.filter(function (sf) { return sf.key === net.id; })[0] : null;
       var filled = socials.filter(function (sf) { return sf.input.value.trim() !== ""; })[0];
@@ -5315,6 +5224,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     });
     var actsF = el("div", "acts");
     actsF.appendChild(saveFacts);
+    var onGoogle = googleLink();
+    onGoogle.hidden = true;
+    actsF.appendChild(onGoogle);
     gf.appendChild(actsF);
 
     /* Voice */
@@ -5338,8 +5250,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
     actsV.appendChild(saveVoice);
     gv.appendChild(actsV);
 
+    /* Another screen takes this one's place: what was typed is saved first, and what cannot be saved keeps this screen, with the reason. */
+    function leaveBusiness(btn, next) {
+      var changed = function (f) { return f.ser(f.read()) !== f.base; };
+      var todoF = facts.filter(changed);
+      var todoV = voices.filter(changed);
+      facts.concat(voices).forEach(clearRefusal);
+      var voice = function () { if (todoV.length) runSaves("settings:voice", todoV, btn, next); else next(); };
+      if (todoF.length) runSaves("settings:business", todoF, btn, voice); else voice();
+    }
     /* One draft call for each changed field, in order; a refusal shows next to its field and the others still save. */
-    var runSaves = function (page, todo, btn) {
+    var runSaves = function (page, todo, btn, next) {
       btn.setAttribute("aria-disabled", "true");
       var failedOne = null;
       var saved = 0;
@@ -5355,6 +5276,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
               showNear(failedOne.focusNode);
               return;
             }
+            if (next) { if (sh.open && sh.view === "business") next(); return; }
             announce("Saved, not published.");
             btn.focus({ preventScroll: true });
             showNear(btn);
@@ -5375,6 +5297,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
           if (st) st.draft.count = res.count;
           saved += 1;
           f.base = f.ser(value);
+          if (f.key === "phone" || f.key === "address") onGoogle.hidden = false;
           return step();
         });
       };
@@ -6244,13 +6167,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
       announce(ui.also.firstChild.textContent);
     }, 0);
   }
+  /* Nothing to offer after a save of words: a layer may have a line of its own to show there. */
+  function offerNone(target) { void target; }
+  /* The offer is about to show: a layer may add to it. */
+  function offerWith(target, box) { void target; void box; }
   /* The words (or a button's look) that were just replaced: where else they still stand exactly, offered in one quiet line above the bar. It goes at the next tap. */
   function offerSame(target, old, next) {
     dropAlso(true);
     var oldText = typeof old === "string" ? old.trim() : "";
-    if (oldText === "" || typeof next !== "string" || next.trim() === "" || oldText === next.trim()) return;
+    if (oldText === "" || typeof next !== "string" || next.trim() === "" || oldText === next.trim()) { offerNone(target); return; }
     api("POST", "/owner/edit/same", { value: oldText, page: target.page, pointer: target.pointer }).then(function (res) {
-      if (!res || !res.ok || !Array.isArray(res.places) || res.places.length === 0 || res.total > SAME_MAX || dead) return;
+      if (!res || !res.ok || !Array.isArray(res.places) || res.places.length === 0 || res.total > SAME_MAX || dead) { offerNone(target); return; }
       var places = res.places;
       var one = places.length === 1;
       var box = el("div", "ol");
@@ -6267,6 +6194,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       go.setAttribute("data-act", "also");
       box.appendChild(p);
       box.appendChild(go);
+      offerWith(target, box);
       ui.alsoWaits = box;
       showAlso();
     }).catch(function () { /* the save itself is done; the offer is only a help */ });
@@ -6502,6 +6430,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         main.appendChild(a);
       } else main.appendChild(el("span", "cmain", row.text));
       if (row.note) main.appendChild(el("span", "cnote", row.note));
+      (row.parts || []).forEach(function (part) { main.appendChild(el("span", "cpart", part)); });
       main.appendChild(el("span", "cwhere", row.where));
       li.appendChild(main);
       if (opts.back && row.back) {

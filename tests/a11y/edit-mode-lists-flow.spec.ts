@@ -13,8 +13,16 @@ const add = (page: Page, name: string): Locator => page.getByRole("button", { na
 const closed = async (page: Page): Promise<void> => expect(page.locator("dialog[open]")).toHaveCount(0);
 const ready = async (page: Page): Promise<void> => expect(bar(page).getByText("No changes yet")).toBeVisible();
 async function tapAt(page: Page, target: Locator, touch: boolean): Promise<void> {
-  const box = (await target.boundingBox())!;
-  const at = { x: box.x + Math.min(12, box.width / 2), y: box.y + box.height / 2 };
+  // The card keeps its line in sight, which can move the page for a moment: wait until the target stands still.
+  let box = { x: 0, y: -1e6, width: 0, height: 0 };
+  await expect
+    .poll(async () => {
+      const last = box.y;
+      box = (await target.boundingBox())!;
+      return Math.abs(box.y - last);
+    }, { intervals: [250] })
+    .toBeLessThan(1);
+  const at = { x: box.x + Math.min(12, box.width / 2), y: box.y + Math.min(40, box.height / 2) };
   if (touch) await page.touchscreen.tap(at.x, at.y);
   else await page.mouse.click(at.x, at.y);
 }
@@ -51,9 +59,13 @@ test("one tap goes from words to other words and to a photo; an empty line stays
   await expect(from).toHaveText("Bea Coles");
   if (touch) await expect(label(page)).toHaveText("Role");
   else await expect(next).toBeFocused();
-  // On to a photo, which opens its own sheet.
+  // From the heading on to a photo below it (a card keeps its own line just under itself, so what stands above is behind it).
+  await page.keyboard.press("Escape");
+  await closed(page);
+  const heading = team.locator('[data-hl-f="/heading"]');
+  await heading.evaluate((node) => node.scrollIntoView({ block: "start", behavior: "instant" }));
+  await press(heading, touch);
   const photo = team.locator("img").first();
-  await center(photo);
   await tapAt(page, photo, touch);
   await expect(sheet(page, "Photo")).toBeVisible();
 });

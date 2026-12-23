@@ -209,7 +209,7 @@ test("the catalog has a Collections section: every kind with fields, limits, sor
 test("the catalog has a Settings section: business, brand (roles, contrast, fonts) and notice", () => {
   const catalog = buildCatalog([hero]);
   const { business, brand, notice } = catalog.settings;
-  assert.deepEqual(business.fields.map((f) => f.name), ["name", "phone", "email", "address", "hours", "hoursNote", "social"]);
+  assert.deepEqual(business.fields.map((f) => f.name), ["name", "phone", "email", "address", "hours", "specialHours", "hoursNote", "social"]);
   assert.deepEqual(brand.colorRoles.map((r) => r.role), ["brand", "accent", "neutrals"]);
   assert.deepEqual(brand.colorRoles[0].tokens, ["green", "greenDeep", "greenEdge", "tint", "glow", "mint"]);
   assert.deepEqual(Object.keys(brand.fonts), ["display", "body", "accent"]);

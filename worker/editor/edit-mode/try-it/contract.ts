@@ -3,7 +3,7 @@
 // Import-free at runtime (type imports only), so scripts/finish-build.mjs, the Worker and the tests can all load it.
 import type { AskModel } from "../ask/contract.ts";
 import type { BusinessState } from "../../../../src/edit-mode/business-state.ts";
-import type { EditableField } from "../../../../src/edit-mode/fields.ts";
+import type { EditableDocField, EditableField } from "../../../../src/edit-mode/fields.ts";
 import type { AddField } from "../../../../src/edit-mode/item-forms.ts";
 import type { NewItemField } from "../../../../src/edit-mode/new-item.ts";
 import type { OwnerNames } from "../../../../src/edit-mode/owner-words.ts";
@@ -70,6 +70,8 @@ export const TRY_IT_LIMITS = {
 
 /** One field in a page file, with its value there: build 1's state answer shape. */
 export type TryItField = EditableField & OwnerNames & { value: unknown };
+/** One field of a document, which may also be a date (the announcement's last day). */
+export type TryItDocField = EditableDocField & OwnerNames & { value: unknown };
 
 /** One block of a page file, for the sections bar (build 4): what it is and why it must stay, if it must. */
 export interface TryItLayoutEntry {
@@ -131,17 +133,19 @@ export interface TryItSite {
   can?: { reviews?: boolean };
 }
 
-/** One document in `/_try-it/docs.json` (a live post or team member, the business details): build 1's state answer shape for a document. */
+/** One document in `/_try-it/docs.json` (a live post or team member, the business details, the announcement): build 1's state answer shape for a document. */
 export interface TryItDoc {
-  /** `item:<kind>/<slug>` or `settings:business`, `settings:voice` or `facts:business` (src/edit-mode/doc-fields.ts). */
+  /** `item:<kind>/<slug>` or `settings:business`, `settings:notice`, `settings:voice` or `facts:business` (src/edit-mode/doc-fields.ts). */
   key: string;
-  fields: TryItField[];
+  fields: TryItDocField[];
   /** A team member's place in the list (the demo adds a new one after the highest). */
   order?: number;
   /** A video's or an episode's address (build 9, T2): the same shape as the state answer's `link`. */
   link?: { pointer: string; label: string; kind: "video" | "audio"; value: string; max: number };
   /** On the entry keyed `facts:business` only: the Business screen's facts and voice, published values (build 8). */
   business?: BusinessState;
+  /** On the same entry: what the hours screens say about the site, as the state answer's `showsHours`, `google` and `timed` do (build 12, 6.3 to 6.5). */
+  site?: { showsHours: boolean; google: string; timed: { auto: boolean } };
 }
 
 /** GET /api/try-it/ask while the demo ask is on: 200 with this; otherwise 404. */

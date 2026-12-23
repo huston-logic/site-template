@@ -1,0 +1,142 @@
+// A closure in one plain sentence, read with no AI and no credit (build 12, 6.3): "closed Friday", "we're closed December 24 to 26",
+// "open Friday 10 to 2". Only a sentence that is wholly understood counts; anything else is null and goes on as an ordinary ask, so
+// nothing is ever guessed from half a sentence. It imports only the special hours' rules, and its own names start with "closure", so it
+// can share one function scope with them (scripts/brand-judge.mjs).
+import { dayAfter, isDay, type SpecialHours } from "./special-hours.ts";
+
+export type ParsedClosure = { entry: SpecialHours } | { ask: string } | null;
+
+const CLOSURE_GONE = { ask: "That date doesn't exist." };
+/** A longer range is more likely misread than meant. */
+const CLOSURE_LONGEST = 60;
+/** A weekday and its date together ("Friday, December 25"): read only when the two agree. */
+const CLOSURE_BOTH = "(?:this )?(?:sun|mon|tues?|wed|thu(?:rs?)?|fri|sat|sunday|monday|tuesday|wednesday|thursday|friday|saturday) (?:[a-z]{3,9} \\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}/\\d{1,2})";
+const CLOSURE_DAY = `${CLOSURE_BOTH}|` + "today|tomorrow|(?:this )?(?:sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)|(?:this )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|[a-z]{3,9} \\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}/\\d{1,2}";
+const CLOSURE_DAYS = `(${CLOSURE_DAY})(?: (to|through|thru|and|-) (${CLOSURE_DAY}|\\d{1,2}(?:st|nd|rd|th)?))?`;
+const CLOSURE_TIME = "(\\d{1,2})(?::(\\d{2}))? ?(am|pm)?";
+const CLOSURE_CLOSED_RE = new RegExp(`^closed (?:on )?${CLOSURE_DAYS}$`);
+const CLOSURE_OPEN_RE = new RegExp(`^open (?:on )?${CLOSURE_DAYS} (?:from )?${CLOSURE_TIME} (?:to|-) ${CLOSURE_TIME}$`);
+const CLOSURE_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const CLOSURE_MONTH_RE = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/;
+const CLOSURE_WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+/** "for <words>" is a reason and is left out, unless its words say how long, how often or what part of the day. "for the holiday" and "for the holidays" at the end are always one. */
+const CLOSURE_NOT_A_REASON = /\d|\b(?:day|days|week|weeks|weekend|month|months|year|hour|hours|minutes|rest|now|good|ever|always|two|three|four|five|lunch|dinner|breakfast|morning|afternoon|evening|night|half|part|and|but|until|then|early|earlier|late|later|before|after|close|closing|open|opening|season|winter|spring|summer|autumn|fall|holidays)\b/;
+
+/** One day as it was written: a real date, "month-day" still without its year, or null when it is not a day. */
+type ClosureDay = { date: string } | { month: number; day: number; weekday?: number } | null;
+
+function closureDay(words: string, today: string): ClosureDay {
+  const text = words.replace(/^this /, "");
+  const both = new RegExp(`^(${CLOSURE_WEEK.join("|")})[a-z]* (.+)$`).exec(text);
+  if (both) {
+    const found = closureDay(both[2], today);
+    return found === null || "date" in found ? null : { ...found, weekday: CLOSURE_WEEK.indexOf(both[1]) };
+  }
+  if (text === "today") return { date: today };
+  if (text === "tomorrow") return { date: dayAfter(today, 1) };
+  const slash = /^(\d{1,2})\/(\d{1,2})$/.exec(text);
+  if (slash) return { month: Number(slash[1]), day: Number(slash[2]) };
+  const named = /^([a-z]+) (\d{1,2})/.exec(text);
+  if (named) return CLOSURE_MONTH_RE.test(named[1]) ? { month: CLOSURE_MONTHS.indexOf(named[1].slice(0, 3)) + 1, day: Number(named[2]) } : null;
+  const weekday = CLOSURE_WEEK.indexOf(text.slice(0, 3));
+  if (weekday < 0) return null;
+  const now = new Date(`${today}T00:00:00Z`).getUTCDay();
+  return { date: dayAfter(today, (weekday - now + 7) % 7) };
+}
+
+const closureDate = (year: number, month: number, day: number): string => `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+/** The day's next date on or after `from`: this year's, else next year's; null when neither is on the calendar. */
+function closureNext(found: { date: string } | { month: number; day: number }, from: string): string | null {
+  if ("date" in found) return found.date;
+  const year = Number(from.slice(0, 4));
+  const here = closureDate(year, found.month, found.day);
+  if (isDay(here) && here >= from) return here;
+  const next = closureDate(year + 1, found.month, found.day);
+  return isDay(next) ? next : null;
+}
+
+/** The first and last day a sentence names; null when it is not one run of days. */
+function closureRange(first: string, join: string | undefined, second: string | undefined, today: string): { from: string; to: string } | { ask: string } | null {
+  const start = closureDay(first, today);
+  if (start === null) return null;
+  const agrees = (found: { weekday?: number } | { date: string }, date: string): boolean => !("weekday" in found) || found.weekday === undefined || new Date(`${date}T00:00:00Z`).getUTCDay() === found.weekday;
+  let from = closureNext(start, today);
+  if (from === null) return CLOSURE_GONE;
+  if (join === undefined || second === undefined) return agrees(start, from) ? { from, to: from } : null;
+  const bare = /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(second);
+  if (bare && "date" in start) return null;
+  const end = bare && !("date" in start) ? { month: start.month, day: Number(bare[1]) } : closureDay(second, today);
+  if (end === null) return null;
+  // "Monday to Friday" may be every week, so a run of weekdays is read only as two days that follow each other.
+  if (join !== "and" && ("date" in start) !== ("date" in end)) return null;
+  if (join !== "and" && "date" in start && !/^(?:today|tomorrow)$/.test(first)) return null;
+  if (!("date" in start) && !("date" in end)) {
+    // A run that is under way: its first day has passed this year and its last has not.
+    const year = Number(today.slice(0, 4));
+    // Across New Year ("December 30 to January 2") it ends the year after it began, so today may be on either side of the 1st.
+    const wraps = end.month < start.month || (end.month === start.month && end.day < start.day);
+    for (const first of wraps ? [year - 1, year] : [year]) {
+      const began = closureDate(first, start.month, start.day);
+      const ends = closureDate(wraps ? first + 1 : first, end.month, end.day);
+      // A run longer than any closure ("January 5 to January 2") is not one that is under way.
+      if (isDay(began) && isDay(ends) && began < today && ends >= today && ends <= dayAfter(began, CLOSURE_LONGEST)) from = began;
+    }
+  }
+  let to = closureNext(end, from);
+  if (to === null) return CLOSURE_GONE;
+  // Two weekdays: the second is the one after the first ("Tuesday" after next Monday).
+  if ("date" in end && to < from) to = dayAfter(to, 7);
+  if (join === "and" && to !== dayAfter(from, 1)) return null;
+  if (!agrees(start, from) || !agrees(end, to)) return null;
+  return to < from || to > dayAfter(from, CLOSURE_LONGEST) ? null : { from, to };
+}
+
+type ClosureTime = { hour: number; minute: number; half: string | undefined };
+
+function closureTime(hour: string, minute: string | undefined, half: string | undefined): ClosureTime | null {
+  const time = { hour: Number(hour), minute: Number(minute ?? "0"), half };
+  return time.hour >= 1 && time.hour <= 12 && time.minute <= 59 ? time : null;
+}
+
+const closureMinutes = (time: ClosureTime, half: string): number => ((time.hour % 12) + (half === "pm" ? 12 : 0)) * 60 + time.minute;
+const closureClock = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/** Opening and closing times as a shop means them: with no "am" or "pm", 1 to 5 and 12 open after noon, and the closing time is the next one after opening. Null when it could be read two ways. */
+function closureTimes(open: ClosureTime, close: ClosureTime): { opens: string; closes: string } | null {
+  if (open.half === undefined && close.half === "pm" && open.hour >= 6 && open.hour < 12 && open.hour < close.hour && close.hour !== 12) return null;
+  const opens = closureMinutes(open, open.half ?? (open.hour <= 5 || open.hour === 12 ? "pm" : "am"));
+  let closes = closureMinutes(close, close.half ?? "am");
+  if (close.half === undefined && closes <= opens) closes += 720;
+  return closes > opens && closes < 1440 ? { opens: closureClock(opens), closes: closureClock(closes) } : null;
+}
+
+function closureWords(sentence: string): string {
+  let text = sentence.toLowerCase().replace(/[‘’]/g, "'").replace(/[–—]/g, "-");
+  text = text.replace(/\b([ap])\.? ?m\b\.?/g, "$1m").replace(/\bnoon\b/g, "12pm");
+  text = text.replace(/[.!,]+(?=\s|$)/g, " ").replace(/\s*-\s*/g, " - ").replace(/\s+/g, " ").trim();
+  text = text.replace(/^please /, "").replace(/ please$/, "").replace(/^(?:we're|we are|we'll be|we will be|the shop is|the shop will be) /, "").replace(/ please$/, "");
+  const reason = /^(.+?) for (.+)$/.exec(text);
+  return reason && (/^the holidays?$/.test(reason[2]) || !CLOSURE_NOT_A_REASON.test(reason[2])) ? reason[1] : text;
+}
+
+/**
+ * The days off or different hours a sentence asks for, as of `today`. A weekday is its next date (today itself on that weekday); a month
+ * and day already past means next year. `{ ask }` only for a date that is not on the calendar. Null: not understood, so an ordinary ask.
+ */
+export function parseClosure(sentence: string, today: string): ParsedClosure {
+  const text = closureWords(sentence);
+  const closed = CLOSURE_CLOSED_RE.exec(text);
+  if (closed) {
+    const range = closureRange(closed[1], closed[2], closed[3], today);
+    return range === null || "ask" in range ? range : { entry: { ...range, closed: true } };
+  }
+  const open = CLOSURE_OPEN_RE.exec(text);
+  if (!open) return null;
+  const range = closureRange(open[1], open[2], open[3], today);
+  if (range === null || "ask" in range) return range;
+  const first = closureTime(open[4], open[5], open[6]);
+  const last = closureTime(open[7], open[8], open[9]);
+  const times = first && last ? closureTimes(first, last) : null;
+  return times === null ? null : { entry: { ...range, ...times } };
+}

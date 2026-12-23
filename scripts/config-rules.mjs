@@ -389,6 +389,13 @@ export function wranglerText(c) {
   "triggers": { "crons": ["*/15 * * * *"] },
 `
       : "";
+  // The same timer for things that end on a date; booking's or PayPal's already runs it when either is on.
+  const timedTimer =
+    c.timed?.rebuild === true && bookingBindings === durableObjects && paypalTimer === ""
+      ? `  // Every 15 minutes: asks for a new build when something with a last day has ended (worker/timed.ts, docs/SECRETS.md).
+  "triggers": { "crons": ["*/15 * * * *"] },
+`
+      : "";
   const previewBooking = booking ? `,\n    "durable_objects": { "bindings": [{ "name": "BOOKING_LOCK", "class_name": "BookingLock" }] }` : "";
   const ratelimits = editor
     ? `[
@@ -413,7 +420,7 @@ ${signInLink}  // The Worker entry: the contact form on /api/*${editor ? " and t
   "secrets": {
     "required": [${secrets.map((name) => `"${name}"`).join(", ")}]
   },
-${kv}${uploadBindings}${paymentsImages}${bookingBindings}${paypalTimer}  "ratelimits": ${ratelimits},
+${kv}${uploadBindings}${paymentsImages}${bookingBindings}${paypalTimer}${timedTimer}  "ratelimits": ${ratelimits},
   // Invocation logs would store request metadata; the Worker's own log lines hold no personal data.
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // Worker Previews (branch previews) do not inherit the settings above, so they are repeated here.
@@ -514,6 +521,17 @@ function redemptionProblems(c) {
   return problems;
 }
 
+/** Problems with the `timed` setting (things with a last day come down on their own). Missing or `{ rebuild: false }` is off; on, a last day must end at the business's own midnight. */
+function timedProblems(c) {
+  const t = c.timed;
+  if (t === undefined) return [];
+  if (typeof t !== "object" || t === null || Array.isArray(t) || typeof t.rebuild !== "boolean") return ["site.config.ts  timed must be { rebuild: true } or { rebuild: false }"];
+  const extra = Object.keys(t).filter((key) => key !== "rebuild");
+  if (extra.length > 0) return [`site.config.ts  timed.${extra[0]} is not a setting. The one setting is timed.rebuild`];
+  if (t.rebuild && !zoneIsUsable(c.business?.timeZone)) return [`site.config.ts  timed.rebuild is true, but business.timeZone is ${JSON.stringify(c.business?.timeZone)}. Set the business's own time zone first, like "America/Chicago": a last day ends at its midnight`];
+  return [];
+}
+
 /** Problems with the `reports` group (the monthly note's Google readers). Missing, or both null, is off. */
 export function reportsProblems(r) {
   if (r === undefined || r === null) return [];
@@ -570,7 +588,7 @@ function contactPathProblems(c) {
 
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...motionProblems(c.motion), ...tryItProblems(c), ...trackingProblems(c.tracking), ...reportsProblems(c.reports)];
+  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...timedProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...motionProblems(c.motion), ...tryItProblems(c), ...trackingProblems(c.tracking), ...reportsProblems(c.reports)];
 }
 
 function siteProblems(c) {

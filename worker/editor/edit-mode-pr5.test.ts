@@ -36,7 +36,7 @@ const files = (): Record<string, string> => ({
   "src/content/collections/testimonials/kim.json": json({ status: "live", quote: "Lovely work.", name: "Kim", order: 1 }),
   "src/content/collections/team/ann.json": json({ status: "live", name: "Ann", role: "Potter", order: 1 }),
 });
-const make = (reviews = false): UploadsEditor => makeUploadsEditor({ github: seedSite(files()), config: { reviews, uploads: { ...DEFAULT_UPLOADS, enabled: true } } });
+const make = (reviews = false, timedAuto = false): UploadsEditor => makeUploadsEditor({ github: seedSite(files()), timedAuto, config: { reviews, uploads: { ...DEFAULT_UPLOADS, enabled: true } } });
 const state = async (t: UploadsEditor, docs: string[] = []): Promise<EditStateData> => {
   const result = await t.editor.editState(owner, "/help", docs);
   assert.ok(result.data, result.text);
@@ -256,6 +256,9 @@ test("a last day says what happens after it, and one that has passed says so but
   const pointer = "/blocks/3/content/endsOn";
   ok(await save(t, "/help", pointer, "2026-12-27"));
   assert.equal((await state(t)).draft.changes?.[0].note, "It shows through December 27. After that it comes down the next time you publish a change.");
+  const timed = make(false, true);
+  ok(await save(timed, "/help", pointer, "2026-12-27"));
+  assert.equal((await state(timed)).draft.changes?.[0].note, "It shows through December 27, then comes down by itself.");
   ok(await save(t, "/help", pointer, "2025-12-31"));
   const row = (await state(t)).draft.changes?.[0];
   assert.deepEqual([row?.text, row?.note], ["Special offer: ends December 31, 2025", "That day has passed. It comes down as soon as you publish."]);

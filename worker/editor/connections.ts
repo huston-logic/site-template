@@ -15,7 +15,7 @@ export interface ReportsSettings {
   searchConsoleSite: string | null;
 }
 
-export type ConnectionsConfig = Pick<WorkerConfig, "destination" | "sheetWriter" | "payments" | "booking"> & {
+export type ConnectionsConfig = Pick<WorkerConfig, "destination" | "sheetWriter" | "payments" | "booking" | "timed"> & {
   editor: { ask: { enabled: boolean } };
   reports?: ReportsSettings | null;
 };
@@ -57,11 +57,13 @@ const has = (present: Set<string>, names: string[]): boolean => names.every((nam
 
 const NOT_SET_UP = "Not set up yet. Huston Logic connects it.";
 
-export function connectionRows(config: ConnectionsConfig, present: Set<string>): ConnectionRow[] {
+/** `timedAuto` is the timer's own test of the deploy hook (`comesDownOnItsOwn`, worker/timed.ts), so the row never promises what the timer would refuse. */
+export function connectionRows(config: ConnectionsConfig, present: Set<string>, timedAuto = false): ConnectionRow[] {
   const forms = has(present, formSecrets(config));
   const payments = config.payments !== null && has(present, paymentSecrets(config));
   const booking = config.booking !== null && present.has("GOOGLE_SERVICE_ACCOUNT_KEY");
   const ask = config.editor.ask.enabled && present.has("ANTHROPIC_API_KEY");
+  const timed = config.timed?.rebuild === true && timedAuto;
   const reports = config.reports ?? null;
   return [
     { name: "Form messages", connected: forms, line: forms ? "Messages from your contact form reach you." : "Not set up yet. Huston Logic connects it." },
@@ -69,5 +71,6 @@ export function connectionRows(config: ConnectionsConfig, present: Set<string>):
     { name: "Payments", connected: payments, line: payments ? "Your site can take payments." : config.payments === null ? "Not turned on for this site." : NOT_SET_UP },
     { name: "Booking", connected: booking, line: booking ? "Your calendar is connected for bookings." : config.booking === null ? "Not turned on for this site." : NOT_SET_UP },
     { name: "Ask box", connected: ask, line: ask ? "The ask box in Edit mode is on." : config.editor.ask.enabled ? NOT_SET_UP : "Not turned on for this site." },
+    { name: "Comes down on its own", connected: timed, line: timed ? "Announcements, days off, different hours and events leave your site after their last day." : config.timed?.rebuild === true ? NOT_SET_UP : "Not turned on for this site." },
   ];
 }

@@ -15,8 +15,16 @@ const closed = async (page: Page): Promise<void> => expect(page.locator("dialog[
 const nextYear = new Date().getFullYear() + 1;
 /** A real tap or click where `target` is on the screen, whatever stands over it: a card makes the page behind it inert. */
 async function tapAt(page: Page, target: Locator, touch: boolean): Promise<void> {
-  const box = (await target.boundingBox())!;
-  const at = { x: box.x + Math.min(12, box.width / 2), y: box.y + box.height / 2 };
+  // The card keeps its line in sight, which can move the page for a moment: wait until the target stands still.
+  let box = { x: 0, y: -1e6, width: 0, height: 0 };
+  await expect
+    .poll(async () => {
+      const last = box.y;
+      box = (await target.boundingBox())!;
+      return Math.abs(box.y - last);
+    }, { intervals: [250] })
+    .toBeLessThan(1);
+  const at = { x: box.x + Math.min(12, box.width / 2), y: box.y + Math.min(40, box.height / 2) };
   if (touch) await page.touchscreen.tap(at.x, at.y);
   else await page.mouse.click(at.x, at.y);
 }
