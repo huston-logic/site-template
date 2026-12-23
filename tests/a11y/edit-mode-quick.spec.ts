@@ -86,7 +86,7 @@ test("a job with a screen opens it at its field, and Back returns to the list", 
   const facts: [string, string, (dlg: Locator) => Locator][] = [
     ["contact-details", "Phone, email and address", (d) => d.getByRole("textbox", { name: "Phone", exact: true })],
     ["social-links", "Social media links", (d) => d.getByRole("textbox", { name: "Instagram", exact: true })],
-    ["areas-served", "Towns and areas you serve", (d) => d.getByRole("textbox", { name: "Service area" })],
+    ["areas-served", "Towns and areas you serve", (d) => d.getByRole("textbox", { name: "Towns and areas you serve" })],
     ["closed-day", "Closed or different hours", (d) => d.getByLabel("Which day?")],
     ["regular-hours", "Hours", (d) => d.getByRole("button", { name: "A day off or different hours" })],
     ["announcement", "Announcement", (d) => d.getByRole("textbox", { name: "Words" })],
@@ -299,4 +299,29 @@ test("Publish stays last and the one filled button, with Quick changes first", a
   await box.press("Enter");
   await expect(bar(page).getByRole("button")).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
   if (touch) await press(bar(page).getByRole("button", { name: "Quick changes" }), touch);
+});
+
+test("a price list job points only inside the price list, on the page that has it", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const files = pageFiles();
+  const services = JSON.parse(files["src/content/pages/services.json"]!) as { blocks: unknown[] };
+  services.blocks.splice(1, 0, { type: "price-list", content: registry.find((def) => def.type === "price-list")!.example });
+  await ownerSession(page, context, browserName, { ...files, "src/content/pages/services.json": JSON.stringify(services) });
+  await open(page, "/");
+  await openList(page, touch);
+  await choose(page, "price-list-item", touch);
+  await expect(page).toHaveURL(/\/services\/?$/);
+  await expect(page.getByText("Tap the price you want to change.")).toBeVisible();
+});
+
+test("on the page with the price list, only its prices wear a ring", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openOwnerDemo(page, browserName, ["highlights", "price-list"]);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await openList(page, touch);
+  await choose(page, "price-list-item", touch);
+  await expect(page.getByText("Tap the price you want to change.")).toBeVisible();
+  const inside = await page.locator('[data-block="price-list"] [data-hl-point]').count();
+  expect(inside).toBeGreaterThan(0);
+  await expect(page.locator("[data-hl-point]")).toHaveCount(inside);
 });

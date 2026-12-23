@@ -100,20 +100,26 @@ test("on the site's own pages a job goes to the page that has its thing", async 
   expectNoWrites(seen);
 });
 
-test("a typed sentence the demo cannot run offers the job it names", async ({ page }, testInfo) => {
+test("a typed sentence the demo cannot run offers the job it names, or says plainly it asks the AI", async ({ page }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);
   await open(page, "/blocks/sample?try-it");
   await openList(page, touch);
   const box = list(page).getByRole("textbox", { name: "Say it in a sentence", exact: true });
+  const send = list(page).getByRole("button", { name: "Send", exact: true });
+  // Nothing matches: no samples are on this screen, so none are promised.
+  await box.fill("make everything feel like spring");
+  await activate(page, send, touch);
+  await expect(list(page).locator("#hl-line-status")).toHaveText("On your own site, this asks the AI.");
+  await expect(list(page).locator('[data-act="own-job"]')).toHaveCount(0);
   await box.fill("We have a new Instagram page");
-  await activate(page, list(page).getByRole("button", { name: "Send", exact: true }), touch);
-  const ask = sheet(page);
-  await expect(ask.getByText("On your own site, this asks the AI. Try a sample below.")).toBeVisible();
-  const own = ask.getByRole("button", { name: "Or do it yourself: Change our social media links" });
+  await activate(page, send, touch);
+  await expect(list(page).locator("#hl-line-status")).toHaveText("You can do that yourself:");
+  const own = list(page).getByRole("button", { name: "Change our social media links", exact: true }).first();
+  await expect(list(page).locator('[data-act="own-job"]')).toHaveText("Change our social media links");
   await expect(own).toBeVisible();
   await axeClean(page);
-  await activate(page, own, touch);
+  await activate(page, list(page).locator('[data-act="own-job"]'), touch);
   await expect(sheet(page, "Social media links").getByRole("textbox", { name: "Instagram", exact: true })).toBeVisible();
   expectNoWrites(seen);
 });

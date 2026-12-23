@@ -16,6 +16,17 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   var NOT_KEPT = "Not saved yet. Press Save to keep this, or leave again to drop it.";
   /* What the saved line says after "... now shows as closed in your hours."; the demo has its own words. */
   var HOURS_KEPT = NOT_YET;
+  /* The bar with Publish is behind an open sheet, so a screen that saves inside it also says what to do next. */
+  var SAVED_NEXT = "Close this, then press Publish when you're ready.";
+  /* A short screen's saved line (words) and, after a save, the second line under it. line is already on the screen. */
+  function savedSay(line, words) {
+    line.textContent = words;
+    if (line.hlNext) { line.hlNext.remove(); line.hlNext = null; }
+    if (words !== NOT_YET && words !== TAKEN_DOWN) return;
+    var next = el("p", "hrnext", SAVED_NEXT);
+    line.parentNode.insertBefore(next, line.nextSibling);
+    line.hlNext = next;
+  }
   /* done: what the next saved line starts with; up: where Back goes from a screen of this layer that was opened from another one; undo: the button beside what a sentence did; busy: the button whose save is on its way; hold: what the open screen has typed and not saved. */
   var hr = { done: "", up: null, undo: null, busy: null, hold: null };
 
@@ -134,6 +145,8 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       ".savebar{position:sticky;bottom:-12px;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:8px -16px -12px;padding:8px 16px 12px;border-top:1px solid " + C.line + ";background:" + C.white + "}",
       ".savebar.flow{position:static}",
       ".savebar p{margin:0}",
+      ".savebar p.hrnext{flex:0 0 100%}",
+      "a.hrafter{display:block;margin-top:20px}",
       ".savebar a{padding-left:0}",
       ".wk .err{flex:1 1 100%;margin:0 0 6px}",
       ".crow .cpart{font-size:.9375rem}",
@@ -185,6 +198,12 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   function hrFit() {
     var bar = sh.body.querySelector(".savebar");
     if (!bar) return;
+    /* On a short, narrow phone the Google link goes just under the bar, so Save and its two lines still stick. */
+    var link = bar.querySelector("a");
+    if (link && !link.hidden && bar.offsetHeight > sh.body.clientHeight / 2) {
+      link.className = "hrafter";
+      bar.parentNode.insertBefore(link, bar.nextSibling);
+    }
     var tall = bar.offsetHeight > sh.body.clientHeight / 2;
     bar.classList.toggle("flow", tall);
     sh.body.style.scrollPaddingBottom = tall ? "" : bar.offsetHeight + 8 + "px";
@@ -547,7 +566,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     function keep(next, asked) {
       if (hr.busy) { if (hr.busy !== save) err.textContent = BUSY_WORDS; return; }
       hrClear(err, inputs.concat([note]));
-      if (same(read(), base) && !noteChanged()) { if (asked) { said.textContent = "Nothing to save."; announce("Nothing to save."); } else next(); return; }
+      if (same(read(), base) && !noteChanged()) { if (asked) { savedSay(said, "Nothing to save."); announce("Nothing to save."); } else next(); return; }
       var saveNote = function (res) {
         if (!noteChanged()) { next(res); return; }
         hrPost(save, "draft", { page: HOURS_OF, pointer: "/hoursNote", value: note.value.trim() }, err, next, function (text) { hrRefuse(err, note, text); });
@@ -560,9 +579,10 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       });
     }
     var bar = el("div", "savebar");
-    var said = el("p", "", o.said || "");
+    var said = el("p", "");
     bar.appendChild(save);
     bar.appendChild(said);
+    savedSay(said, o.said || "");
     if (o.said && o.said !== TAKEN_DOWN) bar.appendChild(googleLink());
     bar.appendChild(err);
     var nodes = [top, week, bar];
@@ -574,7 +594,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       if (sh.body.querySelector(".savebar.flow")) { showNear(save); showNear(said); }
       else if (o.day >= 0) showNear(rows[o.day].row);
     }
-    if (o.said) announce(o.said + (o.left ? " The announcement still says: " + hrShowing().text : ""));
+    if (o.said) announce(o.said + (o.left ? " The announcement still says: " + hrShowing().text : "") + " " + SAVED_NEXT);
   }
 
   /* One day off, or one day (or run of days) with other hours. entry: the one being changed; day: filled in for a job; say: the box starts ticked. */
@@ -705,7 +725,9 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var told = el("div", "said");
     var row = HLClosure.formatSpecialHours(entry, hrToday());
     var same1 = Array.isArray(res.changed) && res.changed.length === 0;
-    told.appendChild(el("p", "", same1 ? "Your site already says that, so nothing changed." : NOT_YET));
+    var line1 = el("p", "");
+    told.appendChild(line1);
+    savedSay(line1, same1 ? "Your site already says that, so nothing changed." : NOT_YET);
     told.appendChild(el("p", "", row.days + ": " + row.time));
     if (res.announced && !document.querySelector('[data-hl-doc="' + NOTICE + '"]')) told.appendChild(el("p", "", BAR_LATER));
     told.appendChild(el("p", "", hrComesDown(entry.to)));
@@ -714,7 +736,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var done = button("Done", "primary", function () { closeSheet({}); });
     acts.appendChild(done);
     hrShow({ id: "closure", title: CLOSURE, nodes: [told, acts], focus: done }, o);
-    announce(told.firstChild.textContent);
+    announce(told.firstChild.textContent + (same1 ? "" : " " + SAVED_NEXT));
   }
 
   var BAR_LATER = "The announcement shows at the top of every page once you publish.";
@@ -751,13 +773,13 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var typed = function () { return box.value.replace(/\s+/g, " ").trim(); };
     var keep = function (next) {
       hrClear(err, [box, day]);
-      said.textContent = "";
+      savedSay(said, "");
       hrSettle();
       var text = typed();
       var on = day.value || null;
       if (hrHalf(day)) { hrRefuse(err, day, REAL_DAY); return; }
       if (text === "") { hrRefuse(err, box, "This line can't be empty."); return; }
-      if (text === now.text && on === now.endsOn) { said.textContent = "Nothing to save."; announce("Nothing to save."); return; }
+      if (text === now.text && on === now.endsOn) { savedSay(said, "Nothing to save."); announce("Nothing to save."); return; }
       var body = text === now.text ? { page: NOTICE, pointer: "/endsOn", value: on } : { page: NOTICE, pointer: "/text", value: text };
       if (text !== now.text && on !== now.endsOn) body.endsOn = on;
       hrPost(save, "draft", body, err, function () {
@@ -767,7 +789,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     };
     var save = button("Save", "primary", function () { keep(again(NOT_YET)); });
     save.setAttribute("data-act", "save");
-    var said = el("p", "", o.said || "");
+    var said = el("p", "");
     var bar = el("div", "savebar");
     bar.appendChild(save);
     if (now.text !== "") {
@@ -775,13 +797,14 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       bar.appendChild(down);
     }
     bar.appendChild(said);
+    savedSay(said, o.said || "");
     if (o.said === NOT_YET && !document.querySelector('[data-hl-doc="' + NOTICE + '"]')) bar.appendChild(el("p", "", BAR_LATER));
     bar.appendChild(err);
     /* On a touch screen the words are not focused for the owner: the keyboard would cover the screen. */
     hrShow({ id: "announcement", title: "Announcement", nodes: [host, bar], focus: o.said || useCard() ? save : box }, o, err);
     hrHold(function () { return !(typed() === "" && now.text === "") && (typed() !== now.text || (day.value || null) !== now.endsOn || hrHalf(day)); }, keep);
     if (o.said) showNear(save);
-    if (o.said) announce(o.said);
+    if (o.said) announce(o.said + " " + SAVED_NEXT);
   }
 
   /* ---------- the announcement where it shows: typed at once, with the day it shows until and Take it down beside Done ---------- */

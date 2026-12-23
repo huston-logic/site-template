@@ -285,7 +285,7 @@ Choosing a job is free; it never calls AI.
 
 The code is `worker/editor/edit-mode/layers/quick.ts` (the demo's twin is in `try-it/layers/`). Browser tests: `tests/a11y/edit-mode-quick.spec.ts` and `try-it-quick.spec.ts`.
 
-**In the demo with the ask off.** A typed sentence is answered "On your own site, this asks the AI. Try a sample below." When its words name a job on the list (Instagram, a town or delivery, a color, Google, closed, hours, a photo, a page), a button under the answer offers it: "Or do it yourself: Change our social media links".
+**In the demo with the ask off.** When a typed sentence names a job on the list (Instagram, a town or delivery, a color, Google, closed, hours, a photo, a page), the answer is "You can do that yourself:" with that job's button under it. Otherwise it is "On your own site, this asks the AI.", with "Try a sample below." only where samples are below.
 
 ### Tapping what you meant (build 10)
 
@@ -434,16 +434,16 @@ Build 8 adds looks to the **Style** screen. A look is one ready-made set of bran
 
 ### Business: facts and voice
 
-The **Business** tile opens a short list of what a business has: **Hours**, **Announcement**, **Phone, email and address**, **Social media links**, **Towns and areas you serve** and **How your site sounds**. Each opens a short screen with its own boxes and one **Save** at its end. After a save the screen itself says "Saved, not published.", because the bar behind an open sheet cannot. **Back** returns to the list, or to Quick changes when a job opened the screen. Leaving a screen any other way saves what you typed; what cannot be saved keeps the screen. Nothing here uses AI to save; the AI only reads it.
+The **Business** tile opens a short list of what a business has: **Hours**, **Announcement**, **Phone, email and address**, **Social media links**, **Towns and areas you serve** and **How your site sounds**. Each opens a short screen with its own boxes and one **Save** at its end. After a save the screen itself says "Saved, not published." and, under it, "Close this, then press Publish when you're ready.", because the bar behind an open sheet cannot. The Hours, Closed or different hours and Announcement screens say the same (`savedSay` in `layers/hours.ts`). **Back** returns to the list, or to Quick changes when a job opened the screen. Leaving a screen any other way saves what you typed; what cannot be saved keeps the screen. Nothing here uses AI to save; the AI only reads it.
 
-- **Phone, email and address**: the business name, phone, email and up to four address lines. The screen says they show on every page.
+- **Phone, email and address**: the business name, phone, email and up to four address lines. The screen says the name, phone and email show on every page, and ends with a quiet **Social media links** row to that screen (what you typed is saved first).
 - **Social media links**: one box for each network (Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Pinterest and Threads). An address typed without `https://` gets it, and `http://` becomes `https://` (`src/settings/tidy-address.ts`, run by the browser and again by the Worker). Only something that is not that network's address is refused: "That is not an Instagram address. It looks like instagram.com/yourname." They show in the footer once you publish.
 - **Towns and areas you serve**: up to 120 characters. It shows on no page yet and is not in the search data.
 - **How your site sounds**: **How it sounds, in three words** (up to 60 characters), **How it speaks to customers** (300), **Words it uses** (200), **Words it never uses** (200) and **One example sentence** (240). Plain words only: no line breaks, no `<` or `>` and no `[[` brackets. It is stored in `src/content/voice.json` and shown on no page. A new site starts with a plain-words sentence and the voice guide's banned words.
 
 A problem is said right under its box, and the box is brought into view. Each box that changes is one unpublished change.
 
-**The header and footer.** A tap on a social link, the phone, the email or an address shown at the top or bottom of every page opens that detail's screen. Anything else there keeps its "Top of every page" or "Bottom of every page".
+**The header and footer.** A tap on a social link, the phone, the email or an address shown at the top or bottom of every page opens that detail's screen, and so does Enter or Space on it: in Edit mode it never follows the link. Anything else there keeps its "Top of every page" or "Bottom of every page".
 
 #### What the AI reads
 

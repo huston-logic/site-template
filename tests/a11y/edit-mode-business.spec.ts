@@ -51,6 +51,7 @@ async function toBusiness(page: Page, touch: boolean): Promise<Locator> {
   return openScreen(page, dlg, "Business", touch);
 }
 
+const NEXT = "Close this, then press Publish when you're ready.";
 const PARTS = ["Hours", "Announcement", "Phone, email and address", "Social media links", "Towns and areas you serve", "How your site sounds"];
 
 /** One of the short screens of Business, from the list. */
@@ -74,7 +75,7 @@ test("each short screen has its own boxes and one Save in view, says Saved insid
   const screens: [string, string, string][] = [
     ["Phone, email and address", "Phone", "555 0199"],
     ["Social media links", "Instagram", "instagram.com/examplebakery2"],
-    ["Towns and areas you serve", "Service area", "The river towns"],
+    ["Towns and areas you serve", "Towns and areas you serve", "The river towns"],
     ["How your site sounds", "One example sentence", "We find the problem before it finds you."],
   ];
   let count = 0;
@@ -86,6 +87,7 @@ test("each short screen has its own boxes and one Save in view, says Saved insid
     await view.getByLabel(label, { exact: true }).fill(value);
     await press(save, touch);
     await expect(view.locator(".savebar").getByText("Saved, not published.", { exact: true })).toBeVisible();
+    await expect(view.locator(".savebar").getByText(NEXT, { exact: true })).toBeVisible();
     count += 1;
     await expect(bar.getByText(count === 1 ? "1 change" : `${count} changes`, { exact: true })).toBeVisible();
     await axeClean(page);
@@ -121,7 +123,7 @@ test("a detail tapped in the footer opens its own screen; the rest of the footer
   await start(page, context, browserName);
   // The built site has no business details of its own, so the footer's list is filled as a site with them would draw it.
   await page.evaluate(() => {
-    const list = document.querySelector('footer [data-hl-doc="settings:business"]')!;
+    const list = document.querySelector('footer ul[data-hl-doc="settings:business"]')!;
     list.innerHTML = '<li><a href="tel:5550142" style="display:inline-block;padding:12px"><span data-hl-f="/phone">555 0142</span></a></li><li><a href="https://instagram.com/ridgeline" style="display:inline-block;padding:12px">Instagram</a></li>';
   });
   const footer = page.locator("footer");
@@ -228,4 +230,45 @@ test("the note about hours is on the Hours screen, saved by its one Save, with o
   await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
   await expect(view.getByLabel("Note about hours")).toHaveValue("Late on Mondays.");
   await axeClean(page);
+});
+
+test("Phone, email and address says only what it has, and ends with the way to the social links, saving first", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { bar } = await start(page, context, browserName);
+  const view = await toPart(page, touch, "Phone, email and address");
+  await expect(view.getByText("Name, phone and email show on every page. A change there changes them all.", { exact: true })).toBeVisible();
+  await view.getByLabel("Phone", { exact: true }).fill("555 0177");
+  await activate(page, view.getByRole("button", { name: "Social media links", exact: true }), touch);
+  const social = sheet(page, "Social media links");
+  await expect(social.getByLabel("Instagram", { exact: true })).toBeVisible();
+  await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+  await activate(page, social.getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(sheet(page, "Phone, email and address").getByLabel("Phone", { exact: true })).toHaveValue("555 0177");
+  await axeClean(page);
+});
+
+test("by keyboard, Enter and Space on a footer detail open its screen and never follow the link", async ({ page, context, browserName }, testInfo) => {
+  test.skip(isTouch(testInfo), "a keyboard at 1280");
+  await start(page, context, browserName);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => {
+    const list = document.querySelector('footer ul[data-hl-doc="settings:business"]')!;
+    list.innerHTML = '<li><a href="tel:5550142"><span data-hl-f="/phone">555 0142</span></a></li><li><a href="mailto:hello@ridgeline.example"><span data-hl-f="/email">hello@ridgeline.example</span></a></li><li><a href="https://instagram.com/ridgeline">Instagram</a></li>';
+  });
+  const before = page.url();
+  const left: string[] = [];
+  page.on("request", (request) => { if (request.isNavigationRequest()) left.push(request.url()); });
+  for (const [name, screen] of [["Instagram", "Social media links"], ["555 0142", "Phone, email and address"], ["hello@ridgeline.example", "Phone, email and address"]] as const) {
+    for (const key of ["Enter", "Space"]) {
+      const link = page.locator("footer").getByRole("link", { name });
+      await link.focus();
+      await page.keyboard.press(key);
+      await expect(sheet(page, screen), `${key} on ${name}`).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog.sheet")).toBeHidden();
+      await expect(link).toBeFocused();
+    }
+  }
+  expect(page.url()).toBe(before);
+  expect(left).toEqual([]);
 });

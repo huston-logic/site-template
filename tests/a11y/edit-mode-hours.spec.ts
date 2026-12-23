@@ -378,7 +378,7 @@ test("what is on the screen is said: the words a closure replaces, the announcem
   hours = sheet(page, "Hours");
   await press(hours.getByRole("button", { name: "Remove", exact: true }), touch);
   const left = `The announcement still says: ${closureNotice(closed(day), today)}`;
-  await expect(hours.locator("[aria-live=polite]")).toHaveText(`Saved, not published. ${left}`);
+  await expect(hours.locator("[aria-live=polite]")).toHaveText(`Saved, not published. ${left} Close this, then press Publish when you're ready.`);
   await expect(hours.getByRole("button", { name: "Take it down" })).toHaveAccessibleDescription(left);
   await page.keyboard.press("Escape");
 
@@ -491,4 +491,29 @@ test("where the Save bar is too tall to stick, Save and the line that says it wa
   const [line, body] = await Promise.all([says(view, "Saved, not published.").boundingBox(), view.locator(".sbody").boundingBox()]);
   expect(line!.y).toBeGreaterThanOrEqual(body!.y - 0.5);
   expect(line!.y + line!.height).toBeLessThanOrEqual(body!.y + body!.height + 0.5);
+});
+
+test("each of the hours screens says what to do after a save", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { today } = await start(page, context, browserName, touch);
+  const next = "Close this, then press Publish when you're ready.";
+  let view = await openHours(page, touch);
+  await view.getByLabel("Monday closes", { exact: true }).fill("18:00");
+  await save(view, touch);
+  await expect(view.getByText(next, { exact: true })).toBeVisible();
+  await activate(page, view.getByRole("button", { name: "A day off or different hours" }), touch);
+  const closure = sheet(page, "Closed or different hours");
+  await closure.getByLabel("Which day?").fill(dayAfter(today, 8));
+  await save(closure, touch);
+  await expect(closure.getByText(next, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  const list = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const notice = await openScreen(page, list, "Announcement", touch);
+  await notice.getByRole("textbox", { name: "Words" }).fill("Holiday orders close soon");
+  await save(notice, touch);
+  await expect(notice.getByText(next, { exact: true })).toBeVisible();
+  // The bar's own saved line stays as it was (.ol is that line; the bar also holds what is read out).
+  await page.keyboard.press("Escape");
+  await expect(bar(page).locator(".ol").getByText(next)).toHaveCount(0);
 });

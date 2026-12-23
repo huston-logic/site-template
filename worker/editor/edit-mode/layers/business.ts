@@ -73,8 +73,9 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
       return f;
     };
     if (kind === "contact") {
-      var names = { name: "Name", phone: "phone", email: "email", social: "social links" };
-      var every = (biz.every || []).map(function (k) { return names[k] || k; });
+      var names = { name: "Name", phone: "phone", email: "email" };
+      /* Social links have a screen of their own, so this one does not speak of them. */
+      var every = (biz.every || []).filter(function (k) { return k !== "social"; }).map(function (k) { return names[k] || k; });
       var said = every.length > 1 ? every.slice(0, -1).join(", ") + " and " + every[every.length - 1] : every[0];
       host.appendChild(el("p", "snote", every.length ? cap(said) + " show on every page. A change there changes them all." : EVERY_LINE));
       one(HOURS_OF, "/name", bizBox(host, "Business name", F.name, FACT_MAX.name, "text"));
@@ -122,7 +123,7 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
         }
       });
     } else if (kind === "areas") {
-      one(HOURS_OF, "/serviceArea", bizBox(host, "Service area", F.serviceArea, FACT_MAX.serviceArea, "text"));
+      one(HOURS_OF, "/serviceArea", bizBox(host, "Towns and areas you serve", F.serviceArea, FACT_MAX.serviceArea, "text"));
     } else {
       host.appendChild(el("p", "snote", "Suggestions will sound like this."));
       (biz.voiceFields || []).forEach(function (vf) {
@@ -149,18 +150,18 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
     var keep = function (next, asked) {
       if (hr.busy) { if (hr.busy !== save) err.textContent = BUSY_WORDS; return; }
       hrClear(err, inputs);
-      said.textContent = "";
+      savedSay(said, "");
       var todo = changed();
       if (todo.length === 0) {
-        if (asked) { said.textContent = "Nothing to save."; announce("Nothing to save."); }
+        if (asked) { savedSay(said, "Nothing to save."); announce("Nothing to save."); }
         else next();
         return;
       }
       var step = function () {
         var f = todo.shift();
         if (!f) {
-          said.textContent = NOT_YET;
-          announce(NOT_YET);
+          savedSay(said, NOT_YET);
+          announce(NOT_YET + " " + SAVED_NEXT);
           if (next) next();
           else { save.focus({ preventScroll: true }); showNear(save); }
           return;
@@ -178,6 +179,16 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
     var save = button("Save", "primary", function () { keep(null, true); });
     save.setAttribute("data-act", "save");
     [save, said, onGoogle, err].forEach(function (n) { bar.appendChild(n); });
+    /* The way on to the social links, which every page also shows; what was typed is saved first. */
+    if (kind === "contact") {
+      var way = el("div", "quietrow");
+      var on = button(BIZ_TITLES.social, "quietbtn", function () {
+        keep(function () { bizView(ctx, "social", { up: function () { bizView(ctx, "contact", { up: o.up }); } }); }, false);
+      });
+      on.setAttribute("data-act", "social");
+      way.appendChild(on);
+      host.appendChild(way);
+    }
     var focus = inputs[0];
     fields.forEach(function (f) { if (f.pointer === o.focus) focus = f.inputs[0]; });
     inputs.forEach(function (n) { if (o.network && n.getAttribute("data-network") === o.network) focus = n; });
@@ -205,6 +216,23 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
   ctxFor = function (t) {
     return bizTapped(t) || bizBaseCtx(t);
   };
+  /* In Edit mode a detail in the header or footer never follows its link: a tap, Enter or Space opens its screen. */
+  var bizOpen = function (e) {
+    var t = e.target;
+    if (dead || !st || session || !bizTapped(t)) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    openThing(ctxFor(t));
+    return true;
+  };
+  var bizBaseTap = onTap;
+  onTap = function (e) {
+    if (!bizOpen(e)) bizBaseTap(e);
+  };
+  /* A link ignores Space by itself (the page would scroll); the words inside it have their own key handler. */
+  document.addEventListener("keydown", function (e) {
+    if (e.key === " " && !sh.open && e.target && e.target.tagName === "A") bizOpen(e);
+  }, true);
   var bizBaseMain = renderMain;
   renderMain = function () {
     var ctx = sh.ctx;
