@@ -37,7 +37,7 @@ export type Need =
  * the nearest one there is, and the change that builds it changes this one line.
  */
 export type Go =
-  | { screen: "closure" | "hours" | "announcement" | "business" | "post" | "new-page" | "style" | "search-text" | "menu" | "catalog"; focus?: string }
+  | { screen: "closure" | "hours" | "announcement" | "business" | "post" | "new-page" | "style" | "search-text" | "menu" | "catalog" | "contact" | "social" | "areas"; focus?: string }
   | { add: Need }
   | { point: "words" | "photo" | "price" | "button" | "section" }
   | { ask: string };
@@ -57,13 +57,13 @@ export type Job = {
 };
 
 export const JOBS: readonly Job[] = [
-  { id: "closed-day", n: 1, tier: 1, budget: 2, words: "We're closed or have different hours for a day", needs: ["hours"], go: { screen: "business", focus: "/hours" } },
-  { id: "regular-hours", n: 2, tier: 1, budget: 2, words: "Change our regular hours", needs: ["hours"], go: { screen: "business", focus: "/hours" } },
-  { id: "announcement", n: 3, tier: 1, budget: 2, words: "Put an announcement at the top of the site", needs: ["announcement"], go: { ask: "Put an announcement at the top that says " } },
+  { id: "closed-day", n: 1, tier: 1, budget: 2, words: "We're closed or have different hours for a day", needs: ["hours"], go: { screen: "closure" } },
+  { id: "regular-hours", n: 2, tier: 1, budget: 2, words: "Change our regular hours", needs: ["hours"], go: { screen: "hours" } },
+  { id: "announcement", n: 3, tier: 1, budget: 2, words: "Put an announcement at the top of the site", needs: ["announcement"], go: { screen: "announcement" } },
   { id: "fix-words", n: 4, tier: 1, budget: 2, words: "Fix or change some words", needs: [], go: { point: "words" } },
   { id: "swap-photo", n: 5, tier: 1, budget: 2, words: "Swap a photo", needs: ["photo", "uploads"], go: { point: "photo" } },
   { id: "change-price", n: 6, tier: 1, budget: 2, words: "Change a price", needs: ["price"], go: { point: "price" } },
-  { id: "contact-details", n: 7, tier: 1, budget: 2, words: "Change our phone, email or address", needs: ["contact"], go: { screen: "business", focus: "/phone" } },
+  { id: "contact-details", n: 7, tier: 1, budget: 2, words: "Change our phone, email or address", needs: ["contact"], go: { screen: "contact", focus: "/phone" } },
   { id: "gallery-photos", n: 8, tier: 2, budget: 3, words: "Add photos of recent work", needs: ["gallery", "uploads"], go: { add: "gallery" } },
   { id: "add-review", n: 9, tier: 2, budget: 3, words: "Add a review", needs: ["reviews"], go: { add: "reviews" } },
   { id: "services", n: 10, tier: 2, budget: 3, words: "Add, change or remove a service", needs: ["services"], go: { add: "services" } },
@@ -75,11 +75,11 @@ export const JOBS: readonly Job[] = [
   { id: "price-list-item", n: 16, tier: 2, budget: 3, words: "Change something on our menu or price list", needs: ["priceList"], go: { point: "price" } },
   { id: "button-words", n: 17, tier: 2, budget: 3, words: "Change a button's words or where it goes", needs: ["button"], go: { point: "button" } },
   { id: "book-now", n: 18, tier: 2, budget: 3, words: "Change where \"Book now\" goes", needs: ["button"], go: { point: "button" } },
-  { id: "social-links", n: 19, tier: 3, budget: 4, words: "Change our social media links", needs: ["social"], go: { screen: "business", focus: "/social" } },
+  { id: "social-links", n: 19, tier: 3, budget: 4, words: "Change our social media links", needs: ["social"], go: { screen: "social" } },
   { id: "add-video", n: 20, tier: 3, budget: 4, words: "Add a video by its link", needs: ["video"], go: { add: "video" } },
   { id: "replace-pdf", n: 21, tier: 3, budget: 4, words: "Replace a PDF, such as a menu or a form", needs: ["pdf", "uploads"], go: { point: "button" } },
   { id: "hide-and-show", n: 22, tier: 3, budget: 4, words: "Hide part of a page for the season, then show it again", needs: [], go: { point: "section" } },
-  { id: "areas-served", n: 23, tier: 3, budget: 4, words: "Change the towns or areas we serve", needs: [], go: { screen: "business", focus: "/serviceArea" } },
+  { id: "areas-served", n: 23, tier: 3, budget: 4, words: "Change the towns or areas we serve", needs: [], go: { screen: "areas" } },
   { id: "menu-links", n: 24, tier: 3, budget: 4, words: "Rename, add or reorder a menu link", needs: ["menu"], go: { screen: "menu" } },
   { id: "new-page", n: 25, tier: 3, budget: 4, words: "Make a new page", needs: ["pages"], go: { screen: "new-page" } },
   { id: "about-story", n: 26, tier: 3, budget: 4, words: "Change the story about us", needs: [], go: { point: "words" } },
@@ -89,5 +89,5 @@ export const JOBS: readonly Job[] = [
   { id: "catalog-piece", n: 30, tier: 3, budget: 4, words: "Change a piece for sale or its price", needs: ["catalog"], go: { screen: "catalog" } },
   { id: "gift-card-amounts", n: 31, tier: 3, budget: 4, words: "Change the gift card amounts", needs: ["giftCards"], go: { ask: "Change the gift card amounts to " } },
   { id: "logo-colors", n: 32, tier: 3, budget: 4, words: "Change our logo, colors or look", needs: ["brand"], go: { screen: "style" } },
-  { id: "search-text", n: 33, tier: 3, budget: 4, words: "Change how a page shows in search results", needs: [], go: { screen: "search-text" } },
+  { id: "search-text", n: 33, tier: 3, budget: 4, words: "Change how a page looks on Google", needs: [], go: { screen: "search-text" } },
 ];

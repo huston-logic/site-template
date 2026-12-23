@@ -24,7 +24,6 @@ export const QUICK_SCRIPT = `
   var QUICK_NONE = "That can't be added here.";
   /* The jobs about one kind of part: they point inside it only. */
   var QUICK_PARTS = { "hiring": "hiring", "special-offer": "offer", "price-list-item": "price-list" };
-  var QUICK_FACTS = { "/phone": "Phone", "/serviceArea": "Service area", "/social": "Social links" };
   var quick = { all: false, point: "", nodes: [], arrive: null, tile: "" };
 
   function quickList() { return st && Array.isArray(st.jobs) ? st.jobs : []; }
@@ -216,20 +215,8 @@ export const QUICK_SCRIPT = `
     sh.body.scrollTop += (top || node).getBoundingClientRect().top - sh.body.getBoundingClientRect().top;
     node.focus({ preventScroll: true });
   }
-  /* The Business screen at one fact: the hours, the phone, the areas served or the social links. */
-  function quickFact(focus) {
-    if (focus === "/hours") {
-      var none = sh.body.querySelector("#hl-biz-nohours");
-      if (none) quickShow(none, none.closest("fieldset"));
-      return;
-    }
-    var name = Array.prototype.filter.call(sh.body.querySelectorAll("label,legend"), function (n) { return n.textContent === QUICK_FACTS[focus]; })[0];
-    if (!name) return;
-    if (name.tagName === "LEGEND") quickShow(name.parentNode.querySelector("input"), name.parentNode);
-    else quickShow(sh.body.querySelector("#" + name.getAttribute("for")), name);
-  }
 
-  /* The page's own facts, at one field, with its label in view. */
+  /* This page's Google boxes and menu name, at one field, with its label in view. */
   function quickMeta(pointer) {
     var ids = metaFields().map(function (f) { return f.pointer; });
     var at = ids.indexOf(pointer);
@@ -251,10 +238,16 @@ export const QUICK_SCRIPT = `
     } else if (go.screen === "new-page") {
       if (st && st.layout) newPageView();
       else newView(ctx);
-    } else {
-      businessView(ctx);
-      quickFact(go.focus || "/hours");
-    }
+    } else if (go.screen === "closure" || go.screen === "hours" || go.screen === "announcement") {
+      /* The hours layer's own screens, each with Back to this list. */
+      var id = sh.lastJob;
+      openHoursJob(go.screen, ctx.date || "", function () {
+        sh.ctx = ctx;
+        sh.lastJob = id;
+        quickView(ctx);
+      });
+      sh.lastJob = id;
+    } else bizView(ctx, go.screen, { focus: go.focus });
   }
 
   function quickNothing(cols) {
@@ -390,8 +383,8 @@ export const QUICK_SCRIPT = `
     if (dead || session || sh.open) return;
     if (wanted.id === "changes") { openChanges(); return; }
     if (wanted.id === "list") { openSheet(quickCtx(), "quick"); return; }
-    /* "closure": the hours, until the screen for one day is built; the date stays on the context for it. */
-    var job = wanted.id === "closure" ? { id: "closure", go: { screen: "business", focus: "/hours" } } : quickJob(wanted.id);
+    /* "closure": the screen for one day, filled in when a date came with it. */
+    var job = wanted.id === "closure" ? { id: "closure", go: { screen: "closure" } } : quickJob(wanted.id);
     if (!job) return;
     hintDone();
     if (quickAway(job)) return;

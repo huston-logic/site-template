@@ -36,6 +36,10 @@ export function hostMatches(url: string, hosts: readonly string[]): boolean {
   }
 }
 
+/** "an Instagram address", "an X address", "a Facebook address". */
+const addressProblem = (network: { label: string; hosts: readonly string[] }): string =>
+  `That is not ${network.label === "Instagram" || network.label === "X" ? "an" : "a"} ${network.label} address. It looks like ${network.hosts[0]}/yourname.`;
+
 const DAY_NAMES: Record<Weekday, string> = {
   monday: "Monday",
   tuesday: "Tuesday",
@@ -117,10 +121,8 @@ export function checkSocial(value: unknown): string | null {
     if (network === undefined) return `"${entry.network.slice(0, 30)}" is not a network the site can show.`;
     if (seen.has(network.id)) return `${network.label} is there twice. Keep one ${network.label} link.`;
     seen.add(network.id);
-    if (!entry.url.startsWith("https://")) return `The ${network.label} link must start with https://.`;
-    if (/[\s\u0000-\u001f]/.test(entry.url) || !hostMatches(entry.url, network.hosts)) {
-      return `That is not a ${network.label} address. It must be an https:// address on ${network.hosts.join(" or ")}.`;
-    }
+    if (/^http:/i.test(entry.url)) return `The ${network.label} link must start with https://.`;
+    if (!entry.url.startsWith("https://") || /[\s\u0000-\u001f]/.test(entry.url) || !hostMatches(entry.url, network.hosts)) return addressProblem(network);
   }
   return null;
 }

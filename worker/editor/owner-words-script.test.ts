@@ -15,7 +15,7 @@ const LABEL = /\.itemLabel\b|\.field\.label\b|\b(?:field|slot|list|inItem|found|
 const OWN_FORMS = [
   /addAct\(meta, f\.label/,
   /el\("label", "fld", f\.label\)/,
-  /err\.textContent = r\.f\.label/,
+  /hrRefuse\(err, r\.input, r\.f\.label/,
   /t\.indexOf\('"' \+ f\.label \+ '"'\)/,
 ];
 

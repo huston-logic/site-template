@@ -26,8 +26,8 @@ const sample = [{ path: "/blocks/sample", title: sampleSite.title, description: 
 
 test("a starter with no gallery and no photo hides the gallery and photo jobs, and keeps the ones words alone can do", () => {
   const ids = idsOf(starter);
-  for (const hidden of ["gallery-photos", "swap-photo", "add-review", "team-member", "add-event", "add-video", "replace-pdf", "change-price", "price-list-item", "special-offer", "hiring", "before-and-after", "announcement", "booking-days", "catalog-piece", "gift-card-amounts"]) assert.ok(!ids.includes(hidden), hidden);
-  for (const shown of ["closed-day", "regular-hours", "fix-words", "contact-details", "services", "question-answer", "write-post", "button-words", "book-now", "social-links", "menu-links", "new-page", "logo-colors", "search-text", "areas-served", "about-story", "hide-and-show"]) assert.ok(ids.includes(shown), shown);
+  for (const hidden of ["gallery-photos", "swap-photo", "add-review", "team-member", "add-event", "add-video", "replace-pdf", "change-price", "price-list-item", "special-offer", "hiring", "before-and-after", "booking-days", "catalog-piece", "gift-card-amounts"]) assert.ok(!ids.includes(hidden), hidden);
+  for (const shown of ["closed-day", "regular-hours", "announcement", "fix-words", "contact-details", "services", "question-answer", "write-post", "button-words", "book-now", "social-links", "menu-links", "new-page", "logo-colors", "search-text", "areas-served", "about-story", "hide-and-show"]) assert.ok(ids.includes(shown), shown);
 });
 
 test("the sample site shows the gallery, photo and list jobs; no review while nothing can add one, even with the switch on", () => {
@@ -72,7 +72,7 @@ test("a job that could only fill in the ask line is never listed: nothing can ca
   const caps = capabilities(view(pages, { booking: true, giftCards: true }));
   assert.equal(caps.asks, false);
   const asks = JOBS.filter((job) => "ask" in job.go).map((job) => job.id);
-  assert.deepEqual(asks, ["announcement", "booking-days", "gift-card-amounts"]);
+  assert.deepEqual(asks, ["booking-days", "gift-card-amounts"]);
   const listed = jobsFor(JOBS, caps).map((job) => job.id);
   for (const id of asks) assert.ok(!listed.includes(id), id);
   // Booking and gift cards are still things this site can do; only the job has nowhere to go.
@@ -119,8 +119,7 @@ test("a price is a price field with words in it", () => {
 
 test("jobs keep the file's order; an order list reorders and leaves out, and never brings back a job the site cannot do", () => {
   const all = idsOf(starter);
-  assert.deepEqual(all, JOBS.map((job) => job.id).filter((id) => all.includes(id)));
-  assert.deepEqual(idsOf(starter, {}, ["new-page", "gallery-photos", "announcement", "closed-day", "new-page", "not-a-job"]), ["new-page", "closed-day"]);
+  assert.deepEqual(idsOf(starter, {}, ["new-page", "gallery-photos", "booking-days", "closed-day", "new-page", "not-a-job"]), ["new-page", "closed-day"]);
   assert.deepEqual(jobsFor(JOBS, capabilities(view(starter)), []), []);
 });
 
@@ -165,4 +164,11 @@ test("the owner page offers the first four", () => {
 test("the module reads no file and no environment, so the Worker, the build and the tests can all use it", () => {
   const source = readFileSync(new URL("./capabilities.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /node:|process\.env|site\.ts|site\.config/);
+});
+
+test("past the first eight, social links, towns, the look and Google come first; a site's own order is left as it is", () => {
+  const ids = idsOf(starter);
+  assert.deepEqual(ids.slice(8, 16), ["social-links", "areas-served", "logo-colors", "search-text", "menu-links", "new-page", "about-story", "hide-and-show"]);
+  assert.deepEqual(ids.slice(0, 8), JOBS.map((job) => job.id).filter((id) => ids.includes(id)).slice(0, 8));
+  assert.deepEqual(idsOf(starter, {}, ["new-page", "social-links"]), ["new-page", "social-links"]);
 });

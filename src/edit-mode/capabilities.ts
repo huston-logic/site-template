@@ -35,6 +35,10 @@ const REVIEW_ADD: boolean = false;
 /** The ask cannot change the announcement, booking days or gift card amounts, the things the ask-only jobs are about. */
 const ASK_CARRIES: boolean = false;
 
+/** How many jobs the Quick changes screen shows before "More things you can do", and the order of the rest. */
+const FIRST_JOBS = 8;
+const REST_ORDER: readonly string[] = ["social-links", "areas-served", "logo-colors", "search-text", "menu-links", "new-page", "about-story", "hide-and-show"];
+
 /** The sections that answer a need. */
 const SECTIONS: Partial<Record<Need, readonly string[]>> = {
   gallery: ["gallery"],
@@ -151,7 +155,11 @@ export function jobsFor(jobs: readonly Job[], caps: Capabilities, order?: readon
 /** The jobs as the screen gets them: each with where its thing first shows, when there is one. */
 export function quickJobs(view: SiteView, order?: readonly string[]): QuickJob[] {
   const caps = capabilities(view);
-  return jobsFor(JOBS, caps, order).map((job) => {
+  const listed = jobsFor(JOBS, caps, order);
+  // Without a site's own order: the first eight as the jobs file has them, then the ones owners came looking for.
+  const rank = (job: Job): number => (REST_ORDER.indexOf(job.id) + 1 || REST_ORDER.length + 1);
+  const shown = order ? listed : [...listed.slice(0, FIRST_JOBS), ...listed.slice(FIRST_JOBS).sort((a, b) => rank(a) - rank(b))];
+  return shown.map((job) => {
     const at = job.needs.map((need) => caps.where[need]).find((found) => found !== undefined);
     return { id: job.id, words: job.words, go: job.go, ...(at ? { where: at } : {}) };
   });

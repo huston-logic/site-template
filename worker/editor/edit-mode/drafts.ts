@@ -11,6 +11,7 @@ import { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/e
 import { isAnnouncementDay, isAnnouncementWords, onItsOwn, partLine, partsOf, takenBack } from "../../../src/edit-mode/day-off.ts";
 import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEditableFields, parseDocKey, pieceWholeField } from "../../../src/edit-mode/doc-fields.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
+import { tidySocial } from "../../../src/settings/tidy-address.ts";
 import { blockFields, valueAt, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { EMPTY_LINE, UNFIT, aThing, changeName, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
@@ -732,11 +733,12 @@ const isTarget = (value: unknown): value is string => typeof value === "string" 
 const isPageTarget = (target: string): boolean => PAGE_PATH_RE.test(target);
 
 const META_FIELDS: readonly EditableText[] = [
-  { pointer: "/title", kind: "text", label: "Title for search", max: 60, min: 1, required: true, why: "Search results show about 60 characters of a title, so a longer one gets cut off." },
+  { pointer: "/title", kind: "text", label: "Title on Google", help: "The blue line people tap.", max: 60, min: 1, required: true, why: "Search results show about 60 characters of a title, so a longer one gets cut off." },
   {
     pointer: "/description",
     kind: "text",
-    label: "Description for search",
+    label: "The line under the title",
+    help: "One or two sentences that say what the page is about.",
     max: 160,
     min: 50,
     required: true,
@@ -1128,7 +1130,10 @@ function locateFact(snapshot: Snapshot, pointer: string, value: unknown, today: 
     const next = currentSpecialHours(value, today);
     return { ok: true, field: shaped, current, value: deepEqual(next, currentSpecialHours(current, today)) ? current : next };
   }
-  if (pointer === "/social") return refuse(checkSocial(value)) ?? { ok: true, field: shaped, current, value };
+  if (pointer === "/social") {
+    const links = tidySocial(value);
+    return refuse(checkSocial(links)) ?? { ok: true, field: shaped, current, value: links };
+  }
   if (pointer === "/address") {
     const bad = refuse(checkAddress(value));
     if (bad) return bad;
@@ -2363,7 +2368,7 @@ function build(deps: DraftDeps): Built {
     if (addedPiece && isAdded(addedPiece)) return `${pieceWholeField(pointer)?.label.toLowerCase() ?? pointer.slice(1)} of ${String(addedPiece.added.name ?? "the new piece")}`;
     const edit = edited(after, page, pointer) ?? edited(before, page, pointer);
     const label = lowerFirst(edit?.label ?? "text");
-    if (page === BUSINESS_KEY) return pointer === SPECIAL_POINTER ? "your days off and different hours" : "your business facts";
+    if (page === BUSINESS_KEY) return pointer === SPECIAL_POINTER ? "your days off and different hours" : "your business details";
     if (page === NOTICE_KEY) return pointer === "/endsOn" ? "the announcement's last day" : value === "" || value === null ? "took the announcement down" : "the announcement";
     if (page === PRICING_KEY) return "your prices";
     if (page === VOICE_KEY) return "your voice";

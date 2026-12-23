@@ -32,7 +32,7 @@ test("the file imports nothing, so the editor, the Worker and the tests can all 
 });
 
 test("each job says where it goes: a screen, a thing to add, something to point at, or words for the ask line", () => {
-  const screens = ["closure", "hours", "announcement", "business", "post", "new-page", "style", "search-text", "menu", "catalog"];
+  const screens = ["closure", "hours", "announcement", "business", "post", "new-page", "style", "search-text", "menu", "catalog", "contact", "social", "areas"];
   const points = ["words", "photo", "price", "button", "section"];
   for (const job of JOBS) {
     const go: Record<string, unknown> = job.go;

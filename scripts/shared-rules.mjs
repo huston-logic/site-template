@@ -14,6 +14,8 @@ export const SHARED_FILE = "worker/editor/edit-mode/shared.generated.ts";
 export const SHARED_RULES = [
   { global: "HLWords", entry: "src/edit-mode/owner-words.ts", exports: ["PART", "aThing", "itemWords", "partHeading", "partOfPage", "placeName", "thisThing", "whyShort"] },
   { global: "HLDayOff", entry: "src/edit-mode/day-off.ts", exports: ["closedOffer", "onItsOwn", "partLine", "partsOf", "takenBack"] },
+  { global: "HLAddress", entry: "src/settings/tidy-address.ts", exports: ["tidyAddress", "tidySocial"] },
+  { global: "HLNewPage", entry: "src/edit-mode/new-page-words.ts", exports: ["newPageWords"] },
   { global: "HLClosure", entry: "src/settings/closure-sentence.ts", exports: ["closureName", "closureNotice", "currentSpecialHours", "formatSpecialHours", "isDay", "parseClosure", "shortDate", "specialHoursChanges", "specialHoursProblems", "withSpecialHours"] },
 ];
 

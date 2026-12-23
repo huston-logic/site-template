@@ -8,6 +8,7 @@ import { aiFacts, aiVoice } from "../../src/edit-mode/ai-context.ts";
 import { BUSINESS_KEY, VOICE_KEY } from "../../src/edit-mode/doc-keys.ts";
 import { tryItDocs } from "../../src/edit-mode/try-it-docs.ts";
 import { checkAddress, checkHours, checkSocial, formatHours, type Hours } from "../../src/settings/business-facts.ts";
+import { tidySocial } from "../../src/settings/tidy-address.ts";
 import { operationsFor, type EditReviewData, type EditStateData } from "./edit-mode/drafts.ts";
 import { buildPrompt } from "./edit-mode/ask/prompt.ts";
 import { buildSuggestPrompt } from "./edit-mode/ask/suggest.ts";
@@ -115,10 +116,18 @@ describe("business facts in the draft", () => {
     ok(await saveFact(t, "/social", links));
     assert.deepEqual((await state(t)).business?.facts.social, links);
     assert.deepEqual(await operations(t), [{ op: "set", settings: "business", pointer: "/social", value: links }]);
-    assert.match(problems(await saveFact(t, "/social", [{ network: "instagram", url: "https://www.facebook.com/x" }]))[0], /not a Instagram address/);
+    assert.match(problems(await saveFact(t, "/social", [{ network: "instagram", url: "https://www.facebook.com/x" }]))[0], /not an Instagram address/);
     assert.match(problems(await saveFact(t, "/social", [{ network: "x", url: "https://x.com/a" }, { network: "x", url: "https://x.com/b" }]))[0], /X is there twice/);
-    assert.match(problems(await saveFact(t, "/social", [{ network: "x", url: "http://x.com/a" }]))[0], /must start with https:\/\//);
+    assert.match(problems(await saveFact(t, "/social", [{ network: "x", url: "examplebakery2" }]))[0], /That is not an X address\. It looks like x\.com\/yourname\./);
     assert.equal((await state(t)).draft.count, 1);
+  });
+
+  test("a social link typed without https://, or with http://, is saved with it", async () => {
+    const t = make();
+    ok(await saveFact(t, "/social", [{ network: "instagram", url: "instagram.com/examplebakery2" }, { network: "facebook", url: "http://facebook.com/example" }]));
+    const saved = (await state(t)).business?.facts.social ?? [];
+    assert.deepEqual(saved.map((link) => new URL(link.url).protocol), ["https:", "https:"]);
+    assert.deepEqual(saved.map((link) => new URL(link.url).host), ["instagram.com", "facebook.com"]);
   });
 
   test("the service area is a line of up to 120 characters, and saving it empty removes it", async () => {
@@ -403,6 +412,7 @@ describe("the demo's in-tab voice and facts", () => {
       same,
       plural: (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`,
       window: { HLFacts: { formatHours, checkHours, checkSocial, checkAddress, aiVoice, aiFacts } },
+      HLAddress: { tidySocial },
       sessionStorage: { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v), removeItem: (k: string) => memory.delete(k) },
       location: { href: "https://example.test/?try-it", pathname: "/", search: "?try-it" },
       fetch: async (url: string) => (String(url) === "/_try-it/docs.json" ? { ok: true, json: async () => docs } : { ok: false, json: async () => null }),

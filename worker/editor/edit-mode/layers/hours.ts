@@ -293,26 +293,12 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
 
   /* ---------- the screens ---------- */
 
-  /* Business keeps the other facts; the hours and the announcement are one tap from it. */
-  function hoursWays(ctx, leave) {
-    var host = el("div", "which");
-    var up = function () { businessView(ctx); };
-    [["Hours", "hours", hoursView], ["Announcement", "announcement", noticeView]].forEach(function (w) {
-      var b = button(w[0], "", function () {
-        if (host.querySelector("[aria-disabled=true]")) return;
-        leave(b, function () { w[2]({ up: up }); });
-      });
-      b.setAttribute("data-act", w[1]);
-      host.appendChild(b);
-    });
-    return host;
-  }
   var hrBack = backToMain;
   function hrGoBack() {
     var up = hr.up;
     hr.up = null;
     sh.dlg.classList.remove("tall");
-    if (up && (sh.view === "hours" || sh.view === "closure" || sh.view === "announcement")) up();
+    if (up && (sh.view === "hours" || sh.view === "closure" || sh.view === "announcement" || sh.view.indexOf("biz-") === 0)) up();
     else hrBack();
   }
   /* What is typed on one of these screens and not saved. Every way out (Back, Close, Escape, a tap outside, the handle, the phone's own Back) asks here first, so nothing typed is dropped without a word. */
@@ -365,6 +351,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       watch.observe(sh.dlg);
     }
     hr.up = o.up || null;
+    if (o.up) sh.back.hidden = false;
     sh.err = err || null;
     /* A short form shows all of itself; the week is long either way, so there the page keeps its half. */
     sh.dlg.classList.toggle("tall", spec.id !== "hours");
@@ -380,15 +367,15 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     sh.base = "main";
     sh.view = "main";
     sh.mainId = screen;
-    if (screen === "hours") hoursView({});
-    else if (screen === "closure") closureView({ day: ctx.day, say: !!ctx.day });
-    else noticeView({});
+    if (screen === "hours") hoursView({ up: ctx.up });
+    else if (screen === "closure") closureView({ up: ctx.up, day: ctx.day, say: !!ctx.day });
+    else noticeView({ up: ctx.up });
   };
   /* The jobs Quick changes, the owner home and a nudge open: "closure", "hours" or "announcement". A day (YYYY-MM-DD) opens the closure filled in: that day, Closed, and the box ticked. False when it could not open. */
-  function openHoursJob(name, day) {
+  function openHoursJob(name, day, up) {
     if (!st || dead || session || (name !== "closure" && name !== "hours" && name !== "announcement")) return false;
     var good = name === "closure" && HLClosure.isDay(day) && day >= hrToday();
-    openSheet({ node: ui.more, mark: null, kind: name, slot: null, heading: "", note: "", sectionKey: null, sectionName: "", href: "", day: good ? day : "" });
+    openSheet({ node: ui.more, mark: null, kind: name, slot: null, heading: "", note: "", sectionKey: null, sectionName: "", href: "", day: good ? day : "", up: up || null });
     return true;
   }
 
