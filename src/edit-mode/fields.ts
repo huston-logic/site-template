@@ -72,7 +72,7 @@ function walk(field: Field, value: unknown, pointer: string, label: string, out:
 function walkFields(fields: Fields, content: Record<string, unknown>, base: string, prefix: string, out: EditableField[]): void {
   for (const [name, field] of Object.entries(fields)) {
     // A section with no last day yet can be given one: its day is offered with no value.
-    if (content[name] === undefined && !(base === "" && field.kind === "date" && field.required === false)) continue;
+    if (content[name] === undefined && !(base === "" && (field.kind === "date" || field.kind === "datetime") && field.required === false)) continue;
     walk(field, content[name], `${base}/${escape(name)}`, `${prefix}${field.label}`, out);
   }
 }

@@ -98,12 +98,14 @@ describe("events collection", () => {
     assert.equal(whenWords("2026-12-26T18:30", "2026-12-22"), "Saturday, December 26, 6:30 PM");
   });
   const make = (values: Record<string, unknown>) => newItemFor("events", values, "2026-01-01", 1, new Set());
-  it("the New form asks for a name, a day, and a time and a line that may be left out", () => {
+  it("the New form asks for a name, a day, and when it starts and ends, where and a description, which may be left out", () => {
     assert.deepEqual(ITEM_ADD.events?.fields.map((f) => [f.name, f.label, f.kind, f.optional === true]), [
       ["name", "Name", "text", false],
       ["day", "Day", "date", false],
-      ["time", "Time (optional)", "time", true],
-      ["description", "A line about it", "text", true],
+      ["time", "Starts (optional)", "time", true],
+      ["end", "Ends (optional)", "time", true],
+      ["place", "Where (optional)", "text", true],
+      ["description", "Description (optional)", "text", true],
     ]);
     const made = make({ name: "Open studio", day: "2026-05-01", time: "18:30", description: "Come and see." });
     assert.deepEqual(made, { ok: true, slug: "open-studio", item: { status: "live", name: "Open studio", start: "2026-05-01T18:30", description: "Come and see." } });
@@ -114,12 +116,12 @@ describe("events collection", () => {
     assert.deepEqual(make({ name: "Open studio" }), { ok: false, problems: ['Fill in "Day".'] });
     assert.deepEqual(make({ name: "Open studio", day: "tomorrow" }), { ok: false, problems: ["Pick a day."] });
     assert.deepEqual(make({ name: "Open studio", day: "2026-02-30" }), { ok: false, problems: ["Pick a day."] });
-    assert.deepEqual(make({ name: "Open studio", day: "2026-05-01", time: "25:00" }), { ok: false, problems: ['"Time (optional)" needs a time, like 18:30, or nothing.'] });
+    assert.deepEqual(make({ name: "Open studio", day: "2026-05-01", time: "25:00" }), { ok: false, problems: ['"Starts (optional)" needs a time, like 18:30, or nothing.'] });
   });
   it("a whole start and a place, as a plan and the demo's sample give them, are taken too", () => {
     const made = make({ name: "Open studio", start: "2026-05-01T18:30", place: "The shop", description: "Come and see." });
     assert.deepEqual(made, { ok: true, slug: "open-studio", item: { status: "live", name: "Open studio", start: "2026-05-01T18:30", place: "The shop", description: "Come and see." } });
     assert.deepEqual(make({ name: "Open studio", start: "tomorrow", place: "The shop" }), { ok: false, problems: ["Pick a day."] });
-    assert.deepEqual(make({ name: "Open studio", start: "2026-05-01", place: "x".repeat(121) }), { ok: false, problems: ['"Place" can hold at most 120 characters.'] });
+    assert.deepEqual(make({ name: "Open studio", start: "2026-05-01", place: "x".repeat(121) }), { ok: false, problems: ['"Where (optional)" can hold at most 120 characters.'] });
   });
 });

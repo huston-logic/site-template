@@ -62,4 +62,29 @@ export const TRY_IT_LISTS_SCRIPT = String.raw`  /* Whether this demo site lets a
       out.push(field);
     });
     return problem ? { problem: problem } : { fields: out };
+  }
+  /* What a published item asks for beyond its limits: the owner's tick for a review's words, and an event's end saved with its day. Answers a refusal, or "". */
+  function tryDocRule(doc, field, body, value) {
+    var H = window.HLItems;
+    var page = String(body.page);
+    var now = T.edits[tryEditKey(body.pointer, page)];
+    if (/^item:testimonials\//.test(page) && /^\/(quote|name)$/.test(body.pointer) && body.consent !== true && value !== (now ? now.value : field.value)) return H.consentWhy;
+    if (!/^item:events\//.test(page) || body.pointer !== "/start") return "";
+    var end = null;
+    doc.fields.forEach(function (f) { if (f.pointer === "/end") end = f; });
+    if (!end) return "";
+    var key = tryEditKey("/end", page);
+    var moved = end.value ? HLWhen.movedEnd(field.value, value, end.value) : null;
+    var own = T.edits[key];
+    var ends = body.end !== undefined ? body.end : own ? own.value : moved;
+    if (ends !== null) {
+      var checked = tryCheck(end, ends);
+      if (checked.problems) return checked.problems[0];
+      if (ends < value) return H.endTooSoon;
+    }
+    if (body.end === undefined) return "";
+    delete T.edits[key];
+    /* An end that only moves along with the day is no change of its own. */
+    if (ends !== moved) T.edits[key] = { page: page, pointer: "/end", value: ends, before: end.value, label: changeName(end) };
+    return "";
   }`;

@@ -11,10 +11,10 @@ import { MAX_DOC_KEYS, PRICING_LABELS, PRICING_PIECE_RE, PRICING_POINTERS, docEd
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
-import { EMPTY_LINE, UNFIT, aThing, changeName, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
-import { CONSENT_WHY, ITEM_LINK, ITEM_WORD, PICK_DAY, TESTIMONIAL_WHY, addFormFor, changedItem, formValuesOf, isDay, isDayAndTime, linkProblem, newItemFor, type AddField, type NewItem } from "../../../src/edit-mode/item-forms.ts";
+import { CONSENT_WHY, END_TOO_SOON, ITEM_LINK, ITEM_WORD, PICK_DAY, TESTIMONIAL_WHY, addFormFor, changedItem, formValuesOf, isDay, isDayAndTime, linkProblem, newItemFor, type AddField, type NewItem } from "../../../src/edit-mode/item-forms.ts";
 import { countItemChanges, isAdded, isStatusChange, itemOperations, parseItemKey, parseItems, type Items } from "./items.ts";
 import { amountStep, catalogSettingsOf, checkAvailable, checkFilters, checkOptions, checkPhotos, checkPrice, checkPricingPart, groupIdsOf, newPieceFor, pricingOf, visitorPrice } from "./catalog-pieces.ts";
 import { BASE_PIECES_MAX, planPriceChange, type AskCatalog, type PriceChange, type PricePiece } from "./price-change.ts";
@@ -549,13 +549,16 @@ export interface DraftDeps {
   catalog?: boolean;
   /** The owner may add a review (`editor.editMode.reviews`). Off, a new review is a request to Huston Logic. */
   reviews?: boolean;
+  /** The site rebuilds itself the night a thing ends, so it comes down without a publish. */
+  timed?: boolean;
 }
 
 export interface DraftMethods {
   /** `path` null is the light status answer: the draft and the change states without reading the site. */
   editState(owner: Owner, path: string | null, docs?: readonly string[]): Promise<ToolResult<EditStateData | null>>;
   /** `page` is the target: a page path or a document key. */
-  editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
+  /** `end` goes with an event's `/start`: the day and time it ends, or null for no end, saved in the same step. `consent` is the owner's tick for a review's words or name. */
+  editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown; end?: unknown; consent?: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
   editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[], options?: { label?: string }): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
@@ -940,7 +943,7 @@ function checkedField(field: EditableField, value: unknown, current: unknown): L
     if (long !== null) return { ok: false, problem: long };
   }
   // An optional day that is not there yet has no value to go back to; null is what a stored draft can hold.
-  return { ok: true, field, current: current === undefined && field.kind === "date" ? null : current, value: shaped.value };
+  return { ok: true, field, current: current === undefined && (field.kind === "date" || field.kind === "datetime") ? null : current, value: shaped.value };
 }
 
 /** A live page's own search title and description and menu name (design D7). */
@@ -1238,7 +1241,7 @@ function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, pag
     // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
     if (named?.type === "item" && named.kind === "catalog" && found.kind === "text") return checkedText(found, value, current);
     const checked = checkedField(found, value, current);
-    return checked.ok && endsTooSoon(page, pointer, checked.value, doc, edits) ? { ok: false, problem: "The end can't be before the start." } : checked;
+    return checked.ok && endsTooSoon(page, pointer, checked.value, doc, edits) ? { ok: false, problem: END_TOO_SOON } : checked;
   }
   const meta = locateMeta(snapshot, page, pointer, value);
   if (meta) return meta;
@@ -1494,12 +1497,13 @@ function whereWords(target: string, names: ReadonlyMap<string, string>): string 
 }
 
 /** Whether a value of an edit is a day, written the way a date is stored. */
-const isDateEdit = (edit: Edit, value: unknown): value is string => typeof value === "string" && /\bdate$/i.test(edit.label) && (isDay(value) || isDayAndTime(value));
+const isDateEdit = (edit: Edit, value: unknown): value is string => typeof value === "string" && /(?:\bdate|^ends)$/i.test(edit.label) && (isDay(value) || isDayAndTime(value));
 
 /** The words of one edit's value, for the change list: what it was changed to. `today` leaves this year out of a day. */
 function editText(edit: Edit, today: string): string {
   const value = edit.value;
   if (isPageTarget(edit.page) && HIDDEN_RE.test(edit.pointer)) return value === true ? `Hid ${edit.label}` : `Showed again ${edit.label}`;
+  if (isEnding(edit.label) && (value === null || typeof value === "string")) return endsRow(edit.label, value, today);
   if (isDateEdit(edit, value)) return `${edit.label}: ${whenWords(value, today)}`;
   if (isPageTarget(edit.page) && isHiddenPointer(edit.pointer)) return value === true ? `Hidden: ${edit.label}` : `Shown again: ${edit.label}`;
   if (typeof value === "string") return value.trim() === "" ? `${edit.label}: removed` : `${edit.label}: ${quote(value)}`;
@@ -2135,13 +2139,17 @@ function build(deps: DraftDeps): Built {
   }
 
   /** One field set on a page or a document: checked, built with the whole draft, then stored. */
-  async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
+  async function saveAs(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown, more: { end?: unknown; consent?: unknown } = {}): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
     const addedKey = isCatalogKey(page) ? page.slice("item:".length) : null;
     const addedEntry = addedKey === null ? undefined : draft.items[addedKey];
     if (addedKey !== null && addedEntry && isAdded(addedEntry)) return saveAddedPiece(owner, snapshot, draft, page, pointer, value, addedKey, addedEntry);
     if (deps.fixedMenu && pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
-    const located = locate(registry, page === PRICING_KEY ? withAddedPieces(snapshot, draft.items) : snapshot, page, pointer, value, draft.layouts, draft.lists, draft.edits);
+    // An event's day and its end come together: the start is judged beside the new end, never beside the one it replaces.
+    const withEnd = pointer === "/start" && "end" in more && parseDocKey(page)?.type === "item";
+    const apart = withEnd ? draft.edits.filter((edit) => !(edit.page === page && edit.pointer === "/end")) : draft.edits;
+    const located = locate(registry, page === PRICING_KEY ? withAddedPieces(snapshot, draft.items) : snapshot, page, pointer, value, draft.layouts, draft.lists, apart);
     if (!located.ok) return problemsOf([located.problem]);
+    if (/^item:testimonials\//.test(page) && (pointer === "/quote" || pointer === "/name") && more.consent !== true && located.value !== (draft.edits.find((edit) => edit.page === page && edit.pointer === pointer)?.value ?? located.current)) return problemsOf([CONSENT_WHY]);
     if (page === BRAND_TARGET) {
       const refused = await brandProblem(snapshot, draft, pointer, value);
       if (refused) return fail(refused.problems.join("\n"), { problems: refused.problems, ...(refused.nearest !== undefined ? { nearest: refused.nearest } : {}) });
@@ -2151,7 +2159,13 @@ function build(deps: DraftDeps): Built {
     if (rule !== null) return problemsOf([rule]);
     const stale = staleProblems(snapshot, draft);
     if (stale.length > 0) return problemsOf(stale);
-    let edits = withEdit(draft.edits, draft.published?.edits ?? [], page, pointer, located);
+    let edits = withEdit(apart, draft.published?.edits ?? [], page, pointer, located);
+    if (withEnd && more.end !== endMovedWith(page, located.value, rootOf(snapshot, page), edits)) {
+      const ends = locate(registry, snapshot, page, "/end", more.end, draft.layouts, draft.lists, edits);
+      if (!ends.ok) return problemsOf([ends.problem]);
+      // An event with no end keeps none: that is no change. One that had an end and is given none loses it.
+      if (!(more.end === null && ends.current === null)) edits = [...edits, { page, pointer: "/end", value: ends.value, before: ends.current, label: changeName(ends.field) }];
+    }
     // The whole address replaces any single line changed before it.
     if (page === BUSINESS_KEY && pointer === "/address") edits = edits.filter((edit) => !(edit.page === page && ADDRESS_LINE_RE.test(edit.pointer)));
     const handBrand = page === BRAND_TARGET && isLookPointer(pointer);
@@ -2186,8 +2200,9 @@ function build(deps: DraftDeps): Built {
     for (const edit of draft.edits) {
       if (!isLive(edit, draft) || covered.includes(edit)) continue;
       const onPage = isPageTarget(edit.page);
-      const was = wasWords(isDateEdit(edit, edit.before) ? whenWords(edit.before, today) : edit.before, edit.value);
-      add({ ...(was === undefined ? {} : { was }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, today), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+      const ends = isEnding(edit.label) && typeof edit.value === "string" ? edit.value : null;
+      const was = wasWords(typeof edit.before === "string" && (isEnding(edit.label) || isDateEdit(edit, edit.before)) ? whenWords(edit.before, today) : edit.before, edit.value);
+      add({ ...(was === undefined ? {} : { was }), ...(ends === null ? {} : { note: endsNote(ends, today, deps.timed === true) }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, today), where: where(edit.page), href: onPage ? edit.page : null, target: onPage ? edit.pointer : `${edit.page}${edit.pointer}`, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
     if (draft.look && covered.length > 0) add({ id: "look", text: `Look: ${draft.look.name}`, where: where(BRAND_TARGET), href: null, target: null, back: { route: "revert", body: { page: BRAND_TARGET, pointer: "/look" } } });
     for (const [path, info] of Object.entries(draft.pages)) add({ id: `p:${path}`, text: `New page: ${info.name}`, where: info.name, href: path, target: null, back: { route: "page/drop", body: { path } } });
@@ -2292,7 +2307,7 @@ function build(deps: DraftDeps): Built {
     if (page === BRAND_TARGET && pointer === "/look") return after.look ? `look ${after.look.name}` : "your look";
     const addedPiece = isCatalogKey(page) ? after.items[page.slice("item:".length)] : undefined;
     if (addedPiece && isAdded(addedPiece)) return `${pieceWholeField(pointer)?.label.toLowerCase() ?? pointer.slice(1)} of ${String(addedPiece.added.name ?? "the new piece")}`;
-    const edit = edited(after, page, pointer) ?? edited(before, page, pointer);
+    const edit = edited(after, page, pointer) ?? edited(before, page, pointer) ?? (pointer === "/start" ? (edited(after, page, "/end") ?? edited(before, page, "/end")) : undefined);
     const label = lowerFirst(edit?.label ?? "text");
     if (page === BUSINESS_KEY) return "your business facts";
     if (page === PRICING_KEY) return "your prices";
@@ -2587,6 +2602,7 @@ function build(deps: DraftDeps): Built {
 
     async editSave(owner, input) {
       const { page, pointer, value } = input;
+      const more = { ...("end" in input && input.end !== undefined ? { end: input.end } : {}), consent: input.consent };
       if (!targetOk(page) || typeof pointer !== "string") return problemsOf(["Say which page and which text to change."]);
       return guarded<EditSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
@@ -2599,7 +2615,7 @@ function build(deps: DraftDeps): Built {
         if (wholeAddress && line && Array.isArray(wholeAddress.value) && Number(line[1]) < wholeAddress.value.length) {
           return saveAs(owner, snapshot, draft, page, "/address", wholeAddress.value.map((entry: unknown, index: number) => (index === Number(line[1]) ? value : entry)));
         }
-        return saveAs(owner, snapshot, draft, page, pointer, value);
+        return saveAs(owner, snapshot, draft, page, pointer, value, more);
       }, { problems: [GITHUB_DOWN] });
     },
 
@@ -2637,7 +2653,9 @@ function build(deps: DraftDeps): Built {
         return { text: countText(draft), data: { count: countOf(draft) } };
       }
       if (input.page === BRAND_TARGET && typeof input.pointer === "string" && isLookPointer(input.pointer)) delete draft.look;
-      const edits = draft.edits.filter((edit) => !(edit.page === input.page && edit.pointer === input.pointer));
+      // An event's old day may be after the end chosen with its new one, so the two go back together.
+      const both = input.pointer === "/start" && typeof input.page === "string" && input.page.startsWith("item:events/");
+      const edits = draft.edits.filter((edit) => !(edit.page === input.page && (edit.pointer === input.pointer || (both && edit.pointer === "/end"))));
       const hadAsk = draft.lastAsk !== undefined;
       forgetAsk(draft, input.page, input.pointer);
       if (edits.length !== draft.edits.length || hadAsk !== (draft.lastAsk !== undefined)) {

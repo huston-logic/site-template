@@ -172,7 +172,8 @@ export const siteConfig = {
       /**
        * Reviews (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 7.7): the owner may add a customer's review
        * (a testimonial) after ticking a box that says the words are real and may be used. Off by default: a new review is then
-       * a request to Huston Logic. It needs Edit mode above. No AI ever adds or rewrites a review, on or off.
+       * a request to Huston Logic. It needs Edit mode above. The ask box, suggestions and plans never add or
+       * rewrite a review, on or off. The owner's own AI app (the editor's MCP tools) acts for the owner and is not covered here.
        */
       reviews: false as boolean,
       /**

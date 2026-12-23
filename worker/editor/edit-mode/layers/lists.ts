@@ -11,10 +11,11 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       ".addrow{padding:8px 0}",
       "button.addone{display:block;width:100%;max-width:24rem;min-height:48px;border:2px dashed " + C.acc + ";color:" + C.acc2 + ";font-size:1rem;text-align:center}",
       ".addnote{max-width:24rem;margin:0;padding:8px 12px;border:1px solid " + C.line + ";border-radius:12px;background:" + C.white + ";color:" + C.muted + ";font:16px/1.4 system-ui,sans-serif}",
-      "button.dots{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;background:transparent}",
+      "button.dots{display:flex;align-items:flex-start;justify-content:center;width:44px;height:44px;padding:0;border:0;background:transparent}",
       ".dots span{display:flex;align-items:center;justify-content:center;width:36px;height:22px;border:1px solid " + C.acc + ";border-radius:999px;background:" + C.white + ";color:" + C.acc2 + "}",
       ".dots svg{stroke-width:4}",
       ".daynote{padding:8px 0}",
+      ".endline{margin:8px 0 0;color:" + C.ink + "}",
       ".valuerow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:1.125rem}",
       ".valuerow input{flex:1 1 7rem;width:7rem;min-width:0;max-width:14rem;font-size:1.25rem}",
       "input[type=date]{min-height:44px;width:100%;font:inherit;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + "}",
@@ -38,7 +39,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
 
   /* Everything drawn around the items now: hosts to take away again, and which element is which item. */
-  var fur = { hosts: [], things: [], dates: {} };
+  var fur = { hosts: [], things: [], dates: {}, sorts: [] };
   /* The item being added: drawn on the page, saved nowhere until its last Done. */
   var pend = null;
   var DOC_NODE = "[data-hl-doc]";
@@ -48,6 +49,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     fur.hosts = [];
     fur.things = [];
     fur.dates = {};
+    fur.sorts = [];
     document.querySelectorAll("[data-hl-newdoc]").forEach(function (n) { n.remove(); });
   }
   function putHost(made, before, parent) {
@@ -71,15 +73,26 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   function lastOf(nodes) {
     return nodes.reduce(function (a, b) { return !a || (a.compareDocumentPosition(b) & 4) ? b : a; }, null);
   }
-  function addButton(node, key, label, run) {
+  /* The heading of a part of the page, for the names of the controls drawn in it: two lists of one kind are told apart by it. */
+  function partOf(wrap, key) {
+    return sectionName(wrap, key).replace(/^\u201c|\u201d$/g, "");
+  }
+  function addButton(node, key, label, part, run) {
     var made = putAfter(node, "add:" + key);
     var row = el("div", "addrow");
-    var b = button(label, "addone", run);
+    var b = button(label, "addone", function () { afterWords(run); });
     b.setAttribute("data-act", "page-add");
+    if (part) b.setAttribute("aria-label", label + " to " + part);
     row.appendChild(b);
     made.root.appendChild(row);
     made.btn = b;
     made.key = key;
+  }
+  /* Words being typed are kept first, as Done keeps them. */
+  function afterWords(run) {
+    if (!session) run();
+    else if (session.card) cardDone(run);
+    else finishEdit(true, run);
   }
   function addNote(node, key, text) {
     var made = putAfter(node, "note:" + key);
@@ -100,6 +113,12 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     pill.appendChild(icon("dots"));
     b.appendChild(pill);
     b.setAttribute("aria-label", thing.name + ": options");
+    if (thing.part) {
+      var where = el("span", "sr", "In " + thing.part);
+      where.id = "hl-dots-part";
+      made.root.appendChild(where);
+      b.setAttribute("aria-describedby", where.id);
+    }
     b.setAttribute("aria-haspopup", "dialog");
     made.root.appendChild(b);
     /* Words that are an item by themselves are typed over, so nothing is put inside them. */
@@ -109,16 +128,31 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     thing.btn = b;
     fur.things.push(thing);
   }
-  /* Half above the item's top edge, so it covers neither the words nor a price at the end of the first line. */
+  /* Half above the item's top edge, so it covers no price at the end of the first line; and never up over the end of what stands above, which is another thing to tap. The dots keep their place where the target moves down. */
   function positionHandles() {
+    var above = [];
     fur.hosts.forEach(function (h) {
       if (!h.corner) return;
       var r = h.corner.getBoundingClientRect();
       var from = h.outer.offsetParent;
       if (!from || r.width === 0) return;
+      var wrap = h.corner.closest("[data-hl-b]");
+      var seen = null;
+      above.forEach(function (x) { if (x.wrap === wrap) seen = x; });
+      if (!seen) {
+        seen = { wrap: wrap, all: Array.prototype.map.call(wrap ? wrap.querySelectorAll("[data-hl-f],svg,img,button") : [], function (n) { return { node: n, r: n.getBoundingClientRect() }; }) };
+        above.push(seen);
+      }
+      var want = r.top - (h.corner.hasAttribute("data-hl-f") ? 34 : 24);
+      var top = want;
+      seen.all.forEach(function (x) {
+        if (x.r.width === 0 || x.r.height === 0 || h.corner.contains(x.node) || x.r.right <= r.right - 44 || x.r.left >= r.right) return;
+        if (x.r.bottom <= r.top + 2 && x.r.bottom > top) top = Math.min(r.top, x.r.bottom);
+      });
+      h.btn.style.paddingTop = Math.max(0, Math.round(11 - (top - want))) + "px";
       var o = from.getBoundingClientRect();
       h.outer.style.left = Math.round(r.right - 44 - o.left - from.clientLeft) + "px";
-      h.outer.style.top = Math.round(r.top - (h.corner.hasAttribute("data-hl-f") ? 34 : 24) - o.top - from.clientTop) + "px";
+      h.outer.style.top = Math.round(top - o.top - from.clientTop) + "px";
     });
   }
   function docWord(kind) {
@@ -148,6 +182,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (key.charAt(0) === "@") drawWaiting(wrap, key);
       collectionsOf(key).forEach(function (c) { drawCollection(wrap, key, c); });
       drawDay(wrap, key);
+      drawEnded(wrap, key, e);
     });
     furnitureShown();
     positionHandles();
@@ -169,14 +204,17 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var all = Object.keys(found.els).map(function (k) { return found.els[k]; });
     var last = lastOf(all);
     if (!last) return;
-    list.refs.forEach(function (ref, place) {
-      var n = found.els[ref];
-      var mode = n ? n.getAttribute("data-hl-item") : "removed";
-      if (mode === "removed" || mode === "hidden") return;
-      addHandle({ el: n, list: list, ref: ref, doc: null, word: list.itemWord, name: itemName(list, typeof ref === "number" ? ref : place) });
+    var part = partOf(wrap, String(list.block));
+    /* Numbered as they stand on the page, whatever was moved. */
+    var here = list.refs.filter(function (ref) {
+      var mode = found.els[ref] ? found.els[ref].getAttribute("data-hl-item") : "removed";
+      return mode !== "removed" && mode !== "hidden";
+    });
+    here.forEach(function (ref, place) {
+      addHandle({ el: found.els[ref], list: list, ref: ref, doc: null, word: list.itemWord, place: place + 1, total: here.length, part: part, name: list.itemWord + " " + (place + 1) + " of " + here.length });
     });
     var key = list.block + list.pointer;
-    if (list.canAdd) addButton(last, key, "Add " + withA(itemOne(list)), function () { addItem(freshList(list) || list); });
+    if (list.canAdd) addButton(last, key, "Add " + withA(itemOne(list)), part, function () { addItem(freshList(list) || list); });
     else addNote(last, key, "This list holds " + list.max + " " + itemMany(list) + ".");
   }
   /* A section that is not on the site yet: the draft keeps its words apart from its lists, so its lists wait. */
@@ -192,38 +230,70 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (last) addNote(last, key + pointer, "Publish this section first, then add to it.");
     });
   }
+  /* A day or a line of one item as the page shows it now, or before the changes under Show before. */
+  function docValue(key, pointer) {
+    var e = edits[key + pointer] || pubs[key + pointer];
+    if (e) return showBefore ? e.before : e.value;
+    var found = "";
+    ((st && st.docs) || []).forEach(function (d) { if (d.key === key) d.fields.forEach(function (f) { if (f.pointer === pointer) found = f.value; }); });
+    return found;
+  }
+  function startOf(it) { return it.values.day + (it.values.time ? "T" + it.values.time : ""); }
+  /* The events stand by their day, as the published page will have them: a new one, and one whose day changed. */
+  function arrange(all) {
+    if (all.some(function (x) { return !x.start(); })) return;
+    var want = all.slice().sort(function (a, b) {
+      var sa = a.start();
+      var sb = b.start();
+      return sa === sb ? (a.slug < b.slug ? -1 : 1) : sa < sb ? -1 : 1;
+    }).map(function (x) { return x.el; });
+    swapInto(want);
+  }
   function drawCollection(wrap, key, c) {
     var els = docEls(wrap, c.kind);
     var fresh = key.charAt(0) === "@";
-    if (!fresh) els.forEach(function (n, i) {
-      var marked = n.hasAttribute("data-hl-doc") ? n : n.querySelector(DOC_NODE);
-      var item = docItemOfNode(marked);
-      if (item && !docIsOut(item.key)) addHandle({ el: n, list: null, ref: null, doc: item, sectionKey: key, word: cap(c.word), name: cap(c.word) + " " + (i + 1) });
-    });
-    var last = lastOf(els);
+    var part = partOf(wrap, key);
+    var mine = ((st && st.items) || []).filter(function (it) { return it.kind === c.kind; });
     /* The design's own examples stand in a new part only until it has something of its own. */
     if (fresh) els.forEach(function (n) {
-      if (((st && st.items) || []).some(function (it) { return it.kind === c.kind; })) n.setAttribute("data-hl-item", "hidden");
+      if (mine.length > 0) n.setAttribute("data-hl-item", "hidden");
       else n.removeAttribute("data-hl-item");
     });
-    ((st && st.items) || []).filter(function (it) { return it.kind === c.kind; }).forEach(function (it, i) {
+    var all = fresh ? [] : els.map(function (n) {
+      var item = docItemOfNode(n.hasAttribute("data-hl-doc") ? n : n.querySelector(DOC_NODE));
+      return { el: n, doc: item, slug: item ? item.key.split("/")[1] : "", start: function () { return item ? docValue("item:" + item.key, "/start") : ""; } };
+    });
+    var last = lastOf(els);
+    /* A new post, video or episode has today's date, so it comes first; anything in an order of its own comes last; an event goes by its day. */
+    var newest = c.kind === "posts" || c.kind === "videos" || c.kind === "episodes";
+    var first = newest && els.length > 0 ? els.reduce(function (a, b) { return a.compareDocumentPosition(b) & 4 ? a : b; }) : null;
+    (newest ? mine.slice().sort(function (a, b) { return a.key < b.key ? -1 : 1; }) : mine).forEach(function (it) {
       var n = drawDoc(els, it);
       var after = last || lastOf(Array.prototype.slice.call(wrap.querySelectorAll("[data-hl-f]")));
       if (!after) return;
       if (!n) { docStrip(after, it, c); return; }
-      after.parentNode.insertBefore(n, after.nextSibling);
-      last = n;
-      addHandle({ el: n, list: null, ref: null, doc: { kind: it.kind, key: it.key, word: c.word }, fresh: it, col: c, sectionKey: key, word: cap(c.word), name: cap(c.word) + " " + (els.length + i + 1) });
+      if (first) first.parentNode.insertBefore(n, first);
+      else { after.parentNode.insertBefore(n, after.nextSibling); last = n; }
+      all.push({ el: n, doc: { kind: it.kind, key: it.key, word: c.word }, fresh: it, slug: it.key.split("/")[1], start: function () { return startOf(it); } });
+    });
+    if (c.kind === "events") {
+      arrange(all);
+      fur.sorts.push(function () { arrange(all); });
+      if (all.length > 0) last = lastOf(all.map(function (x) { return x.el; }));
+    }
+    var here = all.filter(function (x) { return x.doc && !docIsOut(x.doc.key); }).sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
+    here.forEach(function (x, i) {
+      addHandle({ el: x.el, list: null, ref: null, doc: x.doc, fresh: x.fresh || null, col: c, sectionKey: key, word: cap(c.word), part: part, name: cap(c.word) + " " + (i + 1) + " of " + here.length });
     });
     if (!c.canAdd) return;
     var end = last || lastOf(Array.prototype.slice.call(wrap.querySelectorAll("[data-hl-f]")));
-    if (end) addButton(end, key + c.kind, "Add " + withA(c.word), function () { openDocForm(c, null, key); });
+    if (end) addButton(end, key + c.kind, "Add " + withA(c.word), part, function () { openDocForm(c, null, key); });
   }
   /* With no item beside it to be drawn from, a new item is one plain button that opens its form again. */
   function docStrip(after, it, c) {
     var made = putAfter(after, "new:" + it.key);
     var row = el("div", "addrow");
-    made.btn = button("New, not published: " + it.name, "act", function () { openDocForm(c, it, String(c.block)); });
+    made.btn = button("New, not published: " + it.name, "act", function () { afterWords(function () { openDocForm(c, it, String(c.block)); }); });
     row.appendChild(made.btn);
     made.root.appendChild(row);
     made.key = "new:" + it.key;
@@ -269,8 +339,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   /* What the form's answers put in each place of the item, by the place's pointer. */
   function docWords(it) {
     var out = {};
-    Object.keys(it.values).forEach(function (k) { if (it.values[k] !== "" && k !== "day" && k !== "time" && k !== "body" && k !== "url") out["/" + k] = it.values[k]; });
-    if (it.values.day) out["/start"] = HLWhen.formatEventWhen(it.values.day + (it.values.time ? "T" + it.values.time : ""));
+    Object.keys(it.values).forEach(function (k) { if (it.values[k] !== "" && k !== "day" && k !== "time" && k !== "end" && k !== "body" && k !== "url") out["/" + k] = it.values[k]; });
+    if (it.values.day) out["/start"] = HLWhen.formatEventWhen(startOf(it), it.values.end ? it.values.day + "T" + it.values.end : undefined);
     return out;
   }
   function drawDoc(els, it) {
@@ -305,8 +375,13 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     Array.prototype.forEach.call(c.querySelectorAll("time"), function (n) { if (!it.values.day) n.textContent = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); });
     var old = initialsOf(was["/name"] || "");
     if (old && it.values.name) Array.prototype.forEach.call(c.querySelectorAll("[aria-hidden=true]"), function (n) { if (n.children.length === 0 && n.textContent.trim() === old) n.textContent = initialsOf(it.values.name); });
-    /* Its links lead to the item it was copied from. */
-    Array.prototype.forEach.call(c.querySelectorAll("a[href]"), function (a) { a.removeAttribute("href"); });
+    /* Its links and its play button belong to the item it was copied from: they lead nowhere here, and nobody hears that item's name. */
+    var title = places["/title"] || places["/name"];
+    Array.prototype.forEach.call(c.querySelectorAll("a,button"), function (a) {
+      a.removeAttribute("href");
+      a.removeAttribute("aria-label");
+      if (!title || !a.contains(title)) { a.setAttribute("inert", ""); a.setAttribute("aria-hidden", "true"); a.setAttribute("tabindex", "-1"); }
+    });
     [c].concat(Array.prototype.slice.call(c.querySelectorAll(DOC_NODE))).forEach(function (n) { n.removeAttribute("data-hl-doc"); });
     c.setAttribute("data-hl-newdoc", it.key);
     c.setAttribute("data-hl-item", "new");
@@ -341,6 +416,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   var listsBasePaint = paintLists;
   paintLists = function () {
     listsBasePaint();
+    fur.sorts.forEach(function (go) { go(); });
     furnitureShown();
   };
   var listsBaseMarks = positionMarks;
@@ -463,9 +539,9 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   function moveItem(list, ref, dir) {
     return layoutCall({ action: "move-item", block: list.block, list: list.pointer, index: ref, direction: dir }, function () {
-      announce("Moved " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list)) + " " + dir + ", not published.");
       var thing = null;
       fur.things.forEach(function (t) { if (t.list && t.list.block === list.block && t.list.pointer === list.pointer && t.ref === ref) thing = t; });
+      announce("Moved this " + itemOne(list) + " " + dir + (thing ? ", now " + thing.place + " of " + thing.total : "") + ", not published.");
       var stays = sh.open && (sh.view === "more" || (sh.view === "main" && sh.ctx.kind === "item"));
       if (thing && thing.el.scrollIntoView) thing.el.scrollIntoView({ block: "center", behavior: reduced() || stays ? "auto" : "smooth" });
       if (stays) {
@@ -479,6 +555,46 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (thing) thing.btn.focus({ preventScroll: true });
       else focusMark(list.block);
     }, sheetSay);
+  }
+
+  /* ---------- a tap on another thing while something is open goes on to that thing ---------- */
+
+  /* What a tap there would do, as a function to run once the open words are kept; null for a tap that only closes. */
+  function thingUnder(t, x, y) {
+    if (!t || !t.closest || t === ui.host || t.closest("#hl-edit-host")) return null;
+    if (t.hasAttribute("data-hl-strip")) {
+      var at = t.shadowRoot ? t.shadowRoot.elementFromPoint(x, y) : null;
+      var b = at && at.closest ? at.closest("button") : null;
+      if (!b) return null;
+      var key = "";
+      fur.hosts.forEach(function (h) { if (h.btn === b) key = h.key || ""; });
+      return function () {
+        if (!b.isConnected && key) fur.hosts.forEach(function (h) { if (h.key === key && h.btn) b = h.btn; });
+        if (b.isConnected) b.click();
+      };
+    }
+    var ctx = ctxFor(t);
+    if (!ctx || !(typedKind(ctx) || /^(photo|logo|hours|piece|docform|outdoc)$/.test(ctx.kind))) return null;
+    return function () {
+      var node = t;
+      if (!t.isConnected && ctx.slot) slots.forEach(function (s) { if (s.full === ctx.slot.full && s.node.isConnected) node = s.node; });
+      var now = node.isConnected ? ctxFor(node) : null;
+      if (now) openThing(now);
+    };
+  }
+  /* A card or the sheet makes the page behind it inert, so nothing there can be found under a point: it steps aside for the look. */
+  function underPoint(x, y, d) {
+    var top = window.scrollY;
+    var held = ui.root.activeElement;
+    d.close();
+    var go = thingUnder(document.elementFromPoint(x, y), x, y);
+    d.showModal();
+    if (window.scrollY !== top) window.scrollTo({ top: top, behavior: "instant" });
+    if (held && held.isConnected && held.focus) {
+      held.focus({ preventScroll: true });
+      if (session && session.card === d && session.ta === held && session.sel) setOffsets(held, session.sel.start, session.sel.end);
+    }
+    return go;
   }
 
   /* ---------- the card's other modes ---------- */
@@ -496,6 +612,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var acts = el("div", "acts");
     var done = button(spec.done || "Done", "primary", function () { cardDone(); });
     acts.appendChild(done);
+    if (spec.back) acts.appendChild(backButton(spec.back));
     acts.appendChild(button("Cancel", "", function () { cardCancel(); }));
     var live = el("div", "sr");
     live.setAttribute("aria-live", "polite");
@@ -505,13 +622,29 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     d.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.isComposing && e.target.tagName === "INPUT") { e.preventDefault(); cardDone(); }
     });
-    d.addEventListener("input", function () { err.textContent = ""; });
+    d.addEventListener("input", function () { cardWrong("", null); });
     if (slot.node.setAttribute) slot.node.setAttribute("data-hl-editing", "");
     cardUp(d);
     spec.first.focus({ preventScroll: true });
     update();
     window.requestAnimationFrame(cardPlace);
     window.setTimeout(cardPlace, 350);
+  }
+  /* A refusal, on the box it is about: the box is marked until something is typed again. */
+  function cardWrong(text, box) {
+    if (!session || !session.card) return;
+    session.err.textContent = text;
+    Array.prototype.forEach.call(session.card.querySelectorAll("[aria-invalid]"), function (n) { n.removeAttribute("aria-invalid"); });
+    if (!box) return;
+    box.setAttribute("aria-invalid", "true");
+    box.focus({ preventScroll: true });
+  }
+  /* A day or a time with only part of it filled in reads as empty, so it is asked for again and never taken as "none". */
+  function halfTyped(inputs) {
+    for (var i = 0; i < inputs.length; i++) {
+      if (inputs[i] && inputs[i].validity && inputs[i].validity.badInput) return { box: inputs[i], text: inputs[i].type === "time" ? "Type the whole time, like 6:30 PM." : "Pick a real day." };
+    }
+    return null;
   }
   var listsBaseDone = cardDone;
   cardDone = function (next) {
@@ -526,15 +659,16 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     listsBaseCancel();
   };
   /* Keeps a value from a card with its own boxes, as Done keeps words. */
-  function keepValue(slot, value, next) {
+  function keepValue(slot, value, next, more, then) {
     var s = session;
-    s.err.textContent = "";
+    cardWrong("", null);
     s.saving = true;
-    commitTextOne(slot, value).then(function (r) {
+    commitTextOne(slot, value, more).then(function (r) {
       s.saving = false;
       if (!r.ok) { s.err.textContent = r.message; return; }
+      if (then) then();
       closeCard();
-      if (slot.drawn) drawFurniture();
+      if (isDaySlot(slot)) drawFurniture();
       if (slot.drawn && fur.dates[slot.full]) fur.dates[slot.full].focus({ preventScroll: true });
       pop(slot.node);
       announce(CHANGED);
@@ -553,11 +687,18 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var after = /^\s?[$\u00a3\u20ac]/.exec(parts.after);
     return { before: before ? before[0] : "", after: after ? after[0] : "", decimals: parts.decimals, grouped: parts.grouped, number: parts.number };
   }
-  /* parts: the words around the number; now: the number there, or null for a new item; keep(text, next, outside) takes the new words. */
-  function priceCard(slot, parts, now, opts, keep) {
+  /* parts: the words around the number; now: the number there; keep(text, next) takes the new words. */
+  function priceCard(slot, parts, now, keep) {
     var row = el("div", "valuerow");
-    var around = function (text) { if (text.trim() !== "") row.appendChild(el("span", "", text.trim())); };
-    around(parts.before);
+    var said = [];
+    var around = function (text, id) {
+      if (text.trim() === "") return;
+      var span = el("span", "", text.trim());
+      span.id = id;
+      said.push(id);
+      row.appendChild(span);
+    };
+    around(parts.before, "hl-price-before");
     var box = el("input", "");
     box.id = "hl-price-box";
     box.setAttribute("type", "text");
@@ -565,28 +706,35 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     box.setAttribute("autocomplete", "off");
     box.setAttribute("enterkeyhint", "done");
     box.setAttribute("aria-labelledby", "hl-card-label");
-    box.setAttribute("aria-describedby", "hl-card-err");
-    box.value = now === null ? "" : HLPrice.formatPrice(Object.assign({}, parts, { before: "", after: "" }), now);
+    box.value = HLPrice.formatPrice(Object.assign({}, parts, { before: "", after: "" }), now);
     row.appendChild(box);
-    around(parts.after);
+    around(parts.after, "hl-price-after");
+    /* The words beside the box are heard with it. */
+    box.setAttribute("aria-describedby", said.concat("hl-card-err").join(" "));
     box.addEventListener("input", function () {
+      /* Another number: the question was about the one before. */
+      if (!ask.hidden) settle();
       var n = HLPrice.readTyped(box.value);
-      if (!slot.nowhere && n !== null) { slot.node.removeAttribute("data-hl-standin"); renderText(slot.node, HLPrice.formatPrice(parts, n)); }
+      if (n !== null) { renderText(slot.node, HLPrice.formatPrice(parts, n)); }
       cardPlace();
     });
     var ask = el("div", "");
     ask.hidden = true;
-    openBoxes(slot, Object.assign({ label: slot.field.word, nodes: [row, ask], first: box }, opts, {
-      finish: function (next, outside) {
+    var settle = function () {
+      ask.hidden = true;
+      session.acts.hidden = false;
+      session.quiet.hidden = false;
+    };
+    openBoxes(slot, { label: slot.field.word, nodes: [row, ask], first: box, quiet: true,
+      finish: function (next) {
         var s = session;
         /* The question waits for its own two buttons. */
-        if (!ask.hidden) return;
-        if (box.value.trim() === "" && now === null) { keep("", next, outside); return; }
+        if (!ask.hidden) { ask.querySelector("button").focus({ preventScroll: true }); return; }
         var n = HLPrice.readTyped(box.value);
-        if (n === null) { s.err.textContent = NOT_A_PRICE; box.focus({ preventScroll: true }); return; }
+        if (n === null) { cardWrong(NOT_A_PRICE, box); return; }
         var text = HLPrice.formatPrice(parts, n);
-        if (text.length > slot.field.max) { s.err.textContent = TOO_LONG; return; }
-        if (now === null || !HLPrice.bigChange(now, n)) { keep(text, next, outside); return; }
+        if (text.length > slot.field.max) { cardWrong(TOO_LONG, box); return; }
+        if (!HLPrice.bigChange(now, n)) { keep(text, next); return; }
         var sign = signOf(parts);
         var to = HLPrice.formatPrice(sign, n);
         clear(ask);
@@ -594,13 +742,11 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
         q.id = "hl-price-ask";
         ask.appendChild(q);
         var acts = el("div", "acts two");
-        var yes = button("Yes, " + to, "primary", function () { if (!s.saving) keep(text, next, outside); });
+        var yes = button("Yes, " + to, "primary", function () { if (!s.saving) keep(text, next); });
         yes.setAttribute("aria-describedby", q.id);
         acts.appendChild(yes);
         acts.appendChild(button("Fix it", "", function () {
-          ask.hidden = true;
-          s.acts.hidden = false;
-          s.quiet.hidden = false;
+          settle();
           box.focus({ preventScroll: true });
           box.select();
         }));
@@ -613,7 +759,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
         cardPlace();
         yes.focus({ preventScroll: true });
       }
-    }));
+    });
     box.select();
   }
 
@@ -626,13 +772,23 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   function isDaySlot(slot) {
     return slot.field.kind === "date" || slot.field.kind === "datetime";
   }
+  function siteToday() { return (st && st.today) || today(); }
+  /* When an event ends, for a start: the end chosen for it, else its own end moved along with the start; "" for none. */
+  function endOf(slot, start) {
+    var e = edits[slot.target + "/end"] || pubs[slot.target + "/end"];
+    if (e) return (showBefore ? e.before : e.value) || "";
+    var live = "";
+    ((st && st.docs) || []).forEach(function (d) { if (d.key === slot.target) d.fields.forEach(function (f) { if (f.pointer === "/end") live = f.value || ""; }); });
+    return live && typeof start === "string" ? HLWhen.movedEnd(slot.field.value, start, live) : "";
+  }
+  function endChanged(slot) {
+    return slot.field.kind === "datetime" && !!(edits[slot.target + "/end"] || pubs[slot.target + "/end"]);
+  }
   /* The day as the page writes it: an event's with its time (its end moves along), or the site's own word and the day. */
   function dayText(slot, value) {
     if (typeof value !== "string" || value === "") return "";
     if (slot.field.kind === "datetime") {
-      var end = "";
-      ((st && st.docs) || []).forEach(function (d) { if (d.key === slot.target) d.fields.forEach(function (f) { if (f.pointer === "/end" && typeof f.value === "string") end = f.value; }); });
-      return HLWhen.formatEventWhen(value, end ? HLWhen.movedEnd(slot.field.value, value, end) : undefined);
+      return HLWhen.formatEventWhen(value, endOf(slot, value) || undefined);
     }
     var drawn = (slot.orig || []).map(function (n) { return n.textContent; }).join("");
     var word = /^(.*?)\s*(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/.exec(drawn);
@@ -661,22 +817,36 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   function dayCard(slot) {
     var now = String(shown(slot) || "");
+    var event = slot.field.kind === "datetime";
+    var nowEnd = event ? endOf(slot, now) : "";
+    var ends = HLWords.isEnding(changeName(slot.field));
     var row = el("div", "valuerow");
     var make = function (label, type, value) {
       var lab = el("label", "daybox", label);
       var inp = el("input", "");
       inp.setAttribute("type", type);
-      inp.setAttribute("aria-describedby", "hl-card-err");
+      inp.setAttribute("aria-describedby", "hl-card-err" + (ends ? " hl-day-line" : ""));
       inp.value = value;
       lab.appendChild(inp);
       row.appendChild(lab);
       return inp;
     };
     var day = make("Day", "date", now.slice(0, 10));
-    var time = now.length > 10 ? make("Time", "time", now.slice(11)) : null;
+    var starts = event ? make("Starts (optional)", "time", now.slice(11)) : null;
+    var stops = event ? make("Ends (optional)", "time", nowEnd.slice(11)) : null;
+    var line1 = el("p", "endline");
+    line1.id = "hl-day-line";
+    line1.setAttribute("role", "status");
+    var tell = function () {
+      line1.textContent = ends && day.value ? HLWords.endsNote(day.value, siteToday(), !!(st && st.timed === true)) : "";
+      line1.hidden = line1.textContent === "";
+      if (session) session.measure = true;
+    };
+    tell();
+    day.addEventListener("input", tell);
     openBoxes(slot, {
       label: slot.field.word,
-      nodes: [row],
+      nodes: [row, line1],
       first: day,
       quiet: true,
       /* The part has nothing of its own to go back to, so focus goes to what the editor drew, else to the part's mark. */
@@ -686,19 +856,40 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
         else focusMark(slot.full.split("/")[2]);
       } : null,
       finish: function (next) {
-        var value = day.value === "" ? null : day.value + (time && time.value ? "T" + time.value : "");
-        if (value === null && slot.field.required) { session.err.textContent = "Pick a day."; day.focus({ preventScroll: true }); return; }
-        if (value === (now || null)) { closeCard(); if (next) next(); return; }
-        keepValue(slot, value, next);
+        var half = halfTyped([day, starts, stops]);
+        if (half) { cardWrong(half.text, half.box); return; }
+        var value = day.value === "" ? null : day.value + (starts && starts.value ? "T" + starts.value : "");
+        if (value === null && slot.field.required) { cardWrong("Pick a day.", day); return; }
+        var end = "";
+        if (stops && stops.value) {
+          if (!starts.value) { cardWrong("Type when it starts too.", starts); return; }
+          /* On the start's own day, unless the event already runs over several: then its last day moves along. */
+          var several = nowEnd !== "" && nowEnd.slice(0, 10) !== now.slice(0, 10);
+          end = (several ? HLWhen.movedEnd(now, value, nowEnd).slice(0, 10) : day.value) + "T" + stops.value;
+          if (end < value) { cardWrong("The end can't be before the start.", stops); return; }
+        }
+        if (value === (now || null) && end === nowEnd) { closeCard(); if (next) next(); return; }
+        if (!event) { keepValue(slot, value, next); return; }
+        keepValue(slot, value, next, { end: end || null }, function () {
+          var key = slot.target + "/end";
+          var was = null;
+          ((st && st.docs) || []).forEach(function (d) { if (d.key === slot.target) d.fields.forEach(function (f) { if (f.pointer === "/end") was = f.value || null; }); });
+          delete edits[key];
+          if ((endOf(slot, value) || null) !== (end || null)) edits[key] = { page: slot.target, pointer: "/end", value: end || null, before: was, label: "Ends" };
+        });
       }
     });
   }
   /* A part that can have a last day and has none shows nothing to tap, so its own sheet offers one. */
   function dayFieldOf(key) {
+    var field = anyDayOf(key);
+    return field && !field.value ? field : null;
+  }
+  function anyDayOf(key) {
     var found = null;
     ((st && st.page && st.page.blocks) || []).forEach(function (b) {
       if (String(b.index) !== String(key)) return;
-      b.fields.forEach(function (f) { if (f.kind === "date" && !f.required && !f.value && /^\/[^\/]+$/.test(f.pointer)) found = f; });
+      b.fields.forEach(function (f) { if (f.kind === "date" && !f.required && /^\/[^\/]+$/.test(f.pointer)) found = f; });
     });
     return found;
   }
@@ -727,25 +918,68 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var made = putAfter(after, "day:" + key);
     var row = el("div", "daynote");
     var text = dayText(daySlotOf(key, field), value);
-    var b = made.btn = button(text, "", function () { giveDay(key, field, sectionCtx(wrap, key)); });
+    var b = made.btn = button(text, "", function () { afterWords(function () { giveDay(key, field, sectionCtx(wrap, key)); }); });
     b.setAttribute("aria-label", field.word + ": " + text);
     row.appendChild(b);
     made.root.appendChild(row);
     fur.dates["/blocks/" + key + "/content" + field.pointer] = b;
   }
 
-  /* The card a value that is not plain words opens in; false for words. */
+  /* A part whose last day has passed is not on the page: where it stood, one quiet bar says so, with the two ways on. Once another day is chosen the bar says that. */
+  function drawEnded(wrap, key, e) {
+    var day = wrap.getAttribute("data-hl-ended");
+    var field = day ? anyDayOf(key) : null;
+    if (!field || !e || !wrap.parentNode) return;
+    var slot = daySlotOf(key, field);
+    var name = changeName(field);
+    var chosen = edits[slot.full] || pubs[slot.full];
+    var text = chosen ? HLWords.endsRow(name, chosen.value, siteToday()) : name + ", ended " + HLEnds.endLine("", day, siteToday()).trim();
+    var made = putAfter(wrap, "ended:" + key);
+    var box = el("div", "sbar thin");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", text);
+    var row = el("div", "row");
+    row.appendChild(el("div", "lab", text));
+    var act = function (label, run) {
+      var b = button(label, "", function () { afterWords(run); });
+      b.setAttribute("aria-label", label + ": " + name);
+      row.appendChild(b);
+      return b;
+    };
+    made.btn = act("Change the last day", function () { giveDay(key, field, sectionCtx(wrap, key)); });
+    act("Remove", function () { removeSection(e); });
+    box.appendChild(row);
+    made.root.appendChild(box);
+    fur.dates[slot.full] = made.btn;
+  }
+
+  /* The card a value that is not plain words opens in, or that needs more than its words (a review's needs the owner's tick); false for words. */
   function openValue(slot) {
     if (isDaySlot(slot)) { dayCard(slot); return true; }
+    if (isReview(slot) && /^\/(quote|name)$/.test(String(slot.ptr))) {
+      openCard(slot);
+      session.tick = el("input", "");
+      session.card.insertBefore(tickBox(session.tick), session.err);
+      session.measure = true;
+      cardPlace();
+      return true;
+    }
     var parts = slot.field.word === "Price" ? HLPrice.parsePrice(String(visible(slot, shown(slot)))) : null;
     if (!parts) return false;
-    priceCard(slot, parts, parts.number, { quiet: true }, function (text, next) {
+    priceCard(slot, parts, parts.number, function (text, next) {
       if (text === shown(slot)) { closeCard(); if (next) next(); return; }
       /* Never "also in 2 other places": two things that cost the same are still two things. */
       keepValue(slot, text, next);
     });
     slot.painted = true;
     return true;
+  }
+  function tickBox(tick) {
+    var lab = el("label", "tick");
+    tick.setAttribute("type", "checkbox");
+    lab.appendChild(tick);
+    lab.appendChild(el("span", "", CONSENT));
+    return lab;
   }
   /* Words a customer said are theirs: nothing here offers to rewrite them. */
   function isReview(slot) {
@@ -766,7 +1000,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var node = plainCopy(from, "p" + list.block);
     renumber(node, list.refs.length + 1);
     node.setAttribute("data-hl-item", "new");
-    pend = { list: list, el: node, values: {}, photos: {}, nodes: {}, names: {}, steps: [], at: 0, sent: false };
+    pend = { list: list, el: node, values: {}, photos: {}, nodes: {}, steps: [], at: 0, sent: false };
     var wanted = {};
     var photos = [];
     var lines = [];
@@ -782,12 +1016,6 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       pend.nodes[f.name] = n;
       if (f.kind === "image") Array.prototype.forEach.call(n.querySelectorAll("img"), function (i) { i.removeAttribute("srcset"); i.removeAttribute("sizes"); i.style.visibility = "hidden"; });
       else standIn(n, f);
-    });
-    list.fields.forEach(function (f) {
-      /* Two lines that go by the same word (a step's two) are told apart by the names their changes go by. */
-      var row = "";
-      slots.forEach(function (s) { if (s.full.indexOf("/blocks/" + list.block + "/content" + list.pointer + "/") === 0 && s.full.slice(-f.name.length - 1) === "/" + f.name && s.field.row) row = s.field.row; });
-      pend.names[f.name] = row.indexOf(", ") > 0 ? cap(row.split(", ")[1]) : f.word;
     });
     last.parentNode.insertBefore(node, last.nextSibling);
     /* An item that is only photos (a gallery's, a pair) is one screen, with its optional line on it. */
@@ -812,32 +1040,44 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     pend.at = at;
     var step = pend.steps[at];
     var word = at === pend.steps.length - 1 ? "Done" : "Next";
-    if (step.photos) photoStep(step, word);
-    else if (step.line.kind === "date") dateStep(step.line, word);
+    var back = at > 0 ? function (keep) { stepBack(keep); } : null;
+    if (step.photos) photoStep(step, word, back);
+    else if (step.line.kind === "date") dateStep(step.line, word, back);
     else {
       var slot = pendSlot(step.line);
-      var twice = pend.list.fields.filter(function (f) { return f.word === step.line.word; }).length > 1;
-      var label = (twice ? pend.names[step.line.name] : step.line.word) + (step.line.required ? "" : " (optional)");
-      var sign = step.line.word === "Price" ? neighborSign() : null;
-      if (sign) {
-        var was = HLPrice.parsePrice(slot.field.value);
-        priceCard(slot, sign, null, { label: label, done: word, cancel: dropPend }, function (text, next, outside) { keepLine(step.line, text, outside); });
-        if (was) session.ta.value = String(was.number);
-      } else {
-        openCard(slot);
-        session.card.querySelector("#hl-card-label").textContent = label;
-        session.done.textContent = word;
-        session.card.querySelector(".quietrow").remove();
-        session.ta.setAttribute("enterkeyhint", word === "Next" ? "next" : "done");
-        session.cancel = dropPend;
-        session.finish = function (next, outside) {
-          var raw = readRaw(session.ta);
-          if (raw.length > room(slot)) { session.err.textContent = TOO_LONG; session.ta.focus({ preventScroll: true }); return; }
-          keepLine(step.line, raw.trim(), outside);
-        };
-      }
+      openCard(slot);
+      session.card.querySelector("#hl-card-label").textContent = boxLabel(step.line);
+      session.done.textContent = word;
+      if (back) session.done.parentNode.insertBefore(backButton(function () { back(function () { pend.values[step.line.name] = readRaw(session.ta).trim(); }); }), session.done.nextSibling);
+      session.card.querySelector(".quietrow").remove();
+      session.ta.setAttribute("enterkeyhint", word === "Next" ? "next" : "done");
+      session.cancel = dropPend;
+      session.finish = function (next, outside) {
+        var raw = readRaw(session.ta).trim();
+        /* A number alone is written the way the list writes its other prices. */
+        if (step.line.word === "Price") raw = HLPrice.newPrice(raw, neighborSign() || { before: "", after: "" });
+        if (raw.length > room(slot)) { cardWrong(TOO_LONG, session.ta); return; }
+        if (step.line.word === "Price" && raw !== "" && !slot.nowhere) { slot.node.removeAttribute("data-hl-standin"); renderText(slot.node, raw); }
+        keepLine(step.line, raw, outside, next);
+      };
+      session.ta.addEventListener("input", function () { session.ta.removeAttribute("aria-invalid"); });
     }
     if (message && session) session.err.textContent = message;
+  }
+  function boxLabel(f) {
+    return (f.box || f.word) + (f.required ? "" : " (optional)");
+  }
+  function backButton(run) {
+    var b = button("Back", "", run);
+    b.setAttribute("data-act", "step-back");
+    return b;
+  }
+  /* The line before, with what was typed on both kept. */
+  function stepBack(keep) {
+    if (!session || session.saving || session.waits > 0) return;
+    keep();
+    closeCard();
+    openStep(pend.at - 1);
   }
   /* A new price is written the way the list writes its others: the same sign on the same side. */
   function neighborSign() {
@@ -850,18 +1090,17 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     return found && (found.before || found.after) ? found : null;
   }
   function finishFirst() {
-    session.err.textContent = "Finish this " + itemOne(pend.list) + ", or tap Cancel.";
-    if (session.ta) session.ta.focus({ preventScroll: true });
+    cardWrong("Finish this " + itemOne(pend.list) + ", or tap Cancel.", session.ta);
   }
   /* A line typed: on to the next one, or the whole item is saved. A tap outside saves it whole, or not at all. */
-  function keepLine(f, value, outside) {
+  function keepLine(f, value, outside, next) {
     if (value === "" && f.required) {
       if (outside) finishFirst();
-      else { session.err.textContent = f.kind === "date" ? "Pick a day." : "This line can't be empty."; session.ta.focus({ preventScroll: true }); }
+      else cardWrong(f.kind === "date" ? "Pick a day." : "This line can't be empty.", session.ta);
       return;
     }
     pend.values[f.name] = value;
-    if (outside) { if (pendWhole()) sendPend(); else finishFirst(); return; }
+    if (outside) { if (pendWhole()) sendPend(next); else finishFirst(); return; }
     if (pend.at === pend.steps.length - 1) { sendPend(); return; }
     var n = pend.nodes[f.name];
     closeCard();
@@ -882,8 +1121,9 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     pend = null;
     positionMarks();
     focusAdd(key);
+    afterClose();
   }
-  function sendPend() {
+  function sendPend(next) {
     var p = pend;
     var s = session;
     var list = p.list;
@@ -904,7 +1144,17 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       pop(node);
       var first = firstSlotIn(node);
       if (first) first.node.focus({ preventScroll: true });
+      afterClose();
+      if (next) next();
     }, function (text) { s.err.textContent = text; }).then(function (ok) {
+      if (ok === "kept" && pend === p) {
+        /* It is in the draft and only not drawn: never offered to be sent again. */
+        closeCard();
+        p.el.remove();
+        pend = null;
+        say("Saved, but the page can't show it yet. Check your connection.");
+        return;
+      }
       if (ok || pend !== p) return;
       p.sent = false;
       s.saving = false;
@@ -918,23 +1168,26 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (at >= 0 && at !== p.at) { closeCard(); openStep(at, said); }
     });
   }
-  function dateStep(f, word) {
+  function dateStep(f, word, back) {
     var inp = el("input", "");
     inp.setAttribute("type", "date");
     inp.setAttribute("aria-labelledby", "hl-card-label");
+    inp.setAttribute("aria-describedby", "hl-card-err");
     inp.value = pend.values[f.name] || "";
-    openBoxes(pendSlot(f), { label: f.word + (f.required ? "" : " (optional)"), nodes: [inp], first: inp, done: word, cancel: dropPend, finish: function (next, outside) {
+    openBoxes(pendSlot(f), { label: boxLabel(f), nodes: [inp], first: inp, done: word, cancel: dropPend, back: back ? function () { back(function () { pend.values[f.name] = inp.value; }); } : null, finish: function (next, outside) {
+      var half = halfTyped([inp]);
+      if (half) { cardWrong(half.text, half.box); return; }
       var n = pend.nodes[f.name];
       if (n && inp.value) { n.removeAttribute("data-hl-standin"); n.textContent = HLEnds.endLine("", inp.value, today()).trim(); }
-      keepLine(f, inp.value, outside);
+      keepLine(f, inp.value, outside, next);
     } });
   }
   /* The photos of a new item, each with its description, and the optional lines of an item that is only photos. */
-  function photoStep(step, word) {
+  function photoStep(step, word, back) {
     var one = itemOne(pend.list);
     var nodes = [];
     var parts = step.photos.map(function (f, i) {
-      var name = pend.names[f.name];
+      var name = f.box || f.word;
       var box = el("div", "newphoto");
       box.setAttribute("role", "group");
       box.setAttribute("aria-label", name);
@@ -964,6 +1217,14 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       help.id = alt.id + "-h";
       [lab, alt, help].forEach(function (n) { said.appendChild(n); });
       box.appendChild(said);
+      var had = pend.photos[f.name];
+      if (had) {
+        thumb.setAttribute("src", previewUrl("upload:" + had.id));
+        thumb.hidden = false;
+        said.hidden = false;
+        alt.value = had.alt;
+        choose.classList.remove("primary");
+      }
       alt.addEventListener("input", function () { if (pend.photos[f.name]) pend.photos[f.name].alt = alt.value; });
       if (!BOOT.uploadsOn) {
         var off = el("p", "why", NO_UPLOADS);
@@ -1000,9 +1261,11 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       return { f: f, choose: choose, alt: alt };
     });
     var boxes = step.lines.filter(function (f) { return f.kind === "text"; }).map(function (f, i) {
-      var lab = el("label", "fld", f.word + " (optional)");
+      var lab = el("label", "fld", boxLabel(f));
       var inp = el("input", "");
       inp.id = "hl-new-line-" + i;
+      inp.setAttribute("aria-describedby", "hl-card-err");
+      inp.value = pend.values[f.name] || "";
       inp.setAttribute("type", "text");
       inp.setAttribute("autocomplete", "off");
       lab.setAttribute("for", inp.id);
@@ -1017,6 +1280,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     });
     openBoxes({ node: pend.el, field: { word: "Photo" }, full: "new", target: pagePath, ptr: "", arrow: "" }, {
       label: "New " + one, nodes: nodes, first: parts[0].choose, done: word, cancel: dropPend,
+      back: back ? function () { back(function () { boxes.forEach(function (x) { pend.values[x.f.name] = x.inp.value.trim(); }); }); } : null,
       finish: function (next, outside) {
         var s = session;
         if (s.waits > 0) return;
@@ -1024,16 +1288,16 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
           var got = pend.photos[parts[i].f.name];
           if (got && got.alt.trim() !== "") continue;
           if (outside) { finishFirst(); return; }
-          s.err.textContent = got ? "Describe the photo so people who can't see it know what it shows." : "Choose a photo first.";
-          (got ? parts[i].alt : parts[i].choose).focus({ preventScroll: true });
+          if (got) cardWrong("Describe the photo so people who can't see it know what it shows.", parts[i].alt);
+          else { cardWrong("Choose a photo first.", null); parts[i].choose.focus({ preventScroll: true }); }
           return;
         }
         for (var j = 0; j < boxes.length; j++) {
-          if (boxes[j].inp.value.trim().length > boxes[j].f.max) { s.err.textContent = TOO_LONG; boxes[j].inp.focus({ preventScroll: true }); return; }
+          if (boxes[j].inp.value.trim().length > boxes[j].f.max) { cardWrong(TOO_LONG, boxes[j].inp); return; }
           pend.values[boxes[j].f.name] = boxes[j].inp.value.trim();
         }
         if (outside && !pendWhole()) { finishFirst(); return; }
-        sendPend();
+        sendPend(next);
       }
     });
   }
@@ -1095,8 +1359,19 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     });
     var tick = null;
     var off = null;
-    var go = button("Save", "primary", function () {
-      if (go.getAttribute("aria-disabled") === "true") { if (off && !off.hidden) announce(CONSENT_OFF); return; }
+    var send = function (next) {
+      if (go.getAttribute("aria-disabled") === "true") {
+        if (off && !off.hidden) { if (next) err.textContent = CONSENT_OFF; else announce(CONSENT_OFF); }
+        return;
+      }
+      var half = halfTyped(c.fields.map(function (f) { return inputs[f.name]; }));
+      if (half) {
+        err.textContent = half.text;
+        half.box.setAttribute("aria-invalid", "true");
+        half.box.setAttribute("aria-describedby", err.id);
+        half.box.focus({ preventScroll: true });
+        return;
+      }
       var values = {};
       c.fields.forEach(function (f) { values[f.name] = inputs[f.name].value.replace(/[\r\n\u2028\u2029]+/g, " "); });
       err.textContent = "";
@@ -1112,6 +1387,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
         announce((item ? "Changed the new " : "Added the new ") + c.word + ", not published.");
         var key = res.item || (item && item.key);
         var node = document.querySelector('[data-hl-newdoc="' + key + '"]');
+        if (next) { next(); return; }
         if (!node) { focusAdd("new:" + key); return; }
         node.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
         pop(node);
@@ -1127,21 +1403,24 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
           var i = t.indexOf('"' + f.label + '"');
           if (i >= 0 && (atIndex < 0 || i < atIndex)) { at = f; atIndex = i; }
         });
+        if (t === "The end can't be before the start.") c.fields.forEach(function (f) { if (f.name === "end") at = f; });
+        if (t === "Type when it starts too.") c.fields.forEach(function (f) { if (f.name === "time") at = f; });
         if (!at) c.fields.forEach(function (f) { if (!at && f.kind !== "text") at = f; });
         var bad = inputs[(at || c.fields[0]).name];
         bad.setAttribute("aria-invalid", "true");
         bad.setAttribute("aria-describedby", (helps[(at || c.fields[0]).name] ? helps[(at || c.fields[0]).name] + " " : "") + err.id);
         bad.focus({ preventScroll: true });
+      }).then(function (ok) {
+        if (ok !== "kept") return;
+        closeSheet({});
+        say("Saved, but the page can't show it yet. Check your connection.");
       });
-    });
+    };
+    var go = button("Save", "primary", function () { send(null); });
     var acts = el("div", "acts");
     if (c.kind === "testimonials") {
-      var lab2 = el("label", "tick");
       tick = el("input", "");
-      tick.setAttribute("type", "checkbox");
-      lab2.appendChild(tick);
-      lab2.appendChild(el("span", "", CONSENT));
-      host.appendChild(lab2);
+      host.appendChild(tickBox(tick));
       off = el("p", "why", CONSENT_OFF);
       off.id = "hl-doc-off";
       var ready = function () {
@@ -1162,4 +1441,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     }
     showView({ id: "add-doc", title: item ? cap(c.word) : "Add " + withA(c.word), sub: item ? "New, not published" : "", nodes: [host, err], focus: inputs[c.fields[0].name], form: true });
     sh.err = err;
+    /* A tap on another thing keeps a form that has something typed in it. */
+    var began = JSON.stringify(c.fields.map(function (f) { return inputs[f.name].value; }));
+    sh.finish = { typed: function () { return JSON.stringify(c.fields.map(function (f) { return inputs[f.name].value; })) !== began; }, save: send };
   }`;

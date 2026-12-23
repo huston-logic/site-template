@@ -26,8 +26,8 @@ const isTime = (text: string): boolean => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(tex
 export const isDayAndTime = (text: string): boolean => text[10] === "T" && isDay(text.slice(0, 10)) && isTime(text.slice(11));
 
 export const PICK_DAY = "Pick a day.";
-/** The one limit of an event the short form does not ask for: a plan may give a place. */
-const EVENT_PLACE_MAX = 120;
+export const END_TOO_SOON = "The end can't be before the start.";
+export const START_TOO = "Type when it starts too.";
 
 /** What the site's own settings allow: a review only while `editor.editMode.reviews` is on. */
 export type AddOptions = { reviews?: boolean };
@@ -68,8 +68,10 @@ export const ITEM_ADD: Record<string, { singular: string; fields: AddField[] } |
     fields: [
       { name: "name", label: "Name", kind: "text", max: 90 },
       { name: "day", label: "Day", kind: "date", max: 10 },
-      { name: "time", label: "Time (optional)", kind: "time", max: 5, optional: true },
-      { name: "description", label: "A line about it", kind: "text", max: 300, optional: true },
+      { name: "time", label: "Starts (optional)", kind: "time", max: 5, optional: true },
+      { name: "end", label: "Ends (optional)", kind: "time", max: 5, optional: true },
+      { name: "place", label: "Where (optional)", kind: "text", max: 120, optional: true },
+      { name: "description", label: "Description (optional)", kind: "text", max: 300, optional: true },
     ],
   },
   testimonials: {
@@ -128,7 +130,7 @@ const typed = (raw: unknown): string => (typeof raw === "string" ? raw.replace(/
 /** The field that names an item, in the address and in the list of changes. */
 const nameFieldOf = (kind: string): string => (kind === "testimonials" || kind === "events" || kind === "team" ? "name" : "title");
 
-/** The parts of a filled event form that are not plain text answers: when it starts, and the place a plan may give. */
+/** The parts of a filled event form that are not plain text answers: when it starts and ends. The end is on the start's day. */
 function eventParts(given: Record<string, unknown>, kept: Record<string, string>, problems: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   const start = typed(given.start);
@@ -136,16 +138,20 @@ function eventParts(given: Record<string, unknown>, kept: Record<string, string>
     if (isDay(start) || isDayAndTime(start)) out.start = start;
     else problems.push(PICK_DAY);
   } else if (kept.day !== undefined) out.start = kept.time === undefined ? kept.day : `${kept.day}T${kept.time}`;
-  const place = typed(given.place);
-  if (place.length > EVENT_PLACE_MAX) problems.push(`"Place" can hold at most ${EVENT_PLACE_MAX} characters.`);
-  else if (place !== "") out.place = place;
+  if (kept.place !== undefined) out.place = kept.place;
+  if (kept.end !== undefined && out.start !== undefined) {
+    const end = `${out.start.slice(0, 10)}T${kept.end}`;
+    if (!isDayAndTime(out.start)) problems.push(START_TOO);
+    else if (end < out.start) problems.push(END_TOO_SOON);
+    else out.end = end;
+  }
   return out;
 }
 
 /**
  * The item a filled form makes, as `add_item` takes it. `today` is YYYY-MM-DD, `nextOrder` the place after the last item of a
  * kind that is listed by order, `taken` the slugs the kind already holds. Nothing is invented: an optional answer left empty is
- * left out. An event may give its whole `start` (and a `place`) in place of the form's day and time, as a plan does.
+ * left out. An event may give its whole `start` in place of the form's day and time, as a plan does.
  */
 export function newItemFor(kind: string, values: unknown, today: string, nextOrder: number, taken: ReadonlySet<string>, options: AddOptions = {}): NewItem {
   const form = addFormFor(kind, options);
@@ -191,13 +197,14 @@ export function formValuesOf(kind: string, item: Record<string, unknown>): Recor
   for (const field of ITEM_ADD[kind]?.fields ?? []) {
     if (field.name === "day") out.day = start.slice(0, 10);
     else if (field.name === "time") out.time = start.slice(11);
+    else if (field.name === "end") out.end = typed(item.end).slice(11);
     else if (field.name === "body") out.body = isRecord(first) ? typed(first.text) : "";
     else out[field.name] = typed(item[field.name]);
   }
   return out;
 }
 
-/** An item added in this draft with the form's new answers: its date and place in the list stay, and so does what the form does not ask for (an event's place). */
+/** An item added in this draft with the form's new answers: its date and place in the list stay, and so does what the form does not ask for. */
 export function changedItem(kind: string, was: Record<string, unknown>, values: unknown, options: AddOptions = {}): NewItem {
   const made = newItemFor(kind, values, typed(was.date), typeof was.order === "number" ? was.order : 0, new Set(), options);
   if (!made.ok) return made;

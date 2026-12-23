@@ -69,8 +69,8 @@ test("an event offers its day, and its end when it has one, beside its words", (
   const fields = docEditableFields("item:events/open", event);
   assert.deepEqual(fields.map((f) => f.pointer), ["/name", "/start", "/end", "/place", "/description"]);
   assert.deepEqual(fields[1], { pointer: "/start", kind: "datetime", label: "Starts", required: true, dayAlone: true, word: "Date" });
-  assert.deepEqual(fields[2], { pointer: "/end", kind: "datetime", label: "Ends", required: false, word: "Date", row: "End date" });
-  assert.deepEqual(docEditableFields("item:events/open", { status: "live", name: "Fair", start: "2026-12-26" }).map((f) => f.pointer), ["/name", "/start"]);
+  assert.deepEqual(fields[2], { pointer: "/end", kind: "datetime", label: "Ends", required: false, word: "Date", row: "Ends" });
+  assert.deepEqual(docEditableFields("item:events/open", { status: "live", name: "Fair", start: "2026-12-26" }).map((f) => f.pointer), ["/name", "/start", "/end"]);
 });
 
 test("the business details offer the name, phone, email, each address line and the hours note, not the hours or social links", () => {

@@ -60,7 +60,7 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
         const items = content[name];
         if (field.kind === "list" && field.of.kind === "object" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(name) && Array.isArray(items)) {
           const hidden = items.flatMap((item, at) => (isRecord(item) && item["hidden"] === true ? [at] : []));
-          lists.push({ block: index, pointer: `/${name}`, label: field.label, itemLabel: field.of.label, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type, word: field.itemWord }), min: field.min, max: field.max, live: items.length, ...(hidden.length > 0 ? { hidden } : {}), needsPhoto: needsPhoto({ ...field, of: field.of }, items), fields: newItemFields({ ...field, of: field.of }, isRecord(definition.example) ? definition.example[name] : undefined) });
+          lists.push({ block: index, pointer: `/${name}`, label: field.label, itemLabel: field.of.label, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type, word: field.itemWord }), min: field.min, max: field.max, live: items.length, ...(hidden.length > 0 ? { hidden } : {}), needsPhoto: needsPhoto({ ...field, of: field.of }, items), fields: newItemFields(type, { ...field, of: field.of }, isRecord(definition.example) ? definition.example[name] : undefined) });
         }
       }
     }

@@ -70,6 +70,15 @@ export function readTyped(text: string): number | null {
   return number > 0 && number <= TYPED_MAX ? number : null;
 }
 
+/** A new price as the owner typed it, with the list's own currency sign put in when they typed only the number: "3.75" is "$3.75" and "from 45" "from $45". Words with a sign of their own, and words that hold no one price, stay as they are. */
+export function newPrice(text: string, sign: { before: string; after: string }): string {
+  const typed = text.replace(/\s+/g, " ").trim();
+  const parts = parsePrice(typed);
+  if (parts === null || /[$\u00a3\u20ac]/.test(typed)) return typed;
+  const amount = typed.slice(parts.before.length, typed.length - parts.after.length);
+  return `${parts.before}${sign.before}${amount}${sign.after}${parts.after}`;
+}
+
 /** More than half up, or down by more than half. A price that was nothing has no "half". */
 export function bigChange(was: number, now: number): boolean {
   return was !== 0 && (now > was * 1.5 || now < was / 2);

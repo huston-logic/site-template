@@ -42,7 +42,7 @@ async function photo(d: TapDriver, page: Page, thing: Locator): Promise<void> {
 }
 
 /** The plain Add at the end of a section's list. */
-const add = (d: TapDriver, page: Page, block: string, name: string): Promise<void> => d.tap(page.locator(`[data-block="${block}"]`).getByRole("button", { name, exact: true }));
+const add = (d: TapDriver, page: Page, block: string, name: string): Promise<void> => d.tap(page.locator(`[data-block="${block}"]`).getByRole("button", { name: new RegExp(`^${name} to `) }));
 /** The item just added, as the page draws it. */
 const added = (page: Page, block: string): Locator => page.locator(`[data-block="${block}"] [data-hl-item="new"]`);
 
@@ -154,7 +154,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await add(d, page, "event-list", "Add an event");
     await d.type("Pie day");
     await d.setDate(sheet(page).getByLabel("Day", { exact: true }), `${year}-03-05`);
-    await d.tap(box(page, "A line about it"));
+    await d.tap(box(page, "Description (optional)"));
     await d.type("Slices and coffee all morning.");
     await d.tap(press(page, "Save"));
     for (const words of ["Pie day", `March 5, ${year}`, "Slices and coffee all morning."]) await d.expectShown(added(page, "event-list"), words);

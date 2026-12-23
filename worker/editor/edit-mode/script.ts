@@ -125,11 +125,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* Reloading throws away an open edit or dialog, so it waits until both are closed. */
   function reloadSoon() {
-    if (session || openDialogs > 0) { pendingReload = true; return; }
+    if (session || openDialogs > 0 || pend) { pendingReload = true; return; }
     location.reload();
   }
   function afterClose() {
-    if (pendingReload && !session && openDialogs === 0) location.reload();
+    /* Between two steps of a new item nothing is open, but what was typed is only here. */
+    if (pendingReload && !session && openDialogs === 0 && !pend) location.reload();
     showSaved();
     showAlso();
   }
@@ -363,7 +364,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function paint(slot) {
     if (session && session.slot === slot) return;
     var value = shown(slot);
-    var changed = !same(value, slot.field.value);
+    var changed = !same(value, slot.field.value) || endChanged(slot);
     if (changed || slot.painted) {
       if (slot.field.kind === "text") {
         if (changed && value === "") {
@@ -1101,6 +1102,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".crow .ctext{flex:1 1 12rem;min-width:0;display:flex;flex-direction:column;align-items:flex-start;overflow-wrap:anywhere}",
       ".crow .cmain{font-weight:600;padding:4px 0}",
       ".crow a{padding:0 6px 0 0;min-height:44px;text-align:left}",
+      ".crow .cnote{font-size:.9375rem}",
       ".crow .cwhere{color:" + C.muted + ";font-size:.9375rem}",
       ".thumbs{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
       ".thumbs li{margin:0;min-width:0}",
@@ -1595,8 +1597,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     afterClose();
   }
   /* Saves words through the draft route (build 1's checks); the answer says whether they were kept. */
-  function commitTextOne(slot, posted) {
-    return api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: posted }).then(function (res) {
+  /* more: what goes with the value (an event's end, the tick for a review's words). */
+  function commitTextOne(slot, posted, more) {
+    return api("POST", "/owner/edit/draft", Object.assign({ page: slot.target, pointer: slot.ptr, value: posted }, more || {})).then(function (res) {
       if (!res.ok) return { ok: false, message: words(res.problems, res.message || "That could not be saved.") };
       var before = beforeOf(slot);
       if (same(posted, before)) delete edits[slot.full];
@@ -1616,6 +1619,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (blank && field.required) return "This line can't be empty.";
     if (raw.length > room(slot)) return TOO_LONG;
     if (!blank && raw.length < field.min) return "Use at least " + plural(field.min, "character") + ".";
+    if (session && session.tick && !session.tick.checked) return CONSENT_OFF;
     return "";
   }
   function finishEdit(save, next) {
@@ -1735,8 +1739,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var lim = session.lim;
     var max = room(session.slot);
     var left = max - readRaw(wordsNode()).length;
-    /* Nobody counts the letters of a phone number or an email address: there the count shows only when it is too long. */
-    var quiet = left >= 0 && (session.slot.field.word === "Phone number" || session.slot.field.word === "Email address");
+    /* Nobody counts the letters of a price, a phone number or an email address: there the count shows only when it is too long. */
+    var quiet = left >= 0 && (session.slot.field.word === "Price" || session.slot.field.word === "Phone number" || session.slot.field.word === "Email address");
     lim.count.textContent = quiet ? "" : lettersLeft(left);
     lim.count.hidden = quiet;
     lim.count.classList.toggle("bad", left < 0);
@@ -1947,14 +1951,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function cardUp(d) {
     /* The phone's file chooser, closed with nothing picked, says "cancel" too, from inside the card. */
     d.addEventListener("cancel", function (e) { if (e.target !== d) return; e.preventDefault(); cardCancel(); });
-    /* A tap outside saves, as Done does, and opens nothing. The press must start outside too: a selection dragged out of the box is not a tap. */
+    /* A tap outside saves, as Done does. On another thing that can change it goes on to that thing; on anything else it only closes. The press must start outside too: a selection dragged out of the box is not a tap. */
     var outside = function (e) {
       var r = d.getBoundingClientRect();
       return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
     };
     var from = false;
     d.addEventListener("pointerdown", function (e) { from = outside(e); });
-    d.addEventListener("click", function (e) { if (from && outside(e)) { session.outside = true; cardDone(); } from = false; });
+    d.addEventListener("click", function (e) { if (from && outside(e)) { var go = underPoint(e.clientX, e.clientY, d); session.outside = true; cardDone(go); } from = false; });
     var vv = window.visualViewport;
     if (vv) {
       var follow = function () { if (session && session.card === d) d.style.transform = "translateY(" + vv.offsetTop + "px)"; };
@@ -2205,6 +2209,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function leaveView() {
     var fn = sh.leave;
     sh.leave = null;
+    sh.finish = null;
     if (fn) fn();
     EXTRA.leave();
   }
@@ -2300,6 +2305,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A tap behind the sheet closes it and opens it again for what is under the finger, so there is never a second sheet. */
   function retarget(x, y) {
+    /* A form with something typed in it is saved first, when the tap goes on to another thing. */
+    if (sh.finish && sh.finish.typed()) {
+      var go = underPoint(x, y, sh.dlg);
+      if (go) { sh.finish.save(go); return; }
+    }
     closeSheet({ keepHistory: true, noFocus: true, keepRoom: true });
     var t = document.elementFromPoint(x, y);
     var ctx = t && t !== ui.host ? ctxFor(t) : null;
@@ -2760,12 +2770,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (session) {
       /* A click no pointer made (a key's, a script's) is never a tap outside. Typing a Space in a question clicks the summary around it in some browsers: the words stay open, and the answer neither opens nor closes. */
       if (e.detail === 0) { e.preventDefault(); e.stopPropagation(); return; }
-      /* A click outside saves, as Done does, and opens nothing; a selection dragged out of the words is not a click. */
+      /* A click outside saves, as Done does, and goes on to the thing that was clicked when it can change; a selection dragged out of the words is not a click. */
       e.preventDefault();
       if (session.card || session.slot.node.contains(t)) return;
       e.stopPropagation();
       if (lastDown && session.slot.node.contains(lastDown)) return;
-      finishEdit(true);
+      finishEdit(true, thingUnder(t, e.clientX, e.clientY));
       return;
     }
     if (e.detail === 0 && link && !t.closest("[data-hl-f]")) { fullNavigation(e, link); return; }
@@ -3547,6 +3557,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!line.chip.on || !ctx) return null;
     var it = itemHere(ctx);
     if (it) return { item: it };
+    var doc = ctx.kind === "item" ? ctx.item.doc : ctx.kind === "docform" && ctx.fresh ? { kind: ctx.fresh.kind, key: ctx.fresh.key, word: ctx.col.word } : docItemOf(ctx.slot);
+    if (doc) return { doc: doc, sectionKey: ctx.sectionKey };
     var e = ctx.sectionKey !== null && ctx.sectionKey !== undefined ? entryByKey(ctx.sectionKey) : null;
     if (e && !e.removed && st && st.layout) return { section: e };
     return null;
@@ -3621,6 +3633,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       }
       if (!list.canRemove) return freeWhy("This section needs at least " + list.min + " " + (list.min === 1 ? itemOne(list) : itemMany(list)) + ", so this one can't be taken out.");
       return freeAct(function () { return removeItem(list, ref); }, "Took out " + thing + ".");
+    }
+    if (t.doc) {
+      if (name !== "remove") return freeWhy("That only works on a section or a list item. Use Remove to take this out.");
+      return freeAct(function () { return takeOutDoc(t.doc, t.sectionKey); }, "Took out the " + t.doc.word + ".");
     }
     var e = t.section;
     var sname = nameOf(e);
@@ -6267,7 +6283,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* Every save of words goes through here, so the offer follows wherever they are typed. */
   function commitText(slot, posted) {
     var current = edits[slot.full] ? edits[slot.full].value : pubs[slot.full] ? pubs[slot.full].value : slot.field.value;
-    return commitTextOne(slot, posted).then(function (r) {
+    return commitTextOne(slot, posted, session && session.tick ? { consent: session.tick.checked } : null).then(function (r) {
       /* Words in an item or section the owner added start as a copy, so the copy's own words are never asked about. The offer waits a moment: the words are still open now. */
       if (r.ok && slot.field.kind === "text" && !/\/@[A-Za-z0-9]+\//.test(String(slot.full))) window.setTimeout(function () { offerSame({ page: slot.target, pointer: slot.ptr }, current, posted); }, 0);
       return r;
@@ -6485,6 +6501,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         a.addEventListener("click", function (e) { e.preventDefault(); showRow(row); });
         main.appendChild(a);
       } else main.appendChild(el("span", "cmain", row.text));
+      if (row.note) main.appendChild(el("span", "cnote", row.note));
       main.appendChild(el("span", "cwhere", row.where));
       li.appendChild(main);
       if (opts.back && row.back) {
@@ -6671,6 +6688,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       st.undoable = true;
       watching = true;
       if (sectionsMoved) { lay.frozen = true; lay.published = true; applyLayout(); applyLists(); }
+      else drawFurniture();
       paintAll();
       update();
       say("");
@@ -6736,6 +6754,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
           return;
         }
         say(ended);
+        drawFurniture();
       }
       paintAll();
       update();
@@ -7208,8 +7227,22 @@ export const RAW_SCRIPT = String.raw`"use strict";
     report("");
     return api("POST", LAYOUT_URL, Object.assign({ page: pagePath }, body)).then(function (res) {
       if (!res.ok) { lay.busy = false; report(words(res.problems, res.message || "That could not be changed.")); return false; }
-      return refresh().then(function () { lay.busy = false; update(); done(res); return true; });
+      return kept(res, done);
     }).catch(function (err) { lay.busy = false; failed(err, report); return false; });
+  }
+  /* The change is in: only drawing it is left. When the page cannot be asked for, it is asked again, and never sent a second time. Answers "kept" when it is in and not drawn yet. */
+  function kept(res, done) {
+    var drawn = function () { lay.busy = false; update(); done(res); return true; };
+    return refresh().then(drawn, function (err) {
+      if (isSignin(err)) throw err;
+      return new Promise(function (go) { window.setTimeout(go, 1500); }).then(refresh).then(drawn, function (again) {
+        lay.busy = false;
+        update();
+        if (isSignin(again)) throw again;
+        window.addEventListener("online", function () { refresh().catch(function () {}); }, { once: true });
+        return "kept";
+      });
+    });
   }
   function moveSection(e, dir) {
     return layoutCall({ action: "move", block: e.key, direction: dir }, function (res) {
@@ -7511,6 +7544,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var mode = n ? n.getAttribute("data-hl-item") : null;
       if (n && n.isConnected && mode !== "removed" && mode !== "hidden") want.push(n);
     });
+    swapInto(want);
+  }
+  /* The nodes trade places until they stand in this order. */
+  function swapInto(want) {
     if (want.length < 2) return;
     var now = want.slice().sort(function (a, b) { return a.compareDocumentPosition(b) & 4 ? -1 : 1; });
     if (now.every(function (n, i) { return n === want[i]; })) return;
@@ -7664,7 +7701,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return document.querySelector('[data-hl-doc="item:' + item.key + '"]');
   }
   function takeOutDoc(item, sectionKey) {
-    layoutCall({ action: "remove-doc", item: item.key }, function () {
+    return layoutCall({ action: "remove-doc", item: item.key }, function () {
       closeSheet({ noFocus: true });
       announce(docIsOut(item.key) ? "Took out this " + item.word + ", not published. It leaves the page when you publish. Take back is on the " + item.word + "." : "Took out the new " + item.word + ".");
       focusMark(sectionKey);

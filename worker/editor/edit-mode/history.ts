@@ -123,6 +123,8 @@ export interface ChangeRow {
   at: number;
   /** The words that were there, cut at 120 letters; only for a row whose words changed. */
   was?: string;
+  /** One line under the row: what happens after a thing's last day. */
+  note?: string;
 }
 
 const WAS_MAX = 120;

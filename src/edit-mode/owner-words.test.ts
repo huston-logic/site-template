@@ -6,7 +6,8 @@ import { collections } from "../collections/definitions.ts";
 import { VOICE_FIELDS } from "../settings/voice.ts";
 import { docEditableFields } from "./doc-fields.ts";
 import { blockFields, type EditableField } from "./fields.ts";
-import { OWNER_WORDS, aThing, changeName, distinctNames, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
+import { newItemFields } from "./new-item.ts";
+import { OWNER_WORDS, aThing, boxName, changeName, comesDownLine, endsNote, endsRow, distinctNames, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
 
 const text = (pointer: string, more: Partial<Parameters<typeof ownerWord>[0]> = {}): string => ownerWord({ kind: "text", pointer, label: "A label", ...more });
 const wordOf = (fields: EditableField[], pointer: string): string | undefined => fields.find((field) => field.pointer === pointer)?.word;
@@ -50,7 +51,7 @@ test("the words of the template's own sections", () => {
 test("documents: names, reviews, titles, and the business details", () => {
   const doc = (target: string, pointer: string) => text(pointer, { target });
   assert.equal(doc("item:team/sam", "/name"), "Name");
-  assert.equal(doc("item:team/sam", "/bio"), "Bio");
+  assert.equal(doc("item:team/sam", "/bio"), "About");
   assert.equal(doc("item:testimonials/jo", "/quote"), "Review");
   assert.equal(doc("item:testimonials/jo", "/organization"), "Words");
   assert.equal(doc("item:videos/v", "/title"), "Title");
@@ -150,7 +151,30 @@ test("no two fields of one thing share a change name, over every section, collec
   names("business", business);
   assert.deepEqual(business.filter((field) => field.word === "Address").map(changeName), ["Address, line 1", "Address, line 2"]);
   assert.deepEqual(block("before-after").filter((field) => field.kind === "image").slice(0, 2).map(changeName), ["Pair 1, photo before", "Pair 1, photo after"]);
-  assert.equal(block("steps").find((field) => field.pointer === "/steps/0/lead")?.row, "Step 1, first words");
+  assert.equal(block("steps").find((field) => field.pointer === "/steps/0/lead")?.row, "Step 1, name");
   // A site's own section may still name two fields alike: each then gets its number.
   assert.deepEqual(distinctNames([{ label: "A", word: "Words" }, { label: "B", word: "Button" }, { label: "C", word: "Words" }]).map(changeName), ["Words 1", "Button", "Words 2"]);
+});
+
+test("the boxes of a list item go by the owner's words, with Name and Description where nothing says more", () => {
+  const item = (type: string): Fields => Object.values(registry.find((def) => def.type === type)!.fields as Fields).flatMap((field) => (field.kind === "list" && field.of.kind === "object" ? [field.of.fields] : []))[0]!;
+  const boxes = (type: string): string[] => newItemFields(type, Object.values(registry.find((def) => def.type === type)!.fields as Fields).find((field) => field.kind === "list") as Parameters<typeof newItemFields>[1], undefined).map((field) => field.box ?? field.word);
+  assert.deepEqual(boxes("highlights"), ["Name", "Description", "Photo"]);
+  assert.deepEqual(boxes("steps"), ["Name", "Description"]);
+  assert.deepEqual(boxes("price-list"), ["Name", "Description", "Price"]);
+  assert.deepEqual(boxes("faq"), ["Question", "Answer"]);
+  assert.deepEqual(boxes("hiring"), ["Job", "Details"]);
+  assert.deepEqual(boxes("before-after"), ["Before", "After", "Caption"]);
+  assert.deepEqual(boxes("prose"), ["Paragraph"]);
+  assert.equal(boxName("a-site-block", item("highlights"), "title", "Words"), "Name");
+  assert.equal(boxName("a-site-block", item("highlights"), "body", "Paragraph"), "Description");
+});
+
+test("a thing that ends says what happens after its last day", () => {
+  assert.equal(comesDownLine("December 27", true), "It shows through December 27, then comes down by itself.");
+  assert.equal(endsNote("2026-12-27", "2026-12-27", false), "It shows through December 27. After that it comes down the next time you publish a change.");
+  assert.equal(endsNote("2027-01-02", "2026-12-27", true), "It shows through January 2, 2027, then comes down by itself.");
+  assert.equal(endsNote("2026-12-26", "2026-12-27", true), "That day has passed. It comes down as soon as you publish.");
+  assert.equal(endsRow("Special offer", "2026-12-27", "2026-12-01"), "Special offer: ends December 27");
+  assert.equal(endsRow("Special offer", null, "2026-12-01"), "Special offer: no last day");
 });

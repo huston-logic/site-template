@@ -147,7 +147,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
     case "draft":
       // "Everywhere" (build 10, E1): the same words in several places, saved all or none as one step of history.
       if (body.targets !== undefined) return answer(await editor.editSaveGroup(owner, { targets: body.targets, value: body.value, was: body.was }));
-      return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value }));
+      return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value, ...("end" in body ? { end: body.end } : {}), consent: body.consent }));
     case "same":
       return answer(await editor.editSame(owner, { value: body.value, page: body.page, pointer: body.pointer }));
     case "revert":

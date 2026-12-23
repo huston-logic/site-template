@@ -5,12 +5,14 @@ import { IMAGE_FOCUS } from "../blocks/schema.ts";
 import type { Field, ListField, ObjectField } from "../blocks/schema.ts";
 import { ALT_MAX } from "./fields.ts";
 import { VIDEO_WHY, isDay, linkProblem, PICK_DAY } from "./item-forms.ts";
-import { EMPTY_LINE, UNFIT, ownerWord, thisThing, tooLong } from "./owner-words.ts";
+import { EMPTY_LINE, UNFIT, boxName, ownerWord, thisThing, tooLong } from "./owner-words.ts";
 
 /** One thing a new item holds. `example` is the design's own example words, for the stand-ins. */
 export interface NewItemField {
   name: string;
   word: string;
+  /** What its box is called when that is not the word: which of two photos it is ("Before"). */
+  box?: string;
   kind: "text" | "image" | "date";
   max?: number;
   required: boolean;
@@ -28,8 +30,8 @@ function kindOf(field: Field): NewItemField["kind"] | null {
   return field.kind === "image" || field.kind === "date" ? field.kind : null;
 }
 
-/** The things an item of the list holds that the owner can fill in, in the definition's order. `example` is the design's own example of the list. */
-export function newItemFields(list: ListField & { of: ObjectField }, example: unknown): NewItemField[] {
+/** The things an item of the list holds that the owner can fill in, in the definition's order. `type` is the section's type, `example` is the design's own example of the list. */
+export function newItemFields(type: string, list: ListField & { of: ObjectField }, example: unknown): NewItemField[] {
   const first: unknown = Array.isArray(example) ? example[0] : undefined;
   return Object.entries(list.of.fields).flatMap(([name, field]): NewItemField[] => {
     const kind = kindOf(field);
@@ -37,7 +39,8 @@ export function newItemFields(list: ListField & { of: ObjectField }, example: un
     const sample = isRecord(first) ? first[name] : undefined;
     const max = field.kind === "text" ? field.max : field.kind === "video" ? ADDRESS_MAX : undefined;
     const word = field.kind === "video" ? (field.word ?? "Link") : ownerWord({ kind, pointer: `/${name}`, label: field.label, word: field.word, value: sample, max });
-    return [{ name, word, kind, ...(max === undefined ? {} : { max }), required: field.required !== false, ...(kind === "text" && typeof sample === "string" ? { example: sample } : {}) }];
+    const box = field.word === undefined && field.kind !== "video" ? boxName(type, list.of.fields, name, word) : word;
+    return [{ name, word: kind === "image" ? word : box, ...(kind === "image" && box !== word ? { box } : {}), kind, ...(max === undefined ? {} : { max }), required: field.required !== false, ...(kind === "text" && typeof sample === "string" ? { example: sample } : {}) }];
   });
 }
 
@@ -80,8 +83,8 @@ const isEmpty = (value: unknown): boolean => value === undefined || value === nu
  * The item the owner filled in, checked field by field: the item to add, or the first thing wrong in the owner's words. `others` are the
  * items the list shows now. Optional things left empty are left out.
  */
-export function checkNewItem(list: ListField & { of: ObjectField }, itemWord: string, content: unknown, others: readonly unknown[]): { ok: true; item: Record<string, unknown> } | { ok: false; problem: string } {
-  const offered = newItemFields(list, undefined);
+export function checkNewItem(type: string, list: ListField & { of: ObjectField }, itemWord: string, content: unknown, others: readonly unknown[]): { ok: true; item: Record<string, unknown> } | { ok: false; problem: string } {
+  const offered = newItemFields(type, list, undefined);
   if (!isRecord(content) || Object.keys(content).some((key) => !offered.some((field) => field.name === key))) return no(UNFIT);
   const one = itemWord.toLowerCase();
   const held = photosHeld(list, others);

@@ -304,7 +304,7 @@ export function listViews(
         canAdd: !publishing && shown.length < spec.field.max,
         canRemove: !publishing && visible > spec.field.min,
         needsPhoto: needsPhoto(spec.field, shown.map((item) => item.content)),
-        fields: newItemFields(spec.field, isObject(definition.example) ? definition.example[spec.name] : undefined),
+        fields: newItemFields(spec.type, spec.field, isObject(definition.example) ? definition.example[spec.name] : undefined),
       });
     }
   });
@@ -341,7 +341,7 @@ export function applyListAction(current: ListDraft | undefined, action: ListActi
     if (shown.length >= spec.field.max) return no(`This section can show at most ${spec.field.max} ${noun}. Take one out before adding another.`);
     let content: unknown;
     if ("content" in action) {
-      const checked = checkNewItem(spec.field, spec.itemWord, action.content, shown.map((item) => item.content));
+      const checked = checkNewItem(spec.type, spec.field, spec.itemWord, action.content, shown.map((item) => item.content));
       if (!checked.ok) return no(checked.problem);
       content = checked.item;
     } else {

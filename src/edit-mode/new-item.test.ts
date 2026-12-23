@@ -17,24 +17,24 @@ const faq = listOf("faq", "items");
 const gallery = listOf("gallery", "photos");
 const ideas = listOf("highlights", "items");
 const problem = (list: ItemList, word: string, content: unknown, others: unknown[] = []): string => {
-  const checked = checkNewItem(list, word, content, others);
+  const checked = checkNewItem("", list, word, content, others);
   assert.equal(checked.ok, false, JSON.stringify(checked));
   return checked.ok ? "" : checked.problem;
 };
 
 test("what a new item holds: its words, limits and the design's example words, in the definition's order", () => {
-  assert.deepEqual(newItemFields(faq.list, faq.example), [
+  assert.deepEqual(newItemFields("faq", faq.list, faq.example), [
     { name: "question", word: "Question", kind: "text", max: 140, required: true, example: "A question a visitor might ask?" },
     { name: "answer", word: "Answer", kind: "text", max: 900, required: true, example: "A plain answer that describes itself." },
   ]);
-  assert.deepEqual(newItemFields(gallery.list, gallery.example), [
+  assert.deepEqual(newItemFields("gallery", gallery.list, gallery.example), [
     { name: "image", word: "Photo", kind: "image", required: true },
     { name: "caption", word: "Caption", kind: "text", max: 140, required: false, example: "A short caption for the first photo." },
   ]);
   const prices = listOf("price-list", "items");
-  assert.deepEqual(newItemFields(prices.list, prices.example).map((field) => [field.name, field.word, field.example]), [["name", "Name", "A short name for the first thing"], ["detail", "Paragraph", "A line that says what is included."], ["price", "Price", "$00"]]);
+  assert.deepEqual(newItemFields("price-list", prices.list, prices.example).map((field) => [field.name, field.word, field.example]), [["name", "Name", "A short name for the first thing"], ["detail", "Description", "A line that says what is included."], ["price", "Price", "$00"]]);
   const videos = listOf("video-grid", "videos");
-  assert.deepEqual(newItemFields(videos.list, videos.example)[0], { name: "url", word: "Link", kind: "text", max: 300, required: true, example: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" });
+  assert.deepEqual(newItemFields("video-grid", videos.list, videos.example)[0], { name: "url", word: "Link", kind: "text", max: 300, required: true, example: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" });
 });
 
 test("a new item's words are the words its fields go by once it is on the page, in every section", () => {
@@ -43,7 +43,7 @@ test("a new item's words are the words its fields go by once it is on the page, 
       if (field.kind !== "list" || field.of.kind !== "object" || definition.collection !== undefined) continue;
       const items = (definition.example as Record<string, unknown>)[name];
       const later = blockFields(definition.type, definition.fields, definition.example);
-      for (const held of newItemFields(field as ItemList, items)) {
+      for (const held of newItemFields(definition.type, field as ItemList, items)) {
         const there = later.find((entry) => entry.pointer === `/${name}/0/${held.name}`);
         if (there) assert.equal(held.word, there.word, `${definition.type} ${held.name}`);
       }
@@ -52,9 +52,9 @@ test("a new item's words are the words its fields go by once it is on the page, 
 });
 
 test("a filled item comes back clean: one line each, no spaces around, and nothing for what was left empty", () => {
-  assert.deepEqual(checkNewItem(faq.list, "Question", { question: " Do you\ndeliver? ", answer: "Yes." }, []), { ok: true, item: { question: "Do you deliver?", answer: "Yes." } });
-  assert.deepEqual(checkNewItem(gallery.list, "Photo", { image: { ...photo, focus: "center" }, caption: "" }, []), { ok: true, item: { image: photo } });
-  assert.deepEqual(checkNewItem(gallery.list, "Photo", { image: { ...photo, focus: "top" }, caption: null }, []), { ok: true, item: { image: { ...photo, focus: "top" } } });
+  assert.deepEqual(checkNewItem("faq", faq.list, "Question", { question: " Do you\ndeliver? ", answer: "Yes." }, []), { ok: true, item: { question: "Do you deliver?", answer: "Yes." } });
+  assert.deepEqual(checkNewItem("gallery", gallery.list, "Photo", { image: { ...photo, focus: "center" }, caption: "" }, []), { ok: true, item: { image: photo } });
+  assert.deepEqual(checkNewItem("gallery", gallery.list, "Photo", { image: { ...photo, focus: "top" }, caption: null }, []), { ok: true, item: { image: { ...photo, focus: "top" } } });
 });
 
 test("what is wrong is named by the owner's word", () => {
@@ -82,15 +82,15 @@ test("a list whose items all have a photo needs one, and a list with none takes 
   assert.equal(needsPhoto(gallery.list, [{ image: photo }]), false, "a gallery's photo is simply required");
   assert.equal(problem(ideas.list, "Item", words, withPhotos), "Every item here has a photo. Choose one for this item.");
   assert.equal(problem(ideas.list, "Item", { ...words, image: photo }, [words]), "The other items here have no photo, so this one can't have one.");
-  assert.deepEqual(checkNewItem(ideas.list, "Item", { ...words, image: photo }, withPhotos), { ok: true, item: { ...words, image: photo } });
+  assert.deepEqual(checkNewItem("highlights", ideas.list, "Item", { ...words, image: photo }, withPhotos), { ok: true, item: { ...words, image: photo } });
 });
 
 test("a day, and a video's address", () => {
   const list: ItemList = { kind: "list", label: "Closings", min: 1, max: 4, of: { kind: "object", label: "Closing", fields: { day: { kind: "date", label: "Day" }, until: { kind: "date", label: "Until", required: false } } } };
-  assert.deepEqual(newItemFields(list, undefined), [{ name: "day", word: "Date", kind: "date", required: true }, { name: "until", word: "Date", kind: "date", required: false }]);
-  assert.deepEqual(checkNewItem(list, "Item", { day: "2026-12-26" }, []), { ok: true, item: { day: "2026-12-26" } });
+  assert.deepEqual(newItemFields("", list, undefined), [{ name: "day", word: "Date", kind: "date", required: true }, { name: "until", word: "Date", kind: "date", required: false }]);
+  assert.deepEqual(checkNewItem("", list, "Item", { day: "2026-12-26" }, []), { ok: true, item: { day: "2026-12-26" } });
   for (const day of ["", "2026-02-30", "soon", 5]) assert.equal(problem(list, "Item", { day }), "Pick a day.", String(day));
   const videos = listOf("video-grid", "videos").list;
-  assert.equal(checkNewItem(videos, "Video", { url: "https://vimeo.com/76979871", title: "A tour" }, []).ok, true);
+  assert.equal(checkNewItem("video-grid", videos, "Video", { url: "https://vimeo.com/76979871", title: "A tour" }, []).ok, true);
   assert.match(problem(videos, "Video", { url: "https://example.com/v", title: "A tour" }), /^That address isn't one this site can play\./);
 });

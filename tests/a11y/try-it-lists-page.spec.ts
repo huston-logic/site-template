@@ -9,6 +9,8 @@ const cardButton = (page: Page, name: string): Locator => card(page).getByRole("
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode demo" });
 const block = (page: Page, type: string): Locator => page.locator(`[data-block="${type}"]`);
 const field = (page: Page, type: string, pointer: string): Locator => block(page, type).locator(`[data-hl-f="${pointer}"]`).first();
+/** An Add is heard with the part it stands in ("Add a question to Common questions"); what it shows is the short name. */
+const add = (page: Page, type: string, name: string): Locator => block(page, type).getByRole("button", { name: new RegExp(`^${name} to `) }).filter({ hasText: new RegExp(`^${name}$`) });
 const closed = async (page: Page): Promise<void> => expect(page.locator("dialog[open]")).toHaveCount(0);
 const nextYear = new Date().getFullYear() + 1;
 
@@ -23,17 +25,17 @@ test("every list and every collection on the sample page ends with its Add", asy
     ["photo-text", "Add a paragraph"], ["highlights", "Add an item"], ["price-list", "Add an item"], ["gallery", "Add a photo"], ["before-after", "Add a pair"], ["testimonials", "Add a review"], ["team", "Add a team member"],
     ["faq", "Add a question"], ["event-list", "Add an event"], ["video-list", "Add a video"], ["latest-posts", "Add a post"], ["hiring", "Add a job"],
   ];
-  for (const [type, name] of adds) await expect(block(page, type).getByRole("button", { name, exact: true }), type).toBeVisible();
+  for (const [type, name] of adds) await expect(add(page, type, name), type).toBeVisible();
   await expect(page.locator("main").getByRole("button", { name: /^Add an? / })).toHaveCount(adds.length);
   await axeClean(page);
   // No Add wraps, at 390 or at 320.
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const [type, name] of adds) expect((await block(page, type).getByRole("button", { name, exact: true }).boundingBox())!.height, `${name} at ${width}`).toBeLessThanOrEqual(50);
+    for (const [type, name] of adds) expect((await add(page, type, name).boundingBox())!.height, `${name} at ${width}`).toBeLessThanOrEqual(50);
   }
   // A handle covers no price and no words of its own item's first line.
   const price = (await field(page, "price-list", "/items/0/price").boundingBox())!;
-  const dots = (await block(page, "price-list").getByRole("button", { name: "Item 1: options" }).boundingBox())!;
+  const dots = (await block(page, "price-list").getByRole("button", { name: /^Item 1 of \d+: options$/ }).boundingBox())!;
   expect(dots.y + dots.height).toBeLessThanOrEqual(price.y + 4);
   expectNoWrites(seen);
 });
@@ -42,26 +44,26 @@ test("a question, a price-list item with its own price, a pair of photos: one ch
   const touch = isTouch(testInfo);
   const seen = watch(page);
   await openSample(page, browserName);
-  await activate(page, block(page, "faq").getByRole("button", { name: "Add a question" }), touch);
+  await activate(page, add(page, "faq", "Add a question"), touch);
   await page.keyboard.type("Do you deliver?");
   await activate(page, cardButton(page, "Next"), touch);
   await page.keyboard.type("Yes, within Sample City.");
   await activate(page, cardButton(page, "Done"), touch);
   await closed(page);
-  await activate(page, block(page, "price-list").getByRole("button", { name: "Add an item" }), touch);
+  await activate(page, add(page, "price-list", "Add an item"), touch);
   await page.keyboard.type("Plum tart");
   await activate(page, cardButton(page, "Next"), touch);
   // An optional line left empty is left out.
-  await expect(card(page).locator("#hl-card-label")).toHaveText("Paragraph (optional)");
+  await expect(card(page).locator("#hl-card-label")).toHaveText("Description (optional)");
   await activate(page, cardButton(page, "Next"), touch);
-  await expect(card(page).getByText("$", { exact: true })).toBeVisible();
-  await page.keyboard.type("6.5");
+  await expect(card(page).locator("#hl-card-label")).toHaveText("Price");
+  await page.keyboard.type("6.50");
   await activate(page, cardButton(page, "Done"), touch);
   await closed(page);
   const tart = block(page, "price-list").locator('[data-hl-item="new"]');
   await expect(tart).toContainText("$6.50");
   await expect(tart.locator('[data-hl-f$="/detail"]')).toHaveCount(0);
-  await activate(page, block(page, "before-after").getByRole("button", { name: "Add a pair" }), touch);
+  await activate(page, add(page, "before-after", "Add a pair"), touch);
   for (const i of [0, 1]) {
     const chooser = page.waitForEvent("filechooser");
     await press(cardButton(page, "Choose a photo").nth(i), touch);
@@ -97,16 +99,23 @@ test("a price and two days: the offer's last day, and an event that keeps its le
   await expect(price).toHaveText("$75.00");
   const offer = field(page, "offer", "/endsOn");
   await activate(page, offer, touch);
-  await expect(card(page).getByLabel("Time", { exact: true })).toHaveCount(0);
+  await expect(card(page).getByLabel(/^(Starts|Ends)/)).toHaveCount(0);
   await card(page).getByLabel("Day", { exact: true }).fill(`${nextYear}-12-24`);
   await activate(page, cardButton(page, "Done"), touch);
   await expect(offer).toHaveText(`Ends December 24, ${nextYear}`);
-  const event = field(page, "event-list", "/start");
+  // By its own mark: the list stands by day, so another day moves it.
+  const event = page.locator('[data-hl-doc="item:events/bread-class"] [data-hl-f="/start"]');
   await expect(event).toContainText("6:00 PM to 8:00 PM");
   await activate(page, event, touch);
   await axeClean(page);
   await card(page).getByLabel("Day", { exact: true }).fill(`${nextYear}-03-05`);
-  await card(page).getByLabel("Time", { exact: true }).fill("10:30");
+  await card(page).getByLabel("Starts (optional)", { exact: true }).fill("10:30");
+  await expect(card(page).getByLabel("Ends (optional)", { exact: true })).toHaveValue("20:00");
+  await card(page).getByLabel("Ends (optional)", { exact: true }).fill("10:00");
+  await activate(page, cardButton(page, "Done"), touch);
+  await expect(card(page).getByRole("alert")).toHaveText("The end can't be before the start.");
+  await expect(card(page).getByLabel("Ends (optional)", { exact: true })).toBeFocused();
+  await card(page).getByLabel("Ends (optional)", { exact: true }).fill("12:30");
   await activate(page, cardButton(page, "Done"), touch);
   await closed(page);
   await expect(event).toContainText(`March 5, ${nextYear}, 10:30 AM to 12:30 PM`);
@@ -119,7 +128,7 @@ test("an event with no time, a post and a review are drawn at once, open again a
   const touch = isTouch(testInfo);
   const seen = watch(page);
   await openSample(page, browserName);
-  await activate(page, block(page, "event-list").getByRole("button", { name: "Add an event" }), touch);
+  await activate(page, add(page, "event-list", "Add an event"), touch);
   const event = sheet(page, "Add an event");
   await expect(event.getByLabel("Name")).toBeFocused();
   await page.keyboard.type("Pie day");
@@ -134,12 +143,12 @@ test("an event with no time, a post and a review are drawn at once, open again a
   await activate(page, touch ? pie : pie.getByRole("button", { name: /^Pie day/ }), touch);
   const again = sheet(page, "Event");
   await expect(again.getByLabel("Day", { exact: true })).toHaveValue(`${nextYear}-03-05`);
-  await again.getByLabel("Time (optional)").fill("09:00");
+  await again.getByLabel("Starts (optional)").fill("09:00");
   await activate(page, again.getByRole("button", { name: "Save" }), touch);
   await expect(pie).toContainText("9:00 AM");
   await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
 
-  await activate(page, block(page, "latest-posts").getByRole("button", { name: "Add a post" }), touch);
+  await activate(page, add(page, "latest-posts", "Add a post"), touch);
   await page.keyboard.type("Warm rolls on Sundays");
   await sheet(page).getByLabel("Summary").fill("Rolls, every Sunday.");
   await sheet(page).getByLabel("First paragraph").fill("Come early.");
@@ -154,7 +163,7 @@ test("an event with no time, a post and a review are drawn at once, open again a
   await activate(page, sheet(page, "Post").getByRole("button", { name: "Remove" }), touch);
   await expect(post).toHaveCount(0);
 
-  await activate(page, block(page, "testimonials").getByRole("button", { name: "Add a review" }), touch);
+  await activate(page, add(page, "testimonials", "Add a review"), touch);
   const review = sheet(page, "Add a review");
   await expect(review.getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
   await review.getByLabel("What they said").fill("The best rye in town.");

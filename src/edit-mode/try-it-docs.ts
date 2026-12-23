@@ -25,7 +25,7 @@ function docOf(key: string, doc: unknown, keep: (pointer: string) => boolean = (
   const fields = docEditableFields(key, doc)
     .filter((field) => keep(field.pointer))
     .filter((field) => field.kind !== "text" || (typeof valueAt(doc, field.pointer) === "string" && String(valueAt(doc, field.pointer)).trim() !== ""))
-    .map((field) => ({ ...field, value: valueAt(doc, field.pointer) }));
+    .map((field) => ({ ...field, value: valueAt(doc, field.pointer) ?? null }));
   const kind = /^item:([a-z]+)\//.exec(key)?.[1] ?? "";
   const rule = ITEM_LINK[kind];
   const url = isRecord(doc) && doc["status"] === "live" ? doc["url"] : undefined;

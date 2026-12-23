@@ -56,8 +56,8 @@ test("the state answer lists each list of objects in the live page's sections, w
     { name: "answer", word: "Answer", kind: "text" as const, max: 900, required: true, example: "A plain answer that describes itself." },
   ];
   const oneStep = [
-    { name: "lead", word: "Paragraph", kind: "text" as const, max: 80, required: true, example: "The first step." },
-    { name: "body", word: "Paragraph", kind: "text" as const, max: 400, required: true, example: "A sentence that describes the first step." },
+    { name: "lead", word: "Name", kind: "text" as const, max: 80, required: true, example: "The first step." },
+    { name: "body", word: "Description", kind: "text" as const, max: 400, required: true, example: "A sentence that describes the first step." },
   ];
   assert.deepEqual(s.lists, [
     { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", itemWord: "Question", min: 1, max: 12, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true, needsPhoto: false, fields: question },

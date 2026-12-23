@@ -8,7 +8,8 @@ const card = (page: Page): Locator => page.locator("dialog.card[open]");
 const cardButton = (page: Page, name: string): Locator => card(page).getByRole("button", { name, exact: true });
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
 const block = (page: Page, type: string): Locator => page.locator(`[data-block="${type}"]`);
-const add = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
+/** An Add is heard with the part it stands in ("Add a question to Common questions"); what it shows is the short name. */
+const add = (page: Page, name: string): Locator => page.getByRole("button", { name: new RegExp(`^${name} to `) }).filter({ hasText: new RegExp(`^${name}$`) });
 const closed = async (page: Page): Promise<void> => expect(page.locator("dialog[open]")).toHaveCount(0);
 const ready = async (page: Page): Promise<void> => expect(bar(page).getByText("No changes yet")).toBeVisible();
 /** The layout requests the page sends. */
@@ -95,7 +96,7 @@ test("a list at its most says so, one at its fewest keeps its last, and a double
     },
   });
   await ready(page);
-  await activate(page, page.getByRole("button", { name: "Job 1: options" }), touch);
+  await activate(page, page.getByRole("button", { name: "Job 1 of 1: options" }), touch);
   const one = sheet(page, "Job");
   for (const act of ["item-up", "item-down", "item-hide", "item-out"]) await expect(one.locator(`[data-act="${act}"]`)).toHaveAttribute("aria-disabled", "true");
   await expect(one.getByText("This section needs at least 1 job, so this one can't be taken out.")).toBeVisible();
@@ -115,7 +116,7 @@ test("a list at its most says so, one at its fewest keeps its last, and a double
   });
   await closed(page);
   expect(sent).toHaveLength(1);
-  await expect(page.getByRole("button", { name: /^Job \d+: options$/ })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^Job \d of 2: options$/ })).toHaveCount(2);
 });
 
 test("a full list has a line in place of its Add", async ({ page, browserName }) => {
@@ -151,7 +152,7 @@ test("a pair takes two photos, each with its description, on one screen", async 
   await axeClean(page);
   await press(cardButton(page, "Done"), touch);
   await expect(card(page).getByRole("alert")).toHaveText("Choose a photo first.");
-  for (const [i, name] of ["Photo before", "Photo after"].entries()) {
+  for (const [i, name] of ["Before", "After"].entries()) {
     const chooser = page.waitForEvent("filechooser");
     await press(card(page).getByRole("group", { name }).getByRole("button", { name: "Choose a photo" }), touch);
     await chooseFile(page, await chooser, { name: `shop-${i}.png`, mimeType: "image/png", buffer: PNG });
@@ -167,7 +168,7 @@ test("a pair takes two photos, each with its description, on one screen", async 
   await closed(page);
   expect(sent).toHaveLength(1);
   expect(sent[0]!.content).toEqual({ before: { src: expect.stringMatching(/^upload:/), alt: "The shop counter, view 1" }, after: { src: expect.stringMatching(/^upload:/), alt: "The shop counter, view 2" } });
-  await expect(page.getByRole("button", { name: "Pair 3: options" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pair 3 of 3: options" })).toBeVisible();
 });
 
 test("an item's handle: Hide and Show again, Remove and Take back, and empty space inside the item opens the same sheet", async ({ page, browserName }, testInfo) => {
@@ -175,10 +176,10 @@ test("an item's handle: Hide and Show again, Remove and Take back, and empty spa
   const touch = isTouch(testInfo);
   await openOwnerDemo(page, browserName, ["highlights", "hiring"]);
   await ready(page);
-  const handle = (n: number): Locator => page.getByRole("button", { name: `Item ${n}: options`, exact: true });
+  const handle = (n: number): Locator => page.getByRole("button", { name: new RegExp(`^Item ${n} of \\d: options$`) });
   const size = (await handle(1).boundingBox())!;
   expect([size.width, size.height]).toEqual([44, 44]);
-  const count = await page.getByRole("button", { name: /^Item \d+: options$/ }).count();
+  const count = await page.getByRole("button", { name: /^Item \d of \d: options$/ }).count();
   await activate(page, handle(1), touch);
   const one = sheet(page, "Item");
   await expect(one.locator(".ssub")).toHaveText(/^\u201c.+\u201d$/);
@@ -231,7 +232,7 @@ test("the furniture is met by Tab in page order, and Show before puts it away", 
       }),
     );
   }
-  const order = ["Question 1: options", "/items/0/question", "Question 2: options", "/items/1/question", "Add a question"].map((name) => met.indexOf(name));
+  const order = ["Question 1 of 2: options", "/items/0/question", "Question 2 of 2: options", "/items/1/question", "Add a question to "].map((name) => met.findIndex((said) => said.startsWith(name)));
   expect(order.every((at) => at >= 0), met.join(" | ")).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
 });
@@ -332,7 +333,7 @@ test("a list in a part that is not published yet says to publish it first", asyn
   await press(sheet(page, "Add a section").getByRole("button", { name: /^Questions and answers/ }).first(), touch);
   const fresh = page.locator('[data-block="faq"][data-hl-sect="new"]');
   await expect(fresh.getByText("Publish this section first, then add to it.")).toBeVisible();
-  await expect(fresh.getByRole("button", { name: "Add a question" })).toHaveCount(0);
+  await expect(fresh.getByRole("button", { name: /^Add a question/ })).toHaveCount(0);
   await expect(fresh.getByRole("button", { name: /: options$/ })).toHaveCount(0);
 });
 

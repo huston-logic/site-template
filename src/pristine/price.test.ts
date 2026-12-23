@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bigChange, formatPrice, parsePrice, readTyped } from "./price.ts";
+import { bigChange, formatPrice, newPrice, parsePrice, readTyped } from "./price.ts";
 
 test("a price is read as the words around one number", () => {
   const table: [string, string, number, string, 0 | 2, boolean][] = [
@@ -76,4 +76,11 @@ test("what an owner types in the number box", () => {
 test("a big change is more than half up or down, and never from nothing", () => {
   const table: [number, number, boolean][] = [[45, 450, true], [45, 67.5, false], [45, 67.51, true], [45, 22.5, false], [45, 22.49, true], [45, 45, false], [0, 450, false], [100, 0, true]];
   for (const [was, now, wanted] of table) assert.equal(bigChange(was, now), wanted, `${was} to ${now}`);
+});
+
+test("a new price takes what the owner types, with the list's sign put in only where they typed none", () => {
+  const dollar = { before: "$", after: "" };
+  for (const [typed, kept] of [["3.75", "$3.75"], ["6", "$6"], ["1,200", "$1,200"], ["from 45", "from $45"], ["45 each", "$45 each"], ["$4 each", "$4 each"], [" from  $45 ", "from $45"], ["Ask us", "Ask us"], ["4 to 6", "4 to 6"]]) assert.equal(newPrice(typed, dollar), kept, typed);
+  assert.equal(newPrice("45", { before: "", after: " \u20ac" }), "45 \u20ac");
+  assert.equal(newPrice("45", { before: "", after: "" }), "45");
 });
