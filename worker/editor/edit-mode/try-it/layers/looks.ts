@@ -89,10 +89,12 @@ export const TRY_IT_LOOKS_SCRIPT = String.raw`  var LG_OUTSIDE = "On your own si
     foot.appendChild(on);
     lgScreen({ id: "end", title: "This is a demo", nodes: [el("p", "snote", "On your own site, this is where your changes go live, in about five minutes."), foot], focus: on });
   };
-  /* Kept per tab, so Reset brings the label on Publish back. */
+  /* Kept per tab, so Reset brings the label on Publish back, and leaving the demo leaves nothing behind. */
   LG_KEYS = { shown: ["sessionStorage", "hl-try-publish-hint"], done: ["sessionStorage", "hl-try-published"] };
-  var lgBaseDiscard = askDiscard;
-  askDiscard = function () {
+  function lgForget() {
     [LG_KEYS.shown, LG_KEYS.done].forEach(function (k) { try { window[k[0]].removeItem(k[1]); } catch (e) { /* no storage */ } });
-    lgBaseDiscard();
-  };`;
+  }
+  var lgBaseDiscard = askDiscard;
+  askDiscard = function () { lgForget(); lgBaseDiscard(); };
+  var lgBaseExit = exitEdit;
+  exitEdit = function () { lgForget(); lgBaseExit(); };`;

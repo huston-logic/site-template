@@ -751,9 +751,20 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     LG.label.remove();
     LG.label = null;
     ui.review.removeAttribute("aria-describedby");
-    document.removeEventListener("pointerdown", lgUnlabel, true);
+    document.removeEventListener("pointerdown", lgFade, true);
     document.removeEventListener("keydown", lgUnkey, true);
     fitBody();
+  }
+  /* A tap hides it at once but leaves its room until the tap is over: what stands above it must not move from under the finger. */
+  function lgFade() {
+    var label = LG.label;
+    if (!label || label.style.visibility === "hidden") return;
+    label.style.visibility = "hidden";
+    var up = function () {
+      ["pointerup", "pointercancel"].forEach(function (name) { document.removeEventListener(name, up, true); });
+      window.setTimeout(function () { if (LG.label === label) lgUnlabel(); }, 400);
+    };
+    ["pointerup", "pointercancel"].forEach(function (name) { document.addEventListener(name, up, true); });
   }
   /* Tab goes on to the button the label is about; pressing something is the keyboard's tap. */
   function lgUnkey(e) { if (e.key === "Enter" || e.key === " " || e.key === "Escape") lgUnlabel(); }
@@ -769,7 +780,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     LG.label.setAttribute("aria-hidden", "true");
     ui.over.appendChild(LG.label);
     ui.review.setAttribute("aria-describedby", LG.label.id);
-    document.addEventListener("pointerdown", lgUnlabel, true);
+    document.addEventListener("pointerdown", lgFade, true);
     document.addEventListener("keydown", lgUnkey, true);
     fitBody();
   };
