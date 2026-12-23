@@ -59,7 +59,8 @@ const DAY_NAMES: Record<Weekday, string> = {
   sunday: "Sunday",
 };
 
-function clock(time: string): string {
+/** "9 am", "2:30 pm": a time written HH:MM as the site words it. */
+export function clockWords(time: string): string {
   const hour = Number(time.slice(0, 2));
   const minute = time.slice(3);
   const suffix = hour < 12 ? "am" : "pm";
@@ -90,7 +91,7 @@ export function formatHours(hours: Hours | null): { days: string; time: string }
         : run.count === 2
           ? `${DAY_NAMES[run.first]} and ${DAY_NAMES[run.last]}`
           : `${DAY_NAMES[run.first]} to ${DAY_NAMES[run.last]}`,
-    time: run.value === "closed" ? "closed" : `${clock(run.value.opens)} to ${clock(run.value.closes)}`,
+    time: run.value === "closed" ? "closed" : `${clockWords(run.value.opens)} to ${clockWords(run.value.closes)}`,
   }));
 }
 

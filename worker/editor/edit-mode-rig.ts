@@ -1,5 +1,6 @@
 // Test support for the browser check of Edit mode (tests/a11y/edit-mode.spec.ts): the real `handleOwner` over the editor's fakes,
 // behind a faked Cloudflare Access sign-in. Not production code; nothing imports it from the Worker.
+import { dayAfter } from "../../src/settings/special-hours.ts";
 import { DEFAULT_UPLOADS } from "../config.ts";
 import { resetAccessKeyCache } from "./access.ts";
 import { DEFAULT_ASK_SETTINGS } from "./edit-mode/ask/contract.ts";
@@ -163,6 +164,15 @@ function planReply(body: unknown): Response {
   return toolReply("make_plan", { steps: partial ? [...steps, step("set_theme", {})] : steps, left_out: partial ? ["a link to Instagram"] : [] });
 }
 
+/** The fake AI's closure (build 12): counted from the date the request carries, so it is never past. */
+function hoursReply(body: unknown, ask: string): Response {
+  const today: unknown = JSON.parse(/<today>(.*?)<\/today>/s.exec(userMessageOf(body))?.[1] ?? "null");
+  const date = isRecord(today) && typeof today.date === "string" ? today.date : "2026-01-01";
+  const from = dayAfter(date, 7);
+  const times = ask.includes("open late");
+  return toolReply("special_hours", { from, to: ask.includes("week") ? dayAfter(from, 6) : from, closed: !times, opens: null, closes: null, announce: ask.includes("top") });
+}
+
 /** The fake AI: replies by keywords in the owner's ask, so a browser or a test can walk every outcome without a key. */
 export function scripted(body: unknown): Response {
   if (suggestTools(body)) return suggestionReply(body);
@@ -180,8 +190,10 @@ export function scripted(body: unknown): Response {
   const [first, second] = headlineAndNext(body);
   if (userMessageOf(body).includes("<earlier>")) return toolReply("change_text", { changes: [{ field: first, text: "Closed on the days you named" }] });
   if (ask.includes("shorter")) return toolReply("change_text", { changes: [{ field: first, text: "A shorter headline" }] });
-  if (ask.includes("closed")) return toolReply("change_text", { changes: [{ field: first, text: "Closed December 24 and 25" }, { field: second, text: "We reopen on the 26th." }] });
+  // Build 12: "closed" is a day off a week from today (<today>), "closed ... week" seven days, "open late" different hours with no times given; "top" asks to say so too.
+  if (ask.includes("closed") || ask.includes("open late")) return hoursReply(body, ask);
   if (ask.includes("which")) return toolReply("ask_owner", { question: "Which days are you closed?" });
+  if (ask.includes("away")) return toolReply("change_text", { changes: [{ field: first, text: "Closed December 24 and 25" }, { field: second, text: "We reopen on the 26th." }] });
   if (ask.includes("new page") || ask.includes("add a section")) return toolReply("cannot_do_here", { reason: "Adding a section is not something Edit mode can do yet." });
   if (ask.includes("break")) return anthropicReply([{ type: "text", text: "I could not work that out." }], "end_turn");
   return toolReply("change_text", { changes: [{ field: first, text: "A new headline" }] });

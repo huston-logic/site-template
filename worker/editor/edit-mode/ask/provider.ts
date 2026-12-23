@@ -1,7 +1,7 @@
 // The one call to the AI (design A3): a plain `fetch` to the Messages API, no SDK. No tool results go back and nothing loops, so
 // one ask is one billed request. The key, the request body and every word in it are never logged.
 import { isObject } from "../../json.ts";
-import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_SECTION_TOOLS, ASK_TOOLS, REACHES, SIZE_TOOL, SIZES, type AskModel } from "./contract.ts";
+import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_SECTION_TOOLS, ASK_TOOLS, HOURS_TOOL, REACHES, SIZE_TOOL, SIZES, type AskModel } from "./contract.ts";
 import type { TokenCounts } from "./meter.ts";
 import { thrownReason } from "../../fail-reason.ts";
 
@@ -28,6 +28,8 @@ export interface ProviderInput {
   size?: boolean;
   /** size_up also takes `price_change` (catalog editing is on, spec B1). */
   priceChange?: boolean;
+  /** The special_hours tool is offered with the others (build 12). */
+  hours?: boolean;
   /** Pictures sent after the text (the plan call): base64 WebP. */
   images?: string[];
   /** The most the answer may write; the plan call needs more than an ask. */
@@ -51,7 +53,7 @@ export type ProviderResult =
   | { kind: "unusable"; usage: TokenCounts };
 
 /** Strict tool schemas use a subset of JSON Schema: no lengths or counts. The Worker enforces those. */
-export function askTools(fieldIds: string[], sections?: SectionTools, size = false, priceChange = false): unknown[] {
+export function askTools(fieldIds: string[], sections?: SectionTools, size = false, priceChange = false, hours = false): unknown[] {
   const tools: unknown[] = [
     {
       name: ASK_TOOLS.change,
@@ -90,7 +92,8 @@ export function askTools(fieldIds: string[], sections?: SectionTools, size = fal
       input_schema: { type: "object", properties: { reason: { type: "string", description: "One short sentence in plain words saying what is needed." } }, required: ["reason"], additionalProperties: false },
     },
   ];
-  if (!sections) return size ? [...tools, sizeTool(priceChange)] : tools;
+  const last = [...(size ? [sizeTool(priceChange)] : []), ...(hours ? [HOURS_TOOL_SCHEMA] : [])];
+  if (!sections) return [...tools, ...last];
   const number = (description: string) => ({ type: "integer", description });
   return [
     ...tools,
@@ -126,9 +129,28 @@ export function askTools(fieldIds: string[], sections?: SectionTools, size = fal
       strict: true,
       input_schema: { type: "object", properties: { section: number("The number of the section to remove, as listed.") }, required: ["section"], additionalProperties: false },
     },
-    ...(size ? [sizeTool(priceChange)] : []),
+    ...last,
   ];
 }
+
+const HOURS_TOOL_SCHEMA = {
+  name: HOURS_TOOL,
+  description: "Set the days the business is closed or open at different hours than usual. Use it for certain days only, never for the hours of every week.",
+  strict: true,
+  input_schema: {
+    type: "object",
+    properties: {
+      from: { type: "string", description: "The first day, written YYYY-MM-DD." },
+      to: { type: "string", description: "The last day, written YYYY-MM-DD. The same as from for one day." },
+      closed: { type: "boolean", description: "true when the business is closed on those days, false when it opens at different hours." },
+      opens: { type: ["string", "null"], description: "When closed is false: the opening time in 24-hour time, like 09:00. Null when closed, or when the owner did not say." },
+      closes: { type: ["string", "null"], description: "When closed is false: the closing time in 24-hour time, like 14:00. Null when closed, or when the owner did not say." },
+      announce: { type: "boolean", description: "true only when the owner asked to tell visitors, for example at the top of the site. false otherwise." },
+    },
+    required: ["from", "to", "closed", "opens", "closes", "announce"],
+    additionalProperties: false,
+  },
+};
 
 /** The one optional key of size_up, only while catalog editing is on: null unless the owner asked to raise or lower prices by a percent. */
 const PRICE_CHANGE_SCHEMA = {
@@ -171,13 +193,13 @@ function sizeTool(priceChange = false): unknown {
 }
 
 /** The request body: no sampling parameters and no thinking setting (the API version refuses the first, and the model's default is fine). */
-export function askBody(input: Pick<ProviderInput, "model" | "system" | "user" | "fieldIds" | "sections" | "tools" | "size" | "priceChange" | "images" | "maxTokens" | "forceTool">): Record<string, unknown> {
+export function askBody(input: Pick<ProviderInput, "model" | "system" | "user" | "fieldIds" | "sections" | "tools" | "size" | "priceChange" | "hours" | "images" | "maxTokens" | "forceTool">): Record<string, unknown> {
   const content = input.images && input.images.length > 0 ? [{ type: "text", text: input.user }, ...input.images.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/webp", data } }))] : input.user;
   return {
     model: input.model,
     max_tokens: input.maxTokens ?? ASK_LIMITS.maxOutputTokens,
     system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
-    tools: input.tools ?? askTools(input.fieldIds, input.sections, input.size === true, input.priceChange === true),
+    tools: input.tools ?? askTools(input.fieldIds, input.sections, input.size === true, input.priceChange === true, input.hours === true),
     tool_choice: input.forceTool ? { type: "tool", name: input.forceTool, disable_parallel_tool_use: true } : { type: "auto", disable_parallel_tool_use: true },
     output_config: { effort: "low" },
     messages: [{ role: "user", content }],

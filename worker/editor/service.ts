@@ -305,6 +305,7 @@ export function createEditor(deps: EditorDeps): Editor {
         touchedPages: touched.pages,
         pages: after,
         today: today(),
+        timedAuto: deps.timedAuto === true,
         currency,
         formSettings,
         ...(extra.removedFromPages ? { removedFromPages: extra.removedFromPages } : {}),
@@ -588,6 +589,7 @@ export function createEditor(deps: EditorDeps): Editor {
     catalog: config.catalog,
     photoBytes: config.uploads.maxPhotoBytes,
     today,
+    timedAuto: deps.timedAuto === true,
     readSite: () => site.read(),
     readBusiness: async () => {
       const text = await github.fileAt("main", settingsPath("business"));

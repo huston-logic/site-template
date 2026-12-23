@@ -4,6 +4,7 @@ import { checkFields, isRecord } from "./check.ts";
 
 import { ADDRESS_LINES_MAX, ADDRESS_LINE_MAX, SERVICE_AREA_MAX, SOCIAL_MAX, SOCIAL_NETWORKS, WEEKDAYS, checkHours, checkSocial, formatHours, isEmail, isPhone } from "./business-facts.ts";
 import type { Hours, SocialNetwork } from "./business-facts.ts";
+import { specialHoursShapeProblems, type SpecialHours } from "./special-hours.ts";
 
 export { SOCIAL_NETWORKS, WEEKDAYS, formatHours, isEmail, isPhone };
 export type { DayHours, Hours, SocialNetwork, Weekday } from "./business-facts.ts";
@@ -16,6 +17,8 @@ export type BusinessData = {
   /** Where the business works, for the AI only (up to 120 characters); shown on no page. */
   serviceArea?: string;
   hours: Hours | null;
+  /** Days off and days with different hours (special-hours.ts); missing means none. */
+  specialHours?: SpecialHours[];
   hoursNote?: string;
   social: { network: SocialNetwork; url: string }[];
   /** https:// links to the business's listings (Google Business Profile, Yelp, Bing Places). */
@@ -25,7 +28,7 @@ export type BusinessData = {
 };
 
 const WHERE = "business.json";
-const KEYS = ["name", "phone", "email", "address", "serviceArea", "hours", "hoursNote", "social", "listings", "staffedLocation"];
+const KEYS = ["name", "phone", "email", "address", "serviceArea", "hours", "specialHours", "hoursNote", "social", "listings", "staffedLocation"];
 const PLACEHOLDER = /\[\[[^\]]+\]\]/;
 
 /** The plain names of the business fields, shared by the validator's messages and the editor's change list. */
@@ -39,6 +42,7 @@ export const BUSINESS_LABELS = {
   hours: "Hours",
   opens: "Opens",
   closes: "Closes",
+  specialHours: "Days off and different hours",
   hoursNote: "Hours note",
   social: "Social links",
   socialLink: "Social link",
@@ -138,6 +142,7 @@ export function validateBusiness(data: unknown, ctx: Context): string[] {
     const problem = checkHours(data["hours"]);
     if (problem !== null) out.push(`${WHERE}: ${problem}`);
   }
+  if (data["specialHours"] !== undefined) out.push(...specialHoursShapeProblems(data["specialHours"]).map((problem) => `${WHERE}: "specialHours": ${problem}`));
   return out;
 }
 
