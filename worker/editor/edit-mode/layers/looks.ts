@@ -15,7 +15,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
   /* Worst first. */
   var LG_RANK = { fit: 0, link: 1, placeholder: 2, example: 3, "zero-price": 4, caps: 5, alt: 6, "name-only": 7 };
   var LG_NARROW = "Measured at this screen's width only.";
-  var LG_PART = "Not everything could be checked from this page.";
+  var LG_PART = "Some changes could not be checked from this page. You can still publish.";
   var LG_SKIPPED = "You skipped the check.";
   var LG_TIME = "It takes about five minutes. You can close this.";
   var LG_CHECKING = "Checking how it looks\u2026";

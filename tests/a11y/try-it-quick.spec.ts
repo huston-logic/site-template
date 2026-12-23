@@ -156,7 +156,7 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   await box.fill("make the whole page friendlier");
   await activate(page, send, touch);
   await expect(list(page).locator('[data-act="own-job"]')).toHaveCount(0);
-  for (const [said, words] of [["I want a new page about catering", "Make a new page"], ["can you add a page", "Make a new page"], ["we need another page", "Make a new page"], ["We have a new class coming up", "Add an event"], ["The menu still says Home", "Rename, add or reorder a menu link"], ["add the soup to our menu", "Change something on our menu or price list"], ["We now offer delivery to Springfield", "Change the towns or areas we serve"]] as const) {
+  for (const [said, words] of [["I want a new page about catering", "Make a new page"], ["can you add a page", "Make a new page"], ["we need another page", "Make a new page"], ["We have a new class coming up", "Add an event"], ["The menu still says Home", "Rename, add or reorder a menu link"], ["add the soup to our menu", "Change something on our menu or price list"], ["We now offer delivery to Springfield", "Change the towns or areas we serve"], ["People keep asking if we make gluten-free bread. Add that question to the website, with the answer: Yes, every Saturday.", "Add a question and answer"], ["The two-for-one rye loaf offer should stop this Sunday, December 27. Make it go away after that.", "Run a special offer with a last day"]] as const) {
     await box.fill(said);
     await activate(page, send, touch);
     await expect(list(page).locator('[data-act="own-job"]'), said).toHaveText(words);
