@@ -6895,6 +6895,21 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (href && href.charAt(0) === "#" && map[href.slice(1)]) n.setAttribute("href", "#" + map[href.slice(1)]);
     });
   }
+  /* A new part is drawn from its design's example. A field the draft does not hold would not go live, so it is not drawn: a new page's top part is its name and nothing else. */
+  function dropUnheld(node, key) {
+    var held = null;
+    ((st && st.page && st.page.blocks) || []).forEach(function (b) { if (b.index === key) held = b.fields.map(function (f) { return f.pointer; }); });
+    if (!held) return;
+    var things = function (n) { return n.querySelectorAll("img,svg,video,audio,iframe,input,select,textarea").length; };
+    Array.prototype.forEach.call(node.querySelectorAll("[data-hl-f]"), function (n) {
+      var pointer = n.getAttribute("data-hl-f");
+      if (held.indexOf(pointer) >= 0 || n.closest("[data-hl-doc]")) return;
+      /* A button goes whole, and so does a box that held nothing else. */
+      var gone = (/\/label$/.test(pointer) && n.closest("a,button")) || n;
+      while (gone.parentElement && gone.parentElement !== node && gone.parentElement.textContent.trim() === gone.textContent.trim() && things(gone.parentElement) === things(gone)) gone = gone.parentElement;
+      gone.remove();
+    });
+  }
   function newWrap(e) {
     var id = e.key.slice(1);
     if (lay.wraps[id]) return lay.wraps[id];
@@ -6906,6 +6921,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       node.style.padding = "32px 16px";
       node.appendChild(el("p", "", "This new section can't be shown here. It will appear when it is published."));
     }
+    dropUnheld(node, e.key);
     node.setAttribute("data-hl-b", e.key);
     node.removeAttribute("data-motion");
     uniqueIds(node, "n" + id);

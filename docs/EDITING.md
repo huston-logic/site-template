@@ -359,6 +359,7 @@ A section is one block of a page, such as a hero, a set of questions or a closin
 
 #### What a draft shows differently
 
+- A new page shows what will go live: its name as the headline, and nothing else until sections are added. Lines its top part could have (a small line, an introduction, a button) are not in the draft, so they are not drawn. A new section holds its design's whole example, and all of that shows.
 - A new section does not move into view with the gentle rise that published sections have. That motion runs only on the published site.
 - A new section's buttons and players do not work until it is published. For example, a video's play button and a form's Send button.
 - The space next to the top section is worked out by the editor, by the same rule the build uses. It matches for every standard section. A site's own section with its own spacing rule may look a little different until it is published.
