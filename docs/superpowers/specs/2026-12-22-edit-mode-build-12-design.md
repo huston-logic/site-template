@@ -632,7 +632,7 @@ job can be done by a sentence in the demo yet: its ask line runs only the free c
 | # | Taps | Screens | Most choices | Taps after PR 2 | Screens | Most choices | After PR 3 | Screens | Most choices |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | cannot | - | - | cannot | - | - | 3 | 2 | 20 |
-| 2 | 3 | 2 | 47 | 2 | 1 | 46 | 2 | 1 | 26 |
+| 2 | 3 | 2 | 47 | 2 | 1 | 46 | 2 | 1 | 27 |
 | 3 | cannot | - | - | cannot | - | - | 2 | 1 | 6 |
 | 4 | 4 | 3 | 13 | 2 | 1 | 5 | 2 | 1 | 5 |
 | 5 | 4 | 3 | 13 | 2 | 1 | 7 | 2 | 1 | 7 |
