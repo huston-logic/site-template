@@ -495,7 +495,11 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     }
     lgBackLine(i);
     if (target || w.page === pagePath) showRow({ href: pagePath, target: target || key });
-    else if (w.page === "settings:business") businessView(sh.ctx);
+    /* A business detail opens on the screen that holds it, with its box ready. */
+    else if (w.page === "settings:business") {
+      if (w.pointer === "/hoursNote") hoursView({});
+      else bizView(sh.ctx, w.pointer === "/social" ? "social" : "contact", { focus: w.pointer });
+    }
     /* Something new that no page shows yet stands in the list of changes. */
     else changesView();
   }

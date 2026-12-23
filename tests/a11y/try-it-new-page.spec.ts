@@ -12,9 +12,9 @@ test("in the demo a new page shows its name and no example words, and the check 
   await openScreen(page, await openMore(page, headline(page), touch), "New", touch);
   await press(sheet(page, "New").getByRole("button", { name: "Page", exact: true }), touch);
   const form = sheet(page, "New page");
-  await form.getByLabel("Page name").fill("Our classes");
-  await form.getByLabel(/^Title for search/).fill("Classes for beginners");
-  await form.getByLabel(/^Description for search/).fill("Evening classes for beginners and for people who have made something here before.");
+  await form.getByLabel("What is the page about?").fill("Our classes");
+  // Its two Google lines are filled in from the name: nothing more to type.
+  await expect(form.getByLabel("Title on Google")).toHaveValue(/^Our classes/);
   await activate(page, form.getByRole("button", { name: "Make the page" }), touch);
   const fresh = page.locator('[data-hl-page="/our-classes"]');
   await expect(fresh.getByRole("heading", { level: 1 })).toHaveText("Our classes");

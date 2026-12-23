@@ -1,6 +1,6 @@
 import { registry } from "../../src/blocks/definitions";
 import { expect, test, type Frame, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, changeWords as typeWords, fromChanges, headline, isTouch, JPEG, openChooser, openMore, openOwnerDemo, openScreen, openThing, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, READY, sheet, SITE, startWords, toReview, type OwnerRig } from "./edit-sheet-support";
+import { activate, assets, axeClean, changeWords as typeWords, fromChanges, headline, isTouch, JPEG, openChooser, openMore, openOwnerDemo, openScreen, openThing, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, READY, sheet, SITE, toReview, type OwnerRig } from "./edit-sheet-support";
 
 // Edit mode build 12, "Pristine by construction": Publish first checks how the changes look. The page's own HTML is measured in two
 // hidden frames under the site's real headers, the Worker looks at the words and the outside links, and what is worth a line stands on
@@ -315,15 +315,12 @@ test("a phone number that is not one is refused where it is typed", async ({ pag
   await ownerSession(page, context, browserName);
   await page.goto("/");
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
-  const phone = page.locator('footer [data-hl-f="/phone"]');
-  const box = await startWords(page, phone, touch);
-  await box.press("Control+A");
-  await page.keyboard.type("call us");
-  await page.keyboard.press("Enter");
-  await expect(page.getByText("That doesn't look like a phone number. Use numbers, like 555 0142.").filter({ visible: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /save it/i })).toHaveCount(0);
-  await press(page.getByRole("button", { name: "Cancel" }), touch);
-  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  const view = await openThing(page, page.locator('footer [data-hl-f="/phone"]'), touch, "Phone, email and address");
+  await view.getByLabel("Phone", { exact: true }).fill("call us");
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(view.getByText("That doesn't look like a phone number. Use numbers, like 555 0142.").filter({ visible: true }).first()).toBeVisible();
+  await expect(view.getByRole("button", { name: /save it/i })).toHaveCount(0);
+  await expect(view.getByText("Saved, not published.")).toHaveCount(0);
 });
 
 test("Shorten it for me uses an ask and says so; the version picked is one step of Undo", async ({ page, browserName }, testInfo) => {
@@ -628,4 +625,34 @@ test("the editor's own Add buttons and dots are in no measuring frame, and gone 
   await activate(page, ready.getByRole("button", { name: "Publish" }), touch);
   await expect(bar(page).getByText(GOING)).toBeVisible();
   await expect(furniture).toHaveCount(0);
+});
+
+test("a first save inside a sheet: the label on Publish shows once the sheet is closed", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await ownerSession(page, context, browserName);
+  await page.goto("/");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  const label = page.getByText("Publish puts it on your site", { exact: true });
+  const view = await openThing(page, page.locator('footer [data-hl-f="/phone"]'), touch, "Phone, email and address");
+  await view.getByLabel("Phone", { exact: true }).fill("555 0188");
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(view.locator(".savebar").getByText("Saved, not published.", { exact: true })).toBeVisible();
+  await expect(label).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(label).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: "Publish" })).toHaveAccessibleDescription("Publish puts it on your site");
+});
+
+test("a warning about a business detail this page does not show opens the screen that holds it", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await ownerSession(page, context, browserName);
+  await page.goto("/");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, headline(page), touch, "Fresh bread daily");
+  await page.evaluate(() => document.querySelectorAll('[data-hl-doc="settings:business"] [data-hl-f^="/address"]').forEach((n) => n.remove()));
+  await save(rig, "/address", ["12 HIGH STREET WEST"], "settings:business");
+  await publish(page, touch);
+  await activate(page, warning(page, "caps").getByRole("button", { name: /^Show me: / }), touch);
+  await expect(sheet(page, "Phone, email and address").getByLabel("Address line 1")).toHaveValue("12 HIGH STREET WEST");
 });

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, changeWords as typeWords, expectNoWrites, fromChanges, isTouch, openMore, openScreen, openTryDemo, sheet, startWords, watch } from "./edit-sheet-support";
+import { activate, axeClean, changeWords as typeWords, expectNoWrites, fromChanges, isTouch, openMore, openScreen, openThing, openTryDemo, sheet, startWords, watch } from "./edit-sheet-support";
 
 // The demo's Publish: the same check, "Before you publish" and review as the owner's, from the tab's own changes. Nothing is written,
 // nothing goes to the owner's routes, and Publish only says where publishing is.
@@ -83,15 +83,14 @@ test("a link to one of the site's own pages that is not there", async ({ page, b
   await expect(warning(page, "link").getByRole("button", { name: /^Fix the link/ })).toBeVisible();
 });
 
-test("the sample page's phone number is refused in the card when it is not one", async ({ page }, testInfo) => {
+test("the sample page's phone number is refused where it is typed when it is not one", async ({ page }, testInfo) => {
   const touch = isTouch(testInfo);
   await page.goto("/blocks/sample?try-it");
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
-  const box = await startWords(page, page.locator('[data-hl-doc="settings:business"] [data-hl-f="/phone"]').first(), touch);
-  await box.press("Control+A");
-  await page.keyboard.type("call us");
-  await page.keyboard.press("Enter");
-  await expect(page.getByText("That doesn't look like a phone number. Use numbers, like 555 0142.").filter({ visible: true }).first()).toBeVisible();
+  const view = await openThing(page, page.locator('footer [data-hl-f="/phone"]').first(), touch, "Phone, email and address");
+  await view.getByLabel("Phone", { exact: true }).fill("call us");
+  await activate(page, view.getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(view.getByText("That doesn't look like a phone number. Use numbers, like 555 0142.").filter({ visible: true }).first()).toBeVisible();
 });
 
 test("the first change in the demo: Publish says what it does, once; after the demo's end or a Reset it follows the owner's rule", async ({ page }, testInfo) => {
