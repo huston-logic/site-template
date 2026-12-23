@@ -5,6 +5,7 @@ import type { Palette } from "../../src/brand/contrast-pairs.ts";
 import { fontsModule, type FontRole } from "../../src/brand/fonts.ts";
 import { FONTS_PATH, GENERATED_BRAND_FILES, PALETTE_PATH } from "../../src/brand/generated.ts";
 import { paletteCss } from "../../src/brand/palette.ts";
+import { QUICK_CHANGES_PATH } from "../../src/edit-mode/capabilities.ts";
 import { COLLECTION_KINDS, ITEM_DIR, itemFilePath, SLUG_RE, type ItemFile } from "../../src/collections/schema.ts";
 import { SETTINGS_NAMES, settingsPath, validateSite, type SettingsName } from "../../src/collections/site-validate.ts";
 import { FORM_DIR, FORM_ID_RE, CONTACT_FORM_ID, DEFAULT_FORM_SETTINGS, formFilePath, type FormFile, type FormSettings } from "../../src/forms/schema.ts";
@@ -62,6 +63,8 @@ export interface Snapshot {
   /** The three settings files, parsed (a missing or unreadable file is absent). */
   settings: Map<string, unknown>;
   settingsErrors: Partial<Record<SettingsName, string>>;
+  /** The optional order file of Quick changes, parsed; absent when there is none or it cannot be read. Read with the settings. */
+  quickChanges?: unknown;
   pagesTree: string;
   imagesTree: string;
   filesTree: string;
@@ -158,7 +161,8 @@ export async function readSite(github: GitHub, options: ReadOptions = {}): Promi
   // The shas of every settings file are the tree's own facts; only their texts are optional.
   for (const { name, sha } of settingFiles) snapshot.settingsShas[name] = sha;
   const readSettings = parts.has("settings") ? settingFiles : [];
-  const texts = await cache.texts([...files, ...itemFiles, ...formFiles, ...(registryFile ? [registryFile] : []), ...readSettings].map((entry) => entry.sha));
+  const quickFile = parts.has("settings") ? blobs.find((e) => e.path === QUICK_CHANGES_PATH) : undefined;
+  const texts = await cache.texts([...files, ...itemFiles, ...formFiles, ...(registryFile ? [registryFile] : []), ...(quickFile ? [quickFile] : []), ...readSettings].map((entry) => entry.sha));
   const textOf = (sha: string): string => texts.get(sha) ?? "";
   files.forEach((entry) => {
     const file = entry.path.slice(PAGES_DIR.length + 1);
@@ -188,6 +192,13 @@ export async function readSite(github: GitHub, options: ReadOptions = {}): Promi
     }
   });
   if (registryFile) snapshot.registryIds = registryIds(textOf(registryFile.sha));
+  if (quickFile) {
+    try {
+      snapshot.quickChanges = JSON.parse(textOf(quickFile.sha));
+    } catch {
+      // The content check refuses such a file before it reaches main; the list then keeps its own order.
+    }
+  }
   readSettings.forEach(({ name, sha }) => {
     try {
       snapshot.settings.set(name, JSON.parse(textOf(sha)));

@@ -4,6 +4,8 @@ import type { EditorConfig } from "../../config.ts";
 import { BASE_HEADERS, jsonResponse } from "../../http.ts";
 import { readBody } from "../../read-body.ts";
 import { catalogWords } from "../../../src/content/catalog.ts";
+import { OTHER_TARGETS, jobFragment } from "../../../src/edit-mode/capabilities.ts";
+import { JOBS } from "../../../src/edit-mode/jobs.ts";
 import { MAX_DOC_KEYS } from "../../../src/edit-mode/doc-fields.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { isObject } from "../json.ts";
@@ -98,6 +100,21 @@ async function sectionPieces(ctx: EditRouteContext): Promise<Response> {
     // Falls through to the same answer as a missing file.
   }
   return no(404, NOT_FOUND);
+}
+
+/**
+ * `job=` and `date=` for the cross-site page's own link, only when they are a job's id (or a reserved one) and a real date.
+ * The site is not read here: the tap on that link checks what this site can do.
+ */
+const linkedJob = (params: URLSearchParams): string => jobFragment(params.get("job"), params.get("date"), JOBS.map((job) => job.id)).slice("#hl-".length);
+
+/** The fragment that hands `?job=` to the editor's page, or "". The site is read only to check a job that names one. */
+async function jobFor(editor: Editor, params: URLSearchParams): Promise<string> {
+  const job = params.get("job");
+  if (job === null) return "";
+  const needsSite = !OTHER_TARGETS.includes(job) && JOBS.some((entry) => entry.id === job);
+  const read = needsSite ? await editor.quickJobs() : null;
+  return jobFragment(job, params.get("date"), read && !read.isError && read.data ? read.data.doable : []);
 }
 
 async function latestChange(editor: Editor): Promise<number | null> {
@@ -225,7 +242,7 @@ export async function handleEditMode(
   path: string,
   ctx: EditRouteContext,
   owner: Owner,
-  pages: { notFound: () => Response; crossSite: (to: string | null) => Response },
+  pages: { notFound: () => Response; crossSite: (to: string | null, job: string) => Response },
 ): Promise<Response | null> {
   if (path !== "/owner/edit" && !path.startsWith("/owner/edit/")) return null;
   const sub = path.slice("/owner/edit".length).replace(/^\//, "");
@@ -236,10 +253,14 @@ export async function handleEditMode(
   if (sub === "") {
     if (method !== "GET") return no(405, "That is not something this page does.");
     // A page on another site must not be able to switch Edit mode on for the signed-in owner: a click on this site's own link sets it.
-    const to = sameSitePath(new URL(request.url).searchParams.get("to"));
+    const params = new URL(request.url).searchParams;
+    const to = sameSitePath(params.get("to"));
     // The page's own link keeps the cleaned `to`, so one tap from there returns the owner to their page (a same-site click passes the check).
-    if (request.headers.get("Sec-Fetch-Site") === "cross-site") return pages.crossSite(to);
-    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: to ?? "/", "set-cookie": COOKIE } });
+    if (request.headers.get("Sec-Fetch-Site") === "cross-site") return pages.crossSite(to, linkedJob(params));
+    // A job rides to the page in the URL fragment, which no server sees; the editor's script reads it there and removes it.
+    const fragment = await jobFor(ctx.editor, params);
+    const location = fragment === "" ? (to ?? "/") : `${(to ?? "/").split("#")[0]}${fragment}`;
+    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location, "set-cookie": COOKIE } });
   }
   if (sub === "editor.js") {
     if (method !== "GET") return no(405, "That is not something this page does.");

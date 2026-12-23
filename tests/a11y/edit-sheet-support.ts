@@ -620,6 +620,16 @@ export async function openTryDemo(page: Page, browserName: string, types: readon
   await page.addScriptTag({ url: "/_try-it/editor.js" });
 }
 
+/** The footer's phone opens "Phone, email and address" (every page shows it): the new number, Save, and the sheet is closed. */
+export async function changeFooterPhone(page: Page, phone: Locator, touch: boolean, number: string): Promise<void> {
+  const view = await openThing(page, phone, touch, "Phone, email and address");
+  await view.getByLabel("Phone", { exact: true }).fill(number);
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(view.locator(".savebar").getByText("Saved, not published.", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+}
+
 /** Walks a new item's lines in the card: one word (and its place) in each, Next until Done, and waits until it is kept. */
 export async function fillNewItem(page: Page, touch: boolean, words = "Fresh words"): Promise<void> {
   const card = page.locator("dialog.card[open]");

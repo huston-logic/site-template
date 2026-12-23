@@ -895,7 +895,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return known[e.page] ? e.page + e.pointer : null;
   }
   function ingest(res) {
-    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business", "showsHours", "google"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st) ["docs", "layout", "newPage", "newPages", "pages", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business", "showsHours", "google", "jobs"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
     edits = {};
@@ -1011,7 +1011,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".pdesc{color:" + C.muted + "}",
       ".pic{display:block;position:relative;overflow:hidden;height:150px;border:1px solid " + C.line + ";border-radius:8px;background:" + C.white + "}",
       /* The sheet: one dialog from the bottom of the screen, at most about half of it (build 6). */
-      "dialog.sheet{position:fixed;inset:auto 0 0 0;margin:auto auto 0;width:min(36rem,100vw);max-width:100vw;max-height:52vh;max-height:min(52dvh,640px);padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:20px 20px 0 0;background:" + C.white + ";color:" + C.ink + ";font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 30px rgba(31,27,45,.28);overflow:hidden;transform:translateY(100%);transition:transform 320ms cubic-bezier(.22,1.25,.36,1)}",
+      "dialog.sheet{z-index:2147483002;position:fixed;inset:auto 0 0 0;margin:auto auto 0;width:min(36rem,100vw);max-width:100vw;max-height:52vh;max-height:min(52dvh,640px);padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:20px 20px 0 0;background:" + C.white + ";color:" + C.ink + ";font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 30px rgba(31,27,45,.28);overflow:hidden;transform:translateY(100%);transition:transform 320ms cubic-bezier(.22,1.25,.36,1)}",
       "dialog.sheet[open]{display:flex;flex-direction:column}",
       ".peekbar{display:none}",
       "dialog.sheet.peek .stitle,dialog.sheet.peek .sbody,dialog.sheet.peek .askline,dialog.sheet.peek .chiphead{display:none}",
@@ -1284,13 +1284,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* With no change left the bar has no Undo, but the last step (a Take back, say) can still be undone from Your changes. */
     ui.hundo2 = button("Undo", "act", function () { closeSheet({}); stepHistory("undo"); });
     /* The page's own jobs (Business, Style, another page) without tapping a thing first. */
-    ui.more = button("More", "", function () {
+    ui.more = button("Quick changes", "", function () {
       if (!st || dead) return;
       var open = function () {
         var ctx = lineCtx();
         /* Focus comes back to the button that was pressed. */
         ctx.node = ui.more;
-        openSheet(ctx);
+        openSheet(ctx, "quick");
       };
       /* Words being typed are kept first, as Done keeps them. */
       if (session && session.card) cardDone(open);
@@ -1298,7 +1298,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       else open();
     });
     ui.more.setAttribute("aria-haspopup", "dialog");
-    /* More first, then the count, Undo and Publish; everything else is in Your changes, one tap from the count. */
+    /* Quick changes first, then the count, Undo and Publish; everything else is in Your changes, one tap from the count. */
     row.insertBefore(ui.more, ui.count);
     [ui.hundo, ui.exit, ui.review].forEach(function (b) { row.appendChild(b); });
     ui.acts = el("div", "listacts");
@@ -2260,7 +2260,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function openSheet(ctx, first) {
     if (session) return;
     if (typedKind(ctx) && !first) first = "more";
-    if (ctx.bare) first = "more";
+    if (ctx.bare && first !== "quick") first = "more";
     clearHover();
     if (showBefore && !ctx.list) toggleBefore();
     var was = sh.open;
@@ -2289,6 +2289,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     hintPlace();
     if (first === "goes") { sh.base = "goes"; linkView(ctx); }
     else if (first === "ask") askScreen(ctx);
+    else if (first === "quick") quickView(ctx);
     else if (first) moreView(ctx);
     else renderMain();
   }
@@ -3181,6 +3182,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ctx.kind === "text" && lookable(slot)) row(body, "How it looks", "looks", function () { lookView(ctx); });
     if (ctx.kind === "photo" && FILES_ON) row(body, "Pick from your files", "pick", function () { filesView(ctx, slot); }, filesOn() ? "" : NO_UPLOADS);
     addRows(ctx).forEach(function (a) { row(body, a.label, a.key, a.run, a.why); });
+    moreTiles(ctx, body);
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var key = sh.keepFocus;
+    sh.keepFocus = "";
+    showView({ id: "more", title: "More", nodes: [body, err], focus: key ? body.querySelector('[data-act="' + key + '"]') : null });
+    sh.err = err;
+  }
+  /* The tiles and the way to Huston Logic: the foot of More, and of Quick changes (build 12). */
+  function moreTiles(ctx, body) {
     var grid = el("div", "tiles");
     if (BOOT.catalog && !CAT.data && !CAT.loading) loadCatalog().catch(function () {});
     if (BOOT.catalog && ctx.piece) addTile(grid, "Piece", "piece", "piece", function () { pieceView(ctx.piece); });
@@ -3192,12 +3203,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (BOOT.catalog) addTile(grid, "Catalog", "catalog", "catalog", function () { catalogView(ctx); });
     body.appendChild(grid);
     sendRow(body, ctx);
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
-    var key = sh.keepFocus;
-    sh.keepFocus = "";
-    showView({ id: "more", title: "More", nodes: [body, err], focus: key ? body.querySelector('[data-act="' + key + '"]') : null });
-    sh.err = err;
   }
   /* What the tapped section can take one more of, straight from More: a team member, a question. A refused one is under New, with its reason. */
   function addRows(ctx) {
@@ -5002,6 +5007,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var count = el("p", "help");
       count.id = "hl-meta-n" + i;
       var describedBy = [count.id];
+      var help = f.help ? el("p", "help", String(f.help)) : null;
+      if (help) { help.id = "hl-meta-h" + i; describedBy.push(help.id); }
       var why = f.why ? el("p", "help", String(f.why)) : null;
       var n = function () {
         count.textContent = input.value.length + " of " + max + (min > 1 ? ", at least " + min : "");
@@ -5013,6 +5020,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (why) { why.id = "hl-meta-w" + i; why.hidden = true; }
       input.addEventListener("input", n);
       nodes.push(label);
+      if (help) nodes.push(help);
       if (f.pointer === "/menu/label") {
         var every = el("p", "help", EVERY_LINE);
         every.id = "hl-meta-every";
@@ -5028,17 +5036,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     });
     var save = button("Save", "primary", function () {
       if (save.getAttribute("aria-disabled") === "true") return;
-      err.textContent = "";
-      rows.forEach(function (r) { r.input.removeAttribute("aria-invalid"); });
+      hrClear(err, rows.map(function (r) { return r.input; }));
       var todo = [];
       for (var i = 0; i < rows.length; i++) {
         var r = rows[i];
         var v = r.input.value.trim();
         if (v === String(r.f.value === null || r.f.value === undefined ? "" : r.f.value)) continue;
         if (v.length < r.min || v.length > r.max) {
-          err.textContent = r.f.label + " needs " + (r.min === r.max ? r.min : r.min + " to " + r.max) + " characters. It has " + v.length + "." + (r.f.why ? " " + r.f.why : "");
-          r.input.setAttribute("aria-invalid", "true");
-          r.input.focus({ preventScroll: true });
+          hrRefuse(err, r.input, r.f.label + " needs " + (r.min === r.max ? r.min : r.min + " to " + r.max) + " characters. It has " + v.length + "." + (r.f.why ? " " + r.f.why : ""));
           return;
         }
         todo.push({ r: r, v: v });
@@ -5056,9 +5061,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         return api("POST", "/owner/edit/draft", { page: pagePath, pointer: t.r.f.pointer, value: t.v }).then(function (res) {
           if (!res.ok) {
             save.removeAttribute("aria-disabled");
-            err.textContent = words(res.problems, res.message || "That could not be saved.");
-            t.r.input.setAttribute("aria-invalid", "true");
-            t.r.input.focus({ preventScroll: true });
+            hrRefuse(err, t.r.input, words(res.problems, res.message || "That could not be saved."));
             return refresh();
           }
           if (st) st.draft.count = res.count;
@@ -5070,15 +5073,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
       });
     });
-    var acts = el("div", "acts");
-    acts.appendChild(save);
+    var bar = el("div", "savebar");
+    bar.appendChild(save);
+    bar.appendChild(err);
     var focus = null;
     rows.forEach(function (r) { if (r.f.pointer === focusPtr) focus = r.input; });
-    showView({ id: "meta", title: "This page", sub: "Its name and what search shows", nodes: nodes.concat([err, acts]), focus: focus });
+    hrShow({ id: "meta", title: "This page", sub: "Its name and how it looks on Google", nodes: nodes.concat([bar]), focus: focus }, {}, err);
   }
 
 
-  /* ---------- the Business screen: the facts and the voice (build 8, V1 to V4) ---------- */
+  /* ---------- what the Business screens share (the screens are in layers/business.ts) ---------- */
 
   var DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
   var FACT_MAX = { name: 80, phone: 20, email: 120, address: 80, serviceArea: 120, hoursNote: 120, social: 300 };
@@ -5089,22 +5093,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (on) list.push(id);
     if (list.length) node.setAttribute("aria-describedby", list.join(" "));
     else node.removeAttribute("aria-describedby");
-  }
-  /* A refusal is tied to its field: the field is invalid and the message describes it, until the next save clears it. */
-  function markInvalid(f, on, target) {
-    var nodes = [];
-    if (target) nodes.push(target);
-    if (f.group) nodes.push(f.group);
-    nodes.forEach(function (n) {
-      if (on) n.setAttribute("aria-invalid", "true");
-      else n.removeAttribute("aria-invalid");
-    });
-    if (target) setToken(target, f.err.id, on);
-    f.marked = on ? target : null;
-  }
-  function clearRefusal(f) {
-    f.err.textContent = "";
-    markInvalid(f, false, f.marked || f.input);
   }
   function showNear(node) {
     if (node && node.scrollIntoView) node.scrollIntoView({ block: "nearest", behavior: "auto" });
@@ -5118,241 +5106,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     });
     return out;
   }
-  function businessView(ctx) {
-    var biz = st && st.business;
-    if (!biz) {
-      showView({ id: "business", title: "Business", nodes: [el("p", "snote", "Business details can't be changed here.")] });
-      return;
-    }
-    var n = 0;
-    var nodes = [];
-    var facts = [];
-    var voices = [];
-    var errNode = function (list) {
-      var e = el("p", "err");
-      e.setAttribute("role", "alert");
-      e.id = "hl-biz-e" + (++n);
-      list.push(e);
-      return e;
-    };
-    /* One labelled text control with its counter (shown from 80% of its limit, or always) and its own refusal line. */
-    var addText = function (host, list, key, label, value, max, kind, hint, always, noErr) {
-      var id = "hl-biz-" + (++n);
-      var long = kind === "area";
-      var input = el(long ? "textarea" : "input", "");
-      input.id = id;
-      if (long) input.setAttribute("rows", "3");
-      else input.setAttribute("type", kind);
-      input.setAttribute("maxlength", String(max));
-      input.value = value;
-      var lab = el("label", "fld", label);
-      lab.setAttribute("for", id);
-      host.appendChild(lab);
-      var ids = [];
-      if (hint) {
-        var h = el("p", "help", hint);
-        h.id = id + "-h";
-        ids.push(h.id);
-        host.appendChild(h);
-      }
-      host.appendChild(input);
-      var count = el("p", "help");
-      count.id = id + "-n";
-      var upd = function () {
-        count.hidden = !always && input.value.length < max * 0.8;
-        count.textContent = input.value.length + " of " + max;
-        setToken(input, count.id, !count.hidden);
-      };
-      input.addEventListener("input", upd);
-      upd();
-      host.appendChild(count);
-      var err = noErr ? null : errNode([]);
-      if (err) host.appendChild(err);
-      ids.forEach(function (id2) { setToken(input, id2, true); });
-      upd();
-      var f = { key: key, input: input, err: err, label: label };
-      list.push(f);
-      return f;
-    };
-    var part = function (id, title) {
-      var g = el("div", "");
-      g.setAttribute("role", "group");
-      var h = el("h3", "part", title);
-      h.id = "hl-biz-" + id;
-      g.setAttribute("aria-labelledby", h.id);
-      g.appendChild(h);
-      nodes.push(g);
-      return g;
-    };
-
-    /* The hours and the announcement have screens of their own (the hours layer). */
-    nodes.push(hoursWays(ctx, leaveBusiness));
-
-    /* Facts */
-    var F = biz.facts;
-    var gf = part("facts", "Facts");
-    var names = { name: "Name", phone: "phone", email: "email", social: "social links" };
-    var every = (biz.every || []).map(function (k) { return names[k] || k; });
-    if (every.length) {
-      var list = every.length > 1 ? every.slice(0, -1).join(", ") + " and " + every[every.length - 1] : every[0];
-      gf.appendChild(el("p", "snote", cap(list) + " show on every page. A change there changes them all."));
-    } else gf.appendChild(el("p", "snote", EVERY_LINE));
-    var txt = function (key, label, ptr, value, max, kind) {
-      var f = addText(gf, facts, key, label, value, max, kind, "", false);
-      f.pointer = ptr;
-      f.base = value;
-      f.read = function () { return f.input.value.trim(); };
-      return f;
-    };
-    txt("name", "Business name", "/name", F.name, FACT_MAX.name, "text");
-    txt("phone", "Phone", "/phone", F.phone, FACT_MAX.phone, "tel");
-    txt("email", "Email", "/email", F.email, FACT_MAX.email, "email");
-    var addrBox = el("div", "");
-    gf.appendChild(addrBox);
-    var addrRows = [];
-    for (var ai = 0; ai < 4; ai++) {
-      var af = addText(addrBox, addrRows, "address" + ai, "Address line " + (ai + 1), F.address[ai] || "", FACT_MAX.address, "text", "", false, true);
-      void af;
-    }
-    var addrErr = errNode([]);
-    addrBox.appendChild(addrErr);
-    var addr = { key: "address", pointer: "/address", err: addrErr, input: addrRows[0].input, label: "Address", base: JSON.stringify(F.address), read: function () {
-      return addrRows.map(function (r) { return r.input.value.trim(); }).filter(function (v) { return v !== ""; });
-    }, ser: JSON.stringify, target: function (msg) {
-      var m = /line (\d)/.exec(msg);
-      var at = m ? parseInt(m[1], 10) - 1 : 0;
-      return (addrRows[at] || addrRows[0]).input;
-    } };
-    facts.push(addr);
-    var area = txt("serviceArea", "Service area", "/serviceArea", F.serviceArea, FACT_MAX.serviceArea, "text");
-
-    txt("hoursNote", "Note about hours", "/hoursNote", F.hoursNote, FACT_MAX.hoursNote, "text");
-
-    /* Social links: one https:// field for each network. */
-    var sg = el("fieldset", "");
-    sg.appendChild(el("legend", "fld", "Social links"));
-    var socials = [];
-    var have = {};
-    F.social.forEach(function (s) { have[s.network] = s.url; });
-    (biz.networks || []).forEach(function (net) {
-      var sf = addText(sg, socials, net.id, net.label, have[net.id] || "", FACT_MAX.social, "url", "", false, true);
-      sf.input.setAttribute("placeholder", "https://");
-    });
-    var readSocial = function () {
-      var out = [];
-      socials.forEach(function (sf) {
-        var v = sf.input.value.trim();
-        if (v) out.push({ network: sf.key, url: v });
-      });
-      return out;
-    };
-    var socErr = errNode([]);
-    sg.appendChild(socErr);
-    sg.appendChild(el("p", "help", "Social links show in the footer once you publish."));
-    gf.appendChild(sg);
-    var socialBase = JSON.stringify(readSocial());
-    facts.push({ key: "social", pointer: "/social", err: socErr, input: socials.length ? socials[0].input : area.input, label: "Social links", base: socialBase, ser: JSON.stringify, read: readSocial, target: function (msg) {
-      var net = (biz.networks || []).filter(function (n) { return msg.indexOf(n.label) >= 0; })[0];
-      var hit = net ? socials.filter(function (sf) { return sf.key === net.id; })[0] : null;
-      var filled = socials.filter(function (sf) { return sf.input.value.trim() !== ""; })[0];
-      return (hit || filled || socials[0]).input;
-    } });
-    facts.forEach(function (f) { if (!f.ser) f.ser = function (v) { return v; }; });
-
-    var saveFacts = button("Save facts", "primary", function () {
-      if (saveFacts.getAttribute("aria-disabled") === "true") return;
-      var todo = facts.filter(function (f) { return f.ser(f.read()) !== f.base; });
-      facts.forEach(clearRefusal);
-      if (todo.length === 0) { announce("Nothing to save."); return; }
-      runSaves("settings:business", todo, saveFacts);
-    });
-    var actsF = el("div", "acts");
-    actsF.appendChild(saveFacts);
-    var onGoogle = googleLink();
-    onGoogle.hidden = true;
-    actsF.appendChild(onGoogle);
-    gf.appendChild(actsF);
-
-    /* Voice */
-    var gv = part("voice", "Voice");
-    gv.appendChild(el("p", "snote", "Suggestions will sound like this."));
-    (biz.voiceFields || []).forEach(function (vf) {
-      var f = addText(gv, voices, vf.key, vf.label, biz.voice[vf.key] || "", vf.max, vf.key === "speaks" || vf.key === "example" ? "area" : "text", vf.hint, true);
-      f.pointer = "/" + vf.key;
-      f.base = biz.voice[vf.key] || "";
-      f.ser = function (v) { return v; };
-      f.read = function () { return f.input.value.trim(); };
-    });
-    var saveVoice = button("Save voice", "primary", function () {
-      if (saveVoice.getAttribute("aria-disabled") === "true") return;
-      var todo = voices.filter(function (f) { return f.read() !== f.base; });
-      voices.forEach(clearRefusal);
-      if (todo.length === 0) { announce("Nothing to save."); return; }
-      runSaves("settings:voice", todo, saveVoice);
-    });
-    var actsV = el("div", "acts");
-    actsV.appendChild(saveVoice);
-    gv.appendChild(actsV);
-
-    /* Another screen takes this one's place: what was typed is saved first, and what cannot be saved keeps this screen, with the reason. */
-    function leaveBusiness(btn, next) {
-      var changed = function (f) { return f.ser(f.read()) !== f.base; };
-      var todoF = facts.filter(changed);
-      var todoV = voices.filter(changed);
-      facts.concat(voices).forEach(clearRefusal);
-      var voice = function () { if (todoV.length) runSaves("settings:voice", todoV, btn, next); else next(); };
-      if (todoF.length) runSaves("settings:business", todoF, btn, voice); else voice();
-    }
-    /* One draft call for each changed field, in order; a refusal shows next to its field and the others still save. */
-    var runSaves = function (page, todo, btn, next) {
-      btn.setAttribute("aria-disabled", "true");
-      var failedOne = null;
-      var saved = 0;
-      var refused = 0;
-      var step = function () {
-        var f = todo.shift();
-        if (!f) {
-          return refresh().then(function () {
-            btn.removeAttribute("aria-disabled");
-            if (refused) {
-              announce((saved ? saved + " saved, not published. " : "") + refused + (refused === 1 ? " needs a fix." : " need a fix."));
-              failedOne.focusNode.focus({ preventScroll: true });
-              showNear(failedOne.focusNode);
-              return;
-            }
-            if (next) { if (sh.open && sh.view === "business") next(); return; }
-            announce("Saved, not published.");
-            btn.focus({ preventScroll: true });
-            showNear(btn);
-          });
-        }
-        var value = f.read();
-        return api("POST", "/owner/edit/draft", { page: page, pointer: f.pointer, value: value }).then(function (res) {
-          if (!res.ok) {
-            var msg = words(res.problems, res.message || "That could not be saved.");
-            f.err.textContent = msg;
-            var target = f.target ? f.target(msg) : f.input;
-            markInvalid(f, true, target);
-            f.focusNode = target;
-            refused += 1;
-            if (!failedOne) failedOne = f;
-            return step();
-          }
-          if (st) st.draft.count = res.count;
-          saved += 1;
-          f.base = f.ser(value);
-          if (f.key === "phone" || f.key === "address") onGoogle.hidden = false;
-          return step();
-        });
-      };
-      step().catch(function (e) {
-        btn.removeAttribute("aria-disabled");
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else { facts.concat(voices)[0].err.textContent = NETWORK; }
-      });
-    };
-    showView({ id: "business", title: "Business", sub: "Facts the site shows, and how it sounds", nodes: nodes, form: true });
-  }
-
   /* ---------- the Style screen: colors, fonts and the logo ---------- */
 
   function brandOf() {
@@ -7867,70 +7620,74 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var plain = String(name).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
     return (plain.match(/[a-z0-9]+/g) || []).join("-");
   }
+  /* A new page asks for one thing, its name; the two Google boxes are filled in from it and the business's own details. */
   function newPageView() {
     if (lay.busy || lay.frozen || session) return;
-    var nameIn = el("input", "");
-    nameIn.id = "hl-np-name";
-    nameIn.setAttribute("type", "text");
-    nameIn.setAttribute("maxlength", "60");
-    nameIn.setAttribute("aria-describedby", "hl-np-addr");
     var addr = el("p", "help");
     addr.id = "hl-np-addr";
+    var box = function (tag, id, max) {
+      var input = el(tag, "");
+      input.id = id;
+      if (tag === "input") input.setAttribute("type", "text");
+      else input.setAttribute("rows", "3");
+      input.setAttribute("maxlength", String(max));
+      return input;
+    };
+    var field = function (host, text, input, help) {
+      var l = el("label", "fld", text);
+      l.setAttribute("for", input.id);
+      host.appendChild(l);
+      if (help) {
+        var h = el("p", "help", help);
+        h.id = input.id + "-h";
+        input.setAttribute("aria-describedby", h.id);
+        host.appendChild(h);
+      }
+      host.appendChild(input);
+    };
+    var nameIn = box("input", "hl-np-name", 60);
+    var titleIn = box("input", "hl-np-title", 60);
+    var descIn = box("textarea", "hl-np-desc", 160);
+    var typed = {};
+    var facts = st && st.business ? st.business.facts : null;
+    var top = el("div", "");
+    field(top, "What is the page about?", nameIn, BOOT.fixedMenu ? "" : "This also names it in the menu.");
+    var google = el("div", "");
+    google.setAttribute("role", "group");
+    google.setAttribute("aria-labelledby", "hl-np-google");
+    var head = el("h3", "part", "How it looks on Google");
+    head.id = "hl-np-google";
+    google.appendChild(head);
+    google.appendChild(el("p", "help", "Filled in for you. Change it if you like."));
+    field(google, "Title on Google", titleIn, "The blue line people tap.");
+    field(google, "The line under the title", descIn, "One or two sentences that say what the page is about.");
+    titleIn.addEventListener("input", function () { typed.title = true; });
+    descIn.addEventListener("input", function () { typed.description = true; });
+    top.appendChild(addr);
+    setToken(nameIn, addr.id, true);
     nameIn.addEventListener("input", function () {
       var slug = slugOf(nameIn.value);
       addr.textContent = slug ? "Its address will be /" + slug : "";
+      var filled = HLNewPage.newPageWords(nameIn.value, facts);
+      if (!typed.title) titleIn.value = filled.title;
+      if (!typed.description) descIn.value = filled.description;
     });
-    var titleIn = el("input", "");
-    titleIn.id = "hl-np-title";
-    titleIn.setAttribute("type", "text");
-    titleIn.setAttribute("maxlength", "60");
-    titleIn.setAttribute("aria-describedby", "hl-np-title-n");
-    var titleN = el("p", "help", "0 of 60");
-    titleN.id = "hl-np-title-n";
-    titleIn.addEventListener("input", function () { titleN.textContent = titleIn.value.length + " of 60"; });
-    var descIn = el("textarea", "");
-    descIn.id = "hl-np-desc";
-    descIn.setAttribute("maxlength", "160");
-    descIn.setAttribute("aria-describedby", "hl-np-desc-n");
-    var descN = el("p", "help", "0 of 160, at least 50");
-    descN.id = "hl-np-desc-n";
-    descIn.addEventListener("input", function () { descN.textContent = descIn.value.length + " of 160, at least 50"; });
-    var menuIn = el("input", "");
-    menuIn.setAttribute("type", "checkbox");
-    var menuLab = el("label", "opt");
-    menuLab.appendChild(menuIn);
-    menuLab.appendChild(document.createTextNode("Show it in the menu (the name can be at most 24 characters)"));
-    var field = function (text, input) {
-      var wrap = el("div", "");
-      var l = el("label", "fld", text);
-      l.setAttribute("for", input.id);
-      wrap.appendChild(l);
-      wrap.appendChild(input);
-      return wrap;
-    };
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
-    var invalid = null;
-    var fail = function (text, input) {
-      if (invalid) invalid.removeAttribute("aria-invalid");
-      invalid = input || null;
-      err.textContent = text || "";
-      if (input) { input.setAttribute("aria-invalid", "true"); input.focus({ preventScroll: true }); }
-    };
+    var err = hrErr("hl-np-err");
+    var fail = function (text, input) { hrRefuse(err, input, text); };
     var make = button("Make the page", "primary", function () {
+      if (make.getAttribute("aria-disabled") === "true") return;
       var name = nameIn.value.trim();
       var title = titleIn.value.trim();
       var desc = descIn.value.trim();
-      if (!name) { fail("Type a name for the page.", nameIn); return; }
+      hrClear(err, [nameIn, titleIn, descIn]);
+      if (!name) { fail("Type what the page is about.", nameIn); return; }
       if (!slugOf(name)) { fail("Use letters or numbers in the name, so it can make an address.", nameIn); return; }
-      if (menuIn.checked && name.length > 24) { fail("A name shown in the menu can be at most 24 characters. Use a shorter name, or leave the page out of the menu.", nameIn); return; }
-      if (!title) { fail("Type a title for search.", titleIn); return; }
-      if (title.length > 60) { fail("The title can be at most 60 characters.", titleIn); return; }
-      if (desc.length < 50 || desc.length > 160) { fail("The description needs 50 to 160 characters. It has " + desc.length + ".", descIn); return; }
-      fail("");
+      if (!BOOT.fixedMenu && name.length > 24) { fail("A name shown in the menu can be at most 24 characters. Use a shorter name.", nameIn); return; }
+      if (!title) { fail("Type a title for Google.", titleIn); return; }
+      if (desc.length < 50 || desc.length > 160) { fail("The line under the title needs 50 to 160 characters. It has " + desc.length + ".", descIn); return; }
       make.setAttribute("aria-disabled", "true");
-      api("POST", "/owner/edit/page", { name: name, title: title, description: desc, menu: menuIn.checked }).then(function (res) {
-        if (!res.ok) { make.removeAttribute("aria-disabled"); fail(words(res.problems, res.message || NEW_PAGE_PROBLEM)); return null; }
+      api("POST", "/owner/edit/page", { name: name, title: title, description: desc, menu: !BOOT.fixedMenu }).then(function (res) {
+        if (!res.ok) { make.removeAttribute("aria-disabled"); fail(words(res.problems, res.message || NEW_PAGE_PROBLEM), nameIn); return null; }
         if (st) st.draft.count = res.count;
         return Promise.resolve(gotoNewPage(res.path)).then(function () {
           closeSheet({ noFocus: true });
@@ -7938,20 +7695,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
         });
       }).catch(function (e) {
         make.removeAttribute("aria-disabled");
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else fail(NETWORK);
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else fail(NETWORK, null);
       });
     });
-    var acts = el("div", "acts");
-    acts.appendChild(make);
-    var npNodes = [
-      el("p", "help", "A new page starts with a top section. You can add more sections to it, then publish."),
-      field("Page name", nameIn), addr,
-      field("Title for search (max 60)", titleIn), titleN,
-      field("Description for search (50 to 160)", descIn), descN
-    ];
-    if (!BOOT.fixedMenu) npNodes.push(menuLab);
-    npNodes.push(err, acts);
-    showView({ id: "newpage", title: "New page", nodes: npNodes, focus: nameIn });
+    var bar = el("div", "savebar");
+    bar.appendChild(make);
+    bar.appendChild(err);
+    hrShow({ id: "newpage", title: "New page", nodes: [top, google, bar], focus: nameIn }, {}, err);
   }
   /* The static host answers a new page's address with its 404 page, and Edit mode loads on it and draws the page from the draft. */
   function gotoNewPage(path) {

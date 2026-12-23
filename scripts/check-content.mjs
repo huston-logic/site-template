@@ -2,7 +2,7 @@
 // items (src/content/collections/<kind>/<slug>.json) and the three settings files (business, brand, notice), with the one site
 // validator the build uses.
 // Prints "Content check passed (N pages, M blocks, K items)" or every problem, and exits 1 when there is one.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -19,6 +19,7 @@ const { readFormFiles, readItemFiles, readSettingsFiles } = await load("src/lib/
 const { readPageFiles } = await load("src/lib/page-files.ts");
 const { thanks } = await load("src/content/contact.ts");
 const { thanksPageLinks } = await load("src/lib/thanks-links.ts");
+const { QUICK_CHANGES_PATH, quickOrderProblems } = await load("src/edit-mode/capabilities.ts");
 
 const pdfs = new Set(existsSync(join(root, "public/files")) ? readdirSync(join(root, "public/files")).filter((name) => name.endsWith(".pdf")) : []);
 const repo = { imageExists: (src) => existsSync(join(root, "public", src)), fileExists: (href) => pdfs.has(href.replace(/^\/files\//, "")) };
@@ -32,6 +33,16 @@ const { catalogProblem } = await import("./blocks-catalog.mjs");
 const problems = [...validateRegistry(registry, repo), ...collections.flatMap((entry) => wordProblems(entry.fields, `collection "${entry.kind}"`)), ...validateSite(site, registry, repo, { links: thanksPageLinks(thanks), formSettings: siteConfig.forms, paymentsOn: siteConfig.payments !== null, calendarOn: siteConfig.booking !== null, fixedBrand: siteConfig.fixedBrand === true, registryIds: formFiles.map((file) => file.id) })];
 const stale = catalogProblem(registry, root);
 if (stale) problems.push(stale);
+// The optional order file of Quick changes.
+if (existsSync(join(root, QUICK_CHANGES_PATH))) {
+  let order;
+  try {
+    order = JSON.parse(readFileSync(join(root, QUICK_CHANGES_PATH), "utf8"));
+  } catch {
+    // Judged as a file that holds no list.
+  }
+  problems.push(...quickOrderProblems(order));
+}
 
 // Warnings never fail the check (health words in a form, for example); the owner reads them in the change list.
 for (const warning of siteWarnings(site)) console.warn(`Warning: ${warning}`);

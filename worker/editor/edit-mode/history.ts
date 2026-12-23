@@ -112,9 +112,9 @@ export interface ChangeRow {
   id: string;
   /** What changed, in plain words ("Headline: Fresh bread daily", "Moved Reviews up"). */
   text: string;
-  /** Where: a page's name, or "Your business facts". */
+  /** Where: a page's name, or "Your business details". */
   where: string;
-  /** The page to open for this row, or null when the row is not on one page (the brand, the business facts). */
+  /** The page to open for this row, or null when the row is not on one page (the brand, the business details). */
   href: string | null;
   /** What to outline on that page: a field's full pointer, or `section:<key>`; null when there is nothing to show. */
   target: string | null;

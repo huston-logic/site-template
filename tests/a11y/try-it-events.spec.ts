@@ -44,7 +44,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
       await expect(changed.getByRole("button", { name, exact: true })).toBeVisible();
       expect((await changed.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
-    await expect(bar.getByText(/changes/)).toBeVisible();
+    await expect(bar.getByText(/\d+ changes?/)).toBeVisible();
     await expect(bar.getByRole("button", { name: /^Undo: your ask: Make me an events page/ })).toBeVisible();
     await axeClean(page);
 
@@ -54,7 +54,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await expect(changed.getByText("On your own site, this sends your request to Huston Logic.")).toBeVisible();
 
     // Add my events myself opens New on the events list.
-    const before = await bar.getByRole("button", { name: /changes/ }).innerText();
+    const before = await bar.getByRole("button", { name: /\d+ changes?/ }).innerText();
     await activate(page, changed.getByRole("button", { name: "Add my events myself", exact: true }), touch);
     const news = sheet(page, "New");
     await expect(news).toBeVisible();
@@ -67,7 +67,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await form.getByLabel("Description (optional)", { exact: true }).fill("Bring a friend and make a bowl.");
     await activate(page, form.getByRole("button", { name: "Save", exact: true }), touch);
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    expect(await bar.getByRole("button", { name: /changes/ }).innerText()).not.toBe(before);
+    expect(await bar.getByRole("button", { name: /\d+ changes?/ }).innerText()).not.toBe(before);
 
     // Drop it is one Undo step for the build (the added event goes first, then the build).
     await activate(page, changed.getByRole("button", { name: "Drop it", exact: true }), touch);

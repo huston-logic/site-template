@@ -116,7 +116,7 @@ test("the demo's bar: Demo, the count, Undo and Publish, which says where publis
   await page.goto("/?try-it");
   const bar = demoBar(page);
   await expect(bar.getByText("No changes yet")).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveText(["More", "Reset", "Exit"]);
+  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "Reset", "Exit"]);
   await expect(page.getByText("Tap to change", { exact: true })).toBeVisible();
   await activate(page, headline(page), touch);
   const box = await typingBox(page, touch);
@@ -124,7 +124,7 @@ test("the demo's bar: Demo, the count, Undo and Publish, which says where publis
   await page.keyboard.type("A demo headline");
   await page.keyboard.press("Enter");
   await expect(bar.getByText("Saved in this demo. Your real site does not change.")).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveText(["More", "1 change", "Undo", "Publish"]);
+  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
   await expect(page.getByText("Tap to change", { exact: true })).toHaveCount(0);
   const ready = await toReview(page, touch);
   await activate(page, ready.getByRole("button", { name: "Publish" }), touch);

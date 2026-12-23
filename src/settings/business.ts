@@ -5,6 +5,7 @@ import { checkFields, isRecord } from "./check.ts";
 import { ADDRESS_LINES_MAX, ADDRESS_LINE_MAX, SERVICE_AREA_MAX, SOCIAL_MAX, SOCIAL_NETWORKS, WEEKDAYS, checkHours, checkSocial, formatHours, isEmail, isPhone } from "./business-facts.ts";
 import type { Hours, SocialNetwork } from "./business-facts.ts";
 import { specialHoursShapeProblems, type SpecialHours } from "./special-hours.ts";
+import { AREAS } from "../edit-mode/owner-words.ts";
 
 export { SOCIAL_NETWORKS, WEEKDAYS, formatHours, isEmail, isPhone };
 export type { DayHours, Hours, SocialNetwork, Weekday } from "./business-facts.ts";
@@ -37,7 +38,7 @@ export const BUSINESS_LABELS = {
   phone: "Phone",
   email: "Email",
   address: "Address lines",
-  serviceArea: "Service area",
+  serviceArea: AREAS,
   addressLine: "Address line",
   hours: "Hours",
   opens: "Opens",

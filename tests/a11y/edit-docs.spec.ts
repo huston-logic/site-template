@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import { activate, assets, axeClean, BLOG_BUILT, changeWords, expectNoWrites, isTouch, OPTIONAL_LINE, OTHER_PAGE, ownerSession, pageFiles, startWords, support, watch, webkitHeaders, openAsk, fromChanges } from "./edit-sheet-support";
+import { activate, assets, axeClean, BLOG_BUILT, changeWords, expectNoWrites, isTouch, OPTIONAL_LINE, OTHER_PAGE, ownerSession, pageFiles, startWords, support, watch, webkitHeaders, openAsk, fromChanges, changeFooterPhone } from "./edit-sheet-support";
 
 // Edit mode's documents in a real browser (design E15), at phone width, as the sheet shows them since build 5: a post's title on the
 // post's own page, the phone in the footer, an optional line emptied and typed back, and the same in try-it mode. /owner/** is
@@ -66,7 +66,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 
     await phone.scrollIntoViewIfNeeded();
-    await changeWords(page, phone, touch, "555 0199");
+    await changeFooterPhone(page, phone, touch, "555 0199");
     await expect(phone).toHaveText("555 0199");
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 
@@ -179,7 +179,7 @@ test.describe("documents in try-it mode, at 390 wide", () => {
     await expect(title).toHaveText("A demo title");
     const phone = page.locator('footer [data-hl-f="/phone"]');
     await phone.scrollIntoViewIfNeeded();
-    await changeWords(page, phone, touch, "555 0123");
+    await changeFooterPhone(page, phone, touch, "555 0123");
     await expect(phone).toHaveText("555 0123");
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await axeClean(page);

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { ADD, axeClean, HEADLINE, HOME_LAST, isTouch, NEW_PAGE_HEADLINE, openScreen, order, OTHER_PAGE, press, SECOND_INDEX, SECOND_TEXT, sheet, SITE, watch, webkitHeaders, openMore, asText, fromChanges } from "./edit-sheet-support";
+import { ADD, axeClean, HEADLINE, HOME_LAST, isTouch, NEW_PAGE_HEADLINE, openScreen, order, OTHER_PAGE, press, SECOND_INDEX, SECOND_TEXT, sheet, watch, webkitHeaders, openMore, asText, fromChanges } from "./edit-sheet-support";
 
 // Sections in try-it mode (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S11), at phone width, as the sheet shows
 // them since build 5: add a section from the picker, move it, remove one and take it back, make a new page and go back, and Reset
@@ -130,23 +130,22 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     await axeClean(page);
 
     // A name that is the site's own address, and a bad description, are refused in words.
-    await dialog.getByLabel("Page name").fill("Owner");
-    await dialog.getByLabel("Title for search (max 60)").fill("Owner page");
-    await dialog.getByLabel("Description for search (50 to 160)").fill("Too short");
+    await dialog.getByLabel("What is the page about?").fill("Owner");
+    await dialog.getByLabel("Title on Google").fill("Owner page");
+    await dialog.getByLabel("The line under the title").fill("Too short");
     await press(dialog.getByRole("button", { name: "Make the page" }), touch);
     await expect(dialog.getByRole("alert")).toContainText("50 to 160");
-    await dialog.getByLabel("Description for search (50 to 160)").fill("A page about the way we work together, with the steps from the first call to the finished job.");
+    await dialog.getByLabel("The line under the title").fill("A page about the way we work together, with the steps from the first call to the finished job.");
     await press(dialog.getByRole("button", { name: "Make the page" }), touch);
     await expect(dialog.getByRole("alert")).toContainText("used by the site already");
 
     // An address that is already a page is refused too.
-    await dialog.getByLabel("Page name").fill(OTHER_PAGE.path.slice(1));
+    await dialog.getByLabel("What is the page about?").fill(OTHER_PAGE.path.slice(1));
     await press(dialog.getByRole("button", { name: "Make the page" }), touch);
     await expect(dialog.getByRole("alert")).toContainText("already have a page with that address");
 
-    await dialog.getByLabel("Page name").fill("Our process");
-    if (SITE.fixedMenu) await expect(dialog.getByLabel("Show it in the menu")).toHaveCount(0);
-    else await dialog.getByLabel("Show it in the menu").check();
+    await dialog.getByLabel("What is the page about?").fill("Our process");
+    await expect(dialog.getByLabel("Show it in the menu")).toHaveCount(0);
     await press(dialog.getByRole("button", { name: "Make the page" }), touch);
     await expect(dialog).toBeHidden();
 
