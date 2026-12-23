@@ -43,7 +43,11 @@ test("comes down on its own: connected only when the timer would really post, an
     assert.equal(row(on, hook)?.connected, false, String(hook));
     assert.equal(row(on, hook)?.line, "Not set up yet. Huston Logic connects it.");
   }
-  assert.ok(!JSON.stringify(row(on, HOOK)).includes("cloudflare.com"));
+  const shown = JSON.stringify(row(on, HOOK));
+  const address = new URL(HOOK);
+  for (const part of [address.host, address.pathname, "0123456789abcdef", "http"]) {
+    assert.ok(!shown.includes(part), `no part of the address shows (${part})`);
+  }
 });
 
 test("the Google rows: Connected only with the setting and the service account secret, never showing an id", () => {
