@@ -82,7 +82,7 @@ test("a button's words are typed at once, with where it goes beside Done", async
   await expect(sheet(page, "Change where it goes")).toBeVisible();
 });
 
-test("words that are too long: one prepared shorter version, marked Sample", async ({ page }, testInfo) => {
+test("words that are too long: one prepared shorter version, marked as a sample where it opens", async ({ page }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);
   await page.goto("/?try-it");
@@ -92,8 +92,9 @@ test("words that are too long: one prepared shorter version, marked Sample", asy
   await box.press("Control+A");
   await page.keyboard.insertText("Fresh bread baked every morning ".repeat(8));
   await expect(page.getByText(/^\d+ letters too many$/)).toBeVisible();
-  await expect(page.getByText("shows a sample answer here", { exact: true })).toBeVisible();
+  await expect(page.getByText(/sample|uses 1 ask/i)).toHaveCount(0);
   await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
+  await expect(page.getByRole("group", { name: "Shorter versions" }).getByText("Sample answer", { exact: true })).toBeVisible();
   const shorter = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");
   await expect(shorter).toHaveCount(1);
   // The version wraps inside its button, and the help is under the buttons, not beside them.

@@ -48,9 +48,42 @@ export const TRY_IT_LOOKS_SCRIPT = String.raw`  var LG_OUTSIDE = "On your own si
         });
       });
     });
+    lgTryExamples().forEach(function (w) { found.push(w); });
     Object.keys(T.dx).forEach(function (k) {
       var made = T.dx[k].added;
       if (made) ["name", "title", "role", "bio", "summary"].forEach(function (key) { add("item:" + k, "/" + key, cap(key), made[key], false); });
+    });
+    return found;
+  }
+  /* The example's words still standing in a part or an item added in this tab: the pieces of the build hold each design's example. */
+  function lgTryExamples() {
+    var found = [];
+    var now = function (path, full, value) {
+      var e = T.edits[tryEditKey(full, path)];
+      return e ? e.value : value;
+    };
+    var look = function (path, at, fields, pieces) {
+      var lines = [];
+      fields.forEach(function (f) {
+        var text = f.kind === "text" ? now(path, at + f.pointer, f.value) : null;
+        if (typeof text === "string") lines.push({ pointer: f.pointer, word: f.word, text: text });
+      });
+      for (var i = 0; i < pieces.length; i++) {
+        var got = HLPristine.exampleWarnings(lines, pieces[i].fields || []);
+        if (got.length === 0) continue;
+        got.forEach(function (w) { found.push(Object.assign({}, w, { page: path, pointer: at + w.pointer })); });
+        return;
+      }
+    };
+    Object.keys(T.lay).forEach(function (path) {
+      tryBlocks(path, null).forEach(function (b) {
+        look(path, "/blocks/" + b.index + "/content", b.fields, T.sec.filter(function (x) { return x.type === b.type; }));
+      });
+    });
+    Object.keys(T.items).forEach(function (k) {
+      var parts = k.split("|");
+      if ((T.lay[parts[0]] || []).some(function (x) { return x.key === parts[1] && x.removed; })) return;
+      T.items[k].added.forEach(function (a) { look(parts[0], "/blocks/" + parts[1] + "/content", a.fields, T.sec); });
     });
     return found;
   }
@@ -72,7 +105,8 @@ export const TRY_IT_LOOKS_SCRIPT = String.raw`  var LG_OUTSIDE = "On your own si
     var plain = String(typed).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
     var part = plain.slice(0, Math.max(8, Math.ceil(plain.length * 0.55)));
     var at = part.lastIndexOf(" ");
-    return Promise.resolve({ outcome: "options", options: [(at > 0 ? part.slice(0, at) : part).replace(/[\s,;:.\u2013\u2014-]+$/, "")] });
+    var short = (at > 0 ? part.slice(0, at) : part).replace(/(?:\s+(?:and|or|the|a|an|with|to|of|for|in|on|at|by))+$/i, "").replace(/[\s,;:.\u2013\u2014-]+$/, "");
+    return Promise.resolve({ outcome: "options", options: [short] });
   };
   var lgBaseApi = tryApi;
   tryApi = function (method, url, body) {
@@ -91,6 +125,7 @@ export const TRY_IT_LOOKS_SCRIPT = String.raw`  var LG_OUTSIDE = "On your own si
   };
   /* Kept per tab, so Reset brings the label on Publish back, and leaving the demo leaves nothing behind. */
   LG_KEYS = { shown: ["sessionStorage", "hl-try-publish-hint"], done: ["sessionStorage", "hl-try-published"] };
+  LG_HINT = "On your own site, Publish puts it live";
   function lgForget() {
     [LG_KEYS.shown, LG_KEYS.done].forEach(function (k) { try { window[k[0]].removeItem(k[1]); } catch (e) { /* no storage */ } });
   }

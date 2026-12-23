@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { accessToken, makeOwnerRig, RIG_SITE, type OwnerRig } from "./edit-mode-rig.ts";
+import { registry } from "../../src/blocks/definitions.ts";
 import { GitHubError } from "./github.ts";
 import { OWNER } from "./uploads-test-support.ts";
 
@@ -105,4 +106,45 @@ test("an added item's words are warned of, with no fix the draft could not take"
   const added = await rig.t.editor.itemSave(owner, { action: "add-doc", kind: "team", values: { name: "Jo Bell", role: "HEAD POTTER AND OWNER" } });
   assert.equal(added.isError, undefined, added.text);
   assert.deepEqual(await words(rig), [{ page: "item:team/jo-bell", pointer: "/role", word: "Role", text: "HEAD POTTER AND OWNER", id: "caps", line: CAPS }]);
+});
+
+const FILLER = "These are still the example's words. Type your own, or take the line out.";
+const examples = async (rig: OwnerRig): Promise<unknown[][]> => (await words(rig)).filter((entry) => entry.id === "example").map((entry) => [entry.page, entry.pointer, entry.line, "fix" in entry]);
+
+test("a new section's example words are one row, at the first line that still has them, and none once each is the owner's", async () => {
+  const rig = await make();
+  rig.t.kv.resetRequest();
+  const added = await rig.t.editor.layoutSave(owner, { page: "/", action: "add", after: "0", type: "highlights", variant: "two-column" });
+  const at = `/blocks/${(added.data as { id: string }).id}/content`;
+  assert.deepEqual(await examples(rig), [["/", `${at}/heading`, "This new part still has 7 lines of example words.", false]]);
+  await save(rig, "/", `${at}/heading`, "What we make");
+  assert.deepEqual(await examples(rig), [["/", `${at}/items/0/title`, "This new part still has 6 lines of example words.", false]]);
+  for (const n of [0, 1, 2]) for (const name of ["title", "body"]) if (n + name !== "2body") await save(rig, "/", `${at}/items/${n}/${name}`, `Our own ${name} number ${n + 1}.`);
+  assert.deepEqual(await examples(rig), [["/", `${at}/items/2/body`, FILLER, false]]);
+  await save(rig, "/", `${at}/items/2/body`, "Glazed by hand.");
+  assert.deepEqual(await examples(rig), []);
+});
+
+test("a new page's example words are said too, and a published section with the same words never is", async () => {
+  const example = registry.find((entry) => entry.type === "highlights")!.example as Record<string, unknown>;
+  const live = json({ ...(JSON.parse(home) as object), blocks: [...(JSON.parse(home) as { blocks: unknown[] }).blocks, { type: "highlights", content: example }] });
+  const rig = await makeOwnerRig({ "src/content/pages/home.json": live, "src/content/pages/contact.json": contact, "src/content/business.json": business });
+  await save(rig, "/", "/blocks/0/content/title", "Bread and bowls");
+  assert.deepEqual(await examples(rig), []);
+  // An item added to that live list starts as a copy of the last one, so its words are the example's still.
+  rig.t.kv.resetRequest();
+  const item = await rig.t.editor.layoutSave(owner, { page: "/", action: "add-item", block: 1, list: "/items" });
+  assert.equal(item.isError, undefined, item.text);
+  assert.deepEqual(await examples(rig), [["/", "/blocks/1/content/items/@1/title", "This new part still has 2 lines of example words.", false]]);
+  rig.t.kv.resetRequest();
+  const made = await rig.t.editor.pageSave(owner, { name: "Our classes", title: "Classes at Acme Pottery", description: "Evening classes at the pottery, for beginners and for people who have made a bowl before.", menu: false });
+  assert.equal(made.isError, undefined, made.text);
+  // Its top section holds the page's name only; a section added under it brings its example's words.
+  const onPage = async () => (await examples(rig)).filter(([page]) => page === "/our-classes");
+  assert.deepEqual(await onPage(), []);
+  const first = `${(made.data as { first: string }).first}`;
+  rig.t.kv.resetRequest();
+  const under = await rig.t.editor.layoutSave(owner, { page: "/our-classes", action: "add", after: first, type: "faq", variant: "default" });
+  assert.equal(under.isError, undefined, under.text);
+  assert.deepEqual((await onPage()).map((entry) => entry[2]), ["This new part still has 5 lines of example words."]);
 });

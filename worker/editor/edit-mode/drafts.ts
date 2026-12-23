@@ -28,6 +28,7 @@ import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwa
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
+import { exampleWarnings, type AddedLine } from "../../../src/pristine/example.ts";
 import { tidyWords, wordsWarnings, type WordsWarning } from "../../../src/pristine/words.ts";
 import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
 import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/edit-mode/looks.ts";
@@ -169,7 +170,7 @@ interface Draft {
 }
 
 /** One thing worth a line about the draft's words: where it is, what the owner calls it, the words, and the warning. */
-export type DraftWord = { page: string; pointer: string; word: string; text: string } & WordsWarning;
+export type DraftWord = { page: string; pointer: string; word: string; text: string } & (WordsWarning | { id: "example"; line: string });
 
 /** Words the draft holds; `fixable` says whether the draft route can take new ones at this place. */
 type Worded = { page: string; pointer: string; word: string; text: string; fixable: boolean };
@@ -206,6 +207,50 @@ function draftWords(registry: readonly AnyBlockDefinition[], draft: Draft): Word
     for (const field of docEditableFields(page, entry.added)) {
       // Only a new catalog piece takes changes before it is published.
       if (field.kind === "text") add(page, field.pointer, field.word ?? "Words", valueAt(entry.added, field.pointer), isCatalogKey(page));
+    }
+  }
+  return found;
+}
+
+/** The words of a design's example that still stand in a section, an item or a page the draft adds: one row for each added part. */
+function draftExamples(registry: readonly AnyBlockDefinition[], draft: Draft): DraftWord[] {
+  const found: DraftWord[] = [];
+  const exampleOf = (definition: AnyBlockDefinition) =>
+    blockFields(definition.type, definition.fields, definition.example).map((field) => ({ pointer: field.pointer, value: valueAt(definition.example, field.pointer) }));
+  const lines = (fields: readonly (EditableField & OwnerNames)[], prefix: string, valueOf: (pointer: string) => unknown): AddedLine[] =>
+    fields.flatMap((field) => {
+      const text = field.kind === "text" ? valueOf(field.pointer) : undefined;
+      return typeof text === "string" ? [{ pointer: `${prefix}${field.pointer}`, word: field.word, text }] : [];
+    });
+  for (const [page, entries] of Object.entries(draft.layouts)) {
+    for (const entry of entries) {
+      const definition = isNewEntry(entry) && entry.removed !== true ? registry.find((item) => item.type === entry.type) : undefined;
+      if (!definition || !isNewEntry(entry)) continue;
+      const content = foldedContent(entry, page, draft.edits);
+      const at = `/blocks/@${entry.id}/content`;
+      const words = lines(blockFields(entry.type, definition.fields, content), "", (pointer) => valueAt(content, pointer));
+      found.push(...exampleWarnings(words, exampleOf(definition)).map((warning) => ({ page, ...warning, pointer: `${at}${warning.pointer}` })));
+    }
+  }
+  for (const [page, lists] of Object.entries(draft.lists)) {
+    const gone = new Set((own(draft.layouts, page) ?? []).flatMap((entry) => (entry.removed === true && "from" in entry ? [entry.from] : [])));
+    for (const [key, list] of Object.entries(lists)) {
+      const named = parseListKey(key);
+      if (named === null || gone.has(named.block)) continue;
+      for (const item of list.added) {
+        const content = foldedItem(item, page, named.block, named.pointer, draft.edits);
+        // The draft does not hold the section's type: an example's sentence names its design by itself.
+        for (const definition of registry) {
+          const spec = listSpecs(definition).find((entry) => entry.pointer === named.pointer);
+          if (!spec) continue;
+          const prefix = `${named.pointer}/@${item.id}`;
+          const words = lines(addedFields(spec, item.id, 1, content), "", (pointer) => valueAt(content, pointer.slice(prefix.length)));
+          const warned = exampleWarnings(words, exampleOf(definition));
+          if (warned.length === 0) continue;
+          found.push(...warned.map((warning) => ({ page, ...warning, pointer: `/blocks/${named.block}/content${warning.pointer}` })));
+          break;
+        }
+      }
     }
   }
   return found;
@@ -3436,13 +3481,14 @@ function build(deps: DraftDeps): Built {
         named = typeof name === "string";
         if (typeof name === "string") warned = warningsFor([name]);
       }
-      return warned
+      const lines: DraftWord[] = warned
         .sort((a, b) => Number(a.warning.id === "caps") - Number(b.warning.id === "caps"))
         .map(({ entry: { fixable, ...place }, warning }) => {
           const { fix, ...line } = warning;
           // Without the name a fix could rewrite it, so the line is shown alone.
           return { ...place, ...line, ...(fix !== undefined && fixable && named ? { fix } : {}) };
         });
+      return [...draftExamples(registry, draft), ...lines];
     },
     editSame: (owner, input) =>
       guarded<{ places: SamePlace[]; total: number } | { problems: string[] }>(async () => {

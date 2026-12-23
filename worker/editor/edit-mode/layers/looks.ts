@@ -13,7 +13,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
   var LG_MS = 8000;
   var LG_ALL_MS = 12000;
   /* Worst first. */
-  var LG_RANK = { fit: 0, link: 1, placeholder: 2, "zero-price": 3, caps: 4, alt: 5 };
+  var LG_RANK = { fit: 0, link: 1, placeholder: 2, example: 3, "zero-price": 4, caps: 5, alt: 6 };
   var LG_NARROW = "Measured at this screen's width only.";
   var LG_PART = "Not everything could be checked from this page.";
   var LG_SKIPPED = "You skipped the check.";
@@ -50,7 +50,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
       ".lfoot .help{margin:0 0 8px}",
       ".lfoot .err:not(:empty){margin:0 0 8px}",
       ".lfoot.flat{position:static}",
-      ".publabel{align-self:flex-end;padding:3px 12px;border-radius:999px;background:" + C.acc + ";color:" + C.white + ";font:600 15px/1.3 system-ui,sans-serif;pointer-events:none}"
+      ".publabel{align-self:flex-end;padding:3px 12px;border-radius:14px;text-align:center;background:" + C.acc + ";color:" + C.white + ";font:600 15px/1.3 system-ui,sans-serif;pointer-events:none}"
     ].join("");
   };
 
@@ -315,7 +315,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     Object.keys(out.fit).forEach(function (key) {
       var t = out.fit[key].thing;
       var slot = t.page === pagePath ? lgSlot(key) : null;
-      add("fit", t.page, t.pointer, lgName(t.word, slot ? visible(slot, shown(slot)) : t.node ? t.node.textContent : t.text), out.fit[key].line, slot && (LG.shorten || suggestOk(slot)) ? { act: "shorten", label: "Shorten it for me", cost: LG.shorten ? SAMPLE_COST : "uses 1 ask" } : null);
+      add("fit", t.page, t.pointer, lgName(t.word, slot ? visible(slot, shown(slot)) : t.node ? t.node.textContent : t.text), out.fit[key].line, slot && (LG.shorten || suggestOk(slot)) ? { act: "shorten", label: "Shorten it for me", cost: LG.shorten ? "" : "uses 1 ask" } : null);
     });
     links.forEach(function (l) {
       if (!LG.links[l.href]) return;
@@ -574,6 +574,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
         if (one !== "" && one.length < now.length && one.length <= room(slot) && fits.indexOf(one) < 0 && fits.length < 3) fits.push(one);
       });
       if (fits.length === 0) { err.textContent = res && res.outcome !== "options" && res.message ? res.message : "No shorter version fit. Shorten it yourself, or try again."; return; }
+      if (LG.shorten) host.appendChild(el("p", "help", SAMPLE_ANSWER));
       fits.forEach(function (one) {
         var b = button(one.replace(/\*\*/g, ""), "opt2", function () { if (!lgOff(b)) lgFixed(w, i, postedFor(slot, one), host, err); });
         b.setAttribute("data-act", "shorter");
@@ -733,6 +734,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
   /* ---------- the first change of a session: what Publish does, in a small label above it ---------- */
 
   /* shown: once in this session; done: this owner has published from here. */
+  var LG_HINT = "Publish puts it on your site";
   var LG_KEYS = { shown: ["sessionStorage", "hl-edit-publish-hint"], done: ["localStorage", "hl-edit-published"] };
   function lgFlag(name, on) {
     var k = LG_KEYS[name];
@@ -775,7 +777,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     if (!LG.labelWaits || session || sh.open || dead || ui.review.hidden) return;
     LG.labelWaits = false;
     lgUnlabel();
-    LG.label = el("span", "publabel", "Publish puts it on your site");
+    LG.label = el("span", "publabel", LG_HINT);
     LG.label.id = "hl-publish-hint";
     LG.label.setAttribute("aria-hidden", "true");
     ui.over.appendChild(LG.label);

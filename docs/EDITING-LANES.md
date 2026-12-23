@@ -136,7 +136,8 @@ example:
 - A PDF holds a script or an attached file.
 
 When you edit on the page, **Publish** also looks at your changes first. It says when words are too long for a phone, when a
-link outside your site does not answer, when words are all capitals, and when an example's words or price are still there.
+link outside your site does not answer, when words are all capitals, and when an example's words or price are still there
+in something you added.
 These are only suggestions: you can always press **Publish anyway**.
 
 ### Your sections

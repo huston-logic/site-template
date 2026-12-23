@@ -239,7 +239,7 @@ test("example words left in a new part, worst first and at most eight; a new pho
   await expect(before.getByText("This price is still the example's. Type the real one.").first()).toBeVisible();
   await expect(before.getByText("This still says [[Hero headline]].")).toBeVisible();
   const kinds = await before.locator("[data-warn]").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-warn")!));
-  const rank = ["fit", "link", "placeholder", "zero-price", "caps", "alt"];
+  const rank = ["fit", "link", "placeholder", "example", "zero-price", "caps", "alt"];
   expect(kinds.length).toBeLessThanOrEqual(8);
   expect(kinds).toEqual([...kinds].sort((a, b) => rank.indexOf(a) - rank.indexOf(b)));
   // A price has no fix but the owner's own: Show me goes to it.
@@ -415,7 +415,8 @@ test("words that could not be measured from this page: no Looks good, and one li
   const added = await inside(rig).t.editor.layoutSave(owner, { page: OTHER_PAGE.path, action: "add", after: "0", type: "highlights", variant: "two-column" });
   expect(added.isError, added.text).toBeUndefined();
   await publish(page, touch);
-  const ready = sheet(page, READY);
+  // (The new part's example words are a warning of their own.)
+  const ready = sheet(page, BEFORE);
   await expect(ready.getByText("Not everything could be checked from this page.", { exact: true })).toBeVisible();
   await expect(ready.getByText("Looks good.")).toHaveCount(0);
 });
@@ -580,4 +581,28 @@ test("what was saved together is one row with its parts under it, as in Your cha
   await page.keyboard.press("Escape");
   const ready = await toReview(page, touch);
   expect(await rows(ready.getByRole("list", { name: "What will change" }))).toEqual(there);
+});
+
+test("a new part's example words are one row, just under a placeholder; Show me goes to the first; it never blocks", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await openOwnerDemo(page, browserName, ["highlights"]);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await changeWords(page, hero(page), touch, "Fresh bread daily");
+  // The live section has the same example's words: they are never compared.
+  await publish(page, touch);
+  await expect(sheet(page, READY).locator(".lgood")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const added = await inside(rig).t.editor.layoutSave(owner, { page: "/edit-demo", action: "add", after: "0", type: "faq", variant: "default" });
+  expect(added.isError, added.text).toBeUndefined();
+  await publish(page, touch);
+  const row = warning(page, "example");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("This new part still has 5 lines of example words.");
+  await expect(row.getByRole("button")).toHaveCount(1);
+  await axeClean(page);
+  await activate(page, row.getByRole("button", { name: /^Show me: Headline/ }), touch);
+  await expect(page.locator('[data-block="faq"] [data-hl-f="/heading"]')).toHaveAttribute("data-hl-found", "");
+  const next = await toReview(page, touch);
+  await activate(page, next.getByRole("button", { name: "Publish anyway" }), touch);
+  await expect(bar(page).getByText(GOING)).toBeVisible();
 });

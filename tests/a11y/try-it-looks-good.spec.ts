@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, changeWords as typeWords, expectNoWrites, fromChanges, isTouch, openTryDemo, sheet, startWords, watch } from "./edit-sheet-support";
+import { activate, axeClean, changeWords as typeWords, expectNoWrites, fromChanges, isTouch, openMore, openScreen, openTryDemo, sheet, startWords, watch } from "./edit-sheet-support";
 
 // The demo's Publish: the same check, "Before you publish" and review as the owner's, from the tab's own changes. Nothing is written,
 // nothing goes to the owner's routes, and Publish only says where publishing is.
@@ -58,9 +58,12 @@ test("too long for a phone: the sample shorter version is one step; an outside l
   await expect(goes).toBeHidden();
   await publish(page, touch);
   await expect(warning(page, "fit")).toContainText(/on a phone/);
-  await expect(warning(page, "fit").getByText("shows a sample answer here")).toBeVisible();
+  // No note beside the button; the answer it opens says it is a sample.
+  await expect(warning(page, "fit").getByText(/sample|uses 1 ask/i)).toHaveCount(0);
   await expect(sheet(page).getByText("On your own site, outside links are checked too.")).toBeVisible();
   await activate(page, warning(page, "fit").getByRole("button", { name: /^Shorten it for me/ }), touch);
+  await expect(warning(page, "fit").getByText("Sample answer", { exact: true })).toBeVisible();
+  await expect(warning(page, "fit").locator('[data-act="shorter"]')).toHaveText("Slow bread, honest prices, strong coffee");
   await activate(page, warning(page, "fit").locator('[data-act="shorter"]').first(), touch);
   await expect(sheet(page, "Ready to publish")).toBeVisible();
   expect(seen.filter((r) => new URL(r.url()).host === "links.example.org")).toEqual([]);
@@ -98,8 +101,15 @@ test("the first change in the demo: Publish says what it does, once; after the d
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
   const words = page.locator('[data-hl-f="/title"]').first();
   await changeWords(page, words, touch, "Fresh bread daily");
-  const label = page.getByText("Publish puts it on your site", { exact: true });
+  const label = page.getByText("On your own site, Publish puts it live", { exact: true });
   await expect(label).toBeVisible();
+  await expect(page.getByText("Publish puts it on your site")).toHaveCount(0);
+  await expect(bar(page).getByRole("button", { name: "Publish" })).toHaveAccessibleDescription("On your own site, Publish puts it live");
+  // Inside the screen on the smallest phone too.
+  await page.setViewportSize({ width: 320, height: 700 });
+  const box = (await label.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
   await page.mouse.click(5, 5);
   await expect(label).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -107,5 +117,23 @@ test("the first change in the demo: Publish says what it does, once; after the d
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
   await changeWords(page, words, touch, "Fresh bread daily");
   await expect(label).toBeVisible();
+  expectNoWrites(seen);
+});
+
+test("in the demo a new part's example words are said the same way", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const seen = watch(page);
+  await openTryDemo(page, browserName, ["highlights"]);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  const dlg = await openMore(page, hero(page), touch);
+  await openScreen(page, dlg, "New", touch);
+  await activate(page, sheet(page, "New").getByRole("button", { name: "Section", exact: true }), touch);
+  await activate(page, sheet(page, "Add a section").getByRole("button", { name: /^Questions and answers/ }), touch);
+  await expect(page.locator('main [data-block="faq"]')).toBeVisible();
+  await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await publish(page, touch);
+  await expect(warning(page, "example")).toContainText("This new part still has 5 lines of example words.");
+  await expect(warning(page, "example").getByRole("button")).toHaveCount(1);
   expectNoWrites(seen);
 });

@@ -1698,7 +1698,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* The demo's prepared answer to "Shorten it for me"; null where the AI gives it. */
   var SHORTEN = null;
-  var SAMPLE_COST = "shows a sample answer here";
+  /* Over the demo's prepared answer, where it opens. */
+  var SAMPLE_ANSWER = "Sample answer";
   function limitParts() {
     var slot = session.slot;
     var lim = { count: el("p", "help count"), over: el("div", "over1"), list: el("div", ""), state: "" };
@@ -1709,11 +1710,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var row = el("div", "shorten");
       lim.btn = button("Shorten it for me", "", function () { shortenWords(); });
       lim.btn.setAttribute("data-act", "shorten");
-      var cost = el("span", "note", SHORTEN ? SAMPLE_COST : "uses 1 ask");
-      cost.id = "hl-shorten-cost";
-      lim.btn.setAttribute("aria-describedby", cost.id);
       row.appendChild(lim.btn);
-      row.appendChild(cost);
+      /* The prepared answer costs nothing, so there is nothing to say beside the button. */
+      if (!SHORTEN) {
+        var cost = el("span", "note", "uses 1 ask");
+        cost.id = "hl-shorten-cost";
+        lim.btn.setAttribute("aria-describedby", cost.id);
+        row.appendChild(cost);
+      }
       lim.over.appendChild(row);
     }
     lim.list.setAttribute("role", "group");
@@ -1785,6 +1789,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (one !== "" && one.length <= room(slot) && fits.indexOf(one) < 0 && fits.length < 3) fits.push(one);
       });
       if (fits.length === 0) { tell(res && res.outcome !== "options" && res.message ? res.message : "No shorter version fit. Shorten it yourself, or try again."); place(); return; }
+      if (SHORTEN) lim.list.appendChild(el("p", "help", SAMPLE_ANSWER));
       fits.forEach(function (one) {
         var b = button(one.replace(/\*\*/g, ""), "opt2", function () { putWords(one); });
         b.setAttribute("data-act", "shorter");
