@@ -24,7 +24,7 @@ export const FREE_SCRIPT = String.raw`  /* ---------- free commands: plain words
     if (/^(?:show|unhide)(?: this| that| it)?(?: section| item)?(?: again| back)?$/.test(t) && t !== "show") return { cmd: "show" };
     if (/^move(?: this| that| it)?(?: section| item)? up$/.test(t) || /^move up$/.test(t)) return { cmd: "up" };
     if (/^move(?: this| that| it)?(?: section| item)? down$/.test(t) || /^move down$/.test(t)) return { cmd: "down" };
-    if (/^(?:take|remove|delete)(?: out)? (?:this|that|it)(?: section| item)?(?: out)?$/.test(t) || /^(?:take|remove|delete)(?: out)?(?: this| that)? (?:section|item)$/.test(t)) return { cmd: "remove" };
+    if (/^(?:take|remove|delete)(?: out)? (?:this|that|it)(?: section| item)?(?: out)?$/.test(t) || /^(?:take|remove|delete)(?: out)?(?: this| that)? (?:section|item)$/.test(t) || t === "take out") return { cmd: "remove" };
     var m = /^(?:switch to|go to|open|take me to|show me)(?: the)? (.+?)(?: page)?$/.exec(t);
     if (m && pages) {
       var want = freeWords(m[1]);

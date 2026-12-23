@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
-import { editableFields } from "../../src/edit-mode/fields";
+import { editableFields, valueAt } from "../../src/edit-mode/fields";
 import { activate, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openScreen, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, routeOwner, sheet, startWords, type OwnerRig, webkitHeaders, blocksHydrated, openThing, openChooser, fromChanges } from "./edit-sheet-support";
 
 // Edit mode in a real browser: the built site, with every /owner/** request answered by the real Worker route code over the
@@ -216,7 +216,8 @@ test("every field a block lists is marked on the showcase, and nothing else is",
   const contents = showcaseContents();
   contents.forEach((entry, index) => {
     const def = registry.find((d) => d.type === entry.type)!;
-    const expected = editableFields(def.fields, entry.content).map((f) => f.pointer);
+    // An optional day the example leaves out is offered (it can be given), with nothing on the page to mark.
+    const expected = editableFields(def.fields, entry.content).filter((f) => f.kind !== "date" || valueAt(entry.content, f.pointer) !== undefined).map((f) => f.pointer);
     const marked = found[String(index)] ?? [];
     const missing = expected.filter((p) => !marked.includes(p) && !((entry.type === "post-index" || entry.type === "event-list") && p === "/emptyText") && !(entry.type === "contact-form" && p === "/buttonLabel"));
     const extra = marked.filter((p) => !expected.includes(p));

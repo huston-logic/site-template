@@ -181,6 +181,26 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/history", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/history", { action: "undo" }), ok: jsonOk },
   { name: "POST /owner/edit/discard", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/discard", {}), ok: jsonOk },
   { name: "POST /owner/edit/layout", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "remove", block: "2" }), ok: jsonOk },
+  { name: "POST /owner/edit/layout (a whole new list item)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/paragraphs", content: { text: "A third paragraph, typed whole." } }), ok: jsonOk },
+  {
+    name: "POST /owner/edit/layout (a new list item with an uploaded photo)",
+    prep: async (w) => {
+      const gallery = { type: "gallery", content: { heading: "Around the shop", photos: [1, 2].map((n) => ({ image: { src: "/images/team.png", alt: `Customers browsing the shelves, view ${n}` } })) } };
+      w.github.commitToMain({ "src/content/pages/page-5.json": JSON.stringify({ ...JSON.parse(w.github.filesOn("main")["src/content/pages/page-5.json"]), blocks: [{ type: "hero", content: { title: "Page 5 headline" } }, gallery] }) });
+      return uploaded(w);
+    },
+    run: (w, upload) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/photos", content: { image: { src: `upload:${String(upload)}`, alt: "The shop front in the morning" } } }),
+    ok: jsonOk,
+  },
+  { name: "POST /owner/edit/layout (a new event)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-doc", kind: "events", values: { name: "Bread fair", day: "2026-06-05" } }), ok: jsonOk },
+  { name: "POST /owner/edit/layout (a new review)", world: { reviews: true }, prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-doc", kind: "testimonials", values: { quote: "The best rye in town.", name: "Jo Park" }, consent: true }), ok: jsonOk },
+  {
+    name: "POST /owner/edit/layout (change an added item)",
+    prep: (w) => w.quietly(() => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-doc", kind: "events", values: { name: "Bread fair", day: "2026-06-05" } })),
+    run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "change-doc", key: "events/bread-fair", values: { name: "Bread fair", day: "2026-06-06", time: "09:30" } }),
+    ok: jsonOk,
+  },
+  { name: "POST /owner/edit/draft (an event's day)", prep: withDraft, run: (w) => draft(w, "item:events/item-3", "/start", "2099-03-26"), ok: jsonOk },
   { name: "POST /owner/edit/page", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/page", { name: "Holiday hours", title: "Holiday hours at the shop", description: "When the shop is open over the holidays, and when it is not, in one place.", menu: false }), ok: jsonOk },
   {
     name: "POST /owner/edit/page/drop",

@@ -192,7 +192,7 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
   await sheet(page).getByRole("button", { name: "Back", exact: true }).tap();
   const section = dlg;
   await snap("24-section-item");
-  await section.getByRole("button", { name: "Take out this item" }).tap();
+  await section.locator('[data-act="item-out"]').tap();
   const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
   await expect(strip).toBeVisible();
   await strip.scrollIntoViewIfNeeded();

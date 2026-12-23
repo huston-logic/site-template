@@ -125,6 +125,7 @@ function describeField(name, field) {
     if (field.min !== undefined) out.min = field.min;
     out.max = field.max;
   }
+  if (field.kind === "datetime" && field.dayAlone === true) out.dayAlone = true;
   if (field.kind === "number") {
     out.min = field.min;
     out.max = field.max;
@@ -327,7 +328,7 @@ function limitsWords(f) {
     case "date":
       return "a date, YYYY-MM-DD";
     case "datetime":
-      return "a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone";
+      return `a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone${f.dayAlone ? ", or a day alone, YYYY-MM-DD" : ""}`;
     case "number":
       return `a whole number from ${f.min} to ${f.max}`;
     case "audio":
@@ -472,6 +473,11 @@ export function renderBlocksMarkdown(catalog) {
     "action through `ActionLink`, which reads the owner's choice of button look (the action's optional `style`). `npm run report:marks`",
     "lists marks that wrap another mark or words that are not their own field, and text fields no element in the `/blocks`",
     "showcase marks.",
+    "",
+    "**Prices and days in Edit mode.** A text field that holds one price and nothing more (\"$45\", \"from $750\", \"45 €\") is a price to",
+    "its owner: a tap lets them type only the number, and the words around it stay. Keep a price in a field of its own, never inside a",
+    "sentence. A day is a `date` field, marked on the element that shows it: a tap opens a date box. An optional `date` field of the",
+    "section itself can be given a day even while it has none.",
     "",
     "Repeated items are a list. Any items a block repeats (steps, cards, bullets, questions, logos, paragraphs) are one list field",
     "of objects, never numbered fields (`step1`, `step2`) and never a list of plain words. The owner can then add to the list, take",

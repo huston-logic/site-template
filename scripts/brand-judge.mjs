@@ -46,10 +46,10 @@ export function factsScript() {
 
 const ITEM_SOURCES = ["../src/blocks/embeds.ts", "../src/edit-mode/item-forms.ts"];
 
-/** The script text: defines `window.HLItems` (the short forms for adding a collection item, and the address rules of videos and episodes), from the files the Worker runs. */
+/** The script text: defines `window.HLItems` (the short forms for adding a collection item, with the review form apart because a review is added only where the site allows it, and the address rules of videos and episodes), from the files the Worker runs. */
 export function itemsScript() {
   const parts = ITEM_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
-  return `(function () {\n${parts.join("\n")}\nwindow.HLItems = { forms: ITEM_ADD, words: ITEM_WORD, links: ITEM_LINK, linkProblem: linkProblem, newItemFor: newItemFor };\n})();\n`;
+  return `(function () {\n${parts.join("\n")}\nconst { testimonials: HL_REVIEW_FORM, ...HL_FORMS } = ITEM_ADD;\nwindow.HLItems = { forms: HL_FORMS, reviewForm: HL_REVIEW_FORM, words: ITEM_WORD, links: ITEM_LINK, linkProblem: linkProblem, newItemFor: newItemFor, changedItem: changedItem, formValuesOf: formValuesOf, isDay: isDay, isDayAndTime: isDayAndTime, pickDay: PICK_DAY, consentWhy: CONSENT_WHY, endTooSoon: END_TOO_SOON };\n})();\n`;
 }
 
 const CATALOG_SOURCES = ["../src/content/catalog.ts", "../src/catalog/price.ts", "../src/catalog/shown-price.ts"];

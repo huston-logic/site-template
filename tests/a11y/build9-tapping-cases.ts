@@ -33,11 +33,11 @@ export function registerCases(mode: Mode): void {
       await expect(form.getByLabel("Name")).toBeFocused();
       await within(page);
       await axeClean(page);
-      await press(form.getByRole("button", { name: "Add this team member" }), touch);
+      await press(form.getByRole("button", { name: "Save" }), touch);
       await expect(form.getByRole("alert")).toContainText('Fill in "Name"');
       await form.getByLabel("Name").fill("Bea Cole");
       await form.getByLabel("Role").fill("Glazer");
-      await press(form.getByRole("button", { name: "Add this team member" }), touch);
+      await press(form.getByRole("button", { name: "Save" }), touch);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(bar(page).getByText(mode.one)).toBeVisible();
       await press(bar(page).getByRole("button", { name: mode.one }), touch);
@@ -55,9 +55,9 @@ export function registerCases(mode: Mode): void {
       const touch = isTouch(testInfo);
       let dlg = await openSheet(page, item(page, "item:team/ann"), touch);
       const section = dlg;
-      await expect(section.getByRole("button", { name: "Take out this team member" })).toBeVisible();
+      await expect(section.locator('[data-act="doc-out"]')).toBeVisible();
       await within(page);
-      await press(section.getByRole("button", { name: "Take out this team member" }), touch);
+      await press(section.locator('[data-act="doc-out"]'), touch);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(bar(page).getByText(mode.one)).toBeVisible();
       await press(bar(page).getByRole("button", { name: mode.one }), touch);
@@ -80,7 +80,7 @@ export function registerCases(mode: Mode): void {
     test("a taken-out item is marked, offers Take back and not its words, and Take back brings its words back", async ({ page }, testInfo) => {
       const touch = isTouch(testInfo);
       let dlg = await openSheet(page, item(page, "item:team/ann"), touch);
-      await press(dlg.getByRole("button", { name: "Take out this team member" }), touch);
+      await press(dlg.locator('[data-act="doc-out"]'), touch);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.locator('[data-hl-doc="item:team/ann"]')).toHaveAttribute("data-hl-docout", "");
       await expect(page.locator("#hl-edit-host")).toBeAttached();
@@ -118,7 +118,7 @@ export function registerCases(mode: Mode): void {
     test("a video's address: a good one is kept, one off the allowlist is refused in plain words", async ({ page }, testInfo) => {
       const touch = isTouch(testInfo);
       const dlg = await openSheet(page, item(page, "item:videos/kiln"), touch);
-      await press(dlg.getByRole("button", { name: "Change the video address" }), touch);
+      await press(dlg.getByRole("button", { name: "Change the address" }), touch);
       const link = sheet(page, "Video address");
       await expect(link.getByLabel("Video address")).toHaveValue(YOUTUBE);
       await axeClean(page);

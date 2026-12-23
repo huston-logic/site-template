@@ -4,6 +4,7 @@
 // out and said so in plain words. Nothing here publishes.
 import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
+import { isAskable } from "../../../../src/edit-mode/fields.ts";
 import { isObject } from "../../json.ts";
 import type { Owner } from "../../types.ts";
 import type { Edit, EditorField, PlanOps, PlanOutline, PlanOutlinePage, SectionChoice } from "../drafts.ts";
@@ -95,7 +96,7 @@ export function buildPlanContext(outline: PlanOutline, choices: SectionChoice[],
     const mine: PlanField[] = [];
     const blocks = visibleBlocks(page).map((block) => ({
       block,
-      fields: block.fields.map((field) => {
+      fields: block.fields.filter(isAskable).map((field) => {
         const image = field.kind === "image";
         const item: PlanField = { id: `f${fields.size + 1}`, page: page.path, pointer: `/blocks/${block.index}/content${field.pointer}`, kind: field.kind, label: field.label, name: changeName(field), max: image ? field.altMax : field.max, current: currentOf(page, outline.draftEdits, block.index, field) };
         fields.set(item.id, item);
@@ -341,13 +342,16 @@ export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
       }
       case "add_doc": {
         const kind = str(raw.kind);
+        // A review is never on this list, whatever the site's own switch says.
         const form = kind === null ? undefined : (PLAN_DOC_KINDS as readonly string[]).includes(kind) ? ITEM_ADD[kind] : undefined;
+        // An event's start comes whole from a plan (the form asks for the day and the time apart), and a plan may give its place.
+        const needed = kind === "events" ? ["name", "start"] : (form?.fields ?? []).map((item) => item.name);
         const values: Record<string, string> = {};
-        for (const item of form?.fields ?? []) {
-          const given = (raw as Record<string, unknown>)[item.name];
-          if (typeof given === "string") values[item.name] = given;
+        for (const name of kind === "events" ? [...needed, "place", "description"] : needed) {
+          const given = (raw as Record<string, unknown>)[name];
+          if (typeof given === "string") values[name] = given;
         }
-        if (kind === null || !form || form.fields.some((item) => values[item.name] === undefined)) notDone.push("an item I could not make");
+        if (kind === null || !form || needed.some((name) => values[name] === undefined)) notDone.push("an item I could not make");
         else steps.push({ action, kind, values });
         break;
       }

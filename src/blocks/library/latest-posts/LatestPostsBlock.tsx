@@ -2,7 +2,8 @@ import { Container } from "@/components/hl/Container";
 import { PostCard } from "@/components/hl/PostCard";
 import { ActionLink } from "@/components/hl/ActionLink";
 import { Text } from "@/components/ui/Text";
-import { field } from "@/edit-mode/markers";
+import { itemKey } from "@/edit-mode/doc-keys";
+import { docMark, field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { latestPostsDefinition } from "./definition";
@@ -26,7 +27,7 @@ export function LatestPostsBlock({ content, variant, anchor, headingId, items }:
         ) : null}
         <ul role="list" className={cards ? "mt-12 grid gap-x-12 gap-y-14 md:grid-cols-2 lg:grid-cols-3" : "mt-10 border-b border-hairline"}>
           {posts.map((post) => (
-            <li key={post.slug}>
+            <li key={post.slug} {...docMark(itemKey("posts", post.slug))}>
               <PostCard post={post} layout={cards ? "card" : "row"} />
             </li>
           ))}

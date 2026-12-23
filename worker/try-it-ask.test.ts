@@ -13,6 +13,8 @@ import { TRY_IT_LIMITS, type TryItAskAnswer, type TryItAskStatus, type TryItPage
 import { anthropicReply, toolReply } from "./editor/edit-mode-rig.ts";
 import { createMeterCore } from "./try-it/meter-core.ts";
 import { visitorAddress, type TryItMeter } from "./try-it/ask.ts";
+import { registry } from "../src/blocks/definitions.ts";
+import { tryItPage } from "../src/edit-mode/try-it-pages.ts";
 
 const ORIGIN = "https://example.test";
 const IP = "203.0.113.9";
@@ -727,5 +729,55 @@ describe("voice and facts from the tab (build 8, V4)", () => {
     }
     untouched();
     assert.deepEqual(turnstileCalls, []);
+  });
+});
+
+describe("a page with a day on it (build 12)", () => {
+  // The page file the build itself writes, so a kind of field the build adds cannot be one this route has never heard of.
+  const page = tryItPage(
+    { path: "/", status: "live", blocks: [{ type: "hero", content: { title: "Fresh bread daily" } }, { type: "offer", content: { heading: "Two loaves for one", endsOn: "2026-12-26" } }] },
+    registry,
+  );
+  assert.ok(page);
+  const DAY = "/blocks/1/content/endsOn";
+  const TITLE = "/blocks/0/content/title";
+  const withDay = () => env({ ASSETS: assets(page) });
+  const suggest = { page: "/", suggest: { pointer: TITLE, style: "shorter" }, edits: [], token: TOKEN };
+
+  test("an ask about the headline, or the offer itself, is answered, and the AI is never shown the day", async () => {
+    assert.ok(page.blocks[1].fields.some((field) => field.pointer === "/endsOn" && field.kind === "date"));
+    aiReply = () => changeText(["f1", "Bread, fresh daily"]);
+    const { response, answer } = await ask(GOOD, {}, withDay());
+    assert.equal(response.status, 200, JSON.stringify(answer));
+    assert.equal(answer.outcome, "done");
+    assert.deepEqual(answer.changes?.map((change) => change.pointer), [TITLE]);
+    assert.doesNotMatch(aiCalls[0].body, /2026-12-26|Last day/);
+    assert.equal((await ask({ ...GOOD, block: 1 }, {}, withDay())).response.status, 200);
+  });
+
+  test("a day changed or taken out in the tab does not stop the next ask or suggestion", async () => {
+    for (const value of ["2027-01-02", null, ""]) {
+      storage = new Map();
+      aiReply = () => changeText(["f1", "Bread, fresh daily"]);
+      const edits = [{ pointer: DAY, value }, { pointer: TITLE, value: "Bread for you" }];
+      const asked = await ask({ ...GOOD, edits }, {}, withDay());
+      assert.equal(asked.response.status, 200, `${value}: ${JSON.stringify(asked.answer)}`);
+      const sent = aiCalls.at(-1)?.body ?? "";
+      assert.match(sent, /Bread for you/);
+      assert.doesNotMatch(sent, /2027-01-02/);
+      aiReply = () => toolReply("offer_options", { options: ["Fresh bread"] });
+      assert.equal((await ask({ ...suggest, edits }, {}, withDay())).response.status, 200, String(value));
+    }
+  });
+
+  test("only a day may be empty that way, a day gets no suggestion, and an unknown kind is still refused", async () => {
+    const refused = async (body: unknown, e = withDay()) => assert.equal((await ask(body, {}, e)).response.status, 400, JSON.stringify(body));
+    await refused({ ...GOOD, edits: [{ pointer: TITLE, value: null }] });
+    await refused({ ...GOOD, edits: [{ pointer: DAY, value: "2027-01-02" }, { pointer: DAY, value: "2027-01-03" }] });
+    await refused({ ...suggest, suggest: { pointer: DAY, style: "shorter" } });
+    const odd = structuredClone(page) as unknown as { blocks: { fields: { kind: string }[] }[] };
+    odd.blocks[1].fields[0].kind = "mystery";
+    await refused(GOOD, env({ ASSETS: assets(odd as unknown as TryItPage) }));
+    untouched();
   });
 });

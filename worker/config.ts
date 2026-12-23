@@ -80,6 +80,8 @@ export interface EditorSiteConfig {
     enabled: boolean;
     /** Catalog editing: optional so an older fixture still compiles; missing means off. */
     catalog?: { enabled: boolean };
+    /** The owner may add a review: optional so an older fixture still compiles; missing means off. */
+    reviews?: boolean;
     ai?: Partial<Omit<AskSettings, "bigAsks">> & { bigAsks?: Partial<BigAsksSettings> };
     /** Try-it mode: optional, partial-friendly; needs neither the editor nor Edit mode. */
     tryIt?: Partial<Omit<TryItSettings, "ai">> & { ai?: Partial<TryItAiSettings> };
@@ -120,6 +122,8 @@ export interface EditorConfig {
   editMode: boolean;
   /** Catalog editing (`editor.editMode.catalog.enabled`): true only while Edit mode is on too. */
   catalog: boolean;
+  /** The owner may add a review (`editor.editMode.reviews`): true only while Edit mode is on too. */
+  reviews: boolean;
   /** The ask box (`editor.editMode.ai`), resolved: `enabled` is true only while the editor and Edit mode are on too. The Worker also needs ANTHROPIC_API_KEY. */
   ask: AskSettings;
 }
@@ -229,6 +233,7 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     fixedMenu: config.fixedMenu === true,
     editMode,
     catalog: editMode && editor?.editMode?.catalog?.enabled === true,
+    reviews: editMode && editor?.editMode?.reviews === true,
     ask: { ...DEFAULT_ASK_SETTINGS, ...(editor?.editMode?.ai ?? {}), bigAsks: { ...DEFAULT_BIG_ASKS, ...(editor?.editMode?.ai?.bigAsks ?? {}) }, enabled: editMode && editor?.editMode?.ai?.enabled === true },
   };
 }
