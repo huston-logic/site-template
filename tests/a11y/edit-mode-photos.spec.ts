@@ -2,7 +2,7 @@
 // made ready in the browser, one screen of new photos, one save; a small photo; each limit said when photos are added; a slow-down.
 // Phone (390 wide, touch) and 1280 by 800 by keyboard alone.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, chooseFile, exampleItems, isTouch, openOwnerDemo, press, sheet, subjectAtTop } from "./edit-sheet-support";
+import { activate, axeClean, chooseFile, exampleItems, isTouch, openOwnerDemo, sheet, subjectAtTop } from "./edit-sheet-support";
 
 type File = { name: string; mimeType: string; buffer: Buffer };
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
