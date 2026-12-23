@@ -2,7 +2,6 @@ import { siteConfig } from "../site.config.ts";
 import { buildAutoReply, type AutoReply, type AutoReplyConfig } from "../src/content/auto-reply.ts";
 import { DEFAULT_FORM_SETTINGS, type FormSettings } from "../src/forms/schema.ts";
 import type { BookingConfig } from "../src/booking/schema.ts";
-import { reviewsOn } from "../src/edit-mode/capabilities.ts";
 import type { PaymentsConfig } from "../src/payments/config.ts";
 import { DEFAULT_ASK_SETTINGS, DEFAULT_BIG_ASKS, type AskSettings, type BigAsksSettings } from "./editor/edit-mode/ask/contract.ts";
 import { DEFAULT_TRY_IT, type TryItAiSettings, type TryItSettings } from "./editor/edit-mode/try-it/contract.ts";
