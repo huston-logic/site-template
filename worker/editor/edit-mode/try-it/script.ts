@@ -43,7 +43,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var VOICE_PAGE = "settings:voice";
   var FACTS_DOC = "facts:business";
   var ADDRESS_LINE = /^\/address\/(0|[1-9][0-9]*)$/;
-  var FACT_LABELS = { "/hours": "Opening hours", "/social": "Social links", "/serviceArea": "Service area", "/address": "Address" };
+  var FACT_LABELS = { "/hours": "Opening hours", "/social": "Social links", "/serviceArea": HLWords.AREAS, "/address": "Address" };
   var LOOK_POINTERS = ["/colors/brand", "/colors/accent", "/fonts/display", "/fonts/body", "/fonts/accent"];
   var LOOK_GONE = "That look isn't offered any more. Pick another.";
   /* The photo kinds the demo keeps, as data: URLs; never SVG. */
@@ -100,6 +100,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       Object.keys(d.edits).forEach(function (k) {
         var e = d.edits[k];
         if (!e || typeof e !== "object" || typeof e.pointer !== "string") return;
+        if (/^item:posts\//.test(String(e.page)) && e.pointer === "/body" && !(tryBodyOk(e.value) && tryBodyOk(e.before))) return;
         if (/\/href$/.test(e.pointer) && !(typeof e.value === "string" && /^(\/[a-z0-9\/-]*|https:\/\/[^\s]+)$/.test(e.value))) return;
         T.edits[k] = e;
       });
@@ -112,7 +113,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var whole = function (n) { return typeof n === "number" && n >= 0 && Math.floor(n) === n; };
         var fieldOk = function (f, id) {
           if (!f || typeof f.pointer !== "string" || f.pointer.indexOf("/@" + id + "/") < 0) return false;
-          if (f.kind === "text") return typeof f.value === "string";
+          if (f.kind === "text" || f.kind === "date") return typeof f.value === "string";
           if (f.kind !== "image") return false;
           var src = f.value && typeof f.value === "object" ? f.value.src : null;
           return typeof src === "string" && (/^upload:t\d+$/.test(src) || /^\/[A-Za-z0-9._\/-]+$/.test(src));
@@ -137,6 +138,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         Object.keys(v.added).forEach(function (f) {
           var x = v.added[f];
           if ((typeof x === "string" && x.length <= 700) || typeof x === "number") kept[f] = x;
+          /* A new post's body and photo. */
+          else if (f === "body" && tryBodyOk(x)) kept.body = x;
+          else if (f === "image" && tryPhotoOk(x)) kept.image = x;
         });
         T.dx[k] = { added: kept };
       });
@@ -400,7 +404,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return Promise.all([tryPage(), tryDocs()]).then(function (got) {
       var page = got[0];
       var docs = got[1];
-      var cols = (page && page.collections ? page.collections : []).concat(tryAddedCollections(pagePath));
+      var cols = (page && page.collections ? page.collections.map(function (c) { return tryCollection(page, c); }) : []).concat(tryAddedCollections(pagePath));
+      var may = { reviews: tryReviews(page) };
       var answer = function (key, word) { return { ok: true, count: tryCount(), item: key, word: word }; };
       var cap = function (word, next) { return "One publish can change at most 10 items. Publish these first, then " + next + " " + word + "."; };
       var touched = tryTouched();
@@ -410,6 +415,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         cols.forEach(function (c) { if (c.kind === kind) col = c; });
         if (!col) return tryRefuse("That can't be added on this page.");
         if (!col.canAdd) return tryRefuse(col.why || "That can't be added here.");
+        if (kind === "testimonials" && body.consent !== true) return tryRefuse(H.consentWhy);
         var takenSet = new Set();
         document.querySelectorAll('[data-hl-doc^="item:' + kind + '/"]').forEach(function (n) { takenSet.add(String(n.getAttribute("data-hl-doc")).split("/")[1]); });
         Object.keys(T.dx).forEach(function (k) { if (k.indexOf(kind + "/") === 0) takenSet.add(k.split("/")[1]); });
@@ -418,11 +424,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var top = 0;
         docs.forEach(function (d) { if (d && String(d.key).indexOf("item:" + kind + "/") === 0 && typeof d.order === "number" && d.order > top) top = d.order; });
         Object.keys(T.dx).forEach(function (k) { if (k.indexOf(kind + "/") === 0 && T.dx[k].added && typeof T.dx[k].added.order === "number" && T.dx[k].added.order > top) top = T.dx[k].added.order; });
-        var made = H.newItemFor(kind, body.values, tryToday(), Math.min(top + 1, 999), takenSet);
+        var made = H.newItemFor(kind, body.values, tryToday(), Math.min(top + 1, 999), takenSet, may);
         if (!made.ok) return tryRefuse(made.problems);
         T.dx[kind + "/" + made.slug] = { added: made.item };
         return answer(kind + "/" + made.slug, col.word);
       }
+      if (body.action === "change-doc") return tryChangeDoc(String(body.key || ""), body, may, answer);
       var key = String(body.item || "");
       var kindOf = key.split("/")[0];
       var word = H.words[kindOf];
@@ -491,7 +498,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* add, move, remove and restore on a section list, with the placement rules the build would apply, in plain words. */
   function tryLayout(body) {
-    if (body && (body.action === "add-doc" || body.action === "remove-doc" || body.action === "restore-doc")) return tryDocAction(body);
+    if (body && (body.action === "add-doc" || body.action === "change-doc" || body.action === "remove-doc" || body.action === "restore-doc")) return tryDocAction(body);
     var path = body && body.page;
     if (typeof path !== "string" || path !== pagePath) return Promise.resolve(tryRefuse("That isn't this page."));
     return tryPage().then(function (page) {
@@ -570,8 +577,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (slug.length + 1 > 40) return Promise.resolve(tryRefuse("That name is too long for a page address. Use a shorter name."));
     var path = "/" + slug;
     if (RESERVED.indexOf(slug) >= 0) return Promise.resolve(tryRefuse('"' + slug + '" is used by the site already. Pick another name.'));
-    if (typeof b.title !== "string" || b.title.trim() === "" || b.title.length > 60) return Promise.resolve(tryRefuse("The title for search needs 1 to 60 characters."));
-    if (typeof b.description !== "string" || b.description.trim().length < 50 || b.description.trim().length > 160) return Promise.resolve(tryRefuse("The description for search needs 50 to 160 characters."));
+    if (typeof b.title !== "string" || b.title.trim() === "" || b.title.length > 60) return Promise.resolve(tryRefuse("The title on Google needs 1 to 60 characters."));
+    if (typeof b.description !== "string" || b.description.trim().length < 50 || b.description.trim().length > 160) return Promise.resolve(tryRefuse("The line under the title needs 50 to 160 characters."));
     if (T.order.length >= 5) return Promise.resolve(tryRefuse("A change can hold at most 5 new pages."));
     var taken = T.pages[path] ? Promise.resolve(true) : tryTaken(path);
     return Promise.all([taken, trySections()]).then(function (got) {
@@ -611,6 +618,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function trySite() {
     if (T.site) return T.site;
     T.site = tryOwnOr("site", fetch("/_try-it/site.json", { credentials: "same-origin", headers: { accept: "application/json" } })).then(function (file) {
+      T.shows = file && file.shows && typeof file.shows === "object" ? file.shows : {};
       var list = Array.isArray(file) ? file : file && Array.isArray(file.pages) ? file.pages : [];
       return list.filter(function (p) { return p && typeof p.path === "string"; }).map(function (p) {
         var menu = p.menuLabel || (p.menu && typeof p.menu === "object" ? p.menu.label : typeof p.menu === "string" ? p.menu : "") || "";
@@ -712,8 +720,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!entry || T.pages[pagePath]) return null;
     var fields = [];
     /* The Worker's order: the search title, its description, then the menu name (MENU_LABEL_MAX, 24). */
-    fields.push({ pointer: "/title", label: "Title for search", value: tryMetaValue(pagePath, "/title", entry.title), min: 1, max: 60, why: WHY_TITLE });
-    fields.push({ pointer: "/description", label: "Description for search", value: tryMetaValue(pagePath, "/description", entry.description), min: 50, max: 160, why: WHY_DESCRIPTION });
+    fields.push({ pointer: "/title", label: "Title on Google", help: "The blue line people tap.", value: tryMetaValue(pagePath, "/title", entry.title), min: 1, max: 60, why: WHY_TITLE });
+    fields.push({ pointer: "/description", label: "The line under the title", help: "One or two sentences that say what the page is about.", value: tryMetaValue(pagePath, "/description", entry.description), min: 50, max: 160, why: WHY_DESCRIPTION });
     if (entry.menuLabel) fields.push({ pointer: "/menu/label", label: "Name in the menu", value: tryMetaValue(pagePath, "/menu/label", entry.menuLabel), min: 1, max: 24 });
     return { fields: fields };
   }
@@ -741,11 +749,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var piece = null;
       T.sec.forEach(function (x) { if (x.type === e.type && x.variant === e.variant) piece = x; });
       if (!piece || !Array.isArray(piece.fields)) return;
-      var fields = piece.fields.map(function (f) {
-        var copy = Object.assign({}, f);
-        if (T.pages[path] && e.position === "first" && f.pointer === "/title") copy.value = T.pages[path].name;
-        return copy;
-      });
+      /* A new page's top part holds the page's name and nothing else, as the Worker makes it (heroFor in drafts.ts). */
+      var named = T.pages[path] && e.position === "first" ? piece.fields.filter(function (f) { return f.pointer === "/title"; }) : [];
+      var fields = named.length > 0 ? [Object.assign({}, named[0], { value: T.pages[path].name })] : piece.fields.map(function (f) { return Object.assign({}, f); });
       blocks.push({ index: e.key, type: e.type, fields: fields });
     });
     return blocks;
@@ -775,9 +781,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       res.collections = page && Array.isArray(page.collections) ? page.collections.map(function (c) {
         var out = [];
         Object.keys(T.dx).forEach(function (k) { if (T.dx[k].out && k.indexOf(c.kind + "/") === 0) out.push(k); });
-        return Object.assign({}, c, { out: out });
+        return Object.assign({}, tryCollection(page, c), { out: out });
       }).concat(tryAddedCollections(page ? page.path : "")) : tryAddedCollections(page ? page.path : "");
       res.uploads = T.files.map(tryUpload);
+      res.items = tryAddedItems();
+      res.can = { reviews: tryReviews(page) };
     }
     if (docs !== undefined) res.docs = docs;
     if (extra) { res.pages = extra.pages; res.meta = extra.meta; res.brand = extra.brand; if (extra.business) res.business = extra.business; }
@@ -819,6 +827,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (blank) return { value: "" };
       if (value.length < field.min) return { problems: [thing + (many ? " need" : " needs") + " at least " + plural(field.min, "letter") + "."] };
       return { value: value };
+    }
+    if (field.kind === "date" || field.kind === "datetime") {
+      var H = window.HLItems;
+      if (value === null && !field.required) return { value: null };
+      if (!H || typeof value !== "string") return { problems: [H ? H.pickDay : "That can't be changed in the demo."] };
+      if (H.isDay(value)) return field.kind === "date" || field.dayAlone === true ? { value: value } : { problems: ["Pick a time too."] };
+      return field.kind === "datetime" && H.isDayAndTime(value) ? { value: value } : { problems: [H.pickDay] };
     }
     if (!value || typeof value !== "object" || Array.isArray(value)) return { problems: [thing + " takes a picture with a description."] };
     var src = value.src;
@@ -894,14 +909,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var label = FACT_LABELS[pointer];
     var problem = null;
     if (pointer === "/hours") problem = H.checkHours(value);
-    else if (pointer === "/social") problem = H.checkSocial(value);
+    else if (pointer === "/social") problem = H.checkSocial((value = HLAddress.tidySocial(value)));
     else if (pointer === "/address") {
       problem = H.checkAddress(value);
       if (!problem) value = value.map(function (l) { return l.trim(); }).filter(function (l) { return l !== ""; });
     } else {
-      if (typeof value !== "string") problem = '"Service area" takes text.';
-      else if (BREAK.test(value)) problem = '"Service area" must be one line.';
-      else if (value.trim().length > 120) problem = '"Service area" takes up to 120 characters; this has ' + value.trim().length + ".";
+      if (typeof value !== "string") problem = '"' + HLWords.AREAS + '" takes text.';
+      else if (BREAK.test(value)) problem = '"' + HLWords.AREAS + '" must be one line.';
+      else if (value.trim().length > 120) problem = '"' + HLWords.AREAS + '" takes up to 120 characters; this has ' + value.trim().length + ".";
       else value = value.trim();
     }
     if (problem) return tryRefuse(problem);
@@ -941,6 +956,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!field) return tryRefuse("That can't be changed on this page.");
     var checked = tryCheck(field, body.value);
     if (checked.problems) return tryRefuse(checked.problems);
+    var refused = tryDocRule(doc, field, body, checked.value);
+    if (refused) return tryRefuse(refused);
     tryKeep(body.pointer, field, checked.value, body.page);
     return { ok: true, count: tryCount() };
   }
@@ -952,7 +969,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var pointer = body.pointer;
     var value = body.value;
     var original = pointer === "/title" ? entry.title : pointer === "/description" ? entry.description : entry.menuLabel;
-    var label = pointer === "/title" ? "Title for search" : pointer === "/description" ? "Description for search" : "Name in the menu";
+    var label = pointer === "/title" ? "Title on Google" : pointer === "/description" ? "The line under the title" : "Name in the menu";
     if (pointer === "/menu/label" && !entry.menuLabel) return tryRefuse("This page isn't in the menu.");
     if (typeof value !== "string" || BREAK.test(value)) return tryRefuse(label + " has to be on one line.");
     var v = value.trim();
@@ -1311,6 +1328,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         }) };
       }),
       canAdd: shown < list.max,
+      needsPhoto: list.needsPhoto === true,
+      fields: list.fields || [],
       canRemove: tryShownRefs(list, d).filter(function (r) { return !tryItemHidden(list, r); }).length > list.min
     };
   }
@@ -1378,6 +1397,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       d.nextId += 1;
       var place = refs.length + 1;
       if (d.order) d.order.push("@" + id);
+      if (body.content !== undefined) {
+        var whole = tryNewItem(page, list, id, place, body.content);
+        if (whole.problem) { d.nextId -= 1; if (d.order) d.order.pop(); return tryRefuse(whole.problem); }
+        d.added.push({ id: id, fields: whole.fields });
+        return answer("@" + id);
+      }
       var from = tryItemFields(page, list, refs[refs.length - 1]);
       d.added.push({ id: id, fields: from.map(function (f) {
         var copy = Object.assign({}, f);
@@ -1425,16 +1450,22 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryWhere(target) {
     if (target === BRAND_PAGE) return "Your brand";
     if (target === VOICE_PAGE) return "Your voice";
-    if (target.indexOf("settings:") === 0) return "Your business facts";
+    if (target.indexOf("settings:") === 0) return "Your business details";
     if (target.charAt(0) !== "/") return target.replace(/^item:/, "");
     if (T.pages[target]) return T.pages[target].name;
     if (T.names[target]) return T.names[target];
     return target === "/" ? "Home" : tryUpper(target.split("/").pop().replace(/-/g, " "));
   }
+  function tryIsDay(e, v) {
+    var H = window.HLItems;
+    return !!H && typeof v === "string" && /(?:\bdate|^ends)$/i.test(String(e.label)) && (H.isDay(v) || H.isDayAndTime(v));
+  }
   function tryEditWords(e) {
     var v = e.value;
     if (/^\/blocks\/\d+\/hidden$/.test(String(e.pointer))) return (v === true ? "Hid " : "Showed again ") + e.label;
     if (TRY_HIDDEN.test(String(e.pointer))) return v === true ? "Hidden: " + e.label : "Shown again: " + e.label;
+    if (HLWords.isEnding(String(e.label)) && (v === null || typeof v === "string")) return HLWords.endsRow(e.label, v, tryToday());
+    if (tryIsDay(e, v)) return e.label + ": " + HLWhen.whenWords(v, tryToday());
     if (typeof v === "string") return v.trim() === "" ? e.label + ": removed" : e.label + ": " + tryQuote(v);
     if (v === null) return e.label + ": removed";
     if (v && typeof v === "object" && typeof v.src === "string") {
@@ -1466,6 +1497,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var photo = e.before && e.value && typeof e.before === "object" && typeof e.value === "object" && e.before.src === e.value.src;
     var old = photo ? e.before.alt : e.before;
     if (typeof old !== "string" || old === (photo ? e.value.alt : e.value)) return undefined;
+    if (tryIsDay(e, old) || HLWords.isEnding(String(e.label))) return HLWhen.whenWords(old, tryToday());
     var one = old.replace(/\s+/g, " ").trim();
     return one === "" ? undefined : one.length > 120 ? one.slice(0, 119).trimEnd() + "…" : one;
   }
@@ -1473,10 +1505,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var rows = [];
     var add = function (row) {
       row.at = T.stamps[row.id] || 0;
-      /* On a page that stands for a site of its own (the sample), a new page may have an address the real site uses, so its rows are not links. */
-      if (T.own && row.href && T.pages[row.href]) row.href = null;
       rows.push(row);
     };
+    /* Where each change shows: the live site's sections as the build knew them, then what this tab added to this page. */
+    var at = Object.assign({}, T.shows);
+    (T.lay[pagePath] || []).forEach(function (e) { if (!e.removed && !e.fileHidden && !at[e.type]) at[e.type] = { page: pagePath, key: e.key }; });
+    var place = function (target, ptr) { return HLShows.showsWhere(target, ptr, at, T.hours === true); };
     var lookCovered = {};
     if (T.look) LOOK_POINTERS.forEach(function (ptr) {
       var e = T.edits[tryEditKey(ptr, BRAND_PAGE)];
@@ -1491,10 +1525,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (list && m) list.forEach(function (x) { if (x.key === m[1] && x.removed) gone = true; });
       if (gone || tryItemGone(e)) return;
       var onPage = e.page.charAt(0) === "/";
-      add({ id: "e:" + e.page + "|" + e.pointer, was: tryWas(e), text: tryEditWords(e), where: tryWhere(e.page), href: onPage ? e.page : null, target: onPage ? e.pointer : e.page + e.pointer, back: { route: "revert", body: { page: e.page, pointer: e.pointer } } });
+      var shows = place(e.page, e.pointer);
+      var ends = HLWords.isEnding(String(e.label)) && typeof e.value === "string" ? HLWords.endsNote(e.value, tryToday(), comesDownAlone()) : undefined;
+      add({ id: "e:" + e.page + "|" + e.pointer, was: tryWas(e), text: tryEditWords(e), where: tryWhere(e.page), href: shows.href, near: shows.near, note: ends || shows.note, target: onPage ? e.pointer : e.page + e.pointer, back: { route: "revert", body: { page: e.page, pointer: e.pointer } } });
     });
-    if (T.look && Object.keys(lookCovered).length > 0) add({ id: "look", text: "Look: " + T.look.name, where: "Your brand", href: null, target: null, back: { route: "revert", body: { page: BRAND_PAGE, pointer: "/look" } } });
-    T.order.forEach(function (path) { add({ id: "p:" + path, text: "New page: " + T.pages[path].name, where: T.pages[path].name, href: null, target: null, back: { route: "page/drop", body: { path: path } } }); });
+    if (T.look && Object.keys(lookCovered).length > 0) add({ id: "look", text: "Look: " + T.look.name, where: "Your brand", href: null, target: null, note: "Shows on every page.", back: { route: "revert", body: { page: BRAND_PAGE, pointer: "/look" } } });
+    T.order.forEach(function (path) { add({ id: "p:" + path, text: "New page: " + T.pages[path].name, where: T.pages[path].name, href: path, near: "page", target: null, back: { route: "page/drop", body: { path: path } } }); });
     Object.keys(T.lay).forEach(function (path) {
       if (T.pages[path]) return;
       var list = T.lay[path];
@@ -1505,7 +1541,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var base = { id: "s:" + path + "|" + e.key, where: tryWhere(path), href: path };
         if (v.isNew) {
           if (!v.removed) add(Object.assign(base, { text: "Added " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "remove", block: e.key } } : null }));
-        } else if (v.removed) add(Object.assign(base, { text: "Removed " + partWords(v.heading), target: null, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
+        } else if (v.removed) add(Object.assign(base, { text: "Removed " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
         else if (v.moved) add(Object.assign(base, { text: "Moved " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } : null }));
       });
     });
@@ -1527,13 +1563,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var word = (window.HLItems && window.HLItems.words[kind]) || "item";
       var d = T.dx[k];
       var name = d.added ? (d.added.name || d.added.title || k.split("/")[1]) : tryDocName(k);
-      var base = { id: "i:" + k, where: tryUpper(kind), href: null, target: null };
+      var base = Object.assign({ id: "i:" + k, where: tryUpper(kind), target: "item:" + k }, place("item:" + k, ""));
       if (d.added) add(Object.assign(base, { text: "Added " + word + ": " + name, back: { route: "layout", body: { page: "/", action: "remove-doc", item: k } } }));
       else add(Object.assign(base, { text: "Took out " + word + ": " + name, back: { route: "layout", body: { page: "/", action: "restore-doc", item: k } } }));
     });
-    Object.keys(T.pr.table).forEach(function (k) { add({ id: "pr:" + k, text: "Prices: " + k, where: "Catalog", href: null, target: null, back: null }); });
-    ["amounts", "exact"].forEach(function (kind) { Object.keys(T.pr[kind]).forEach(function (slug) { add({ id: "pr:" + kind + ":" + slug, text: "Prices: " + slug, where: "Catalog", href: null, target: null, back: null }); }); });
-    Object.keys(T.cat).forEach(function (slug) { add({ id: "c:" + slug, text: tryCatRowText(slug), where: "Catalog", href: null, target: null, back: null }); });
+    Object.keys(T.pr.table).forEach(function (k) { add({ id: "pr:" + k, text: "Prices: " + k, where: "Catalog", href: CAT_PAGE, near: "catalog", target: null, back: null }); });
+    ["amounts", "exact"].forEach(function (kind) { Object.keys(T.pr[kind]).forEach(function (slug) { add({ id: "pr:" + kind + ":" + slug, text: "Prices: " + slug, where: "Catalog", href: CAT_PAGE, near: "catalog", target: "item:catalog/" + slug, back: null }); }); });
+    Object.keys(T.cat).forEach(function (slug) { add({ id: "c:" + slug, text: tryCatRowText(slug), where: "Catalog", href: CAT_PAGE, near: "catalog", target: "item:catalog/" + slug, back: null }); });
     return rows.reverse().sort(function (a, b) { return b.at - a.at; });
   }
   /* What a live item is called: the words of its mark on the page, else its slug. */
@@ -1598,7 +1634,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     if (name === "draft" || name === "revert") {
       if (page === BRAND_PAGE && b.pointer === "/look") return name === "revert" ? "took back look " + (was.look ? was.look.name : "") : "look " + (T.look ? T.look.name : "");
-      var e = edit(String(b.pointer));
+      var e = edit(String(b.pointer)) || (b.pointer === "/start" ? edit("/end") : null);
       var label = tryLower(e ? e.label : "text");
       var lead = name === "revert" ? "took back " : "";
       if (TRY_HIDDEN.test(String(b.pointer))) {
@@ -1607,14 +1643,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         return b.value === true ? "hid " + shownLabel + " on " + where : "showed " + shownLabel + " again on " + where;
       }
       if (page === BRAND_PAGE) return lead + "your " + label;
-      if (page.indexOf("settings:") === 0) return name === "revert" ? "took back " + label : (page === VOICE_PAGE ? "your voice" : "your business facts");
+      if (page.indexOf("settings:") === 0) return name === "revert" ? "took back " + label : (page === VOICE_PAGE ? "your voice" : "your business details");
       return lead + label + " on " + where;
     }
     if (name === "layout") {
-      if (b.action === "add-doc" || b.action === "remove-doc" || b.action === "restore-doc") {
-        var dword = (window.HLItems && window.HLItems.words[String(b.kind || String(b.item || "").split("/")[0])]) || "item";
+      if (b.action === "add-doc" || b.action === "change-doc" || b.action === "remove-doc" || b.action === "restore-doc") {
+        var dword = (window.HLItems && window.HLItems.words[String(b.kind || String(b.item || b.key || "").split("/")[0])]) || "item";
         var dname = String(b.item || "").split("/")[1] || (res && res.item ? String(res.item).split("/")[1] : "");
         if (b.action === "add-doc") return "added " + dword + " " + (res && res.item ? String(res.item).split("/")[1] : "");
+        if (b.action === "change-doc") return "changed " + dword + ": " + ((T.dx[b.key] && T.dx[b.key].added && (T.dx[b.key].added.name || T.dx[b.key].added.title)) || "");
         return (b.action === "remove-doc" ? "took out " : "put back ") + dword + " " + dname;
       }
       var one = tryLower((res && res.list && res.list.itemWord) || "Item");
@@ -1668,6 +1705,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
 
   /* ---------- the example catalog (/_try-it/catalog.json): pieces are edited in this tab only, with the same plain rules as the owner's editor ---------- */
 
+  /* The example catalog stands on a page of its own. */
+  var CAT_PAGE = "/blocks/catalog";
   var CAT_PRICE_MAX = 9999999;
   var CAT_PHOTOS_MAX = 6;
   function tryCatalog() {
@@ -2110,7 +2149,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (method === "POST" && name === "history") return Promise.resolve(tryHistory(body && body.action));
     if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.dx = {}; T.cat = {}; T.pr = { table: {}, amounts: {}, exact: {} }; T.look = null; T.lastAsk = null; T.question = null; T.hist = { undo: [], redo: [] }; T.stamps = {}; tryClearDraft(); return Promise.resolve({ ok: true }); }
     if (method === "POST" && name === "revert" && body && body.page === BRAND_PAGE && body.pointer === "/look") return Promise.resolve(tryLookBack());
-    if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") { delete T.edits[tryEditKey(body.pointer, body.page)]; return Promise.resolve({ ok: true, count: tryCount() }); }
+    if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") { delete T.edits[tryEditKey(body.pointer, body.page)]; if (body.pointer === "/start" && /^item:events\//.test(body.page)) delete T.edits[tryEditKey("/end", body.page)]; return Promise.resolve({ ok: true, count: tryCount() }); }
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : body && body.sampleEvents === true ? trySampleEvents() : body && Array.isArray(body.sample) ? trySampleApply(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/suggest") return BOOT.ask ? tryAskSuggest(body) : Promise.resolve(tryDemo());
@@ -2207,6 +2246,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       ui.slot.hidden = true;
       return loadPieces().then(function () {
         applyLayout();
+        applyLists();
         collect();
         paintAll();
         update();
@@ -2236,8 +2276,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     try { sessionStorage.removeItem(TRY_HINT); } catch (e) { /* no storage */ }
     location.reload();
   };
-  /* Nothing is published from the demo: the button is there, and says where it leads. */
-  reviewDraft = function () { say(DEMO, true); };
 
   /* ---------- the demo bar ---------- */
 

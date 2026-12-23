@@ -16,6 +16,7 @@ import {
 } from "../src/catalog/schema.ts";
 import { LOGO_MAX_RATIO, LOGO_MIN_HEIGHT, LOGO_MIN_WIDTH } from "../src/settings/brand.ts";
 import { SOCIAL_NETWORKS, WEEKDAYS } from "../src/settings/business.ts";
+import { SPECIAL_HOURS_MAX, SPECIAL_LABEL_MAX } from "../src/settings/special-hours.ts";
 import { ACTION_STYLES, BOOKING_LINK, CONTACT_PATH, GENERIC_ALT_WORDS, MENU_PLACES, REQUIRED_LIVE, RESERVED_PATHS } from "../src/blocks/schema.ts";
 import { DESCRIPTION_MAX, MAX_BLOCKS, MAX_HEADER_LINKS, MENU_LABEL_MAX, PAGE_KEYS, TITLE_MAX } from "../src/blocks/validate.ts";
 
@@ -124,6 +125,7 @@ function describeField(name, field) {
     if (field.min !== undefined) out.min = field.min;
     out.max = field.max;
   }
+  if (field.kind === "datetime" && field.dayAlone === true) out.dayAlone = true;
   if (field.kind === "number") {
     out.min = field.min;
     out.max = field.max;
@@ -199,6 +201,11 @@ export function buildSettings() {
         { name: "email", required: true, rule: 'One email address. "" for none.' },
         { name: "address", required: true, rule: "Up to 4 address lines, each up to 80 characters. [] for none." },
         { name: "hours", required: true, rule: `null (no hours shown) or all seven days (${WEEKDAYS.join(", ")}), each "closed" or { "opens": "09:00", "closes": "17:00" } in 24-hour time, closing after opening.` },
+        {
+          name: "specialHours",
+          required: false,
+          rule: `Days off and days with different hours, up to ${SPECIAL_HOURS_MAX}, each { "from", "to", "closed": true } or { "from", "to", "opens", "closes" }: the first and last day as YYYY-MM-DD (the same day for one day), times in 24-hour time, no day in two entries. A "label" of up to ${SPECIAL_LABEL_MAX} characters is optional. They show under the weekly hours until the last day has passed.`,
+        },
         { name: "hoursNote", required: false, rule: "A note under the hours, up to 120 characters." },
         { name: "social", required: true, rule: `Up to 8 links, each { "network", "url" }. Networks: ${SOCIAL_NETWORKS.map((n) => n.id).join(", ")}. The address must be https:// and on that network's own site.` },
       ],
@@ -321,7 +328,7 @@ function limitsWords(f) {
     case "date":
       return "a date, YYYY-MM-DD";
     case "datetime":
-      return "a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone";
+      return `a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone${f.dayAlone ? ", or a day alone, YYYY-MM-DD" : ""}`;
     case "number":
       return `a whole number from ${f.min} to ${f.max}`;
     case "audio":
@@ -466,6 +473,11 @@ export function renderBlocksMarkdown(catalog) {
     "action through `ActionLink`, which reads the owner's choice of button look (the action's optional `style`). `npm run report:marks`",
     "lists marks that wrap another mark or words that are not their own field, and text fields no element in the `/blocks`",
     "showcase marks.",
+    "",
+    "**Prices and days in Edit mode.** A text field that holds one price and nothing more (\"$45\", \"from $750\", \"45 €\") is a price to",
+    "its owner: a tap lets them type only the number, and the words around it stay. Keep a price in a field of its own, never inside a",
+    "sentence. A day is a `date` field, marked on the element that shows it: a tap opens a date box. An optional `date` field of the",
+    "section itself can be given a day even while it has none.",
     "",
     "Repeated items are a list. Any items a block repeats (steps, cards, bullets, questions, logos, paragraphs) are one list field",
     "of objects, never numbered fields (`step1`, `step2`) and never a list of plain words. The owner can then add to the list, take",

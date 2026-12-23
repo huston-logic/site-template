@@ -32,7 +32,7 @@ test("hours: a missing day, a bad time, a close before the open are refused in p
 test("social: a good list, wrong host, a repeated network, http and too many are refused", () => {
   assert.equal(checkSocial([]), null);
   assert.equal(checkSocial([{ network: "instagram", url: "https://www.instagram.com/shop" }, { network: "x", url: "https://twitter.com/shop" }]), null);
-  assert.match(checkSocial([{ network: "instagram", url: "https://www.facebook.com/shop" }]) ?? "", /not a Instagram address/);
+  assert.match(checkSocial([{ network: "instagram", url: "https://www.facebook.com/shop" }]) ?? "", /That is not an Instagram address\. It looks like instagram\.com\/yourname\./);
   assert.match(checkSocial([{ network: "instagram", url: "https://instagram.com/a" }, { network: "instagram", url: "https://instagram.com/b" }]) ?? "", /Instagram is there twice/);
   assert.match(checkSocial([{ network: "instagram", url: "http://instagram.com/a" }]) ?? "", /must start with https:\/\//);
   assert.match(checkSocial([{ network: "myspace", url: "https://myspace.com/a" }]) ?? "", /not a network/);

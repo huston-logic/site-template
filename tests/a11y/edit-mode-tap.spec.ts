@@ -216,8 +216,7 @@ test.describe("one tap on everything else, signed in", () => {
       return;
     }
     await open(page, browserName, ["photo-text"]);
-    const dlg = await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true);
-    await openScreen(page, dlg, "Business", true);
+    await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true);
     const height = async (): Promise<number> => (await page.locator("dialog.sheet").boundingBox())!.height;
     const small = await height();
     expect(small).toBeLessThanOrEqual(844 * 0.56);
@@ -257,7 +256,7 @@ test.describe("one tap on everything else, signed in", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(still);
     await page.keyboard.press("Escape");
     await noSheet(page);
-    await openScreen(page, await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true), "Business", true);
+    await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true);
     await handle();
     await expect.poll(height).toBeGreaterThan(844 * 0.75);
     await axeClean(page);
@@ -310,7 +309,7 @@ test.describe("typing, signed in", () => {
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   });
 
-  test("a tap outside saves and opens nothing; Cancel and Escape drop the words", async ({ page, context, browserName }, testInfo) => {
+  test("a tap outside, on nothing that can change, saves and opens nothing; Cancel and Escape drop the words", async ({ page, context, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     const { bar, box } = await start(page, context, browserName, touch);
     await box.press("Control+A");
@@ -327,8 +326,15 @@ test.describe("typing, signed in", () => {
     await typingBox(page, touch);
     await page.keyboard.press("Control+A");
     await page.keyboard.type("Saved by a tap outside");
-    if (touch) await page.touchscreen.tap(195, 700);
-    else await page.mouse.click(1240, 500);
+    // A spot of the page's own that belongs to no section (a tap on another thing goes on to it: edit-mode-lists-flow.spec.ts).
+    await page.evaluate(() => {
+      const plain = document.createElement("p");
+      plain.style.cssText = "position:fixed;right:0;top:480px;width:60px;height:60px;z-index:5";
+      document.body.append(plain);
+    });
+    const width = page.viewportSize()!.width;
+    if (touch) await page.touchscreen.tap(width - 30, 510);
+    else await page.mouse.click(width - 30, 510);
     await expect(headline(page)).toHaveText("Saved by a tap outside");
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect(page.locator("[contenteditable]")).toHaveCount(0);
@@ -364,7 +370,7 @@ test.describe("typing, signed in", () => {
     await box.press("Control+A");
     await page.keyboard.insertText(LONG);
     expect(asks).toEqual([]);
-    await expect(page.getByText("uses 1 ask", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Uses 1 of your AI asks\. \d+ left this month\.$/)).toBeVisible();
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/suggest");
     await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
     expect((await sent).postDataJSON()).toMatchObject({ style: "shorter", typed: LONG });
@@ -388,7 +394,7 @@ test("the bar: More, the count, Undo and Publish, never more than two rows; the 
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
   await expect(bar.getByText("No changes yet")).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveText(["More", "Exit"]);
+  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "Exit"]);
   const rows = (): Promise<number> => bar.getByRole("button").evaluateAll((all) => new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size);
   expect(await rows()).toBe(1);
   await activate(page, headline(page), touch);
@@ -396,7 +402,7 @@ test("the bar: More, the count, Undo and Publish, never more than two rows; the 
   await box.press("Control+A");
   await page.keyboard.type("One change");
   await page.keyboard.press("Enter");
-  await expect(bar.getByRole("button")).toHaveText(["More", "1 change", "Undo", "Publish"]);
+  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
   await axeClean(page);
   for (const width of touch ? [390, 320] : [1280]) {
     await page.setViewportSize({ width, height: 844 });

@@ -112,10 +112,12 @@ export interface ChangeRow {
   id: string;
   /** What changed, in plain words ("Headline: Fresh bread daily", "Moved Reviews up"). */
   text: string;
-  /** Where: a page's name, or "Your business facts". */
+  /** Where: a page's name, or "Your business details". */
   where: string;
-  /** The page to open for this row, or null when the row is not on one page (the brand, the business facts). */
+  /** The page to open for this row, "/" for what stands on every page, or null when no page shows it. */
   href: string | null;
+  /** What to outline when the thing itself is not marked on that page (src/edit-mode/shows-where.ts). */
+  near?: string;
   /** What to outline on that page: a field's full pointer, or `section:<key>`; null when there is nothing to show. */
   target: string | null;
   /** Take back: the route under /owner/edit and its body; null when this row can only be undone with Undo. */
@@ -123,6 +125,10 @@ export interface ChangeRow {
   at: number;
   /** The words that were there, cut at 120 letters; only for a row whose words changed. */
   was?: string;
+  /** One line under the row: what happens after a thing's last day, or that no page shows it. */
+  note?: string;
+  /** What else was saved in the same step, one plain line each ("Shows until December 25"); Take back takes it all. */
+  parts?: string[];
 }
 
 const WAS_MAX = 120;

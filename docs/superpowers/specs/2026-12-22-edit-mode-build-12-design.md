@@ -311,8 +311,8 @@ The harness's numbers on `main` are recorded in section 11 by PR 1, before any e
   moment. The hook's address must be `https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/<id>`; anything
   else is refused. The log holds fixed event names and status numbers, never the address.
 - With `timed.rebuild` off, or the secret missing, nothing changes from today: a thing that has ended comes down at the
-  next publish. The editor says which is true on its screens: "It comes down on its own after December 26." or "After December
-  26 it stops showing the next time you publish."
+  next publish. The editor says which is true on its screens: "It shows through December 26, then comes down by itself." or "It
+  shows through December 26. After that it comes down the next time you publish a change." (one helper, `comesDownLine`).
 - **Needs Grant** (a secret and a Cloudflare setting): per site, make a deploy hook for the production branch (Workers
   and Pages, the Worker, Settings, Builds, Deploy Hooks), `npx wrangler secret put REBUILD_HOOK_URL`, set
   `timed.rebuild: true`, `npm run sync:config`, pull request. Mocks cannot prove that the hook starts a build with no
@@ -581,41 +581,41 @@ A tap into a text box counts. A tier 1 job meets its budget by its taps, or by o
 brief's words). "Today" is measured on `main` by the harness in PR 1 (filled in by that PR). "Path" is the way in the
 editor that the harness measures; other ways in are named where they are shorter.
 
-| # | Job | Tier | Budget | Today | After PR 2 | Path after build 12 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | Closed or different hours for a day | 1 | 2 | cannot | cannot | One sentence ("We're closed Friday"). By taps: Quick changes, the job, Save (3); from the owner home: the job, Save (2); from a nudge: Yes (1) |
-| 2 | Regular hours | 1 | 2 | 3 | 2 | Tap the hours, Save |
-| 3 | An announcement with an end date | 1 | 2 | cannot | cannot | Tap the announcement, Done (2). A new one: Quick changes, the job, Save (3); from the owner home: the job, Save (2) |
-| 4 | Fix or change some words | 1 | 2 | 4 | 2 | Tap the words, Done |
-| 5 | Swap a photo | 1 | 2 | 4 | 2 | Tap the photo, Choose a photo |
-| 6 | Change a price | 1 | 2 | cannot | cannot | Tap the price, Done |
-| 7 | Phone, email or address | 1 | 2 | 3 | 2 | Tap it where it shows, Done |
-| 8 | Add photos to a gallery | 2 | 3 | 11 | 8 | Add photos, Save |
-| 9 | Add a review (switch on) | 2 | 3 | cannot | cannot | Add a review, the tick, Save |
-| 10 | Add, change or remove a service | 2 | 3 | 11 | 7 | Add a service, Next, Done; remove: the handle, Remove |
-| 11 | Add or remove a team member; a bio or photo | 2 | 3 | 5 | 5 | Add a team member, Save; remove: the handle, Remove; a bio: tap, Done |
-| 12 | A special offer with an end date | 2 | 3 | cannot | cannot | Tap its words, Done; its last day: tap the date, Done. A new offer section: More, New, the section (3) |
-| 13 | Add a question and answer | 2 | 3 | 11 | 7 | Add a question, Next, Done |
-| 14 | Write a post | 2 | 3 | 6 | 6 | Add a post (or Quick changes, Write a post), Save |
-| 15 | Add an event | 2 | 3 | 6 | 6 | Add an event, Save |
-| 16 | Change a menu or price-list item | 2 | 3 | cannot | cannot | Tap the item's words or price, Done |
-| 17 | A button's words or where it goes | 2 | 3 | 4 | 2 | Tap the button, Done; where: tap, Where it goes, a page |
-| 18 | Where "Book now" goes | 2 | 3 | 4 | 3 | Tap the button, Where it goes, a page |
-| 19 | Social links | 3 | 4 | 4 | 4 | Quick changes, Social links, Save |
-| 20 | Add a video by its link | 3 | 4 | 5 | 5 | Add a video, Save |
-| 21 | Replace a PDF | 3 | 4 | cannot | cannot | Tap the button, Where it goes, Choose a file. Not on the sample page (it has no PDF); proved on the owner rig |
-| 22 | Hide a section and bring it back | 3 | 4 | 4 | 3 | Tap the section, Hide; Show again (1) |
-| 23 | Towns or areas served | 3 | 4 | 4 | 4 | Quick changes, Areas served, Save |
-| 24 | Rename, add or reorder a menu link | 3 | 4 | 4 | 4 | Quick changes, Menu, a name, Save |
-| 25 | A new page from a design | 3 | 4 | 6 | 6 | Quick changes, New page, Save |
-| 26 | The About story | 3 | 4 | 4 | 2 | Tap the words, Done |
-| 27 | "We're hiring" on and off | 3 | 4 | cannot | cannot | Tap the section, Hide; Show again (1) |
-| 28 | A before-and-after pair | 3 | 4 | cannot | cannot | Add a pair, pick two photos, Save |
-| 29 | Days that cannot be booked | 3 | 4 | cannot | cannot | Not built here: booking is off in the template and its settings are a chat task. Quick changes shows the job only with booking on and sends it to the ask line with the words filled in |
-| 30 | A catalog piece or its price | 3 | 4 | cannot | cannot | Tap the piece, the price, Save (build of 20 December) |
-| 31 | Gift card amounts | 3 | 4 | cannot | cannot | As 29: shown only with gift cards on; goes to the ask line with the words filled in |
-| 32 | Logo, colors or a new look | 3 | 4 | 3 | 3 | Quick changes, Colors and look, a look |
-| 33 | A page's title and description for search | 3 | 4 | 4 | 4 | Quick changes, Search text, Save |
+| # | Job | Tier | Budget | Today | After PR 2 | After PR 5 | Path after build 12 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Closed or different hours for a day | 1 | 2 | cannot | cannot | cannot | One sentence ("We're closed Friday"). By taps: Quick changes, the job, Save (3); from the owner home: the job, Save (2); from a nudge: Yes (1) |
+| 2 | Regular hours | 1 | 2 | 3 | 2 | 2 | Tap the hours, Save |
+| 3 | An announcement with an end date | 1 | 2 | cannot | cannot | cannot | Tap the announcement, Done (2). A new one: Quick changes, the job, Save (3); from the owner home: the job, Save (2) |
+| 4 | Fix or change some words | 1 | 2 | 4 | 2 | 2 | Tap the words, Done |
+| 5 | Swap a photo | 1 | 2 | 4 | 2 | 2 | Tap the photo, Choose a photo |
+| 6 | Change a price | 1 | 2 | cannot | cannot | 2 | Tap the price, Done |
+| 7 | Phone, email or address | 1 | 2 | 3 | 2 | 2 | Tap it where it shows, Done |
+| 8 | Add photos to a gallery | 2 | 3 | 11 | 8 | 4 | Add photos, Save |
+| 9 | Add a review (switch on) | 2 | 3 | cannot | cannot | 4 | Add a review, the tick, Save |
+| 10 | Add, change or remove a service | 2 | 3 | 11 | 7 | 3 | Add a service, Next, Done; remove: the handle, Remove |
+| 11 | Add or remove a team member; a bio or photo | 2 | 3 | 5 | 5 | 3 | Add a team member, Save; remove: the handle, Remove; a bio: tap, Done |
+| 12 | A special offer with an end date | 2 | 3 | cannot | cannot | 2 | Tap its words, Done; its last day: tap the date, Done. A new offer section: More, New, the section (3) |
+| 13 | Add a question and answer | 2 | 3 | 11 | 7 | 3 | Add a question, Next, Done |
+| 14 | Write a post | 2 | 3 | 6 | 6 | 4 | Add a post (or Quick changes, Write a post), Save |
+| 15 | Add an event | 2 | 3 | 6 | 6 | 3 | Add an event, Save |
+| 16 | Change a menu or price-list item | 2 | 3 | cannot | cannot | 2 | Tap the item's words or price, Done |
+| 17 | A button's words or where it goes | 2 | 3 | 4 | 2 | 2 | Tap the button, Done; where: tap, Where it goes, a page |
+| 18 | Where "Book now" goes | 2 | 3 | 4 | 3 | 3 | Tap the button, Where it goes, a page |
+| 19 | Social links | 3 | 4 | 4 | 4 | 4 | Quick changes, Social links, Save |
+| 20 | Add a video by its link | 3 | 4 | 5 | 5 | 3 | Add a video, Save |
+| 21 | Replace a PDF | 3 | 4 | cannot | cannot | cannot | Tap the button, Where it goes, Choose a file. Not on the sample page (it has no PDF); proved on the owner rig |
+| 22 | Hide a section and bring it back | 3 | 4 | 4 | 3 | 3 | Tap the section, Hide; Show again (1) |
+| 23 | Towns or areas served | 3 | 4 | 4 | 4 | 4 | Quick changes, Areas served, Save |
+| 24 | Rename, add or reorder a menu link | 3 | 4 | 4 | 4 | 4 | Quick changes, Menu, a name, Save |
+| 25 | A new page from a design | 3 | 4 | 6 | 6 | 6 | Quick changes, New page, Save |
+| 26 | The About story | 3 | 4 | 4 | 2 | 2 | Tap the words, Done |
+| 27 | "We're hiring" on and off | 3 | 4 | cannot | cannot | 3 | Tap the section, Hide; Show again (1) |
+| 28 | A before-and-after pair | 3 | 4 | cannot | cannot | 4 | Add a pair, pick two photos, Save |
+| 29 | Days that cannot be booked | 3 | 4 | cannot | cannot | cannot | Not built here: booking is off in the template and its settings are a chat task. Quick changes shows the job only with booking on and sends it to the ask line with the words filled in |
+| 30 | A catalog piece or its price | 3 | 4 | cannot | cannot | cannot | Tap the piece, the price, Save (build of 20 December) |
+| 31 | Gift card amounts | 3 | 4 | cannot | cannot | cannot | As 29: shown only with gift cards on; goes to the ask line with the words filled in |
+| 32 | Logo, colors or a new look | 3 | 4 | 3 | 3 | 3 | Quick changes, Colors and look, a look |
+| 33 | A page's title and description for search | 3 | 4 | 4 | 4 | 4 | Quick changes, Search text, Save |
 
 Where a job cannot meet its budget by every path, the path that does is named, and the others are as short as the
 design allows. Jobs 29 and 31 are not built as screens: their features are off in the template, mocked only, and each
@@ -629,29 +629,77 @@ copied words (job 8 is 7 without the new photo's caption). After PR 2 the same 2
 meet their budget: 2, 4, 5, 7, 17, 18, 19, 22, 23, 24, 26, 32 and 33 are at or under it; the rest wait for PRs 3 to 6. No tier 1
 job can be done by a sentence in the demo yet: its ask line runs only the free commands.
 
-| # | Taps | Screens | Most choices | Taps after PR 2 | Screens | Most choices |
-| --- | --- | --- | --- | --- | --- | --- |
-| 2 | 3 | 2 | 47 | 2 | 1 | 46 |
-| 4 | 4 | 3 | 13 | 2 | 1 | 5 |
-| 5 | 4 | 3 | 13 | 2 | 1 | 7 |
-| 7 | 3 | 2 | 12 | 2 | 1 | 4 |
-| 8 | 11 | 8 | 13 | 8 | 4 | 15 |
-| 10 | 11 | 8 | 13 | 7 | 4 | 15 |
-| 11 | 5 | 3 | 13 | 5 | 3 | 15 |
-| 13 | 11 | 8 | 13 | 7 | 4 | 15 |
-| 14 | 6 | 3 | 13 | 6 | 3 | 15 |
-| 15 | 6 | 3 | 13 | 6 | 3 | 15 |
-| 17 | 4 | 2 | 13 | 2 | 1 | 5 |
-| 18 | 4 | 2 | 13 | 3 | 2 | 5 |
-| 19 | 4 | 2 | 47 | 4 | 2 | 47 |
-| 20 | 5 | 3 | 13 | 5 | 3 | 15 |
-| 22 | 4 | 2 | 13 | 3 | 1 | 8 |
-| 23 | 4 | 2 | 47 | 4 | 2 | 47 |
-| 24 | 4 | 3 | 13 | 4 | 3 | 8 |
-| 25 | 6 | 3 | 13 | 6 | 3 | 8 |
-| 26 | 4 | 3 | 13 | 2 | 1 | 5 |
-| 32 | 3 | 2 | 33 | 3 | 2 | 33 |
-| 33 | 4 | 3 | 13 | 4 | 3 | 8 |
+| # | Taps | Screens | Most choices | Taps after PR 2 | Screens | Most choices | After PR 3 | Screens | Most choices |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | cannot | - | - | cannot | - | - | 3 | 2 | 20 |
+| 2 | 3 | 2 | 47 | 2 | 1 | 46 | 2 | 1 | 27 |
+| 3 | cannot | - | - | cannot | - | - | 2 | 1 | 6 |
+| 4 | 4 | 3 | 13 | 2 | 1 | 5 | 2 | 1 | 5 |
+| 5 | 4 | 3 | 13 | 2 | 1 | 7 | 2 | 1 | 7 |
+| 7 | 3 | 2 | 12 | 2 | 1 | 4 | 2 | 1 | 4 |
+| 8 | 11 | 8 | 13 | 8 | 4 | 15 | 8 | 4 | 16 |
+| 10 | 11 | 8 | 13 | 7 | 4 | 15 | 7 | 4 | 16 |
+| 11 | 5 | 3 | 13 | 5 | 3 | 15 | 5 | 3 | 16 |
+| 13 | 11 | 8 | 13 | 7 | 4 | 15 | 7 | 4 | 16 |
+| 14 | 6 | 3 | 13 | 6 | 3 | 15 | 6 | 3 | 16 |
+| 15 | 6 | 3 | 13 | 6 | 3 | 15 | 6 | 3 | 16 |
+| 17 | 4 | 2 | 13 | 2 | 1 | 5 | 2 | 1 | 5 |
+| 18 | 4 | 2 | 13 | 3 | 2 | 5 | 3 | 2 | 5 |
+| 19 | 4 | 2 | 47 | 4 | 2 | 47 | 4 | 2 | 20 |
+| 20 | 5 | 3 | 13 | 5 | 3 | 15 | 5 | 3 | 16 |
+| 22 | 4 | 2 | 13 | 3 | 1 | 8 | 3 | 1 | 8 |
+| 23 | 4 | 2 | 47 | 4 | 2 | 47 | 4 | 2 | 20 |
+| 24 | 4 | 3 | 13 | 4 | 3 | 8 | 4 | 2 | 20 |
+| 25 | 6 | 3 | 13 | 6 | 3 | 8 | 4 | 2 | 20 |
+| 26 | 4 | 3 | 13 | 2 | 1 | 5 | 2 | 1 | 5 |
+| 32 | 3 | 2 | 33 | 3 | 2 | 33 | 3 | 2 | 33 |
+| 33 | 4 | 3 | 13 | 4 | 3 | 8 | 4 | 2 | 20 |
+
+After PR 3, with the hours screens of PR 4 and the short screens the first-time owners asked for, 23 of the 33 jobs can be
+done and 16 meet their budget. New page is 4 taps (was 6). Closed or different hours is 3 by Quick changes (the day is not a
+tap) and one sentence does it alone. 19, 23, 24, 25 and 33 are measured by way of Quick changes, 32 by its Style tile under
+"Everything else". The tiles are on the Quick changes screen itself, under "Everything else", not behind a row: a row would
+have made Style one tap longer (4 taps).
+
+**After PR 4** (22 December). The three jobs it is about, from `npm run report:taps`; 15 of the 33 jobs now meet their budget.
+
+| # | Taps | Screens | Most choices | How |
+| --- | --- | --- | --- | --- |
+| 1 | 3 | 2 | 26 | Tap the hours, A day off or different hours, Save; or the one sentence "We're closed Friday" alone, which is how it meets its budget |
+| 2 | 2 | 1 | 26 | Tap the hours, Save (46 choices before: the hours have a screen of their own) |
+| 3 | 2 | 1 | 6 | Tap the announcement, Done; its last day is in the same card |
+
+Social links and Areas served (19 and 23) keep their 4 taps; the most choices on their screen went from 47 to 29.
+
+**After PR 5 (lists, on the page).** With PR 4 merged in, 29 jobs can be done and 25 meet their budget. Jobs 6, 9, 12, 16, 27 and 28 can be done for the
+first time. Two of the jobs this pull request changed stay one tap over: 9 (a review: the box for their name and the tick are each
+asked for on purpose; the path in the table left out the tap into the second box) and 14 (a post, which PR 6 rebuilds). Job 8 is 4
+until PR 6.
+
+| # | Taps after PR 5 | Screens | Most choices |
+| --- | --- | --- | --- |
+| 6 | 2 | 1 | 5 |
+| 8 | 4 | 1 | 4 |
+| 9 | 4 | 1 | 6 |
+| 10 | 3 | 2 | 3 |
+| 11 | 3 | 1 | 5 |
+| 12 | 2 | 1 | 5 |
+| 13 | 3 | 2 | 3 |
+| 14 | 4 | 1 | 6 |
+| 15 | 3 | 1 | 9 |
+| 16 | 2 | 1 | 5 |
+| 20 | 3 | 1 | 5 |
+| 27 | 3 | 1 | 7 |
+| 28 | 4 | 1 | 5 |
+
+**After PR 6 (many photos at once, and a whole post).** The same 29 jobs can be done and 27 meet their budget. Job 8 adds three
+photos: Add photos, Describe them for me, Save. Job 14 types the title, taps into the post, types it and saves; the summary fills itself
+with the post's own first words, and shows, until the owner types one. Still over: 9 (a review) and 25 (a new page).
+
+| # | Taps after PR 6 | Screens | Most choices |
+| --- | --- | --- | --- |
+| 8 | 3 | 1 | 6 |
+| 14 | 3 | 1 | 12 |
 
 ## 12. Pull requests, in order
 

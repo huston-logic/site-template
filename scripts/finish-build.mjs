@@ -2,24 +2,27 @@
 // (out/site-version.json, with whether drafts were built) and, on a Workers Builds production build, removes the /blocks showcase from ./out.
 // While payments are off it also removes the gift card thank-you page (out/gift-cards), and while booking is off the booking thank-you page (out/booking).
 // CI and preview builds keep /blocks so the accessibility and Lighthouse checks still scan it.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
-import { SAMPLE_PATH, sampleEvents, sampleSite } from "../src/content/sample-site.ts";
+import { QUICK_CHANGES_PATH, quickJobs, quickOrder, reviewsOn, siteViewOf } from "../src/edit-mode/capabilities.ts";
+import { SAMPLE_PATH, sampleBlocks, sampleEvents, sampleSite } from "../src/content/sample-site.ts";
 import { todayIn } from "../src/settings/notice.ts";
 import { editMarkersFor } from "../src/edit-mode/build.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
 import { tryItDocs } from "../src/edit-mode/try-it-docs.ts";
 import { tryItFileName, tryItPage } from "../src/edit-mode/try-it-pages.ts";
+import { blocksShowHours } from "../src/edit-mode/business-state.ts";
 import { tryItBrand, tryItSite } from "../src/edit-mode/try-it-site.ts";
 import { blockFields, valueAt } from "../src/edit-mode/fields.ts";
 import { tryItEditorJs, tryItOptionsFor } from "../worker/editor/edit-mode/try-it/editor-js.ts";
 import { TRY_IT_DIR } from "../worker/editor/edit-mode/try-it/contract.ts";
 import { bookingForBuild } from "../src/booking/config.ts";
 import { paymentsForBuild } from "../src/payments/config.ts";
+import { moments } from "../src/timed/moments.ts";
 import { FIXTURE_ENV, FIXTURE_TRACKING } from "../src/tracking/config.ts";
 import { brandJudgeScript, catalogScript, factsScript, itemsScript } from "./brand-judge.mjs";
 import { headersText } from "./headers-text.mjs";
@@ -70,7 +73,7 @@ export function copyEditFonts(outDir, sourceDir = EDIT_FONTS_DIR) {
 /**
  * Try-it mode's static files (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T4): <outDir>/_try-it/editor.js and
  * <outDir>/_try-it/pages/<page file name>.json for every live page file, and <outDir>/_try-it/docs.json (the editable fields of the
- * live posts and team members and the business details a visitor can already see, design E15), site.json (the live pages) and brand.json (the brand with its judged swatches, build 6 D8).
+ * live posts and team members, the business details a visitor can already see and the announcement, design E15), site.json (the live pages) and brand.json (the brand with its judged swatches, build 6 D8).
  * Except in a production build, which has no sample page, also pages/blocks--sample.json (trySamplePage). `pagesDir`, `registry` and
  * `contentDir` (the folder holding collections/ and business.json) are for tests.
  */
@@ -101,29 +104,61 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   const business = existsSync(businessFile) ? JSON.parse(readFileSync(businessFile, "utf8")) : null;
   const voiceFile = join(contentDir, "voice.json");
   const voice = existsSync(voiceFile) ? JSON.parse(readFileSync(voiceFile, "utf8")) : {};
-  writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business, { blockTypes }, voice))}\n`);
-  writeFileSync(join(target, "site.json"), `${JSON.stringify(tryItSite(files.map(([, file]) => file)))}\n`);
+  const pages = files.map(([, file]) => file);
+  const noticeFile = join(contentDir, "notice.json");
+  const notice = existsSync(noticeFile) ? JSON.parse(readFileSync(noticeFile, "utf8")) : { text: "", endsOn: null };
+  const hours = { notice, today: todayIn(siteConfig.business?.timeZone ?? "UTC", new Date()), hoursOnPage: files.some(([, file]) => file?.status === "live" && blocksShowHours(file.blocks)), timedAuto: siteConfig.timed?.rebuild === true };
+  writeFileSync(join(target, "docs.json"), `${JSON.stringify(tryItDocs(items, business, { blockTypes }, voice, hours))}\n`);
+  const orderFile = join(contentDir, basename(QUICK_CHANGES_PATH));
+  const order = existsSync(orderFile) ? quickOrder(JSON.parse(readFileSync(orderFile, "utf8"))) : undefined;
+  const settings = { ...tryItFlags(siteConfig), reviews: reviewsOn(siteConfig.editor?.editMode), booking: Boolean(siteConfig.booking), giftCards: Boolean(siteConfig.payments), catalog: siteConfig.editor?.editMode?.catalog?.enabled === true };
+  writeFileSync(join(target, "site.json"), `${JSON.stringify({ ...tryItSite(pages, quickJobs(siteViewOf({ pages, business, notice, settings }), order)), ...tryItNudges(siteConfig) })}\n`);
   writeFileSync(join(target, "catalog.json"), `${JSON.stringify(tryItCatalog())}\n`);
   const brandFile = join(contentDir, "brand.json");
   const brand = existsSync(brandFile) ? tryItBrand(JSON.parse(readFileSync(brandFile, "utf8")), siteConfig.fixedBrand === true) : null;
   if (brand !== null) writeFileSync(join(target, "brand.json"), `${JSON.stringify(brand)}\n`);
 }
 
+/** What the demo shares with the real editor for Quick changes: the site's fixed parts, and photos, which stay in the browser. */
+const tryItFlags = (siteConfig) => ({ fixedMenu: siteConfig.fixedMenu === true, fixedBrand: siteConfig.fixedBrand === true, uploads: true });
+
+/** The site's questions in the demo: which country's holidays; nothing at all while they are off, and the demo then asks nothing. */
+const tryItNudges = (siteConfig) => (siteConfig.editor?.editMode?.nudges?.enabled === false ? {} : { nudges: { country: siteConfig.editor?.editMode?.nudges?.country ?? "US" } });
+
 /**
  * The demo's file for the sample page (src/content/sample-site.ts; docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 4.1): the
- * page like any other, plus `docs` (the sample business and items) and `site` (the sample's one page, and what the sample site
+ * page like any other, plus `docs` (the sample business, announcement and items) and `site` (the sample's one page, and what the sample site
  * can do), which the demo uses there in place of docs.json and site.json.
  */
 export function trySamplePage(siteConfig, registry) {
-  const { path, title, description, frame, blocks, business, items } = sampleSite;
+  const { path, title, description, frame, business, notice, items } = sampleSite;
+  const today = todayIn(siteConfig.business.timeZone, new Date());
+  const blocks = sampleBlocks(today);
   const file = { path, title, description, status: "live", menu: { label: frame.menu[0].label, order: 1, places: ["header"] }, blocks };
-  const events = sampleEvents(todayIn(siteConfig.business.timeZone, new Date()));
+  const events = sampleEvents(today);
   const shown = [...items.posts, ...items.team, ...items.testimonials, ...items.videos, ...events].map(({ kind, slug, status, data }) => ({ kind, slug, data: { status, ...data } }));
+  // The sample is its own made-up site: its reviews are on, and it sells nothing.
+  const view = siteViewOf({ pages: [file], business, notice: sampleSite.notice, settings: { ...tryItFlags(siteConfig), reviews: true, booking: false, giftCards: false, catalog: false } });
   return {
     ...tryItPage(file, registry, { contactPath: siteConfig.contact?.pagePath ?? "/contact", catalogPath: null }),
-    docs: tryItDocs(shown, business, { blockTypes: new Set(blocks.map((block) => block.type)) }, {}),
-    site: { ...tryItSite([file]), can: { reviews: true } },
+    docs: tryItDocs(shown, business, { blockTypes: new Set(blocks.map((block) => block.type)) }, {}, { notice, today, hoursOnPage: blocksShowHours(blocks), timedAuto: siteConfig.timed?.rebuild === true }),
+    site: { ...tryItSite([file], quickJobs(view)), can: { reviews: true } },
+    ...tryItNudges(siteConfig),
   };
+}
+
+/**
+ * Writes <outDir>/_timed.json: the site's time zone and `next`, the instants after `now` at which these pages would look different with
+ * nobody publishing (src/timed/moments.ts). The Worker's timer reads it (worker/timed.ts); no page links it. `now` is when the pages began
+ * to be made, so an end that passes during the build is still listed.
+ */
+export function writeTimedFile(outDir, siteConfig, now, { pagesDir = PAGES_DIR, contentDir = CONTENT_DIR, registry = blockRegistry } = {}) {
+  const json = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null);
+  const all = (dir) => (existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")).sort().map((name) => json(join(dir, name))) : []);
+  const zone = siteConfig?.business?.timeZone ?? "UTC";
+  const next = moments({ notice: json(join(contentDir, "notice.json")), specialHours: json(join(contentDir, "business.json"))?.specialHours, events: all(join(contentDir, "collections", "events")), pages: all(pagesDir), registry, timeZone: zone }, now.getTime());
+  writeFileSync(join(outDir, "_timed.json"), `${JSON.stringify({ v: 1, zone, next })}\n`);
+  return next.length;
 }
 
 /**
@@ -205,7 +240,7 @@ export function writeSectionPieces(outDir, { owner, tryIt, registry = blockRegis
     // Try-it keeps no server, so each section carries its tappable fields with the example's values (same shape as a try-it page's block fields).
     const withFields = shown.map((section) => {
       const def = defs.get(section.type);
-      return { ...section, ...(def.collection === undefined ? {} : { collection: def.collection }), fields: blockFields(def.type, def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) })) };
+      return { ...section, ...(def.collection === undefined ? {} : { collection: def.collection }), fields: blockFields(def.type, def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) ?? null })) };
     });
     if (tryIt) write(TRY_IT_DIR, "sections.json", withFields);
     return { owner: owner ? sections.length : 0, tryIt: tryIt ? shown.length : 0 };
@@ -246,9 +281,10 @@ export function browserFilesWithConfig(outDir) {
  * While booking (`siteConfig.booking`, or BOOKING_FIXTURE=1) is off, removes the booking thank-you page's files from <outDir>/booking the same way.
  * In a build that carries try-it mode (`tryItFor`, with a `siteConfig`), writes <outDir>/_try-it/ (see writeTryItFiles); otherwise nothing.
  * With the editor on (`siteConfig.editor.enabled`), writes the owner's handoff guide to <outDir>/_owner/guide/ (scripts/handoff/write-guide.mjs); otherwise no _owner folder.
+ * Every build writes <outDir>/_timed.json (writeTimedFile); `builtFrom` is when the pages began to be made (default: now).
  * First it throws if a browser file carries site.config.ts (browserFilesWithConfig).
  */
-export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFonts, pagesDir, registry, root }) {
+export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFonts, pagesDir, contentDir, registry, root, builtFrom = new Date() }) {
   const leaked = browserFilesWithConfig(outDir);
   if (leaked.length > 0) {
     throw new Error(`site.config.ts reached a browser file (${leaked.join(", ")}). Pass the browser only the values it needs, as src/edit-mode/marker-flag.ts does.`);
@@ -296,6 +332,7 @@ export function finishBuild({ outDir, env, productionBranch, siteConfig, brandFo
   if (ownerGuideWritten) writeOwnerGuide(outDir, siteConfig, root);
   // The owner's saved monthly notes (src/content/owner-notes), only with the editor on; the Worker serves them to the signed-in owner.
   writeOwnerNotes(outDir, siteConfig);
+  writeTimedFile(outDir, siteConfig, builtFrom, { pagesDir, contentDir, registry });
   return { commit, showcaseRemoved, drafts, giftCardsRemoved, bookingRemoved, tryItWritten, editFontsWritten, ownerGuideWritten };
 }
 
@@ -303,7 +340,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = fileURLToPath(new URL("..", import.meta.url));
   const { siteConfig } = await import(pathToFileURL(join(root, "site.config.ts")).href);
   const { fonts: brandFonts } = JSON.parse(readFileSync(join(root, "src/content/brand.json"), "utf8"));
-  const result = finishBuild({ outDir: join(root, "out"), env: process.env, productionBranch: siteConfig.domain.productionBranch, siteConfig, brandFonts });
+  // Next writes this file once the code is compiled, just before it makes the pages.
+  const compiled = join(root, ".next", "build-manifest.json");
+  const builtFrom = existsSync(compiled) ? statSync(compiled).mtime : new Date();
+  const result = finishBuild({ builtFrom, outDir: join(root, "out"), env: process.env, productionBranch: siteConfig.domain.productionBranch, siteConfig, brandFonts });
   console.log(`Build stamp: ${result.commit ?? "no commit known"}${result.showcaseRemoved ? "; /blocks removed (production build)" : ""}${result.giftCardsRemoved ? "; gift cards not shipped (payments off)" : ""}${result.bookingRemoved ? "; booking not shipped (calendar off)" : ""}${result.tryItWritten ? "; try-it mode files written" : ""}${result.editFontsWritten ? "; editor font files copied" : ""}${result.ownerGuideWritten ? "; owner handoff guide written" : ""}`);
   if (result.drafts) console.log("Drafts included (not a production build)");
 }

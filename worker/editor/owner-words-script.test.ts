@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 import { ASK_SCRIPT } from "./edit-mode/ask-script.ts";
+import { LISTS_SCRIPT } from "./edit-mode/layers/lists.ts";
 import { RAW_SCRIPT } from "./edit-mode/script.ts";
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
 
@@ -15,13 +16,13 @@ const LABEL = /\.itemLabel\b|\.field\.label\b|\b(?:field|slot|list|inItem|found|
 const OWN_FORMS = [
   /addAct\(meta, f\.label/,
   /el\("label", "fld", f\.label\)/,
-  /err\.textContent = r\.f\.label/,
+  /hrRefuse\(err, r\.input, r\.f\.label/,
   /t\.indexOf\('"' \+ f\.label \+ '"'\)/,
 ];
 
 const offences = (script: string): string[] => script.split("\n").filter((line) => LABEL.test(line) && !line.includes(ALLOW) && !OWN_FORMS.some((form) => form.test(line)));
 
-for (const [name, script] of [["the editor", RAW_SCRIPT], ["the ask box", ASK_SCRIPT], ["the demo", TRY_IT_SCRIPT]] as const) {
+for (const [name, script] of [["the editor", RAW_SCRIPT], ["the lists layer", LISTS_SCRIPT], ["the ask box", ASK_SCRIPT], ["the demo", TRY_IT_SCRIPT]] as const) {
   test(`${name}'s script puts no definition label on the screen`, () => {
     assert.deepEqual(offences(script).map((line) => line.trim()), []);
   });
@@ -33,7 +34,7 @@ test("the check sees the ways a label could come back", () => {
 });
 
 test("every form named in the code is still there", () => {
-  for (const form of OWN_FORMS) assert.ok(form.test(RAW_SCRIPT), String(form));
+  for (const form of OWN_FORMS) assert.ok(form.test(RAW_SCRIPT + LISTS_SCRIPT), String(form));
 });
 
 test("the demo's edits for an ask: words as they are, a photo's description, and something taken out as null", () => {

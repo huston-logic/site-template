@@ -4,12 +4,13 @@ import { registry } from "../blocks/definitions.ts";
 import { defineBlock, type Fields } from "../blocks/schema.ts";
 import { collections } from "../collections/definitions.ts";
 import { VOICE_FIELDS } from "../settings/voice.ts";
-import { docEditableFields } from "./doc-fields.ts";
-import { blockFields, type EditableField } from "./fields.ts";
-import { OWNER_WORDS, aThing, changeName, distinctNames, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
+import { docFieldsAndBody } from "./doc-fields.ts";
+import { blockFields, type EditableDocField } from "./fields.ts";
+import { newItemFields } from "./new-item.ts";
+import { OWNER_WORDS, aThing, boxName, changeName, comesDownLine, endsNote, endsRow, distinctNames, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
 
 const text = (pointer: string, more: Partial<Parameters<typeof ownerWord>[0]> = {}): string => ownerWord({ kind: "text", pointer, label: "A label", ...more });
-const wordOf = (fields: EditableField[], pointer: string): string | undefined => fields.find((field) => field.pointer === pointer)?.word;
+const wordOf = (fields: EditableDocField[], pointer: string): string | undefined => fields.find((field) => field.pointer === pointer)?.word;
 const block = (type: string) => {
   const definition = registry.find((entry) => entry.type === type);
   assert.ok(definition, type);
@@ -25,12 +26,12 @@ test("every field of every section, collection and settings document has a word 
   }
   for (const definition of collections) {
     for (const item of definition.example) {
-      for (const field of docEditableFields(`item:${definition.kind}/example`, { ...item.data, status: "live" })) assert.ok(OWNER_WORDS.includes(field.word), `${definition.kind} ${field.pointer}`);
+      for (const field of docFieldsAndBody(`item:${definition.kind}/example`, { ...item.data, status: "live" }).fields) assert.ok(OWNER_WORDS.includes(field.word), `${definition.kind} ${field.pointer}`);
     }
   }
   const business = { name: "Acme", phone: "555 0142", email: "hi@example.com", address: ["1 Main Street"], hoursNote: "Closed on holidays." };
   for (const [key, doc] of [["settings:business", business], ["settings:voice", {}]] as const) {
-    const fields = docEditableFields(key, doc);
+    const { fields } = docFieldsAndBody(key, doc);
     assert.equal(fields.length, key === "settings:business" ? 5 : Object.keys(VOICE_FIELDS).length);
     for (const field of fields) assert.ok(OWNER_WORDS.includes(field.word), `${key} ${field.pointer}`);
   }
@@ -50,7 +51,7 @@ test("the words of the template's own sections", () => {
 test("documents: names, reviews, titles, and the business details", () => {
   const doc = (target: string, pointer: string) => text(pointer, { target });
   assert.equal(doc("item:team/sam", "/name"), "Name");
-  assert.equal(doc("item:team/sam", "/bio"), "Bio");
+  assert.equal(doc("item:team/sam", "/bio"), "About");
   assert.equal(doc("item:testimonials/jo", "/quote"), "Review");
   assert.equal(doc("item:testimonials/jo", "/organization"), "Words");
   assert.equal(doc("item:videos/v", "/title"), "Title");
@@ -77,8 +78,13 @@ test("the rule's order: a definition's own word, a photo, a button, a document, 
 });
 
 test("a price is one amount with a few words around it", () => {
-  for (const yes of ["$45", "from $750", "Starting at $1,250.00", "$12.50 per person", "£30", "€ 9.99", "$45/hour"]) assert.equal(isPrice(yes), true, yes);
-  for (const no of ["45", "$45 to $60", "Call us", "We charge a flat fee of $45 for a visit", "$45. No surprises", "", null, 45]) assert.equal(isPrice(no), false, String(no));
+  for (const yes of ["$45", "from $750", "Starting at $1,250.00", "$12.50 per person", "£30", "€ 9.99", "$45/hour", "45 €", "$00"]) assert.equal(isPrice(yes), true, yes);
+  for (const no of ["45", "$45 to $60", "Call us", "We charge a flat fee of $45 for a visit", "$45. No surprises", "45 people", "$5k", "20%", "", null, 45]) assert.equal(isPrice(no), false, String(no));
+});
+
+test("a day, with or without a time, is a Date", () => {
+  for (const kind of ["date", "datetime"]) assert.equal(ownerWord({ kind, pointer: "/start", label: "Starts", target: "item:events/e" }), "Date");
+  assert.equal(ownerWord({ kind: "date", pointer: "/endsOn", label: "Last day", value: "2026-12-26" }), "Date");
 });
 
 test("item words: the definition's own, then the section or the collection, else Item", () => {
@@ -134,18 +140,41 @@ test("where a button goes is said as its owner would say it", () => {
 });
 
 test("no two fields of one thing share a change name, over every section, collection and settings document", () => {
-  const names = (what: string, fields: EditableField[]) => {
+  const names = (what: string, fields: EditableDocField[]) => {
     const all = fields.map(changeName);
     assert.deepEqual(all.filter((name, at) => all.indexOf(name) !== at), [], what);
   };
   for (const definition of registry) names(definition.type, blockFields(definition.type, definition.fields, definition.example));
-  for (const definition of collections) for (const item of definition.example) names(definition.kind, docEditableFields(`item:${definition.kind}/example`, { ...item.data, status: "live" }));
-  names("voice", docEditableFields("settings:voice", {}));
-  const business = docEditableFields("settings:business", { name: "Acme", phone: "555 0142", email: "hi@example.com", address: ["1 Main Street", "Springfield"], hoursNote: "Closed." });
+  for (const definition of collections) for (const item of definition.example) names(definition.kind, docFieldsAndBody(`item:${definition.kind}/example`, { ...item.data, status: "live" }).fields);
+  names("voice", docFieldsAndBody("settings:voice", {}).fields);
+  const business = docFieldsAndBody("settings:business", { name: "Acme", phone: "555 0142", email: "hi@example.com", address: ["1 Main Street", "Springfield"], hoursNote: "Closed." }).fields;
   names("business", business);
   assert.deepEqual(business.filter((field) => field.word === "Address").map(changeName), ["Address, line 1", "Address, line 2"]);
   assert.deepEqual(block("before-after").filter((field) => field.kind === "image").slice(0, 2).map(changeName), ["Pair 1, photo before", "Pair 1, photo after"]);
-  assert.equal(block("steps").find((field) => field.pointer === "/steps/0/lead")?.row, "Step 1, first words");
+  assert.equal(block("steps").find((field) => field.pointer === "/steps/0/lead")?.row, "Step 1, name");
   // A site's own section may still name two fields alike: each then gets its number.
   assert.deepEqual(distinctNames([{ label: "A", word: "Words" }, { label: "B", word: "Button" }, { label: "C", word: "Words" }]).map(changeName), ["Words 1", "Button", "Words 2"]);
+});
+
+test("the boxes of a list item go by the owner's words, with Name and Description where nothing says more", () => {
+  const item = (type: string): Fields => Object.values(registry.find((def) => def.type === type)!.fields as Fields).flatMap((field) => (field.kind === "list" && field.of.kind === "object" ? [field.of.fields] : []))[0]!;
+  const boxes = (type: string): string[] => newItemFields(type, Object.values(registry.find((def) => def.type === type)!.fields as Fields).find((field) => field.kind === "list") as Parameters<typeof newItemFields>[1], undefined).map((field) => field.box ?? field.word);
+  assert.deepEqual(boxes("highlights"), ["Name", "Description", "Photo"]);
+  assert.deepEqual(boxes("steps"), ["Name", "Description"]);
+  assert.deepEqual(boxes("price-list"), ["Name", "Description", "Price"]);
+  assert.deepEqual(boxes("faq"), ["Question", "Answer"]);
+  assert.deepEqual(boxes("hiring"), ["Job", "Details"]);
+  assert.deepEqual(boxes("before-after"), ["Before", "After", "Caption"]);
+  assert.deepEqual(boxes("prose"), ["Paragraph"]);
+  assert.equal(boxName("a-site-block", item("highlights"), "title", "Words"), "Name");
+  assert.equal(boxName("a-site-block", item("highlights"), "body", "Paragraph"), "Description");
+});
+
+test("a thing that ends says what happens after its last day", () => {
+  assert.equal(comesDownLine("December 27", true), "It shows through December 27, then comes down by itself.");
+  assert.equal(endsNote("2026-12-27", "2026-12-27", false), "It shows through December 27. After that it comes down the next time you publish a change.");
+  assert.equal(endsNote("2027-01-02", "2026-12-27", true), "It shows through January 2, 2027, then comes down by itself.");
+  assert.equal(endsNote("2026-12-26", "2026-12-27", true), "That day has passed. It comes down as soon as you publish.");
+  assert.equal(endsRow("Special offer", "2026-12-27", "2026-12-01"), "Special offer: ends December 27");
+  assert.equal(endsRow("Special offer", null, "2026-12-01"), "Special offer: no last day");
 });

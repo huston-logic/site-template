@@ -303,10 +303,10 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await expect(bar.getByText(/No changes yet|\d+ changes?/)).toBeVisible();
     await openMore(page, headline(page), touch);
     const meta = await openScreen(page, sheet(page, "More"), "Switch page", touch);
-    await press(meta.getByRole("button", { name: /^Title for search:/ }), touch);
+    await press(meta.getByRole("button", { name: /^Title on Google:/ }), touch);
     const view = sheet(page, "This page");
     await expect(view).toBeVisible();
-    const title = view.getByLabel("Title for search");
+    const title = view.getByLabel("Title on Google");
     await expect(view.locator("#hl-meta-w0")).toBeHidden();
     await title.fill("");
     await expect(view.locator("#hl-meta-w0")).toHaveText("Search results show about 60 characters of a title, so a longer one gets cut off.");
@@ -317,7 +317,7 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await axeClean(page);
     await title.fill("A fine title");
     await expect(view.locator("#hl-meta-w0")).toBeHidden();
-    await view.getByLabel("Description for search").fill("too short");
+    await view.getByLabel("The line under the title").fill("too short");
     await expect(view.getByText(/Under 50 doesn't tell searchers enough/)).toBeVisible();
   });
 });

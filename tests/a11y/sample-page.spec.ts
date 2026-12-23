@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { SAMPLE_PATH, sampleSite } from "../../src/content/sample-site";
-import { axeClean, changeWords, expectNoWrites, isTouch, openScreen, openSheet, OTHER_PAGE, press, sheet, watch, webkitHeaders, fromChanges } from "./edit-sheet-support";
+import { axeClean, changeWords, expectNoWrites, isTouch, openScreen, openSheet, OTHER_PAGE, press, sheet, watch, webkitHeaders, fromChanges, changeFooterPhone } from "./edit-sheet-support";
 
 // The sample page (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 4.1): a made-up small business the try-it demo
 // edits in full. The page is clean for a visitor, the demo starts on it, each kind of thing on it can be changed, and its
@@ -105,15 +105,14 @@ test("the hours come from the sample business, and a change to them shows on the
   const touch = isTouch(testInfo);
   await startDemo(page, SAMPLE_PATH);
   const hours = details(page).locator('[data-hl-f="/hours"]');
-  // A tap on the hours opens the Business screen, scrolled to them.
+  // A tap on the hours opens the Hours screen.
   await press(hours.locator("dd").first(), touch);
-  const view = sheet(page, "Business");
+  const view = sheet(page, "Hours");
   await expect(view).toBeVisible();
-  await expect(view.getByText("Opening hours", { exact: true })).toBeInViewport();
   await expect(view.getByLabel("Monday opens", { exact: true })).toHaveValue("08:00");
   await expect(view.getByLabel("Saturday closes", { exact: true })).toHaveValue("13:00");
   await view.getByLabel("Saturday closes", { exact: true }).fill("15:00");
-  await press(view.getByRole("button", { name: "Save facts" }), touch);
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
   await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
   await expect(hours.getByText("9 am to 3 pm")).toBeVisible();
 });
@@ -123,7 +122,7 @@ test("the sample keeps its changes to itself: the site's pages never show them, 
   await startDemo(page, "/");
   const sitePhone = phoneIn(page.locator("footer"));
   const before = await sitePhone.innerText();
-  await changeWords(page, sitePhone, touch, "(555) 010-0111");
+  await changeFooterPhone(page, sitePhone, touch, "(555) 010-0111");
   await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
 
   await startDemo(page, SAMPLE_PATH);
@@ -162,10 +161,10 @@ test("the sample is a site of one page: it lists itself alone, its search text c
   await startDemo(page, SAMPLE_PATH);
   const pages = await openScreen(page, await openSheet(page, title, touch), "Switch page", touch);
   await expect(pages.getByRole("group", { name: "Your pages" }).getByRole("button")).toHaveText([/^Home/]);
-  await press(pages.getByRole("button", { name: /^Description for search:/ }), touch);
+  await press(pages.getByRole("button", { name: /^The line under the title:/ }), touch);
   const form = sheet(page, "This page");
-  await expect(form.getByLabel("Description for search")).toHaveValue(sampleSite.description);
-  await form.getByLabel("Description for search").fill("A description for search that is long enough to be kept, written on the sample.");
+  await expect(form.getByLabel("The line under the title")).toHaveValue(sampleSite.description);
+  await form.getByLabel("The line under the title").fill("A description for search that is long enough to be kept, written on the sample.");
   await press(form.getByRole("button", { name: "Save" }), touch);
   await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
 
@@ -174,17 +173,21 @@ test("the sample is a site of one page: it lists itself alone, its search text c
   const fresh = await openScreen(page, await openSheet(page, title, touch), "New", touch);
   await press(fresh.getByRole("button", { name: "Page", exact: true }), touch);
   const dialog = sheet(page, "New page");
-  await dialog.getByLabel("Page name").fill(OTHER_PAGE.path.slice(1));
-  await dialog.getByLabel("Title for search").fill("A page on the sample site");
-  await dialog.getByLabel("Description for search").fill("A page with an address the template has already, but the sample site has not.");
+  await dialog.getByLabel("What is the page about?").fill(OTHER_PAGE.path.slice(1));
+  await dialog.getByLabel("Title on Google").fill("A page on the sample site");
+  await dialog.getByLabel("The line under the title").fill("A page with an address the template has already, but the sample site has not.");
   await press(dialog.getByRole("button", { name: "Make the page" }), touch);
   await expect(page.getByRole("group", { name: "New page, not published" })).toBeVisible();
 
-  // A change on that new page is listed, but never as a link: its address is a real page of the template. The sample's own row is still one.
+  // A change on that new page is listed, but never as a link: its address is a real page of the template. It is a button that outlines the words here. The sample's own row says that no page shows it.
   await changeWords(page, page.locator(`[data-hl-page="${OTHER_PAGE.path}"] h1 [data-hl-f], [data-hl-page="${OTHER_PAGE.path}"] h1[data-hl-f]`).first(), touch, "Words on the new page");
-  await press(demoBar(page).getByRole("button", { name: /changes$/ }), touch);
+  await press(demoBar(page).getByRole("button", { name: /^\d+ changes?$/ }), touch);
   const list = sheet(page, "Your changes");
   await expect(list.getByRole("listitem").filter({ hasText: "Words on the new page" })).toHaveCount(1);
-  await expect(list.getByRole("link")).toHaveCount(1);
-  await expect(list.getByRole("link")).toHaveAttribute("href", `${SAMPLE_PATH}?try-it`);
+  await expect(list.getByRole("link")).toHaveCount(0);
+  await expect(list.getByRole("listitem").filter({ hasText: "Shown on no page. The AI and Google read it." })).toHaveCount(1);
+  await press(list.getByRole("listitem").filter({ hasText: "Words on the new page" }).getByRole("button").first(), touch);
+  await expect(list).toBeHidden();
+  await expect(page.locator("[data-hl-found]")).toHaveText("Words on the new page");
+  await expect(page).toHaveURL(new RegExp(`${SAMPLE_PATH}`));
 });

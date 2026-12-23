@@ -23,6 +23,19 @@ export const ADDRESS_LINES_MAX = 4;
 export const ADDRESS_LINE_MAX = 80;
 export const SOCIAL_MAX = 8;
 
+/** One email address, as the business file's check reads it (business.ts). */
+export const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+
+const PHONE_CHARS = /^[0-9 +()\-.]+$/;
+
+/** True for a real phone number: digits, spaces and + ( ) - . only, 7 to 20 characters, at least 7 digits. */
+export function isPhone(value: string): boolean {
+  return value.length >= 7 && value.length <= 20 && PHONE_CHARS.test(value) && value.replace(/\D/g, "").length >= 7;
+}
+
+/** True for one plain email address. */
+export const isEmail = (value: string): boolean => EMAIL_RE.test(value);
+
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -36,6 +49,10 @@ export function hostMatches(url: string, hosts: readonly string[]): boolean {
   }
 }
 
+/** "an Instagram address", "an X address", "a Facebook address". */
+const addressProblem = (network: { label: string; hosts: readonly string[] }): string =>
+  `That is not ${network.label === "Instagram" || network.label === "X" ? "an" : "a"} ${network.label} address. It looks like ${network.hosts[0]}/yourname.`;
+
 const DAY_NAMES: Record<Weekday, string> = {
   monday: "Monday",
   tuesday: "Tuesday",
@@ -46,7 +63,8 @@ const DAY_NAMES: Record<Weekday, string> = {
   sunday: "Sunday",
 };
 
-function clock(time: string): string {
+/** "9 am", "2:30 pm": a time written HH:MM as the site words it. */
+export function clockWords(time: string): string {
   const hour = Number(time.slice(0, 2));
   const minute = time.slice(3);
   const suffix = hour < 12 ? "am" : "pm";
@@ -77,7 +95,7 @@ export function formatHours(hours: Hours | null): { days: string; time: string }
         : run.count === 2
           ? `${DAY_NAMES[run.first]} and ${DAY_NAMES[run.last]}`
           : `${DAY_NAMES[run.first]} to ${DAY_NAMES[run.last]}`,
-    time: run.value === "closed" ? "closed" : `${clock(run.value.opens)} to ${clock(run.value.closes)}`,
+    time: run.value === "closed" ? "closed" : `${clockWords(run.value.opens)} to ${clockWords(run.value.closes)}`,
   }));
 }
 
@@ -116,10 +134,8 @@ export function checkSocial(value: unknown): string | null {
     if (network === undefined) return `"${entry.network.slice(0, 30)}" is not a network the site can show.`;
     if (seen.has(network.id)) return `${network.label} is there twice. Keep one ${network.label} link.`;
     seen.add(network.id);
-    if (!entry.url.startsWith("https://")) return `The ${network.label} link must start with https://.`;
-    if (/[\s\u0000-\u001f]/.test(entry.url) || !hostMatches(entry.url, network.hosts)) {
-      return `That is not a ${network.label} address. It must be an https:// address on ${network.hosts.join(" or ")}.`;
-    }
+    if (/^http:/i.test(entry.url)) return `The ${network.label} link must start with https://.`;
+    if (!entry.url.startsWith("https://") || /[\s\u0000-\u001f]/.test(entry.url) || !hostMatches(entry.url, network.hosts)) return addressProblem(network);
   }
   return null;
 }

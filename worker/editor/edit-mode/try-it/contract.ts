@@ -3,7 +3,10 @@
 // Import-free at runtime (type imports only), so scripts/finish-build.mjs, the Worker and the tests can all load it.
 import type { AskModel } from "../ask/contract.ts";
 import type { BusinessState } from "../../../../src/edit-mode/business-state.ts";
-import type { EditableField } from "../../../../src/edit-mode/fields.ts";
+import type { EditableBody } from "../../../../src/edit-mode/doc-fields.ts";
+import type { EditableDocField, EditableField } from "../../../../src/edit-mode/fields.ts";
+import type { AddField } from "../../../../src/edit-mode/item-forms.ts";
+import type { NewItemField } from "../../../../src/edit-mode/new-item.ts";
 import type { OwnerNames } from "../../../../src/edit-mode/owner-words.ts";
 import type { PageEntry } from "../../../../src/edit-mode/site-view.ts";
 
@@ -68,6 +71,8 @@ export const TRY_IT_LIMITS = {
 
 /** One field in a page file, with its value there: build 1's state answer shape. */
 export type TryItField = EditableField & OwnerNames & { value: unknown };
+/** One field of a document, which may also be a date (the announcement's last day). */
+export type TryItDocField = EditableDocField & OwnerNames & { value: unknown };
 
 /** One block of a page file, for the sections bar (build 4): what it is and why it must stay, if it must. */
 export interface TryItLayoutEntry {
@@ -100,6 +105,9 @@ export interface TryItList {
   live: number;
   /** The indexes of the items the page file hides (build 10, L3). */
   hidden?: number[];
+  /** Every item has a photo, so a new one must bring one; and what one item holds: the same as the state answer's list view. */
+  needsPhoto: boolean;
+  fields: NewItemField[];
 }
 
 /** `/_try-it/pages/<file>.json`: a live page's editable blocks (blocks with no editable field are left out), and every block in `layout`. */
@@ -110,7 +118,7 @@ export interface TryItPage {
   /** The lists a block holds, only when the page has one. */
   lists?: TryItList[];
   /** The sections that show a collection, only when the page has one (build 9, T1): the same shape as the state answer's `collections`. */
-  collections?: { block: number | string; kind: string; word: string; canAdd: boolean; why?: string; out?: string[]; fields: { name: string; label: string; kind: "text" | "video" | "audio" | "datetime"; max: number; help?: string }[] }[];
+  collections?: { block: number | string; kind: string; word: string; canAdd: boolean; why?: string; out?: string[]; fields: { name: string; label: string; kind: AddField["kind"]; max: number; optional?: true; help?: string }[] }[];
   /**
    * Only on a page that stands for a site of its own (the sample page, build 12): its documents and its page list, used in place of
    * `/_try-it/docs.json` and `/_try-it/site.json`. The demo keeps such a page's changes under `hl-try-draft:<path>`, apart from the site's.
@@ -126,17 +134,21 @@ export interface TryItSite {
   can?: { reviews?: boolean };
 }
 
-/** One document in `/_try-it/docs.json` (a live post or team member, the business details): build 1's state answer shape for a document. */
+/** One document in `/_try-it/docs.json` (a live post or team member, the business details, the announcement): build 1's state answer shape for a document. */
 export interface TryItDoc {
-  /** `item:<kind>/<slug>` or `settings:business`, `settings:voice` or `facts:business` (src/edit-mode/doc-fields.ts). */
+  /** `item:<kind>/<slug>` or `settings:business`, `settings:notice`, `settings:voice` or `facts:business` (src/edit-mode/doc-fields.ts). */
   key: string;
-  fields: TryItField[];
+  fields: TryItDocField[];
   /** A team member's place in the list (the demo adds a new one after the highest). */
   order?: number;
   /** A video's or an episode's address (build 9, T2): the same shape as the state answer's `link`. */
   link?: { pointer: string; label: string; kind: "video" | "audio"; value: string; max: number };
+  /** A post's body (build 12): the same shape as the state answer's `body`. */
+  body?: EditableBody & { value: unknown };
   /** On the entry keyed `facts:business` only: the Business screen's facts and voice, published values (build 8). */
   business?: BusinessState;
+  /** On the same entry: what the hours screens say about the site, as the state answer's `showsHours`, `google` and `timed` do (build 12, 6.3 to 6.5). */
+  site?: { showsHours: boolean; google: string; timed: { auto: boolean } };
 }
 
 /** GET /api/try-it/ask while the demo ask is on: 200 with this; otherwise 404. */
@@ -150,11 +162,11 @@ export interface TryItAskStatus {
   maxAskChars: number;
 }
 
-/** One of the visitor's current words: a text field's words, or a photo's description only (never its picture). */
+/** One of the visitor's current words: a text field's words, or a photo's description only (never its picture). A day (null when taken out) may be sent and is not read. */
 export interface TryItEdit {
   /** The full pointer: /blocks/<n>/content<field>. */
   pointer: string;
-  value: string | { alt: string };
+  value: string | { alt: string } | null;
 }
 
 /** POST /api/try-it/ask: JSON, same origin, at most TRY_IT_LIMITS.maxBodyBytes. */

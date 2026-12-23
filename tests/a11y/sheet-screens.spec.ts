@@ -146,7 +146,7 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
   await sheet(page).getByRole("button", { name: "Back", exact: true }).tap();
   const pages = await openScreen(page, dlg, "Switch page", true);
   await snap("12-page");
-  const meta = pages.getByRole("button", { name: /^Title for search:/ });
+  const meta = pages.getByRole("button", { name: /^Title on Google:/ });
   if ((await meta.count()) > 0) {
     await meta.tap();
     await expect(sheet(page, "This page")).toBeVisible();
@@ -192,7 +192,7 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
   await sheet(page).getByRole("button", { name: "Back", exact: true }).tap();
   const section = dlg;
   await snap("24-section-item");
-  await section.getByRole("button", { name: "Take out this item" }).tap();
+  await section.locator('[data-act="item-out"]').tap();
   const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
   await expect(strip).toBeVisible();
   await strip.scrollIntoViewIfNeeded();
@@ -276,7 +276,7 @@ test("the owner's hint, the top card and the live celebration", async ({ page, c
   await box.press("Enter");
   await expect(hero).toHaveText("Warm bread, every morning");
   await bar.getByRole("button", { name: "Publish" }).tap();
-  const review = page.getByRole("dialog", { name: "Review your changes" });
+  const review = page.getByRole("dialog", { name: "Ready to publish" });
   await expect(review).toBeVisible();
   await page.clock.install();
   await review.getByRole("button", { name: "Publish" }).tap();
@@ -286,7 +286,7 @@ test("the owner's hint, the top card and the live celebration", async ({ page, c
   await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
   rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
   await page.clock.fastForward(16_000);
-  await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();
+  await expect(bar.getByText("It's live.")).toBeVisible();
   await page.waitForTimeout(350);
   await page.screenshot({ path: `${DIR}/19-live.png`, type: "png" });
 });

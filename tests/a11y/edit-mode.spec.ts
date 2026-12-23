@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
-import { editableFields } from "../../src/edit-mode/fields";
+import { editableFields, valueAt } from "../../src/edit-mode/fields";
 import { activate, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openScreen, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, press, routeOwner, sheet, startWords, type OwnerRig, webkitHeaders, blocksHydrated, openThing, openChooser, fromChanges } from "./edit-sheet-support";
 
 // Edit mode in a real browser: the built site, with every /owner/** request answered by the real Worker route code over the
@@ -80,7 +80,7 @@ test.describe("Edit mode on the home page", () => {
     await expect(node).toHaveText("A headline I typed");
 
     await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
-    const dialog = page.getByRole("dialog", { name: "Review your changes" });
+    const dialog = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(dialog).toContainText("A headline I typed");
     await axeClean(page);
     // The script polls every 15 seconds, from a timer made when it publishes: fake the clock from here on.
@@ -93,10 +93,10 @@ test.describe("Edit mode on the home page", () => {
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
     rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
     await page.clock.fastForward(16_000);
-    await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();
+    await expect(bar.getByText("It's live.")).toBeVisible();
 
     await fromChanges(page, "Undo last change", touch);
-    const undo = page.getByRole("dialog", { name: "Review your changes" });
+    const undo = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(undo.getByRole("list", { name: "What will change" })).toContainText(`${HEADLINE_LABEL}: `);
     await activate(page, undo.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
@@ -191,7 +191,7 @@ test.describe("Edit mode on a photo", () => {
     await expect(img).toHaveCSS("object-position", /50% 0%|center top|top/);
 
     await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
-    const review = page.getByRole("dialog", { name: "Review your changes" });
+    const review = page.getByRole("dialog", { name: "Ready to publish" });
     // The owner reads the rows only: the chat's change list, with a definition's labels in it, is not there.
     await expect(review.getByRole("list", { name: "What will change" })).toContainText("Photo: new photo");
     await expect(review.locator("pre")).toHaveCount(0);
@@ -216,7 +216,8 @@ test("every field a block lists is marked on the showcase, and nothing else is",
   const contents = showcaseContents();
   contents.forEach((entry, index) => {
     const def = registry.find((d) => d.type === entry.type)!;
-    const expected = editableFields(def.fields, entry.content).map((f) => f.pointer);
+    // An optional day the example leaves out is offered (it can be given), with nothing on the page to mark.
+    const expected = editableFields(def.fields, entry.content).filter((f) => f.kind !== "date" || valueAt(entry.content, f.pointer) !== undefined).map((f) => f.pointer);
     const marked = found[String(index)] ?? [];
     const missing = expected.filter((p) => !marked.includes(p) && !((entry.type === "post-index" || entry.type === "event-list") && p === "/emptyText") && !(entry.type === "contact-form" && p === "/buttonLabel"));
     const extra = marked.filter((p) => !expected.includes(p));

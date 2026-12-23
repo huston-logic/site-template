@@ -39,6 +39,11 @@ export const testEditorConfig = (overrides: Partial<EditorConfig> = {}): EditorC
   fixedMenu: false,
   editMode: true,
   catalog: false,
+  booking: false,
+  giftCards: false,
+  reviews: false,
+  // Off here, unlike the template: the test clock is New Year's Day, so every page and home would carry a question.
+  nudges: { enabled: false, country: "US" },
   ask: DEFAULT_ASK_SETTINGS,
   ...overrides,
 });

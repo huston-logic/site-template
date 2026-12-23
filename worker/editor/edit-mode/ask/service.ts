@@ -2,12 +2,14 @@
 // to build 1's pointers and saves them through the draft path (`editApplyAsk`), so it has no route to publish, to another page, to a
 // pointer the field list did not offer or to any tool beyond the three. Credits are taken before the call and checked in code.
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
+import { formatDates, isDay } from "../../../../src/settings/special-hours.ts";
+import { todayIn } from "../../../../src/settings/notice.ts";
 import { log } from "../../../env.ts";
 import { isObject } from "../../json.ts";
 import { ownerKey } from "../../owner-id.ts";
 import type { Editor, Owner } from "../../types.ts";
 import { GITHUB_DOWN } from "../../types.ts";
-import { CATALOG_WARN_PIECES, type EditStateData, type LayoutInput, type LayoutSaveData, type SectionChoice } from "../drafts.ts";
+import { CATALOG_WARN_PIECES, type ClosureSaveData, type EditStateData, type LayoutInput, type LayoutSaveData, type SectionChoice } from "../drafts.ts";
 import { BASE_PIECES_MAX, parsePriceChange, possessive, sayBackLines, type AskCatalog, type PriceChange } from "../price-change.ts";
 import { cleanNote, noteLine, REQUEST_NOTE_MAX, sendRequest } from "../request.ts";
 import {
@@ -17,6 +19,7 @@ import {
   ASK_LIMITS,
   ASK_SECTION_TOOLS,
   ASK_TOOLS,
+  HOURS_TOOL,
   PLAN_TOOL,
   SIZE_TOOL,
   SIZES,
@@ -26,19 +29,29 @@ import {
   type AskSettings,
   type AskState,
   type AskUsage,
+  type AskCredits,
+  DESCRIBE_TOOL,
+  type DescribeAnswer,
+  type PhotoDescription,
   SUGGEST_STYLES,
   SUGGEST_TOOLS,
+  TIDY_TOO_LONG,
+  TIDY_TOOL,
+  type TidyAnswer,
+  type TidyPost,
   type SuggestAnswer,
   type SuggestStyle,
 } from "./contract.ts";
 import { createBigDesk, type BigBuildRunner, type BigDesk } from "./big-build.ts";
 import { askKey } from "./key.ts";
-import { createMeter } from "./meter.ts";
+import { buildDescribePrompt, describeTools, readDescriptions } from "./describe.ts";
+import { createMeter, monthStamp, type Taken } from "./meter.ts";
 import { RequestKv } from "./request-kv.ts";
 import { buildPlanContext, buildPlanPrompt, filesBlock, planTools, readPlan, runPlan } from "./plan.ts";
 import { buildPrompt, type AskField, type PageSection } from "./prompt.ts";
-import { callAsk, type ProviderResult } from "./provider.ts";
+import { callAsk, type ProviderInput, type ProviderResult } from "./provider.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
+import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
 
 /** The page's blocks without the words of list items the owner has taken out: like a removed section's, they are not published. */
 export function withoutTakenOut(data: EditStateData): NonNullable<EditStateData["page"]>["blocks"] {
@@ -67,6 +80,10 @@ export interface AskService {
   ask(owner: Owner, body: unknown): Promise<{ status: number; body: AskAnswer }>;
   /** One suggestion for one text field: nothing is saved (design P6). */
   suggest(owner: Owner, body: unknown): Promise<{ status: number; body: SuggestAnswer }>;
+  /** A plain sentence for each of up to six of the owner's uploaded photos: nothing is saved (build 12). */
+  describe(owner: Owner, body: unknown): Promise<{ status: number; body: DescribeAnswer }>;
+  /** The owner's rough notes as a post, for them to read and change: nothing is saved (build 12). */
+  tidy(owner: Owner, body: unknown): Promise<{ status: number; body: TidyAnswer }>;
   /** Build, after a say-back: takes the rest of the credits, asks the plan model and puts the plan in the draft as one step (build 9, A3). */
   /** `body.reach` is the owner's choice in the say-back ("page" or "the whole site"); absent keeps what the AI said. */
   build(owner: Owner, body?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }>;
@@ -97,6 +114,15 @@ const PRICE_REFUSED = "That price change can't be made as asked, so nothing chan
 const SUGGEST_UNUSABLE = "That didn't work, and nothing changed. Try again.";
 const SUGGEST_NOT_TEXT = "Only words can get suggestions. Tap the words you mean.";
 const SUGGEST_EMPTY = "There are no words here yet, so there is nothing to make shorter or friendlier. Type some first.";
+
+const NO_PHOTOS = "Say which photos to describe.";
+const TOO_MANY_PHOTOS = `Up to ${ASK_LIMITS.maxDescribePhotos} photos can be described at once.`;
+const PHOTO_GONE = "One of those photos isn't in your uploads any more. Add it again.";
+const DESCRIBE_UNUSABLE = "The assistant couldn't describe these photos. Write a few words for each.";
+const NO_NOTES = "Type your notes first, then tidy them up.";
+const TITLE_TOO_LONG = `A title can have at most ${ASK_LIMITS.maxTidyTitleChars} letters.`;
+const TIDY_STRAY = "The assistant added a web address that isn't in your notes, so its post wasn't used and no asks were spent. Try again, or write it by hand.";
+const TIDY_UNFIT = "The assistant's post didn't fit your site's rules. Try again, or write it by hand.";
 
 const overMessage = (word: { plural: string }): string => `One publish can change at most ${BASE_PIECES_MAX} ${possessive(word.plural)} own prices, so Huston Logic will make this change for you.`;
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -237,6 +263,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const catalog = !catalogIds.isError && catalogIds.data ? catalogIds.data : undefined;
     const files = data.uploads === null || data.uploads === undefined ? null : filesBlock({ pages: [], draftEdits: [], uploads: data.uploads });
     const prompt = buildPrompt({
+      hours: { today: today() },
       sizes: { files },
       ...(catalog ? { catalog } : {}),
       ask: body.ask,
@@ -266,7 +293,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // A credit is given back only while no answer has come back: once the AI has answered, the ask was paid for (design A9).
     let answered = false;
     try {
-      const result: ProviderResult = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system: prompt.system, user: prompt.user, fieldIds: prompt.fields.map((field) => field.id), size: true, ...(catalog ? { priceChange: true } : {}), ...(structure ? { sections: { types: [...new Set(structure.choices.map((choice) => choice.type))], variants: [...new Set(structure.choices.map((choice) => choice.variant))] } } : {}), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      const result: ProviderResult = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system: prompt.system, user: prompt.user, fieldIds: prompt.fields.map((field) => field.id), size: true, hours: true, ...(catalog ? { priceChange: true } : {}), ...(structure ? { sections: { types: [...new Set(structure.choices.map((choice) => choice.type))], variants: [...new Set(structure.choices.map((choice) => choice.variant))] } } : {}), ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await meter.refund(taken.charged);
         log("ask_no_answer", { status: result.status, reason: result.reason });
@@ -364,6 +391,115 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     }
   }
 
+  /** Why an ask of `cost` credits was not taken, as the 429 it answers. */
+  function notTaken(why: Exclude<Taken, { ok: true }>, credits: AskCredits, cost: number): { ok: false; outcome: "too-fast" | "no-credits"; message: string; credits: AskCredits } {
+    if (why.reason === "too-fast") return { ok: false, outcome: "too-fast", message: "That is a lot of asks at once. Wait a minute, then try again.", credits };
+    const month = why.which === "month";
+    const left = month ? credits.left : credits.dailyLeft;
+    const message =
+      left > 0
+        ? `This uses ${cost} asks and you have ${left} left ${month ? "this month" : "today"}.${month ? "" : " They renew tomorrow."} Nothing was spent.`
+        : month
+          ? `Your ${settings.monthlyCredits} asks for ${why.monthName} are used up. They renew ${credits.renews}. Tapping to edit still works.`
+          : `Today's ${settings.dailyCredits} asks are used up. They renew ${credits.renews}. Tapping to edit still works.`;
+    return { ok: false, outcome: "no-credits", message, credits };
+  }
+
+  /** The credits the owner has when `cost` is more than they have, so nothing is prepared for a call that can't be paid; `take` still decides. */
+  async function short(cost: number): Promise<ReturnType<typeof notTaken> | null> {
+    const credits = await meter.credits();
+    const which = credits.left < cost ? "month" : credits.dailyLeft < cost ? "day" : null;
+    return which === null ? null : notTaken({ ok: false, reason: "no-credits", which, monthName: monthStamp(now(), deps.timeZone).monthName }, credits, cost);
+  }
+
+  /**
+   * One paid call that saves nothing (describe, tidy): takes all of its credits just before it, gives them back only when no answer came,
+   * and reads the answer with `read`, where null is an answer that can't be used (the credits are kept: the AI answered)
+   * and `giveBack` one we withhold from the owner for their safety, with the words that say so (the credits go back; the cost still counts).
+   */
+  async function paid(
+    owner: Owner,
+    name: "describe" | "tidy",
+    call: Omit<ProviderInput, "apiKey" | "model" | "fieldIds" | "fetch">,
+    unusable: string,
+    read: (input: unknown) => { message: string; descriptions?: PhotoDescription[]; post?: TidyPost } | { giveBack: string } | null,
+  ): Promise<{ status: number; body: DescribeAnswer & TidyAnswer }> {
+    const cost = ASK_COSTS[name];
+    const taken = await meter.take(await ownerKey(owner.email), cost);
+    if (!taken.ok) return { status: 429, body: notTaken(taken, await meter.credits(), cost) };
+    const failed = async (status: number, outcome: "unusable" | "unavailable", message: string) => ({ status, body: { ok: false, outcome, message, credits: await meter.credits() } });
+    let answered = false;
+    try {
+      const result = await callAsk({ ...call, apiKey: askKey(deps.env), model: settings.model, fieldIds: [], ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      if (result.kind === "no-answer") {
+        await meter.refund(taken.charged);
+        log(`${name}_no_answer`, { status: result.status, reason: result.reason });
+        if (result.reason === "limit") log("platform_call_limit", { where: "assistant" });
+        return failed(502, "unavailable", UNAVAILABLE);
+      }
+      answered = true;
+      await meter.addUsage(settings.model, result.usage);
+      const made = result.kind === "tool" && result.name === call.forceTool ? read(result.input) : null;
+      if (made === null) {
+        log(`${name}_unusable`);
+        return failed(200, "unusable", unusable);
+      }
+      if ("giveBack" in made) {
+        log(`${name}_withheld`);
+        await meter.refund(taken.charged);
+        return failed(200, "unusable", made.giveBack);
+      }
+      await meter.recordEnd("done");
+      return { status: 200, body: { ok: true, outcome: "done", ...made, credits: await meter.credits() } };
+    } catch {
+      log(`${name}_failed`);
+      // Once the AI has answered the credits are spent, so the words must not say they were given back.
+      if (answered) return failed(200, "unusable", unusable);
+      await meter.refund(taken.charged);
+      return failed(502, "unavailable", UNAVAILABLE);
+    }
+  }
+
+  async function describe(owner: Owner, raw: unknown): Promise<{ status: number; body: DescribeAnswer }> {
+    const refused = async (message: string, withCredits = true): Promise<{ status: number; body: DescribeAnswer }> => ({ status: 400, body: { ok: false, outcome: "refused", message, ...(withCredits ? { credits: await meter.credits() } : {}) } });
+    if (!isObject(raw) || !Array.isArray(raw.uploads) || raw.uploads.length === 0 || !raw.uploads.every((id) => typeof id === "string" && /^[a-z0-9]{8}$/.test(id))) return refused(NO_PHOTOS, false);
+    const ids = [...new Set(raw.uploads as string[])];
+    if (ids.length > ASK_LIMITS.maxDescribePhotos) return refused(TOO_MANY_PHOTOS);
+    const poor = await short(ASK_COSTS.describe);
+    if (poor) return { status: 429, body: poor };
+    const images: string[] = [];
+    for (const id of ids) {
+      const bytes = await editor.planPhoto(id, ASK_LIMITS.planPhotoPx);
+      if (!bytes) return refused(PHOTO_GONE);
+      images.push(toBase64(bytes));
+    }
+    const prompt = buildDescribePrompt({ ids, voice: await voiceGuide(), ownerVoice: (await editor.aiContext(owner)).voice });
+    const call = { ...prompt, tools: describeTools(ids), forceTool: DESCRIBE_TOOL, maxTokens: ASK_LIMITS.maxDescribeOutputTokens, images };
+    return paid(owner, "describe", call, DESCRIBE_UNUSABLE, (input) => {
+      const descriptions = readDescriptions(input, ids);
+      return descriptions.length === 0 ? null : { descriptions, message: "Read these, and change any that aren't right." };
+    });
+  }
+
+  async function tidy(owner: Owner, raw: unknown): Promise<{ status: number; body: TidyAnswer }> {
+    const refused = async (message: string, withCredits = true): Promise<{ status: number; body: TidyAnswer }> => ({ status: 400, body: { ok: false, outcome: "refused", message, ...(withCredits ? { credits: await meter.credits() } : {}) } });
+    if (!isObject(raw) || typeof raw.notes !== "string" || (raw.title !== undefined && typeof raw.title !== "string")) return refused("That wasn't understood.", false);
+    const notes = raw.notes.trim();
+    const title = (raw.title ?? "").trim();
+    if (notes === "") return refused(NO_NOTES);
+    if (notes.length > ASK_LIMITS.maxNotesChars) return refused(TIDY_TOO_LONG);
+    if (title.length > ASK_LIMITS.maxTidyTitleChars) return refused(TITLE_TOO_LONG);
+    const poor = await short(ASK_COSTS.tidy);
+    if (poor) return { status: 429, body: poor };
+    const prompt = buildTidyPrompt({ title, notes, voice: await voiceGuide(), context: await editor.aiContext(owner) });
+    const call = { ...prompt, tools: tidyTools(), forceTool: TIDY_TOOL, maxTokens: ASK_LIMITS.maxTidyOutputTokens, timeoutMs: ASK_LIMITS.tidyTimeoutMs };
+    return paid(owner, "tidy", call, TIDY_UNFIT, (input) => {
+      const post = readPost(input, notes);
+      if (post === "stray-address") return { giveBack: TIDY_STRAY };
+      return post === null ? null : { post, message: "Here is your post. Read it through before you save it." };
+    });
+  }
+
   /** The history step an ask makes: "your ask: <the first words>". */
   const askLabel = (text: string): string => {
     const one = text.replace(/\s+/g, " ").trim();
@@ -386,14 +522,12 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
     };
 
+    if (result.name === HOURS_TOOL) return hoursOutcome(owner, key, body, earlier, result.input);
     if (result.name === SIZE_TOOL) return sizeOutcome(owner, key, body, earlier, result.input, data, structure, catalog !== undefined);
 
     if (result.name === ASK_TOOLS.question) {
       const question = oneLine(stringField(result.input, "question"), ASK_LIMITS.maxQuestionChars);
-      if (question === null) return unusable();
-      await kv.put(`askq:${key}`, JSON.stringify({ page: body.page, ask: earlier?.ask ?? body.ask, question }), { expirationTtl: ASK_LIMITS.holdSeconds });
-      await meter.recordEnd("question");
-      return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question });
+      return question === null ? unusable() : askBack(key, body, earlier, question);
     }
 
     if (result.name === ASK_TOOLS.cannot) {
@@ -426,6 +560,50 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const done = applied.data !== null && "changed" in applied.data ? applied.data : { count: 0, changed: [] };
     const { changed } = done;
     const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : `Done: ${plural(changed.length, "change", "changes")}, not yet published.`;
+    await meter.recordEnd("done");
+    return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
+  }
+
+  /** One question back, held so the owner's answer goes with the first ask. */
+  async function askBack(key: string, body: Body, earlier: { ask: string } | undefined, question: string): Promise<{ status: number; body: AskAnswer }> {
+    await kv.put(`askq:${key}`, JSON.stringify({ page: body.page, ask: earlier?.ask ?? body.ask, question }), { expirationTtl: ASK_LIMITS.holdSeconds });
+    await meter.recordEnd("question");
+    return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question });
+  }
+
+  /** Today (YYYY-MM-DD) in the site's time zone; UTC if the zone is not one Intl knows. */
+  function today(): string {
+    try {
+      return todayIn(deps.timeZone, now());
+    } catch {
+      return now().toISOString().slice(0, 10);
+    }
+  }
+
+  /** A day off or different hours the AI read from the ask (build 12): checked and saved exactly as the closure screen's, as this ask's one step. Its page is not needed: the hours belong to the whole site. */
+  async function hoursOutcome(owner: Owner, key: string, body: Body, earlier: { ask: string } | undefined, input: unknown): Promise<{ status: number; body: AskAnswer }> {
+    const known = isObject(input) && Object.keys(input).every((name) => ["from", "to", "closed", "opens", "closes", "announce"].includes(name));
+    if (!known || typeof input.closed !== "boolean") {
+      log("ask_unusable");
+      return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
+    }
+    const { from, to, closed, opens, closes, announce } = input;
+    if (!closed && (typeof opens !== "string" || typeof closes !== "string")) {
+      const days = isDay(from) && isDay(to) && from <= to ? ` on ${formatDates(from, to, today())}` : "";
+      return askBack(key, body, earlier, `What time do you open and close${days}?`);
+    }
+    const saved = await editor.saveClosure(owner, { entry: closed ? { from, to, closed: true } : { from, to, opens, closes }, ...(announce === true ? { announce: {} } : {}) }, { fromAsk: true, label: askLabel(body.ask) });
+    if (saved.isError || saved.data === null || !("closure" in saved.data)) {
+      const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
+      if (problems.length === 1 && problems[0] === GITHUB_DOWN) return reply(502, { ok: false, outcome: "unavailable", message: GITHUB_DOWN });
+      return reply(200, { ok: false, outcome: "refused", message: "That change can't be made as asked, so nothing changed.", problems });
+    }
+    await kv.delete(`askq:${key}`);
+    const done: ClosureSaveData = saved.data;
+    // Each change by the key the editor knows a document's field by ("settings:business/specialHours"); the announcement's words and last day are one.
+    const changed = done.changed.filter((item) => !(item.pointer === "/endsOn" && done.changed.some((other) => other.pointer === "/text"))).map((item) => ({ pointer: `${item.page}${item.pointer}`, label: item.label }));
+    const said = !done.announced ? "" : done.showsHours ? " The announcement at the top of your site says so too." : " Your site doesn't show opening hours, so the announcement at the top says it.";
+    const message = changed.length === 0 ? "Your site already says that, so nothing changed." : `Done: ${done.closure}, not yet published.${said}`;
     await meter.recordEnd("done");
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
   }
@@ -733,6 +911,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   return {
     ask,
     suggest,
+    describe,
+    tidy,
     build,
 
     async cancel(owner: Owner): Promise<{ status: number; body: AskDropAnswer }> {
@@ -797,6 +977,8 @@ export function createAsk(given: AskDeps): AskService {
     ...(big ? { big } : {}),
     ask: (owner, body) => within((session) => session.ask(owner, body)),
     suggest: (owner, body) => within((session) => session.suggest(owner, body)),
+    describe: (owner, body) => within((session) => session.describe(owner, body)),
+    tidy: (owner, body) => within((session) => session.tidy(owner, body)),
     build: (owner, body) => within((session) => session.build(owner, body)),
     cancel: (owner) => within((session) => session.cancel(owner)),
     drop: (owner) => within((session) => session.drop(owner)),

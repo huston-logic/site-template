@@ -433,6 +433,8 @@ class GitHubHttp {
 export interface WorldOptions {
   /** Catalog editing on (its routes exist; the site holds a few pieces). */
   catalog?: boolean;
+  /** The owner may add a review (`editor.editMode.reviews`). */
+  reviews?: boolean;
   /** Turns the editor's cache of blob texts off, so a request starts with nothing cached (the default: cold). */
   files?: Record<string, string>;
 }
@@ -473,6 +475,8 @@ export class World {
       uploads: { ...DEFAULT_UPLOADS, enabled: true, bucket: "example-site-uploads" },
       editMode: true,
       catalog: options.catalog === true,
+      reviews: options.reviews === true,
+      nudges: { enabled: true, country: "US" },
       ask: { ...DEFAULT_ASK_SETTINGS, enabled: true, bigAsks: { perMonth: 2, selfServe: false } },
       workersSubdomain: "acct",
       dailyChangeLimit: 50,
@@ -510,6 +514,11 @@ export class World {
       if (url.host.endsWith(".workers.dev")) {
         this.counter.fetched("preview (workers.dev)", "site-version.json");
         return new Response("not built yet", { status: 404 });
+      }
+      // An owner's own link, for the link check: HEAD refused, so GET is asked too.
+      if (url.host === "links.example.org") {
+        this.counter.fetched("outside links", request.method);
+        return new Response(null, { status: request.method === "HEAD" ? 405 : 200 });
       }
       this.counter.fetched(url.host, "unexpected");
       this.problems.push(`${request.method} ${url.host}${url.pathname}: a host the harness does not know`);

@@ -33,6 +33,8 @@ export interface WorkerSiteConfig extends AutoReplyConfig {
   giftCardRedemption?: boolean;
   /** The monthly note's Google readers (owner home spec, C3); optional so an older fixture still compiles. */
   reports?: { ga4PropertyId: string | null; searchConsoleSite: string | null };
+  /** Things with a last day come down on their own (worker/timed.ts). Optional so an older fixture still compiles; missing means off. */
+  timed?: { rebuild: boolean };
   /** Optional so an older fixture still compiles; missing means the brand comes from brand.json and the editor may change it. */
   fixedBrand?: boolean;
   /** Optional so an older fixture still compiles; missing means the menu is page data and the editor may change it. */
@@ -78,6 +80,10 @@ export interface EditorSiteConfig {
     enabled: boolean;
     /** Catalog editing: optional so an older fixture still compiles; missing means off. */
     catalog?: { enabled: boolean };
+    /** The owner may add a review: optional so an older fixture still compiles; missing means off. */
+    reviews?: boolean;
+    /** The site's questions to its owner: optional so an older fixture still compiles; missing means on, for the US (the default). */
+    nudges?: { enabled: boolean; country: string };
     ai?: Partial<Omit<AskSettings, "bigAsks">> & { bigAsks?: Partial<BigAsksSettings> };
     /** Try-it mode: optional, partial-friendly; needs neither the editor nor Edit mode. */
     tryIt?: Partial<Omit<TryItSettings, "ai">> & { ai?: Partial<TryItAiSettings> };
@@ -118,6 +124,14 @@ export interface EditorConfig {
   editMode: boolean;
   /** Catalog editing (`editor.editMode.catalog.enabled`): true only while Edit mode is on too. */
   catalog: boolean;
+  /** Booking is set up (`booking`): with a booking section on a live page, Quick changes offers its job. */
+  booking: boolean;
+  /** Payments are set up (`payments`): with a gift card section on a live page, Quick changes offers its job. */
+  giftCards: boolean;
+  /** The owner may add a review (`editor.editMode.reviews`): true only while Edit mode is on too. */
+  reviews: boolean;
+  /** The site's questions to its owner (`editor.editMode.nudges`): `enabled` is true only while Edit mode is on too; `country` picks the holidays (src/nudges/holidays.ts). */
+  nudges: { enabled: boolean; country: string };
   /** The ask box (`editor.editMode.ai`), resolved: `enabled` is true only while the editor and Edit mode are on too. The Worker also needs ANTHROPIC_API_KEY. */
   ask: AskSettings;
 }
@@ -174,6 +188,8 @@ export interface WorkerConfig {
   editor: EditorConfig;
   /** Optional so an older fixture still compiles; missing means try-it mode is off. */
   tryIt?: TryItConfig;
+  /** The `timed` setting (worker/timed.ts). Optional so an older fixture still compiles; missing means off. */
+  timed?: { rebuild: boolean };
   /** The monthly note's Google settings, for the owner's Connections page only; null when the site has none. */
   reports?: { ga4PropertyId: string | null; searchConsoleSite: string | null } | null;
 }
@@ -225,6 +241,10 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     fixedMenu: config.fixedMenu === true,
     editMode,
     catalog: editMode && editor?.editMode?.catalog?.enabled === true,
+    booking: Boolean(config.booking),
+    giftCards: Boolean(config.payments),
+    reviews: editMode && editor?.editMode?.reviews === true,
+    nudges: { enabled: editMode && editor?.editMode?.nudges?.enabled !== false, country: editor?.editMode?.nudges?.country ?? "US" },
     ask: { ...DEFAULT_ASK_SETTINGS, ...(editor?.editMode?.ai ?? {}), bigAsks: { ...DEFAULT_BIG_ASKS, ...(editor?.editMode?.ai?.bigAsks ?? {}) }, enabled: editMode && editor?.editMode?.ai?.enabled === true },
   };
 }
@@ -267,6 +287,7 @@ export function buildWorkerConfig(config: WorkerSiteConfig): WorkerConfig {
     timeZone: config.business.timeZone ?? "UTC",
     editor: buildEditorConfig(config),
     tryIt: buildTryItConfig(config),
+    timed: { rebuild: config.timed?.rebuild === true },
     reports: config.reports ? { ga4PropertyId: config.reports.ga4PropertyId, searchConsoleSite: config.reports.searchConsoleSite } : null,
   };
 }

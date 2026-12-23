@@ -32,15 +32,19 @@ export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 
 // The Worker's fakes are loaded by a variable path, so the site's type check (which leaves worker/ to its own tsconfig) does not read them.
 export interface OwnerRig {
-  t: { github: { merge(change: number): void; pulls: readonly { mergeCommitSha: string | null }[] }; assets: { commit: string | null } };
+  t: { now: { value: Date }; github: { merge(change: number): void; pulls: readonly { mergeCommitSha: string | null }[] }; assets: { commit: string | null; fetch(request: Request | globalThis.Request): Promise<Response> } };
   handle(request: Request | globalThis.Request): Promise<Response>;
 }
 export interface RigOptions {
   ai?: { monthlyCredits?: number; dailyCredits?: number; bigAsks?: { perMonth: number; selfServe?: boolean } };
-  site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean };
+  site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean; reviews?: boolean };
   /** A scripted mock big build runner (worker/editor/edit-mode/ask/big-build.ts). */
   bigRunner?: unknown;
   assets?: { fetch(request: Request | globalThis.Request): Promise<Response> };
+  /** Turns the site's questions on, for this country's holidays (US when it names none). */
+  nudges?: { country?: string };
+  /** The Worker's clock (ISO); it stands still. */
+  now?: string;
 }
 interface Rigs {
   makeOwnerRig(pages: Record<string, string>, options?: RigOptions): Promise<OwnerRig>;
@@ -340,7 +344,7 @@ export async function typingBox(page: Page, touch: boolean): Promise<Locator> {
   if (touch) {
     const card = page.getByRole("dialog").filter({ has: page.locator("[contenteditable]") });
     await expect(card).toBeVisible();
-    const box = card.getByRole("textbox");
+    const box = card.locator("[contenteditable]");
     await expect(box).toBeFocused();
     return box;
   }
@@ -396,6 +400,16 @@ export async function closeChanges(page: Page): Promise<void> {
   await expect(sheet(page, "Your changes")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.sheet")).toBeHidden();
+}
+
+/** The screen Publish ends on when nothing is worth a line. */
+export const READY = "Ready to publish";
+/** Publish in the bar, to the one screen before publishing: "Ready to publish", or "Before you publish" where the check has something to say about the site's own words (an example's placeholder, say). */
+export async function toReview(page: Page, touch: boolean): Promise<Locator> {
+  await activate(page, page.getByRole("region", { name: /^Edit mode/ }).getByRole("button", { name: "Publish" }), touch);
+  const next = page.getByRole("dialog", { name: /^(Before you publish|Ready to publish)$/ });
+  await expect(next).toBeVisible({ timeout: 15_000 });
+  return next;
 }
 
 /** On a photo's screen, Choose a photo and the file picked in the chooser it opens. */
@@ -454,6 +468,42 @@ export function expectNoWrites(seen: PwRequest[]): void {
   expect(seen.filter((r) => r.method() !== "GET" && r.method() !== "HEAD").map((r) => `${r.method()} ${r.url()}`)).toEqual([]);
 }
 
+/**
+ * Opens `address`, which ends in a job's fragment, and once its screen (`title`) is up writes the fragment back into the address, as the
+ * page's own start-up does when it is late (the framework writes the address it was loaded with once more). The address must end clean
+ * and the job must not run again: not now, not after a reload (even one that is faster than the clean-up), not on Back.
+ */
+export async function comesBack(page: Page, address: string, title: string): Promise<void> {
+  const screen = sheet(page, title);
+  const bar = page.getByRole("region", { name: /^Edit mode/ });
+  const clean = (): Promise<void> => expect.poll(() => page.evaluate(() => location.hash)).toBe("");
+  const back = (reload: boolean): Promise<void> => page.evaluate(([to, again]) => { history.replaceState(history.state, "", to as string); if (again) location.reload(); }, [address, reload] as const);
+  const plain = async (): Promise<void> => {
+    await expect(bar).toBeVisible();
+    await clean();
+    // Longer than the editor takes to open a job.
+    await page.waitForTimeout(600);
+    await expect(page.locator("dialog.sheet")).toBeHidden();
+  };
+  await page.goto(address);
+  await expect(screen).toBeVisible();
+  await clean();
+  await back(false);
+  await clean();
+  await expect(screen).toBeVisible();
+  await page.keyboard.press("Escape");
+  await plain();
+  await page.reload();
+  await plain();
+  const loaded = page.waitForEvent("load");
+  await back(true);
+  await loaded;
+  await plain();
+  await page.goto("/contact");
+  await page.goBack();
+  await plain();
+}
+
 /** The page's visible sections, by block type, in the order they show. */
 export const order = (page: Page): Promise<string[]> =>
   page.locator("[data-hl-page] > [data-hl-b]").evaluateAll((nodes) => nodes.filter((n) => getComputedStyle(n).display !== "none").map((n) => n.getAttribute("data-block") ?? ""));
@@ -498,7 +548,13 @@ export async function drawPhotoPage(page: Page, path: string): Promise<void> {
 }
 
 /** A solid PNG of the given size (a see-through logo-sized rectangle with a dark bar), made here so no file needs to be kept. */
-export function makePng(width: number, height: number): Buffer {
+export const makePng = (width: number, height: number): Buffer => drawPng(width, height, (_, y) => (y > height / 3 && y < (2 * height) / 3 ? [0x1e, 0x4f, 0xa3, 0xff] : [0, 0, 0, 0]));
+
+/** A flat photo whose one busy part, its subject, is a checked band across the top. */
+export const subjectAtTop = (width: number, height: number): Buffer => drawPng(width, height, (x, y) => (y < height / 5 && ((x >> 3) + (y >> 3)) % 2 === 0 ? [0x20, 0x20, 0x20, 0xff] : [0xd8, 0xd0, 0xc4, 0xff]));
+
+/** A PNG with the color `at` gives each of its pixels. */
+export function drawPng(width: number, height: number, at: (x: number, y: number) => readonly number[]): Buffer {
   const crcTable = Array.from({ length: 256 }, (_, n) => {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -525,10 +581,7 @@ export function makePng(width: number, height: number): Buffer {
   const rows: Buffer[] = [];
   for (let y = 0; y < height; y++) {
     const row = Buffer.alloc(1 + width * 4);
-    for (let x = 0; x < width; x++) {
-      const bar = y > height / 3 && y < (2 * height) / 3;
-      row.set(bar ? [0x1e, 0x4f, 0xa3, 0xff] : [0, 0, 0, 0], 1 + x * 4);
-    }
+    for (let x = 0; x < width; x++) row.set(at(x, y), 1 + x * 4);
     rows.push(row);
   }
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0))]);
@@ -580,15 +633,15 @@ async function rearrangeDemo(page: Page, types: readonly string[], path: string)
 }
 
 /** The owner's editor on a made-up page of `types` (after a hero), over the rig, with nothing of the site's own pages involved. */
-export async function openOwnerDemo(page: Page, browserName: string, types: readonly string[], options: RigOptions & { /** Changes the Worker's copy of the sections (not the page's HTML). */ fileBlocks?: (blocks: { type: string; content: Record<string, unknown> }[]) => unknown[]; /** Changes the page's DOM after the sections are gathered and before the editor starts. */ domTweak?: (page: Page) => Promise<void> } = {}): Promise<OwnerRig> {
-  const { fileBlocks, domTweak, ...rigOptions } = options;
+export async function openOwnerDemo(page: Page, browserName: string, types: readonly string[], options: RigOptions & { /** Changes the Worker's copy of the sections (not the page's HTML). */ fileBlocks?: (blocks: { type: string; content: Record<string, unknown> }[]) => unknown[]; /** Changes the page's DOM after the sections are gathered and before the editor starts. */ domTweak?: (page: Page, rig: OwnerRig) => Promise<void>; /** More files of the site's repo (a blog's). */ files?: Record<string, string> } = {}): Promise<OwnerRig> {
+  const { fileBlocks, domTweak, files, ...rigOptions } = options;
   const blocks = showcaseBlocksOf(types);
   const demo = { path: "/edit-demo", title: "Edit demo", description: "A page made to try Edit mode.", status: "live", blocks: fileBlocks ? fileBlocks(blocks) : blocks };
-  const rig = await makeRig({ ...pageFiles(), "src/content/pages/edit-demo.json": `${JSON.stringify(demo, null, 2)}\n` }, { assets, ...rigOptions });
+  const rig = await makeRig({ ...pageFiles(), ...files, "src/content/pages/edit-demo.json": `${JSON.stringify(demo, null, 2)}\n` }, { assets, ...rigOptions });
   await webkitHeaders(page, browserName);
   await routeOwner(page, rig);
   await rearrangeDemo(page, types, "/edit-demo");
-  if (domTweak) await domTweak(page);
+  if (domTweak) await domTweak(page, rig);
   await page.addScriptTag({ url: "/owner/edit/editor.js" });
   return rig;
 }
@@ -608,4 +661,38 @@ export async function openTryDemo(page: Page, browserName: string, types: readon
   });
   await rearrangeDemo(page, types, "/try-demo");
   await page.addScriptTag({ url: "/_try-it/editor.js" });
+}
+
+/** The footer's phone opens "Phone, email and address" (every page shows it): the new number, Save, and the sheet is closed. */
+export async function changeFooterPhone(page: Page, phone: Locator, touch: boolean, number: string): Promise<void> {
+  const view = await openThing(page, phone, touch, "Phone, email and address");
+  await view.getByLabel("Phone", { exact: true }).fill(number);
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(view.locator(".savebar").getByText("Saved, not published.", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+}
+
+/** Walks a new item's lines in the card: one word (and its place) in each, Next until Done, and waits until it is kept. */
+export async function fillNewItem(page: Page, touch: boolean, words = "Fresh words"): Promise<void> {
+  const card = page.locator("dialog.card[open]");
+  for (let line = 1; line < 10; line++) {
+    await expect(card.locator(":focus")).toHaveCount(1);
+    const label = await card.locator("#hl-card-label").innerText();
+    await page.keyboard.type(`${words} ${line}`);
+    const done = card.getByRole("button", { name: /^(Next|Done)$/ });
+    const last = (await done.innerText()) === "Done";
+    await press(done, touch);
+    if (last) break;
+    await expect(card.locator("#hl-card-label")).not.toHaveText(label);
+  }
+  await expect(card).toHaveCount(0);
+}
+
+/** An answer held back until the test lets it go: a wait in milliseconds is over too soon on a busy machine. */
+export async function holdBack(page: Page, url: string): Promise<{ letGo: () => void }> {
+  let letGo = (): void => undefined;
+  const held = new Promise<void>((go) => { letGo = go; });
+  await page.route(url, async (route) => { await held; await route.fallback(); });
+  return { letGo };
 }

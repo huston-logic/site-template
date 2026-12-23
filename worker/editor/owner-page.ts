@@ -1,10 +1,12 @@
 // The owner page and the sign-in consent page: pure functions, data in and an HTML string out. No inline scripts, no external
 // resources, no style attributes. The home page carries one same-origin script tag (the upload form's progress). Every interpolated value goes through escapeHtml.
 
+import type { QuickJob } from "../../src/edit-mode/capabilities.ts";
 import { escapeHtml } from "../html.ts";
 import type { ConnectionRow } from "./connections.ts";
 import type { AskUsage } from "./edit-mode/ask/contract.ts";
 import type { ChangeView, ProposalView, UploadView } from "./views.ts";
+import { NUDGE_SMALL, type Nudge } from "../../src/nudges/rules.ts";
 import { AGENCY_NAME } from "./words.ts";
 
 export type { ChangeView, ProposalView, UploadView };
@@ -54,8 +56,16 @@ export interface HomeData extends PageBase {
   uploads?: UploadsSection;
   /** True while Edit mode is on: the page offers the "Edit this site" link. */
   editMode?: boolean;
+  /** The first of the Quick changes jobs, offered as links between "Edit this site" and the other tiles while Edit mode is on. */
+  jobs?: QuickJob[];
   /** The ask box's month so far, only while the box is on: counts and an estimate, never words. */
   ask?: { usage: AskUsage; monthlyCredits: number };
+  /** The site's questions (src/nudges/), at most two; with none the page has no card. */
+  nudges?: Nudge[];
+  /** An answer on this page has just made a draft (`/owner?saved=draft`): one line says it is not published. */
+  saved?: boolean;
+  /** What an answer that only records something did, in fixed words. */
+  said?: string;
 }
 
 export interface ConnectionsData extends PageBase {
@@ -250,8 +260,13 @@ progress{width:100%;height:.75rem;accent-color:${green}}
 .files{display:flex;flex-wrap:wrap;gap:.75rem;list-style:none;margin:0 0 1rem}
 .files li{width:9rem}
 .files p{margin:.25rem 0 0;font-weight:600;font-size:.875rem;overflow-wrap:anywhere}
+.quick-card{margin:.75rem 0}
+.quick{display:grid;grid-template-columns:1fr;gap:.5rem;list-style:none}
+@media (min-width:40rem){.quick{grid-template-columns:1fr 1fr}.quick-card{margin:1rem 0}}
+.quick li{display:flex}
+.quick .btn{width:100%;justify-content:flex-start;padding:.625rem .875rem}
 .tiles{display:grid;grid-template-columns:1fr;gap:.75rem;margin:0}
-@media (min-width:40rem){.tiles{grid-template-columns:1fr 1fr;gap:1rem}}
+@media (min-width:40rem){.tiles{grid-template-columns:1fr 1fr;gap:1rem}.tiles.lead{grid-template-columns:1fr}.tiles.rest{grid-template-columns:1fr 1fr 1fr}}
 .tile{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:5.5rem;transition:border-color .15s,background-color .15s}
 .tile:hover{border-color:${ink}}
 .tile:focus-within{outline:3px solid ${rust};outline-offset:2px}
@@ -271,7 +286,7 @@ progress{width:100%;height:.75rem;accent-color:${green}}
 `;
 }
 
-function layout({ title, siteName, email, theme, body, wide }: { title: string; siteName: string; email?: string; theme: ThemeColors; body: string; wide?: boolean }): string {
+function layout({ title, siteName, email, theme, body, wide, css = "" }: { title: string; siteName: string; email?: string; theme: ThemeColors; body: string; wide?: boolean; css?: string }): string {
   const cls = wide ? "wrap wide" : "wrap";
   return `<!doctype html>
 <html lang="en">
@@ -280,7 +295,7 @@ function layout({ title, siteName, email, theme, body, wide }: { title: string; 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>${e(title)} | ${e(siteName)}</title>
-<style>${styles(theme)}</style>
+<style>${styles(theme)}${css}</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -300,7 +315,7 @@ ${wide ? body : `<div class="sheet">\n${body}\n</div>`}
 `;
 }
 
-const wrap = (base: PageBase, title: string, body: string, wide = false): string => layout({ title, siteName: base.siteName, email: base.email, theme: base.theme, body, wide });
+const wrap = (base: PageBase, title: string, body: string, wide = false, css = ""): string => layout({ title, siteName: base.siteName, email: base.email, theme: base.theme, body, wide, css });
 
 function postForm(action: string, fields: Record<string, string>, label: string, primary: boolean): string {
   const hidden = Object.entries(fields)
@@ -468,14 +483,71 @@ const HOME_SCREEN_TIP = `<details class="tip">
 </details>
 `;
 
-function homeTiles(editMode: boolean): string {
+/** The four tiles. With a card (the site's questions, Quick changes), "Edit this site" comes first and full width, then the cards, then the other three. */
+function homeTiles(editMode: boolean, cards: string): string {
   const tile = (href: string, name: string, line: string, tone?: string): string => `<li class="card tile"${tone ? ` data-tone="${tone}"` : ""}><h2><a href="${e(href)}">${e(name)}</a></h2><p>${e(line)}</p></li>`;
-  return `<ul class="tiles plain" role="list">
-${editMode ? tile("/owner/edit", "Edit this site", "Change words and photos right on your pages, then publish with one button.", "lead") : tile("#waiting", "Edit this site", "Edit mode isn't on for this site yet.", "quiet")}
-${tile("/owner/guide", "Your guide", "How your site works and how to change it.")}
-${tile("/owner/notes", "Your notes", "A short note on your site each month.")}
-${tile("/owner/connections", "Connections", "What is connected to your site.")}
+  const list = (kind: string, items: string): string => `<ul class="tiles ${kind}plain" role="list">
+${items}
 </ul>`;
+  const first = editMode ? tile("/owner/edit", "Edit this site", "Change words and photos right on your pages, then publish with one button.", "lead") : tile("#waiting", "Edit this site", "Edit mode isn't on for this site yet.", "quiet");
+  const rest = `${tile("/owner/guide", "Your guide", "How your site works and how to change it.")}
+${tile("/owner/notes", "Your notes", "A short note on your site each month.")}
+${tile("/owner/connections", "Connections", "What is connected to your site.")}`;
+  if (cards === "") return list("", `${first}\n${rest}`);
+  return `${list("lead ", first)}
+${cards}${list("rest ", rest)}`;
+}
+
+/** "What do you want to do?": the most common jobs as plain links into Edit mode, then the whole list. Nothing when there is no job to offer. */
+function quickCard(jobs: QuickJob[]): string {
+  if (jobs.length === 0) return "";
+  const link = (href: string, words: string): string => `<li><a class="btn" href="${e(href)}">${e(words)}</a></li>`;
+  const jobHref = (job: QuickJob): string => {
+    // A job whose thing is on another page starts Edit mode there.
+    const to = job.where && job.where.page !== "/" ? `to=${encodeURIComponent(job.where.page)}&` : "";
+    return `/owner/edit?${to}job=${encodeURIComponent(job.id)}`;
+  };
+  return `<section class="card quick-card" aria-labelledby="quick-title">
+<h2 id="quick-title">What do you want to do?</h2>
+<ul class="quick" role="list">
+${jobs.map((job) => link(jobHref(job), job.words)).join("\n")}
+${link("/owner/edit?job=list", "More things you can do")}
+</ul>
+</section>
+`;
+}
+
+/** Sent only with the card, so a home with no question is the same page as before. */
+const NUDGE_CSS = ".ask-head{margin-top:1.5rem}\n.questions{margin:0 0 1.5rem}\n.questions h3{font-size:1.1875rem}\n.questions summary{min-height:44px;padding:.6rem 0;font-weight:600;cursor:pointer}\n";
+
+/** Said once: uploads.js takes the flag out of the address, so a reload does not repeat it. */
+const savedNote = (text: string): string => `<p class="results" id="saved-note" role="status">${e(text)}</p>\n`;
+const SAVED_NOTE = savedNote("Saved, not published. Choose Edit this site to publish it.");
+
+/** "A quick question": each answer is its own small form, so it works with no script. The first answer is the likely one. */
+function nudgeCard(nudges: readonly Nudge[]): string {
+  if (nudges.length === 0) return "";
+  const item = (nudge: Nudge): string => {
+    const { id, question, data } = nudge;
+    const answers = nudge.onHome ?? nudge.answers;
+    const lines = data?.hours === undefined ? "" : `\n<p class="muted">${data.hours.split("\n").map(e).join("<br>")}</p>`;
+    const forms = answers
+      .map(
+        (answer, at) =>
+          `<form method="post" action="/owner/nudge"><input type="hidden" name="nudge" value="${e(id)}"><input type="hidden" name="answer" value="${e(answer.id)}"><button class="btn${at === 0 ? " primary" : ""}" type="submit" aria-label="${e(`${answer.label}: ${question}`)}">${e(answer.label)}</button></form>`,
+      )
+      .join("");
+    return `<div class="card wait">
+<h3>${e(question)}</h3>${lines}
+<p class="muted">${e(NUDGE_SMALL)}</p>
+<div class="actions">${forms}</div>
+</div>`;
+  };
+  return `<h2 class="ask-head">A quick question</h2>
+<div class="questions">
+${item(nudges[0])}
+${nudges.slice(1).map((nudge) => `<details>\n<summary>One more question</summary>\n${item(nudge)}\n</details>\n`).join("")}</div>
+`;
 }
 
 export function renderOwnerHome(data: HomeData): string {
@@ -491,10 +563,10 @@ export function renderOwnerHome(data: HomeData): string {
       : data.changes.length === 0
         ? `<p class="quiet">No changes yet.</p>`
         : `<div class="panel"><ol class="list" role="list">${data.changes.map(changeItem).join("\n")}</ol></div>`;
-  const tiles = homeTiles(data.editMode === true);
+  const tiles = homeTiles(data.editMode === true, `${nudgeCard(data.nudges ?? [])}${data.editMode === true ? quickCard(data.jobs ?? []) : ""}`);
   const ask = data.ask ? askSection(data.ask) : "";
   const body = `<h1>Your site</h1>
-${tiles}
+${data.saved ? SAVED_NOTE : data.said ? savedNote(data.said) : ""}${tiles}
 ${HOME_SCREEN_TIP}<div class="split">
 <div>
 <div class="sec">
@@ -520,8 +592,8 @@ ${ask}<div class="sec">
 </div>
 </div>
 </div>`;
-  const script = data.uploads && !data.uploads.notSetUp ? `\n<script src="/owner/uploads.js" defer></script>` : "";
-  return wrap(data, "Owner page", body + script, true);
+  const script = data.saved || data.said || (data.uploads && !data.uploads.notSetUp) ? `\n<script src="/owner/uploads.js" defer></script>` : "";
+  return wrap(data, "Owner page", body + script, true, data.nudges && data.nudges.length > 0 ? NUDGE_CSS : "");
 }
 
 function confirmFiles(proposal: ProposalView): string {

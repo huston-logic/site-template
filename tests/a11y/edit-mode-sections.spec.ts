@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
 import { partHeading } from "../../src/edit-mode/owner-words";
-import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_TEXT, sheet, SITE, type OwnerRig, openMore, SECOND_PART, asText, fromChanges } from "./edit-sheet-support";
+import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_TEXT, sheet, type OwnerRig, openMore, SECOND_PART, asText, fromChanges, toReview } from "./edit-sheet-support";
 
 // Edit mode's sections and new pages in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S9), at
 // phone width, as the sheet shows them since build 5: a tap on a section's words opens the sheet, whose "This section" and "This page"
@@ -109,13 +109,12 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     dlg = await newRows(page, heroHeading, touch);
     await press(dlg.getByRole("button", { name: "Page", exact: true }), touch);
     const form = sheet(page, "New page");
-    await form.getByLabel("Page name").fill("Our process");
+    await form.getByLabel("What is the page about?").fill("Our process");
     await expect(form.getByText("Its address will be /our-process")).toBeVisible();
-    await form.getByLabel("Title for search (max 60)").fill("Our process");
-    await form.getByLabel("Description for search (50 to 160)").fill("How I work with you, from the first call to the finished job, with the steps in between.");
-    // A fixed menu offers no menu choice at all; any other site puts the page in its menu.
-    if (SITE.fixedMenu) await expect(form.getByLabel("Show it in the menu")).toHaveCount(0);
-    else await form.getByLabel("Show it in the menu").check();
+    await form.getByLabel("Title on Google").fill("Our process");
+    await form.getByLabel("The line under the title").fill("How I work with you, from the first call to the finished job, with the steps in between.");
+    // The page's name is its name in the menu too: there is no choice to make.
+    await expect(form.getByLabel("Show it in the menu")).toHaveCount(0);
     await axeClean(page);
     await press(form.getByRole("button", { name: "Make the page" }), touch);
     await expect(page).toHaveURL(/\/our-process$/);
@@ -139,19 +138,19 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     // Back to the home page, where the sheet offers a way to the new page; then review, publish and watch it go live.
     await press(note.getByRole("link", { name: "Back to the home page" }), touch);
     await expect(page).toHaveURL(/\/$/);
-    await expect(bar.getByText(/changes?$/)).toBeVisible();
+    await expect(bar.getByText(/\d+ changes?$/)).toBeVisible();
     dlg = await pageRows(page, heroHeading, touch);
     await expect(dlg.getByRole("button", { name: /^Our process/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
 
-    await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
-    const review = page.getByRole("dialog", { name: "Review your changes" });
+    // Some of the new parts' example words are still there: the check says so above the changes, and never blocks.
+    const review = await toReview(page, touch);
     await expect(review).toContainText("Our process");
     await expect(review).toContainText("What people ask first");
     await axeClean(page);
     await page.clock.install();
-    await activate(page, review.getByRole("button", { name: "Publish" }), touch);
+    await activate(page, review.getByRole("button", { name: "Publish anyway" }), touch);
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
     // While a change is being published the sections cannot change: the sheet's rows say so and do nothing.
     dlg = await sectionRows(page, heroHeading, touch);
@@ -165,10 +164,10 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
     rig.t.assets.commit = rig.t.github.pulls[0].mergeCommitSha;
     await page.clock.fastForward(16_000);
-    await expect(bar.getByText("Live! Change 1 is on your site.")).toBeVisible();
+    await expect(bar.getByText("It's live.")).toBeVisible();
 
     await fromChanges(page, "Undo last change", touch);
-    const undo = page.getByRole("dialog", { name: "Review your changes" });
+    const undo = page.getByRole("dialog", { name: "Ready to publish" });
     await expect(undo).toBeVisible();
     await activate(page, undo.getByRole("button", { name: "Publish" }), touch);
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();

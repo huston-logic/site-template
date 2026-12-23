@@ -2,10 +2,12 @@ import type { Fields } from "../blocks/schema.ts";
 import type { Context } from "../blocks/validate.ts";
 import { checkFields, isRecord } from "./check.ts";
 
-import { ADDRESS_LINES_MAX, ADDRESS_LINE_MAX, SERVICE_AREA_MAX, SOCIAL_MAX, SOCIAL_NETWORKS, WEEKDAYS, checkHours, checkSocial, formatHours } from "./business-facts.ts";
+import { ADDRESS_LINES_MAX, ADDRESS_LINE_MAX, SERVICE_AREA_MAX, SOCIAL_MAX, SOCIAL_NETWORKS, WEEKDAYS, checkHours, checkSocial, formatHours, isEmail, isPhone } from "./business-facts.ts";
 import type { Hours, SocialNetwork } from "./business-facts.ts";
+import { specialHoursShapeProblems, type SpecialHours } from "./special-hours.ts";
+import { AREAS } from "../edit-mode/owner-words.ts";
 
-export { SOCIAL_NETWORKS, WEEKDAYS, formatHours };
+export { SOCIAL_NETWORKS, WEEKDAYS, formatHours, isEmail, isPhone };
 export type { DayHours, Hours, SocialNetwork, Weekday } from "./business-facts.ts";
 
 export type BusinessData = {
@@ -16,6 +18,8 @@ export type BusinessData = {
   /** Where the business works, for the AI only (up to 120 characters); shown on no page. */
   serviceArea?: string;
   hours: Hours | null;
+  /** Days off and days with different hours (special-hours.ts); missing means none. */
+  specialHours?: SpecialHours[];
   hoursNote?: string;
   social: { network: SocialNetwork; url: string }[];
   /** https:// links to the business's listings (Google Business Profile, Yelp, Bing Places). */
@@ -25,10 +29,8 @@ export type BusinessData = {
 };
 
 const WHERE = "business.json";
-const KEYS = ["name", "phone", "email", "address", "serviceArea", "hours", "hoursNote", "social", "listings", "staffedLocation"];
+const KEYS = ["name", "phone", "email", "address", "serviceArea", "hours", "specialHours", "hoursNote", "social", "listings", "staffedLocation"];
 const PLACEHOLDER = /\[\[[^\]]+\]\]/;
-const PHONE_CHARS = /^[0-9 +()\-.]+$/;
-const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
 /** The plain names of the business fields, shared by the validator's messages and the editor's change list. */
 export const BUSINESS_LABELS = {
@@ -36,11 +38,12 @@ export const BUSINESS_LABELS = {
   phone: "Phone",
   email: "Email",
   address: "Address lines",
-  serviceArea: "Service area",
+  serviceArea: AREAS,
   addressLine: "Address line",
   hours: "Hours",
   opens: "Opens",
   closes: "Closes",
+  specialHours: "Days off and different hours",
   hoursNote: "Hours note",
   social: "Social links",
   socialLink: "Social link",
@@ -73,16 +76,6 @@ const TEXT_FIELDS: Fields = {
     },
   },
 };
-
-const digits = (value: string) => value.replace(/\D/g, "");
-
-/** True for a real phone number: digits, spaces and + ( ) - . only, 7 to 20 characters, at least 7 digits. */
-export function isPhone(value: string): boolean {
-  return value.length >= 7 && value.length <= 20 && PHONE_CHARS.test(value) && digits(value).length >= 7;
-}
-
-/** True for one plain email address. */
-export const isEmail = (value: string): boolean => EMAIL_RE.test(value);
 
 function isHttpsAddress(value: string): boolean {
   if (/[\s\u0000-\u001f]/.test(value)) return false;
@@ -150,11 +143,12 @@ export function validateBusiness(data: unknown, ctx: Context): string[] {
     const problem = checkHours(data["hours"]);
     if (problem !== null) out.push(`${WHERE}: ${problem}`);
   }
+  if (data["specialHours"] !== undefined) out.push(...specialHoursShapeProblems(data["specialHours"]).map((problem) => `${WHERE}: "specialHours": ${problem}`));
   return out;
 }
 
 /** A `tel:` link for a real phone number, or null (empty, a [[placeholder]] or not a phone number). Keeps a leading +. */
 export function telHref(phone: string): string | null {
   if (typeof phone !== "string" || PLACEHOLDER.test(phone) || !isPhone(phone)) return null;
-  return `tel:${phone.trim().startsWith("+") ? "+" : ""}${digits(phone)}`;
+  return `tel:${phone.trim().startsWith("+") ? "+" : ""}${phone.replace(/\D/g, "")}`;
 }

@@ -142,10 +142,11 @@ export async function captureShots({ outDir, browser, baseUrl }) {
       await dialog().waitFor({ timeout: 6000 });
     });
     await step("publish", async () => {
-      // The demo never publishes, so its Publish only says so; the review is the owner's.
+      // The demo publishes nothing, but its check and its review are the owner's.
       const review = page.getByRole("region", { name: "Edit mode", exact: true }).getByRole("button", { name: "Publish" });
       if (!(await review.isVisible().catch(() => false))) throw new Error("the demo has no review step");
       await review.tap();
+      await page.getByRole("dialog", { name: /^(Before you publish|Ready to publish)$/ }).waitFor({ timeout: 15_000 });
     });
   } finally {
     await context.close();

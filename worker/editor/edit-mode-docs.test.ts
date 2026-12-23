@@ -22,11 +22,11 @@ const state = async (t: UploadsEditor, path: string, docs: string[] = []): Promi
 const problems = (result: { data: unknown }): string[] => (result.data as { problems: string[] }).problems;
 const filesOnMain = (t: UploadsEditor) => t.github.filesOn("main");
 
-test("state lists a document's editable fields only when asked, only live ones, and leaves out the rest", async () => {
+test("state lists a document's editable fields only when asked (the announcement always), only live ones, and leaves out the rest", async () => {
   const t = site();
-  assert.equal((await state(t, "/")).docs?.length, 0);
+  assert.deepEqual((await state(t, "/")).docs?.map((d) => d.key), ["settings:notice"]);
   const s = await state(t, "/blog/example", [POST, TEAM, BUSINESS, "item:posts/nope", "item:videos/missing", "settings:brand", "nonsense"]);
-  assert.deepEqual(s.docs?.map((d) => d.key), [POST, TEAM, BUSINESS]);
+  assert.deepEqual(s.docs?.map((d) => d.key), [POST, TEAM, BUSINESS, "settings:notice"]);
   const post = s.docs?.find((d) => d.key === POST);
   assert.deepEqual(post?.fields.map((f) => f.pointer), ["/title", "/description"], "the example post holds no photo");
   assert.equal(post?.fields.find((f) => f.pointer === "/title")?.value, "[[Post title]]");
@@ -77,7 +77,7 @@ test("the business phone: saved, painted from the draft, and the validator's own
   assert.deepEqual(edit, { page: BUSINESS, pointer: "/phone", value: "555 0199", before: "555 0142", label: "Phone number" });
   const bad = await save(t, BUSINESS, "/phone", "call me maybe");
   assert.equal(bad.isError, true);
-  assert.equal(bad.text, "That doesn't look like a phone number.");
+  assert.equal(bad.text, "That doesn't look like a phone number. Use numbers, like 555 0142.");
   assert.equal((await state(t, "/")).draft.count, 1, "the refusal left the draft alone");
   const back = await save(t, BUSINESS, "/phone", "555 0142");
   assert.equal((back.data as EditSaveData).count, 0, "the original text drops the edit");

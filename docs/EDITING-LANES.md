@@ -30,10 +30,10 @@ There are three ways: by chat, by tapping the page, or by asking in the ask box.
 ### By tapping the page (Edit mode)
 
 1. Open your owner page and choose **Edit this site**.
-2. Tap a thing and it is ready to change. Tap words and the cursor is in them. Tap a photo, a section or a link and one sheet slides up from the bottom with its two or three choices. Every thing also has **Ask** and **More**. **More** holds the rest. It starts with the part of the page you tapped in (**Move up**, **Move down**, **Hide**, **Remove**, **How this part looks**), then big tiles with one word each: **Switch page**, **New**, **Files**, **Style** and **Business**. Each tile opens its own screen, with **Back** to return. **More** in the bar at the bottom is the same, for the whole page.
+2. Tap a thing and it is ready to change. Tap words and the cursor is in them. Tap a photo, a section or a link and one sheet slides up from the bottom with its two or three choices. Every thing also has **Ask** and **More**. **More** holds the rest. It starts with the part of the page you tapped in (**Move up**, **Move down**, **Hide**, **Remove**, **How this part looks**), then big tiles with one word each: **Switch page**, **New**, **Files**, **Style** and **Business**. Each tile opens its own screen, with **Back** to return. **Quick changes**, the first button of the bar at the bottom, asks "What do you want to do?": the changes owners make most, in plain words, then the same tiles under **Everything else**. A job takes you to the right place, or says what to tap. The first four are also on your owner page.
 3. To change words, tap them, type, and press **Done**. On a phone, the words open in a card at the top of the screen, so the keyboard never covers them. To change a photo, tap it and press **Choose a photo**: it is on the page at once, and the sheet asks if its description still fits. To change where a button goes, tap it, open **More** and choose **Where it goes**. With the ask box on, **Ask** offers suggestions for the words you tapped.
-4. To move, hide or remove a section, tap its empty space. To add a section, or make a new page, open **New**. To add one more item to a list in a section (a question, a step), tap the section's heading, open **More** and choose **Add a question** (or whatever the list holds). To take an item out, tap it and open **More**, then choose **Take out this item**. The photos and files you have added are in **Files**, and **Pick from your files**, under **More** on a photo, puts one on the page. To add a team member, post, video or episode, tap the heading of the section that shows them, open **More** and choose **Add a ...**; to take one out, tap it, open **More** and choose **Take out this ...**. **How this part looks**, also under **More**, picks another look for the section, and a video's address is changed there too. New testimonials need the client's written OK first, so they are asked for by sending the request to Huston Logic.
-5. To change a page's name in the menu, or its title and description for search, open **Switch page**. To change the brand colors or fonts, open **Style**. A color shows on the page at once. A picked font shows on the page at once. To try a whole look (the colors and fonts together), tap one under **Looks**. The page changes at once, and **Take it back** undoes it. To change your opening hours, social links, service area or address, open **Business** and press **Save facts**. To set how the site sounds, open **Business**, then **Voice**, and press **Save voice**. Each change shows as not yet live until you publish it.
+4. To move, hide or remove a section, tap its empty space. To add a section, or make a new page, open **New**. To add one more item to a list (a question, a price, a step), press the plain **Add a question** button (or whatever the list holds) right under it: type each line, **Next**, then **Done**. Each item has three dots at its corner: **Move up**, **Move down**, **Hide** and **Remove**. Tap a price to type only its number, and a date to pick another day. The photos and files you have added are in **Files**, and **Pick from your files**, under **More** on a photo, puts one on the page. Under a gallery the button is **Add photos**: choose several at once, say in a few words what each one shows, and press **Save**. **Add a post** opens a whole post: title, summary, photo and words, with **Heading**, **Bold**, **List** and **Link**. To change a post you already have, open it and tap its words. To add a team member, event, video or episode, press **Add a ...** under the section that shows them, fill in the short form and press **Save**; its three dots remove one. **How this part looks**, also under **More**, picks another look for the section. A video's address is under its three dots. New reviews need the customer's written OK first: Huston Logic adds them, or turns on **Add a review** for your site, where you tick that the words are real.
+5. To change a page's name in the menu, or its title and line on Google, open **Switch page**. To change the brand colors or fonts, open **Style**. A color shows on the page at once. A picked font shows on the page at once. To try a whole look (the colors and fonts together), tap one under **Looks**. The page changes at once, and **Take it back** undoes it. To change your opening hours, tap them (or open **Business**, then **Hours**) and press **Save**. **A day off or different hours** is on the same screen. To change the announcement at the top, tap it; **Show until** and **Take it down** are beside **Done**. You can also type "closed Friday" in the ask line. To change your social links, service area or address, open **Business** and press **Save facts**. To set how the site sounds, open **Business**, then **Voice**, and press **Save voice**. Each change shows as not yet live until you publish it.
 6. You see each change on the page, marked as not yet live. Nothing is live until you press **Publish**, read the list, then press **Publish** under it.
 7. The bar says when it is live. To take it back, tap "No changes yet" in the bar, then **Undo last change**.
 
@@ -59,7 +59,8 @@ The ask box is on only once Huston Logic has turned it on for your site. Each as
 Ask for any of these in plain words.
 
 - **Change any words.** Headings, paragraphs, buttons, questions and answers. Works today.
-- **Swap or add photos** where a section takes one. Works today. Upload the photos on your owner page (under Your
+- **Swap or add photos** where a section takes one. Works today. On your site in Edit mode, tap a photo, or press **Add
+  photos** under a gallery to add several at once. By chat, upload the photos on your owner page (under Your
   uploads), then ask your AI app to use them. Give each photo a short description of what it shows. The description is
   for people who cannot see the photo.
 - **Offer a PDF to download**, such as a price sheet. Works today. Upload the PDF on your owner page, then ask your AI
@@ -82,7 +83,7 @@ Ask for any of these in plain words.
 - **Add a YouTube or Vimeo video**, or a grid of videos. Works today. Upload the video to YouTube or Vimeo first, not to
   your site: uploads refuse video files.
 - **Write blog posts.** Ask for a post in plain words, in your voice. A new post is saved as a draft. Ask to publish it,
-  archive it or restore it. A post has its own page, is listed on your blog and is in your feed. Works today.
+  archive it or restore it. You can also write one yourself on your site: press **Add a post**. A post has its own page, is listed on your blog and is in your feed. Works today.
 - **Show your latest posts** on any page, or list every post on your blog page. Works today.
 - **Add videos** to your videos, from YouTube or Vimeo, and show them in a list. Works today.
 - **Add podcast episodes** from Spotify or Apple Podcasts, and show them in a list. Works today.
@@ -90,11 +91,12 @@ Ask for any of these in plain words.
   a name you did not give it. Works today.
 - **Add team members.** A name, a role, an optional bio and an optional photo. Works today.
 - **Change your business details**: phone number, email address, address, service area, opening hours and social links.
+- **Say you are closed, or open different hours, on a day**, with or without an announcement at the top of the site.
   They show in the header and footer and on any page with a business details section. The service area shows on no
-  page yet. Works today. You can also change them on the **Business** screen in Edit mode, once Edit mode is on for your
+  page yet. Works today. You can also change them under **Business** in Edit mode, once Edit mode is on for your
   site. See "Business: facts and voice" in [EDITING.md](EDITING.md).
 - **Set your voice.** The words that tell the AI how your site sounds: how it sounds, how it speaks to customers, words
-  it uses and never uses, and one example sentence. Shown on no page. Works today on the **Business** screen in Edit
+  it uses and never uses, and one example sentence. Shown on no page. Works today under **Business**, **How your site sounds**, in Edit
   mode, under **Voice**, once Edit mode is on for your site.
 - **Change your brand colors.** You can change the brand color and the accent color. A color that makes text hard to
   read is refused, and the AI app offers the nearest shade that passes. A brand change is previewed before you say
@@ -103,6 +105,7 @@ Ask for any of these in plain words.
 - **Pick a look** from the looks the site offers. A look sets the brand color, the accent color and the three fonts together. Tap **Style**, then **Looks**. It shows on every page at once, marked as not yet live, until you publish it. Works today, once Edit mode is on for your site. See the Looks part of the Edit mode section in [EDITING.md](EDITING.md).
 - **Use your logo.** Upload a logo image and it replaces the business name in the header. It must be at least 160 by
   80 pixels. Works today.
+- **Answer the site's quick questions.** Your owner page and Edit mode ask, for example, "Thursday is Thanksgiving. Are you closed?", with one-tap answers. Nothing is published until you say so. Works today, once Edit mode is on for your site. See "The site asks" in [EDITING.md](EDITING.md).
 - **Put up a site notice**: one short line at the top of every page, with an optional link and an optional last day.
   Take it down whenever you like. Works today.
 - **New forms.** Ask for a form, such as a quote request or a sign-up, with the fields you need, and place it on a page. Works today.
@@ -133,6 +136,11 @@ example:
 - A photo has no description, or its description is only a file name.
 - A photo still holds hidden camera or location data.
 - A PDF holds a script or an attached file.
+
+When you edit on the page, **Publish** also looks at your changes first. It says when words are too long for a phone, when a
+link outside your site does not answer, when words are all capitals, and when an example's words or price are still there
+in something you added.
+These are only suggestions: you can always press **Publish anyway**.
 
 ### Your sections
 

@@ -9,6 +9,7 @@ import { HISTORY_CAP, trimmedHistory } from "./edit-mode/history.ts";
 import { ownerKey } from "./owner-id.ts";
 import { judgeSwatch } from "../../src/edit-mode/judge.ts";
 import { tryItBrand } from "../../src/edit-mode/try-it-site.ts";
+import { SHARED_SCRIPT } from "./edit-mode/shared.generated.ts";
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
 import { seedFiles, seedSite } from "./test-support.ts";
 import { makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
@@ -125,7 +126,7 @@ test("a look, a brand change and the business facts are steps too, in their own 
   ok(await t.editor.editSave(owner, { page: "settings:brand", pointer: "/colors/brand", value: "#1f6b3a" }));
   assert.equal((await state(t)).history.undo, "your brand color");
   ok(await t.editor.editSave(owner, { page: "settings:business", pointer: "/phone", value: "555 0100" }));
-  assert.equal((await state(t)).history.undo, "your business facts");
+  assert.equal((await state(t)).history.undo, "your business details");
   ok(await undo(t));
   ok(await undo(t));
   assert.equal((await state(t)).draft.count, 0);
@@ -385,7 +386,7 @@ describe("the demo keeps the same history in the tab", () => {
     const context = vm.createContext(sandbox);
     for (let tries = 0; tries < 200; tries++) {
       try {
-        vm.runInContext(TRY_IT_SCRIPT, context);
+        vm.runInContext(`${SHARED_SCRIPT}\n${TRY_IT_SCRIPT}`, context);
         return context as Record<string, (...args: unknown[]) => unknown> & Record<string, unknown>;
       } catch (caught) {
         const named = /^(\w+) is not defined$/.exec(String((caught as { message?: unknown }).message));

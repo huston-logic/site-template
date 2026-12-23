@@ -6,8 +6,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { nextThing } from "./owner-note/rules.mjs";
-import { noteProblems, buildNote, renderNoteEmail, renderOwnerNote, renderReview, wordCount, noteText } from "./owner-note/render.mjs";
+import { OWNER_WORD_LIMIT, noteProblems, buildNote, renderNoteEmail, renderOwnerNote, renderReview, wordCount, noteText } from "./owner-note/render.mjs";
 import { gatherGithub, gatherGoogle, gatherKv, gatherLighthouse, mergeParts, spawnRunner } from "./owner-note/sources.mjs";
+import { worthALook } from "./owner-note/worth-a-look.mjs";
 
 const USAGE = "Usage: npm run owner-note -- --month YYYY-MM [--repo owner/name] [--kv] [--suggestions file] [--save]";
 
@@ -59,15 +60,18 @@ export async function buildData({ args, siteConfig, handoff, deps }) {
   const merged = mergeParts(parts);
   const data = { month: args.month, plan, from, editMode: siteConfig.editor?.enabled === true && siteConfig.editor?.editMode?.enabled === true, ...merged, suggestions: plan === "plus" ? deps.suggestions ?? [] : [] };
   data.next = nextThing(data);
+  const worth = worthALook({ month: args.month, siteConfig, ...(deps.contentDir ? { contentDir: deps.contentDir } : {}) });
+  // An extra: it is left out of a note it would take past the word limit, so it can never be why a note is not saved.
+  if (worth !== undefined && wordCount(noteText(buildNote({ ...data, worth }))) < OWNER_WORD_LIMIT) data.worth = worth;
   return data;
 }
 
 /** The owner's sections only: numbers, words and their source labels. No review notes, no not-connected list. */
 export function ownerCopyOf(data) {
-  const { month, plan, from, facts, next, suggestions } = data;
+  const { month, plan, from, facts, next, suggestions, worth } = data;
   const lists = { work: data.lists.work, sources: data.lists.sources, queries: data.lists.queries };
   for (const key of Object.keys(lists)) if (lists[key] === undefined) delete lists[key];
-  return { month, plan, from, facts, lists, next, suggestions };
+  return { month, plan, from, facts, lists, next, suggestions, ...(worth === undefined ? {} : { worth }) };
 }
 
 export function writeOutputs(outDir, data, theme) {

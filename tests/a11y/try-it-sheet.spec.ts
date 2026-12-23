@@ -4,7 +4,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
-import { axeClean, changeWords, expectNoWrites, HEADLINE_LABEL, isTouch, openScreen, openSheet, order, PNG, press, sheet, tile, watch, webkitHeaders, blocksHydrated, openAsk, openThing, openChooser, headline as heroHeadline, fromChanges } from "./edit-sheet-support";
+import { axeClean, changeWords, expectNoWrites, HEADLINE_LABEL, isTouch, openScreen, openSheet, order, press, sheet, tile, watch, webkitHeaders, blocksHydrated, openAsk, openThing, openChooser, headline as heroHeadline, fromChanges, makePng, toReview } from "./edit-sheet-support";
 
 // Try-it mode with the tap sheet (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md, P10): the walk a visitor makes with
 // no sign-in (no hl_edit cookie; "/?try-it") at 390 wide: tap the words and change them (in the top card on a touch screen, in place with
@@ -46,7 +46,6 @@ function showcaseContents(): { type: string; content: Record<string, unknown> }[
   return list;
 }
 
-const NOTE = "This is a demo. On your own site, this is where you publish.";
 
 test.describe("the try-it walk, no sign-in, at 390 wide", () => {
   test.beforeEach(async ({ page, browserName }) => {
@@ -151,9 +150,12 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     await page.keyboard.press("Escape");
     await expect(mv).toBeHidden();
 
-    // Nothing is published: Publish only says where publishing happens.
-    await press(bar.getByRole("button", { name: "Publish" }), touch);
-    await expect(bar.getByText(NOTE)).toBeVisible();
+    // Nothing is published: Publish in the review only says where publishing happens.
+    const ready = await toReview(page, touch);
+    await press(ready.getByRole("button", { name: "Publish" }), touch);
+    await expect(sheet(page, "This is a demo").getByText("On your own site, this is where your changes go live, in about five minutes.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.sheet")).toBeHidden();
 
     // Reset puts the page back as it was.
     await Promise.all([page.waitForEvent("load"), fromChanges(page, "Reset", touch)]);
@@ -200,7 +202,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     const dlg = sheet(page);
     await openThing(page, holder, touch, "Photo");
     await axeClean(page);
-    await openChooser(page, dlg, touch, { name: "team.png", mimeType: "image/png", buffer: PNG });
+    await openChooser(page, dlg, touch, { name: "team.png", mimeType: "image/png", buffer: makePng(1200, 900) });
     await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
     await expect(img).toHaveAttribute("src", /^data:image\/png/);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();

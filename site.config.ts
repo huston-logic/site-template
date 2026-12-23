@@ -170,6 +170,20 @@ export const siteConfig = {
        */
       catalog: { enabled: false as boolean },
       /**
+       * Reviews (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 7.7): the owner may add a customer's review
+       * (a testimonial) after ticking a box that says the words are real and may be used. Off by default: a new review is then
+       * a request to Huston Logic. It needs Edit mode above. The ask box, suggestions and plans never add or
+       * rewrite a review, on or off. The owner's own AI app (the editor's MCP tools) acts for the owner and is not covered here.
+       */
+      reviews: false as boolean,
+      /**
+       * The site asks (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 8.2): a question with a one-tap answer on the
+       * owner home and in Edit mode, such as "Thursday is Thanksgiving. Are you closed?". Made by rules, never AI; no email is sent.
+       * On by default and, like Edit mode itself, it does nothing while the editor is off. `country` picks the list of holidays
+       * (src/nudges/holidays.ts).
+       */
+      nudges: { enabled: true as boolean, country: "US" as string },
+      /**
        * The ask box (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md): the owner types what they want and an AI
        * called by the Worker turns it into edits of the same fields. Off by default; it needs Edit mode and the Worker secret
        * ANTHROPIC_API_KEY. `model` is "claude-haiku-5-5" or "claude-sonnet-5-5"; credits are asks (1 to 1,000), daily at most monthly.
@@ -249,6 +263,13 @@ export const siteConfig = {
    * file: no chat tool can turn it on. It changes nothing in wrangler.jsonc.
    */
   giftCardRedemption: false as boolean,
+  /**
+   * Things that end on a date come off the live site on their own (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 6.4):
+   * the announcement, days off and different hours, events. false (the default): they come down at the next publish. true: a 15-minute
+   * timer asks Cloudflare for a new build when one has ended. It needs the business's own `timeZone` above and the optional Worker secret
+   * REBUILD_HOOK_URL (docs/SECRETS.md); without the secret nothing changes. Owner-only file. After a change run `npm run sync:config`.
+   */
+  timed: { rebuild: false as boolean },
   /**
    * A site whose brand does not fit src/content/brand.json (its colors are not the template's 13 roles, its font is not
    * curated, its logo is a drawn mark; docs/TEMPLATE.md, "A fixed brand"). false (the default) means the palette

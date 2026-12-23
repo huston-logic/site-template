@@ -2,16 +2,20 @@
 // while Edit mode is off. JSON in and out, never cached; a POST must come from this site's own page.
 import type { EditorConfig } from "../../config.ts";
 import { BASE_HEADERS, jsonResponse } from "../../http.ts";
-import { readBody } from "../../read-body.ts";
+import { readBytes } from "../../read-body.ts";
 import { catalogWords } from "../../../src/content/catalog.ts";
+import { OTHER_TARGETS, jobFragment } from "../../../src/edit-mode/capabilities.ts";
+import { JOBS } from "../../../src/edit-mode/jobs.ts";
 import { MAX_DOC_KEYS } from "../../../src/edit-mode/doc-fields.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { isObject } from "../json.ts";
 import type { ThemeColors } from "../owner-page.ts";
 import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
-import { ASK_LIMITS, ASK_MARKER, type AskBoot } from "./ask/contract.ts";
+import { ASK_LIMITS, ASK_MARKER, TIDY_TOO_LONG, type AskBoot } from "./ask/contract.ts";
 import type { AskService } from "./ask/service.ts";
 import { ASK_SCRIPT } from "./ask-script.ts";
+import { createNudges, type NudgeDesk } from "./nudges.ts";
+import { postLooks } from "./looks.ts";
 import { postRequest } from "./request.ts";
 import { EDIT_SCRIPT } from "./script.ts";
 
@@ -26,6 +30,8 @@ export interface EditRouteContext {
   /** EDITOR_KV: counts the day's requests to Huston Logic. Without it the request route is a 404. */
   kv?: KVNamespace;
   now?: () => Date;
+  /** What the link check asks outside addresses with; absent means the runtime's own `fetch`. */
+  fetch?: typeof fetch;
 }
 
 /** Where the build writes the section pieces (scripts/finish-build.mjs); the Worker answers 404 to everyone on this path. */
@@ -34,13 +40,16 @@ export const PIECES_PATH = "/_sections/pieces.json";
 const MAX_BODY = 16 * 1024;
 /** A price change sends whole parts of the pricing table (a catalog of hundreds of pieces has hundreds of amounts), so its routes take more. */
 const MAX_CATALOG_BODY = 512 * 1024;
+/** A post's whole body, a new post with one, or several new list items at once (build 12): the size a proposal already may have. Nothing else on their routes may be bigger than MAX_BODY. */
+const MAX_WIDE_BODY = 64 * 1024;
 const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
+const TOO_BIG = "That is too much to send at once.";
 const NOT_FOUND = "There is nothing at this address.";
 
-const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
+const POSTS = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "looks", "closure", "nudge", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
-const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel"]);
+const ASK_POSTS = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel", "ask/describe", "ask/tidy"]);
 
 /** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
 export function sameSitePath(value: string | null): string | null {
@@ -51,13 +60,18 @@ export function sameSitePath(value: string | null): string | null {
 /** The boot line: JSON on one line, with "<" and the two line separators escaped. No secrets. */
 function bootLine(ctx: EditRouteContext): string {
   const ask: { ask: AskBoot } | Record<string, never> = askService(ctx) ? { ask: { maxAskChars: ASK_LIMITS.maxAskChars, ...(askService(ctx)?.big ? { big: true } : {}) } } : {};
-  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX, ...(ctx.config.fixedMenu ? { fixedMenu: true } : {}), ...(ctx.config.catalog ? { catalog: true } : {}), ...ask };
+  const boot = { colors: ctx.theme, uploadsOn: ctx.config.uploads.enabled, photoBytes: ctx.config.uploads.maxPhotoBytes, altMax: ALT_MAX, ...(ctx.config.fixedMenu ? { fixedMenu: true } : {}), ...(ctx.config.catalog ? { catalog: true } : {}), ...(nudgesOf(ctx) ? { nudges: true } : {}), ...ask };
   const json = JSON.stringify(boot).replace(/</g, "\\u003c").replace(new RegExp("[" + String.fromCharCode(0x2028, 0x2029) + "]", "g"), (c) => "\\u" + c.charCodeAt(0).toString(16));
   return `var HL_EDIT_BOOT = ${json};\n`;
 }
 
 /** The ask box's service while the box is on (Edit mode, `ai.enabled`, and the key): otherwise undefined and every ask route is a 404. */
 const askService = (ctx: EditRouteContext): AskService | undefined => (ctx.config.editMode && ctx.config.ask.enabled ? ctx.ask : undefined);
+
+/** The site's questions while they are on (`editor.editMode.nudges`): otherwise undefined, and their routes and the owner home's card do not exist. */
+export function nudgesOf(ctx: Pick<EditRouteContext, "config" | "editor" | "kv">): NudgeDesk | undefined {
+  return ctx.config.editMode && ctx.config.nudges.enabled && ctx.kv ? createNudges({ editor: ctx.editor, kv: ctx.kv, country: ctx.config.nudges.country }) : undefined;
+}
 
 const no = (status: number, message: string, extra: Record<string, unknown> = {}): Response => jsonResponse(status, { ok: false, message, ...extra });
 
@@ -70,15 +84,25 @@ function answer(result: ToolResult, extra: Record<string, unknown> = {}): Respon
   return jsonResponse(200, { ok: true, ...(isObject(result.data) ? result.data : {}), ...extra });
 }
 
-async function readJson(request: Request, config: EditorConfig, max = MAX_BODY): Promise<Record<string, unknown> | Response> {
+/** Whether a request to `draft` or `layout` is one of those that carry a whole post or several new items. */
+function mayBeWide(name: string, body: Record<string, unknown>): boolean {
+  if (name === "draft") return body.pointer === "/body" && typeof body.page === "string" && body.page.startsWith("item:posts/") && body.targets === undefined;
+  if (name !== "layout") return false;
+  return (body.action === "add-doc" && body.kind === "posts") || (body.action === "change-doc" && typeof body.key === "string" && body.key.startsWith("posts/")) || (body.action === "add-item" && Array.isArray(body.items));
+}
+
+/** `wide` lets the few requests it names be bigger than `max`, up to its own size: what a request is can only be told once it is read. */
+async function readJson(request: Request, config: EditorConfig, max = MAX_BODY, wide?: { max: number; allows: (body: Record<string, unknown>) => boolean }): Promise<Record<string, unknown> | Response> {
   const site = request.headers.get("Sec-Fetch-Site");
   if (request.headers.get("Origin") !== config.siteUrl || (site !== null && site !== "same-origin")) return no(403, "That didn't come from this site's own page.");
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return no(415, "That wasn't sent the way this page sends it.");
-  if (Number(request.headers.get("content-length") ?? 0) > max) return no(413, "That is too much to send at once.");
-  const raw = await readBody(request, max);
-  if (raw === null) return no(413, "That is too much to send at once.");
+  const most = wide?.max ?? max;
+  if (Number(request.headers.get("content-length") ?? 0) > most) return no(413, TOO_BIG);
+  const raw = await readBytes(request, most);
+  if (raw === null) return no(413, TOO_BIG);
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(raw));
+    if (raw.byteLength > max && !(isObject(parsed) && wide?.allows(parsed))) return no(413, TOO_BIG);
     if (isObject(parsed)) return parsed;
   } catch {
     // Falls through to the same refusal.
@@ -97,6 +121,21 @@ async function sectionPieces(ctx: EditRouteContext): Promise<Response> {
   return no(404, NOT_FOUND);
 }
 
+/**
+ * `job=`, `date=` and `item=` for the cross-site page's own link, only when they are a job's id (or a reserved one) and a real date.
+ * The site is not read here: the tap on that link checks what this site can do.
+ */
+const linkedJob = (params: URLSearchParams): string => jobFragment(params.get("job"), params.get("date"), JOBS.map((job) => job.id), params.get("item")).slice("#hl-".length);
+
+/** The fragment that hands `?job=` to the editor's page, or "". The site is read only to check a job that names one. */
+async function jobFor(editor: Editor, params: URLSearchParams): Promise<string> {
+  const job = params.get("job");
+  if (job === null) return "";
+  const needsSite = !OTHER_TARGETS.includes(job) && JOBS.some((entry) => entry.id === job);
+  const read = needsSite ? await editor.quickJobs() : null;
+  return jobFragment(job, params.get("date"), read && !read.isError && read.data ? read.data.doable : [], params.get("item"));
+}
+
 async function latestChange(editor: Editor): Promise<number | null> {
   const recent = await editor.recent();
   const first = recent.isError ? undefined : recent.data[0];
@@ -104,18 +143,17 @@ async function latestChange(editor: Editor): Promise<number | null> {
 }
 
 async function postAsk(name: string, body: Record<string, unknown>, ask: AskService, owner: Owner, editor: Editor): Promise<Response> {
-  const done =
-    name === "ask"
-      ? await ask.ask(owner, body)
-      : name === "ask/suggest"
-        ? await ask.suggest(owner, body)
-        : name === "ask/build"
-          ? await ask.build(owner, body)
-          : name === "ask/cancel"
-            ? await ask.cancel(owner)
-            : name === "ask/drop"
-              ? await ask.drop(owner)
-              : await ask.send(owner, body);
+  const routes: Record<string, () => Promise<{ status: number; body: unknown }>> = {
+    ask: () => ask.ask(owner, body),
+    "ask/suggest": () => ask.suggest(owner, body),
+    "ask/describe": () => ask.describe(owner, body),
+    "ask/tidy": () => ask.tidy(owner, body),
+    "ask/build": () => ask.build(owner, body),
+    "ask/cancel": () => ask.cancel(owner),
+    "ask/drop": () => ask.drop(owner),
+    "ask/send": () => ask.send(owner, body),
+  };
+  const done = await routes[name]();
   // An ask, a build or a drop changes the draft: the answer carries the new Undo and Redo words (build 9, F1).
   if (done.status === 200 && (name === "ask" || name === "ask/build" || name === "ask/drop") && isObject(done.body)) return jsonResponse(200, { ...done.body, history: await editor.historyLabels(owner) });
   return jsonResponse(done.status, done.body);
@@ -129,7 +167,7 @@ async function askExtra(ctx: EditRouteContext, result: ToolResult<{ draft: { las
 }
 
 /** The routes that change the draft answer with what Undo and Redo would do now, so the bar never shows an old label. */
-const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history", "catalog/new", "catalog/status", "catalog/save"]);
+const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history", "closure", "nudge", "catalog/new", "catalog/status", "catalog/save"]);
 
 async function post(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
   const response = await postRoute(name, body, ctx, owner);
@@ -142,12 +180,25 @@ async function post(name: string, body: Record<string, unknown>, ctx: EditRouteC
 async function postRoute(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
   const { editor } = ctx;
   switch (name) {
+    case "looks":
+      return postLooks(body, () => editor.editWords(owner), ctx.fetch);
     case "request":
       return ctx.kv ? postRequest(body, typeof body.page === "string" ? sameSitePath(body.page) : null, editor, ctx.kv, owner, (ctx.now ?? (() => new Date()))()) : no(404, NOT_FOUND);
     case "draft":
       // "Everywhere" (build 10, E1): the same words in several places, saved all or none as one step of history.
+      // The post screen's Save (build 12, 7.4): a post's title, summary, photo and body, all or none, as one step of history.
+      if (body.pointer === "/body" && isObject(body.post)) return answer(await editor.editSavePost(owner, { page: body.page, title: body.post.title, description: body.post.description, image: body.post.image, body: body.value }));
       if (body.targets !== undefined) return answer(await editor.editSaveGroup(owner, { targets: body.targets, value: body.value, was: body.was }));
-      return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value }));
+      return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value, ...("end" in body ? { end: body.end } : {}), consent: body.consent, ...(body.endsOn === undefined ? {} : { endsOn: body.endsOn }) }));
+    case "closure":
+      // A day off or different hours, and the announcement when asked, as one step (build 12, 6.3). `announce: true` uses the standard words.
+      return answer(await editor.saveClosure(owner, { entry: body.entry, announce: body.announce === true ? {} : isObject(body.announce) ? { text: body.announce.text } : null, replaces: body.replaces, until: body.until }));
+    case "nudge": {
+      const reply = await nudgesOf(ctx)?.answer(owner, body.id, body.answer);
+      if (reply === undefined) return no(404, NOT_FOUND);
+      if (!reply.ok) return reply.settled ? no(409, reply.message, { settled: true, nudges: reply.nudges }) : no(400, reply.message, { problems: reply.problems });
+      return jsonResponse(200, { ok: true, ...reply.closure, ...(reply.count === undefined ? {} : { count: reply.count }), ...(reply.go ? { go: reply.go } : {}), nudges: reply.nudges });
+    }
     case "same":
       return answer(await editor.editSame(owner, { value: body.value, page: body.page, pointer: body.pointer }));
     case "revert":
@@ -161,8 +212,8 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
     case "discard":
       return answer(await editor.editDiscard(owner));
     case "layout":
-      if (body.action === "add-doc" || body.action === "remove-doc" || body.action === "restore-doc") return answer(await editor.itemSave(owner, { action: body.action, kind: body.kind, values: body.values, item: body.item }));
-      return answer(await editor.layoutSave(owner, { page: body.page, action: body.action, after: body.after, type: body.type, variant: body.variant, block: body.block, direction: body.direction, to: body.to, list: body.list, index: body.index }));
+      if (body.action === "add-doc" || body.action === "change-doc" || body.action === "remove-doc" || body.action === "restore-doc") return answer(await editor.itemSave(owner, { action: body.action, kind: body.kind, values: body.values, item: body.item, key: body.key, consent: body.consent }));
+      return answer(await editor.layoutSave(owner, { page: body.page, action: body.action, after: body.after, type: body.type, variant: body.variant, block: body.block, direction: body.direction, to: body.to, list: body.list, index: body.index, batch: body.batch, ...("content" in body ? { content: body.content } : {}), ...("items" in body ? { items: body.items } : {}) }));
     case "page": {
       const made = await editor.pageSave(owner, { name: body.name, title: body.title, description: body.description, menu: body.menu });
       return answer(made);
@@ -217,7 +268,7 @@ export async function handleEditMode(
   path: string,
   ctx: EditRouteContext,
   owner: Owner,
-  pages: { notFound: () => Response; crossSite: (to: string | null) => Response },
+  pages: { notFound: () => Response; crossSite: (to: string | null, job: string) => Response },
 ): Promise<Response | null> {
   if (path !== "/owner/edit" && !path.startsWith("/owner/edit/")) return null;
   const sub = path.slice("/owner/edit".length).replace(/^\//, "");
@@ -228,10 +279,14 @@ export async function handleEditMode(
   if (sub === "") {
     if (method !== "GET") return no(405, "That is not something this page does.");
     // A page on another site must not be able to switch Edit mode on for the signed-in owner: a click on this site's own link sets it.
-    const to = sameSitePath(new URL(request.url).searchParams.get("to"));
+    const params = new URL(request.url).searchParams;
+    const to = sameSitePath(params.get("to"));
     // The page's own link keeps the cleaned `to`, so one tap from there returns the owner to their page (a same-site click passes the check).
-    if (request.headers.get("Sec-Fetch-Site") === "cross-site") return pages.crossSite(to);
-    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: to ?? "/", "set-cookie": COOKIE } });
+    if (request.headers.get("Sec-Fetch-Site") === "cross-site") return pages.crossSite(to, linkedJob(params));
+    // A job rides to the page in the URL fragment, which no server sees; the editor's script reads it there and removes it.
+    const fragment = await jobFor(ctx.editor, params);
+    const location = fragment === "" ? (to ?? "/") : `${(to ?? "/").split("#")[0]}${fragment}`;
+    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location, "set-cookie": COOKIE } });
   }
   if (sub === "editor.js") {
     if (method !== "GET") return no(405, "That is not something this page does.");
@@ -252,6 +307,15 @@ export async function handleEditMode(
     const docs = (params.get("docs") ?? "").split(",").filter((key) => key !== "");
     const state = await ctx.editor.editState(owner, params.get("path") ?? "/", docs.slice(0, MAX_DOC_KEYS));
     return answer(state, await askExtra(ctx, state));
+  }
+  if (sub === "nudges" || sub === "nudge") {
+    const desk = nudgesOf(ctx);
+    if (!desk) return no(404, NOT_FOUND);
+    if (sub === "nudges") {
+      if (method !== "GET") return no(405, "That is not something this page does.");
+      const asked = await desk.list(owner);
+      return asked.isError || asked.data === null ? no(400, asked.text) : jsonResponse(200, { ok: true, nudges: asked.data.nudges });
+    }
   }
   if (sub === "catalog" || sub.startsWith("catalog/")) {
     // Catalog editing's routes do not exist while it is off.
@@ -280,7 +344,9 @@ export async function handleEditMode(
   const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;
   if (!POSTS.has(sub) && !ask) return no(404, NOT_FOUND);
   if (method !== "POST") return no(405, "That is not something this page does.", {});
-  const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY);
-  if (body instanceof Response) return body;
+  const wide = sub === "draft" || sub === "layout" ? { max: MAX_WIDE_BODY, allows: (sent: Record<string, unknown>) => mayBeWide(sub, sent) } : undefined;
+  const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY, wide);
+  // Notes too long for any request get the words for notes that are too long, not the words for a request that is.
+  if (body instanceof Response) return body.status === 413 && sub === "ask/tidy" ? no(400, TIDY_TOO_LONG, { outcome: "refused" }) : body;
   return ask ? postAsk(sub, body, ask, owner, ctx.editor) : post(sub, body, ctx, owner);
 }

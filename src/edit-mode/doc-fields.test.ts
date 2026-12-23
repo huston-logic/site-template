@@ -16,9 +16,10 @@ test("parseDocKey reads item and settings keys and refuses everything else", () 
   assert.ok(MAX_DOC_KEYS >= 10);
 });
 
-test("a live post offers its title, summary and photo, with the collection's limits, and not its body or date", () => {
+test("a live post offers its title, summary, photo and body, with the collection's limits, and not its date", () => {
   const fields = docEditableFields("item:posts/hello", post);
-  assert.deepEqual(fields.map((f) => f.pointer), ["/title", "/description", "/image"]);
+  assert.deepEqual(fields.map((f) => f.pointer), ["/title", "/description", "/image", "/body"]);
+  assert.deepEqual(fields[3], { pointer: "/body", kind: "body", label: "Post body", required: true, maxParts: 200, maxChars: 40000 });
   assert.deepEqual(fields[0], { pointer: "/title", kind: "text", label: "Title", max: 90, min: 1, required: true, word: "Title" });
   assert.deepEqual(fields[1], { pointer: "/description", kind: "text", label: "Summary", max: 170, min: 1, required: true, word: "Summary" });
   assert.equal(fields[2].kind, "image");
@@ -27,7 +28,7 @@ test("a live post offers its title, summary and photo, with the collection's lim
 
 test("only fields the document holds are offered: a post with no photo offers no photo", () => {
   const bare = { ...post, image: undefined };
-  assert.deepEqual(docEditableFields("item:posts/hello", bare).map((f) => f.pointer), ["/title", "/description"]);
+  assert.deepEqual(docEditableFields("item:posts/hello", bare).map((f) => f.pointer), ["/title", "/description", "/body"]);
 });
 
 test("a draft or archived item, an unknown key and a document that is not an object offer nothing", () => {
@@ -62,6 +63,15 @@ test("a testimonial, a video and an episode offer their words, never their addre
   assert.deepEqual(docEditableFields("item:videos/v", { status: "live", title: "T", url: "https://youtu.be/x", caption: "C", date: "2026-01-01" }).map((f) => f.pointer), ["/title", "/caption"]);
   assert.deepEqual(docEditableFields("item:episodes/e", { status: "live", title: "T", url: "https://open.spotify.com/episode/x", summary: "S", date: "2026-01-01" }).map((f) => f.pointer), ["/title", "/summary"]);
   assert.deepEqual(docEditableFields("item:testimonials/jo", { status: "draft", quote: "Fast.", name: "Jo" }), []);
+});
+
+test("an event offers its day, and its end when it has one, beside its words", () => {
+  const event = { status: "live", name: "Open evening", start: "2026-12-26T18:30", end: "2026-12-26T20:00", place: "At the shop", description: "Come in.", link: "/contact" };
+  const fields = docEditableFields("item:events/open", event);
+  assert.deepEqual(fields.map((f) => f.pointer), ["/name", "/start", "/end", "/place", "/description"]);
+  assert.deepEqual(fields[1], { pointer: "/start", kind: "datetime", label: "Starts", required: true, dayAlone: true, word: "Date" });
+  assert.deepEqual(fields[2], { pointer: "/end", kind: "datetime", label: "Ends", required: false, word: "Date", row: "Ends" });
+  assert.deepEqual(docEditableFields("item:events/open", { status: "live", name: "Fair", start: "2026-12-26" }).map((f) => f.pointer), ["/name", "/start", "/end"]);
 });
 
 test("the business details offer the name, phone, email, each address line and the hours note, not the hours or social links", () => {

@@ -1,10 +1,10 @@
 // The rows of "Undo last change" (Edit mode build 12, section 5.3): what taking a published change back does to the site, one row per
 // thing, in the owner's words. The chat reads its own change list; the owner never does. Pure: no I/O.
 import type { AnyBlockDefinition } from "../../../src/blocks/schema.ts";
-import { PIECE_WHOLE_FIELDS, docEditableFields } from "../../../src/edit-mode/doc-fields.ts";
-import { blockFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
+import { PIECE_WHOLE_FIELDS, docFieldsAndBody } from "../../../src/edit-mode/doc-fields.ts";
+import { blockFields, valueAt, type EditableDocField } from "../../../src/edit-mode/fields.ts";
 import { ITEM_LINK, ITEM_WORD } from "../../../src/edit-mode/item-forms.ts";
-import { changeName, itemWords, partHeading, partOfPage, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { AREAS, changeName, itemWords, partHeading, partOfPage, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { listPages } from "../../../src/edit-mode/site-view.ts";
 import { isObject } from "../json.ts";
 import { deepEqual } from "../operations.ts";
@@ -18,13 +18,13 @@ interface Sides {
   settings: Docs;
   forms: Docs;
 }
-type Named = EditableField & OwnerNames;
+type Named = EditableDocField & OwnerNames;
 
-const BUSINESS_FACTS = [["/hours", "Opening hours"], ["/social", "Social links"], ["/serviceArea", "Service area"]] as const;
+const BUSINESS_FACTS = [["/hours", "Opening hours"], ["/specialHours", "Days off and different hours"], ["/social", "Social links"], ["/serviceArea", AREAS]] as const;
 const SETTINGS: Record<string, { where: string; word: string }> = {
-  business: { where: "Your business facts", word: "Business facts" },
+  business: { where: "Your business details", word: "Business details" },
   brand: { where: "Your brand", word: "Colors, fonts or logo" },
-  notice: { where: "Every page", word: "Announcement" },
+  notice: { where: "The top of every page", word: "Announcement" },
   voice: { where: "Your voice", word: "Voice" },
   pricing: { where: "Your prices", word: "Prices" },
   catalog: { where: "Catalog", word: "Catalog settings" },
@@ -123,7 +123,7 @@ export function undoRows(now: Sides, then: Sides, registry: readonly AnyBlockDef
   function pageRows(where: string, a: unknown, b: unknown): boolean {
     if (live(a) !== live(b)) add(live(b) ? `Page back on the site: ${where}` : `Page taken off the site: ${where}`, where);
     if (!isObject(a) || !isObject(b)) return false;
-    for (const [pointer, word] of [["/title", "Title for search"], ["/description", "Description for search"], ["/menu/label", "Name in the menu"]] as const) addValue(word, where, valueAt(a, pointer), valueAt(b, pointer));
+    for (const [pointer, word] of [["/title", "Title on Google"], ["/description", "The line under the title"], ["/menu/label", "Name in the menu"]] as const) addValue(word, where, valueAt(a, pointer), valueAt(b, pointer));
     const [was, will] = [blocksOf(a), blocksOf(b)];
     // Sections are matched by type, in order: the first FAQ with the first FAQ.
     const left = [...will];
@@ -154,7 +154,7 @@ export function undoRows(now: Sides, then: Sides, registry: readonly AnyBlockDef
       if (live(a) !== live(b)) add(live(b) ? `${word} back on the site: ${where}` : `${word} taken off the site: ${where}`, where);
       if (!isObject(a) || !isObject(b)) return false;
       const covered = ["/status"];
-      for (const field of fieldsBoth(docEditableFields(`item:${key}`, a), docEditableFields(`item:${key}`, b))) {
+      for (const field of fieldsBoth(docFieldsAndBody(`item:${key}`, a).fields, docFieldsAndBody(`item:${key}`, b).fields)) {
         covered.push(field.pointer);
         addValue(changeName(field), where, valueAt(a, field.pointer), valueAt(b, field.pointer));
       }
@@ -177,7 +177,7 @@ export function undoRows(now: Sides, then: Sides, registry: readonly AnyBlockDef
       if (key !== "business") return false;
       const covered: string[] = [];
       const [a, b] = [now.settings.get(key), then.settings.get(key)];
-      for (const field of fieldsBoth(docEditableFields("settings:business", a), docEditableFields("settings:business", b))) {
+      for (const field of fieldsBoth(docFieldsAndBody("settings:business", a).fields, docFieldsAndBody("settings:business", b).fields)) {
         covered.push(field.pointer);
         addValue(changeName(field), where, valueAt(a, field.pointer), valueAt(b, field.pointer));
       }

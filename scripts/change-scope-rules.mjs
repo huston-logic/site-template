@@ -127,6 +127,7 @@ export const rules = {
     [/^src\/content\/forms\/contact\.json$/, "the contact form's wiring"],
     [/^src\/content\/forms\//, "not a form file: a form is src/content/forms/<id>.json, an id of lowercase words joined by hyphens, directly in that folder"],
     [/^src\/forms\//, "form rules (code)"],
+    [/^src\/content\/quick-changes\.json$/, "the order of the Quick changes list"],
     [/^src\/blocks\/|^src\/site-blocks\//, "a block's design (code)"],
     [/^src\/lib\//, "site code"],
     [/^src\/content\/(site|providers|auto-reply|contact-fields|contact)\.ts$/, "site wiring, not copy"],

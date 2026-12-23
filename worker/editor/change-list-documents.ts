@@ -1,6 +1,6 @@
 // The change list's sections for collection items and the three settings files. Like change-list.ts, it is built from the
-// real before and after values (never from the operations), prints every value as quoted plain text, and never cuts an
-// item short: the owner reads every field and every body part.
+// real before and after values (never from the operations) and prints every value as quoted plain text. A new item is shown
+// whole. A changed post body shows only the parts that differ, each cut around what changed, and says so when changed words are cut.
 import type { AnyBlockDefinition, Field } from "../../src/blocks/schema.ts";
 import { CONTRAST_PAIRS, type ColorToken } from "../../src/brand/contrast-pairs.ts";
 import { CURATED_FONTS, FONT_ROLES, type FontRole } from "../../src/brand/fonts.ts";
@@ -10,6 +10,7 @@ import type { CatalogSettings, PricingTable } from "../../src/catalog/schema.ts"
 import { validateCatalogSettings, validatePricing } from "../../src/catalog/validate.ts";
 import { catalogWords } from "../../src/content/catalog.ts";
 import { BUSINESS_LABELS } from "../../src/settings/business.ts";
+import { SPECIAL_HOURS_MAX, formatSpecialHours, specialName, specialHoursShapeProblems, type SpecialHours } from "../../src/settings/special-hours.ts";
 import { NOTICE_LABELS } from "../../src/settings/notice.ts";
 import { VOICE_KEYS, VOICE_LABELS } from "../../src/settings/voice.ts";
 import { collectionFor } from "../../src/collections/definitions.ts";
@@ -42,6 +43,8 @@ export interface DocumentChange {
   pages: ReadonlyMap<string, unknown>;
   /** Today's date, YYYY-MM-DD, in the site's time zone. */
   today: string;
+  /** Things with a last day come off the site on their own (worker/timed.ts). Missing means at the next publish. */
+  timedAuto?: boolean;
   /** The site's payments currency; amounts in the booking section use its symbol. Missing or null reads as "$". */
   currency?: PaymentCurrency | null;
 }
@@ -100,6 +103,147 @@ function partLines(part: Part, n: number, ctx: Ctx): string[] {
 }
 
 const bodyLines = (body: unknown, ctx: Ctx): string[] => parts(body).flatMap((part, i) => partLines(part, i + 1, ctx));
+
+/** A part of a changed body shows at most this many letters. */
+const PART_MAX = 300;
+/** The words kept before the first change in a part that is cut. */
+const PART_LEAD = 60;
+/** Ends the body's rows when some changed words are not in them. */
+export const CUT_LINE = 'Some changed words are cut short here with "…": offer the owner the preview link.';
+
+/** A part on one row: what it is, and its words (quoted when shown, unless they already hold their own quotes). */
+function partRow(part: Part, ctx: Ctx): { kind: string; words: string; bare: boolean } {
+  if (part.type === "heading") return { kind: `heading, level ${String(part.level)}`, words: inlineText(part.text), bare: true };
+  if (part.type === "paragraph") return { kind: "paragraph", words: inlineText(part.text), bare: true };
+  const [first, ...items] = partLines(part, 1, ctx);
+  const head = /^Part 1 \(([^)]*)\): ?/.exec(first);
+  return { kind: head?.[1] ?? "part", words: [first.slice(head?.[0].length ?? 0), ...items.map((item) => item.trim())].filter((line) => line !== "").join("; "), bare: false };
+}
+
+/** The longest run of pairs that match, in order, as [place in a, place in b]. */
+function matches<T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean): [number, number][] {
+  const best = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) best[i][j] = same(a[i], b[j]) ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+  const out: [number, number][] = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (same(a[i], b[j])) out.push([i++, j++]);
+    else if (best[i + 1][j] >= best[i][j + 1]) i += 1;
+    else j += 1;
+  }
+  return out;
+}
+
+const lowHalf = (words: string, at: number): boolean => /[\udc00-\udfff]/.test(words.charAt(at));
+
+/** Words cut to PART_MAX letters around the change that starts at `from` and ends at `to`; `hidden` when some of that change is cut off. */
+function excerpt(words: string, from: number, to: number): { words: string; hidden: boolean } {
+  if (words.length <= PART_MAX) return { words, hidden: false };
+  let start = Math.max(0, Math.min(from - PART_LEAD, words.length - PART_MAX));
+  let end = Math.min(words.length, start + PART_MAX);
+  // Never half of an emoji.
+  if (lowHalf(words, start)) start -= 1;
+  if (lowHalf(words, end)) end -= 1;
+  return { words: `${start > 0 ? "…" : ""}${words.slice(start, end)}${end < words.length ? "…" : ""}`, hidden: to > end };
+}
+
+/** Where one change of a body is, and its words cut around what changed. */
+type BodyStep = { at: number; kind: string; words: string };
+/** How the rows of a changed body read: in the chat's list, and in the owner's own. */
+type BodyWords = { out: (step: BodyStep) => string; added: (step: BodyStep) => string; changed: (was: BodyStep, now: BodyStep) => string[]; none: string; cut: string; link: (text: string, href: string) => string; newLink: (at: number, text: string, href: string) => string };
+
+const CHAT_WORDS: BodyWords = {
+  out: ({ at, kind, words }) => `Takes out part ${at + 1} (${kind}): ${words}`,
+  added: ({ at, kind, words }) => `Adds part ${at + 1} (${kind}): ${words}`,
+  changed: (was, now) => [`Part ${was.at + 1} (${was.kind}), was: ${was.words}`, `Part ${now.at + 1} (${now.kind}), now: ${now.words}`],
+  none: "No words change.",
+  cut: CUT_LINE,
+  link: (text, href) => `[${text}](${href})`,
+  newLink: (at, text, href) => `New link in part ${at + 1}: ${quote(text)} goes to ${href}`,
+};
+
+const ownerKind = (kind: string): string => (/list/.test(kind) ? "list" : kind.split(/[ ,]/)[0]);
+/** A part's words without the marks the file writes them with. */
+const plainWords = (words: string): string => words.replace(/\*\*/g, "").replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, "$1 (goes to $2)").replace(/(^|; )(?:-|\d+\.) "([^"]*)"/g, "$1$2");
+const OWNER_BODY_WORDS: BodyWords = {
+  out: ({ kind, words }) => `Took out a ${ownerKind(kind)}: ${plainWords(words)}`,
+  added: ({ kind, words }) => `Added a ${ownerKind(kind)}: ${plainWords(words)}`,
+  changed: (was, now) => (plainWords(was.words) === plainWords(now.words) ? [`Changed what is bold: ${plainWords(now.words)}`] : [`Was: ${plainWords(was.words)}`, `Now: ${plainWords(now.words)}`]),
+  none: "No words change.",
+  cut: "Open the post to read all of it.",
+  link: (text, href) => `${text} (goes to ${href})`,
+  newLink: (_at, text, href) => `New link: ${quote(plainWords(text))} goes to ${href}`,
+};
+/** The most lines Edit mode shows under one changed post. */
+const OWNER_ROWS = 10;
+
+/** Every link of a body, with the place of its part. */
+const linksOf = (body: unknown): { at: number; text: string; href: string }[] =>
+  parts(body).flatMap((part, at) => (part.type === "list" && Array.isArray(part.items) ? part.items : [part.text]).flatMap((value) => (Array.isArray(value) ? value.flatMap((piece) => (isObject(piece) ? [{ at, text: String(piece.text), href: String(piece.href) }] : [])) : [])));
+
+/** The new and changed links that none of the rows shows whole, each on a row of its own: cut words never hide where a link goes. */
+function linksUnseen(was: unknown, now: unknown, rows: readonly string[], say: BodyWords): string[] {
+  const old = new Map<string, number>();
+  for (const { text, href } of linksOf(was)) old.set(`${text}\n${href}`, (old.get(`${text}\n${href}`) ?? 0) + 1);
+  const seen = rows.join("\n");
+  return linksOf(now).flatMap(({ at, text, href }) => {
+    const left = old.get(`${text}\n${href}`) ?? 0;
+    old.set(`${text}\n${href}`, left - 1);
+    const line = say.newLink(at, text, href);
+    return left > 0 || seen.includes(say.link(text, href)) || seen.includes(line) ? [] : [line];
+  });
+}
+
+/** What changed in a post's body as Edit mode's own list says it (build 12): only the parts that differ, in the owner's words. */
+export function ownerBodyChanges(was: unknown, now: unknown, ctx: Ctx): string[] {
+  const rows = bodyChanges(was, now, ctx, OWNER_BODY_WORDS);
+  if (rows.length <= OWNER_ROWS) return rows;
+  const shown = rows.filter((row) => row !== OWNER_BODY_WORDS.cut).slice(0, OWNER_ROWS - 1);
+  return [...shown, ...linksUnseen(was, now, shown, OWNER_BODY_WORDS), OWNER_BODY_WORDS.cut];
+}
+
+/** Where each link of a new post goes, one row each. */
+export const newPostLinks = (body: unknown): string[] => linksUnseen([], body, [], OWNER_BODY_WORDS);
+
+/** What changed in a post's body, one row for each part taken out or added and two for each part changed, in order. */
+export function bodyChanges(was: unknown, now: unknown, ctx: Ctx, say: BodyWords = CHAT_WORDS): string[] {
+  const before = parts(was).map((part) => partRow(part, ctx));
+  const after = parts(now).map((part) => partRow(part, ctx));
+  type Row = (typeof before)[number];
+  const out: string[] = [];
+  let hidden = false;
+  const show = (row: Row, from: number, to: number): string => {
+    const cut = excerpt(row.words, from, to);
+    hidden ||= cut.hidden;
+    return row.bare ? quote(cut.words) : cut.words;
+  };
+  const takesOut = (at: number) => void out.push(say.out({ at, kind: before[at].kind, words: show(before[at], 0, before[at].words.length) }));
+  const adds = (at: number) => void out.push(say.added({ at, kind: after[at].kind, words: show(after[at], 0, after[at].words.length) }));
+  const changes = (i: number, j: number): void => {
+    const [old, next] = [before[i], after[j]];
+    const least = Math.min(old.words.length, next.words.length);
+    let head = 0;
+    while (head < least && old.words[head] === next.words[head]) head += 1;
+    let tail = 0;
+    while (tail < least - head && old.words[old.words.length - 1 - tail] === next.words[next.words.length - 1 - tail]) tail += 1;
+    out.push(...say.changed({ at: i, kind: old.kind, words: show(old, head, old.words.length - tail) }, { at: j, kind: next.kind, words: show(next, head, next.words.length - tail) }));
+  };
+  let [i, j] = [0, 0];
+  const same = (a: Row, b: Row): boolean => a.kind === b.kind && a.words === b.words;
+  const family = (row: Row): string => row.kind.split(/[ ,]/)[0].replace(/^(numbered|bulleted)$/, "list");
+  for (const [keptOld, keptNew] of [...matches(before, after, same), [before.length, after.length] as const]) {
+    // Between two parts that stayed, parts of one kind are read as changed; the rest were taken out or added.
+    const [fromOld, fromNew] = [i, j];
+    const pairs = matches(before.slice(i, keptOld), after.slice(j, keptNew), (a, b) => family(a) === family(b));
+    for (const [x, y] of [...pairs, [keptOld - fromOld, keptNew - fromNew] as const]) {
+      while (i < fromOld + x) takesOut(i++);
+      while (j < fromNew + y) adds(j++);
+      if (i < keptOld && j < keptNew) changes(i++, j++);
+    }
+    [i, j] = [keptOld + 1, keptNew + 1];
+  }
+  if (out.length === 0) return [say.none];
+  return hidden ? [...out, ...linksUnseen(was, now, out, say), say.cut] : out;
+}
 
 function fieldsWithoutBody(def: CollectionDefinition): Field {
   const rest = Object.fromEntries(Object.entries(def.fields as Record<string, Field>).filter(([name]) => name !== "body"));
@@ -185,8 +329,7 @@ function itemSection(key: string, old: unknown, now: unknown, ctx: Ctx, pricing:
     diffValue(withoutStatusAndBody(old), withoutStatusAndBody(now), objectDef, [], entries, ctx);
     lines.push(...render(entries));
     if (hasBody && !deepEqual(old.body, now.body)) {
-      lines.push("  Post, was:", ...bodyLines(old.body, ctx).map((line) => `    ${line}`));
-      lines.push("  Post, now:", ...bodyLines(now.body, ctx).map((line) => `    ${line}`));
+      lines.push("  Post:", ...bodyChanges(old.body, now.body, ctx).map((line) => `    ${line}`));
     }
   }
   if (kind === "catalog" && pricing !== null && (!isObject(old) || !deepEqual(old.price, now.price))) {
@@ -344,6 +487,7 @@ const BUSINESS_FIELDS: Field = {
         ]),
       ),
     },
+    specialHours: { kind: "list", label: B.specialHours, min: 0, max: SPECIAL_HOURS_MAX, of: text(B.specialHours) },
     hoursNote: text(B.hoursNote),
     social: { kind: "list", label: B.social, min: 0, max: 8, of: { kind: "object", label: B.socialLink, fields: { network: text(B.network), url: text(B.url) } } },
     listings: { kind: "list", label: B.listings, min: 0, max: 6, of: text(B.listing) },
@@ -505,7 +649,7 @@ function brandSection(old: Record<string, unknown>, now: Record<string, unknown>
   return lines.join("\n");
 }
 
-function noticeSection(old: Record<string, unknown>, now: Record<string, unknown>, today: string, ctx: Ctx): string {
+function noticeSection(old: Record<string, unknown>, now: Record<string, unknown>, today: string, timedAuto: boolean, ctx: Ctx): string {
   const lines = ["Notice:"];
   const entries: Entry[] = [];
   diffValue(nothing(old), nothing(now), NOTICE_FIELDS, [], entries, ctx);
@@ -514,7 +658,7 @@ function noticeSection(old: Record<string, unknown>, now: Record<string, unknown
   const endsOn = typeof now.endsOn === "string" ? now.endsOn : null;
   if (text === "") lines.push("  The notice comes down: it no longer shows on any page.");
   else if (endsOn !== null && endsOn < today) lines.push("  This notice will not show: its end date has passed.");
-  else if (endsOn !== null) lines.push(`  The notice shows above the header on every page. Shows through ${endsOn}; it comes down at the first publish after that date.`);
+  else if (endsOn !== null) lines.push(`  The notice shows above the header on every page. Shows through ${endsOn}; ${timedAuto ? "it comes down on its own after that day." : "it comes down at the first publish after that date."}`);
   else lines.push("  The notice shows above the header on every page.");
   return lines.join("\n");
 }
@@ -531,9 +675,22 @@ function voiceSection(old: Record<string, unknown>, now: Record<string, unknown>
   return ["Voice:", ...render(entries), "  Suggestions will sound like this. The voice shows on no page."].join("\n");
 }
 
-function businessSection(old: Record<string, unknown>, now: Record<string, unknown>, ctx: Ctx): string {
+/** The business details with each day off or different hours as one line, the way the site words it. */
+function withHoursWords(value: Record<string, unknown>, today: string): Record<string, unknown> {
+  const list = value.specialHours;
+  if (!Array.isArray(list) || specialHoursShapeProblems(list).length > 0) return value;
+  return {
+    ...value,
+    specialHours: (list as SpecialHours[]).map((entry) => {
+      const { days, time } = formatSpecialHours(entry, today);
+      return `${days}: ${time}${specialName(entry)}`;
+    }),
+  };
+}
+
+function businessSection(old: Record<string, unknown>, now: Record<string, unknown>, today: string, ctx: Ctx): string {
   const entries: Entry[] = [];
-  diffValue(nothing(old), nothing(now), BUSINESS_FIELDS, [], entries, ctx);
+  diffValue(nothing(withHoursWords(old, today)), nothing(withHoursWords(now, today)), BUSINESS_FIELDS, [], entries, ctx);
   return ["Business details:", ...render(entries)].join("\n");
 }
 
@@ -554,14 +711,14 @@ export function documentSections(change: DocumentChange, ctx: Ctx, registry: rea
     const old = change.before.settings.get(name);
     const now = change.after.settings.get(name);
     if (!isObject(old) || !isObject(now)) continue;
-    if (name === "business") sections.push(businessSection(old, now, ctx));
+    if (name === "business") sections.push(businessSection(old, now, change.today, ctx));
     else if (name === "brand") sections.push(brandSection(old, now, ctx));
     else if (name === "catalog") sections.push(catalogSection(old, now, ctx));
     else if (name === "pricing") sections.push(pricingSection(old, now, ctx));
     else if (name === "gift-cards") sections.push(giftCardsSection(old, now, ctx));
     else if (name === "booking") sections.push(bookingSection(old, now, change.currency ? SYMBOLS[change.currency] : "$"));
     else if (name === "voice") sections.push(voiceSection(old, now, ctx));
-    else sections.push(noticeSection(old, now, change.today, ctx));
+    else sections.push(noticeSection(old, now, change.today, change.timedAuto === true, ctx));
   }
   const notes = [...emptyListNotes(change, registry), ...formNotes(change)];
   if (notes.length > 0) sections.push(notes.join("\n"));

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -718,4 +718,21 @@ test("check:content judges the whole site and reports the page, block and item c
   const { execFileSync } = await import("node:child_process");
   const out = execFileSync("node", ["scripts/check-content.mjs"], { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8" });
   assert.match(out, /^Content check passed \(\d+ pages, \d+ blocks, \d+ items\)$/m);
+});
+
+test("check:content refuses an order file of Quick changes that names a job there is not", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const root = new URL("..", import.meta.url).pathname;
+  // A copy of what the check reads, so no file is written into the repository.
+  const copy = mkdtempSync(join(tmpdir(), "check-content-order-"));
+  for (const name of ["src", "docs", "public", "scripts", "site.config.ts", "package.json"]) cpSync(join(root, name), join(copy, name), { recursive: true });
+  symlinkSync(join(root, "node_modules"), join(copy, "node_modules"));
+  const orderFile = join(copy, "src/content/quick-changes.json");
+  const check = () => execFileSync("node", ["scripts/check-content.mjs"], { cwd: copy, encoding: "utf8", stdio: "pipe" });
+  writeFileSync(orderFile, JSON.stringify({ jobs: ["new-page", "closed-day"] }));
+  assert.match(check(), /^Content check passed/m);
+  for (const [text, words] of [[JSON.stringify({ jobs: ["no-such-job"] }), /there is no job "no-such-job"/], ["not json", /holds one list of job ids/]]) {
+    writeFileSync(orderFile, text);
+    assert.throws(check, (caught) => words.test(String(caught.stderr)), text);
+  }
 });

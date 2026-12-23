@@ -27,6 +27,11 @@ action through `ActionLink`, which reads the owner's choice of button look (the 
 lists marks that wrap another mark or words that are not their own field, and text fields no element in the `/blocks`
 showcase marks.
 
+**Prices and days in Edit mode.** A text field that holds one price and nothing more ("$45", "from $750", "45 €") is a price to
+its owner: a tap lets them type only the number, and the words around it stay. Keep a price in a field of its own, never inside a
+sentence. A day is a `date` field, marked on the element that shows it: a tap opens a date box. An optional `date` field of the
+section itself can be given a day even while it has none.
+
 Repeated items are a list. Any items a block repeats (steps, cards, bullets, questions, logos, paragraphs) are one list field
 of objects, never numbered fields (`step1`, `step2`) and never a list of plain words. The owner can then add to the list, take
 from it, move an item up or down and hide an item or the whole section, all by tapping, with no AI. A hidden section or item
@@ -307,7 +312,7 @@ The pieces in the catalog, in the order you choose. Each is a page under the cat
 
 ### Events (`events`)
 
-Events with a day, a time and a place. The list shows the upcoming ones, soonest first, and leaves out events that have passed (at the next publish: the site is static).
+Events with a day, and a time, a place and a short description when they have them. The list shows the upcoming ones, soonest first, and leaves out events that have passed (at the next publish: the site is static).
 
 - **File.** `src/content/collections/events/<slug>.json`. Lowercase words and digits joined by hyphens, 1 to 60 characters. It is the file name and, for a post, the address (/blog/<slug>).
 - **Status.** Every item has a status: draft (built only outside production), live, or archived (never shown, never deleted).
@@ -316,10 +321,10 @@ Events with a day, a time and a place. The list shows the upcoming ones, soonest
 | Field | What it is | Required | Limits |
 | --- | --- | --- | --- |
 | `name` | Name | yes | up to 90 characters |
-| `start` | Starts. The day and time it begins, in your business's time zone, like 2026-03-27T18:30. | yes | a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone |
+| `start` | Starts. The day it is on, with the time it begins when it has one, in your business's time zone: 2026-03-27 or 2026-03-27T18:30. | yes | a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone, or a day alone, YYYY-MM-DD |
 | `end` | Ends | no | a date and a time, YYYY-MM-DDTHH:MM, in the site's time zone |
-| `place` | Place | yes | up to 120 characters |
-| `description` | Description | yes | up to 300 characters |
+| `place` | Place | no | up to 120 characters |
+| `description` | Description | no | up to 300 characters |
 | `link` | Link. A page with more about the event, like tickets or a sign-up. | no | a link (see Page rules) |
 
 **Example:**
@@ -350,6 +355,7 @@ The business details every page can show: name, phone, email, address, hours and
 | `email` | yes | One email address. "" for none. |
 | `address` | yes | Up to 4 address lines, each up to 80 characters. [] for none. |
 | `hours` | yes | null (no hours shown) or all seven days (monday, tuesday, wednesday, thursday, friday, saturday, sunday), each "closed" or { "opens": "09:00", "closes": "17:00" } in 24-hour time, closing after opening. |
+| `specialHours` | no | Days off and days with different hours, up to 30, each { "from", "to", "closed": true } or { "from", "to", "opens", "closes" }: the first and last day as YYYY-MM-DD (the same day for one day), times in 24-hour time, no day in two entries. A "label" of up to 40 characters is optional. They show under the weekly hours until the last day has passed. |
 | `hoursNote` | no | A note under the hours, up to 120 characters. |
 | `social` | yes | Up to 8 links, each { "network", "url" }. Networks: instagram, facebook, linkedin, youtube, tiktok, x, pinterest, threads. The address must be https:// and on that network's own site. |
 

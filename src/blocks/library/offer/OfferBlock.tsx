@@ -33,7 +33,7 @@ export function OfferBlock({ content, variant, anchor, headingId }: BlockProps<C
               </p>
             ) : null}
             {content.endsOn ? (
-              <p className="mt-4 font-ui text-list font-semibold">
+              <p className="mt-4 font-ui text-list font-semibold" {...field("/endsOn")}>
                 <time dateTime={content.endsOn}>{endLine(chrome.endsWord, content.endsOn, todayIn(siteConfig.business.timeZone, new Date()))}</time>
               </p>
             ) : null}

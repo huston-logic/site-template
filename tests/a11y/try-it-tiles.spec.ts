@@ -1,5 +1,5 @@
 import { expect, test, type Route } from "@playwright/test";
-import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, expectNoWrites, headline, isTouch, openScreen, openSheet, openTryDemo, order, OTHER_PAGE, otherPageUrl, PDF, photoPage, PNG, press, sheet, tile, watch, webkitHeaders, openMore, fromChanges } from "./edit-sheet-support";
+import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, expectNoWrites, fillNewItem, fromChanges, headline, isTouch, openMore, openScreen, openSheet, openTryDemo, order, OTHER_PAGE, otherPageUrl, PDF, photoPage, PNG, press, sheet, tile, watch, webkitHeaders, openThing } from "./edit-sheet-support";
 import { registry } from "../../src/blocks/definitions";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
 
@@ -43,12 +43,12 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const pages = await openScreen(page, sheet(page), "Switch page", touch);
     await expect(pages.locator('[aria-current="page"]')).toHaveCount(1);
     await axeClean(page);
-    await pages.getByRole("button", { name: /^Description for search:/ }).click();
+    await pages.getByRole("button", { name: /^The line under the title:/ }).click();
     const form = sheet(page, "This page");
-    await form.getByLabel("Description for search").fill("Too short");
+    await form.getByLabel("The line under the title").fill("Too short");
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form.getByRole("alert")).toContainText("50 to 160");
-    await form.getByLabel("Description for search").fill("A description for search that is long enough to be kept, written in the demo.");
+    await form.getByLabel("The line under the title").fill("A description for search that is long enough to be kept, written in the demo.");
     await form.getByRole("button", { name: "Save" }).click();
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
 
@@ -64,13 +64,13 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 
-  test("a footer phone shows the every-page line under More", async ({ page }, testInfo) => {
+  test("a footer phone opens its screen, with the every-page line", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.goto("/?try-it");
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
     const phone = page.locator('footer [data-hl-f="/phone"]');
-    const dlg = await openMore(page, phone, touch, "Phone number");
-    await expect(dlg.getByText(EVERY)).toBeVisible();
+    const dlg = await openThing(page, phone, touch, "Phone, email and address");
+    await expect(dlg.getByText(/show on every page\. A change there changes them all\.$/)).toBeVisible();
     await axeClean(page);
   });
 
@@ -221,6 +221,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const add = await openScreen(page, dlg, "New", touch);
     await axeClean(page);
     await press(add.getByRole("button", { name: "Item in this list" }), touch);
+    await fillNewItem(page, touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(questions).toHaveCount(3);
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(1);
@@ -234,7 +235,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await questions.nth(0).scrollIntoViewIfNeeded();
     const q = await openSheet(page, questions.nth(0), touch, "Question");
     const section = q;
-    await press(section.getByRole("button", { name: "Take out this item" }), touch);
+    await press(section.locator('[data-act="item-out"]'), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     const strip = page.getByRole("group", { name: /^Item taken out, not published/ });
     await expect(strip).toBeVisible();
@@ -251,14 +252,14 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     // The list's own minimum holds: at one question left, Take out says why.
     await questions.nth(2).scrollIntoViewIfNeeded();
     const n = await openSheet(page, questions.nth(2), touch, "Question");
-    await press(n.getByRole("button", { name: "Take out this item" }), touch);
+    await press(n.locator('[data-act="item-out"]'), touch);
     await questions.nth(0).scrollIntoViewIfNeeded();
     const a = await openSheet(page, questions.nth(0), touch, "Question");
-    await a.getByRole("button", { name: "Take out this item" }).click();
+    await a.locator('[data-act="item-out"]').click();
     await questions.nth(1).scrollIntoViewIfNeeded();
     const b = await openSheet(page, questions.nth(1), touch, "Question");
     const s4 = b;
-    await expect(s4.getByRole("button", { name: "Take out this item" })).toHaveAttribute("aria-disabled", "true");
+    await expect(s4.locator('[data-act="item-out"]')).toHaveAttribute("aria-disabled", "true");
     await expect(s4.getByText(/needs at least 1 question/)).toBeVisible();
     await page.keyboard.press("Escape");
     // (Reset reloads the page, which a made-up demo page cannot survive: the other specs cover it.)

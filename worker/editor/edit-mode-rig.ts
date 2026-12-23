@@ -1,5 +1,6 @@
 // Test support for the browser check of Edit mode (tests/a11y/edit-mode.spec.ts): the real `handleOwner` over the editor's fakes,
 // behind a faked Cloudflare Access sign-in. Not production code; nothing imports it from the Worker.
+import { dayAfter } from "../../src/settings/special-hours.ts";
 import { DEFAULT_UPLOADS } from "../config.ts";
 import { resetAccessKeyCache } from "./access.ts";
 import { DEFAULT_ASK_SETTINGS } from "./edit-mode/ask/contract.ts";
@@ -163,10 +164,44 @@ function planReply(body: unknown): Response {
   return toolReply("make_plan", { steps: partial ? [...steps, step("set_theme", {})] : steps, left_out: partial ? ["a link to Instagram"] : [] });
 }
 
+/** The fake AI's closure (build 12): counted from the date the request carries, so it is never past. */
+function hoursReply(body: unknown, ask: string): Response {
+  const today: unknown = JSON.parse(/<today>(.*?)<\/today>/s.exec(userMessageOf(body))?.[1] ?? "null");
+  const date = isRecord(today) && typeof today.date === "string" ? today.date : "2026-01-01";
+  const from = dayAfter(date, 7);
+  const times = ask.includes("open late");
+  return toolReply("special_hours", { from, to: ask.includes("week") ? dayAfter(from, 6) : from, closed: !times, opens: null, closes: null, announce: ask.includes("top") });
+}
+
+const forced = (body: unknown, name: string): boolean => isRecord(body) && isRecord(body.tool_choice) && body.tool_choice.name === name;
+const tagOf = (body: unknown, tag: string): unknown => JSON.parse(new RegExp(`<${tag}>(.*?)</${tag}>`, "s").exec(userMessageOf(body))?.[1] ?? "null");
+
+/** The fake answer to a describe call (build 12): one sentence for each photo, by its place. */
+function describeReply(body: unknown): Response {
+  const ids = tagOf(body, "photos");
+  const places = ["first", "second", "third", "fourth", "fifth", "sixth"];
+  return toolReply("describe_photos", { descriptions: (Array.isArray(ids) ? ids : []).map((id, at) => ({ id, alt: `Fresh loaves cooling on the ${places[at]} shelf` })) });
+}
+
+/** The fake answer to a tidy call (build 12): the notes' own lines as a heading, a paragraph and a list. Notes that say "break the rules" get a title that is too long. */
+function tidyReply(body: unknown): Response {
+  const notes = String(tagOf(body, "owner_notes"));
+  const title = String(tagOf(body, "owner_title") || "My notes, tidied");
+  const lines = notes.split(/\n+/).map((line) => line.trim()).filter((line) => line !== "");
+  const none = { text: null, style: null, items: null };
+  return toolReply("write_post", {
+    title: notes.includes("break the rules") ? "x".repeat(91) : title,
+    summary: "What my notes say, in a sentence.",
+    body: [{ ...none, type: "heading", text: "The short of it" }, { ...none, type: "paragraph", text: lines[0].slice(0, 400) }, ...(lines.length > 1 ? [{ ...none, type: "list", style: "bullet", items: lines.slice(1, 31).map((line) => line.slice(0, 400)) }] : [])],
+  });
+}
+
 /** The fake AI: replies by keywords in the owner's ask, so a browser or a test can walk every outcome without a key. */
 export function scripted(body: unknown): Response {
   if (suggestTools(body)) return suggestionReply(body);
   if (planTools(body)) return planReply(body);
+  if (forced(body, "describe_photos")) return describeReply(body);
+  if (forced(body, "write_post")) return tidyReply(body);
   const ask = askTextOf(body).toLowerCase();
   // Build 9: "make over" is a medium ask (said back, then Build); "calculator" is big and "payments" needs Huston Logic.
   // Build 10 (E2): "whole site" says the plan reaches every page; the rest reach this page only.
@@ -180,8 +215,10 @@ export function scripted(body: unknown): Response {
   const [first, second] = headlineAndNext(body);
   if (userMessageOf(body).includes("<earlier>")) return toolReply("change_text", { changes: [{ field: first, text: "Closed on the days you named" }] });
   if (ask.includes("shorter")) return toolReply("change_text", { changes: [{ field: first, text: "A shorter headline" }] });
-  if (ask.includes("closed")) return toolReply("change_text", { changes: [{ field: first, text: "Closed December 24 and 25" }, { field: second, text: "We reopen on the 26th." }] });
+  // Build 12: "closed" is a day off a week from today (<today>), "closed ... week" seven days, "open late" different hours with no times given; "top" asks to say so too.
+  if (ask.includes("closed") || ask.includes("open late")) return hoursReply(body, ask);
   if (ask.includes("which")) return toolReply("ask_owner", { question: "Which days are you closed?" });
+  if (ask.includes("away")) return toolReply("change_text", { changes: [{ field: first, text: "Closed December 24 and 25" }, { field: second, text: "We reopen on the 26th." }] });
   if (ask.includes("new page") || ask.includes("add a section")) return toolReply("cannot_do_here", { reason: "Adding a section is not something Edit mode can do yet." });
   if (ask.includes("break")) return anthropicReply([{ type: "text", text: "I could not work that out." }], "end_turn");
   return toolReply("change_text", { changes: [{ field: first, text: "A new headline" }] });
@@ -195,7 +232,13 @@ export interface RigOptions {
   /** Wires a scripted mock big build runner (only with `ai.bigAsks.perMonth` above 0); the rig exposes it as `big`. */
   bigRunner?: MockRunner;
   /** This site's own settings that change what the editor may do (site.config.ts); the browser specs pass them so the rig is the site's editor. Default: both off. */
-  site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean };
+  site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean; reviews?: boolean };
+  /** Turns the site's questions on (src/nudges/), with this country's holidays ("US" when it names none). Off when absent. */
+  nudges?: { country?: string };
+  /** The editor's clock (ISO; default TEST_NOW). It stands still; `t.now.value` moves it. */
+  now?: string;
+  /** The site takes ended things down by itself (`timed.rebuild` with its deploy hook). */
+  timedAuto?: boolean;
   /** Makes the fake KV refuse a second write to one key within a request, as Workers KV can. */
   strictKv?: boolean;
   /** The Worker's static assets; with none, Edit mode's section pieces are not found. */
@@ -228,8 +271,10 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
   const ask = { ...DEFAULT_ASK_SETTINGS, enabled: ai !== undefined, ...(ai?.monthlyCredits !== undefined ? { monthlyCredits: ai.monthlyCredits } : {}), ...(ai?.dailyCredits !== undefined ? { dailyCredits: ai.dailyCredits } : {}), ...(ai?.bigAsks ? { bigAsks: { perMonth: ai.bigAsks.perMonth, selfServe: ai.bigAsks.selfServe === true } } : {}) };
   const t = makeUploadsEditor({
     github: new FakeGitHub({ ...files, ...pages }),
-    config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, catalog: options.site?.catalog === true, ask, workersSubdomain: "rig-account", fixedBrand: options.site?.fixedBrand === true, fixedMenu: options.site?.fixedMenu === true },
+    ...(options.timedAuto === true ? { timedAuto: true } : {}),
+    config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, catalog: options.site?.catalog === true, reviews: options.site?.reviews === true, nudges: { enabled: options.nudges !== undefined, country: options.nudges?.country ?? "US" }, ask, workersSubdomain: "rig-account", fixedBrand: options.site?.fixedBrand === true, fixedMenu: options.site?.fixedMenu === true },
   });
+  if (options.now !== undefined) t.now.value = new Date(options.now);
   if (options.strictKv === true) t.kv.strict = true;
   const requests: unknown[] = [];
   const apiKeys: (string | null)[] = [];

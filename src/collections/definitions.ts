@@ -49,10 +49,10 @@ const teamFields = {
 
 const eventFields = {
   name: { kind: "text", label: "Name", max: 90 },
-  start: { kind: "datetime", label: "Starts", help: "The day and time it begins, in your business's time zone, like 2026-03-27T18:30." },
+  start: { kind: "datetime", label: "Starts", dayAlone: true, help: "The day it is on, with the time it begins when it has one, in your business's time zone: 2026-03-27 or 2026-03-27T18:30." },
   end: { kind: "datetime", label: "Ends", required: false },
-  place: { kind: "text", label: "Place", max: 120 },
-  description: { kind: "text", label: "Description", max: 300 },
+  place: { kind: "text", label: "Place", max: 120, required: false },
+  description: { kind: "text", label: "Description", max: 300, required: false },
   link: { kind: "link", label: "Link", required: false, help: "A page with more about the event, like tickets or a sign-up." },
 } as const satisfies Fields;
 
@@ -188,7 +188,7 @@ export const collections: CollectionDefinition[] = [
     kind: "events",
     title: "Events",
     singular: "event",
-    description: "Events with a day, a time and a place. The list shows the upcoming ones, soonest first, and leaves out events that have passed (at the next publish: the site is static).",
+    description: "Events with a day, and a time, a place and a short description when they have them. The list shows the upcoming ones, soonest first, and leaves out events that have passed (at the next publish: the site is static).",
     fields: eventFields,
     sort: "start",
     labelField: "name",

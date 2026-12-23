@@ -254,7 +254,7 @@ test.describe("the block on the showcase", () => {
     expect(sent[0]?.service).toBe("consultation");
     await expect(page.getByRole("heading", { name: words.thanks.booked.heading })).toBeVisible();
     await expect(page.getByText("Consultation")).toBeVisible();
-    expect(events.filter(([name]) => name === "lead")).toEqual([["lead", { form_id: "booking" }]]);
+    await expect.poll(() => events.filter(([name]) => name === "lead")).toEqual([["lead", { form_id: "booking" }]]);
     await expectClean(page, "/booking/thanks (free booking)");
   });
 
@@ -353,7 +353,7 @@ test.describe("the block on the showcase", () => {
     await expect(flow.locator("output")).toHaveText(words.partyOutput(3));
     await expect(flow.getByRole("button", { name: words.payButton("$112.50") })).toBeVisible();
     await expect(flow.getByLabel("Your name", { exact: true })).toHaveValue("Ada Lovelace");
-    expect(released).toEqual([{ sessionId: "cs_test_abc123", releaseToken: "rt_test_1" }]);
+    await expect.poll(() => released).toEqual([{ sessionId: "cs_test_abc123", releaseToken: "rt_test_1" }]);
     expect(await page.evaluate((key) => window.sessionStorage.getItem(key), RESUME_KEY)).toBeNull();
   });
 
@@ -394,7 +394,7 @@ test.describe("a gift certificate at booking", () => {
     await expect(codeField(flow)).toBeVisible();
     await expect(flow.getByText(words.gift.help)).toBeVisible();
     await apply(flow);
-    expect(lookups).toEqual([{ code: CODE }]);
+    await expect.poll(() => lookups).toEqual([{ code: CODE }]);
     const applied = flow.getByText(words.gift.applied("JKMN"), { exact: true });
     await expect(applied).toBeVisible();
     await expect(flow.getByText(words.gift.takesOff("$100"))).toBeVisible();
@@ -673,7 +673,7 @@ test.describe("the thank-you page", () => {
     expect(page.url()).not.toContain("session_id");
     await page.reload({ waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { name: words.thanks.booked.heading })).toBeVisible();
-    expect(events.filter(([name]) => name === "purchase")).toEqual([["purchase", { value: 112.5, currency: "USD", transaction_id: "pi_test_1" }]]);
+    await expect.poll(() => events.filter(([name]) => name === "purchase")).toEqual([["purchase", { value: 112.5, currency: "USD", transaction_id: "pi_test_1" }]]);
     await expectClean(page, "/booking/thanks (booked)");
   });
 

@@ -1,14 +1,18 @@
 // /owner and /owner/connect: the owner page and the OAuth consent page. Every route needs the signed-in owner; every POST must
-// come from this site's own form. A GET never changes anything, with two exceptions in Edit mode (edit-mode/routes.ts):
+// come from this site's own form. A GET never changes anything, with three exceptions: GET /owner and GET /owner/edit/nudges remember
+// the first day the site's questions ran (edit-mode/nudges.ts), and two in Edit mode (edit-mode/routes.ts):
 // GET /owner/edit sets the hl_edit cookie (and refuses a cross-site request), and GET /owner/edit/state and /status may
 // tidy the owner's own draft (a published change that has finished is dropped from it).
+import { quickCardJobs } from "../../src/edit-mode/capabilities.ts";
 import type { EditorConfig } from "../config.ts";
-import { BASE_HEADERS } from "../http.ts";
+import { BASE_HEADERS, jsonResponse } from "../http.ts";
 import { readBody } from "../read-body.ts";
 import { connectionRows, type ConnectionsConfig } from "./connections.ts";
 import { ownerFromRequest } from "./access.ts";
 import type { AskService } from "./edit-mode/ask/service.ts";
-import { handleEditMode } from "./edit-mode/routes.ts";
+import { handleEditMode, nudgesOf } from "./edit-mode/routes.ts";
+import { SETTLED, type NudgeReply } from "./edit-mode/nudges.ts";
+import { NUDGE_SAID, type NudgeAnswer } from "../../src/nudges/rules.ts";
 import { ownerFileHeaders, ownerFileTarget, readOwnerAsset } from "./owner-files.ts";
 import { ownerKey } from "./owner-id.ts";
 import { postUploads, uploadsAsset, uploadsJson } from "./owner-uploads.ts";
@@ -69,12 +73,17 @@ export interface OwnerContext {
   connections?: ConnectionsConfig;
   /** The names (never values) of the Worker secrets that exist and are not empty. */
   secrets?: Set<string>;
+  /** Whether ended things come down on their own (`comesDownOnItsOwn`, worker/timed.ts): a yes or no, never the hook's address. */
+  timedAuto?: boolean;
   rateLimit?: RateLimit;
   fetch?: typeof fetch;
   now?: () => Date;
 }
 
 const MAX_BODY = 8 * 1024;
+/** The owner rate limit's period in seconds (scripts/config-rules.mjs, EDITOR_RATE_LIMIT). */
+const LIMIT_WINDOW_S = 60;
+const SLOW_DOWN = "Slow down for a minute, then try again.";
 const PUBLISH_WORDS = "Approved on the owner page by the signed-in owner.";
 const BASE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
@@ -129,18 +138,29 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   if (ctx.rateLimit) {
     const { success } = await ctx.rateLimit.limit({ key: `user:${await ownerKey(owner.email)}` });
-    if (!success) return message("Too many requests", "Slow down for a minute, then try again.", 429);
+    if (!success && (request.headers.get("accept") ?? "").includes("application/json")) {
+      // The editor's own requests ask for JSON; a page here would read as Access's sign-in page. The binding does not say when its window
+      // resets, so this is the time to the next clock minute: near enough to wait for, and a script that is still too early is told again.
+      const wait = Math.max(1, Math.ceil(LIMIT_WINDOW_S - ((ctx.now?.() ?? new Date()).getTime() / 1000) % LIMIT_WINDOW_S));
+      return jsonResponse(429, { ok: false, wait, message: SLOW_DOWN }, { "retry-after": String(wait) });
+    }
+    if (!success) return message("Too many requests", SLOW_DOWN, 429);
   }
 
   const url = new URL(request.url);
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}), ...(ctx.kv ? { kv: ctx.kv } : {}), ...(ctx.now ? { now: ctx.now } : {}) }, owner, {
+  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}), ...(ctx.kv ? { kv: ctx.kv } : {}), ...(ctx.now ? { now: ctx.now } : {}), ...(ctx.fetch ? { fetch: ctx.fetch } : {}) }, owner, {
     notFound: () => message("Page not found", "There is nothing at this address.", 404),
-    crossSite: (to) => html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link: { href: to === null ? "/owner/edit" : `/owner/edit?to=${encodeURIComponent(to)}`, label: "Open Edit mode" } }), 403),
+    crossSite: (to, job) => {
+      const query = [to === null ? "" : `to=${encodeURIComponent(to)}`, job].filter((part) => part !== "").join("&");
+      const link = { href: query === "" ? "/owner/edit" : `/owner/edit?${query}`, label: "Open Edit mode" };
+      return html(renderMessage({ ...base, title: "Open Edit mode from your owner page.", body: "Edit mode starts from a link on this site, not from a link on another site.", link }), 403);
+    },
   });
   if (edit) return edit;
   const owned = await ownerPages(request, path, url, ctx, base, message);
   if (owned) return owned;
+  const nudges = nudgesOf(ctx);
   const routes: Record<string, string[]> = {
     "/owner": ["GET"],
     "/owner/publish": ["GET", "POST"],
@@ -150,6 +170,8 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     "/owner/uploads/remove": ["GET", "POST"],
     "/owner/undo": ["POST"],
     "/owner/connect": ["GET", "POST"],
+    // The answers to the site's questions exist only while the questions do.
+    ...(nudges ? { "/owner/nudge": ["POST"] } : {}),
   };
   const allowed = routes[path];
   if (request.method === "GET" && (path === "/owner/uploads.js" || path.startsWith("/owner/uploads/"))) {
@@ -166,7 +188,11 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const now = ctx.now ?? (() => new Date());
   const home = async (results?: UploadLine[], status = 200): Promise<Response> => {
-    const [waiting, recent, uploaded] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads()]);
+    // The questions are an extra: if they cannot be worked out, the page is the same page without them. Their one read of the site also gives the
+    // Quick changes card its jobs; with no questions to work out, that card reads for itself.
+    const questions = nudges?.list(owner).catch(() => null) ?? Promise.resolve(null);
+    const [waiting, recent, uploaded, asked, quick] = await Promise.all([editor.waiting(), editor.recent(), editor.uploads(), questions, questions.then((found) => (config.editMode && !found?.data ? editor.quickJobs() : null))]);
+    const jobs = quickCardJobs(asked?.data?.jobs ?? (quick && !quick.isError && quick.data ? quick.data.list : []));
     const limits = { photoBytes: config.uploads.maxPhotoBytes, pdfBytes: config.uploads.maxPdfBytes, expireDays: config.uploads.expireDays };
     const uploads: UploadsSection = {
       items: uploaded.isError ? null : uploaded.data,
@@ -177,7 +203,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     };
     const ask = config.editMode && config.ask.enabled && ctx.ask ? { usage: await ctx.ask.usage(), monthlyCredits: config.ask.monthlyCredits } : undefined;
     return html(
-      renderOwnerHome({ ...base, editMode: config.editMode, ...(ask ? { ask } : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
+      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(ask ? { ask } : {}), ...(asked?.data ? { nudges: asked.data.nudges } : {}), ...(asked?.data && asked.data.waiting > 0 && results === undefined && url.searchParams.get("saved") === "draft" ? { saved: true } : {}), ...(nudges && results === undefined ? saidFor(url.searchParams.get("saved")) : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
       status,
       pageHeaders(undefined, HOME_CSP),
     );
@@ -251,7 +277,29 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
     return message(result.isError ? "Could not undo" : "Nothing to undo", result.text, result.isError ? 400 : 200);
   }
 
+  if (path === "/owner/nudge" && nudges) {
+    const reply = await nudges.answer(owner, field("nudge"), field("answer"));
+    // A settled question (a stale page, a second press) goes back to the page, which no longer asks it.
+    if (!reply.ok && !reply.settled) return message("Could not save", reply.message, 400);
+    return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location: nudgeTarget(reply, field("answer")) } });
+  }
+
   return connect(request, ctx, base, form, owner.email, message);
+}
+
+/** The line after an answer that made no change: one of a few fixed sentences, whatever the address says. */
+function saidFor(flag: string | null): { said?: string } {
+  const said = flag === "settled" ? SETTLED : flag !== null && Object.hasOwn(NUDGE_SAID, flag) ? NUDGE_SAID[flag as NudgeAnswer] : undefined;
+  return said === undefined ? {} : { said };
+}
+
+/** Where an answer on the owner home leads: Edit mode, at the page and the job it opens, or back to the home, which says when the answer made a draft. */
+function nudgeTarget(reply: NudgeReply, answer: string): string {
+  if (!reply.ok) return "/owner?saved=settled";
+  const { go, count } = reply;
+  if (go === undefined) return count === undefined ? `/owner?saved=${Object.hasOwn(NUDGE_SAID, answer) ? answer : "settled"}` : "/owner?saved=draft";
+  const query = [["to", go.page], ["job", go.job], ["date", go.date], ["item", go.item]].flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`]));
+  return `/owner/edit${query.length > 0 ? `?${query.join("&")}` : ""}`;
 }
 
 const NOT_READY = {
@@ -285,7 +333,7 @@ async function ownerPages(
     return response;
   }
   if (path === "/owner/connections") {
-    return html(renderConnections({ ...base, rows: connectionRows(ctx.connections ?? OFF_CONNECTIONS, ctx.secrets ?? new Set()) }));
+    return html(renderConnections({ ...base, rows: connectionRows(ctx.connections ?? OFF_CONNECTIONS, ctx.secrets ?? new Set(), ctx.timedAuto === true) }));
   }
   const target = ownerFileTarget(path);
   if (!target) return message("Page not found", "There is nothing at this address.", 404);
