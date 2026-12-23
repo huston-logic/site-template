@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { FILE_LINK_RE } from "@/blocks/schema";
 import { fileLink } from "@/content/files";
 import type { LookMark } from "@/edit-mode/markers";
+import { isWebLink } from "@/lib/web-link";
 
 type HlLinkProps = {
   href: string;
@@ -15,13 +16,12 @@ type HlLinkProps = {
   look?: LookMark;
 };
 
-const WEB_LINK = /^(https?:)?\/\//;
 const APP_LINK = /^(mailto|tel|sms):/;
 /** A same-site file such as /grant.vcf: next/link would prefetch it and try to route to it as a page. */
 const FILE_LINK = /^\/[^?#]*\.[a-z0-9]+(?:[?#].*)?$/i;
 
 function isPlainAnchor(href: string) {
-  return WEB_LINK.test(href) || APP_LINK.test(href) || FILE_LINK.test(href);
+  return isWebLink(href) || APP_LINK.test(href) || FILE_LINK.test(href);
 }
 
 /**
@@ -30,7 +30,7 @@ function isPlainAnchor(href: string) {
  */
 export function HlLink({ href, className, children, "aria-current": ariaCurrent, onClick, look }: HlLinkProps) {
   if (isPlainAnchor(href)) {
-    const opensNewTab = WEB_LINK.test(href);
+    const opensNewTab = isWebLink(href);
     const isPdf = FILE_LINK_RE.test(href);
     return (
       <a
