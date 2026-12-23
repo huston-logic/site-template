@@ -14,6 +14,10 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   var NO_HOURS_SHOWN = "Your site doesn't show opening hours, so the announcement at the top says it.";
   var REAL_DAY = "Pick a real day.";
   var NOT_KEPT = "Not saved yet. Press Save to keep this, or leave again to drop it.";
+  /* Said on the first way out with a value that cannot be saved; the second one leaves and lets go of that value alone. */
+  var LEAVE_AGAIN = "Not saved yet. Fix this, or leave again to drop it.";
+  /* The same for a save that never reached the site: nothing is wrong with the value, and the second way out sends it once more. */
+  var LEAVE_LOST = "Couldn't reach the site. Not saved yet. Try again, or leave again to drop it.";
   /* What the saved line says after "... now shows as closed in your hours."; the demo has its own words. */
   var HOURS_KEPT = NOT_YET;
   /* The bar with Publish is behind an open sheet, so a screen that saves inside it also says what to do next. */
@@ -28,7 +32,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     line.hlNext = next;
   }
   /* done: what the next saved line starts with; up: where Back goes from a screen of this layer that was opened from another one; undo: the button beside what a sentence did; busy: the button whose save is on its way; hold: what the open screen has typed and not saved. */
-  var hr = { done: "", up: null, undo: null, busy: null, hold: null };
+  var hr = { done: "", up: null, undo: null, busy: null, after: null, hold: null };
 
   function hrToday() {
     return st && st.today ? st.today : new Date().toISOString().slice(0, 10);
@@ -99,7 +103,9 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     if (!offer) return false;
     dropAlso(true);
     var box = el("div", "ol");
-    box.appendChild(el("p", "", offer.question));
+    var asks = el("p", "", offer.question);
+    asks.id = "hl-also-q";
+    box.appendChild(asks);
     var yes = button("Yes", "", function () {
       if (yes.getAttribute("aria-disabled") === "true") return;
       yes.setAttribute("aria-disabled", "true");
@@ -112,6 +118,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       }).catch(function (err) { dropAlso(); failed(err); });
     });
     yes.setAttribute("data-act", "closed-too");
+    yes.setAttribute("aria-describedby", asks.id);
     box.appendChild(yes);
     ui.alsoWaits = box;
     showAlso();
@@ -215,15 +222,16 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   /* A refusal stands right under the box it is about, tied to it until the next try. */
   function hrRefuse(err, input, text) {
+    if (hrLast(text)) return;
     if (input) {
       if (!err.hlHome) err.hlHome = err.parentNode;
       var at = input.closest(".hrtimes") || input;
       at.parentNode.insertBefore(err, at.nextSibling);
     } else hrHome(err);
-    err.textContent = text;
+    err.textContent = hrStays(text);
     hrFit();
     if (!input) return;
-    input.setAttribute("aria-invalid", "true");
+    if (text !== NETWORK) input.setAttribute("aria-invalid", "true");
     setToken(input, err.id, true);
     input.focus({ preventScroll: true });
     showNear(input);
@@ -254,9 +262,16 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       return refresh().then(function () { free(); if (here()) done(res); });
     }).catch(function (e) {
       free();
+      if (hrLeaving()) hr.hold.lost = true;
       if (isSignin(e)) { hr.hold = null; closeSheet({ noFocus: true }); signedOut(); }
-      else if (here()) err.textContent = NETWORK;
+      else if (here() && refused && hrLeaving()) refused(NETWORK);
+      else if (here()) { if (!hrLast(NETWORK)) err.textContent = hrStays(NETWORK); }
       else sheetSay(NETWORK);
+    }).then(function () {
+      var after = hr.after;
+      if (!after || hr.busy) return;
+      hr.after = null;
+      if (sh.open) hrLeave(after);
     });
   }
 
@@ -271,6 +286,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     dl.setAttribute("data-hl-editable", "");
     dl.setAttribute("tabindex", "0");
     dl.setAttribute("aria-describedby", "hl-edit-hint");
+    hrName(dl);
     dl.style.cursor = "pointer";
     dl.addEventListener("keydown", function (e) {
       if (e.target !== dl || session || (e.key !== "Enter" && e.key !== " ")) return;
@@ -278,6 +294,13 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       var ctx = ctxFor(dl);
       if (ctx) openThing(ctx);
     });
+  }
+  /* A list of days has no words that name it, so it is a group with the name of what it holds. Its lines keep what they are. */
+  function hrName(dl) {
+    dl.setAttribute("role", "group");
+    dl.setAttribute("aria-label", dl.getAttribute("data-hl-f") === "/hours" ? "Opening hours" : "Days off and different hours");
+    dl.querySelectorAll("dt").forEach(function (n) { n.setAttribute("role", "term"); });
+    dl.querySelectorAll("dd").forEach(function (n) { n.setAttribute("role", "definition"); });
   }
   var hrCollect = collect;
   collect = function () {
@@ -318,6 +341,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
         dl.appendChild(row);
       });
     });
+    document.querySelectorAll(HOURS_ROWS + "," + SPECIAL_ROWS).forEach(function (dl) { if (dl.hlReach) hrName(dl); });
   };
   /* A link that stood beside the old words goes with them: taken down, or replaced by a closure. */
   var hrPaint = paint;
@@ -345,13 +369,53 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     hrSettle();
     return hr.hold.dirty();
   }
+  /* The one rule of every screen that saves when it is left: what can be saved is; a value that cannot be keeps the screen open once, with the cursor on it and its reason, and the next way out with nothing changed leaves without it. */
   function hrLeave(next) {
+    hr.after = null;
     if (!hrUnsaved()) { hr.hold = null; next(); return; }
-    hr.hold.leave(function () { hr.hold = null; next(); });
+    /* A save is on its way: the answer comes first. A way out already asked for is the same one; one pressed during Save is remembered. */
+    if (hr.busy && hr.busy.getAttribute("data-act") === "save") { if (!hrLeaving()) hr.after = next; return; }
+    var again = hr.hold.stuck === hrTyped();
+    hr.hold.out = function () { hr.hold = null; next(); };
+    if (again && !hr.hold.lost) { hr.hold.out(); return; }
+    /* After a lost connection everything is sent once more; what still cannot be sent is then left. */
+    hr.hold.last = again;
+    hr.hold.lost = false;
+    hr.hold.leaving = true;
+    hr.hold.leave(hr.hold.out);
+  }
+  /* The last try on the way out was in vain too: it leaves when the site still cannot be reached, or for a reason that was already said. A reason heard for the first time keeps the screen. */
+  function hrLast(text) {
+    if (!hrLeaving() || !hr.hold.last || (text !== NETWORK && text !== hr.hold.said)) return false;
+    hr.hold.out();
+    return true;
+  }
+  function hrLeaving() { return !!hr.hold && hr.hold.leaving; }
+  /* A reason to stay, said for a save or for a way out: a way out remembers what it stayed for. words: what is said in place of the usual line. */
+  function hrStays(text, words1) {
+    if (!hrLeaving()) return text;
+    hr.hold.leaving = false;
+    hr.hold.stuck = hrTyped();
+    hr.hold.said = text;
+    if (text === NETWORK) return LEAVE_LOST;
+    return ((text || "") + " " + (words1 || LEAVE_AGAIN)).trim();
+  }
+  /* Everything the open screen holds, to tell a second way out from a new try. */
+  function hrTyped() {
+    return JSON.stringify(Array.prototype.map.call(sh.body.querySelectorAll("input,textarea,button[aria-pressed]"), function (n) {
+      return n.tagName === "BUTTON" ? n.getAttribute("aria-pressed") : n.type === "checkbox" ? n.checked : hrHalf(n) ? "half" : n.value;
+    }));
+  }
+  /* Another save is on its way: said, and the way out is asked for again. */
+  function hrWaits(save, err) {
+    if (!hr.busy) return false;
+    if (hr.busy !== save) { err.textContent = BUSY_WORDS; if (hr.hold) hr.hold.leaving = false; }
+    return true;
   }
   function hrHold(dirty, leave) {
-    hr.hold = { screen: sh.body.firstChild, dirty: dirty, leave: leave };
+    hr.hold = { screen: sh.body.firstChild, dirty: dirty, leave: leave, leaving: false, stuck: null, said: "", lost: false, last: false, out: null };
   }
+  sheetHeld = hrUnsaved;
   backToMain = function () { hrLeave(hrGoBack); };
   var hrClose = closeSheet;
   closeSheet = function (opts) {
@@ -441,7 +505,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     });
     save.setAttribute("data-act", "save");
     /* A change in the weekly rows is kept before another screen takes their place. */
-    var go = function (next) { return function () { keep(next, false); }; };
+    var go = function (next) { return function () { if (!hrWaits(save, err)) hrLeave(next); }; };
 
     var top = el("div", "");
     addAct(top, "A day off or different hours", go(function () { closureView({ up: again({}) }); }), "", "closure");
@@ -571,19 +635,40 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     var inputs = [none];
     rows.forEach(function (r) { inputs.push(r.o, r.c); });
     function keep(next, asked) {
-      if (hr.busy) { if (hr.busy !== save) err.textContent = BUSY_WORDS; return; }
+      if (hrWaits(save, err)) return;
+      var leaving = hrLeaving();
       hrClear(err, inputs.concat([note]));
       if (same(read(), base) && !noteChanged()) { if (asked) { savedSay(said, "Nothing to save."); announce("Nothing to save."); } else next(); return; }
-      var saveNote = function (res) {
-        if (!noteChanged()) { next(res); return; }
-        hrPost(save, "draft", { page: HOURS_OF, pointer: "/hoursNote", value: note.value.trim() }, err, next, function (text) { hrRefuse(err, note, text); });
+      /* On the way out the other days and the note are saved beside a day that cannot be; the first refusal is the one said. */
+      var bad = null;
+      var refuse = function (input, text, on) {
+        if (!bad) bad = { input: input, text: text };
+        if (leaving && text !== NETWORK) on();
+        else hrRefuse(err, bad.input, bad.text);
       };
-      if (same(read(), base)) { saveNote(); return; }
-      hrPost(save, "draft", { page: HOURS_OF, pointer: "/hours", value: read() }, err, saveNote, function (text) {
-        var at = 0;
-        DAYS.forEach(function (d, i) { if (text.indexOf(cap(d)) >= 0) at = i; });
-        hrRefuse(err, rows[at].cb.checked ? (/real times/.test(text) ? rows[at].o : rows[at].c) : null, text);
-      });
+      var end = function (res) { if (bad) hrRefuse(err, bad.input, bad.text); else next(res); };
+      var saveNote = function (res) {
+        if (!noteChanged()) { end(res); return; }
+        var words1 = note.value.trim();
+        hrPost(save, "draft", { page: HOURS_OF, pointer: "/hoursNote", value: words1 }, err, function (res2) { noteBase = words1; end(res2); }, function (text) { refuse(note, text, end); });
+      };
+      var saveWeek = function (week1) {
+        if (same(week1, base)) { saveNote(); return; }
+        hrPost(save, "draft", { page: HOURS_OF, pointer: "/hours", value: week1 }, err, function (res) { base = week1; saveNote(res); }, function (text) {
+          var at = -1;
+          DAYS.forEach(function (d, i) { if (text.indexOf(cap(d)) >= 0) at = i; });
+          var known = at >= 0;
+          if (!known) DAYS.forEach(function (d, i) { if (at < 0 && !same(rows[i].read(), base ? base[d] : "closed")) at = i; });
+          if (at < 0) at = 0;
+          refuse(rows[at].cb.checked ? (/real times/.test(text) ? rows[at].o : rows[at].c) : null, text, function () {
+            if (!week1 || !base || !known || same(week1[DAYS[at]], base[DAYS[at]])) { saveNote(); return; }
+            var rest = Object.assign({}, week1);
+            rest[DAYS[at]] = base[DAYS[at]];
+            saveWeek(rest);
+          });
+        });
+      };
+      saveWeek(read());
     }
     var bar = el("div", "savebar");
     var said = el("p", "");
@@ -694,6 +779,8 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     sync();
 
     var err = hrErr("hl-closure-err");
+    /* What the screen held at the last Save, while its answer can still be on the screen. */
+    var tried = null;
     var refuse = function (text) {
       hrRefuse(err, /last day/.test(text) ? last : /closes at|real times|opening/.test(text) ? closes : /announcement/i.test(text) ? say1 : first, text);
     };
@@ -701,6 +788,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       hrClear(err, [first, last, opens, closes, say1]);
       var entry = read();
       hrSettle();
+      tried = hrTyped();
       var half = [first, last].filter(hrHalf)[0];
       if (half) { hrRefuse(err, half, REAL_DAY); return; }
       var wrong = HLClosure.specialHoursProblems([entry], today);
@@ -718,13 +806,21 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     /* A day off is not made by leaving: the first way out says so and stays, the next one leaves. */
     var typed1 = function () { return JSON.stringify([read(), box.checked, own ? say1.value : "", hrHalf(first), hrHalf(last)]); };
     var start = typed1();
-    var warned = "";
-    hrHold(function () { return typed1() !== start && typed1() !== warned; }, function () {
-      warned = typed1();
-      hrClear(err, [first, last, opens, closes, say1]);
-      err.textContent = NOT_KEPT;
-      save.focus({ preventScroll: true });
-      showNear(err);
+    hrHold(function () { return typed1() !== start; }, function () {
+      /* Why Save was just refused stays in front, with the cursor on the box it is about; once something has changed it is no longer true. */
+      var why = tried === hrTyped() ? err.textContent : "";
+      var about = why ? [first, last, opens, closes, say1].filter(function (n) { return n.getAttribute("aria-invalid") === "true"; })[0] : null;
+      tried = null;
+      if (!why) hrClear(err, [first, last, opens, closes, say1]);
+      err.textContent = (why + " " + hrStays("", NOT_KEPT)).trim();
+      hrFit();
+      var to = about || save;
+      /* After the key press: a date box that takes the focus while Escape is still being handled gets the same Escape, and one press would leave. */
+      window.setTimeout(function () {
+        if (!sh.open || !sh.body.contains(to)) return;
+        to.focus({ preventScroll: true });
+        showNear(about || err);
+      }, 0);
     });
   }
   /* What was kept, when it comes down, and the one other place it has to be said. */
@@ -784,15 +880,22 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       hrSettle();
       var text = typed();
       var on = day.value || null;
-      if (hrHalf(day)) { hrRefuse(err, day, REAL_DAY); return; }
-      if (text === "") { hrRefuse(err, box, "This line can't be empty."); return; }
+      var bad = hrHalf(day) ? { input: day, text: REAL_DAY } : text === "" ? { input: box, text: "This line can't be empty." } : null;
+      var stay = function () { hrRefuse(err, bad.input, bad.text); };
+      /* On the way out the half that can be saved is, beside the one that cannot. */
+      var other = function () {
+        var words1 = bad.input === day;
+        if (!hrLeaving() || bad.text === NETWORK || (words1 ? text === "" || text === now.text : now.text === "" || hrHalf(day) || on === now.endsOn)) { stay(); return; }
+        hrPost(save, "draft", words1 ? { page: NOTICE, pointer: "/text", value: text } : { page: NOTICE, pointer: "/endsOn", value: on }, err, function () { if (words1) now.text = text; else now.endsOn = on; stay(); }, stay);
+      };
+      if (bad) { other(); return; }
       if (text === now.text && on === now.endsOn) { savedSay(said, "Nothing to save."); announce("Nothing to save."); return; }
       var body = text === now.text ? { page: NOTICE, pointer: "/endsOn", value: on } : { page: NOTICE, pointer: "/text", value: text };
       if (text !== now.text && on !== now.endsOn) body.endsOn = on;
       hrPost(save, "draft", body, err, function () {
         next();
         if (text !== now.text) hrOfferClosed(text);
-      }, function (t) { hrRefuse(err, /^Pick /.test(t) ? day : box, t); });
+      }, function (t) { bad = { input: /^Pick /.test(t) ? day : box, text: t }; if (body.endsOn === undefined) stay(); else other(); });
     };
     var save = button("Save", "primary", function () { keep(again(NOT_YET)); });
     save.setAttribute("data-act", "save");

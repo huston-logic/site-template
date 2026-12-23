@@ -15,10 +15,10 @@ import { newPostLinks, ownerBodyChanges } from "../change-list-documents.ts";
 import { bodyProblems, sameBody } from "../../../src/edit-mode/post-body.ts";
 import { collectionFor } from "../../../src/collections/definitions.ts";
 import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../../src/settings/business-facts.ts";
-import { tidySocial } from "../../../src/settings/tidy-address.ts";
+import { tidyAddress, tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
-import { AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { byItsWords, AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { uploadUsage } from "./upload-usage.ts";
@@ -367,6 +367,8 @@ export interface EditStateData {
   newPages: { path: string; name: string }[];
   /** Every live page file (name: its menu label, else its title), menu order first, then by path. Absent from a status answer. */
   pages?: { path: string; name: string }[];
+  /** Each page the menu links to, with its published name there; empty when the site's menu is code. Absent from a status answer. */
+  menu?: { path: string; label: string }[];
   /** A live page's search title, search description and menu name (draft values applied); null for a draft new page or a path with no page. Absent from a status answer. */
   meta?: { fields: EditorField[] } | null;
   /** The lists of objects in the live page's sections (questions, steps, photos) with the draft's items added and taken out; absent from a status answer, empty without a live page. */
@@ -1177,7 +1179,7 @@ function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot,
   const label = pageField(registry, snapshot, page, pointer, layouts, lists, `${pointer.slice(0, -"/href".length)}/label`);
   if (!label || label.field.kind !== "text" || !label.field.label.endsWith(BUTTON_TEXT)) return { ok: false, problem: CANNOT };
   const field: EditableText = { pointer, kind: "text", label: `${changeName(label.field)} link`, max: HREF_MAX, min: 1, required: true };
-  return checkedText(field, value, label.current);
+  return checkedText(field, typeof value === "string" ? tidyAddress(value) : value, label.current);
 }
 
 /** A button's look (build 10, T4): the action's `/style`, one of the site's `ACTION_STYLES`, set with the existing `set`. "" takes the key out, so the block's own look shows again. Null when the pointer is not an action's. */
@@ -1822,7 +1824,8 @@ function whereWords(target: string, names: ReadonlyMap<string, string>): string 
 const isDateEdit = (edit: Edit, value: unknown): value is string => typeof value === "string" && /(?:\bdate|^ends)$/i.test(edit.label) && (isDay(value) || isDayAndTime(value));
 
 /** The words of one edit's value, for the change list: what it was changed to. `today` leaves this year out of a day. */
-function editText(edit: Edit, today: string): string {
+function editText(kept: Edit, today: string, item = ""): string {
+  const edit = { ...kept, label: byItsWords(kept.label, item) };
   const value = edit.value;
   if (isPageTarget(edit.page) && HIDDEN_RE.test(edit.pointer)) return value === true ? `Hid ${edit.label}` : `Showed again ${edit.label}`;
   if (edit.page === NOTICE_KEY) {
@@ -2622,6 +2625,14 @@ function build(deps: DraftDeps): Built {
     const add = (row: Omit<ChangeRow, "at">): void => void rows.push({ ...row, at: stamps[row.id] ?? 0 });
     const covered = coveredBy(draft.look, draft.edits);
     const partOf = partsOf(draft.edits);
+    // The first words of the item an edit is in, as the site has them; "" when it is in none, or the item has no words.
+    const itemWordsOf = (edit: Edit): string => {
+      const [, at, list, index] = /^\/blocks\/(\d+)\/content(\/[^/]+)\/(\d+)\//.exec(edit.pointer) ?? [];
+      const block = snapshot && index !== undefined && isPageTarget(edit.page) ? livePage(snapshot, edit.page)?.blocks[Number(at)] : undefined;
+      const definition = isObject(block) ? registry.find((entry) => entry.type === block.type) : undefined;
+      const spec = definition ? listSpecs(definition).find((entry) => entry.pointer === list) : undefined;
+      return spec && isObject(block) ? firstWords(spec, valueAt(block.content, `${list}/${index}`)) : "";
+    };
     for (const edit of draft.edits) {
       if (!isLive(edit, draft) || covered.includes(edit) || partOf.has(edit)) continue;
       const parts = edit.pointer === "/body" && !isPageTarget(edit.page) ? ownerBodyChanges(edit.before, edit.value, makeCtx()) : draft.edits.filter((part) => partOf.get(part) === edit).map((part) => partLine(part, todayNow()));
@@ -2633,7 +2644,7 @@ function build(deps: DraftDeps): Built {
       if (said) shows = place(NOTICE_KEY, "/text");
       const ends = isEnding(edit.label) && typeof edit.value === "string" ? edit.value : null;
       const was = wasWords(typeof edit.before === "string" && (isEnding(edit.label) || isDateEdit(edit, edit.before)) ? whenWords(edit.before, todayNow()) : edit.before, edit.value);
-      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, todayNow()), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, todayNow(), itemWordsOf(edit)), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
     if (draft.look && covered.length > 0) add({ id: "look", text: `Look: ${draft.look.name}`, where: where(BRAND_TARGET), href: null, target: null, note: EVERY_PAGE_NOTE, back: { route: "revert", body: { page: BRAND_TARGET, pointer: "/look" } } });
     for (const [path, info] of Object.entries(draft.pages)) add({ id: `p:${path}`, text: `New page: ${info.name}`, where: info.name, href: path, target: null, near: "page", back: { route: "page/drop", body: { path } } });
@@ -3077,6 +3088,7 @@ function build(deps: DraftDeps): Built {
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
                 uploads: withUsage(uploads, snapshot, draft),
                 pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
+                menu: deps.fixedMenu ? [] : listPages(snapshot.pages.values()).flatMap((entry) => (entry.menuLabel === null ? [] : [{ path: entry.path, label: entry.menuLabel }])),
                 meta: PAGE_PATH_RE.test(path) ? metaState(snapshot, draft, path) : null,
                 brand: brandState(snapshot, draft, uploads),
                 layout: layoutView(snapshot, draft, path),

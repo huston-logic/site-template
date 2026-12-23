@@ -591,7 +591,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       ask.dropping = false;
       ui.drop.removeAttribute("aria-disabled");
       if (!res.ok) { say(res.message); return; }
-      ui.heading.focus();
+      toBar();
       ask.last = null;
       askRender();
       askRefresh(function () { say(res.message, true); });

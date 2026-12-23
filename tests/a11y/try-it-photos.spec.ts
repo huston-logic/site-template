@@ -2,6 +2,7 @@
 // tab, prepared words marked Sample; nothing is asked of /owner/ and nothing is sent.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { activate, axeClean, expectNoWrites, isTouch, sheet, subjectAtTop, watch } from "./edit-sheet-support";
+import { THREE, threeByHand } from "./photos-support";
 import { openSample, samplePhoto, type FilePayload } from "./taps/driver";
 
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode demo" });
@@ -27,7 +28,10 @@ test("three photos, sample words, Save: one change, kept across a reload, and on
   await openSample(page, browserName);
   await choose(page, touch, real(3));
   await expect(boxes(page)).toHaveCount(3);
-  await expect(view(page).getByText("Sample. On your own site this uses 1 of your monthly AI asks.")).toBeVisible();
+  await expect(view(page).locator(".ssub")).toHaveText("These join “From the shop”.");
+  await expect(view(page)).toHaveAccessibleDescription("These join “From the shop”.");
+  // Said before the tap: the words are examples, not about these photos.
+  await expect(view(page).getByText("A sample: this fills in example words, not words about your photos. On your own site the AI writes them from your photos, for 1 of your monthly AI asks.", { exact: true })).toBeVisible();
   await axeClean(page);
   await boxes(page).nth(1).fill("Two pears by the window");
   await activate(page, view(page).getByRole("button", { name: "Describe them for me" }), touch);
@@ -51,6 +55,18 @@ test("three photos, sample words, Save: one change, kept across a reload, and on
   // With nothing left to publish, Undo is in the same list.
   await activate(page, sheet(page, "Your changes").getByRole("button", { name: /^Undo/ }), touch);
   await expect(gallery(page).locator('[data-hl-item="new"]')).toHaveCount(3);
+  expectNoWrites(seen);
+});
+
+test("three photos by hand, with only Enter between them", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const seen = watch(page);
+  await openSample(page, browserName);
+  await choose(page, touch, real(3));
+  await threeByHand(page, view(page), touch);
+  await closed(page);
+  await expect(gallery(page).locator('[data-hl-item="new"]')).toHaveCount(3);
+  for (const words of THREE) await expect(gallery(page).locator(`[data-hl-item="new"] img[alt="${words}"]`)).toHaveCount(1);
   expectNoWrites(seen);
 });
 

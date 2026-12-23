@@ -281,7 +281,7 @@ export const DESIGNED: { text: TappableText; now: string; others: string[] } | n
   : null;
 
 /** Another live page of this site: the first page file that is not Home and has a section with words. `name` is what the editor calls it (its menu name, else its title). */
-interface PageFile { path?: string; title?: string; status?: string; menu?: { label?: string }; blocks?: { type?: unknown }[] }
+interface PageFile { path?: string; title?: string; status?: string; menu?: { label?: string; places?: string[] }; blocks?: { type?: unknown }[] }
 const liveFiles = readdirSync("src/content/pages")
   .filter((file) => file.endsWith(".json"))
   .map((file) => ({ ...(JSON.parse(readFileSync(`src/content/pages/${file}`, "utf8")) as PageFile), file }))
@@ -291,6 +291,10 @@ if (!otherFile) throw new Error("The specs need a second live page with a sectio
 export const OTHER_PAGE = { file: `src/content/pages/${otherFile.file}`, path: otherFile.path as string, name: otherFile.menu?.label ?? otherFile.title ?? (otherFile.path as string), text: firstTextOf(otherFile.blocks?.[0]?.type as string) };
 /** The address pattern of that page, as a RegExp that allows a trailing slash. */
 export const otherPageUrl = (suffix = ""): RegExp => new RegExp(`${OTHER_PAGE.path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/?${suffix}$`);
+
+/** A live page other than Home that both the header's menu and the footer's link to; null on a site with none, or whose menu is code. */
+const menuFile = SITE.fixedMenu ? undefined : liveFiles.find((file) => file.path !== "/" && ["header", "footer"].every((place) => file.menu?.places?.includes(place)));
+export const MENU_PAGE: { path: string; label: string } | null = menuFile ? { path: menuFile.path as string, label: String(menuFile.menu?.label) } : null;
 
 /** This site's blog: whether the build has the template's example post page. A site whose blog is off (its page file is archived) has none, and says so. */
 export const BLOG_BUILT = existsSync("out/blog/example.html");
@@ -695,4 +699,59 @@ export async function holdBack(page: Page, url: string): Promise<{ letGo: () => 
   const held = new Promise<void>((go) => { letGo = go; });
   await page.route(url, async (route) => { await held; await route.fallback(); });
   return { letGo };
+}
+
+/** Where the page can be seen: below the site's own top bar, above `edge` (the editor's line or its sheet). Which of `things` stand wholly in it now; nothing is scrolled to find out. */
+export async function whollySeen(page: Page, things: Locator, edge: Locator): Promise<number> {
+  const top = await page.locator("header").first().evaluate((n) => n.getBoundingClientRect().bottom);
+  const bottom = await edge.evaluate((n) => n.getBoundingClientRect().top);
+  return things.evaluateAll((nodes, [from, to]) => nodes.filter((n) => {
+    const r = n.getBoundingClientRect();
+    return r.height > 0 && r.top >= from! - 1 && r.bottom <= to! + 1;
+  }).length, [top, bottom]);
+}
+/** One of `things` comes wholly into sight within two seconds. It is asked of their boxes, before any tap: a tap would bring a thing into view by itself. */
+export async function comesIntoSight(page: Page, things: Locator, edge: Locator, what?: string): Promise<void> {
+  await expect.poll(() => whollySeen(page, things, edge), { message: what, timeout: 2_000, intervals: [50] }).toBeGreaterThan(0);
+}
+/** A page of the demo or the rig with one part made taller than the screen, scrolled so that its top is well above it. */
+export async function midwayDownATallPart(page: Page): Promise<void> {
+  await page.locator("[data-hl-page] > [data-hl-b]").nth(1).evaluate((n) => {
+    (n as HTMLElement).style.minHeight = "2000px";
+    window.scrollBy({ top: n.getBoundingClientRect().top + 700, behavior: "instant" });
+  });
+}
+/** The keyboard is on a part's own mark, and the mark is wholly in sight. */
+export async function markInSight(page: Page, line: Locator): Promise<void> {
+  const mark = page.getByRole("button", { name: /^Section \d+ of \d+/ }).and(page.locator(":focus"));
+  await expect(mark).toHaveCount(1);
+  await comesIntoSight(page, mark, line);
+}
+/** Types into the open form's first box, goes Back as a phone does, and says what became of the form. The page must still be there. */
+export async function backFromForm(page: Page, form: Locator): Promise<{ open: boolean; typed: string | null }> {
+  const address = page.url();
+  const box = form.getByRole("textbox").first();
+  await box.fill("Sam Example");
+  await page.goBack();
+  // Longer than a page takes to go, and a sheet to close.
+  await page.waitForTimeout(700);
+  expect(page.url()).toBe(address);
+  await expect(page.getByRole("region", { name: /^Edit mode/ })).toHaveCount(1);
+  const open = await form.isVisible();
+  return { open, typed: open ? await box.inputValue() : null };
+}
+/** Counts every move of the page from here on; the answer reads it once the sheet's own history entry is gone and the page has had time to draw. */
+export async function watchMoves(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const w = window as unknown as { hlMoves: number };
+    w.hlMoves = 0;
+    window.addEventListener("scroll", () => { w.hlMoves += 1; });
+  });
+  return async () => {
+    await page.waitForFunction(() => !(history.state as { hlSheet?: number } | null)?.hlSheet);
+    return page.evaluate(async () => {
+      for (let i = 0; i < 30; i += 1) await new Promise((next) => requestAnimationFrame(next));
+      return (window as unknown as { hlMoves: number }).hlMoves;
+    });
+  };
 }

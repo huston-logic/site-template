@@ -115,7 +115,7 @@ test("the ask line on one person takes out that person alone, and hides or moves
   await ready(page);
   const people = block(page, "team").locator('[data-hl-f="/name"]');
   const count = await people.count();
-  await activate(page, page.getByRole("button", { name: `Team member 1 of ${count}: options` }), touch);
+  await activate(page, block(page, "team").getByRole("button", { name: `${await people.first().innerText()}: options`, exact: true }), touch);
   await press(sheet(page, "Team member").getByRole("button", { name: "Ask", exact: true }), touch);
   const ask = sheet(page, "Ask");
   await expect(ask.getByText("About this team member")).toBeVisible();
@@ -131,7 +131,7 @@ test("the ask line on one person takes out that person alone, and hides or moves
   await closed(page);
   await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
   await expect(block(page, "team")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Team member \d of \d: options$/ })).toHaveCount(count - 1);
+  await expect(block(page, "team").getByRole("button", { name: /: options$/ })).toHaveCount(count - 1);
 });
 
 test("while a change goes live nothing can be added, and the page waits for an open card before it reloads", async ({ page, browserName }, testInfo) => {

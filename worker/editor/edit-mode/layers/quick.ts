@@ -293,8 +293,8 @@ export const QUICK_SCRIPT = `
       quickNothing(cols);
     } else {
       var from = sh.ctx;
-      add.outer.scrollIntoView({ block: "center", behavior: "auto" });
       closeSheet({ noFocus: true });
+      /* The card, or the form's sheet, brings its place on the page into sight by itself. */
       add.btn.click();
       /* A walk is a card of its own; a form is in the sheet, with Back to the list. */
       if (!sh.open) return;
@@ -308,21 +308,23 @@ export const QUICK_SCRIPT = `
   /* ---------- New: what this site can add, each straight to its Add (the jobs that add something) ---------- */
 
   var NEW_ORDER = ["write-post", "add-event", "team-member", "question-answer", "gallery-photos", "add-review", "services", "add-video", "before-and-after"];
-  function newAdds(host, ctx) {
+  /* away: the things that would go on another page, each saying which; they come after everything for this page. */
+  function newAdds(host, ctx, away) {
     var rank = function (j) { var at = NEW_ORDER.indexOf(j.id); return at < 0 ? NEW_ORDER.length : at; };
     /* A thing added from inside its own part has its row there already. */
     var mine = function (j) { return !!j.where && j.where.page === pagePath && ctx.sectionKey !== null && String(j.where.block) === String(ctx.sectionKey); };
-    var list = quickList().filter(function (j) { return !!j.adds && !mine(j); }).sort(function (a, b) { return rank(a) - rank(b); });
+    var list = quickList().filter(function (j) { return !!j.adds && !mine(j) && away === (!!j.where && j.where.page !== pagePath); }).sort(function (a, b) { return rank(a) - rank(b); });
     if (list.length === 0) return;
     var group = el("div", "grp newadds");
     group.setAttribute("role", "group");
-    group.setAttribute("aria-label", "Things to add");
+    group.setAttribute("aria-label", away ? "Things to add on other pages" : "Things to add");
     list.forEach(function (job) {
-      addAct(group, job.adds, function () {
+      var row = addAct(group, job.adds + (away ? ", " : ""), function () {
         quickChoose(job);
         /* Back from what it opened returns here. */
         quick.fromNew = sh.open;
       }, lay.frozen ? FROZEN : "", "new-" + job.id);
+      if (away) row.appendChild(el("span", "newat", "on " + placeOf(job.where.page)));
     });
     host.appendChild(group);
   }
@@ -350,23 +352,31 @@ export const QUICK_SCRIPT = `
     ui.point.textContent = QUICK_POINT[kind];
     fitBody();
     hintPlace();
-    var seen = function (n) {
-      var r = n.getBoundingClientRect();
-      return r.bottom > 0 && r.top < window.innerHeight - ui.bar.offsetHeight;
-    };
-    var first = nodes.filter(seen)[0] || nodes[0];
-    if (first && !seen(first)) first.scrollIntoView({ block: "center", behavior: "auto" });
-    /* The keyboard lands on the first thing; a part of the page is reached by its own quiet mark. */
-    var mark = kind === "section" && first ? marks[first.getAttribute("data-hl-b")] : null;
-    var to = mark && mark.btn.isConnected ? mark.btn : !useCard() && first && first.hasAttribute("tabindex") ? first : ui.heading;
-    to.focus({ preventScroll: true });
+    var first = quickFirst(nodes);
+    var on = quickLand(kind, first);
+    afterPop(function () {
+      /* A tap in the meantime ended the pointing. */
+      if (quick.nodes !== nodes) return;
+      /* The page may have been put back to where another of them is in sight. */
+      var now = quickFirst(nodes);
+      if (now !== first) on = quickLand(kind, now);
+      if (now && !inSight(now)) bringTo(now);
+      /* What the keyboard is on has to be seen too: a tall part can fill the screen while the mark at its top is above it. */
+      else if (on && !inSight(on)) bringTo(kind === "section" ? now : on);
+    });
   }
-  /* The line stands above the bar, so while it shows, what the keyboard scrolls to stops above it too. */
-  var quickBaseFit = fitBody;
-  fitBody = function () {
-    quickBaseFit();
-    if (quick.point) document.documentElement.style.scrollPaddingBottom = ui.bar.offsetHeight + ui.over.offsetHeight + "px";
-  };
+  /* The first of the things that is in sight, else the first. */
+  function quickFirst(nodes) {
+    for (var i = 0; i < nodes.length; i++) if (inSight(nodes[i])) return nodes[i];
+    return nodes[0];
+  }
+  /* The keyboard lands on the first thing; a part of the page is reached by its own quiet mark. Answers what it landed on, or null for the bar. */
+  function quickLand(kind, first) {
+    var mark = kind === "section" && first ? marks[first.getAttribute("data-hl-b")] : null;
+    var to = mark && mark.btn.isConnected ? mark.btn : !useCard() && first && first.hasAttribute("tabindex") ? stopOf(first) : null;
+    if (to) to.focus({ preventScroll: true }); else toBar();
+    return to;
+  }
   var quickBaseHint = hintPlace;
   hintPlace = function () {
     quickBaseHint();
@@ -398,12 +408,13 @@ export const QUICK_SCRIPT = `
       "[data-hl-point][data-hl-b]{outline-offset:-3px!important;box-shadow:inset 0 0 0 6px " + C.white + "!important}";
     document.head.appendChild(ring);
     ui.root.appendChild(el("style", "", ".quick button.act{height:auto;line-height:1.35;padding-top:8px;padding-bottom:8px;text-wrap:balance}" +
+      ".newadds button.act:has(.newat){display:block;height:auto;line-height:1.35;padding-top:8px;padding-bottom:8px}.newat{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}" +
       ".quick button.qmore{justify-content:center;font-weight:600}" +
       ".quick .qelse{margin:10px 0 0;padding-top:8px;border-top:1px solid " + C.line + "}" +
       /* "Quick changes" is longer than "More": on a phone the bar's buttons are narrower, so with no change it stays one row. */
       "@media (max-width:430px){.bar .row>button{padding-left:8px;padding-right:8px;min-width:44px}}" +
-      /* The narrowest phones: the words in the empty ask box stay whole. */
-      "@media (max-width:359px){.linerow textarea{padding-left:8px;padding-right:2px}.linerow textarea::placeholder{font-size:.8125rem}}"));
+      /* The narrowest phones: the words in the empty ask box, and the longest row of a menu link, stay on one line. */
+      "@media (max-width:359px){button.act[data-act=menu-name]{padding-left:8px;padding-right:8px;font-size:.9375rem}.linerow textarea{padding-left:8px;padding-right:2px}.linerow textarea::placeholder{font-size:.8125rem}}"));
     ui.point = el("p", "ol");
     ui.point.setAttribute("role", "status");
     ui.over.appendChild(ui.point);

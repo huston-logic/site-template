@@ -24,16 +24,6 @@ export const TRY_IT_QUICK_SCRIPT = `
   };
 
   /* With the demo's ask off, a typed sentence gets the one line, and the job its words name as a button to do it by hand. */
-  var TRY_JOB_WORDS = [
-    [/\\b(instagram|facebook)\\b/i, "social-links"],
-    [/\\b(towns?|deliver\\w*)\\b/i, "areas-served"],
-    [/\\bcolou?rs?\\b/i, "logo-colors"],
-    [/\\bgoogle\\b/i, "search-text"],
-    [/\\bclosed\\b/i, "closed-day"],
-    [/\\bhours\\b/i, "regular-hours"],
-    [/\\bphotos?\\b/i, "swap-photo"],
-    [/\\b(new page|add a page|another page)\\b/i, "new-page"]
-  ];
   var TRY_ASKS_AI = "On your own site, this asks the AI.";
   var tryOwnRow = null;
   function tryOwnClear() {
@@ -46,8 +36,8 @@ export const TRY_IT_QUICK_SCRIPT = `
     var typed = line.box.value;
     tryQuickSend();
     if (!EXTRA.noAsk || !line.status || line.status.textContent !== EXTRA.noAsk) return;
-    var found = TRY_JOB_WORDS.filter(function (pair) { return pair[0].test(typed); })[0];
-    var job = found ? quickJob(found[1]) : null;
+    var found = HLJobWords.jobIn(typed, quickList().map(function (j) { return j.id; }));
+    var job = found ? quickJob(found) : null;
     if (!job) {
       /* Samples are promised only where they are below. */
       lineSay(TRY_ASKS_AI + (sh.body.querySelector("[data-sample]") ? " Try a sample below." : ""));

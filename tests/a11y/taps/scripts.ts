@@ -216,11 +216,14 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.tap(press(page, "Save"));
     await d.expectDrafted("Sample City, Northside and Riverside");
   },
-  // Renames this page's menu link (the part named first). The job puts the cursor in the box.
+  // Renames a menu link where it is, in the footer (the part named first); the header's is one tap further on a phone.
   "menu-links": async (d, page) => {
-    await job(d, page, "menu-links");
+    const link = page.locator("footer nav a").first();
+    await d.tap(link);
+    await d.tap(press(page, "Change its name in the menu"));
     await d.type("Our bakery", { replace: true });
     await d.tap(press(page, "Save"));
+    await d.expectShown(link, "Our bakery");
     await d.expectDrafted("Our bakery");
   },
   // One question; the two Google boxes are filled in from the name.

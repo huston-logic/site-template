@@ -148,7 +148,9 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
     onGoogle.hidden = true;
     var changed = function () { return fields.filter(function (f) { return JSON.stringify(f.read()) !== f.base; }); };
     var keep = function (next, asked) {
-      if (hr.busy) { if (hr.busy !== save) err.textContent = BUSY_WORDS; return; }
+      if (hrWaits(save, err)) return;
+      var leaving = hrLeaving();
+      var bad = null;
       hrClear(err, inputs);
       savedSay(said, "");
       var todo = changed();
@@ -159,6 +161,7 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
       }
       var step = function () {
         var f = todo.shift();
+        if (!f && bad) { hrRefuse(err, bad.input, bad.text); return; }
         if (!f) {
           savedSay(said, NOT_YET);
           announce(NOT_YET + " " + SAVED_NEXT);
@@ -172,7 +175,12 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
           f.show();
           if (f.pointer === "/phone" || f.pointer === "/address") onGoogle.hidden = false;
           step();
-        }, function (why) { hrRefuse(err, f.at(why), why); });
+        }, function (why) {
+          if (!bad) bad = { input: f.at(why), text: why };
+          /* On the way out the others are saved beside the one that cannot be. */
+          if (leaving && why !== NETWORK) step();
+          else hrRefuse(err, bad.input, bad.text);
+        });
       };
       step();
     };
@@ -183,7 +191,7 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
     if (kind === "contact") {
       var way = el("div", "quietrow");
       var on = button(BIZ_TITLES.social, "quietbtn", function () {
-        keep(function () { bizView(ctx, "social", { up: function () { bizView(ctx, "contact", { up: o.up }); } }); }, false);
+        if (!hrWaits(save, err)) hrLeave(function () { bizView(ctx, "social", { up: function () { bizView(ctx, "contact", { up: o.up }); } }); });
       });
       on.setAttribute("data-act", "social");
       way.appendChild(on);

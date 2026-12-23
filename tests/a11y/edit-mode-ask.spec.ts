@@ -116,7 +116,7 @@ test("a change comes back as a draft on the page, and Drop last ask puts the ori
   await expect(headline(page)).toHaveText(original);
   await expect(bar.getByText("No changes yet")).toBeVisible();
   await expect(bar.getByRole("button", { name: "Drop last ask" })).toBeHidden();
-  await expect(bar.getByText("Editing", { exact: true })).toBeFocused();
+  await expect(bar.getByRole("button", { name: "Quick changes", exact: true })).toBeFocused();
   await axeClean(page);
 });
 

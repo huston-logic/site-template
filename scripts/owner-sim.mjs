@@ -114,8 +114,13 @@ const number = (value, name) => {
 };
 
 const MANY_PHOTOS = 4;
-/** What a camera roll hands over: one photo, or several different ones where the chooser takes many. */
-export const photosFor = (many, photos) => (many ? photos.slice(0, MANY_PHOTOS) : photos.slice(0, 1));
+/** What a camera roll hands over: several different photos where the chooser takes many, else one, the next after the `given` handed over before. */
+export const photosFor = (many, photos, given = 0) => (many ? photos.slice(0, MANY_PHOTOS) : [photos[given % photos.length]]);
+/** One session's roll: each chooser for one photo gets the next, so a "before" and an "after" differ. */
+export function cameraRoll(photos) {
+  let given = 0;
+  return (many) => photosFor(many, photos, many ? 0 : given++);
+}
 
 /** The sessions of one run: one browser, one context each. Actions on one session run one after another. */
 function makeSessions({ browser, origin, outRoot, photos }) {
@@ -163,9 +168,10 @@ function makeSessions({ browser, origin, outRoot, photos }) {
       await context.route((url) => url.protocol.startsWith("http") && url.origin !== origin, (route) => route.abort());
       const page = await context.newPage();
       const session = { id: `${name}-${(ids += 1)}`, name, dir, context, page, n: 0, events: [], screens: [], taps: 0, backs: 0, typed: 0, queue: Promise.resolve() };
+      const pick = cameraRoll(photos);
       page.on("filechooser", (chooser) => {
         session.events.push(chooser.isMultiple() ? "photo chooser for several" : "photo chooser");
-        chooser.setFiles(photosFor(chooser.isMultiple(), photos)).catch(() => session.events.push("the photo could not be given"));
+        chooser.setFiles(pick(chooser.isMultiple())).catch(() => session.events.push("the photo could not be given"));
       });
       page.on("dialog", (dialog) => {
         session.events.push(`browser dialog: ${dialog.message().slice(0, 120)}`);

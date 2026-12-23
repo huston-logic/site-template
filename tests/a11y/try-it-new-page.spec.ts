@@ -22,6 +22,33 @@ test("in the demo a new page shows its name and no example words, and the check 
   await expect(fresh.locator("a")).toHaveCount(0);
   await expect(fresh.locator("[data-hl-f]")).toHaveCount(1);
   await axeClean(page);
+  // The strip: the name on a line of its own with the ring round it alone, then the buttons under it.
+  const strip = page.getByRole("group", { name: "New page, not published" });
+  const named = strip.getByText("Our classes", { exact: true });
+  await expect(named).toBeFocused();
+  const [at, back] = [(await named.boundingBox())!, (await strip.getByRole("button", { name: "Back" }).boundingBox())!];
+  expect(back.y - (at.y + at.height)).toBeGreaterThanOrEqual(8);
+  const drop = strip.getByRole("button", { name: "Discard this page" });
+  expect(await drop.evaluate((node) => { const r = node.getBoundingClientRect(); const top = document.elementFromPoint(r.right - 12, r.top + r.height / 2); return !!top && top === (node.getRootNode() as ShadowRoot).host; })).toBe(true);
+  expect(await drop.evaluate((node) => Number(getComputedStyle((node.getRootNode() as ShadowRoot).host).zIndex))).toBeGreaterThan(0);
+  // One plain way on under the name: the list of sections to add to this page. It goes once the page has a second part.
+  const more = fresh.getByRole("button", { name: "Add a part to this page", exact: true });
+  await expect(more).toBeVisible();
+  expect(await more.evaluate((node) => (node.getRootNode() as ShadowRoot).host.hasAttribute("data-hl-strip")), "in the editor's own host, which the measuring frames leave out").toBe(true);
+  // New, from here: this page's rows first, and what goes on another page says where.
+  await openScreen(page, await openMore(page, fresh.getByRole("heading", { level: 1 }), touch), "New", touch);
+  const rows = await sheet(page, "New").locator(".sbody [data-act]").allInnerTexts();
+  expect(rows.slice(0, 2)).toEqual(["Section", "Page"]);
+  expect(rows.slice(2).length).toBeGreaterThan(0);
+  for (const row of rows.slice(2)) expect(row).toMatch(/^\S.*, on \S/);
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await activate(page, more, touch);
+  const picker = sheet(page, "Add a section");
+  await expect(picker.locator(":focus")).toHaveCount(1);
+  await activate(page, picker.getByRole("button", { name: "Close" }), touch);
+  await expect(more).toBeFocused();
   const next = await toReview(page, touch);
   // One line only: the page is still empty but for its name. Show me goes to it, and it never blocks.
   await expect(next.locator("[data-warn]")).toHaveCount(1);
@@ -39,5 +66,9 @@ test("in the demo a new page shows its name and no example words, and the check 
   const again = await toReview(page, touch);
   await activate(page, again.getByRole("button", { name: /^Show me: Page/ }), touch);
   await expect(fresh.getByRole("heading", { level: 1 })).toHaveText("Our classes");
+  await activate(page, more, touch);
+  await activate(page, picker.locator(".pick:not([aria-disabled])").first(), touch);
+  await expect(fresh.locator("[data-hl-b]")).toHaveCount(2);
+  await expect(more).toHaveCount(0);
   expectNoWrites(seen);
 });

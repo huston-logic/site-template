@@ -18,10 +18,11 @@ const EDITOR_WORDS = new Set([
   "Choose a photo", "Add photos", "Choose what shows", "Describe it", "Pick from your files",
   "Move up", "Move down", "Hide", "Remove", "Give it a last day", "Change the last day", "Next", "Save", "Take back", "Put them back in order", "How this part looks", "Change the address",
   "Section", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send this to Huston Logic", "Item in this list", "Phone, email and address", "Social media links", "Towns and areas you serve", "How your site sounds", "Make the page", "Logo",
+  "Change its name in the menu", "Name in the menu", "Add a part to this page",
   "A day off or different hours", "Same as the day above", "Closed", "Open different hours", "Closed or different hours", "Save", "Change", "Take it down", "Show until",
 ]);
 /** Buttons that carry a word of the list, or the owner's own words. */
-const PATTERNS = [/^Where it goes: \S/, /^(?:Add an? |New |Take out this )(.+)$/, /^(.+) \u201c.+\u201d$/, /^This card's link$/];
+const PATTERNS = [/^Menu link: \S/, /^Where it goes: \S/, /^(?:Add an? |New |Take out this )(.+)$/, /^(.+) \u201c.+\u201d$/, /^This card's link$/];
 /** The one place that shows a design by its title: there the titles are the choices. */
 const PICKER = "Add a section";
 /** The designs one section has: there the designs' names are the choices. */
@@ -122,6 +123,17 @@ test("every marked thing on the sample page reads in plain words, with no button
     await close(page);
   }
   expect(tapped).toBeGreaterThan(40);
+  expect(found).toEqual([]);
+});
+
+test("a menu link's sheet and its one box read in plain words", async ({ page, browserName }) => {
+  await openSample(page, browserName);
+  await page.locator("footer nav a").first().tap();
+  await expect(sheet(page, /^Menu link: /)).toBeVisible();
+  const found = problems("menu link", await look(page));
+  await sheet(page).getByRole("button", { name: "Change its name in the menu" }).tap();
+  await expect(sheet(page, "Name in the menu")).toBeVisible();
+  found.push(...problems("menu link", await look(page)));
   expect(found).toEqual([]);
 });
 

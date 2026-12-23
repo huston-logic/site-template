@@ -15,7 +15,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
   /* Worst first. */
   var LG_RANK = { fit: 0, link: 1, placeholder: 2, example: 3, "zero-price": 4, caps: 5, alt: 6, "name-only": 7 };
   var LG_NARROW = "Measured at this screen's width only.";
-  var LG_PART = "Not everything could be checked from this page.";
+  var LG_PART = "Some changes could not be checked from this page. You can still publish.";
   var LG_SKIPPED = "You skipped the check.";
   var LG_TIME = "It takes about five minutes. You can close this.";
   var LG_CHECKING = "Checking how it looks\u2026";
@@ -575,7 +575,10 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     clear(host);
     host.appendChild(el("p", "help", "Checking\u2026"));
     announce("Checking\u2026");
-    var undo = function (text) { clear(host); lgLock(false); err.textContent = text; };
+    /* The version that was picked is gone from the row: the cursor waits on the row's own button. */
+    var own = host.parentNode ? host.parentNode.querySelector("[data-act=fix]") : null;
+    if (own) own.focus({ preventScroll: true });
+    var undo = function (text) { clear(host); lgLock(false); err.textContent = text; if (own && own.isConnected) own.focus({ preventScroll: true }); };
     api("POST", "/owner/edit/draft", { page: w.page, pointer: w.pointer, value: value }).then(function (res) {
       if (!res.ok) { if (run === LG.run) undo(words(res.problems, res.message || "That could not be saved.")); return null; }
       return refresh().then(function () { return run === LG.run ? lgLook(run, null, i, true) : null; });
@@ -744,7 +747,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     var ctl = {
       busy: function (on) { lgLock(on); },
       error: function (text) { err.textContent = text || ""; lgPad(); },
-      close: function () { lgHush(); closeSheet({ noFocus: true }); ui.heading.focus({ preventScroll: true }); }
+      close: function () { lgHush(); closeSheet({ noFocus: true }); toBar(); }
     };
     acts.appendChild(go);
     if (n > 0) acts.appendChild(button("Keep editing", "", function () { closeSheet({}); }));
@@ -756,6 +759,8 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     if (opts.quiet) return;
     if (n > 0) announce(opts.again ? n + " left" : n + (n === 1 ? " thing" : " things") + " to look at before you publish");
     else if (res.good) announce("Looks good.");
+    /* Nothing found, but not everything could be checked: the line that says so stands above the button the cursor goes to. (A check the owner skipped says nothing: they know.) */
+    else if (res.notes.indexOf(LG_PART) >= 0) announce(res.notes.join(" "));
     else if (opts.again) announce("Ready to publish");
   }
   /* An undo's review: its list is about the change it takes back, so nothing is checked and what shows on every page is left out. */

@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { sampleSite } from "../../src/content/sample-site";
-import { activate, axeClean, headline, isTouch, openAsk, openMore, openScreen, ownerSession, pageFiles, press, sheet, typingBox, type OwnerRig, type RigOptions } from "./edit-sheet-support";
-import { announcement, closed, closureNotice, dayAfter, days, expectFits, laterLine, openHours, SAMPLE, save, says, special, weekly } from "./hours-support";
+import { holdBack, activate, axeClean, headline, isTouch, openAsk, openMore, openScreen, ownerSession, pageFiles, press, sheet, typingBox, type OwnerRig, type RigOptions } from "./edit-sheet-support";
+import { openClosure, announcement, closed, closureNotice, dayAfter, days, expectFits, laterLine, openHours, SAMPLE, save, says, special, weekly } from "./hours-support";
 
 // Edit mode build 12, PR 4 as the signed-in owner sees it, over the real Worker routes and the editor's fakes. The sample page stands in
 // for a page with hours and an announcement (the template's own site has neither): its words are the rig's business and notice files.
@@ -16,6 +16,8 @@ const files = (site: { notice?: unknown; visit?: boolean; specialHours?: unknown
 /** Words of the page the rig has a file for: what a spec taps to reach More and Ask. */
 const phone = (page: Page): Locator => page.locator('[data-block="business-details"] [data-hl-f="/phone"]');
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
+/** A save that never reached the site, said on the way out. */
+const LOST = "Couldn't reach the site. Not saved yet. Try again, or leave again to drop it.";
 interface Sent { name: string; body: Record<string, unknown> }
 
 /** The rig, on `path`; `sent` holds what the editor posts, and `today` is the date the Worker says it is. */
@@ -89,7 +91,9 @@ test("a day off is one post and one step; changed hours typed before it are kept
   // The first Escape says it is not saved, the second leaves.
   await page.keyboard.press("Escape");
   await expect(says(second, "Not saved yet.")).toBeVisible();
-  await expect(second.getByRole("button", { name: "Save", exact: true })).toBeFocused();
+  // Why it was refused stays, and the cursor is on the box it is about.
+  await expect(second.getByRole("alert")).toContainText("You already have different hours for");
+  await expect(second.locator("input[aria-invalid=true]")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.sheet")).toBeHidden();
   await activate(page, bar(page).getByRole("button", { name: /^Undo: closed / }), touch);
@@ -295,6 +299,7 @@ test("nothing typed is dropped: Business's screens save when left, and every way
     await leave();
     await expect(hours.getByRole("alert").filter({ hasText: "Tuesday closes at or before it opens" }), name).toBeVisible();
     await expect(hours.getByLabel("Tuesday closes", { exact: true })).toBeFocused();
+    await expect(hours.getByRole("alert").filter({ hasText: "Not saved yet. Fix this, or leave again to drop it." }), name).toBeVisible();
     await hours.getByLabel("Tuesday closes", { exact: true }).fill(`1${index + 5}:30`);
     await leave();
     await expect(hours, name).toBeHidden();
@@ -410,7 +415,11 @@ test("after Yes the saved line says the hours changed", async ({ page, context, 
   await activate(page, announcement(page), touch);
   await (await typingBox(page, touch)).fill(`Closed ${days(day, day, today)}. Happy holidays!`);
   await press(page.getByRole("button", { name: "Done", exact: true }), touch);
-  await activate(page, bar(page).getByRole("button", { name: "Yes", exact: true }), touch);
+  const yes = bar(page).getByRole("button", { name: "Yes", exact: true });
+  await expect(yes).toBeVisible();
+  // The button is read with its question.
+  await expect(yes).toHaveAccessibleDescription(/\S.*\?$/);
+  await activate(page, yes, touch);
   await expect(bar(page).getByText(`${days(day, day, today)} now shows as closed in your hours. Saved, not published.`)).toBeVisible();
   // Any other save has its own line again.
   await activate(page, phone(page), touch);
@@ -518,4 +527,260 @@ test("each of the hours screens says what to do after a save", async ({ page, co
   // The bar's own saved line stays as it was (.ol is that line; the bar also holds what is read out).
   await page.keyboard.press("Escape");
   await expect(bar(page).locator(".ol").getByText(next)).toHaveCount(0);
+});
+
+test("leaving twice drops only what cannot be saved: the other days, the note and the other details are kept", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { sent } = await start(page, context, browserName, touch);
+  const drop = "Not saved yet. Fix this, or leave again to drop it.";
+  const hours = await openHours(page, touch);
+  await hours.getByLabel("Tuesday closes", { exact: true }).fill("07:00");
+  await hours.getByLabel("Friday closes", { exact: true }).fill("18:30");
+  await hours.getByLabel("Note about hours").fill("Bread is out at eight.");
+  await page.keyboard.press("Escape");
+  await expect(hours.getByRole("alert").filter({ hasText: drop })).toBeVisible();
+  await expect(hours.getByLabel("Tuesday closes", { exact: true })).toBeFocused();
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  const kept = sent.filter((s) => s.name === "draft").map((s) => [s.body.pointer, s.body.value] as const);
+  const week = kept.filter(([pointer]) => pointer === "/hours").pop()![1] as Record<string, { closes: string }>;
+  expect([week.tuesday.closes, week.friday.closes]).toEqual(["17:00", "18:30"]);
+  expect(kept.some(([pointer, value]) => pointer === "/hoursNote" && value === "Bread is out at eight.")).toBe(true);
+  await expect(bar(page).getByRole("button", { name: "2 changes", exact: true })).toBeVisible();
+
+  const list = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const contact = await openScreen(page, list, "Phone, email and address", touch);
+  await contact.getByLabel("Email").fill("not an email");
+  await contact.getByLabel("Address line 1").fill("9 Oven Lane");
+  await press(contact.getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(contact.getByRole("alert").filter({ hasText: drop })).toBeVisible();
+  await expect(contact.getByLabel("Email")).toBeFocused();
+  await press(contact.getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(sheet(page, "Business")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(bar(page).getByRole("button", { name: "3 changes", exact: true })).toBeVisible();
+
+  // With no connection too: the second try leaves.
+  await page.route("**/owner/edit/draft", (route) => route.abort());
+  const again = await openHours(page, touch);
+  await again.getByLabel("Note about hours").fill("Closed on snow days.");
+  await page.keyboard.press("Escape");
+  await expect(again.getByRole("alert").filter({ hasText: LOST })).toBeVisible();
+  await expect(again.getByRole("alert").filter({ hasText: "Fix this" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(bar(page).getByRole("button", { name: "3 changes", exact: true })).toBeVisible();
+});
+
+test("a lost connection is no wrong value: the second way out sends everything again, and drops only what still cannot go", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { sent } = await start(page, context, browserName, touch);
+  const down = async (): Promise<void> => void (await page.route("**/owner/edit/draft", (route) => route.abort()));
+  const up = (): Promise<void> => page.unroute("**/owner/edit/draft");
+  const back = (dlg: Locator): Promise<void> => press(dlg.getByRole("button", { name: "Back", exact: true }), touch);
+  const list = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const contact = await openScreen(page, list, "Phone, email and address", touch);
+  // Down on the first way out, back on the second: both are saved, the one never tried too.
+  await down();
+  await contact.getByLabel("Phone", { exact: true }).fill("(555) 010-0177");
+  await contact.getByLabel("Address line 1").fill("9 Oven Lane");
+  await back(contact);
+  await expect(contact.getByRole("alert").filter({ hasText: LOST })).toBeVisible();
+  await expect(contact.getByLabel("Phone", { exact: true })).toBeFocused();
+  await expect(contact.getByLabel("Phone", { exact: true })).not.toHaveAttribute("aria-invalid", "true");
+  await axeClean(page);
+  await up();
+  sent.length = 0;
+  await back(contact);
+  await expect(sheet(page, "Business")).toBeVisible();
+  expect(sent.filter((s) => s.name === "draft").map((s) => s.body.pointer)).toEqual(["/phone", "/address"]);
+  await page.keyboard.press("Escape");
+  await expect(bar(page).getByRole("button", { name: "2 changes", exact: true })).toBeVisible();
+
+  // The announcement: its words and its day, the same way.
+  const again = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const notice = await openScreen(page, again, "Announcement", touch);
+  await down();
+  await notice.getByLabel("Words").fill("Back on Tuesday");
+  await page.keyboard.press("Escape");
+  await expect(notice.getByRole("alert").filter({ hasText: LOST })).toBeVisible();
+  await up();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(announcement(page)).toHaveText("Back on Tuesday");
+
+  // A wrong value beside a lost one: with the connection back the good one is saved, and the wrong one is a first refusal, said and kept.
+  const third = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const more = await openScreen(page, third, "Phone, email and address", touch);
+  await more.getByLabel("Email").fill("not an email");
+  await more.getByLabel("Address line 2").fill("Second floor");
+  await down();
+  await back(more);
+  await expect(more.getByRole("alert").filter({ hasText: LOST })).toBeVisible();
+  await up();
+  sent.length = 0;
+  await back(more);
+  await expect(more.getByRole("alert").filter({ hasText: "Not saved yet. Fix this, or leave again to drop it." })).toBeVisible();
+  await expect(more.getByRole("alert").filter({ hasText: "Couldn't reach the site" })).toHaveCount(0);
+  await expect(more.getByLabel("Email")).toBeFocused();
+  await expect(more.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
+  expect(sent.filter((s) => s.name === "draft").map((s) => s.body.pointer)).toEqual(["/email", "/address"]);
+  await expect.poll(async () => (await bar(page).innerText()).match(/\d+ changes/)?.[0]).toBe("3 changes");
+  // The next way out, with nothing changed, asks for nothing more and drops only the wrong one.
+  await back(more);
+  await expect(sheet(page, "Business")).toBeVisible();
+  expect(sent.filter((s) => s.name === "draft")).toHaveLength(2);
+  await page.keyboard.press("Escape");
+  await expect(bar(page).getByRole("button", { name: "3 changes", exact: true })).toBeVisible();
+});
+
+test("a way out pressed while a save is on its way waits for the answer, and nothing is dropped unseen", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { sent } = await start(page, context, browserName, touch);
+  const pointers = (): unknown[] => sent.filter((s) => s.name === "draft").map((s) => s.body.pointer);
+  const twice = async (): Promise<void> => { await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); };
+  const contact = async (): Promise<Locator> => openScreen(page, await openScreen(page, await openMore(page, phone(page), touch), "Business", touch), "Phone, email and address", touch);
+  const DRAFT = "**/owner/edit/draft";
+  const closed = page.locator("dialog.sheet");
+
+  // The retry after a lost connection, slow: a second Escape does not cut it short.
+  let view = await contact();
+  await page.route(DRAFT, (route) => route.abort());
+  await view.getByLabel("Phone", { exact: true }).fill("(555) 010-0177");
+  await view.getByLabel("Address line 1").fill("9 Oven Lane");
+  await page.keyboard.press("Escape");
+  await expect(view.getByRole("alert").filter({ hasText: LOST })).toBeVisible();
+  await page.unroute(DRAFT);
+  sent.length = 0;
+  let answer = await holdBack(page, DRAFT);
+  await twice();
+  await expect(view).toBeVisible();
+  answer.letGo();
+  await expect(closed).toBeHidden();
+  expect(pointers()).toEqual(["/phone", "/address"]);
+  await page.unroute(DRAFT);
+
+  // The same with a wrong value: it is said, not dropped by the press that came too early.
+  view = await contact();
+  await view.getByLabel("Email").fill("not an email");
+  sent.length = 0;
+  answer = await holdBack(page, DRAFT);
+  await twice();
+  answer.letGo();
+  await expect(view.getByRole("alert").filter({ hasText: "Fix this, or leave again to drop it." })).toBeVisible();
+  expect(pointers()).toEqual(["/email"]);
+  await page.keyboard.press("Escape");
+  await expect(closed).toBeHidden();
+  await page.unroute(DRAFT);
+
+  // Save itself on its way: one Escape is remembered, and it leaves once the answer is in.
+  view = await contact();
+  await view.getByLabel("Address line 2").fill("Second floor");
+  sent.length = 0;
+  answer = await holdBack(page, DRAFT);
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
+  await twice();
+  await expect(view).toBeVisible();
+  answer.letGo();
+  await expect(closed).toBeHidden();
+  expect(pointers()).toEqual(["/address"]);
+  await expect(bar(page).getByRole("button", { name: "2 changes", exact: true })).toBeVisible();
+});
+
+test("Closed or different hours: a way out pressed during Save keeps the reason Save was refused for", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { today } = await start(page, context, browserName, touch);
+  const KEEP = "Not saved yet. Press Save to keep this, or leave again to drop it.";
+  const view = await openClosure(page, touch);
+  await view.getByLabel("Which day?").fill(dayAfter(today, 40));
+  const tick = view.getByLabel("Also say so at the top of the site");
+  await tick.check();
+  const words = view.getByLabel("Announcement", { exact: true });
+  await words.fill("We are closed that day. ".repeat(8).trim());
+  const alert = view.getByRole("alert");
+
+  const answer = await holdBack(page, "**/owner/edit/closure");
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
+  await page.keyboard.press("Escape");
+  await expect(view).toBeVisible();
+  answer.letGo();
+  await expect(alert.filter({ hasText: KEEP })).toBeVisible();
+  // The site's own reason stands in front of it, and the box it is about is marked and has the cursor.
+  expect((await alert.innerText()).trim()).toMatch(/^\S.*120.*\. Not saved yet\. Press Save to keep this, or leave again to drop it\.$/);
+  await expect(words).toHaveAttribute("aria-invalid", "true");
+  await expect(words).toBeFocused();
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await page.unroute("**/owner/edit/closure");
+
+  // No connection: that is said too, and no box is wrong, so the cursor is on Save.
+  const again = await openClosure(page, touch);
+  await again.getByLabel("Which day?").fill(dayAfter(today, 40));
+  let fail = (): void => undefined;
+  const held = new Promise<void>((go) => { fail = go; });
+  await page.route("**/owner/edit/closure", async (route) => { await held; await route.abort(); });
+  await press(again.getByRole("button", { name: "Save", exact: true }), touch);
+  await page.keyboard.press("Escape");
+  fail();
+  await expect(again.getByRole("alert").filter({ hasText: KEEP })).toContainText("Couldn't reach the site");
+  await expect(again.getByRole("button", { name: "Save", exact: true })).toBeFocused();
+  // Something new typed: the old reason is no longer about it.
+  await again.getByLabel("Which day?").fill(dayAfter(today, 41));
+  await press(again.getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(again.getByRole("alert")).toHaveText(KEEP);
+  await press(again.getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(again).toBeHidden();
+});
+
+test("one press of Escape is one way out, also when the browser will not let it be held", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const { today } = await start(page, context, browserName, touch);
+  const closedSheet = page.locator("dialog.sheet");
+  // Chrome lets a page hold a dialog open once; without a key or a tap since then, the next Escape shuts it whatever the page says. So the
+  // new value comes by itself between the two (as from a phone's date wheel or by voice), and nothing asks the page anything until then:
+  // Playwright's own questions count as a tap.
+  await page.evaluate(() => {
+    const seen: boolean[] = [];
+    (window as unknown as { held: boolean[] }).held = seen;
+    document.getElementById("hl-edit-host")!.shadowRoot!.addEventListener("cancel", (e) => seen.push(e.cancelable), true);
+  });
+  const between = async (box: Locator, value: string): Promise<void> => {
+    await box.evaluate((node: HTMLInputElement, to) => void setTimeout(() => {
+      node.value = to;
+      for (const name of ["input", "change"]) node.dispatchEvent(new Event(name, { bubbles: true }));
+    }, 700), value);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1200);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+  };
+  const lastHeld = (): Promise<boolean | undefined> => page.evaluate(() => (window as unknown as { held: boolean[] }).held.at(-1));
+
+  const view = await openClosure(page, touch);
+  await view.getByLabel("Which day?").fill(dayAfter(today, 40));
+  await between(view.getByLabel("Which day?"), dayAfter(today, 41));
+  expect(await lastHeld(), "the browser would not hold this one").toBe(false);
+  await expect(says(view, "Not saved yet.")).toBeVisible();
+  await expect(view.getByLabel("Which day?")).toHaveValue(dayAfter(today, 41));
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await expect(closedSheet).toBeHidden();
+
+  // The Announcement screen: first a lost connection, then words that cannot be saved.
+  const list = await openScreen(page, await openMore(page, phone(page), touch), "Business", touch);
+  const notice = await openScreen(page, list, "Announcement", touch);
+  const words = notice.getByLabel("Words");
+  await page.route("**/owner/edit/draft", (route) => route.abort());
+  await words.fill("Back on Tuesday");
+  await between(words, "");
+  expect(await lastHeld(), "the browser would not hold this one").toBe(false);
+  await expect(notice.getByRole("alert")).toContainText("Not saved yet. Fix this, or leave again to drop it.");
+  await expect(words).toHaveValue("");
+  await expect(words).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(closedSheet).toBeHidden();
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
 });

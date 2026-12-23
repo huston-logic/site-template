@@ -16,8 +16,8 @@ export function readSurface() {
   const rank = (d) => (d.classList.contains("m") ? 3 : d.classList.contains("card") ? 2 : d.classList.contains("sheet") ? 0 : 1);
   const top = open.reduce((best, d) => (rank(d) >= rank(best) ? d : best));
   const labelled = top.getAttribute("aria-labelledby");
-  const named = (labelled ? root.getElementById(labelled) : null) ?? top.querySelector("h1,h2,h3");
-  const title = (named?.textContent || top.getAttribute("aria-label") || "(untitled)").replace(/\s+/g, " ").trim();
+  const parts = (labelled ?? "").split(" ").flatMap((id) => (id === "" ? [] : (root.getElementById(id) ?? [])));
+  const title = ((parts.length > 0 ? parts : [top.querySelector("h1,h2,h3")]).map((node) => node?.textContent ?? "").join(" ") || top.getAttribute("aria-label") || "(untitled)").replace(/\s+/g, " ").trim();
   const choices = [...top.querySelectorAll("button,a[href],input,textarea,select")].filter(
     (el) =>
       el.getClientRects().length > 0 &&

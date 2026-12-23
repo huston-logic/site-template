@@ -156,7 +156,7 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   await box.fill("make the whole page friendlier");
   await activate(page, send, touch);
   await expect(list(page).locator('[data-act="own-job"]')).toHaveCount(0);
-  for (const [said, words] of [["I want a new page about catering", "Make a new page"], ["can you add a page", "Make a new page"], ["we need another page", "Make a new page"]] as const) {
+  for (const [said, words] of [["I want a new page about catering", "Make a new page"], ["can you add a page", "Make a new page"], ["we need another page", "Make a new page"], ["We have a new class coming up", "Add an event"], ["The menu still says Home", "Rename, add or reorder a menu link"], ["add the soup to our menu", "Change something on our menu or price list"], ["We now offer delivery to Springfield", "Change the towns or areas we serve"], ["People keep asking if we make gluten-free bread. Add that question to the website, with the answer: Yes, every Saturday.", "Add a question and answer"], ["The two-for-one rye loaf offer should stop this Sunday, December 27. Make it go away after that.", "Run a special offer with a last day"]] as const) {
     await box.fill(said);
     await activate(page, send, touch);
     await expect(list(page).locator('[data-act="own-job"]'), said).toHaveText(words);
@@ -224,4 +224,20 @@ test("in the demo too, a job's address that comes back is cleaned again and neve
   const seen = watch(page);
   await comesBack(page, "/?try-it#hl-job=list", TITLE);
   expectNoWrites(seen);
+});
+
+test("the link question has one Back, also when the post was opened from Quick changes", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, "/blocks/sample?try-it");
+  await openList(page, touch);
+  await choose(page, "write-post", touch);
+  const post = sheet(page, "Write a post");
+  const backs = post.getByRole("button", { name: "Back", exact: true }).filter({ visible: true });
+  await expect(backs).toHaveCount(1);
+  await activate(page, post.getByRole("button", { name: "Link", exact: true }), touch);
+  await expect(post.getByRole("textbox", { name: "Where should it go? Web address", exact: true })).toBeFocused();
+  await expect(backs).toHaveCount(1);
+  await activate(page, backs, touch);
+  await expect(post.getByRole("textbox", { name: /^Your post/ })).toBeFocused();
+  await expect(backs, "the way back to the list is there again").toHaveCount(1);
 });

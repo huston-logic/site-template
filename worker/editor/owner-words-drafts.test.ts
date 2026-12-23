@@ -79,7 +79,7 @@ test("the rules an owner meets most are answered in their words, before the buil
   for (const phone of ["call me", "12"]) assert.equal(await said("settings:business", "/phone", phone), "That doesn't look like a phone number. Use numbers, like 555 0142.", phone);
   for (const email of ["me at example.com", "me@example"]) assert.equal(await said("settings:business", "/email", email), "That doesn't look like an email address.", email);
   for (const href of ["/nowhere", "/nowhere#top", "/Not A Page"]) assert.equal(await said("/help", "/blocks/0/content/action/href", href), "That page isn't on your site. Pick one of your pages.", href);
-  for (const href of ["http://example.com", "example.com", "javascript:alert(1)", "//example.com"]) assert.equal(await said("/help", "/blocks/0/content/action/href", href), "Type a web address that starts with https://", href);
+  for (const href of ["our order page", "example", "menu.pdf", "javascript:alert(1)", "data:text/html,x", "//example.com", "ftp://example.com", "https://example.com/a b", "https://example.com/a\u0001b", "example.com/a\nb", "exa\u0007mple.com"]) assert.equal(await said("/help", "/blocks/0/content/action/href", href), "Type a web address that starts with https://", href);
   assert.equal(await said("/help", "/title", other.title.toUpperCase()), "Another page already uses this. Give this page its own.");
   assert.equal(await said("/help", "/description", other.description), "Another page already uses this. Give this page its own.");
   assert.equal((await state(t)).draft.count, 0);
@@ -150,7 +150,7 @@ test("change rows, Undo and Take back name a thing by its word", async () => {
   assert.equal((await state(t)).history.undo, "question 2 on Help");
   await save(t, "/blocks/1/content/items/1/answer", "A week.");
   await save(t, "/blocks/0/content/action/href", "/");
-  assert.deepEqual(await rows(t), ["Button link: /", "Question 2, answer: A week.", "Question 2: How long?", "Headline: Fresh bread daily"]);
+  assert.deepEqual(await rows(t), ["Button link: /", "How long does it take? Answer: A week.", "How long does it take? Question: How long?", "Headline: Fresh bread daily"]);
   await t.editor.editRevert(owner, { page: "/help", pointer: "/blocks/0/content/title" });
   assert.equal((await state(t)).history.undo, "took back headline on Help");
 });
@@ -161,9 +161,9 @@ test("a photo's row says what changed about it: its description, the part it sho
   const t = makeUploadsEditor({ github: seedSite({ "src/content/pages/help.json": JSON.stringify(withPhoto, null, 2) + "\n", "public/images/a.jpg": "x" }) });
   const at = "/blocks/2/content/photos/0/image";
   assert.equal((await save(t, at, { ...photo, alt: "The shop front in the morning" })).isError, undefined);
-  assert.deepEqual(await rows(t), ["Photo 1 description: The shop front in the morning"]);
+  assert.deepEqual(await rows(t), ["One, photo description: The shop front in the morning"]);
   assert.equal((await save(t, at, { ...photo, focus: "top" })).isError, undefined);
-  assert.deepEqual(await rows(t), ["Photo 1: shows another part"]);
+  assert.deepEqual(await rows(t), ["One, photo: shows another part"]);
   assert.equal(await refusal(t, at, { src: "/images/b.jpg", alt: "Another" }), "This photo can stay as it is, or be one from your uploads.");
 });
 

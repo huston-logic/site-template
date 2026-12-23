@@ -107,7 +107,7 @@ test("a new visit asks the next question", async ({ page, context, browserName }
   await start(page, context, browserName, touch, DECEMBER);
   await activate(page, answer(page, "Not now"), touch);
   await expect(page.getByText("We'll ask again in a month.").first()).toBeVisible();
-  await expect.poll(() => focusedText(page)).toBe("Editing");
+  await expect.poll(() => focusedText(page)).toBe("Quick changes");
   await expect(question(page)).toBeHidden();
   await page.evaluate(() => sessionStorage.clear());
   await page.reload();
@@ -199,7 +199,8 @@ test("the question goes when the owner does the thing by hand, and comes back wi
   await page.waitForTimeout(5500);
   await expect(question(page)).toBeHidden();
   await activate(page, bar(page).getByRole("button", { name: /^Undo/ }), touch);
-  // "Undid: ..." stands until the next tap.
+  // "Undid: ..." stands until the next tap, so the tap comes after it.
+  await expect(bar(page).getByText(/^Undid: /)).toBeVisible();
   await press(special(page).or(page.locator("h1")).first(), touch);
   await expect(page.locator("dialog[open], [contenteditable]").first()).toBeVisible();
   await page.keyboard.press("Escape");
@@ -253,8 +254,38 @@ test("on a very short screen the line keeps to a third, its words scroll and its
     await page.setViewportSize({ width, height });
     await expectLineFits(page);
     await expect(answer(page, "Yes, closed")).toBeInViewport({ ratio: 1 });
+    // Every answer can be reached and pressed, and the question read to its end, at the size 400% zoom leaves of a laptop's screen too.
+    for (const name of ["Not now", "No, open as usual", "Yes, closed"]) {
+      await answer(page, name).focus();
+      await expect(answer(page, name), `${name} at ${width} by ${height}`).toBeInViewport({ ratio: 0.99 });
+      const [x, y] = await answer(page, name).evaluate((node) => { const r = node.getBoundingClientRect(); return [r.left + r.width / 2, r.bottom - 3]; });
+      expect(await answer(page, name).evaluate((node, at) => (node.getRootNode() as ShadowRoot).elementFromPoint(at[0]!, at[1]!) === node, [x, y]), `${name} at ${width} by ${height}`).toBe(true);
+    }
+    if (height < 340) {
+      // The next answer shows its top edge, so a finger knows there is more to scroll to.
+      const peek = await answer(page, "No, open as usual").evaluate((node) => {
+        const box = node.closest(".nx")!;
+        box.scrollTop = 0;
+        return box.getBoundingClientRect().bottom - node.getBoundingClientRect().top;
+      });
+      expect(peek).toBeGreaterThanOrEqual(10);
+      await shot(page, `short-${testInfo.project.name}`);
+    }
+    const end = question(page).getByText(SMALL);
+    await end.scrollIntoViewIfNeeded();
+    await expect(end).toBeInViewport({ ratio: 0.45 });
   }
   await axeClean(page);
+  // A refused answer: its reason comes above the answers, and the button that was pressed is still in sight, whole.
+  await page.route("**/owner/edit/nudge", (route) => route.abort());
+  for (const name of ["Yes, closed", "Not now"]) {
+    await answer(page, name).focus();
+    await page.keyboard.press("Enter");
+    await expect(question(page).getByRole("alert")).not.toBeEmpty();
+    await expect(answer(page, name)).not.toHaveAttribute("aria-disabled", "true");
+    await expect(answer(page, name)).toBeFocused();
+    await expect(answer(page, name)).toBeInViewport({ ratio: 0.99 });
+  }
 });
 
 test("it is reached by Tab before the bar, and never shows with a sheet, the typing card or another line", async ({ page, context, browserName }, testInfo) => {
@@ -361,6 +392,9 @@ test("the hours after six months: Change them opens Hours, Yes is thanked", asyn
   await later(page, rig, "2026-09-24");
   await expect(question(page)).toContainText("Are these hours still right?");
   await expect(question(page)).toContainText("Saturday: 9 am to 1 pm");
+  // The hours it asks about are read with the question and with each answer.
+  await expect(answer(page, "Yes")).toHaveAccessibleDescription(/^Are these hours still right\? .*Saturday: 9 am to 1 pm/);
+  await expect.poll(() => page.evaluate(() => document.getElementById("hl-edit-host")?.shadowRoot?.querySelector(".bar > .sr[aria-live]")?.textContent)).toMatch(/Are these hours still right\? .*Saturday: 9 am to 1 pm/);
   await expectLineFits(page);
   await axeClean(page);
   await shot(page, `f1-hours-${testInfo.project.name}`);
@@ -449,4 +483,28 @@ test("an item in the address opens with its sheet, and leaves the address", asyn
   await expect(page.locator("dialog[open]")).toContainText("Bread class");
   await expect(page.locator("dialog[open]").getByRole("button", { name: "Remove" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
+});
+
+test("the question never appears over what has the focus: it waits until the focus is elsewhere", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await page.setViewportSize(touch ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  await ownerSession(page, context, browserName, files(), { nudges: {}, now: DECEMBER });
+  const asked = await holdBack(page, "**/owner/edit/nudges");
+  await page.goto(SAMPLE);
+  await expect(bar(page).getByRole("button", { name: "Quick changes" })).toBeVisible();
+  const thing = page.locator('main [data-block="business-details"] a[href^="mailto:"]').first();
+  await thing.focus();
+  // Just above the bar, where the line would be drawn.
+  await thing.evaluate((node) => {
+    const top = document.getElementById("hl-edit-host")!.shadowRoot!.querySelector(".bar")!.getBoundingClientRect().top;
+    window.scrollBy({ top: node.getBoundingClientRect().bottom - top + 12, behavior: "instant" });
+  });
+  const answered = page.waitForResponse("**/owner/edit/nudges");
+  asked.letGo();
+  await answered;
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))));
+  await expect(question(page)).toBeHidden();
+  await bar(page).getByRole("button", { name: "Quick changes" }).focus();
+  await expect(question(page)).toBeVisible();
+  await expectLineFits(page);
 });
