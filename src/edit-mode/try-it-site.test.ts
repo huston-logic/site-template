@@ -11,7 +11,13 @@ const brand: unknown = JSON.parse(readFileSync(new URL("../content/brand.json", 
 const palette = (brand as { colors: Palette }).colors;
 const page = (path: string, extra: object = {}) => ({ path, title: `T ${path}`, description: "D", status: "live", blocks: [], ...extra });
 
-test("the page list holds live pages only, home first (named Home unless the menu names it), then the menu by its order, then by path; the name is the menu label else the title", () => {
+test("the home page is Home to its owner, whatever the menu calls it, and the menu's own label is kept", () => {
+  const [home] = listPages([page("/", { menu: { label: "Say hello \u2198", order: 8, places: ["header"] } })]);
+  assert.equal(home.name, "Home");
+  assert.equal(home.menuLabel, "Say hello \u2198");
+});
+
+test("the page list holds live pages only, home first (named Home whatever the menu calls it), then the menu by its order, then by path; the name is the menu label else the title", () => {
   const pages = listPages([page("/zeta"), page("/b", { menu: { label: "Bee", order: 20, places: ["header"] } }), page("/a", { menu: { label: "Ay", order: 10, places: ["header"] } }), page("/", {}), page("/gone", { status: "archived" }), null, "x", { path: "/odd" }]);
   assert.deepEqual(pages.map((p) => [p.path, p.name]), [["/", "Home"], ["/a", "Ay"], ["/b", "Bee"], ["/zeta", "T /zeta"]]);
   assert.equal(pages[1].menuLabel, "Ay");

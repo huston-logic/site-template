@@ -91,6 +91,22 @@ A list taken from a collection (posts, team, testimonials) is not this: its item
 `npm run report:lists` lists every block (and every repeat in the `/blocks` showcase whose marks carry no list index) that breaks
 the rule. It is a report, not a gate; the template's own blocks come out clean.
 
+## Say which jobs your section answers
+
+Quick changes, **New** and the owner home offer a job only where the site has the thing. They know the library's sections by type and
+find photos, prices (a field named `price`) and buttons by themselves; a section of yours says what else it is with `serves` in its
+definition, a list of needs from `src/edit-mode/jobs.ts`:
+
+- `faq`, `services`, `gallery`, `beforeAfter`, `video`, `team`: the section holds that kind of list, as a `list` of `object`s the
+  owner can add to (above), and the job presses that list's Add. (A list of a collection's items, such as team members kept as files,
+  uses the library's section: a change to an item is only known to show there.)
+- `priceList`: a list whose price field is named `price`. `offer` and `hiring`: the part itself. These jobs point inside the section;
+  when two of your sections serve the same one, the first on the site is used.
+- `hours`: the section draws the business's opening hours, its days off and its hours note, all three, as `BusinessDetailsBlock`
+  does: `docMark(BUSINESS_KEY)` around a `<dl>` marked `field("/hours")` and one marked `field("/specialHours")` (each row a `<div>`
+  of `<dt>` and `<dd>`) and the note marked `field("/hoursNote")`. The editor then takes a day off as shown there, and no longer
+  says it only at the top of the site.
+
 ## Images the owner can change
 
 An image the owner should be able to change in Edit mode must be an `image` field in the block's definition, and the

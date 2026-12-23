@@ -13,6 +13,17 @@ test("the first page in menu order that shows a kind of section wins", () => {
   assert.deepEqual(shownAt([]), {});
 });
 
+test("a site's own section that draws the hours is where they show, and not the address", () => {
+  const own = [{ path: "/", sections: [{ type: "hero", key: "0" }, { type: "our-hours", key: "4" }] }];
+  assert.equal(shownAt(own)["business-details"], undefined);
+  const registry = [{ type: "our-hours", serves: ["hours"] }, { type: "hero" }];
+  for (const pointer of ["/hours", "/hoursNote", "/specialHours"]) assert.deepEqual(showsWhere("settings:business", pointer, shownAt(own, registry), true), { href: "/", near: "section:4" }, pointer);
+  // It draws no address: that still shows nowhere, or where the library's section is.
+  assert.deepEqual(showsWhere("settings:business", "/address/0", shownAt(own, registry), true), { href: null, note: AI_READS });
+  const both = shownAt([...own, { path: "/visit", sections: [{ type: "business-details", key: "1" }] }], registry);
+  assert.deepEqual(showsWhere("settings:business", "/address/0", both, true), { href: "/visit", near: "section:1" });
+});
+
 test("every kind of change leads somewhere or says that it shows on no page", () => {
   const cases: [string, string, unknown][] = [
     ["/about", "/blocks/1/content/heading", { href: "/about", near: "section:1" }],

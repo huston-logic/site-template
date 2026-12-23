@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { SAMPLE_PATH, sampleSite } from "../../src/content/sample-site";
-import { axeClean, changeWords, expectNoWrites, isTouch, openScreen, openSheet, OTHER_PAGE, press, sheet, watch, webkitHeaders, fromChanges, changeFooterPhone } from "./edit-sheet-support";
+import { assets, axeClean, changeWords, expectNoWrites, isTouch, openScreen, openSheet, OTHER_PAGE, ownerSession, pageFiles, press, sheet, watch, webkitHeaders, fromChanges, changeFooterPhone } from "./edit-sheet-support";
 
 // The sample page (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 4.1): a made-up small business the try-it demo
 // edits in full. The page is clean for a visitor, the demo starts on it, each kind of thing on it can be changed, and its
@@ -190,4 +190,23 @@ test("the sample is a site of one page: it lists itself alone, its search text c
   await expect(list).toBeHidden();
   await expect(page.locator("[data-hl-found]")).toHaveText("Words on the new page");
   await expect(page).toHaveURL(new RegExp(`${SAMPLE_PATH}`));
+});
+
+test("a signed-in owner's editor leaves the made-up business alone: nothing there can change the site's own details", async ({ page, context, browserName }) => {
+  await ownerSession(page, context, browserName, pageFiles(), { assets });
+  // The mark a made-up site's page carries on a live site (pageMark's `own`); the sample page itself never ships.
+  await page.route(`**${SAMPLE_PATH}`, async (route) => {
+    if (!route.request().isNavigationRequest()) return route.fallback();
+    const response = await route.fetch();
+    const mark = `data-hl-page="${SAMPLE_PATH}"`;
+    const html = await response.text();
+    expect(html).toContain(mark);
+    await route.fulfill({ response, body: html.replace(mark, `${mark} data-hl-own=""`) });
+  });
+  await page.goto(SAMPLE_PATH);
+  await expect(page.getByRole("region", { name: "Edit mode" })).toBeVisible();
+  await expect(page.locator("footer")).toContainText(sampleSite.business.phone);
+  await expect(page.locator("[data-hl-doc], [data-hl-logo]")).toHaveCount(0);
+  await expect(details(page).locator("dl")).toBeVisible();
+  await expect(details(page).locator("dl[data-hl-f]")).toHaveCount(0);
 });

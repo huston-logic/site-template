@@ -5,7 +5,7 @@ import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition, type
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX, validateFields } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
-import { blocksShowHours, businessState, googleProfile, type BusinessState } from "../../../src/edit-mode/business-state.ts";
+import { blocksShowHours, businessState, drawsHours, googleProfile, type BusinessState } from "../../../src/edit-mode/business-state.ts";
 import { quickJobs, quickOrder, siteViewOf, type QuickJob } from "../../../src/edit-mode/capabilities.ts";
 import { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
 import { isAnnouncementDay, isAnnouncementWords, onItsOwn, partLine, partsOf, takenBack } from "../../../src/edit-mode/day-off.ts";
@@ -2354,20 +2354,20 @@ function build(deps: DraftDeps): Built {
     return null;
   }
 
-  /** Whether a live page shows the opening hours once the draft is live: the site has hours, and a business details section is on a page (kept, added or shown again) and not hidden. */
+  /** Whether a live page shows the opening hours once the draft is live: the site has hours, and a section that draws them is on a page (kept, added or shown again) and not hidden. */
   function showsHours(snapshot: Snapshot, draft: Draft): boolean {
     const edits = heldAndDraft(draft);
     if (!isObject(valueAt(withDraftEdits(rootOf(snapshot, BUSINESS_KEY), BUSINESS_KEY, edits), "/hours"))) return false;
-    if (Object.values(draft.layouts).some((entries) => entries.some((entry) => isNewEntry(entry) && entry.removed !== true && entry.type === "business-details"))) return true;
+    if (Object.values(draft.layouts).some((entries) => entries.some((entry) => isNewEntry(entry) && entry.removed !== true && drawsHours(entry.type, deps.registry)))) return true;
     for (const path of snapshot.pages.keys()) {
       const blocks = livePage(snapshot, path)?.blocks ?? [];
-      if (!blocks.some((block) => isObject(block) && block.type === "business-details")) continue;
+      if (!blocks.some((block) => isObject(block) && drawsHours(block.type, deps.registry))) continue;
       const gone = new Set((own(draft.layouts, path) ?? []).flatMap((entry) => (!isNewEntry(entry) && entry.removed === true ? [entry.from] : [])));
       const kept = blocks.map((block, index) => {
         const hidden = edits.filter((edit) => edit.page === path && edit.pointer === `/blocks/${index}/hidden`).pop();
         return gone.has(index) ? null : hidden && isObject(block) ? { ...block, hidden: hidden.value === true } : block;
       });
-      if (blocksShowHours(kept)) return true;
+      if (blocksShowHours(kept, deps.registry)) return true;
     }
     return false;
   }
@@ -2608,6 +2608,7 @@ function build(deps: DraftDeps): Built {
         });
         return { path, sections };
       }),
+      deps.registry,
     );
   }
 
@@ -3006,6 +3007,7 @@ function build(deps: DraftDeps): Built {
       pages: snapshot.pages.values(),
       business: snapshot.settings.get("business"),
       notice: snapshot.settings.get("notice"),
+      sections: deps.registry,
       settings: { fixedMenu: deps.fixedMenu, fixedBrand: deps.fixedBrand, uploads: deps.uploadsOn, catalog: deps.catalog === true, reviews: deps.reviews === true, booking: false, giftCards: false, ...deps.features },
     });
     const list = quickJobs(view, quickOrder(snapshot.quickChanges));

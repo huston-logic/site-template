@@ -187,7 +187,8 @@ export const QUICK_SCRIPT = `
   /* The things a pointing job asks the owner to tap, on this page, by the same rule the Worker counts them with. */
   function quickThings(job) {
     var kind = job.go.point;
-    var part = QUICK_PARTS[job.id];
+    /* A site's own section that serves the job goes by its own type. */
+    var part = QUICK_PARTS[job.id] ? job.part || QUICK_PARTS[job.id] : undefined;
     var inPart = function (n) { return !part || !!n.closest('[data-block="' + part + '"]'); };
     if (kind === "section") {
       var parts = pageEl ? Array.prototype.slice.call(pageEl.querySelectorAll("[data-hl-b]")) : [];
@@ -195,7 +196,7 @@ export const QUICK_SCRIPT = `
     }
     var found = slots.filter(function (s) {
       /* An offer's last day is a date on the page: it is pointed at with the offer's words. */
-      if (kind === "words") return s.field.kind === "text" || (part === "offer" && s.field.kind === "date");
+      if (kind === "words") return s.field.kind === "text" || (job.id === "special-offer" && s.field.kind === "date");
       if (kind === "photo") return s.field.kind === "image";
       if (kind === "price") return /\\/price$/.test(String(s.ptr));
       if (!/\\/label$/.test(String(s.ptr)) || s.hrefOrig === null) return false;

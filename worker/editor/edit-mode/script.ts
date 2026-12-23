@@ -48,6 +48,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var pageEl = document.querySelector("[data-hl-page]");
   /* A page with no page file (a post, for one) has no data-hl-page; its address stands in, and only documents on it can be edited. */
   var pagePath = pageEl ? pageEl.getAttribute("data-hl-page") : location.pathname;
+  /* A page that stands for a made-up site of its own (data-hl-own) shows that site's business details, announcement and items. Only the demo has them; the owner's editor takes their marks off, so a tap there can never change this site's own. */
+  if (!BOOT.ownPages && pageEl && pageEl.hasAttribute("data-hl-own")) {
+    document.querySelectorAll("[data-hl-logo]").forEach(function (n) { n.removeAttribute("data-hl-logo"); });
+    document.querySelectorAll("[data-hl-doc]").forEach(function (n) {
+      [n].concat(Array.prototype.slice.call(n.querySelectorAll("[data-hl-f]"))).forEach(function (m) { m.removeAttribute("data-hl-f"); });
+      n.removeAttribute("data-hl-doc");
+    });
+  }
   var EMPTY_LINE = "This line will be removed";
   var CHANGED = "Changed, not published.";
   var noAskHere = false;
