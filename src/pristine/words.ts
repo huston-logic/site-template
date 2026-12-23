@@ -1,5 +1,5 @@
 // How an owner's words are kept tidy and what is worth a warning about them (build 12, "Pristine by construction"). No imports,
-// so the Worker, the demo bundle (window.HLPristine) and the tests run one copy.
+// so the Worker, the browser (HLPristine) and the tests run one copy.
 
 /** Everything that breaks a line, a tab included. A non-breaking space is not here: someone put it there to hold two words together. */
 const BREAKS = /[\t\n\v\f\r\u0085\u2028\u2029]+/g;

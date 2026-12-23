@@ -2,16 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
-import { brandJudgeScript, catalogScript, factsScript, itemsScript, pristineScript } from "./brand-judge.mjs";
-import { LINES, fitWarning } from "../src/pristine/fit.ts";
-import { checkable } from "../src/pristine/links.ts";
-import { tidyWords, wordsWarnings } from "../src/pristine/words.ts";
+import { brandJudgeScript, catalogScript, factsScript, itemsScript } from "./brand-judge.mjs";
 import { judgeSwatch } from "../src/edit-mode/judge.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
 import { shownPrice } from "../src/catalog/shown-price.ts";
 import { scaleBase, scaleChoice } from "../src/catalog/scale.ts";
 import { aiFacts, aiVoice } from "../src/edit-mode/ai-context.ts";
-import { checkAddress, checkHours, checkSocial, formatHours, looksLikeEmail, looksLikePhone } from "../src/settings/business-facts.ts";
+import { checkAddress, checkHours, checkSocial, formatHours } from "../src/settings/business-facts.ts";
 
 const palette = JSON.parse(readFileSync(new URL("../src/content/brand.json", import.meta.url), "utf8")).colors;
 
@@ -143,29 +140,4 @@ test("the catalog script scales a choice and the base prices exactly as src/cata
     assert.equal(JSON.stringify(window.HLCatalog.scaleBase(JSON.parse(JSON.stringify(items)), percent, 1)), JSON.stringify(scaleBase(items, percent, 1)), String(percent));
   }
   assert.equal(window.HLCatalog.scaleChoice(table, "size", "small", 5, 1).table.groups[1].choices[0].multiply, 1.05);
-});
-
-test("the pristine script defines only window.HLPristine and answers as the TypeScript does", () => {
-  const script = pristineScript();
-  assert.doesNotMatch(script, /^\s*(import|export)\b/m);
-  assert.doesNotMatch(script, /\beval\s*\(|new Function|Function\s*\(/);
-  const window = {};
-  const context = vm.createContext({ window, URL });
-  vm.runInContext(script, context);
-  assert.deepEqual(Object.keys(window), ["HLPristine"]);
-  assert.deepEqual(Object.keys(context).sort(), ["URL", "window"]);
-  const demo = window.HLPristine;
-  assert.deepEqual(Object.keys(demo).sort(), ["LINES", "checkable", "fitWarning", "looksLikeEmail", "looksLikePhone", "tidyWords", "wordsWarnings"]);
-  const same = (a, b, label) => assert.equal(JSON.stringify(a), JSON.stringify(b), label);
-  for (const text of ["  Two\n words  ( here ) ", "SUMMER SALE. COME [[In Now]] TODAY", "[[Hero headline]]", "$00", "Plain words"]) {
-    same(demo.tidyWords(text), tidyWords(text), text);
-    same(demo.wordsWarnings(text, "Headline"), wordsWarnings(text, "Headline"), text);
-  }
-  same(demo.LINES, LINES, "LINES");
-  same(demo.fitWarning("Headline", "phone", { lines: 5, overflow: false }), fitWarning("Headline", "phone", { lines: 5, overflow: false }), "fit");
-  for (const href of ["https://example.com/a", "https://10.0.0.1", "/menu"]) same(demo.checkable(href), checkable(href), href);
-  for (const text of ["555 0142", "call us", "a@example.com", "a@b"]) {
-    same(demo.looksLikePhone(text), looksLikePhone(text), text);
-    same(demo.looksLikeEmail(text), looksLikeEmail(text), text);
-  }
 });

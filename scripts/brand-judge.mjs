@@ -52,14 +52,6 @@ export function itemsScript() {
   return `(function () {\n${parts.join("\n")}\nwindow.HLItems = { forms: ITEM_ADD, words: ITEM_WORD, links: ITEM_LINK, linkProblem: linkProblem, newItemFor: newItemFor };\n})();\n`;
 }
 
-const PRISTINE_SOURCES = ["../src/pristine/words.ts", "../src/pristine/fit.ts", "../src/pristine/links.ts", "../src/settings/business-facts.ts"];
-
-/** The script text: defines `window.HLPristine` (the tidying and warnings for words, the lines each kind allows, which links may be checked and what reads as a phone number or an email), from the files the Worker runs. */
-export function pristineScript() {
-  const parts = PRISTINE_SOURCES.map((path) => flatten(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8")));
-  return `(function () {\n${parts.join("\n")}\nwindow.HLPristine = { tidyWords: tidyWords, wordsWarnings: wordsWarnings, LINES: LINES, fitWarning: fitWarning, checkable: checkable, looksLikePhone: looksLikePhone, looksLikeEmail: looksLikeEmail };\n})();\n`;
-}
-
 const CATALOG_SOURCES = ["../src/content/catalog.ts", "../src/catalog/price.ts", "../src/catalog/shown-price.ts"];
 
 /** The limits scale.ts reads from schema.ts (which imports more than the demo needs): the same numbers, as constants of the script. */

@@ -1,5 +1,5 @@
 // Which of an owner's links may be asked whether they answer (build 12, "Pristine by construction"). No imports, so the Worker,
-// the demo bundle (window.HLPristine) and the tests run one copy.
+// the browser (HLPristine) and the tests run one copy.
 
 /** Names that only mean something inside a private network. */
 const PRIVATE_NAME = /(^|\.)(localhost|local|localdomain|internal|lan|home\.arpa)$/;

@@ -66,7 +66,7 @@ test("a line that is only spaces and line breaks is still an empty one", async (
   const t = site();
   const refused = await save(t, "/about", "/blocks/1/content/heading", " \n\t ");
   assert.equal(refused.isError, true);
-  assert.match((refused.data as { problems: string[] }).problems[0], /needs some text/);
+  assert.match((refused.data as { problems: string[] }).problems[0], /can't be empty/);
 });
 
 test("a button's address is not tidied as words are", async () => {

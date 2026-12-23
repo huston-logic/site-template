@@ -77,7 +77,7 @@ test("the business phone: saved, painted from the draft, and the validator's own
   assert.deepEqual(edit, { page: BUSINESS, pointer: "/phone", value: "555 0199", before: "555 0142", label: "Phone number" });
   const bad = await save(t, BUSINESS, "/phone", "call me maybe");
   assert.equal(bad.isError, true);
-  assert.equal(bad.text, "That doesn't look like a phone number.");
+  assert.equal(bad.text, "That doesn't look like a phone number. Use numbers, like 555 0142.");
   assert.equal((await state(t, "/")).draft.count, 1, "the refusal left the draft alone");
   const back = await save(t, BUSINESS, "/phone", "555 0142");
   assert.equal((back.data as EditSaveData).count, 0, "the original text drops the edit");
