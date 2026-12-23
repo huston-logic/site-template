@@ -17,6 +17,8 @@ export type Owner = { email: string };
 export type AssetsLike = { fetch(request: Request): Promise<Response> };
 
 export interface EditorDeps {
+  /** Things with a last day come off the site on their own (`timed.rebuild` and the deploy hook, worker/timed.ts). Missing means no. */
+  timedAuto?: boolean;
   config: EditorConfig;
   github: GitHub;
   kv: KVNamespace;

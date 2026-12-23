@@ -250,6 +250,13 @@ export const siteConfig = {
    */
   giftCardRedemption: false as boolean,
   /**
+   * Things that end on a date come off the live site on their own (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 6.4):
+   * the announcement, days off and different hours, events. false (the default): they come down at the next publish. true: a 15-minute
+   * timer asks Cloudflare for a new build when one has ended. It needs the business's own `timeZone` above and the optional Worker secret
+   * REBUILD_HOOK_URL (docs/SECRETS.md); without the secret nothing changes. Owner-only file. After a change run `npm run sync:config`.
+   */
+  timed: { rebuild: false as boolean },
+  /**
    * A site whose brand does not fit src/content/brand.json (its colors are not the template's 13 roles, its font is not
    * curated, its logo is a drawn mark; docs/TEMPLATE.md, "A fixed brand"). false (the default) means the palette
    * (src/app/palette.css) and the fonts (src/lib/fonts.ts) are generated from brand.json. true means they are the site's own

@@ -13,6 +13,8 @@ export const SHARED_FILE = "worker/editor/edit-mode/shared.generated.ts";
 /** `global` is the variable inside the editor, `exports` what it offers: only what a script uses. */
 export const SHARED_RULES = [
   { global: "HLWords", entry: "src/edit-mode/owner-words.ts", exports: ["PART", "aThing", "itemWords", "partHeading", "partOfPage", "placeName", "thisThing", "whyShort"] },
+  { global: "HLDayOff", entry: "src/edit-mode/day-off.ts", exports: ["closedOffer", "onItsOwn", "partLine", "partsOf", "takenBack"] },
+  { global: "HLClosure", entry: "src/settings/closure-sentence.ts", exports: ["closureName", "closureNotice", "currentSpecialHours", "formatSpecialHours", "isDay", "parseClosure", "shortDate", "specialHoursChanges", "specialHoursProblems", "withSpecialHours"] },
 ];
 
 const read = (path) => readFileSync(join(ROOT, path), "utf8");

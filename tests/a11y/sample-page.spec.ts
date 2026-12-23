@@ -105,15 +105,14 @@ test("the hours come from the sample business, and a change to them shows on the
   const touch = isTouch(testInfo);
   await startDemo(page, SAMPLE_PATH);
   const hours = details(page).locator('[data-hl-f="/hours"]');
-  // A tap on the hours opens the Business screen, scrolled to them.
+  // A tap on the hours opens the Hours screen.
   await press(hours.locator("dd").first(), touch);
-  const view = sheet(page, "Business");
+  const view = sheet(page, "Hours");
   await expect(view).toBeVisible();
-  await expect(view.getByText("Opening hours", { exact: true })).toBeInViewport();
   await expect(view.getByLabel("Monday opens", { exact: true })).toHaveValue("08:00");
   await expect(view.getByLabel("Saturday closes", { exact: true })).toHaveValue("13:00");
   await view.getByLabel("Saturday closes", { exact: true }).fill("15:00");
-  await press(view.getByRole("button", { name: "Save facts" }), touch);
+  await press(view.getByRole("button", { name: "Save", exact: true }), touch);
   await expect(demoBar(page).getByText("1 change", { exact: true })).toBeVisible();
   await expect(hours.getByText("9 am to 3 pm")).toBeVisible();
 });

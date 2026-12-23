@@ -2,7 +2,7 @@
 // thing, in the owner's words. The chat reads its own change list; the owner never does. Pure: no I/O.
 import type { AnyBlockDefinition } from "../../../src/blocks/schema.ts";
 import { PIECE_WHOLE_FIELDS, docEditableFields } from "../../../src/edit-mode/doc-fields.ts";
-import { blockFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
+import { blockFields, valueAt, type EditableDocField } from "../../../src/edit-mode/fields.ts";
 import { ITEM_LINK, ITEM_WORD } from "../../../src/edit-mode/item-forms.ts";
 import { changeName, itemWords, partHeading, partOfPage, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { listPages } from "../../../src/edit-mode/site-view.ts";
@@ -18,13 +18,13 @@ interface Sides {
   settings: Docs;
   forms: Docs;
 }
-type Named = EditableField & OwnerNames;
+type Named = EditableDocField & OwnerNames;
 
-const BUSINESS_FACTS = [["/hours", "Opening hours"], ["/social", "Social links"], ["/serviceArea", "Service area"]] as const;
+const BUSINESS_FACTS = [["/hours", "Opening hours"], ["/specialHours", "Days off and different hours"], ["/social", "Social links"], ["/serviceArea", "Service area"]] as const;
 const SETTINGS: Record<string, { where: string; word: string }> = {
   business: { where: "Your business facts", word: "Business facts" },
   brand: { where: "Your brand", word: "Colors, fonts or logo" },
-  notice: { where: "Every page", word: "Announcement" },
+  notice: { where: "The top of every page", word: "Announcement" },
   voice: { where: "Your voice", word: "Voice" },
   pricing: { where: "Your prices", word: "Prices" },
   catalog: { where: "Catalog", word: "Catalog settings" },
