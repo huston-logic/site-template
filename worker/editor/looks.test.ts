@@ -115,7 +115,7 @@ test("the checks of one request run together", async () => {
 
 /**
  * The platform's own queue: six requests may wait for their headers at once and the rest wait their turn, with their clocks
- * already running. "hang" hosts never answer.
+ * already running. Addresses whose path starts with "hang" never answer.
  */
 function sixAtOnce(): { fetch: typeof fetch; calls: string[] } {
   const calls: string[] = [];
@@ -123,6 +123,7 @@ function sixAtOnce(): { fetch: typeof fetch; calls: string[] } {
   const queue: (() => void)[] = [];
   const mock = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    const hangs = /^\/hang/.test(new URL(url).pathname);
     const signal = init?.signal as AbortSignal;
     calls.push(url);
     if (open >= 6) await new Promise<void>((resolve) => queue.push(resolve));
@@ -130,9 +131,9 @@ function sixAtOnce(): { fetch: typeof fetch; calls: string[] } {
     try {
       signal.throwIfAborted();
       // A healthy host takes a moment to answer, as a real one does.
-      if (!url.includes("hang")) await new Promise((resolve) => setTimeout(resolve, 10));
+      if (!hangs) await new Promise((resolve) => setTimeout(resolve, 10));
       signal.throwIfAborted();
-      if (!url.includes("hang")) return status(200);
+      if (!hangs) return status(200);
       return await new Promise<Response>((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
     } finally {
       open -= 1;
