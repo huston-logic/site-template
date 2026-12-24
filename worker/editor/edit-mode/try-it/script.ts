@@ -2259,6 +2259,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         collect();
         paintAll();
         update();
+        /* A page that is loaded starts at its top; this one is drawn where the last page stood. The sheet's step back in the browser's history puts that place back: then it is done once more. */
+        var toTop = function () { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); };
+        toTop();
+        if (sh.ignorePop > 0) window.addEventListener("popstate", function () { window.requestAnimationFrame(toTop); }, { once: true });
       });
     });
   };
