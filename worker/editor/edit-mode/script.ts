@@ -2877,7 +2877,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var link = t.closest("a[href]");
     var sameLink = link && sameSite(link) ? link : null;
     var hours = t.closest('[data-hl-doc="settings:business"] [data-hl-f="/hours"],[data-hl-doc="settings:business"] [data-hl-f="/specialHours"]');
-    if (link && link.hasAttribute("data-hl-logo") && link.querySelector("img") && brandOf()) {
+    /* A logo picture can have the business name in words beside it, as a field of its own: those words are typed like any others. */
+    if (link && link.hasAttribute("data-hl-logo") && link.querySelector("img") && brandOf() && (!slot || slot.node === link)) {
       ctx.kind = "logo";
       ctx.mark = link;
       ctx.node = link;
