@@ -1,8 +1,9 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type FileChooser, type Locator, type Page } from "@playwright/test";
+import { siteConfig } from "../../site.config";
 import { LOGO_WORDS } from "../../src/edit-mode/logo-rules";
-import { assets, axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, headline, isTouch, makePng, openScreen, ownerSession, press, sheet, SVG, tile, openMore, fromChanges } from "./edit-sheet-support";
+import { assets, axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, isTouch, makePng, makeRig, openScreen, ownerSession, pageFiles, photoPage, press, routeOwner, sheet, SVG, tile, openMore, fromChanges, startWords, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 7 (docs/superpowers/specs/2026-12-12-edit-mode-build-7-design.md, E1 to E3, E5), as the owner sees it at 390 wide:
 // the Logo screen, fonts that show at once, approved colors first with a warning for the others, an unreadable color with its
@@ -320,4 +321,40 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await view.getByLabel("The line under the title").fill("too short");
     await expect(view.getByText(/Under 50 doesn't tell searchers enough/)).toBeVisible();
   });
+});
+
+// A site's own header may draw its logo as a picture with the business name in words beside it (Dylan's site does).
+test("a logo with the name in words beside it: the picture opens the logo, the words are typed", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { file, src } = photoPage("/edit-demo", "Edit demo");
+  await webkitHeaders(page, browserName);
+  await routeOwner(page, await makeRig({ ...pageFiles(), "src/content/pages/edit-demo.json": JSON.stringify(file, null, 2) + "\n", [`public${src}`]: "image-bytes" }, { assets }));
+  await drawPhotoPage(page, "/edit-demo");
+  await page.evaluate(() => {
+    const link = document.querySelector<HTMLElement>("header a[data-hl-logo]")!;
+    const name = document.createElement("span");
+    // The name as it is saved: the editor only takes words that are the site's own.
+    name.append(...link.childNodes);
+    name.setAttribute("data-hl-doc", "settings:business");
+    name.setAttribute("data-hl-f", "/name");
+    for (const mark of ["data-hl-doc", "data-hl-f"]) link.removeAttribute(mark);
+    const mark = document.createElement("img");
+    mark.alt = "";
+    mark.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Crect width='48' height='48'/%3E%3C/svg%3E";
+    link.replaceChildren(mark, name);
+    // The editor waits until React has taken over every marked element, and it reads that from this key.
+    const key = Object.keys(link).find((k) => k.startsWith("__reactFiber"))!;
+    Object.assign(name, { [key]: true });
+  });
+  await page.addScriptTag({ url: "/owner/edit/editor.js" });
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
+  const logo = page.locator("header a[data-hl-logo]");
+  const words = await startWords(page, logo.locator("span"), touch);
+  await expect(words).not.toHaveText("");
+  await page.keyboard.press("Escape");
+  // The picture has no words to focus, so it is pointed at on both.
+  if (touch) await logo.locator("img").tap();
+  else await logo.locator("img").click();
+  await expect(sheet(page, siteConfig.fixedBrand ? undefined : "Logo")).toBeVisible();
 });
