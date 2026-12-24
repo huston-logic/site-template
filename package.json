@@ -65,7 +65,7 @@
     "wrangler": "4.173.1"
   },
   "overrides": {
-    "playwright-core": "1.65.0",
+    "playwright-core": "1.66.0",
     "basic-ftp": "6.2.6",
     "@typescript-eslint/typescript-estree": {
       "minimatch": "11.0.10",
