@@ -1263,7 +1263,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "[data-hl-f][data-hl-photo]{cursor:pointer}" +
       "[data-hl-f][data-hl-editable]:hover,[data-hl-f][data-hl-editable]:focus-visible{outline:2px dashed " + C.acc + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}" +
       "[data-hl-f][data-hl-editable]:focus-visible{outline-style:solid;outline-width:3px}" +
-      "@media " + HOVER_QUERY + "{[data-hl-hover]{outline:2px dashed " + C.acc + ";outline-offset:3px}[data-hl-hover][data-hl-b]{outline-offset:-3px}}" +
+      "@media " + HOVER_QUERY + "{[data-hl-hover]{outline:2px dashed " + C.acc + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}[data-hl-hover][data-hl-b]{outline-offset:-3px;box-shadow:inset 0 0 0 6px " + C.white + "}}" +
       "[data-hl-f][data-hl-changed]{outline:2px dashed " + C.acc2 + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}" +
       "[data-hl-f][data-hl-editing]{outline:3px solid " + C.acc + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}" +
       "[data-hl-f][data-hl-empty]{font-style:italic}" +
@@ -1278,8 +1278,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "[data-hl-item=hidden]:not([data-hl-off]){display:none!important}" +
       "[data-hl-item=removed]:not([data-hl-off]){display:none!important}" +
       "[data-hl-item=new][data-hl-off]{display:none!important}" +
-      "[data-hl-item=new]:not([data-hl-off]){outline:3px dashed " + C.acc + ";outline-offset:3px}" +
-      "[data-hl-docout]:not([data-hl-off]){outline:2px dashed " + C.warn + ";outline-offset:3px}" +
+      "[data-hl-item=new]:not([data-hl-off]){outline:3px dashed " + C.acc + ";outline-offset:3px;box-shadow:0 0 0 7px " + C.white + "}" +
+      "[data-hl-docout]:not([data-hl-off]){outline:2px dashed " + C.warn + ";outline-offset:3px;box-shadow:0 0 0 6px " + C.white + "}" +
       "[data-hl-docout]:not([data-hl-off])>*{filter:grayscale(1)}" +
       "[data-hl-docout]:not([data-hl-off])::before{content:'Taken out, not published';display:block;padding:4px 10px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.warn + ";background:" + C.white + "}" +
       "[data-hl-sect=new]::after,[data-hl-sect=moved]::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border:3px dashed " + C.acc + ";box-shadow:inset 0 0 0 1px " + C.white + "}" +

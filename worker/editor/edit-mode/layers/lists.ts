@@ -14,6 +14,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       "button.dots{display:flex;align-items:flex-start;justify-content:center;width:44px;height:44px;padding:0;border:0;background:transparent}",
       ".dots span{display:flex;align-items:center;justify-content:center;width:36px;height:22px;border:1px solid " + C.acc + ";border-radius:999px;background:" + C.white + ";color:" + C.acc2 + "}",
       ".dots svg{stroke-width:4}",
+      /* These sit on the site's own page, which can be dark: the ring stands on white, like the ring of the words. */
+      "button.addone:focus-visible,button.dots:focus-visible{box-shadow:0 0 0 7px " + C.white + "}",
       ".daynote{padding:8px 0}",
       ".dayoffer{margin:4px 0}",
       ".dayoffer .quietbtn{padding-left:0}",
@@ -40,7 +42,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       "[data-hl-newdoc]{cursor:pointer;position:relative}" +
       "[data-hl-newdoc]:not([data-hl-off])::before{content:'New, not published';position:absolute;z-index:4;left:0;bottom:calc(100% - 10px);max-width:calc(100% - 48px);padding:3px 10px;border-radius:10px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.white + ";background:" + C.acc + "}" +
       "[data-hl-newdoc][data-hl-nophoto]:not([data-hl-off])::before{bottom:100%}" +
-      "[data-hl-newdoc] [role=button]:focus-visible{outline:3px solid " + C.acc + ";outline-offset:3px}";
+      "[data-hl-newdoc] [role=button]:focus-visible{outline:3px solid " + C.acc + ";outline-offset:3px;box-shadow:0 0 0 7px " + C.white + "}";
   }
 
   /* Everything drawn around the items now: hosts to take away again, and which element is which item. */

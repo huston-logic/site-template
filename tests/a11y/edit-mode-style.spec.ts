@@ -333,6 +333,7 @@ test("a logo with the name in words beside it: the picture opens the logo, the w
   await drawPhotoPage(page, "/edit-demo");
   await page.evaluate(() => {
     const link = document.querySelector<HTMLElement>("header a[data-hl-logo]")!;
+    if (link.querySelector('img ~ [data-hl-f="/name"]')) return;
     const name = document.createElement("span");
     // The name as it is saved: the editor only takes words that are the site's own.
     name.append(...link.childNodes);
@@ -350,7 +351,7 @@ test("a logo with the name in words beside it: the picture opens the logo, the w
   await page.addScriptTag({ url: "/owner/edit/editor.js" });
   await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
   const logo = page.locator("header a[data-hl-logo]");
-  const words = await startWords(page, logo.locator("span"), touch);
+  const words = await startWords(page, logo.locator('[data-hl-f="/name"]'), touch);
   await expect(words).not.toHaveText("");
   await page.keyboard.press("Escape");
   // The picture has no words to focus, so it is pointed at on both.

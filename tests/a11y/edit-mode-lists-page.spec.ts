@@ -424,3 +424,18 @@ test("a team member is drawn at once from its form, opens again, and is removed 
   await expect(drawn).toHaveCount(0);
   await ready(page);
 });
+
+// These buttons stand on the site's own page. On a dark one the editor's violet ring alone is lost (1.35:1 on Dylan's slate blue).
+test("the ring of an Add and of an item's three dots stands on white, so it shows on a dark page", async ({ page, browserName }) => {
+  await openOwnerDemo(page, browserName, ["faq"]);
+  await ready(page);
+  const halo = (b: Locator): Promise<string> => b.evaluate((n) => getComputedStyle(n).boxShadow);
+  const dots = page.getByRole("button", { name: /: options$/ }).first();
+  for (const b of [add(page, "Add a question"), dots]) {
+    expect(await halo(b)).toBe("none");
+    // A key first: a ring shows for the keyboard only.
+    await page.keyboard.press("Shift");
+    await b.focus();
+    await expect.poll(() => halo(b)).toBe("rgb(255, 255, 255) 0px 0px 0px 7px");
+  }
+});
