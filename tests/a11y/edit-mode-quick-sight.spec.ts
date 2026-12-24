@@ -2,7 +2,8 @@
 // steps back in the browser's history, and the browser then puts the page back where it was: whatever is brought into view has to come
 // after that. Every check is on the thing's box before anything is tapped. The demo's twin is try-it-quick-sight.spec.ts.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, backFromForm, comesIntoSight, isTouch, markInSight, midwayDownATallPart, openOwnerDemo, ownerSession, sheet, tile, watchMoves, whollySeen } from "./edit-sheet-support";
+import { registry } from "../../src/blocks/definitions";
+import { activate, assets, backFromForm, comesIntoSight, isTouch, markInSight, midwayDownATallPart, openOwnerDemo, ownerSession, pageFiles, sheet, tile, watchMoves, whollySeen } from "./edit-sheet-support";
 
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
 const list = (page: Page): Locator => sheet(page, "What do you want to do?");
@@ -94,7 +95,10 @@ test("hide a part, from midway down a tall one: the keyboard is on a mark that i
 
 test("Back on a short form opened from the list does what it does on one opened from the page", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
-  await openOwnerDemo(page, browserName, ["highlights", "steps", "faq", "team"]);
+  // A site with a team list of its own sends the job there, so its pages with one are put away here: this page has the only one.
+  const own = Object.entries(pageFiles()).filter(([path, text]) => path.endsWith(".json") && (JSON.parse(text) as { blocks: { type: string }[] }).blocks.some((block) => block.type === "team" || registry.find((def) => def.type === block.type)?.serves?.includes("team")));
+  const files = Object.fromEntries(own.map(([path, text]) => [path, JSON.stringify({ ...(JSON.parse(text) as object), status: "archived" })]));
+  await openOwnerDemo(page, browserName, ["highlights", "steps", "faq", "team"], { files });
   await ready(page);
   const form = sheet(page, "Add a team member");
   await activate(page, page.locator("main").getByRole("button", { name: /^Add a team member/ }), touch);
