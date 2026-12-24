@@ -17,7 +17,7 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
   a whole post with **Tidy it up**, events, prices that warn at 50%; four new sections (price list, special offer, before and after, hiring); the site asks one quick question at a time (rules and holiday lists, no AI, no email);
   words are tidied as they are saved and **Publish** first checks how the changes look. Off by default: reviews (`editor.editMode.reviews`), the timed rebuild (`timed.rebuild`), big builds. On by default with Edit mode: the questions (`editor.editMode.nudges`, country US).
   Mocks and the fake AI only. Tap budgets: 28 of 33 jobs within budget (7 before); adding a review takes 4 taps against 3, and four jobs are not on the sample page.
-- **After build 12 (#140 to #142):** a site's own sections say which jobs they answer; a made-up business's page (`data-hl-own`) keeps to itself, in the demo and in a signed-in owner's editor; "Tap to change" finds a headline with room; the two Dependabot alerts closed.
+- **After build 12 (#140 to #143):** a site's own sections say which jobs they answer; a made-up business's page (`data-hl-own`) keeps to itself, in the demo and in a signed-in owner's editor; "Tap to change" finds a headline with room; the two Dependabot alerts closed.
 - **Catalog editing in Edit mode (#110 to #112), off by default** (`editor.editMode.catalog.enabled`): tap a piece to change its words, photos,
   filters, option groups and prices, hide it or mark it unavailable, add one as a draft; a Prices screen that checks every change first and warns at 10
   or more prices; bulk price asks the Worker counts and applies. Mocks and the fake AI only; try-it on the `/blocks` example.
@@ -111,7 +111,7 @@ Older open items (1 to 5, 11, 14, 19, 23, 29, 31, 33, 58, 59 and 60) are kept, u
 ## Last run: Edit mode build 12, "zero learning curve" (2026-12-22 and 23)
 
 - A process run of Grant's brief of 22 December in a cloud session. The main session designed, planned, reviewed and judged; every implementer and simulated owner was a subagent on Opus or Sonnet.
-- After it, from the four-repo port run (2026-12-24): #141 and #142, two small fixes found by the ports, each with a test.
+- After it, from the four-repo port run (2026-12-24): #141 to #143, small fixes found by the ports (#143: test traces without the film strip, which slowed big sites by a third).
 - Twelve pull requests: #126 (measure first), #127 (four sections), #130 (owner page forms), #131 (tap it, change it), #132 and #133 (hours, closures, announcements), #134 (lists on the page), #135 (Quick changes), #136 (pristine by construction), #137 (the site asks), #138 (photos and a post), and #139 (the final round).
 - Each merged with every required check green; three CI failures on the way (#132 CodeQL on a test, #136 a frame test that heard Playwright's own trace script, #138 a test that raced an answer) were each fixed at the cause.
 - The six faults of 21 December (nothing says the page can be tapped; a headline took four taps; the first tap opened too much; a photo offered "Make this headline shorter"; the card said "Headline, line 1 (first voice)"; "That's the most this text can hold" with no count) are each fixed and pinned by a test.
