@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { readCounts } from "./counts.ts";
-import { FakeCountKv } from "./fake-count-kv.ts";
+import { countCtx, FakeCountKv } from "./fake-count-kv.ts";
 import { isGiftCode } from "../src/gift-cards/code.ts";
 import type { GiftCardSettings } from "../src/gift-cards/schema.ts";
 import { buildWorkerConfig, type WorkerSiteConfig } from "./config.ts";
@@ -14,6 +14,9 @@ import type { ContactEnv } from "./env.ts";
 import type { CertificateInput } from "./gift-cards/certificate-types.ts";
 import { FakeStripeLedger } from "./payments/fake-stripe-ledger.ts";
 import { signStripePayload } from "./payments/webhook.ts";
+
+/** The helpers below send their requests with this context, as Cloudflare does. */
+const counts = countCtx();
 
 const ORIGIN = "https://example.test";
 const WEBHOOK_URL = "https://script.google.com/macros/s/EXAMPLE_DEPLOYMENT_ID/exec";
@@ -320,7 +323,7 @@ const emailsOf = (kind: string): Email[] => emails.filter((email) => kindOf(emai
 const decode = (content: string): string => Buffer.from(content, "base64").toString("utf8");
 
 async function deliver(w: ReturnType<typeof worker>, session: Session, type = "checkout.session.completed", environment: ContactEnv = env()): Promise<Response> {
-  return w.fetch(await webhookRequest(type, session.id), environment);
+  return w.fetch(await webhookRequest(type, session.id), environment, counts.ctx);
 }
 
 describe("the walk: checkout, payment, one signed webhook", () => {
@@ -441,7 +444,7 @@ describe("the monthly count of orders", () => {
   const store = new FakeCountKv();
   const kv = store.asKv();
   const counted = async (): Promise<number> => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await counts.settled();
     return (await readCounts(kv, new Date(clock).toISOString().slice(0, 7)))?.order ?? -1;
   };
   beforeEach(() => store.data.clear());

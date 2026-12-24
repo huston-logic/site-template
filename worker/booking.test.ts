@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { readCounts } from "./counts.ts";
-import { FakeCountKv } from "./fake-count-kv.ts";
+import { countCtx, FakeCountKv } from "./fake-count-kv.ts";
 import type { CheckoutAnswer, ConfirmAnswer, TimesAnswer } from "../src/booking/api.ts";
 import type { BookingSettings, Hours, Interval, Service } from "../src/booking/schema.ts";
 import { validateBooking } from "../src/booking/validate.ts";
@@ -20,6 +20,9 @@ import { createWorker } from "./contact.ts";
 import type { ContactEnv } from "./env.ts";
 import type { Outcome } from "./payments/types.ts";
 import { signStripePayload } from "./payments/webhook.ts";
+
+/** The helpers below send their requests with this context, as Cloudflare does. */
+const counts = countCtx();
 
 const ORIGIN = "https://example.test";
 const WEBHOOK_URL = "https://script.google.com/macros/s/EXAMPLE_DEPLOYMENT_ID/exec";
@@ -410,7 +413,7 @@ function checkoutRequest(body: unknown, { origin = ORIGIN, cookie, base = ORIGIN
 }
 
 async function checkout(w: ReturnType<typeof worker>, body: unknown, environment: ContactEnv = env(), cookie?: string): Promise<{ status: number; body: CheckoutAnswer }> {
-  const response = await w.fetch(checkoutRequest(body, { cookie }), environment);
+  const response = await w.fetch(checkoutRequest(body, { cookie }), environment, counts.ctx);
   return { status: response.status, body: (await response.json()) as CheckoutAnswer };
 }
 
@@ -427,7 +430,7 @@ async function webhookRequest(type: string, sessionId: string): Promise<Request>
 }
 
 async function deliver(w: ReturnType<typeof worker>, session: Session, type = "checkout.session.completed", environment: ContactEnv = env()): Promise<Response> {
-  return w.fetch(await webhookRequest(type, session.id), environment);
+  return w.fetch(await webhookRequest(type, session.id), environment, counts.ctx);
 }
 
 function pay(session: Session, at = clock): void {
@@ -666,7 +669,7 @@ describe("the walk: times, checkout, payment, one signed webhook", () => {
     assert.ok(session);
     pay(session);
     for (let i = 0; i < 3; i++) assert.equal((await deliver(w, session, "checkout.session.completed", env({ EDITOR_KV: kv }))).status, 200);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await counts.settled();
     assert.deepEqual([...data.values()], ["1"]);
     assert.ok([...data.keys()].every((key) => /^count:booking:\d{4}-\d{2}:[0-9a-f]{16}$/.test(key)));
   });
@@ -1846,11 +1849,11 @@ void DAY;
 describe("the monthly count: one booking is one count, at the moment the calendar has it", () => {
   const store = new FakeCountKv();
   const counted = async (): Promise<number> => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await counts.settled();
     return (await readCounts(store.asKv(), new Date(clock).toISOString().slice(0, 7)))?.booking ?? -1;
   };
   const counting = () => env({ EDITOR_KV: store.asKv() });
-  const confirm = (w: ReturnType<typeof worker>, id: string) => w.fetch(new Request(`${ORIGIN}/api/booking/confirm?session_id=${id}`, { headers: { "sec-fetch-site": "same-origin", "cf-connecting-ip": "203.0.113.9" } }), counting());
+  const confirm = (w: ReturnType<typeof worker>, id: string) => w.fetch(new Request(`${ORIGIN}/api/booking/confirm?session_id=${id}`, { headers: { "sec-fetch-site": "same-origin", "cf-connecting-ip": "203.0.113.9" } }), counting(), counts.ctx);
   beforeEach(() => {
     store.data.clear();
     store.failPut = false;
@@ -1929,7 +1932,7 @@ describe("the monthly count: one booking is one count, at the moment the calenda
     assert.equal((await deliver(w, session, "checkout.session.completed", counting())).status, 200);
     session.chargeAt = Math.floor(Date.UTC(2026, 11, 2) / 1000);
     assert.equal((await deliver(w, session, "checkout.session.completed", counting())).status, 200);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await counts.settled();
     assert.equal(store.data.size, 1);
     assert.ok([...store.data.keys()][0]?.startsWith(`count:booking:${new Date(session.created * 1000).toISOString().slice(0, 7)}:`));
   });
