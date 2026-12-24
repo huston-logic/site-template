@@ -26,3 +26,14 @@ export class FakeCountKv {
     return this as unknown as KVNamespace;
   }
 }
+
+/** A request's context that keeps what the Worker hands to `waitUntil` (the monthly count), so a test waits for exactly that work. */
+export function countCtx(): { ctx: ExecutionContext; settled: () => Promise<void> } {
+  const work: Promise<unknown>[] = [];
+  return {
+    ctx: { waitUntil: (p: Promise<unknown>) => void work.push(p), passThroughOnException: () => undefined } as unknown as ExecutionContext,
+    settled: async () => {
+      while (work.length) await work.shift();
+    },
+  };
+}
