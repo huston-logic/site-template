@@ -117,6 +117,28 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     expect(seen.some((r) => new URL(r.url()).pathname === "/_try-it/sections.json")).toBe(true);
   });
 
+  test("a new page made far down a page opens at its top, with its name and its buttons in view", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await page.goto("/?try-it");
+    const bar = page.getByRole("region", { name: "Edit mode demo" });
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    const low = page.locator("main h2[data-hl-f]").last();
+    await low.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+    const rows = await newRows(page, low, touch);
+    await press(rows.getByRole("button", { name: "Page", exact: true }), touch);
+    const dialog = sheet(page, "New page");
+    await dialog.getByLabel("What is the page about?").fill("Our process");
+    await dialog.getByLabel("Title on Google").fill("Our process");
+    await dialog.getByLabel("The line under the title").fill("A page about the way we work together, with the steps from the first call to the finished job.");
+    await press(dialog.getByRole("button", { name: "Make the page" }), touch);
+    await expect(page.locator(`[data-hl-page="/our-process"] ${NEW_PAGE_HEADLINE.selector}`)).toBeInViewport();
+    await expect(page.getByRole("group", { name: "New page, not published" }).getByRole("button", { name: "Back" })).toBeInViewport();
+    // The sheet's step back in the browser's history comes a moment later, and must not move the page again.
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
   test("a new page is drawn in place with a Back button, and takes a section", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.goto("/?try-it");
