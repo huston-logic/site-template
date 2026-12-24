@@ -19,8 +19,19 @@ async function open(page: Page, touch: boolean, day: string): Promise<void> {
   await page.goto(`${SAMPLE}?try-it`);
   await expect(bar(page).getByRole("button", { name: "Quick changes" })).toBeVisible();
 }
+/** The build's facts with the questions on for the US, or off: a site may have its own switch (`editor.editMode.nudges`) either way. */
+async function asks(page: Page, on: boolean): Promise<void> {
+  await page.route(/\/_try-it\/.+\.json$/, async (route) => {
+    const response = await route.fetch();
+    const facts = (await response.json()) as Record<string, unknown>;
+    if (!on) delete facts.nudges;
+    else if (route.request().url().endsWith("/site.json")) facts.nudges = { country: "US" };
+    await route.fulfill({ response, json: facts });
+  });
+}
 test.beforeEach(async ({ page, browserName }) => {
   await webkitHeaders(page, browserName);
+  await asks(page, true);
   seen = watch(page);
 });
 test.afterEach(() => {
@@ -114,4 +125,13 @@ test("the sample's announcement after its last day: Take it down is one change w
   await expect(undoButton(page)).toBeVisible();
   await expect(announcement(page)).toHaveText("This line will be removed");
   await axeClean(page);
+});
+
+test("a site with the questions switched off asks none in the demo", async ({ page }, testInfo) => {
+  await asks(page, false);
+  const facts = page.waitForResponse("**/_try-it/site.json");
+  await open(page, isTouch(testInfo), "2026-03-10");
+  await facts;
+  await page.waitForTimeout(800);
+  await expect(question(page)).toHaveCount(0);
 });
