@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { SAMPLE_PATH, sampleSite } from "../../src/content/sample-site";
-import { assets, axeClean, changeWords, expectNoWrites, isTouch, openScreen, openSheet, OTHER_PAGE, ownerSession, pageFiles, press, sheet, watch, webkitHeaders, fromChanges, changeFooterPhone } from "./edit-sheet-support";
+import { assets, axeClean, blocksHydrated, changeWords, expectNoWrites, isTouch, openScreen, openSheet, OTHER_PAGE, ownerSession, pageFiles, press, sheet, watch, webkitHeaders, fromChanges, changeFooterPhone } from "./edit-sheet-support";
 
 // The sample page (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, 4.1): a made-up small business the try-it demo
 // edits in full. The page is clean for a visitor, the demo starts on it, each kind of thing on it can be changed, and its
@@ -209,4 +209,75 @@ test("a signed-in owner's editor leaves the made-up business alone: nothing ther
   await expect(page.locator("[data-hl-doc], [data-hl-logo]")).toHaveCount(0);
   await expect(details(page).locator("dl")).toBeVisible();
   await expect(details(page).locator("dl[data-hl-f]")).toHaveCount(0);
+});
+
+test("on a made-up business's page a signed-in owner is not offered the screens that change the whole site", async ({ page, context, browserName }) => {
+  const touch = isTouch(test.info());
+  await ownerSession(page, context, browserName, pageFiles(), { assets });
+  // Home, marked as a page of its own as a live site's sample page is: it has a page file, so its words can be changed.
+  await page.route("**/*", async (route) => {
+    if (!route.request().isNavigationRequest()) return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace('data-hl-page="/"', 'data-hl-page="/" data-hl-own=""') });
+  });
+  const sent: string[] = [];
+  page.on("request", (request) => void (/\/owner\/edit\/(closure|nudges)/.test(request.url()) && sent.push(request.url())));
+  await page.goto("/");
+  await press(page.getByRole("region", { name: "Edit mode" }).getByRole("button", { name: "Quick changes" }), touch);
+  const quick = sheet(page, "What do you want to do?");
+  await expect(quick.getByRole("button", { name: "Fix or change some words" })).toBeVisible();
+  const more = quick.getByRole("button", { name: "More things you can do" });
+  if ((await more.count()) > 0) await press(more, touch);
+  await expect(quick.getByRole("button", { name: "Switch page" })).toBeVisible();
+  for (const name of [/closed or have different hours/, /regular hours/, /announcement/, /phone, email or address/, /social media/, /towns or areas/, /logo, colors/, /^Business/, /^Style/]) {
+    await expect(quick.getByRole("button", { name })).toHaveCount(0);
+  }
+  // A sentence about a day off is not read as this site's own closure.
+  const box = quick.getByRole("textbox").first();
+  await box.fill("We are closed next Friday");
+  await box.press("Enter");
+  await expect(quick.getByText(/^Done: /)).toHaveCount(0);
+  expect(sent).toEqual([]);
+});
+
+test("Tap to change finds room on the next headline when the first has none", async ({ page, context, browserName }) => {
+  await ownerSession(page, context, browserName, pageFiles(), { assets });
+  // On a phone's width, where the words leave the least room.
+  await page.setViewportSize({ width: 390, height: 844 });
+  // A headline on two lines, as a site's own hero may have it: words close above the first line, and the second line close below it.
+  await page.route("**/owner/edit/editor.js", async (route) => {
+    await page.waitForFunction(blocksHydrated);
+    await page.evaluate(() => {
+      const first = document.querySelector<HTMLElement>("main h1[data-hl-f]");
+      if (!first) return;
+      const FULL = "margin:0;max-width:none;white-space:nowrap;overflow:hidden;line-height:0.8";
+      const line = (pointer: string, text: string, id: string): HTMLElement => {
+        const node = document.createElement("p");
+        node.setAttribute("data-hl-f", pointer);
+        node.className = first.className;
+        node.style.cssText = FULL;
+        node.id = id;
+        node.textContent = text;
+        return node;
+      };
+      const long = "Close words that fill the whole of the line, from its one side to its other side, and then once more, however wide the window is";
+      first.style.cssText = FULL;
+      first.textContent = long;
+      first.before(line("/intro", long, "above"));
+      const below = line(first.getAttribute("data-hl-f") ?? "", "The second line", "second-line");
+      below.style.marginBottom = "80px";
+      first.after(below);
+    });
+    await route.fallback();
+  });
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByRole("button", { name: "Quick changes" })).toBeVisible({ timeout: 15_000 });
+  const ring = page.locator(".hintring");
+  await expect(ring).toBeVisible();
+  test.skip((await page.locator("#second-line").count()) === 0, "This site's own headline is not one h1; its first visit is held by edit-mode-sheet.spec.ts.");
+  const label = ring.getByText("Tap to change");
+  await expect(label).toBeVisible();
+  const second = (await page.locator("#second-line").boundingBox())!;
+  expect(Math.abs((await ring.boundingBox())!.y + 8 - second.y)).toBeLessThanOrEqual(2);
+  expect((await label.boundingBox())!.y).toBeGreaterThan(second.y - 20);
 });

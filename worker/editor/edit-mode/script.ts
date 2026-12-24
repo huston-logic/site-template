@@ -48,8 +48,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var pageEl = document.querySelector("[data-hl-page]");
   /* A page with no page file (a post, for one) has no data-hl-page; its address stands in, and only documents on it can be edited. */
   var pagePath = pageEl ? pageEl.getAttribute("data-hl-page") : location.pathname;
-  /* A page that stands for a made-up site of its own (data-hl-own) shows that site's business details, announcement and items. Only the demo has them; the owner's editor takes their marks off, so a tap there can never change this site's own. */
-  if (!BOOT.ownPages && pageEl && pageEl.hasAttribute("data-hl-own")) {
+  /* A page that stands for a made-up site of its own (data-hl-own) shows that site's business details, announcement and items. Only the demo has them; the owner's editor takes their marks off, so a tap there can never change this site's own. The screens that change the whole site's details or look stay away there too (ownPageOnly). */
+  var OWN_PAGE = !BOOT.ownPages && !!pageEl && pageEl.hasAttribute("data-hl-own");
+  if (OWN_PAGE) {
     document.querySelectorAll("[data-hl-logo]").forEach(function (n) { n.removeAttribute("data-hl-logo"); });
     document.querySelectorAll("[data-hl-doc]").forEach(function (n) {
       [n].concat(Array.prototype.slice.call(n.querySelectorAll("[data-hl-f]"))).forEach(function (m) { m.removeAttribute("data-hl-f"); });
@@ -943,10 +944,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (e.page === pagePath) return e.pointer;
     return known[e.page] ? e.page + e.pointer : null;
   }
+  /* On a made-up site's page: no business details, hours or announcement of this site to open, no job that leads to them, and no sentence read as this site's day off. */
+  var SITE_SCREENS = ["closure", "hours", "announcement", "contact", "social", "areas", "style"];
+  function ownPageOnly() {
+    st.business = null;
+    if (Array.isArray(st.jobs)) st.jobs = st.jobs.filter(function (job) { return SITE_SCREENS.indexOf(job.go.screen) < 0; });
+  }
   function ingest(res) {
     if (st) ["docs", "layout", "newPage", "newPages", "pages", "menu", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business", "showsHours", "google", "jobs"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
+    if (OWN_PAGE) ownPageOnly();
     edits = {};
     pubs = {};
     brandEdits = {};
@@ -1566,8 +1574,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!hintSeen()) hintKeep();
     if (ui.hint) { ui.hint.remove(); ui.hint = null; }
   }
-  /* The first headline in view, else the first words in view, else the first words of the page. */
-  function hintTarget() {
+  /* The headlines in view, else the first words in view, else the first words of the page. */
+  function hintTargets() {
     var texts = slots.filter(function (s) { return s.field.kind === "text" && isShowable(s.node); });
     var inView = texts.filter(function (s) {
       var r = s.node.getBoundingClientRect();
@@ -1577,7 +1585,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       return !!over && (s.node.contains(over) || over.contains(s.node));
     });
     var heads = inView.filter(function (s) { return s.field.word === "Headline"; });
-    return heads[0] || inView[0] || texts[0] || null;
+    return heads.length > 0 ? heads : (inView.length > 0 ? inView : texts).slice(0, 1);
   }
   function showFirstHint() {
     if (hintSeen()) return;
@@ -1598,9 +1606,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function hintPlace() {
     if (!ui.hint) return;
-    var slot = session || sh.open || dead || showBefore ? null : hintTarget();
-    ui.hint.hidden = !slot;
-    if (!slot) return;
+    var targets = session || sh.open || dead || showBefore ? [] : hintTargets();
+    ui.hint.hidden = targets.length === 0;
+    if (targets.length === 0) return;
+    /* A headline on two lines may leave no room for the label on its first line: the next one is tried. No room anywhere: the ring stands alone on the first. */
+    if (!targets.some(hintOn)) {
+      hintOn(targets[0]);
+      ui.hint.className = "hintring alone";
+    }
+  }
+  /* Puts the ring on one piece of words; true when the label has somewhere to stand. */
+  function hintOn(slot) {
     var r = slot.node.getBoundingClientRect();
     var o = ui.host.getBoundingClientRect();
     ui.hint.style.left = Math.max(2, r.left - o.left - 8) + "px";
@@ -1610,13 +1626,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var label = ui.hint.firstChild;
     var texts = hintWords(r);
     /* On the ring's top edge at the right; where that would lie on words, on the bottom edge, then at the left. */
-    var free = ["", "below", "left", "below left"].some(function (where) {
+    return ["", "below", "left", "below left"].some(function (where) {
       ui.hint.className = "hintring " + where;
       var l = label.getBoundingClientRect();
       return l.top >= 0 && !texts.some(function (t) { return t.left < l.right && t.right > l.left && t.top < l.bottom && t.bottom > l.top; });
     });
-    /* No room anywhere: the ring stands alone. */
-    if (!free) ui.hint.className = "hintring alone";
   }
   /* The boxes of the words near the ring, line by line: what the label must not cover. */
   function hintWords(near) {
@@ -3387,8 +3401,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     addTile(grid, "Switch page", "page", "page", function () { pageView(ctx); });
     if ((st && st.layout) || BOOT.catalog) addTile(grid, "New", "new", "new", function () { newView(ctx); });
     if (FILES_ON) addTile(grid, "Files", "files", "files", function () { filesView(ctx); });
-    addTile(grid, "Style", "style", "style", function () { styleView(ctx); });
-    addTile(grid, "Business", "business", "business", function () { businessView(ctx); });
+    if (!OWN_PAGE) {
+      addTile(grid, "Style", "style", "style", function () { styleView(ctx); });
+      addTile(grid, "Business", "business", "business", function () { businessView(ctx); });
+    }
     if (BOOT.catalog) addTile(grid, "Catalog", "catalog", "catalog", function () { catalogView(ctx); });
     body.appendChild(grid);
     sendRow(body, ctx);

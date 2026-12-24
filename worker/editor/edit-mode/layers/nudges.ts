@@ -32,7 +32,8 @@ export const NUDGES_SCRIPT = `
   }
 
   function nudgeLoad() {
-    if (!nudgesOn() || dead || nudge.busy || nudgeVisit() === "") return;
+    /* The questions are about this site, not about a made-up one shown on it. */
+    if (OWN_PAGE || !nudgesOn() || dead || nudge.busy || nudgeVisit() === "") return;
     /* An extra: when it cannot be read, nothing is asked and nothing is said. */
     api("GET", "/owner/edit/nudges").then(function (res) { if (res && res.ok && !nudge.busy) nudgeTake(res.nudges); }).catch(function () {});
   }
