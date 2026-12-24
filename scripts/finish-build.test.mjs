@@ -10,6 +10,7 @@ import { browserFilesWithConfig, CONFIG_ONLY_KEYS, copyCertificateFonts, copyEdi
 import { headersText } from "./headers-text.mjs";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
 import { blockFields, valueAt } from "../src/edit-mode/fields.ts";
+import { endOfDay } from "../src/timed/moments.ts";
 import { FIXTURE_TRACKING } from "../src/tracking/config.ts";
 
 // What the pieces page (src/app/(site)/blocks/sections/page.tsx) builds, in small: a hero, a plain section and a list block.
@@ -694,8 +695,10 @@ test("every build writes _timed.json: the zone and the instants ahead, from live
 test("finishBuild writes _timed.json on every kind of build, counted from when the pages began to be made", () => {
   const contentDir = mkdtempSync(join(tmpdir(), "timed-content-"));
   writeFileSync(join(contentDir, "notice.json"), JSON.stringify({ text: "Closed today", endsOn: "2026-12-26" }));
+  // The day ends in the business's own time zone, whichever this site has (none is UTC).
+  const ends = endOfDay("2026-12-26", siteConfig.business.timeZone ?? "UTC");
   for (const env of [{}, { WORKERS_CI: "1", WORKERS_CI_BRANCH: "main" }]) {
-    for (const [builtFrom, next] of [["2026-12-26T23:59:00Z", [Date.parse("2026-12-27T00:00:00Z")]], ["2026-12-27T00:00:00Z", []]]) {
+    for (const [builtFrom, next] of [[ends - 60_000, [ends]], [ends, []]]) {
       const outDir = fakeOut();
       finishBuild({ outDir, env, productionBranch: "main", siteConfig: noTryIt(siteConfig), contentDir, builtFrom: new Date(builtFrom) });
       assert.deepEqual(readJson(join(outDir, "_timed.json")), { v: 1, zone: siteConfig.business.timeZone, next });
