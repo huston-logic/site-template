@@ -14,7 +14,7 @@ Brief: Grant's message of 27 December. Design: `docs/superpowers/specs/2026-12-2
 - The questionnaire (hustonlogic.com, step 2B): design, plan and shared shapes pushed on
   `claude/start-questionnaire-1`.
 
-## Paused at 09:34 UTC (Grant asked; resumes about 09:54)
+## Paused at 09:34 UTC, resumed at 09:56 UTC (the table is the state at the pause; every builder was restarted from its saved commit)
 
 Every builder was stopped and its unfinished work saved as a commit titled "Work in progress at the pause (not
 checked)" on its own branch, pushed. On resume each builder carries on from that commit.
@@ -30,7 +30,7 @@ checked)" on its own branch, pushed. On resume each builder carries on from that
 | Pull request 6, Build it for me | `claude/b13-pr6` | an Opus builder, mid-work |
 | The questionnaire (hustonlogic.com) | `claude/start-questionnaire-1` | integrated; a fix round, four of five items in |
 
-The session branch holds pull requests 149 and 150 from `main` (another session's), and the first two parts of pull
+The session branch holds pull requests 149, 150 and 151 from `main` (another session's), and the first two parts of pull
 request 1; `npm run check:fast` passed on it before 150 was merged in.
 
 Not started: the editor halves of pull requests 2 and 3, pull request 5 (ask for anything) and 7 (the proof round).
