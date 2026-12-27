@@ -60,8 +60,8 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     await activate(page, build, touch);
     await expect(view).toBeHidden();
     await expect(headline(page)).toHaveText("A fresh second line");
-    await expect(bar.getByText("Done: 2 changes, not yet published.")).toBeAttached();
-    const undo = bar.getByRole("button", { name: /^Undo: your ask: make over the home page/ });
+    await expect(bar.getByText("Changed: 2 things, not yet published.")).toBeAttached();
+    const undo = bar.getByRole("button", { name: /^Undo: 2 changes you asked for$/ });
     await expect(undo).toBeVisible();
     await activate(page, undo, touch);
     await expect(headline(page)).toHaveText(original);

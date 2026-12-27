@@ -66,7 +66,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await fromChanges(page, /^Redo/, touch);
     await closeChanges(page);
-    await press(bar.getByRole("button", { name: lines + " changes" }), touch);
+    await press(bar.getByRole("button", { name: lines + " changes", exact: true }), touch);
     await expect(sheet(page, "Your changes").getByRole("listitem")).toHaveCount(lines);
     expectNoWrites(seen);
   });

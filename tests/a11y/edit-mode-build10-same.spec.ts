@@ -239,7 +239,7 @@ test.describe("an ask that goes to a person, signed in, at 390 wide", () => {
     const view = sheet(page, "Send to a person");
     const box = view.getByLabel("What do you need? Say it in your own words.");
     await expect(box).toHaveValue("add a calculator that works out my prices");
-    await expect(view.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.")).toBeVisible();
+    await expect(view.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.").filter({ visible: true })).toBeVisible();
     await expect(view.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(1);
     expect((await view.getByRole("button", { name: "Send to a person", exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await view.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.6);

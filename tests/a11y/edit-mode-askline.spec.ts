@@ -96,7 +96,7 @@ test("a tap, then an ask about it: the fake AI sees which field was tapped, and 
   await l.box.fill("make this shorter");
   await activate(page, l.send, touch);
   await expect(headline(page)).toHaveText("A shorter headline");
-  await expect(bar.getByText("Done: 1 change, not yet published.")).toBeAttached();
+  await expect(bar.getByText("Changed: headline on Home, not yet published.")).toBeAttached();
 
   expect(posted).toHaveLength(1);
   expect(posted[0]).toMatchObject({ page: "/", block: 0, ask: "make this shorter", answering: false });
@@ -128,8 +128,8 @@ test("a small ask applies at once with the note, and Undo takes it back", async 
   else await line(page).box.press("Enter");
   await expect(sheet(page)).toBeHidden();
   await expect(headline(page)).toHaveText("A shorter headline");
-  await expect(bar.getByText("Done: 1 change, not yet published.")).toBeAttached();
-  const undo = bar.getByRole("button", { name: /^Undo: your ask: make this shorter/ });
+  await expect(bar.getByText("Changed: headline on Home, not yet published.")).toBeAttached();
+  const undo = bar.getByRole("button", { name: /^Undo: headline on Home$/ });
   await expect(undo).toBeVisible();
   await activate(page, undo, touch);
   await expect(headline(page)).toHaveText(original);

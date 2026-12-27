@@ -67,7 +67,7 @@ test.describe("the events page ask, signed in, at 390 wide", () => {
     // The write-up for the calendar goes to Huston Logic.
     await activate(page, changed.getByRole("button", { name: "Send to a person", exact: true }), touch);
     const person = sheet(page, "Send to a person");
-    await expect(person.getByLabel("What do you need? Say it in your own words.")).toHaveValue("Connecting your calendar.");
+    await expect(person.getByLabel("What do you need? Say it in your own words.")).toHaveValue("Connecting your calendar");
     await activate(page, person.getByRole("button", { name: "Send to a person", exact: true }), touch);
     await expect(person.getByRole("status")).toContainText("Sent to Huston Logic.");
     await activate(page, person.getByRole("button", { name: "Close", exact: true }), touch);

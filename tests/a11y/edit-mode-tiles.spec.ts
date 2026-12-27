@@ -204,7 +204,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const dlg = sheet(page, "Part of the design");
     await expect(tile(dlg, "Choose a photo")).toHaveCount(0);
     const send = await openScreen(page, dlg, "Send to a person", touch);
-    await expect(send.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.")).toBeVisible();
+    await expect(send.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.").filter({ visible: true })).toBeVisible();
     await axeClean(page);
     await send.getByLabel("What do you need? Say it in your own words.").fill("Please change this picture to our shop front.");
     await send.getByRole("button", { name: "Send to a person" }).click();

@@ -109,7 +109,7 @@ test("a change comes back as a draft on the page, and Drop last ask puts the ori
   await expect(headline(page)).toHaveAttribute("data-hl-changed", "draft");
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(headline(page)).toBeFocused();
-  await expect(bar.getByText("Done: 1 change, not yet published.")).toBeAttached();
+  await expect(bar.getByText("Changed: headline on Home, not yet published.")).toBeAttached();
   await axeClean(page);
 
   await fromChanges(page, "Drop last ask", touch);
@@ -126,7 +126,7 @@ test("an ask that changes two fields says so", async ({ page, context, browserNa
   await expect(headline(page)).toHaveText("Closed December 24 and 25");
   await expect(page.getByText("We reopen on the 26th.")).toBeVisible();
   await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
-  await expect(bar.getByText("Done: 2 changes, not yet published.")).toBeAttached();
+  await expect(bar.getByText(/^Changed: [^.]+ and [^.]+ on Home, not yet published\.$/)).toBeAttached();
 });
 
 test("a question back keeps the view open and the answer finishes the job", async ({ page, context, browserName }, testInfo) => {
@@ -158,7 +158,7 @@ test("something Edit mode cannot do can be sent to Huston Logic", async ({ page,
   // Never two ways to a person on one screen (build 13, F3): the ask's button and this one, each with its line.
   await expect(view.getByRole("button", { name: /person|Huston Logic/ })).toHaveCount(1);
   await expect(view.getByText("The AI changes your draft. Nothing is live until you publish.")).toBeVisible();
-  await expect(view.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.")).toBeVisible();
+  await expect(view.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.").filter({ visible: true })).toBeVisible();
   // Focus lands on the button that acts on the reason, which describes it, and the button sits right under the reason.
   await expect(sendUs).toBeFocused();
   await expect(sendUs).toHaveAccessibleDescription(/not something Edit mode can do yet/);

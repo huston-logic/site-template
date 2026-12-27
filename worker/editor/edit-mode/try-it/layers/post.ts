@@ -85,7 +85,7 @@ export const TRY_IT_POST_SCRIPT = String.raw`  postAskOk = function () { return 
     });
   };
   var tryPostLabel = tryLabelFor;
-  tryLabelFor = function (name, body, res, before) {
+  tryLabelFor = function (name, body, res, before, changes) {
     if (name === "draft" && body && body.pointer === "/body" && body.post) return "your post " + tryQuote(body.post.title || "");
-    return tryPostLabel(name, body, res, before);
+    return tryPostLabel(name, body, res, before, changes);
   };`;

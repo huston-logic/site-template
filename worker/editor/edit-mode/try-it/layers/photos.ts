@@ -97,13 +97,13 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
     return rows.sort(function (a, b) { return b.at - a.at; });
   };
   var tryPhotosLabel = tryLabelFor;
-  tryLabelFor = function (name, body, res, before) {
+  tryLabelFor = function (name, body, res, before, changes) {
     var b = body || {};
-    if (name !== "layout" || !(Array.isArray(b.items) || b.batch !== undefined) || !res || !res.list) return tryPhotosLabel(name, body, res, before);
+    if (name !== "layout" || !(Array.isArray(b.items) || b.batch !== undefined) || !res || !res.list) return tryPhotosLabel(name, body, res, before, changes);
     var word = HLWords.itemWords(res.list.itemWord);
     var where = tryWhere(typeof b.page === "string" ? b.page : pagePath);
     if (b.batch !== undefined) return "took out " + word + " on " + where;
-    return res.added > 1 ? "added " + res.added + " " + word + " on " + where : tryPhotosLabel(name, body, res, before);
+    return res.added > 1 ? "added " + res.added + " " + word + " on " + where : tryPhotosLabel(name, body, res, before, changes);
   };
   photosAskSend = function (ids) {
     return Promise.resolve({ ok: true, outcome: "done", message: "These are sample words, not made from your photos. Change any you like.", descriptions: ids.map(function (id) { return { id: id, alt: TRY_SAYS[trySaid++ % TRY_SAYS.length] }; }) });

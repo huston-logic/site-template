@@ -182,7 +182,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(changed.getByText(`Visitors see: ${after}`).first()).toBeVisible();
     await axeClean(page);
     await page.keyboard.press("Escape");
-    await activate(page, bar.getByRole("button", { name: /^Undo: your ask: Raise every small size price/ }), touch);
+    await activate(page, bar.getByRole("button", { name: /^Undo: prices$/ }), touch);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const back = await open();
     await expect(back.getByText(`Visitors see: ${before}`).first()).toBeVisible();

@@ -56,7 +56,7 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await expect(cards.first()).toHaveAttribute("aria-pressed", "true");
     await axeClean(page);
     await expectTargets(group);
-    await press(group.getByRole("button", { name: "Ask for a new look" }), isTouch(testInfo));
+    await press(group.getByRole("button", { name: "Send to a person" }), isTouch(testInfo));
     await expect(sheet(page, "Send to a person").getByLabel("What do you need? Say it in your own words.")).toHaveValue("A new look: ");
   });
 

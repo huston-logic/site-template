@@ -56,7 +56,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await activate(page, person.getByRole("button", { name: "Close", exact: true }), touch);
 
     // Add my events myself opens New on the events list.
-    const before = await bar.getByRole("button", { name: /\d+ changes?/ }).innerText();
+    const before = await bar.getByRole("button", { name: /^\d+ changes?$/ }).innerText();
     await activate(page, changed.getByRole("button", { name: "Add my events myself", exact: true }), touch);
     const news = sheet(page, "New");
     await expect(news).toBeVisible();
@@ -69,7 +69,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await form.getByLabel("Description (optional)", { exact: true }).fill("Bring a friend and make a bowl.");
     await activate(page, form.getByRole("button", { name: "Save", exact: true }), touch);
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    expect(await bar.getByRole("button", { name: /\d+ changes?/ }).innerText()).not.toBe(before);
+    expect(await bar.getByRole("button", { name: /^\d+ changes?$/ }).innerText()).not.toBe(before);
 
     // Drop it is one Undo step for the build (the added event goes first, then the build).
     await activate(page, changed.getByRole("button", { name: "Drop it", exact: true }), touch);
