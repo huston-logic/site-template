@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type FileChooser, type Locator, type Page } from "@playwright/test";
 import { LOGO_WORDS } from "../../src/edit-mode/logo-rules";
-import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, expectNoWrites, headline, isTouch, makePng, openScreen, press, sheet, SVG, tile, watch, webkitHeaders, openMore, fromChanges } from "./edit-sheet-support";
+import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, expectNoWrites, headline, isTouch, makePng, openScreen, press, sheet, SVG, tile, watch, webkitHeaders, openMore, fromChanges, OTHER_FONT, SITE_NAME } from "./edit-sheet-support";
 
 // Edit mode build 7 in try-it mode (the demo), at 390 wide with no sign-in: the same Style and Logo screens, colors judged in the
 // browser (window.HLJudge), a logo that stays in the tab as a data: URL, fonts that show at once, and nothing sent to /owner/**.
@@ -79,7 +79,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await page.keyboard.press("Escape");
     await fromChanges(page, /^Show (before|my changes)$/, touch);
     await expect(header.locator("img")).toHaveCount(0);
-    await expect(header).toHaveAttribute("aria-label", /\[\[Business name\]\], home/);
+    await expect(header).toHaveAttribute("aria-label", new RegExp(`${SITE_NAME}, home`));
     await fromChanges(page, /^Show (before|my changes)$/, touch);
     await expect(header.locator("img")).toHaveCount(1);
     await openMore(page, headline(page), touch);
@@ -124,10 +124,10 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await snap(page, "demo-fonts-screen.png");
     await axeClean(page);
     await expectTargets(fonts);
-    await press(fonts.getByRole("button", { name: "Manrope", exact: true }), touch);
+    await press(fonts.getByRole("button", { name: OTHER_FONT, exact: true }), touch);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
-    await expect.poll(() => page.locator("h1").first().evaluate((h) => getComputedStyle(h).fontFamily)).toContain("HL Edit Manrope");
-    await expect.poll(() => page.evaluate(() => document.fonts.check('16px "HL Edit Manrope"'))).toBe(true);
+    await expect.poll(() => page.locator("h1").first().evaluate((h) => getComputedStyle(h).fontFamily)).toContain(`HL Edit ${OTHER_FONT}`);
+    await expect.poll(() => page.evaluate((name) => document.fonts.check(`16px "HL Edit ${name}"`), OTHER_FONT)).toBe(true);
     await page.keyboard.press("Escape");
     await fromChanges(page, /^Show (before|my changes)$/, touch);
     await expect.poll(() => page.locator("h1").first().evaluate((h) => getComputedStyle(h).fontFamily)).not.toContain("HL Edit");
@@ -151,7 +151,7 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await press(style.getByRole("button", { name: brandColors().otherName }), touch);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await expect.poll(() => green(page)).toBe(brandColors().other);
-    await expect(status).toHaveCount(0);
+    await expect(status).toHaveCount(brandColors().otherApproved ? 0 : 1);
     await press(style.getByRole("button", { name: "Brand color: violet (#6d28d9)" }), touch);
     await expect(status).toBeVisible();
     await snap(page, "demo-style-warning.png");
@@ -213,8 +213,8 @@ test.describe("Edit mode build 7: Style in try-it mode, at 390 wide", () => {
     await key(style.getByRole("button", { name: /^Headings:/ }));
     const fonts = sheet(page, "Headings font");
     await expect(fonts).toBeVisible();
-    await key(fonts.getByRole("button", { name: "Sora", exact: true }));
-    await expect.poll(() => page.locator("h1").first().evaluate((h) => getComputedStyle(h).fontFamily)).toContain("HL Edit Sora");
+    await key(fonts.getByRole("button", { name: OTHER_FONT, exact: true }));
+    await expect.poll(() => page.locator("h1").first().evaluate((h) => getComputedStyle(h).fontFamily)).toContain(`HL Edit ${OTHER_FONT}`);
     await key(sheet(page, "Style").getByRole("button", { name: /^Logo:/ }));
     const logo = sheet(page, "Logo");
     await expect(logo.getByRole("button", { name: "Choose a logo file" })).toBeFocused();

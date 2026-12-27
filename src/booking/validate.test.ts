@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import bookingFile from "../content/booking.json" with { type: "json" };
+import bookingFile from "../../worker/editor/fixtures/src/content/booking.json" with { type: "json" };
 import { exampleBooking } from "./example.ts";
 import { CALENDAR_OFF_MESSAGE, PAID_NEEDS_PAYMENTS_MESSAGE } from "./schema.ts";
 import type { BookingSettings } from "./schema.ts";

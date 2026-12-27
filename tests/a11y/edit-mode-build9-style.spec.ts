@@ -75,7 +75,7 @@ for (const mode of MODES) {
         const style = await toStyle(page, touch);
         if (await brandFixedRefusal(style)) return;
         const before = await green(page);
-        const target = style.getByRole("button", { name: brandColors().otherName });
+        const target = style.getByRole("button", { name: brandColors(mode.name === "owner" ? "owner" : "site").otherName });
         await press(target, touch);
         await expect(peeking(page)).toBeVisible();
         const sheetNow = peeking(page);
@@ -96,7 +96,7 @@ for (const mode of MODES) {
         await expect(peeking(page)).toHaveCount(0, { timeout: 7000 });
         await expect(sheet(page, "Style").getByRole("group", { name: "Your style now" })).toBeVisible();
         await expect(sheet(page, "Style").locator(":focus")).toHaveCount(1);
-        await expect(sheet(page, "Style").getByRole("button", { name: brandColors().otherName })).toBeFocused();
+        await expect(sheet(page, "Style").getByRole("button", { name: brandColors(mode.name === "owner" ? "owner" : "site").otherName })).toBeFocused();
         expect(await green(page)).toBe(after);
       });
 
@@ -190,7 +190,7 @@ for (const mode of MODES) {
         const touch = isTouch(testInfo);
         const style = await toStyle(page, touch);
         if (await brandFixedRefusal(style)) return;
-        await press(style.getByRole("button", { name: brandColors().otherName }), touch);
+        await press(style.getByRole("button", { name: brandColors(mode.name === "owner" ? "owner" : "site").otherName }), touch);
         const sheetNow = peeking(page);
         await expect(sheetNow).toBeVisible();
         const boxes = await sheetNow.locator("button:visible").evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect()));
@@ -210,7 +210,7 @@ for (const mode of MODES) {
         const style = await toStyle(page, touch);
         if (await brandFixedRefusal(style)) return;
         const before = await green(page);
-        await press(style.getByRole("button", { name: brandColors().otherName }), touch);
+        await press(style.getByRole("button", { name: brandColors(mode.name === "owner" ? "owner" : "site").otherName }), touch);
         await expect.poll(() => green(page)).not.toBe(before);
         await expect(peeking(page)).toHaveCount(0);
         await expect(sheet(page, "Style")).toBeVisible();

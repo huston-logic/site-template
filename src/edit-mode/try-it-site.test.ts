@@ -7,7 +7,7 @@ import { ACCENT_SWATCHES, BRAND_SWATCHES } from "./brand-swatches.ts";
 import { approvedSwatches, fontOptions, judgeSwatch, listPages, logoOf, logoRulesState, otherSwatches, withColor } from "./site-view.ts";
 import { tryItBrand, tryItSite } from "./try-it-site.ts";
 
-const brand: unknown = JSON.parse(readFileSync(new URL("../content/brand.json", import.meta.url), "utf8"));
+const brand: unknown = JSON.parse(readFileSync(new URL("../../worker/editor/fixtures/src/content/brand.json", import.meta.url), "utf8"));
 const palette = (brand as { colors: Palette }).colors;
 const page = (path: string, extra: object = {}) => ({ path, title: `T ${path}`, description: "D", status: "live", blocks: [], ...extra });
 

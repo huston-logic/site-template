@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import seed from "../content/brand.json" with { type: "json" };
+import seed from "../../worker/editor/fixtures/src/content/brand.json" with { type: "json" };
 import { deriveFromBrand } from "../brand/derive.ts";
 import { failingPairs, type Palette } from "../brand/contrast-pairs.ts";
 import type { Repo } from "../blocks/validate.ts";
@@ -10,7 +10,7 @@ const repo: Repo = { imageExists: (src) => src === "/images/uploads/k3x9q2mz.web
 const template = seed.colors as Palette;
 const logo = { src: "/images/uploads/k3x9q2mz.webp", alt: "Ridgeline Inspections: a blue mountain ridge above the name", width: 480, height: 160 };
 
-test("the shipped brand.json passes", () => {
+test("the brand.json a new site starts with passes", () => {
   assert.deepEqual(validateBrand(seed, repo), []);
 });
 

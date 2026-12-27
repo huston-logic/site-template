@@ -116,7 +116,9 @@ test("where no page shows hours, the box is ticked for good and says why, and a 
   await expect(says(view, "Your site doesn't show opening hours, so the announcement at the top says it.")).toBeVisible();
   await view.getByLabel("Which day?").fill(day);
   await save(view, touch);
-  await expect(says(view, "The announcement shows at the top of every page once you publish.")).toBeVisible();
+  // A site whose owner has an announcement up already shows the new words in its place; one with none says where they will be.
+  if ((await announcement(page).count()) > 0) await expect(announcement(page)).toHaveText(closureNotice(closed(day), today));
+  else await expect(says(view, "The announcement shows at the top of every page once you publish.")).toBeVisible();
   await expect(bar(page).getByText("1 change")).toBeAttached();
   await press(view.getByRole("button", { name: "Back" }), touch);
   await expect(sheet(page, "Hours")).toBeVisible();

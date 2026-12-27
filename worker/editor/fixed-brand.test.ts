@@ -14,7 +14,7 @@ import { aiApp, makeUploadsEditor, JPEG } from "./uploads-test-support.ts";
  * brand is never written. The default site (fixedBrand false) works as before (collections-acceptance.test.ts holds those).
  */
 
-const brandJson: unknown = JSON.parse(readFileSync(new URL("../../src/content/brand.json", import.meta.url), "utf8"));
+const brandJson: unknown = JSON.parse(readFileSync(new URL("./fixtures/src/content/brand.json", import.meta.url), "utf8"));
 const fixed = () => makeUploadsEditor({ github: seedSite(), config: { fixedBrand: true } });
 const MESSAGE = BRAND_FIXED_MESSAGE;
 
