@@ -1551,48 +1551,76 @@ function endsTooSoon(page: string, pointer: string, value: unknown, doc: unknown
   return typeof start === "string" && typeof end === "string" && end < start;
 }
 
+/** What `locate` is asked: a target, a pointer in it and a new value, beside the draft so far. */
+type Asked = { registry: readonly AnyBlockDefinition[]; snapshot: Snapshot; page: string; pointer: string; value: unknown; layouts: Layouts; lists: Lists; edits: readonly Edit[]; today: string };
+type PointerFamily = { takes: (asked: Asked) => boolean; find: (asked: Asked) => Located | null };
+
+const isPieceTarget = (page: string): boolean => {
+  const named = parseDocKey(page);
+  return named?.type === "item" && named.kind === "catalog";
+};
+
+/** A video's or an episode's address. */
+function locateItemLink({ snapshot, page, pointer, value }: Asked): Located {
+  const doc = rootOf(snapshot, page);
+  const named = parseDocKey(page);
+  if (named?.type !== "item" || !isObject(doc) || doc.status !== "live") return { ok: false, problem: CANNOT };
+  const problem = linkProblem(named.kind, value);
+  if (problem) return { ok: false, problem };
+  const field: EditableText = { pointer, kind: "text", label: ITEM_LINK[named.kind]?.label ?? "Address", max: ITEM_LINK[named.kind]?.max ?? 300, min: 1, required: true };
+  return { ok: true, field, current: valueAt(doc, pointer), value: String(value).trim() };
+}
+
+/** A document's own field, one of `docEditableFields`. */
+function locateDocField({ snapshot, page, pointer, value, edits }: Asked): Located {
+  const doc = rootOf(snapshot, page);
+  if (isPieceTarget(page) && !isObject(doc)) return { ok: false, problem: PIECE_NOT_YET };
+  const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
+  if (!found || found.kind === "date") return { ok: false, problem: CANNOT };
+  const current = valueAt(doc, pointer);
+  if (found.kind === "body") return locateBody(found, value, current);
+  // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
+  if (isPieceTarget(page) && found.kind === "text") return checkedText(found, value, current);
+  const checked = checkedField(found, value, current);
+  return checked.ok && endsTooSoon(page, pointer, checked.value, doc, edits) ? { ok: false, problem: END_TOO_SOON } : checked;
+}
+
+/**
+ * Every kind of pointer the draft takes, and the only way in: `locate` asks each in turn, and the first that takes the pointer and finds
+ * something answers. A new kind of tap is a new entry here, and tap-keys.ts does not compile until it names that entry's taps, so none can
+ * ship without a line in src/edit-mode/abilities.ts.
+ */
+export const POINTER_FAMILIES = {
+  brand: { takes: ({ page }) => page === BRAND_TARGET, find: ({ snapshot, pointer, value }) => locateBrand(snapshot, pointer, value) },
+  voice: { takes: ({ page }) => page === VOICE_KEY, find: ({ snapshot, pointer, value }) => locateVoice(snapshot, pointer, value) },
+  businessFact: { takes: ({ page, pointer }) => page === BUSINESS_KEY && factField(pointer) !== undefined, find: ({ snapshot, pointer, value, today }) => locateFact(snapshot, pointer, value, today) },
+  notice: { takes: ({ page }) => page === NOTICE_KEY, find: ({ snapshot, pointer, value, today }) => locateNotice(snapshot, pointer, value, today) },
+  pricing: { takes: ({ page }) => page === PRICING_KEY, find: ({ snapshot, pointer, value }) => locatePricing(snapshot, pointer, value) },
+  pieceWhole: { takes: ({ page, pointer }) => isPieceTarget(page) && Boolean(pieceWholeField(pointer)), find: ({ snapshot, page, pointer, value, edits }) => locatePiece(snapshot, page, pointer, value, edits) },
+  itemLink: { takes: ({ page, pointer }) => !isPageTarget(page) && isLinkEdit(page, pointer), find: locateItemLink },
+  docField: { takes: ({ page }) => !isPageTarget(page), find: locateDocField },
+  pageMeta: { takes: () => true, find: ({ snapshot, page, pointer, value }) => locateMeta(snapshot, page, pointer, value) },
+  sectionDesign: { takes: ({ pointer }) => VARIANT_RE.test(pointer), find: ({ registry, snapshot, page, pointer, value }) => locateVariant(registry, snapshot, page, pointer, value) },
+  buttonLook: { takes: ({ pointer }) => pointer.endsWith("/style"), find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => locateStyle(registry, snapshot, page, pointer, value, layouts, lists) },
+  hidden: { takes: ({ pointer }) => isHiddenPointer(pointer), find: ({ registry, snapshot, page, pointer, value, layouts, lists, edits }) => locateHidden(registry, snapshot, page, pointer, value, layouts, lists, edits, CONTACT_PATH, catalogPathIn(snapshot)) },
+  buttonLink: { takes: ({ pointer }) => pointer.endsWith("/href"), find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => locateHref(registry, snapshot, page, pointer, value, layouts, lists) },
+  sectionField: {
+    takes: () => true,
+    find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => {
+      const where = pageField(registry, snapshot, page, pointer, layouts, lists);
+      return where && checkedField(where.field, value, where.current);
+    },
+  },
+} satisfies Record<string, PointerFamily>;
+
 /** The field a pointer names on a live page or in a live document, its current value, and the value checked for shape (build 1's per-field checks). */
 function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts = {}, lists: Lists = {}, edits: readonly Edit[] = [], today = new Date().toISOString().slice(0, 10)): Located {
-  if (page === BRAND_TARGET) return locateBrand(snapshot, pointer, value);
-  if (page === VOICE_KEY) return locateVoice(snapshot, pointer, value);
-  if (page === BUSINESS_KEY && factField(pointer)) return locateFact(snapshot, pointer, value, today);
-  if (page === NOTICE_KEY) return locateNotice(snapshot, pointer, value, today);
-  if (page === PRICING_KEY) return locatePricing(snapshot, pointer, value);
-  if (!isPageTarget(page)) {
-    const doc = rootOf(snapshot, page);
-    const named = parseDocKey(page);
-    if (named?.type === "item" && named.kind === "catalog") {
-      if (pieceWholeField(pointer)) return locatePiece(snapshot, page, pointer, value, edits);
-      if (!isObject(doc)) return { ok: false, problem: PIECE_NOT_YET };
-    }
-    if (isLinkEdit(page, pointer) && named?.type === "item") {
-      if (!isObject(doc) || doc.status !== "live") return { ok: false, problem: CANNOT };
-      const problem = linkProblem(named.kind, value);
-      if (problem) return { ok: false, problem };
-      const link: EditableText = { pointer, kind: "text", label: ITEM_LINK[named.kind]?.label ?? "Address", max: ITEM_LINK[named.kind]?.max ?? 300, min: 1, required: true };
-      return { ok: true, field: link, current: valueAt(doc, pointer), value: String(value).trim() };
-    }
-    const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
-    if (!found || found.kind === "date") return { ok: false, problem: CANNOT };
-    const current = valueAt(doc, pointer);
-    if (found.kind === "body") return locateBody(found, value, current);
-    // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
-    if (named?.type === "item" && named.kind === "catalog" && found.kind === "text") return checkedText(found, value, current);
-    const checked = checkedField(found, value, current);
-    return checked.ok && endsTooSoon(page, pointer, checked.value, doc, edits) ? { ok: false, problem: END_TOO_SOON } : checked;
+  const asked: Asked = { registry, snapshot, page, pointer, value, layouts, lists, edits, today };
+  for (const family of Object.values<PointerFamily>(POINTER_FAMILIES)) {
+    const located = family.takes(asked) ? family.find(asked) : null;
+    if (located) return located;
   }
-  const meta = locateMeta(snapshot, page, pointer, value);
-  if (meta) return meta;
-  if (VARIANT_RE.test(pointer)) return locateVariant(registry, snapshot, page, pointer, value);
-  if (pointer.endsWith("/style")) {
-    const look = locateStyle(registry, snapshot, page, pointer, value, layouts, lists);
-    if (look) return look;
-  }
-  if (isHiddenPointer(pointer)) return locateHidden(registry, snapshot, page, pointer, value, layouts, lists, edits, CONTACT_PATH, catalogPathIn(snapshot));
-  if (pointer.endsWith("/href")) return locateHref(registry, snapshot, page, pointer, value, layouts, lists);
-  const where = pageField(registry, snapshot, page, pointer, layouts, lists);
-  if (!where) return { ok: false, problem: CANNOT };
-  return checkedField(where.field, value, where.current);
+  return { ok: false, problem: CANNOT };
 }
 
 /** The edits with one more field set. A value equal to where the field started drops the edit. */

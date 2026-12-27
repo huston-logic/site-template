@@ -1,35 +1,28 @@
-// Every way a tap changes the draft, by name, read from the draft code's own lists: the pointers `locate` (drafts.ts) accepts, the layout
+// Every way a tap changes the draft, by name, read from the draft code's own lists: the kinds of pointer `locate` takes (POINTER_FAMILIES), the layout
 // route's actions and the routes that change the draft. src/edit-mode/abilities.ts must name each one, so a new tap cannot be added
 // without saying how the busy owner (worker/editor/busy-owner/) proves it. Only tests and scripts read this file.
 import { PIECE_WHOLE_FIELDS, PRICING_POINTERS, docEditableFields } from "../../../src/edit-mode/doc-fields.ts";
 import { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
+import type { EditableField } from "../../../src/edit-mode/fields.ts";
 import { ITEM_LINK } from "../../../src/edit-mode/item-forms.ts";
 import { VOICE_KEYS } from "../../../src/settings/voice.ts";
 import { collections } from "../../../src/collections/definitions.ts";
-import { BRAND_FIELDS, BRAND_TARGET, FACT_FIELDS, ITEM_ACTIONS, LIST_ACTIONS, META_FIELDS, SECTION_ACTIONS } from "./drafts.ts";
-
-/** What each `locate` function of drafts.ts stands for here. A new one fails tap-keys.test.ts until its pointers are on a list below. */
-export const LOCATORS: Readonly<Record<string, string>> = {
-  locate: "the pointers below",
-  locateMeta: "a page's own words",
-  locateHref: "a button's address",
-  locateStyle: "a button's look",
-  locateVariant: "a section's design",
-  locateHidden: "hiding a section or a list item",
-  locateBrand: "the brand",
-  locateLogo: "the logo",
-  locateVoice: "the voice",
-  locateNotice: "the announcement",
-  locateFact: "the business facts",
-  locateBody: "a post's body",
-  locatePiece: "a catalog piece",
-  locatePricing: "the prices",
-};
+import { BRAND_FIELDS, BRAND_TARGET, FACT_FIELDS, ITEM_ACTIONS, LIST_ACTIONS, META_FIELDS, SECTION_ACTIONS, type POINTER_FAMILIES } from "./drafts.ts";
 
 /** The routes that change the draft and are taps of their own. `draft` and `layout` are named by what they carry (`set ...` and `layout ...`). */
 const ROUTES = ["page", "page/drop", "closure", "revert", "history", "discard", "nudge", "catalog/new", "catalog/status", "catalog/save"] as const;
-/** What the draft route takes besides one field: a post's Save, and the same words in several places. */
-const DRAFT_EXTRAS = ["draft post", "draft everywhere"] as const;
+/** What the draft route reads from a save (routes.ts, `case "draft"`), and the tap each is: null where it belongs to the field it sets. tap-keys.test.ts fails on one that is not here. */
+export const DRAFT_BODY: Readonly<Record<string, string | null>> = {
+  page: null,
+  pointer: null,
+  value: null,
+  was: null,
+  end: null,
+  endsOn: null,
+  consent: null,
+  post: "draft post",
+  targets: "draft everywhere",
+};
 /** The routes that leave the draft's content as it is, each with why. */
 export const NOT_TAPS: Readonly<Record<string, string>> = {
   draft: "named by the field it sets",
@@ -54,25 +47,35 @@ const itemKeys = collections.flatMap(({ kind }) => docEditableFields(`item:${kin
 const noticeKeys = docEditableFields(NOTICE_KEY, {}).map((field) => `set notice ${field.pointer}`);
 const businessKeys = docEditableFields(BUSINESS_KEY, { name: "x", phone: "x", email: "x", address: ["x"], hoursNote: "x" }).map((field) => `set business ${field.pointer.replace(/^\/address\/\d+$/, "/address/<line>")}`);
 
+/** The tap a field of a section is, by its kind. A new kind does not compile until it is here. */
+const SECTION_KINDS = { text: "text", image: "image", date: "date", datetime: "date" } satisfies Record<EditableField["kind"], string>;
+
+/** The taps of each kind of pointer `locate` takes. A new one in drafts.ts does not compile until it is here. */
+export const FAMILY_TAPS: Readonly<Record<keyof typeof POINTER_FAMILIES, readonly string[]>> = {
+  brand: BRAND_FIELDS.map((field) => `set brand ${field.pointer}`),
+  voice: VOICE_KEYS.map((key) => `set voice /${key}`),
+  businessFact: FACT_FIELDS.map((field) => `set business ${field.pointer}`),
+  notice: noticeKeys,
+  pricing: [...PRICING_POINTERS.map((pointer) => `set pricing ${pointer}`), ...["amounts", "exact"].map((part) => `set pricing /${part}/<piece>`)],
+  pieceWhole: PIECE_WHOLE_FIELDS.map((field) => `set catalog ${field.pointer}`),
+  itemLink: Object.keys(ITEM_LINK).map((kind) => `set ${kind} /url`),
+  docField: [...itemKeys, ...businessKeys],
+  pageMeta: META_FIELDS.map((field) => `set page ${field.pointer}`),
+  sectionDesign: ["set section variant"],
+  buttonLook: ["set section style"],
+  hidden: ["set section hidden", "set listed hidden"],
+  buttonLink: ["set section href"],
+  sectionField: Object.values(SECTION_KINDS).map((kind) => `set section ${kind}`),
+};
+
 /** Every tap the draft code takes. */
 export const TAP_KEYS: readonly string[] = [
   ...new Set([
-    ...["text", "image", "date", "href", "style", "variant", "hidden"].map((part) => `set section ${part}`),
-    "set listed hidden",
-    ...META_FIELDS.map((field) => `set page ${field.pointer}`),
+    ...Object.values(FAMILY_TAPS).flat(),
+    // A whole look, saved as its five brand fields.
     "set brand /look",
-    ...BRAND_FIELDS.map((field) => `set brand ${field.pointer}`),
-    ...businessKeys,
-    ...FACT_FIELDS.map((field) => `set business ${field.pointer}`),
-    ...VOICE_KEYS.map((key) => `set voice /${key}`),
-    ...noticeKeys,
-    ...PRICING_POINTERS.map((pointer) => `set pricing ${pointer}`),
-    ...["amounts", "exact"].map((part) => `set pricing /${part}/<piece>`),
-    ...itemKeys,
-    ...Object.keys(ITEM_LINK).map((kind) => `set ${kind} /url`),
-    ...PIECE_WHOLE_FIELDS.map((field) => `set catalog ${field.pointer}`),
     ...[...SECTION_ACTIONS, ...LIST_ACTIONS, ...ITEM_ACTIONS].map((action) => `layout ${action}`),
-    ...DRAFT_EXTRAS,
+    ...Object.values(DRAFT_BODY).filter((tap) => tap !== null),
     ...ROUTES,
   ]),
 ];
@@ -98,7 +101,7 @@ function named(page: string, pointer: string, kind?: string): string {
   if (/^\/blocks\/\d+\/variant$/.test(pointer)) return "set section variant";
   if (pointer.endsWith("/href")) return "set section href";
   if (pointer.endsWith("/style")) return "set section style";
-  return `set section ${kind === "datetime" ? "date" : (kind ?? "text")}`;
+  return `set section ${kind === undefined ? "text" : (SECTION_KINDS as Record<string, string>)[kind]}`;
 }
 
 export { ROUTES as TAP_ROUTES };
