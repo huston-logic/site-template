@@ -2,7 +2,7 @@ import { BlockView } from "@/blocks/BlockRenderer";
 import { collectionFor } from "@/collections/definitions";
 import { EnterObserver } from "@/blocks/EnterObserver";
 import { WithArrive } from "@/motion/arrive-slot";
-import { registry } from "@/blocks/definitions";
+import { libraryBlocks, registry } from "@/blocks/definitions";
 import type { AnyBlockDefinition, BlockInstance } from "@/blocks/schema";
 import { Container } from "@/components/hl/Container";
 import { FadingDivider } from "@/components/hl/FadingDivider";
@@ -41,6 +41,8 @@ function rowContent(def: AnyBlockDefinition): Record<string, unknown> {
   };
 }
 
+const lastLibraryType = libraryBlocks.at(-1)?.type;
+
 /** Every registered block in every variant, built from its own example content by the same wrapper pages use. A list block shows its kind's example items, so the page does not change when real items are added. */
 export function ShowcaseBlocks() {
   const seenHeadings = new Set<string>();
@@ -57,12 +59,37 @@ export function ShowcaseBlocks() {
   });
   // The showcase's own hero is block 0; each example after it counts up, so a marker's index names its example.
   const before = registry.map((_, i) => registry.slice(0, i).reduce((sum, def) => sum + def.variants.length, 0));
+  // The strip carries no fileIndex: it is not one of the examples the marks test and the editor count.
+  const rowStrip = (
+    <div key="row-strip" data-row-strip="">
+      <Container className="mt-24">
+        <h2 className="font-ui text-h2 font-bold">{showcase.rowsHeading}</h2>
+        <p className="mt-4 max-w-intro text-blurb">{showcase.rowsIntro}</p>
+      </Container>
+      {registry
+        .filter((def) => def.buttons === "row" && def.fields.buttons !== undefined)
+        .map((def) => (
+          <div key={def.type}>
+            <Container className="mt-16">
+              <p className="text-small text-ink-2">
+                {showcase.blockWord}: {def.title} ({def.type}) · {showcase.withButtons}
+              </p>
+              <FadingDivider className="mt-2" />
+            </Container>
+            <BlockView block={{ type: def.type, anchor: def.fixedAnchor ? undefined : `row-${def.type}`, content: rowContent(def) }} index={1} primary={false} {...given(def)} />
+          </div>
+        ))}
+    </div>
+  );
   return (
     <div className="relative overflow-x-clip">
       {/* fileIndex on the showcase exists for tests/a11y/edit-mode.spec.ts, which checks each block's markers against its fields; /blocks has no page file. */}
       <BlockView block={heroBlock} index={0} fileIndex={0} primary />
-      {registry.flatMap((def, defIndex) =>
-        def.variants.map((variant, variantIndex) => {
+      {registry.flatMap((def, defIndex) => [
+        // Before the library's last section, which has nothing to tap: the page still ends on it, so no button sits half under
+        // the sticky header when a phone is scrolled to the end (the a11y scan).
+        def.type === lastLibraryType ? rowStrip : null,
+        ...def.variants.map((variant, variantIndex) => {
           const block: BlockInstance = {
             type: def.type,
             variant: variant.name,
@@ -88,27 +115,7 @@ export function ShowcaseBlocks() {
             </div>
           );
         }),
-      )}
-      {/* The strip carries no fileIndex: it is not one of the examples the marks test and the editor count. */}
-      <div data-row-strip="">
-        <Container className="mt-24">
-          <h2 className="font-ui text-h2 font-bold">{showcase.rowsHeading}</h2>
-          <p className="mt-4 max-w-intro text-blurb">{showcase.rowsIntro}</p>
-        </Container>
-        {registry
-          .filter((def) => def.buttons === "row" && def.fields.buttons !== undefined)
-          .map((def) => (
-            <div key={def.type}>
-              <Container className="mt-16">
-                <p className="text-small text-ink-2">
-                  {showcase.blockWord}: {def.title} ({def.type}) · {showcase.withButtons}
-                </p>
-                <FadingDivider className="mt-2" />
-              </Container>
-              <BlockView block={{ type: def.type, anchor: def.fixedAnchor ? undefined : `row-${def.type}`, content: rowContent(def) }} index={1} primary={false} {...given(def)} />
-            </div>
-          ))}
-      </div>
+      ])}
       <WithArrive>
         <EnterObserver />
       </WithArrive>
