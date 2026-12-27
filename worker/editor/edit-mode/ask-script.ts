@@ -1,12 +1,15 @@
 // The ask box's browser code (docs/superpowers/specs/2026-12-10-edit-mode-build-2-design.md, A12; build 5, P6). Spliced into build 1's
 // script at ASK_MARKER (contract.ts) only while the ask box is on; with it off the marker is removed and nothing ships.
 // It runs inside build 1's function, so it sees `ui`, `st`, `api`, `el`, `button`, `say`, `ingest`, `sh`, `showView` and the rest, and
+// The screens themselves are in layers/ask-answers.ts, which this script starts with and the demo shares.
 // plugs in by wrapping ingest, update, buildUi and noEdit (function declarations, which can be reassigned) and by filling ASKHOOK,
 // which the sheet reads: whether asking is on, the credits left, the ask screen and the suggestion call.
 // Build 11: the one text box is the ask line at the top of the sheet (script.ts); this screen shows what comes back from asking.
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace, every node built with createElement and textContent.
 
-export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
+import { ASK_ANSWERS_SCRIPT } from "./layers/ask-answers.ts";
+
+export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the ask box ---------- */
 
   var ASK = BOOT.ask || null;
   /* Draws the offer to build something new; set by the layer big-build.ts, which is served only while such builds are on. */
@@ -92,6 +95,8 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     var reqNow = null;
     /* The one way to a person, shown only after a "can't" (build 13), with its line. */
     var askedWords = "";
+    /* The owner's own words, with the answers to any question back: what Change my ask puts in the box again. */
+    var myWords = "";
     var personBtn = personButton("primary", function () { openPerson(askedWords); });
     personBtn.setAttribute("aria-describedby", "hl-ask-status");
     var personBox = el("div", "personbox");
@@ -139,22 +144,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       var h = el("p", "sayhead", head);
       h.setAttribute("tabindex", "-1");
       sayBox.appendChild(h);
-      var ul = el("ul", "");
-      var warning = null;
-      /* A bulk price ask's last line (the Worker's, for 10 or more prices) stands out as a warning; the rest are plain lines. */
-      (lines || []).forEach(function (line) {
-        if (String(line).indexOf("That's a lot of prices.") === 0) warning = line;
-        else ul.appendChild(el("li", "", line));
-      });
-      sayBox.appendChild(ul);
-      if (warning) {
-        var warn = el("div", "warnbox");
-        warn.appendChild(icon("warn"));
-        warn.appendChild(el("p", "", warning));
-        sayBox.appendChild(warn);
-        /* A live region inserted already holding text is skipped, so the warning is spoken once through the editor's own announcer. */
-        setTimeout(function () { announce(warning); }, 0);
-      }
+      askList(sayBox, lines);
       return h;
     }
     function showActs() {
@@ -162,6 +152,100 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       sayUp = false;
       sayBox.hidden = true;
       box.focus({ preventScroll: true });
+    }
+    function putBox(text) {
+      box.value = text;
+      lineGrow();
+      lineCount();
+    }
+    function changeAsk() {
+      if (busy) return;
+      forget();
+      showActs();
+      putBox(myWords);
+    }
+    /* A held ask (build 13): said back in the editor's words; Do it, or a tap on a time, applies it with no AI call and no charge. */
+    function showHeld(res) {
+      ask.answering = false;
+      lineLabel(null);
+      putBox(myWords);
+      var head = askHeldDraw(sayBox, res, {
+        act: function (answer, control) { doIt(res, answer, control); },
+        change: changeAsk,
+        cancel: function () { if (busy) return; forget(); closeSheet({}); }
+      });
+      sayBox.hidden = false;
+      sayUp = true;
+      lineLock(true, LOCK_HELD);
+      head.focus();
+    }
+    function doIt(said, answer, control) {
+      if (busy) return;
+      busy = true;
+      control.setAttribute("aria-disabled", "true");
+      /* From here the ask is no longer let go by Escape or Back: it is being made. */
+      sayUp = false;
+      show(["Making your changes…"]);
+      var back = function () { busy = false; sayUp = true; control.removeAttribute("aria-disabled"); };
+      api("POST", "/owner/edit/ask/do", answer ? { answer: answer } : {}).then(function (res) {
+        if (res.credits) { ask.credits = res.credits; askRender(); }
+        if (res.outcome === "done" || res.outcome === "partial") {
+          busy = false;
+          var left = res.left && res.left.length ? res.left : said.left || [];
+          ask.last = { count: res.count || 1 };
+          askRender();
+          if (left.length > 0) {
+            res.left = left;
+            res.bigBuild = res.bigBuild || said.bigBuild;
+            res.outcome = "partial";
+            showLeft(res);
+            return;
+          }
+          if (alive()) closeSheet({});
+          askTour(res, function () { announce(res.message); });
+          return;
+        }
+        back();
+        if (!alive()) { forget(); return; }
+        show([res.message || "That did not work. Try again."], res.problems);
+        /* A say-back that has run out, or cannot be made, is over: the words are free again. */
+        if (res.outcome === "refused" || res.outcome === "unusable") showActs();
+        else control.focus({ preventScroll: true });
+      }).catch(function (err) {
+        back();
+        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); control.focus({ preventScroll: true }); }
+      });
+    }
+    /* What no step could do, and what did change: never a bare "can't". */
+    function showLeft(res) {
+      var landed = res.outcome === "partial";
+      var draw = function () {
+        if (!alive()) return;
+        var head = askLeftDraw(sayBox, res, {
+          said: landed ? res.message : "",
+          offer: BIGHOOK,
+          started: function () { lineClear(); },
+          send: openPerson,
+          done: landed ? function () {
+            var targets = askTargets(res);
+            closeSheet({});
+            if (targets.length > 0) tourPlay(targets, function () { return Promise.resolve(); }, askExtra(res));
+          } : null
+        });
+        sayBox.hidden = false;
+        lineBoth(true);
+        head.focus({ preventScroll: true });
+      };
+      ask.answering = false;
+      lineLabel(null);
+      lineLock(false);
+      sayUp = false;
+      sayBox.hidden = true;
+      show([]);
+      if (!landed) { draw(); return; }
+      /* The words did what they could: the box is emptied, so Ask AI cannot make the same changes twice. */
+      lineClear();
+      askRefresh(draw);
     }
     /* A medium ask: said back with its price; nothing more is spent until Build. */
     function showSay(res) {
@@ -192,7 +276,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       var buildBtn = button("Build", "primary", function () { doBuild(buildBtn); });
       var row = el("div", "acts");
       row.appendChild(buildBtn);
-      row.appendChild(button("Change my ask", "", function () { forget(); showActs(); }));
+      row.appendChild(button("Change my ask", "", changeAsk));
       row.appendChild(button("Cancel", "", function () { forget(); closeSheet({}); }));
       if (buildShort) {
         var why = el("p", "help", "Build needs " + more + " more asks, and you have " + left + " left.");
@@ -231,6 +315,12 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         askRender();
         if (open) closeSheet({});
         askTour(res, function () { announce(res.message); });
+        return;
+      }
+      if (res.outcome === "partial" && res.left) {
+        ask.last = { count: res.count || landed || 1 };
+        askRender();
+        if (open) showLeft(res);
         return;
       }
       if (res.outcome === "partial") {
@@ -312,9 +402,17 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       if (!open) {
         /* A say-back or write-up nobody is looking at is let go, so the server does not hold it. */
         if (res.outcome === "say-back" || res.outcome === "big") forget();
+        /* What landed stays landed, seen or not. */
+        if (res.outcome === "partial" && current) askRefresh();
         return;
       }
+      if (res.outcome === "say-back" && res.lines) { show([]); showHeld(res); return; }
       if (res.outcome === "say-back") { show([]); showSay(res); return; }
+      if ((res.outcome === "partial" || res.outcome === "nothing") && res.left) {
+        if (res.outcome === "partial") { ask.last = { count: res.count || 1 }; askRender(); }
+        showLeft(res);
+        return;
+      }
       if (res.outcome === "big") { show([]); showBig(res); return; }
       ask.spent = res.outcome === "no-credits";
       lineSpent(ask.spent);
@@ -323,6 +421,15 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         ask.answering = true;
         lineLabel("Your answer");
         lineClear();
+        if (res.choices && res.choices.length) {
+          show([]);
+          /* A tapped answer goes as the next ask, as a typed one does. */
+          var head = askChoicesDraw(sayBox, res.question || res.message, res.choices, function (answer) { putBox(answer); send(); });
+          sayBox.hidden = false;
+          box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status hl-ask-status hl-ask-question");
+          head.focus({ preventScroll: true });
+          return;
+        }
         show([res.question || res.message]);
       } else if (res.outcome === "needs-us") {
         show(["That needs something Edit mode can't do yet.", res.reason || res.message]);
@@ -348,6 +455,10 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       }
       if (text.length < 2) { show(["Type what you would like to change first."]); box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
       removePerson();
+      clear(sayBox);
+      sayBox.hidden = true;
+      box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status hl-ask-status");
+      myWords = ask.answering && myWords ? myWords + " " + text : text;
       busy = true;
       var req = {};
       reqNow = req;
@@ -390,22 +501,6 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     };
   }
 
-  /* Where an ask's changes are, in order, for the show-what-changed tour (build 10, A1): a plan names them; a small ask's words are on this page. */
-  function askTargets(res) {
-    var out = [];
-    if (res.tour && res.tour.length) {
-      res.tour.forEach(function (t) { out.push({ page: t.page, pointer: t.pointer, section: t.section, label: t.label }); });
-    } else {
-      (res.changed || []).forEach(function (c) { out.push({ page: c.page || pagePath, pointer: c.pointer, label: c.label }); });
-      if (res.layout && res.layout.action === "add" && res.layout.id) out.push({ page: pagePath, section: res.layout.id, label: "A new section" });
-    }
-    /* A new page and its first section are one stop. */
-    return out.filter(function (t, i) { return !(!t.pointer && !t.section && out[i + 1] && out[i + 1].page === t.page && out[i + 1].section); });
-  }
-  /* What an ask brought besides its changes: the part left for a person, kept with the tour as data. */
-  function askExtra(res) {
-    return res.hustonPart ? { choices: "huston", events: !!res.addedEvents, part: res.hustonPart } : null;
-  }
   tourChoicesFor = function (extra) {
     if (!extra || extra.choices !== "huston") return [];
     var list = [];
@@ -416,19 +511,6 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     list.push({ label: "Drop it", run: function () { tourUndo(); } });
     return list;
   };
-  /* The ask's changes shown one by one: scroll to the first and outline it, change, then the note. */
-  function askTour(res, then) {
-    var targets = askTargets(res);
-    if (targets.length === 0) { askRefresh(then); return; }
-    tourPlay(targets, function () { return new Promise(function (resolve) { askRefresh(resolve); }); }, askExtra(res)).then(function () { if (then) then(); });
-  }
-
-  /* After the AI changed the draft, or the last ask was dropped: read the draft again and paint the page. */
-  /* The editor's own refresh: the words, and the sections an ask added, moved or removed. */
-  function askRefresh(then) {
-    if (showBefore) toggleBefore();
-    loadPieces().then(refresh).then(function () { if (then) then(); }).catch(function (err) { failed(err); });
-  }
   function dropLast() {
     if (ask.dropping) return;
     closeSheet({ noFocus: true });

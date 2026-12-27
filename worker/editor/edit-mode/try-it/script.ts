@@ -2508,12 +2508,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       T.question = { ask: text, question: typeof a.question === "string" ? a.question : "" };
       out.question = T.question.question;
     } else if (a.outcome === "cannot") {
-      /* The same screen as the owner's: the reason and the one way to a person. */
-      out.outcome = "needs-us";
+      /* The same screen as the owner's: what could not be done, and the one way to a person. */
+      out.outcome = "nothing";
       out.ok = true;
-      out.message = "That needs something Edit mode can't do yet.";
-      out.reason = typeof a.reason === "string" ? a.reason : "";
-      out.words = text;
+      out.left = [{ what: typeof a.reason === "string" && a.reason ? a.reason : "That is more than the demo's AI does", kind: "person" }];
+      out.note = "On your own site, the AI does this too.";
     } else if (a.outcome === "used-up" || a.outcome === "visitor-used-up") {
       out.outcome = "no-credits";
     } else if (a.outcome === "done") {
@@ -2559,7 +2558,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
 
 
-  /* ---------- sample asks (build 9, A9): with the demo AI off, three prepared answers play in this tab; nothing is sent or saved ---------- */
+  /* ---------- sample asks (build 9, A9): with the demo AI off, prepared answers play in this tab; nothing is sent or saved ---------- */
 
   /* A prepared answer's edits go through the same save as a typed change, so the limits are the page's own; the api wrapper makes them one Undo step. */
   function trySampleApply(body) {
@@ -2617,11 +2616,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var SAMPLE_CONNECT = /\s+(?:a|an|the|and|or|of|to|for|with|in|on|at|by|your|our|my|that|is|are)$/i;
     var SAMPLE_SHORT = "Short and clear";
     var SAMPLE_CREDITS = 5;
-    var SAMPLE_WORDS = {
-      heading: ["Welcome. Glad you're here.", "Glad you're here"],
-      text: ["I'm glad you're here. Tell me what you need and I'll help you find the next step.", "I'm glad you're here. Tell me what you need.", "Tell me what you need."],
-      button: ["Say hello"]
-    };
     /* Only a field of this page's own sections that one tap can change: one level under a block's content, never inside a list item. */
     function sampleSlots() {
       return slots.filter(function (s) {
@@ -2630,10 +2624,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     function sampleFits(s, text) {
       return text.length >= (s.field.min || 0) && text.length <= s.field.max;
-    }
-    function sampleWords(s, list) {
-      for (var i = 0; i < list.length; i++) if (sampleFits(s, list[i])) return list[i];
-      return null;
     }
     function sampleHeading() {
       var found = null;
@@ -2666,28 +2656,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var value = sampleShorter(shown(h));
       if (!value || !sampleFits(h, value)) return null;
       return { ask: "Make this headline shorter", edits: [{ pointer: h.full, value: value }] };
-    }
-    function sampleMedium() {
-      var edits = [];
-      var lines = [];
-      var used = {};
-      var take = function (s, list, line) {
-        var w = s ? sampleWords(s, list) : null;
-        if (!w || used[s.full]) return;
-        used[s.full] = 1;
-        edits.push({ pointer: s.full, value: w });
-        lines.push(line);
-      };
-      take(sampleHeading(), SAMPLE_WORDS.heading, "You want the main heading to sound warmer.");
-      var para = null;
-      var button = null;
-      sampleSlots().forEach(function (s) {
-        if (!para && s.node.tagName === "P" && !/\/label$/.test(String(s.full)) && /^\/blocks\/\d+\/content\/(intro|body|text|description|subheading|summary|note)$/.test(String(s.full))) para = s;
-        if (!button && /\/label$/.test(String(s.full))) button = s;
-      });
-      take(para, SAMPLE_WORDS.text, "You want the opening words to sound like a person talking to a person.");
-      take(button, SAMPLE_WORDS.button, "You want the button to read more like an invitation.");
-      return edits.length >= 2 ? { ask: "Make the whole page friendlier", edits: edits, lines: lines } : null;
     }
     /* The catalog sample (catalog editing spec, B4 and Q8): one choice of the example catalog, raised by a percent, with the Worker's own lines worked out in this tab. */
     var SAMPLE_PRICE = { ask: "Raise every small size price by 5%", group: "size", choice: "small", percent: 5 };
@@ -2729,7 +2697,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var plan = file ? samplePricePlan(file) : null;
         if (!plan) { announce("That could not be played."); return; }
         sample.lines = plan.lines;
-        sampleSayBack(sample, null, "build");
+        sampleSayBack(sample);
       });
     }
     function samplePricePlay(sample, open) {
@@ -2750,18 +2718,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         ask: "Make me an events page tied to my calendar",
         events: true,
         lines: ["I can build the events page now.", "Connecting your calendar needs a one-time setup with Huston Logic."]
-      };
-    }
-    function sampleUs() {
-      return {
-        ask: "Add online booking with payments",
-        lines: ["You want visitors to pick a time on this site.", "You want them to pay when they book."],
-        writeup: [
-          ["Your words", "Add online booking with payments"],
-          ["What I understood", "Visitors choose a time and pay online when they book."],
-          ["Pages involved", tryWhere(pagePath) + ", and a new Book page"],
-          ["What would need building", "A booking calendar, online payments and a confirmation email."]
-        ]
       };
     }
     /* A line shown and also spoken: results are announced in the editor's live region. */
@@ -2797,7 +2753,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         });
       });
     }
-    function sampleSayBack(sample, aim, kind) {
+    function sampleSayBack(sample) {
       var heading = el("p", "snote", "Here is what I think you want:");
       heading.id = "hl-sample-head";
       var ul = el("ul", "");
@@ -2815,41 +2771,27 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         setTimeout(function () { announce(warning); }, 0);
       }
       var acts = el("div", "acts");
-      if (kind === "build") {
-        /* The reach (build 10, E2): this page or the whole site, switched before Build. The demo plays this page's words either way; on a real site the plan's outline follows the choice. */
-        var reach = "page";
-        var reachLine = el("p", "snote", "");
-        reachLine.setAttribute("aria-live", "polite");
-        var reachNote = el("p", "help", "");
-        var reachSwitch = button("", "", function () {
-          reach = reach === "site" ? "page" : "site";
-          paintReach();
-          reachSwitch.focus();
-        });
-        var paintReach = function () {
-          reachLine.textContent = reach === "site" ? "Reach: the whole site" : "Reach: this page";
-          reachSwitch.textContent = reach === "site" ? "Switch to this page" : "Switch to the whole site";
-          reachNote.textContent = reach === "site" ? "On your own site the plan would look at every page. In this demo the sample still plays on this page only." : "";
-        };
+      /* The reach (build 10, E2): this page or the whole site, switched before Build. The demo plays this page's words either way; on a real site the plan's outline follows the choice. */
+      var reach = "page";
+      var reachLine = el("p", "snote", "");
+      reachLine.setAttribute("aria-live", "polite");
+      var reachNote = el("p", "help", "");
+      var reachSwitch = button("", "", function () {
+        reach = reach === "site" ? "page" : "site";
         paintReach();
-        nodes.push(reachLine, reachSwitch, reachNote);
-        nodes.push(el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your asks. Build it?"));
-        acts.appendChild(button("Build", "primary", function () { samplePlay(sample, true); }));
-        acts.appendChild(button("Change my ask", "", function () { backToMain(); }));
-        acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
-      } else {
-        nodes.push(el("p", "snote", "This needs Huston Logic to build."));
-        sample.writeup.forEach(function (row) {
-          var p = el("p", "snote");
-          p.appendChild(el("span", "tag", row[0] + ": "));
-          p.appendChild(document.createTextNode(row[1]));
-          nodes.push(p);
-        });
-        /* The request screen is the editor's own; the demo sends nothing and says so there. */
-        acts.appendChild(personButton("primary", function () { sendView(sh.ctx || lineCtx(), "", sample.ask); }));
-        acts.appendChild(button("Change my ask", "", function () { backToMain(); }));
-        nodes.push(el("p", "help", SEND_NOTE));
-      }
+        reachSwitch.focus();
+      });
+      var paintReach = function () {
+        reachLine.textContent = reach === "site" ? "Reach: the whole site" : "Reach: this page";
+        reachSwitch.textContent = reach === "site" ? "Switch to this page" : "Switch to the whole site";
+        reachNote.textContent = reach === "site" ? "On your own site the plan would look at every page. In this demo the sample still plays on this page only." : "";
+      };
+      paintReach();
+      nodes.push(reachLine, reachSwitch, reachNote);
+      nodes.push(el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your asks. Build it?"));
+      acts.appendChild(button("Build", "primary", function () { samplePlay(sample, true); }));
+      acts.appendChild(button("Change my ask", "", function () { backToMain(); }));
+      acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
       nodes.push(acts);
       showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: null });
     }
@@ -2858,16 +2800,18 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var slot = ctx && ctx.slot;
       var isA = ctx && ctx.piece ? "piece" : slot && ctx.kind === "text" ? fieldName(slot).kind : ctx ? ctx.kind : "";
       var small = isA === "headline" ? sampleSmall(slot) : null;
-      var medium = sampleMedium();
-      var us = sampleUs();
+      var named = tryNamedSample();
+      var hide = tryHideSample();
+      var clock = tryLeftSample();
       var events = sampleEvents();
       var prices = samplePrices();
       var all = [
         { sample: small, key: "sample-small", fits: ["headline"], run: function () { samplePlay(small, true); } },
         { sample: prices, key: "sample-prices", fits: ["piece"], run: function () { samplePriceSay(prices); } },
-        { sample: medium, key: "sample-medium", fits: ["whole"], run: function () { sampleSayBack(medium, null, "build"); } },
-        { sample: us, key: "sample-us", fits: ["whole"], run: function () { sampleSayBack(us, null, "send"); } },
-        { sample: events, key: "sample-events", fits: ["whole"], run: function () { sampleSayBack(events, null, "build"); } }
+        { sample: named, key: "sample-named", fits: ["whole"], run: function () { trySayHeld(named); } },
+        { sample: hide, key: "sample-hide", fits: ["whole"], run: function () { trySayHeld(hide); } },
+        { sample: clock, key: "sample-left", fits: ["whole"], run: function () { trySayLeft(clock); } },
+        { sample: events, key: "sample-events", fits: ["whole"], run: function () { sampleSayBack(events); } }
       ].filter(function (x) { return !!x.sample; });
       var wrap = el("div", "samples");
       var group = function (words, id, list) {
@@ -2882,6 +2826,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           var b = button(x.sample.ask, "samplechip", function () { sh.lastAct = x.key; sh.tile = x.key; x.run(); });
           b.setAttribute("data-act", x.key);
           b.setAttribute("data-sample", "1");
+          b.appendChild(el("span", "sampletag", "Sample"));
           row.appendChild(b);
         });
         wrap.appendChild(row);

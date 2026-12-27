@@ -20,3 +20,31 @@ export function changedLine(labels: string[], where: string): string {
   const what = named.length > 3 ? `${named.length} things` : named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}` : (named[0] ?? "");
   return `Changed: ${what}${where === "" ? "" : ` on ${where}`}, not yet published.`;
 }
+
+/** One part of an ask that no step could do, in the Worker's plain sentence: it needs something new built, or a person. */
+export interface LeftPart {
+  what: string;
+  kind: "build" | "person";
+}
+
+/**
+ * The screen for the parts that could not be done, and the one place that decides its buttons: **Send to a person** always, with
+ * those parts' words, and **Build it for me** before it only where a part needs building and the site has builds on.
+ */
+export function leftView(left: LeftPart[], buildsOn: boolean): { head: string; parts: string[]; build: boolean; words: string } {
+  const parts = left.map((part) => part.what.trim()).filter((what) => what !== "").map((what) => (/[.!?…]$/.test(what) ? what : `${what}.`));
+  return {
+    head: `I couldn't do ${parts.length} ${parts.length === 1 ? "part" : "parts"}:`,
+    parts,
+    build: buildsOn && left.some((part) => part.kind === "build"),
+    words: parts.join(" "),
+  };
+}
+
+/** "17:00" as a chip says it: "5:00 pm". Anything else is shown as it came. */
+export function chipTime(time: string): string {
+  const found = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!found) return time;
+  const hour = Number(found[1]);
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${found[2]} ${hour < 12 ? "am" : "pm"}`;
+}

@@ -3348,7 +3348,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var ANSWER_FIRST = "Answer the question first, then change what the ask is about.";
   var LINE_HINT = "Enter sends. Shift+Enter starts a new line.";
   var BUSY_WORDS = "One moment, then try again.";
-  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, usWrap: null, aiNote: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, locked: false, spent: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, hint: null };
+  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, usWrap: null, aiNote: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, locked: false, lockWords: LOCK_WORDS, spent: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, hint: null };
   /* Sample asks that sit under the line on the Ask screen: a function of what was tapped that returns their node, or null (only the demo sets it). */
   var SAMPLES = null;
 
@@ -3497,12 +3497,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
     linePaintSend();
   }
   /* A say-back is up: the words are read-only until it is built, changed or cancelled. */
-  function lineLock(on) {
+  /* words: what the line says meanwhile, when the screen's buttons are not Build, Change and Cancel. */
+  function lineLock(on, words) {
+    var was = line.lockWords;
     line.locked = !!on;
+    line.lockWords = words || LOCK_WORDS;
     line.box.readOnly = !!on;
     linePaintSend();
-    if (on) lineSay(LOCK_WORDS);
-    else if (line.status.textContent === LOCK_WORDS) lineSay("");
+    if (on) lineSay(line.lockWords);
+    else if (line.status.textContent === was) lineSay("");
   }
   /* Called when the sheet opens for a tap: what the ask is about, in plain words. The whole page when the tap was on the page itself, a link in the menu or a document. */
   function lineAim(ctx) {
@@ -3528,7 +3531,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.chipClear.hidden = !line.chip.on;
   }
   function lineClearChip() {
-    if (line.locked || line.answering) { lineSay(line.locked ? LOCK_WORDS : ANSWER_FIRST); return; }
+    if (line.locked || line.answering) { lineSay(line.locked ? line.lockWords : ANSWER_FIRST); return; }
     var chip = line.chip;
     chip.on = false;
     chip.text = LINE_WHOLE;
