@@ -48,7 +48,6 @@ export async function writeCases(out, only) {
   const { readCorpus } = await import("../tests/asks/corpus.ts");
   const { requestOf } = await import("../tests/asks/judge.ts");
   const cases = readCorpus().filter((entry) => only === undefined || only.includes(entry.id));
-  rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const written = [];
   for (const entry of cases) {
@@ -63,6 +62,8 @@ export async function writeCases(out, only) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
+  // Only its own folder is emptied first, never one it was pointed at.
+  if (arg(args, "out") === undefined) rmSync(join(root, "out-asks"), { recursive: true, force: true });
   const written = await writeCases(arg(args, "out") ?? join(root, "out-asks"), arg(args, "only")?.split(","));
   for (const { id, kind, model, path, chars } of written) console.log(`${id.padEnd(4)} ${kind.padEnd(5)} ${model.padEnd(17)} about ${Math.round(chars / 4).toLocaleString("en-US")} tokens  ${path}`);
   console.log(`${written.length} requests written. Put each answer in tests/asks/answers/<model>/<id>.json, then run: npm run asks:judge -- --model <model>`);
