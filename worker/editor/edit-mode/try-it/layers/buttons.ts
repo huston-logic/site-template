@@ -27,7 +27,7 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
     var res = tryButtonsState(page, docs, extra);
     if (page) {
       tryPageNow = page;
-      res.linkTo = { spots: page.spots || [], files: [], booking: false, demo: true };
+      res.linkTo = { spots: page.spots || [], files: [], booking: false, demo: "/?try-it" };
       res.noButtons = page.noButtons || [];
     }
     if (extra) res.menuPages = BOOT.fixedMenu ? null : tryMenuPages(extra.pages || [], extra.menu || []);

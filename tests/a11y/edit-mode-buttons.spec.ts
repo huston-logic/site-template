@@ -91,3 +91,24 @@ test("a team member taken out before is listed by name on the Add screen and put
   await expect(count(page, "1 change")).toBeVisible();
   noAsks(seen);
 });
+
+test("a button on the page has Remove under its words, and Where it goes offers every kind of place", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openOwnerDemo(page, browserName, ["steps"], {});
+  const seen = watch(page);
+  const words = block(page, "steps").locator('[data-hl-f="/buttons/0/action/label"]');
+  await activate(page, words, touch);
+  await activate(page, page.getByRole("button", { name: /^Where it goes: / }), touch);
+  const where = sheet(page, "Change where it goes");
+  for (const name of ["A spot on a page", "Call a number", "Send an email", "One of your files", "Use this address"]) await expect(where.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(where.getByRole("button", { name: "The demo", exact: true })).toHaveCount(0);
+  await axeClean(page);
+  await activate(page, where.getByRole("button", { name: "One of your files", exact: true }), touch);
+  await expect(sheet(page, "One of your files")).toBeVisible();
+  await axeClean(page);
+  await page.keyboard.press("Escape");
+  await activate(page, words, touch);
+  await activate(page, page.getByRole("button", { name: "Remove this button", exact: true }), touch);
+  await expect(count(page, "1 change")).toBeVisible();
+  noAsks(seen);
+});

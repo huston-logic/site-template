@@ -371,7 +371,8 @@ export interface LinkTargets {
   spots: Spot[];
   files: { href: string; name: string }[];
   booking: boolean;
-  demo: boolean;
+  /** The demo's address where try-it mode is on. */
+  demo: string | false;
 }
 
 /** A page on the Menu screen: whether it is in the menu, and whether it can move earlier or later there. */
@@ -985,6 +986,7 @@ const META_FIELDS: readonly EditableText[] = [
   { pointer: "/menu/label", kind: "text", label: "Name in the menu", max: MENU_LABEL_MAX, min: 1, required: true },
 ];
 const HREF_MAX = 300;
+const DEMO_HREF = "/?try-it";
 const BUTTON_TEXT = ": button text";
 
 /** A live page's own search text and menu name; the menu name only when the page has a menu entry. */
@@ -2542,7 +2544,7 @@ function build(deps: DraftDeps): Built {
       }),
       files: [...snapshot.files].sort().map((href) => ({ href, name: href.slice("/files/".length) })),
       booking: deps.bookingLink !== false,
-      demo: deps.tryIt === true,
+      demo: deps.tryIt === true ? DEMO_HREF : false,
     };
   }
 

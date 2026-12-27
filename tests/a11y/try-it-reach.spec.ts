@@ -33,7 +33,8 @@ test("the sample page: Enter on a post's title opens what a tap on it opens, and
   const at = page.url();
   await title.focus();
   await page.keyboard.press("Enter");
-  await expect(sheet(page, "Link").getByRole("button", { name: "Go to this page" })).toBeVisible();
+  // The title is typed where it is listed (build 13, design 5.5); the link's own action is under More.
+  await expect(page.getByText("This changes the post's title everywhere it shows. Its address stays the same.")).toBeVisible();
   expect(page.url()).toBe(at);
   await page.keyboard.press("Escape");
   await expect(title).toBeFocused();

@@ -216,7 +216,7 @@ export function placeName(href: string, pages: readonly { path: string; name: st
   const path = href.replace(/[?#].*$/, "").replace(/(.)\/$/, "$1");
   const page = pages.find((entry) => entry.path === path);
   if (!page) return href.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/(.)\/$/, "$1") || href;
-  if (/\?try-it(=|$)/.test(href)) return `The demo of ${page.name}`;
+  if (/\?try[-]it(=|$)/.test(href)) return `The demo of ${page.name}`;
   const hash = href.indexOf("#");
   const heading = hash === -1 ? undefined : more.spot?.(path, href.slice(hash + 1));
   return heading === undefined ? page.name : `${page.name}, at \u201c${heading}\u201d`;

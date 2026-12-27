@@ -4,7 +4,7 @@ import { beforeEach, test } from "node:test";
 import { resetAccessKeyCache } from "./access.ts";
 import type { EditReviewData, EditStateData, LayoutSaveData } from "./edit-mode/drafts.ts";
 import { seedSite } from "./test-support.ts";
-import { makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
+import { makeUploadsEditor, OWNER, pdfBytes, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
 beforeEach(() => resetAccessKeyCache());
@@ -117,7 +117,7 @@ test("the booking link and the demo are places where the site has them", async (
   const t = make({}, { bookingLink: true, tryIt: true });
   for (const href of ["@booking", "/?try-it"]) ok(await save(t, "/blocks/2/content/action/href", href));
   const s = await state(t);
-  assert.deepEqual([s.linkTo?.booking, s.linkTo?.demo], [true, true]);
+  assert.deepEqual([s.linkTo?.booking, s.linkTo?.demo], [true, "/?try-it"]);
 });
 
 test("a spot on a page gives that section an address, once, and only with the link", async () => {
@@ -180,4 +180,16 @@ test("something taken out in an earlier publish is listed by name and put back",
   assert.deepEqual((await team())?.takenOut, []);
   assert.deepEqual((await state(t)).draft.changes?.map((row) => row.text), ["Put back team member: Sam Reyes"]);
   assert.equal(JSON.parse(JSON.stringify(await publish(t, "src/content/collections/team/sam-reyes.json"))).status, "live");
+});
+
+test("a PDF from the owner's files is linked, and its file goes to the site with the change", async () => {
+  const t = make();
+  const added = await t.store.add(pdfBytes(), "Price list.pdf");
+  assert.ok(added.ok, JSON.stringify(added));
+  const record = (added as unknown as { upload: { id: string } }).upload;
+  ok(await save(t, "/blocks/2/content/action/href", `upload:${record.id}`));
+  const file = await publish(t);
+  const href = (file.blocks[2].content.action as { href: string }).href;
+  assert.match(href, /^\/files\/price-list-[a-z0-9]+\.pdf$/);
+  assert.ok(Object.keys(t.github.filesOn("main")).includes(`public${href}`), href);
 });

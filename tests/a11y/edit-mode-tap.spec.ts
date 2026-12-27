@@ -148,7 +148,7 @@ test.describe("one tap on everything else, signed in", () => {
     // Its own heading, never the design's title.
     await expect(dlg.locator(".ssub")).toHaveText(/^\u201c.+\u201d$/);
     await expect(dlg.getByText("Questions and answers")).toHaveCount(0);
-    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Ask", "More"]);
+    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Add a button", "Ask", "More"]);
     if (touch) await allShown(dlg);
     await axeClean(page);
     await press(tile(dlg, "Hide"), touch);

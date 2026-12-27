@@ -124,7 +124,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       });
       sub("Pick the page", [rows]);
     }, spots.length === 0 ? "None of your pages has a headed part to go to." : "");
-    if (links.demo) choice(host, "The demo", "demo", function () { pick({ href: "/?try-it" }); }, "", now === "/?try-it");
+    if (links.demo) choice(host, "The demo", "demo", function () { pick({ href: links.demo }); }, "", now === links.demo);
 
     var facts = st && st.business ? st.business.facts : null;
     choice(host, "Call a number", "call", function () {

@@ -1,5 +1,5 @@
 // The sections of a page a button can go to, and the address a section gets when it has none (build 13, pull request 2). The Worker's
-// draft and the try-it build share it. Import-free apart from the block schema's types.
+// draft and the demo build share it. Import-free apart from the block schema's types.
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
 
 /** The pieces of a draft edit this file reads. */
