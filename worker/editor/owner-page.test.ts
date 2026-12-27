@@ -40,6 +40,18 @@ test("home: the Quick changes card, escaped, above the tiles and only while Edit
   for (const without of [{ jobs }, { editMode: true }, { editMode: true, jobs: [] }]) assert.doesNotMatch(renderOwnerHome({ ...base, proposals: [], changes: [], ...without }), /What do you want to do|quick-title/);
 });
 
+test("home: a stopped change reads in the owner's words, with the page's own button and nothing to ask", () => {
+  const row = { change: 2, title: "Hours", publishedAt: "2026-01-01T10:00:00.000Z" };
+  const home = (change: Record<string, unknown>) => renderOwnerHome({ ...base, proposals: [], changes: [{ ...row, state: "stuck", ...change }] });
+  const told = home({ told: true, failedChecks: ["a11y"] });
+  assert.match(told, /Saved\. It isn&#39;t live yet\. Something on our side stopped it, Huston Logic has been told, and you don&#39;t need to do anything\./);
+  assert.match(told, />Withdraw change 2</);
+  assert.doesNotMatch(told, /ask me|Failed:|a11y/i);
+  assert.match(home({ told: false }), /Saved\. It isn&#39;t live yet\. Something on our side stopped it\.</);
+  assert.match(home({ state: "stopped", closedByOther: true, told: true }), /Huston Logic took your last change back before it went live\./);
+  assert.match(home({ state: "stopped", closedByOther: true }), /Stopped before it went live/);
+});
+
 test("formatTime is fixed and tolerant", () => {
   assert.equal(formatTime("2026-01-01T12:00:00.000Z"), "2026-01-01 12:00 UTC");
   assert.equal(formatTime("later"), "later");
