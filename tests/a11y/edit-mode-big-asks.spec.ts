@@ -137,7 +137,7 @@ test.describe("Build it for me, signed in, at 390 wide", () => {
     await activate(page, button(panel, "Done"), touch);
     await expect(headline(page)).toHaveText(original);
     await view.getByLabel("Ask for a change").fill(WORDS);
-    await activate(page, button(view, "Send"), touch);
+    await activate(page, button(view, "Ask AI"), touch);
     await expect(view.getByText(/^You have used this month's build\. It renews on [A-Z][a-z]+ 1\.$/)).toBeVisible();
     await expect(button(view, "Build it for me")).toHaveAttribute("aria-disabled", "true");
   });
