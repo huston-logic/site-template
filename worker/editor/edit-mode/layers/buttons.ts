@@ -258,7 +258,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var host = el("div", "");
     host.appendChild(lab);
     host.appendChild(label);
-    var goes = button(made.dest ? "Where it goes: " + destWords(made.dest) : "Where it goes", "act", function () {
+    var goes = button(made.dest ? "Where it goes: " + destWords(made.dest) : "Where it goes", "act goesrow", function () {
       whereView({ now: made.dest && made.dest.href ? made.dest.href : "", sub: list.where, backTo: function () { buttonView(made); }, save: function (dest) { made.dest = dest; made.changed = true; buttonView(made); } });
     });
     goes.setAttribute("data-act", "goes");
@@ -438,7 +438,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   };
   var buttonsBaseCss = listsCss;
   listsCss = function () {
-    return buttonsBaseCss().concat([".rowacts{display:flex;flex-basis:100%;flex-wrap:wrap;gap:8px}", ".rowacts .act{flex:1 1 9rem;margin:0}", ".rowacts .why{flex-basis:100%}"]);
+    return buttonsBaseCss().concat([".act.goesrow{margin-top:14px}", ".rowacts{display:flex;flex-basis:100%;flex-wrap:wrap;gap:8px}", ".rowacts .act{flex:1 1 9rem;margin:0}", ".rowacts .why{flex-basis:100%}"]);
   };
   /* A card links by its title over its whole face: the title's words stand above the link, so a tap on them types them. */
   var buttonsBasePageCss = listsPageCss;

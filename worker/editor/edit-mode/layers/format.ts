@@ -269,6 +269,10 @@ export const FORMAT_SCRIPT = String.raw`
     if (caret) {
       while (a > 0 && !/\s/.test(flat[a - 1].ch)) a--;
       while (b < flat.length && !/\s/.test(flat[b].ch)) b++;
+      /* The word, without the full stop or comma after it. */
+      var end = b;
+      while (end > a && /[.,;:!?]/.test(flat[end - 1].ch)) end--;
+      if (end > a) b = end;
     }
     return { lines: lines, flat: flat, a: a, b: b, caret: caret, at: o.start };
   }
