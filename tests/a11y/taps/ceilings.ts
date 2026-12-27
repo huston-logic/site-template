@@ -41,4 +41,5 @@ export const CEILINGS: Record<string, Ceiling> = {
   "gift-card-amounts": cannot("gift cards are off, and the editor has no screen for them"),
   "logo-colors": within(3),
   "search-text": within(4),
+  "add-button": over(5, "the part, Add a button, Where it goes, the page, Save: its words, where it goes and Save are each asked for on purpose"),
 };

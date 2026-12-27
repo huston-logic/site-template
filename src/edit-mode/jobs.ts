@@ -79,7 +79,7 @@ export const JOBS: readonly Job[] = [
   { id: "add-event", n: 15, tier: 2, budget: 3, words: "Add an event", needs: ["events"], go: { add: "events" }, adds: "An event" },
   { id: "price-list-item", n: 16, tier: 2, budget: 3, words: "Change something on our menu or price list", needs: ["priceList"], go: { point: "price" } },
   { id: "button-words", n: 17, tier: 2, budget: 3, words: "Change a button's words or where it goes", needs: ["button"], go: { point: "button" } },
-  { id: "book-now", n: 18, tier: 2, budget: 3, words: "Change where \"Book now\" goes", needs: ["button"], go: { point: "button" } },
+  { id: "book-now", n: 18, tier: 2, budget: 3, words: "Change where a button goes", needs: ["button"], go: { point: "button" } },
   { id: "social-links", n: 19, tier: 3, budget: 4, words: "Change our social media links", needs: ["social"], go: { screen: "social" } },
   { id: "add-video", n: 20, tier: 3, budget: 4, words: "Add a video by its link", needs: ["video"], go: { add: "video" }, adds: "A video" },
   { id: "replace-pdf", n: 21, tier: 3, budget: 4, words: "Replace a PDF, such as a menu or a form", needs: ["pdf", "uploads"], go: { point: "button" } },
@@ -95,4 +95,5 @@ export const JOBS: readonly Job[] = [
   { id: "gift-card-amounts", n: 31, tier: 3, budget: 4, words: "Change the gift card amounts", needs: ["giftCards"], go: { ask: "Change the gift card amounts to " } },
   { id: "logo-colors", n: 32, tier: 3, budget: 4, words: "Change our logo, colors or look", needs: ["brand"], go: { screen: "style" } },
   { id: "search-text", n: 33, tier: 3, budget: 4, words: "Change how a page looks on Google", needs: [], go: { screen: "search-text" } },
+  { id: "add-button", n: 34, tier: 3, budget: 4, words: "Add a button", needs: [], go: { point: "section" } },
 ];
