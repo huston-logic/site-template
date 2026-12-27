@@ -1,3 +1,4 @@
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { parseVideoUrl } from "@/blocks/embeds";
@@ -17,23 +18,26 @@ export function VideoGridBlock({ content, variant, anchor, headingId, labelId }:
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
-        <ul className={`mt-12 grid gap-x-12 gap-y-14 md:grid-cols-2 ${three ? "lg:grid-cols-3" : ""}`}>
-          {content.videos.map((item, index) => {
-            const video = parseVideoUrl(item.url);
-            if (!video) throw new Error(`The video address "${item.url}" is not on the allowlist.`);
-            return (
-              <li key={index}>
-                <VideoFacade
-                  video={video}
-                  title={item.title}
-                  caption={item.caption}
-                  poster={item.poster}
-                  {...clientMarks({ title: field(`/videos/${index}/title`), caption: field(`/videos/${index}/caption`), poster: item.poster ? field(`/videos/${index}/poster`) : {} })}
-                />
-              </li>
-            );
-          })}
-        </ul>
+        {buttonsUnder(
+          <ul className={`mt-12 grid gap-x-12 gap-y-14 md:grid-cols-2 ${three ? "lg:grid-cols-3" : ""}`}>
+            {content.videos.map((item, index) => {
+              const video = parseVideoUrl(item.url);
+              if (!video) throw new Error(`The video address "${item.url}" is not on the allowlist.`);
+              return (
+                <li key={index}>
+                  <VideoFacade
+                    video={video}
+                    title={item.title}
+                    caption={item.caption}
+                    poster={item.poster}
+                    {...clientMarks({ title: field(`/videos/${index}/title`), caption: field(`/videos/${index}/caption`), poster: item.poster ? field(`/videos/${index}/poster`) : {} })}
+                  />
+                </li>
+              );
+            })}
+          </ul>,
+          content.buttons,
+        )}
       </Container>
     </section>
   );

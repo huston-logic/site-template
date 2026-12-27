@@ -1,3 +1,4 @@
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Photo } from "@/components/hl/Photo";
 import { Text } from "@/components/ui/Text";
@@ -30,29 +31,32 @@ export function BeforeAfterBlock({ content, variant, anchor, headingId, labelId 
             <Text>{content.intro}</Text>
           </p>
         ) : null}
-        <div className="mt-10 grid gap-y-12 md:gap-y-16">
-          {content.pairs.map((pair, index) => (
-            <figure key={index} className={`grid items-end gap-x-3 gap-y-4 md:gap-x-4 ${layout.grid}`}>
-              <figure>
-                <figcaption className="mb-2 font-ui text-list font-semibold wrap-anywhere" {...field("/beforeWord")}>
-                  <Text>{content.beforeWord}</Text>
-                </figcaption>
-                <Photo image={pair.before} shape="4:3" sizes={layout.sizes} mark={field(`/pairs/${index}/before`)} />
+        {buttonsUnder(
+          <div className="mt-10 grid gap-y-12 md:gap-y-16">
+            {content.pairs.map((pair, index) => (
+              <figure key={index} className={`grid items-end gap-x-3 gap-y-4 md:gap-x-4 ${layout.grid}`}>
+                <figure>
+                  <figcaption className="mb-2 font-ui text-list font-semibold wrap-anywhere" {...field("/beforeWord")}>
+                    <Text>{content.beforeWord}</Text>
+                  </figcaption>
+                  <Photo image={pair.before} shape="4:3" sizes={layout.sizes} mark={field(`/pairs/${index}/before`)} />
+                </figure>
+                <figure>
+                  <figcaption className="mb-2 font-ui text-list font-semibold wrap-anywhere" {...field("/afterWord")}>
+                    <Text>{content.afterWord}</Text>
+                  </figcaption>
+                  <Photo image={pair.after} shape="4:3" sizes={layout.sizes} mark={field(`/pairs/${index}/after`)} />
+                </figure>
+                {pair.caption ? (
+                  <figcaption className={`max-w-intro text-label text-ink-2 ${layout.captionSpan}`} {...field(`/pairs/${index}/caption`)}>
+                    <Text>{pair.caption}</Text>
+                  </figcaption>
+                ) : null}
               </figure>
-              <figure>
-                <figcaption className="mb-2 font-ui text-list font-semibold wrap-anywhere" {...field("/afterWord")}>
-                  <Text>{content.afterWord}</Text>
-                </figcaption>
-                <Photo image={pair.after} shape="4:3" sizes={layout.sizes} mark={field(`/pairs/${index}/after`)} />
-              </figure>
-              {pair.caption ? (
-                <figcaption className={`max-w-intro text-label text-ink-2 ${layout.captionSpan}`} {...field(`/pairs/${index}/caption`)}>
-                  <Text>{pair.caption}</Text>
-                </figcaption>
-              ) : null}
-            </figure>
-          ))}
-        </div>
+            ))}
+          </div>,
+          content.buttons,
+        )}
       </Container>
     </section>
   );

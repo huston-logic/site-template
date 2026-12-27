@@ -1,3 +1,4 @@
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { field } from "@/edit-mode/markers";
@@ -12,13 +13,16 @@ export function ProseBlock({ content, anchor, headingId, labelId }: BlockProps<C
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
-        <div className="mt-8 max-w-measure space-y-5 text-body">
-          {content.paragraphs.map((paragraph, index) => (
-            <p key={index} {...field(`/paragraphs/${index}/text`)}>
-              <Text>{paragraph.text}</Text>
-            </p>
-          ))}
-        </div>
+        {buttonsUnder(
+          <div className="mt-8 max-w-measure space-y-5 text-body">
+            {content.paragraphs.map((paragraph, index) => (
+              <p key={index} {...field(`/paragraphs/${index}/text`)}>
+                <Text>{paragraph.text}</Text>
+              </p>
+            ))}
+          </div>,
+          content.buttons,
+        )}
       </Container>
     </section>
   );

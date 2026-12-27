@@ -11,6 +11,7 @@ export const heroDefinition = defineBlock({
     intro: { kind: "text", label: "Introduction", max: 320, required: false },
     action: { kind: "action", label: "Button", labelMax: 40, required: false },
   },
+  buttons: "row",
   variants: [{ name: "default", description: "Left-aligned, with a soft glow in the top-right corner." }],
   placement: { position: "first", maxPerPage: 1, rhythm: "hero" },
   motion: { entrance: "none", reason: "The first block is the first paint, so it shows at once and never waits on motion." },

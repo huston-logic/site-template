@@ -119,7 +119,7 @@ test("without content an added item is still a copy of the last one, and a full 
 
 test("each list says what a new item holds and whether it needs a photo", async () => {
   const s = await state(make());
-  const [faq, services] = s.lists ?? [];
+  const [faq, services] = (s.lists ?? []).filter((list) => !list.row);
   assert.equal(faq.needsPhoto, false);
   assert.deepEqual(faq.fields, [
     { name: "question", word: "Question", kind: "text", max: 140, required: true },

@@ -622,6 +622,8 @@ export function createEditor(deps: EditorDeps): Editor {
     uploadsOn: inbox !== undefined,
     fixedBrand: config.fixedBrand,
     fixedMenu: config.fixedMenu,
+    bookingLink: config.bookingLink !== false,
+    tryIt: config.tryIt === true,
     catalog: config.catalog,
     features: { booking: config.booking, giftCards: config.giftCards },
     reviews: config.reviews,

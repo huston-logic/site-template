@@ -212,6 +212,46 @@ export type Motion = ({ entrance: "default" } | { entrance: "none"; reason: stri
 
 export type Variant = { name: string; description: string };
 
+/**
+ * Whether a section takes its own row of buttons under its words (`ButtonRow`), or why it takes none. Every library section
+ * says one of the two; `"row"` gives it the field `buttons` (`defineBlock`).
+ */
+export type ButtonsChoice = "row" | { readonly none: string };
+/** At most this many buttons in a row; one where the section has a button of its own, so no section shows more than two. */
+export const ROW_BUTTONS_MAX = 2;
+export const ROW_LABEL_MAX = 40;
+
+/** The `buttons` field a row section gets: an optional list, each entry one button. */
+export type ButtonsField = {
+  readonly kind: "list";
+  readonly label: "Buttons";
+  /** The owner reads "Button 1", never the section's word for its own items ("Question 1"). */
+  readonly itemWord: "Button";
+  readonly min: 0;
+  readonly max: number;
+  readonly required: false;
+  readonly of: {
+    readonly kind: "object";
+    readonly label: "Button";
+    readonly fields: { readonly action: { readonly kind: "action"; readonly label: "Button"; readonly labelMax: number } };
+  };
+};
+
+function buttonsField(fields: Fields): ButtonsField {
+  const ownButton = Object.values(fields).some((field) => field.kind === "action");
+  return {
+    kind: "list",
+    label: "Buttons",
+    itemWord: "Button",
+    min: 0,
+    max: ownButton ? ROW_BUTTONS_MAX - 1 : ROW_BUTTONS_MAX,
+    required: false,
+    of: { kind: "object", label: "Button", fields: { action: { kind: "action", label: "Button", labelMax: ROW_LABEL_MAX } } },
+  };
+}
+
+type WithRow<F extends Fields, B> = B extends "row" ? F & { readonly buttons: ButtonsField } : F;
+
 export type BlockDefinition<F extends Fields = Fields> = {
   type: string;
   title: string;
@@ -222,6 +262,8 @@ export type BlockDefinition<F extends Fields = Fields> = {
   placement: Placement;
   motion: Motion;
   fixedAnchor?: string;
+  /** A row of up to two buttons under the section's words, or why it has none (see `ButtonsChoice`). */
+  buttons?: ButtonsChoice;
   /**
    * Set (a plain reason in owner words, such as "It needs a form made first.") on a block the owner cannot add from the
    * section picker in Edit mode because it needs a setting or another thing made first. Unset means it is offered.
@@ -249,9 +291,20 @@ export type BlockDefinition<F extends Fields = Fields> = {
 /** A definition of any block, as the registry and the check see it. */
 export type AnyBlockDefinition = Omit<BlockDefinition, "example"> & { example: unknown };
 
-/** Declares a block. The `const` parameter keeps the field schema exact so `ContentOf` can read it. */
-export function defineBlock<const F extends Fields>(definition: BlockDefinition<F>): BlockDefinition<F> {
-  return definition;
+/** What `defineBlock` takes: the definition as written, with the row's buttons already allowed in the example. */
+type BlockInput<F extends Fields, B extends ButtonsChoice | undefined> = Omit<BlockDefinition<F>, "buttons" | "example"> & {
+  buttons?: B;
+  example: ContentOf<WithRow<F, B>>;
+};
+
+/**
+ * Declares a block. The `const` parameters keep the field schema exact so `ContentOf` can read it. A section that says
+ * `buttons: "row"` gets the `buttons` field here; one that already has a field of that name keeps it (the registry check
+ * then refuses it).
+ */
+export function defineBlock<const F extends Fields, const B extends ButtonsChoice | undefined = undefined>(definition: BlockInput<F, B>): BlockDefinition<WithRow<F, B>> {
+  const fields = definition.buttons === "row" && !("buttons" in definition.fields) ? { ...definition.fields, buttons: buttonsField(definition.fields) } : definition.fields;
+  return { ...definition, fields } as unknown as BlockDefinition<WithRow<F, B>>;
 }
 
 export type BlockInstance = {

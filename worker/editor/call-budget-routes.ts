@@ -281,6 +281,27 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/history", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/history", { action: "undo" }), ok: jsonOk },
   { name: "POST /owner/edit/discard", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/discard", {}), ok: jsonOk },
   { name: "POST /owner/edit/layout", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "remove", block: "2" }), ok: jsonOk },
+  { name: "POST /owner/edit/layout (a new button to a spot on a page)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/buttons", content: { action: { label: "Read about it", spot: { page: "/page-6", block: 1 } } } }), ok: jsonOk },
+  {
+    name: "POST /owner/edit/draft (a button's spot on a page)",
+    prep: async (w) => {
+      const added = await w.quietly(() => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/buttons", content: { action: { label: "Read about it", href: "/about" } } }));
+      if (!jsonOk(added)) throw new Error(`prep: the button was not added: ${JSON.stringify(added.body).slice(0, 300)}`);
+    },
+    run: (w) => w.owner("POST", "/owner/edit/draft", { page: PAGE, pointer: "/blocks/1/content/buttons/@1/action/href", value: null, spot: { page: "/page-6", block: 1 } }),
+    ok: jsonOk,
+  },
+  { name: "POST /owner/edit/draft (a page into the menu)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/draft", { page: PAGE, pointer: "/menu", value: { label: "Page five" } }), ok: jsonOk },
+  { name: "POST /owner/edit/draft (a page moved in the menu)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/draft", { page: "/page-2", pointer: "/menu/order", value: "earlier" }), ok: jsonOk },
+  {
+    name: "POST /owner/edit/layout (put back something taken out before)",
+    prep: async (w) => {
+      const member = JSON.parse(w.github.filesOn("main")["src/content/collections/team/item-1.json"]) as Record<string, unknown>;
+      w.github.commitToMain({ "src/content/collections/team/item-1.json": JSON.stringify({ ...member, status: "archived" }) });
+    },
+    run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "restore-doc", item: "team/item-1" }),
+    ok: jsonOk,
+  },
   { name: "POST /owner/edit/layout (a whole new list item)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/paragraphs", content: { text: "A third paragraph, typed whole." } }), ok: jsonOk },
   {
     name: "POST /owner/edit/layout (a new list item with an uploaded photo)",

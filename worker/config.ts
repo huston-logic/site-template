@@ -124,6 +124,9 @@ export interface EditorConfig {
   fixedBrand: boolean;
   /** The `fixedMenu` setting: true means the editor refuses every menu change (a page's /menu/..., a new page's menu entry). */
   fixedMenu: boolean;
+  /** The site has a booking link, and try-it mode is on for its live pages: two places a button can go (build 13). */
+  bookingLink?: boolean;
+  tryIt?: boolean;
   /** Edit mode (`editor.editMode.enabled`): the /owner/edit routes answer only while this and `enabled` are true. */
   editMode: boolean;
   /** Catalog editing (`editor.editMode.catalog.enabled`): true only while Edit mode is on too. */
@@ -244,6 +247,8 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     uploads: { ...DEFAULT_UPLOADS, ...(editor?.uploads ?? {}), types: [...(editor?.uploads?.types ?? DEFAULT_UPLOADS.types)] },
     fixedBrand: config.fixedBrand === true,
     fixedMenu: config.fixedMenu === true,
+    bookingLink: Boolean(config.contact?.schedulerUrl) && config.contact?.schedulerUrl !== "none",
+    tryIt: editor?.editMode?.tryIt?.enabled === true,
     editMode,
     catalog: editMode && editor?.editMode?.catalog?.enabled === true,
     booking: Boolean(config.booking),

@@ -67,7 +67,7 @@ test("items adds several as one change, one row and one step, and publishes them
   assert.equal((await state(t)).history.undo, null);
   await t.editor.editHistory(owner, "redo");
   s = await state(t);
-  assert.equal(s.lists?.[0].added.length, 5);
+  assert.equal(s.lists?.find((entry) => entry.pointer === "/photos")?.added.length, 5);
   assert.deepEqual(await published(t), photos(1, 7));
 });
 

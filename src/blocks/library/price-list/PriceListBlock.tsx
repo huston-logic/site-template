@@ -1,3 +1,4 @@
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { field } from "@/edit-mode/markers";
@@ -42,11 +43,14 @@ export function PriceListBlock({ content, variant, anchor, headingId, labelId }:
               </li>
             ))}
           </ul>
-          {content.note ? (
-            <p className="mt-6 max-w-intro text-label text-ink-2" {...field("/note")}>
-              <Text>{content.note}</Text>
-            </p>
-          ) : null}
+          {buttonsUnder(
+            content.note ? (
+              <p className="mt-6 max-w-intro text-label text-ink-2" {...field("/note")}>
+                <Text>{content.note}</Text>
+              </p>
+            ) : null,
+            content.buttons,
+          )}
         </div>
       </Container>
     </section>

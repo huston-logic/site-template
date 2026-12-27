@@ -250,9 +250,10 @@ export const QUICK_SCRIPT = `
     if (go.screen === "style") styleView(ctx);
     /* A list of the pieces, which the keyboard and a screen reader reach, in place of rings on the cards. */
     else if (go.screen === "catalog") catalogView(ctx);
-    else if (go.screen === "menu" || go.screen === "search-text") {
-      /* This page's menu name or search title, in its box; a page with neither gets the list of pages. */
-      if (!quickMeta(go.screen === "menu" ? "/menu/label" : "/title")) pageView(ctx);
+    else if (go.screen === "menu") menuScreen("");
+    else if (go.screen === "search-text") {
+      /* This page's search title, in its box; a page without one gets the list of pages. */
+      if (!quickMeta("/title")) pageView(ctx);
     } else if (go.screen === "new-page") {
       if (st && st.layout) newPageView();
       else newView(ctx);
@@ -282,7 +283,7 @@ export const QUICK_SCRIPT = `
     var key = job.where ? String(job.where.block) : "";
     var wrap = key ? wrapOf(key) : null;
     if (!wrap) { newView(sh.ctx); return; }
-    var list = listsOf(key).filter(function (l) { return l.canAdd; })[0];
+    var list = listsOf(key).filter(function (l) { return l.canAdd && !l.row; })[0];
     var cols = collectionsOf(key);
     var col = cols.filter(function (c) { return c.canAdd; })[0];
     var name = col ? key + col.kind : list ? list.block + list.pointer : "";

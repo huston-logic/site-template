@@ -1,6 +1,7 @@
 import { Container } from "@/components/hl/Container";
 import { Faq } from "@/components/hl/Faq";
 import { Text } from "@/components/ui/Text";
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { arrive } from "@/motion/attrs";
 import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
@@ -14,9 +15,12 @@ export function FaqBlock({ content, anchor, headingId, labelId }: BlockProps<Con
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")} {...arrive("rise")}>
           <Text>{content.heading}</Text>
         </h2>
-        <div className="mt-8 max-w-faq">
-          <Faq items={content.items} pointer="/items" />
-        </div>
+        {buttonsUnder(
+          <div className="mt-8 max-w-faq">
+            <Faq items={content.items} pointer="/items" />
+          </div>,
+          content.buttons,
+        )}
       </Container>
     </section>
   );

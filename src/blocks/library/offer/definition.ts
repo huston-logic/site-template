@@ -13,6 +13,7 @@ export const offerDefinition = defineBlock({
     action: { kind: "action", label: "Button", labelMax: 32, required: false },
     endsOn: { kind: "date", label: "Last day", required: false, help: "The last day the offer shows. Leave empty for an offer with no end." },
   },
+  buttons: "row",
   variants: [
     { name: "panel", description: "The offer sits on a tinted panel across the column. On wide screens the button is on the right; on phones it is under the text." },
     { name: "plain", description: "The offer sits on the page with no panel, left-aligned, with the button under the text." },

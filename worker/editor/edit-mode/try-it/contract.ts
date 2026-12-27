@@ -1,6 +1,7 @@
 // Try-it mode's contract (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md): the names, paths and settings the
 // build, the static try-it script and the Worker's demo ask route share, and the demo ask route's bodies and answers.
 // Import-free at runtime (type imports only), so scripts/finish-build.mjs, the Worker and the tests can all load it.
+import type { Spot } from "../../../../src/edit-mode/spots.ts";
 import type { AskModel } from "../ask/contract.ts";
 import type { BusinessState } from "../../../../src/edit-mode/business-state.ts";
 import type { EditableBody } from "../../../../src/edit-mode/doc-fields.ts";
@@ -108,6 +109,8 @@ export interface TryItList {
   /** Every item has a photo, so a new one must bring one; and what one item holds: the same as the state answer's list view. */
   needsPhoto: boolean;
   fields: NewItemField[];
+  /** The section's row of buttons (build 13): a new one brings its words and where it goes. */
+  row?: true;
 }
 
 /** `/_try-it/pages/<file>.json`: a live page's editable blocks (blocks with no editable field are left out), and every block in `layout`. */
@@ -117,6 +120,9 @@ export interface TryItPage {
   layout?: TryItLayoutEntry[];
   /** The lists a block holds, only when the page has one. */
   lists?: TryItList[];
+  /** The sections a button can go to, and those that take no buttons of their own (build 13). */
+  spots?: Spot[];
+  noButtons?: { block: number; reason: string }[];
   /** The sections that show a collection, only when the page has one (build 9, T1): the same shape as the state answer's `collections`. */
   collections?: { block: number | string; kind: string; word: string; canAdd: boolean; why?: string; out?: string[]; fields: { name: string; label: string; kind: AddField["kind"]; max: number; optional?: true; help?: string }[] }[];
   /**

@@ -1,4 +1,5 @@
 import { ActionLink } from "@/components/hl/ActionLink";
+import { buttonsBeside } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Photo } from "@/components/hl/Photo";
 import { Text } from "@/components/ui/Text";
@@ -32,10 +33,8 @@ export function PhotoTextBlock({ content, variant, anchor, headingId, labelId }:
                 </p>
               ))}
             </div>
-            {content.action ? (
-              <div className="mt-8">
-                <ActionLink action={content.action} fallback="button" mark={field("/action/label")} />
-              </div>
+            {content.action || content.buttons?.length ? (
+              <div className="mt-8">{buttonsBeside(content.action ? <ActionLink action={content.action} fallback="button" mark={field("/action/label")} /> : null, content.buttons)}</div>
             ) : null}
           </div>
         </div>

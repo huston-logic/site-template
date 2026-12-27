@@ -59,7 +59,8 @@ test("the state answer lists each list of objects in the live page's sections, w
     { name: "lead", word: "Name", kind: "text" as const, max: 80, required: true },
     { name: "body", word: "Description", kind: "text" as const, max: 400, required: true },
   ];
-  assert.deepEqual(s.lists, [
+  // The rows of buttons are lists too (edit-mode-buttons.test.ts).
+  assert.deepEqual(s.lists?.filter((entry) => !entry.row), [
     { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", itemWord: "Question", min: 1, max: 12, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true, needsPhoto: false, fields: question },
     { block: 2, pointer: "/steps", label: "Steps", itemLabel: "Step", itemWord: "Step", min: 2, max: 6, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true, needsPhoto: false, fields: oneStep },
   ]);
@@ -388,7 +389,7 @@ test("POST /owner/edit/layout takes the item actions and the state route answers
   assert.equal(refused.body.message, "That item isn't on this page any more. Reload the page and try again.");
   const read = await call("/owner/edit/state?path=%2Fhelp");
   assert.equal(read.status, 200);
-  assert.equal((read.body.lists as { added: unknown[] }[])[0].added.length, 1);
+  assert.equal((read.body.lists as { pointer: string; added: unknown[] }[]).find((entry) => entry.pointer === "/items")?.added.length, 1);
   assert.deepEqual(read.body.uploads, []);
   const status = await call("/owner/edit/status");
   assert.equal("lists" in status.body, false);

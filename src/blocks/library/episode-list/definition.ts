@@ -11,6 +11,7 @@ export const episodeListDefinition = defineBlock({
     intro: { kind: "text", label: "Intro", max: 240, required: false },
     count: { kind: "number", label: "How many", min: 1, max: 24, required: false, help: "The newest this many episodes are shown. Ten when left empty." },
   },
+  buttons: "row",
   variants: [
     { name: "list", description: "One row per episode with its player beside the text on wide screens (below it on phones)." },
     { name: "compact", description: "One row per episode with its date and a link that opens the episode on Spotify or Apple Podcasts. No player." },

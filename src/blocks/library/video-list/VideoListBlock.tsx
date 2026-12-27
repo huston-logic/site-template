@@ -1,3 +1,4 @@
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { parseVideoUrl } from "@/blocks/embeds";
@@ -27,18 +28,21 @@ export function VideoListBlock({ content, variant, anchor, headingId, labelId, i
             <Text>{content.intro}</Text>
           </p>
         ) : null}
-        <ul role="list" className={`mt-12 grid gap-x-12 gap-y-14 md:grid-cols-2 ${three ? "lg:grid-cols-3" : ""}`}>
-          {shown.map((item) => {
-            const video = parseVideoUrl(item.data.url);
-            const title = itemText(item.data, "title");
-            if (!video || title === undefined) return null;
-            return (
-              <li key={item.slug} {...docMark(itemKey("videos", item.slug))}>
-                <VideoFacade video={video} title={title} caption={itemText(item.data, "caption")} {...clientMarks({ title: field("/title"), caption: field("/caption") })} />
-              </li>
-            );
-          })}
-        </ul>
+        {buttonsUnder(
+          <ul role="list" className={`mt-12 grid gap-x-12 gap-y-14 md:grid-cols-2 ${three ? "lg:grid-cols-3" : ""}`}>
+            {shown.map((item) => {
+              const video = parseVideoUrl(item.data.url);
+              const title = itemText(item.data, "title");
+              if (!video || title === undefined) return null;
+              return (
+                <li key={item.slug} {...docMark(itemKey("videos", item.slug))}>
+                  <VideoFacade video={video} title={title} caption={itemText(item.data, "caption")} {...clientMarks({ title: field("/title"), caption: field("/caption") })} />
+                </li>
+              );
+            })}
+          </ul>,
+          content.buttons,
+        )}
       </Container>
     </section>
   );

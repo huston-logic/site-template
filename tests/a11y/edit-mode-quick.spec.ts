@@ -110,7 +110,7 @@ test("a job with a screen opens it at its field, and Back returns to the list", 
   }
 });
 
-for (const [id, title] of [["logo-colors", "Style"], ["search-text", "This page"], ["new-page", "New page"], ["menu-links", "Switch page"]] as const) {
+for (const [id, title] of [["logo-colors", "Style"], ["search-text", "This page"], ["new-page", "New page"], ["menu-links", "Your menu"]] as const) {
   test(`a job that opens a whole screen, and Back returns to the list: ${id}`, async ({ page, context, browserName }, testInfo) => {
     test.slow();
     const touch = isTouch(testInfo);

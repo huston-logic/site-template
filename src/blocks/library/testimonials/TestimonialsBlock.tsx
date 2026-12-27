@@ -1,3 +1,4 @@
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Card } from "@/components/hl/Card";
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
@@ -49,48 +50,51 @@ export function TestimonialsBlock({ content, variant, anchor, headingId, labelId
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")} {...arrive("rise")}>
           <Text>{content.heading}</Text>
         </h2>
-        {feature && first ? (
-          <>
-            <figure className="mt-12" {...docMark(itemKey("testimonials", first.slug))}>
-              <blockquote className="max-w-title font-voice text-h3 italic leading-snug">
-                <p {...field("/quote")}>
-                  <Text>{first.quote}</Text>
-                </p>
-              </blockquote>
-              <Attribution quote={first} />
-            </figure>
-            {rest.length > 0 ? (
-              <ul role="list" className={`mt-14 grid gap-6 md:grid-cols-2 ${rest.length >= 3 ? "lg:grid-cols-3" : ""}`}>
-                {rest.map((quote, index) => (
-                  <li key={quote.slug} {...docMark(itemKey("testimonials", quote.slug))} {...arrive("rise", (index % 3) + 1)}>
-                    <Card as="figure" className={`h-full p-8${liftClass}`}>
-                      <blockquote className="font-voice text-quote italic">
-                        <p {...field("/quote")}>
-                          <Text>{quote.quote}</Text>
-                        </p>
-                      </blockquote>
-                      <Attribution quote={quote} />
-                    </Card>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </>
-        ) : (
-          <ul role="list" className={`mt-12 grid gap-6 md:grid-cols-2 ${three ? "lg:grid-cols-3" : ""}`}>
-            {quotes.map((quote, index) => (
-              <li key={quote.slug} {...docMark(itemKey("testimonials", quote.slug))} {...arrive("rise", (index % 3) + 1)}>
-                <Card as="figure" className={`h-full p-8${liftClass}`}>
-                  <blockquote className="font-voice text-quote italic">
-                    <p {...field("/quote")}>
-                      <Text>{quote.quote}</Text>
-                    </p>
-                  </blockquote>
-                  <Attribution quote={quote} />
-                </Card>
-              </li>
-            ))}
-          </ul>
+        {buttonsUnder(
+          feature && first ? (
+            <>
+              <figure className="mt-12" {...docMark(itemKey("testimonials", first.slug))}>
+                <blockquote className="max-w-title font-voice text-h3 italic leading-snug">
+                  <p {...field("/quote")}>
+                    <Text>{first.quote}</Text>
+                  </p>
+                </blockquote>
+                <Attribution quote={first} />
+              </figure>
+              {rest.length > 0 ? (
+                <ul role="list" className={`mt-14 grid gap-6 md:grid-cols-2 ${rest.length >= 3 ? "lg:grid-cols-3" : ""}`}>
+                  {rest.map((quote, index) => (
+                    <li key={quote.slug} {...docMark(itemKey("testimonials", quote.slug))} {...arrive("rise", (index % 3) + 1)}>
+                      <Card as="figure" className={`h-full p-8${liftClass}`}>
+                        <blockquote className="font-voice text-quote italic">
+                          <p {...field("/quote")}>
+                            <Text>{quote.quote}</Text>
+                          </p>
+                        </blockquote>
+                        <Attribution quote={quote} />
+                      </Card>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          ) : (
+            <ul role="list" className={`mt-12 grid gap-6 md:grid-cols-2 ${three ? "lg:grid-cols-3" : ""}`}>
+              {quotes.map((quote, index) => (
+                <li key={quote.slug} {...docMark(itemKey("testimonials", quote.slug))} {...arrive("rise", (index % 3) + 1)}>
+                  <Card as="figure" className={`h-full p-8${liftClass}`}>
+                    <blockquote className="font-voice text-quote italic">
+                      <p {...field("/quote")}>
+                        <Text>{quote.quote}</Text>
+                      </p>
+                    </blockquote>
+                    <Attribution quote={quote} />
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          ),
+          content.buttons,
         )}
       </Container>
     </section>

@@ -528,8 +528,29 @@ export function validateFields(fields: Fields, value: unknown, where: string, ct
 /** Checks one block's content against its definition. `where` names the place, such as "services.json, block 3 (faq)". */
 export function validateContent(def: AnyBlockDefinition, content: unknown, where: string, ctx: Context): string[] {
   const out: string[] = [];
-  checkObject(content, def.fields, "", "this block accepts", where, ctx, out);
+  checkObject(withoutRefusedRow(def, content, where, out), def.fields, "", "this block accepts", where, ctx, out);
   return out;
+}
+
+/** A `buttons` list on a section that takes none is refused in its own words, then left out so it is not refused twice. */
+function withoutRefusedRow(def: AnyBlockDefinition, content: unknown, where: string, out: string[]): unknown {
+  if (typeof def.buttons !== "object" || def.fields.buttons !== undefined || !isRecord(content) || !Object.hasOwn(content, "buttons")) return content;
+  out.push(`${where}: "buttons": this section takes no buttons of its own. Take the list out.`);
+  return Object.fromEntries(Object.entries(content).filter(([key]) => key !== "buttons"));
+}
+
+/** The registry's check of what a section says about a row of buttons. Only a library section must say something. */
+function buttonsProblems(def: AnyBlockDefinition, name: string): string[] {
+  const choice = def.buttons;
+  if (choice === undefined) {
+    return def.source === "library" ? [`${name}: say whether it takes a row of buttons: buttons: "row", or buttons: { none: "why not" }.`] : [];
+  }
+  if (choice === "row") {
+    const field = def.fields.buttons;
+    const isRow = field?.kind === "list" && field.of.kind === "object" && field.of.fields.action?.kind === "action";
+    return isRow ? [] : [`${name}: it already has a field called "buttons", so it cannot take the row of buttons. Rename that field.`];
+  }
+  return (choice.none ?? "").trim().length < 20 ? [`${name}: buttons { none } needs a reason of at least 20 characters.`] : [];
 }
 
 /** Image fields (at any depth) that do not name one of the allowed shapes. */
@@ -587,6 +608,7 @@ export function validateRegistry(registry: readonly AnyBlockDefinition[], repo: 
     if (def.collection !== undefined && !(COLLECTION_KINDS as readonly string[]).includes(def.collection)) {
       out.push(`${name}: the collection "${def.collection}" is not one of ${COLLECTION_KINDS.join(", ")}.`);
     }
+    out.push(...buttonsProblems(def, name));
     out.push(...shapeProblems(def.fields, name, ""), ...wordProblems(def.fields, name));
     const problems = validateContent(def, def.example, `${name}, example`, { repo, pages: null, forms: new Map<string, FormStatus>([[SHOWCASE_FORM_ID, "live"]]) });
     out.push(...problems.map((line) => `${line} (the example must pass its own schema)`));
