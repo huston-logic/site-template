@@ -174,6 +174,28 @@ test("home page with nothing shows the empty states (real editor)", async () => 
   assert.match(page, /No changes yet\./);
 });
 
+test("home: a closed change is said to be in the owner's changes only when their own draft has it (real editor)", async () => {
+  const again = "It is in your changes again: publish when you like.";
+  const t = makeTestEditor({ config: { editMode: true, access: { teamDomain: TEAM, aud: AUD } }, deps: { notify: async () => true } });
+  const home = async () => (await call(context(t.editor, fakeOAuth().oauth, { config: t.config }), "/owner")).text();
+  const op = (value: string) => ({ op: "set", page: "/", pointer: "/blocks/0/content/title", value });
+  const owner = { email: "owner@example.test" };
+  // From chat: nothing was kept for it.
+  const chat = (await t.editor.propose({ summary: "From chat", operations: [op("From chat")] }, owner)).data as { proposal_id: string };
+  await t.editor.publish(chat.proposal_id, "Yes", owner);
+  t.github.close(1);
+  const first = await home();
+  assert.match(first, /<p>Huston Logic took your last change back before it went live\.<\/p>/);
+  assert.ok(!first.includes(again));
+  // From Edit mode: it is kept.
+  await t.editor.editSave(owner, { page: "/", pointer: "/blocks/0/content/title", value: "Typed here" });
+  const { proposal } = (await t.editor.editReview(owner)).data as { proposal: string };
+  await t.editor.publish(proposal, "Yes", owner);
+  await t.editor.editPublished(owner, proposal, 2);
+  t.github.close(2);
+  assert.equal((await home()).split(again).length, 2, "the row of change 2 alone");
+});
+
 test("past the limit, a request from the editor's script gets JSON saying how long to wait; a page keeps its page", async () => {
   const limited = (at: string) => context(fakeEditor().editor, fakeOAuth().oauth, { now: () => new Date(at), rateLimit: { limit: async () => ({ success: false }) } });
   for (const [at, wait] of [["2026-01-01T12:00:00.000Z", 60], ["2026-01-01T12:00:18.200Z", 42], ["2026-01-01T12:00:59.999Z", 1]] as const) {
