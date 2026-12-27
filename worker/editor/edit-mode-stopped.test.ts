@@ -3,10 +3,12 @@
 // is one "request" of the strict KV fake: a second write to one key in it throws, as Workers KV can.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { GitHubError } from "./github.ts";
 import type { EditReviewData, EditStateData } from "./edit-mode/drafts.ts";
 import { makeTestEditor, seedSite, type TestEditor } from "./test-support.ts";
-import { STOPPED_TOLD, STOPPED_UNTOLD, TAKEN_BACK, TAKEN_BACK_OWN, WAITING_LINE } from "./words.ts";
 import type { StoppedChange } from "./stopped-watch.ts";
+import { GITHUB_DOWN } from "./types.ts";
+import { LOOK_AGAIN, STOPPED_TOLD, STOPPED_UNTOLD, TAKEN_BACK, TAKEN_BACK_NEUTRAL, TAKEN_BACK_OWN, WAITING_LINE } from "./words.ts";
 
 const owner = { email: "owner@example.test" };
 const page = (value: object) => JSON.stringify(value, null, 2) + "\n";
@@ -303,4 +305,314 @@ test("an announcement taken down in the stopped change, a new one with its own l
   await withdraw(t);
   await state(t, null);
   await publishesNotice(t, "Open late on Friday.", "2026-05-01");
+});
+
+// ---- Nothing is lost, whatever order things happen in (the review of build 13's first pull request) ----
+
+const MOVED = "Moved this part of the page";
+const PROSE = "Ring the bell.";
+const key = (t: TestEditor, prefix: string): string => t.kv.keysExceptBlobs().find((name) => name.startsWith(prefix)) ?? "";
+const stored = (t: TestEditor, prefix: string): Record<string, unknown> => JSON.parse(t.kv.store.get(key(t, prefix))?.value ?? "null") as Record<string, unknown>;
+const review = async (t: TestEditor) => request(t, () => t.editor.editReview(owner));
+const send = async (t: TestEditor, proposal: string) => request(t, () => t.editor.publish(proposal, "Yes", owner));
+const proposalOf = (result: Awaited<ReturnType<typeof review>>): string => (result.data as EditReviewData).proposal;
+
+/** Change `number` holds everything `publishAll` published as change 1. */
+function holdsAll(t: TestEditor, number: number): void {
+  const files = t.github.filesOn(t.github.pulls[number - 1].headSha);
+  assert.match(files["src/content/pages/services.json"], /Words of my own\./);
+  const faq = files["src/content/pages/help.json"];
+  assert.equal(faq.match(/Question 1\?/g)?.length, 2, "the added item");
+  assert.ok(faq.indexOf(PROSE) < faq.indexOf("Question 1?"), MOVED);
+}
+
+/** The next read of a key that starts with `prefix` waits until `release` is called; `reached` resolves when it is waiting. */
+function holdRead(t: TestEditor, prefix: string): { reached: Promise<void>; release: () => void } {
+  const real = t.kv.get.bind(t.kv);
+  let release = (): void => {};
+  let arrived = (): void => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const reached = new Promise<void>((resolve) => (arrived = resolve));
+  let armed = true;
+  t.kv.get = async (name: string | string[], type?: "json" | "text") => {
+    if (armed && typeof name === "string" && name.startsWith(prefix)) {
+      armed = false;
+      arrived();
+      await gate;
+    }
+    return real(name, type);
+  };
+  return { reached, release };
+}
+
+/** The same for the list of changes on GitHub, whose answer is taken before the wait. */
+function holdList(t: TestEditor): { reached: Promise<void>; release: () => void } {
+  const real = t.github.listPulls.bind(t.github);
+  let release = (): void => {};
+  let arrived = (): void => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const reached = new Promise<void>((resolve) => (arrived = resolve));
+  let armed = true;
+  t.github.listPulls = async (which) => {
+    const answer = await real(which);
+    if (armed) {
+      armed = false;
+      arrived();
+      await gate;
+    }
+    return answer;
+  };
+  return { reached, release };
+}
+
+test("publishing again before a closed change was read keeps that change's edits: the review holds both", async () => {
+  const t = rig();
+  await publishAll(t);
+  fail(t);
+  await state(t);
+  await edit(t, "/", TITLE, "One more headline");
+  t.github.close(1);
+  // No look at the state in between: the tab was in the background, or its look failed.
+  const reviewed = await review(t);
+  ok(reviewed);
+  const rows = (reviewed.data as EditReviewData).changes.map((row) => row.text);
+  assert.equal(rows.length, 4, rows.join("\n"));
+  const sent = await request(t, async () => {
+    const result = await t.editor.publish(proposalOf(reviewed), "Yes", owner);
+    await t.editor.editPublished(owner, proposalOf(reviewed), 2);
+    return result;
+  });
+  ok(sent);
+  holdsAll(t, 2);
+  assert.match(t.github.filesOn(t.github.pulls[1].headSha)["src/content/pages/home.json"], /One more headline/);
+  t.github.close(2);
+  assert.equal((await state(t)).draft.count, 4, "and they are kept again for change 2");
+});
+
+test("a closed change with nothing typed since can be published again at once", async () => {
+  const t = rig();
+  await publishAll(t);
+  t.github.close(1);
+  assert.equal(await publish(t), 2);
+  holdsAll(t, 2);
+});
+
+test("a review waits when it can't tell what became of the published change", async () => {
+  const t = rig();
+  await publishAll(t);
+  await edit(t, "/", TITLE, "One more headline");
+  t.github.close(1);
+  const read = t.github.getPull.bind(t.github);
+  t.github.getPull = async () => {
+    throw new GitHubError(503, "pulls");
+  };
+  const refused = await review(t);
+  assert.equal(refused.isError, true);
+  assert.equal(refused.text, GITHUB_DOWN);
+  t.github.getPull = read;
+  assert.equal((await state(t)).draft.count, 4);
+});
+
+test("a change closed between the review and Publish: nothing is opened, the owner is asked to look again, and nothing is lost", async () => {
+  const t = rig();
+  await publishAll(t);
+  await edit(t, "/", TITLE, "One more headline");
+  const reviewed = await review(t);
+  ok(reviewed);
+  t.github.close(1);
+  const refused = await send(t, proposalOf(reviewed));
+  assert.equal(refused.isError, true);
+  assert.equal(refused.text, LOOK_AGAIN);
+  assert.equal(t.github.pulls.length, 1, "no new change was opened");
+  assert.equal(await publish(t), 2);
+  holdsAll(t, 2);
+});
+
+test("a change that merged but is not on the site yet does not hold up the next publish", async () => {
+  const t = rig();
+  await publishAll(t);
+  t.github.merge(1);
+  await edit(t, "/", TITLE, "One more headline");
+  assert.equal(await publish(t), 2);
+  assert.equal(stored(t, "editpending:").change, 2);
+  assert.equal((await state(t)).draft.count, 0, "a merged change is not put back");
+});
+
+test("recording a publish never drops what was kept for a change that did not go live", async () => {
+  const t = rig();
+  await publishAll(t);
+  await edit(t, "/", TITLE, "One more headline");
+  const reviewed = await review(t);
+  ok(reviewed);
+  t.github.close(1);
+  // Past every guard: the record of change 1 is all there is.
+  await request(t, () => t.editor.editPublished(owner, proposalOf(reviewed), 2));
+  const s = await state(t, null);
+  assert.ok(s.draft.edits.some((e) => e.value === "Words of my own."));
+  assert.equal(stored(t, "editpending:").change, 2);
+});
+
+test("two looks at a closed change at once: the slower one does not write its old copy over the restored draft", async () => {
+  for (const hold of [(t: TestEditor) => holdRead(t, "editpending:"), holdList]) {
+    const t = rig();
+    await publishAll(t);
+    t.github.close(1);
+    const held = hold(t);
+    const slow = state(t);
+    await held.reached;
+    assert.equal((await state(t)).draft.count, 4);
+    t.kv.resetRequest();
+    held.release();
+    assert.equal((await slow).draft.count, 4, "the slower one answers with the restored draft");
+    assert.equal((await state(t)).draft.count, 4);
+  }
+});
+
+test("words saved while a look waits for GitHub are kept, whatever the look finds", async () => {
+  for (const end of ["closed", "live"] as const) {
+    const t = rig();
+    await publishAll(t);
+    if (end === "closed") t.github.close(1);
+    else {
+      t.github.merge(1);
+      t.assets.commit = t.github.pulls[0].mergeCommitSha;
+    }
+    const held = holdList(t);
+    const slow = state(t);
+    await held.reached;
+    await edit(t, "/help", TITLE, "Typed meanwhile");
+    t.kv.resetRequest();
+    held.release();
+    const s = await slow;
+    assert.ok(s.draft.edits.some((e) => e.value === "Typed meanwhile"), end);
+    assert.equal((await state(t)).draft.count, end === "closed" ? 5 : 1);
+  }
+});
+
+test("what was kept stays, marked, after it is put back; the mark stops a second restore, and the next publish replaces it", async () => {
+  const t = rig();
+  await publishAll(t);
+  const before = t.kv.store.get(key(t, "editdraft:"));
+  t.github.close(1);
+  assert.equal((await state(t)).draft.count, 4);
+  assert.equal(stored(t, "editpending:").change, 1);
+  assert.ok(stored(t, "editpending:").restored);
+  // Another place still serves the draft from before (KV takes up to a minute to show a write everywhere).
+  const restored = t.kv.store.get(key(t, "editdraft:"));
+  assert.ok(before && restored);
+  t.kv.store.set(key(t, "editdraft:"), before);
+  const writes = t.kv.puts.length;
+  const early = await state(t);
+  assert.equal(early.publishedDone, null);
+  assert.equal(t.kv.puts.length, writes, "an old copy is not written back");
+  const refused = await review(t);
+  assert.equal(refused.isError, true);
+  assert.equal(refused.text, LOOK_AGAIN);
+  t.kv.store.set(key(t, "editdraft:"), restored);
+  ok(await request(t, () => t.editor.editRevert(owner, { page: "/services", pointer: TITLE })));
+  assert.equal((await state(t)).draft.count, 3, "a change the owner took back stays taken back");
+  await publish(t);
+  assert.equal(stored(t, "editpending:").change, 2);
+  assert.equal(stored(t, "editpending:").restored, undefined);
+});
+
+test("a restored draft that a slower save wrote over comes back from what was kept", async () => {
+  const t = rig();
+  await publishAll(t);
+  const before = t.kv.store.get(key(t, "editdraft:"));
+  t.github.close(1);
+  await state(t);
+  assert.ok(before);
+  t.kv.store.set(key(t, "editdraft:"), before);
+  t.now.value = new Date(t.now.value.getTime() + 3 * 60_000);
+  const s = await state(t);
+  assert.equal(s.draft.count, 4);
+  assert.equal(s.publishedDone?.restored, true);
+});
+
+test("the owner's page says a change is in their changes again only when it is", async () => {
+  const t = rig();
+  const held = () => t.editor.editHeld(owner);
+  assert.equal(await held(), null);
+  await publishAll(t);
+  t.github.close(1);
+  assert.equal(await held(), 1, "kept, and put back the next time Edit mode opens");
+  assert.equal(await t.editor.editHeld({ email: "other@example.test" }), null, "another owner's changes are not theirs");
+  await state(t);
+  assert.equal(await held(), 1);
+  await publish(t);
+  assert.equal(await held(), 2, "published again as change 2, so change 1 is in nobody's changes");
+  t.github.close(2);
+  await state(t);
+  ok(await request(t, () => t.editor.editDiscard(owner)));
+  assert.equal(await held(), null);
+  await edit(t, "/", TITLE, "Something else");
+  assert.equal(await held(), null, "discarded is gone, whatever is typed after");
+});
+
+test("a change published from chat and closed: the bar's line claims nothing about the owner's changes", async () => {
+  const t = rig();
+  const made = await request(t, () => t.editor.propose({ summary: "New words", operations: [{ op: "set", page: "/", pointer: TITLE, value: "From chat" }] }, owner));
+  ok(made);
+  ok(await send(t, (made.data as { proposal_id: string }).proposal_id));
+  fail(t);
+  assert.equal((await state(t)).change?.line, STOPPED_TOLD);
+  t.github.close(1);
+  const s = await state(t);
+  assert.equal(s.publishedDone, null);
+  assert.deepEqual([s.change?.state, s.change?.line, s.change?.restored], ["stopped", TAKEN_BACK_NEUTRAL, undefined]);
+});
+
+test("nothing was kept for a closed change: the line says only that it was taken back", async () => {
+  const t = rig();
+  await publishAll(t);
+  t.kv.store.delete(key(t, "editpending:"));
+  await edit(t, "/", TITLE, "One more headline");
+  t.github.close(1);
+  const s = await state(t);
+  assert.deepEqual(s.publishedDone, { change: 1, state: "stopped", line: TAKEN_BACK_NEUTRAL });
+  assert.equal(s.draft.count, 1);
+});
+
+test("a second window that looks after the first put the changes back says so too", async () => {
+  const t = rig();
+  await publishAll(t);
+  t.github.close(1);
+  await state(t);
+  const second = await state(t);
+  assert.equal(second.publishedDone, null);
+  assert.deepEqual([second.change?.line, second.change?.restored], [TAKEN_BACK, true]);
+});
+
+const watch = (t: TestEditor) => request(t, () => t.editor.watchChange());
+
+test("a change whose email failed is still told after it is closed and another one is published", async () => {
+  const t = rig();
+  t.mail.ok = false;
+  await publishAll(t);
+  fail(t);
+  await state(t);
+  assert.equal(t.sent.length, 1);
+  t.github.close(1);
+  await publish(t);
+  await watch(t);
+  t.mail.ok = true;
+  t.sent.length = 0;
+  await watch(t);
+  assert.deepEqual(t.sent.map((mail) => [mail.change, mail.reasons]), [[1, ["a check failed: a11y"]]]);
+  await watch(t);
+  assert.equal(t.sent.length, 1);
+  assert.deepEqual(t.kv.keysExceptBlobs().filter((name) => /^(owed|untold)/.test(name)), []);
+});
+
+test("a change closed and replaced from chat before anything read it is still told", async () => {
+  const t = rig();
+  await publishAll(t);
+  t.github.close(1);
+  const made = await request(t, () => t.editor.propose({ summary: "New words", operations: [{ op: "set", page: "/", pointer: TITLE, value: "From chat" }] }, owner));
+  ok(await send(t, (made.data as { proposal_id: string }).proposal_id));
+  await watch(t);
+  assert.deepEqual(t.sent.map((mail) => [mail.change, mail.reasons]), [[1, ["closed by someone"]]]);
+  await watch(t);
+  assert.equal(t.sent.length, 1);
 });

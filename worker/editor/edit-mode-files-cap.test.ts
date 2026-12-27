@@ -172,6 +172,25 @@ test("a publish frees the room", async () => {
   assert.deepEqual((await t.editor.editState(owner, null)).data?.files, { held: 0, max: 12 });
 });
 
+test("photos put back from a closed change on top of new ones can be too many: the review says what to tap, and it works", async () => {
+  const t = make();
+  const ids = await upload(t, 13);
+  data(await addAll(t, ids.slice(0, 10)));
+  data(await addAll(t, ids.slice(10, 12), { block: 2 }));
+  const review = await t.editor.editReview(owner);
+  ok(review);
+  const { proposal } = review.data as { proposal: string };
+  ok(await t.editor.publish(proposal, "test", owner));
+  await t.editor.editPublished(owner, proposal, 1);
+  const pointer = "/blocks/2/content/photos/0/image";
+  ok(await t.editor.editSave(owner, { page: "/help", pointer, value: fresh(ids[12]).image }));
+  t.github.close(1);
+  const over = await t.editor.editReview(owner);
+  assert.deepEqual((over.data as { problems: string[] }).problems, ["One publish can carry 12 new photos and files. Open Your changes, tap Take back on a few, tap Publish, then make those again."]);
+  ok(await t.editor.editRevert(owner, { page: "/help", pointer }));
+  ok(await t.editor.editReview(owner));
+});
+
 test("two owners do not share a count", async () => {
   const t = make();
   const other = { email: "second@example.com" };
