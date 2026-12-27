@@ -526,13 +526,15 @@ export function validateFields(fields: Fields, value: unknown, where: string, ct
 /** Checks one block's content against its definition. `where` names the place, such as "services.json, block 3 (faq)". */
 export function validateContent(def: AnyBlockDefinition, content: unknown, where: string, ctx: Context): string[] {
   const out: string[] = [];
-  let judged = content;
-  if (typeof def.buttons === "object" && isRecord(content) && Object.hasOwn(content, "buttons") && def.fields.buttons === undefined) {
-    out.push(`${where}: "buttons": this section takes no buttons of its own. Take the list out.`);
-    judged = Object.fromEntries(Object.entries(content).filter(([key]) => key !== "buttons"));
-  }
-  checkObject(judged, def.fields, "", "this block accepts", where, ctx, out);
+  checkObject(withoutRefusedRow(def, content, where, out), def.fields, "", "this block accepts", where, ctx, out);
   return out;
+}
+
+/** A `buttons` list on a section that takes none is refused in its own words, then left out so it is not refused twice. */
+function withoutRefusedRow(def: AnyBlockDefinition, content: unknown, where: string, out: string[]): unknown {
+  if (typeof def.buttons !== "object" || def.fields.buttons !== undefined || !isRecord(content) || !Object.hasOwn(content, "buttons")) return content;
+  out.push(`${where}: "buttons": this section takes no buttons of its own. Take the list out.`);
+  return Object.fromEntries(Object.entries(content).filter(([key]) => key !== "buttons"));
 }
 
 /** The registry's check of what a section says about a row of buttons. Only a library section must say something. */
