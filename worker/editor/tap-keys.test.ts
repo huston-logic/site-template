@@ -45,7 +45,7 @@ test("a new kind of pointer in the draft code is put on the list", () => {
 
 test("a pointer that is not on the list is never given a name", () => {
   assert.equal(tapKeyOf("/", "/blocks/2/content/items/0/title", "text"), "set section text");
-  assert.equal(tapKeyOf("/", "/blocks/2/content/items/0/hidden"), "set list-item hidden");
+  assert.equal(tapKeyOf("/", "/blocks/2/content/items/0/hidden"), "set listed hidden");
   assert.equal(tapKeyOf("settings:pricing", "/exact/a-ring"), "set pricing /exact/<piece>");
   assert.throws(() => tapKeyOf("settings:business", "/founder"), /not on the list of taps/);
 });

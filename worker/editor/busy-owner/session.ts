@@ -20,7 +20,7 @@ export type SessionName = keyof typeof SESSIONS;
 export const SESSION_NAMES = Object.keys(SESSIONS) as SessionName[];
 
 /** The template itself: an empty site, so its busy owner starts from its own examples and plays with every switch on. */
-export const IS_TEMPLATE = siteConfig.domain.url === "https://example.com";
+export const IS_TEMPLATE = String(siteConfig.domain.url) === "https://example.com";
 
 const TEXT = /\.(?:json|ts|css|md)$/;
 

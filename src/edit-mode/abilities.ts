@@ -41,7 +41,7 @@ export const ABILITIES: readonly Ability[] = [
   { id: "reset-list-order", does: "Put a list back in order", tap: ["layout reset-order"], busy: busy("lists") },
   { id: "remove-list-item", does: "Remove an item from a list", tap: ["layout remove-item"], busy: spare("short-lists") },
   { id: "restore-list-item", does: "Take a removed item back", tap: ["layout restore-item"], busy: busy("lists") },
-  { id: "hide-list-item", does: "Hide an item in a list, or show it again", tap: ["set list-item hidden"], busy: spare("short-lists") },
+  { id: "hide-list-item", does: "Hide an item in a list, or show it again", tap: ["set listed hidden"], busy: spare("short-lists") },
   // Pages
   { id: "new-page", does: "Make a new page", tap: ["page"], busy: busy("new-page") },
   { id: "drop-new-page", does: "Drop a new page before it is published", tap: ["page/drop"], busy: busy("new-page") },

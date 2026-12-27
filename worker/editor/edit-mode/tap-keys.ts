@@ -58,7 +58,7 @@ const businessKeys = docEditableFields(BUSINESS_KEY, { name: "x", phone: "x", em
 export const TAP_KEYS: readonly string[] = [
   ...new Set([
     ...["text", "image", "date", "href", "style", "variant", "hidden"].map((part) => `set section ${part}`),
-    "set list-item hidden",
+    "set listed hidden",
     ...META_FIELDS.map((field) => `set page ${field.pointer}`),
     "set brand /look",
     ...BRAND_FIELDS.map((field) => `set brand ${field.pointer}`),
@@ -94,7 +94,7 @@ function named(page: string, pointer: string, kind?: string): string {
   if (page === PRICING_KEY) return `set pricing ${pointer.replace(/^\/(amounts|exact)\/.+$/, "/$1/<piece>")}`;
   if (META_FIELDS.some((field) => field.pointer === pointer)) return `set page ${pointer}`;
   if (/^\/blocks\/\d+\/hidden$/.test(pointer)) return "set section hidden";
-  if (/^\/blocks\/\d+\/content\/[^/]+\/\d+\/hidden$/.test(pointer)) return "set list-item hidden";
+  if (/^\/blocks\/\d+\/content\/[^/]+\/\d+\/hidden$/.test(pointer)) return "set listed hidden";
   if (/^\/blocks\/\d+\/variant$/.test(pointer)) return "set section variant";
   if (pointer.endsWith("/href")) return "set section href";
   if (pointer.endsWith("/style")) return "set section style";

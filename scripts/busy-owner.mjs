@@ -118,10 +118,21 @@ async function lighthouse(copy, allPages) {
   return step(copy, { name: `Lighthouse on ${routes.join(", ")}`, command: ["npx", "--no-install", "lhci", "autorun"] }, { LIGHTHOUSE_ROUTES: routes.join(","), LIGHTHOUSE_PORT: port, PORT: port });
 }
 
+/** The editor logs one line for each publish and refusal; a session has hundreds, so they are left out while it plays. */
+async function quietly(work) {
+  const { log } = console;
+  console.log = (...args) => (typeof args[0] === "string" && args[0].startsWith('{"event":') ? undefined : log(...args));
+  try {
+    return await work();
+  } finally {
+    console.log = log;
+  }
+}
+
 /** Plays a session and writes what it published into a new copy. */
 async function prepare(name, base, today) {
   const started = Date.now();
-  const played = await play(name, IS_TEMPLATE ? templateStart(base) : base, { today });
+  const played = await quietly(() => play(name, IS_TEMPLATE ? templateStart(base) : base, { today }));
   const folder = makeCopy({ from: repo, to: copyFolder(`busy-owner-${name}`) });
   writeState(folder, played, base);
   const taps = [...played.player.landed.values()].reduce((sum, count) => sum + count, 0);
