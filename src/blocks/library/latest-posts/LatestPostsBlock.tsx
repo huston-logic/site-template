@@ -11,11 +11,11 @@ import type { latestPostsDefinition } from "./definition";
 const DEFAULT_COUNT = 3;
 
 /** The newest posts, as cards or rows. The renderer leaves the block out while no post is visible. */
-export function LatestPostsBlock({ content, variant, anchor, headingId, items }: BlockProps<ContentOf<typeof latestPostsDefinition.fields>>) {
+export function LatestPostsBlock({ content, variant, anchor, headingId, labelId, items }: BlockProps<ContentOf<typeof latestPostsDefinition.fields>>) {
   const posts = items.slice(0, content.count ?? DEFAULT_COUNT);
   const cards = variant === "cards";
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

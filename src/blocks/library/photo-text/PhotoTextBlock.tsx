@@ -8,10 +8,10 @@ import type { ContentOf } from "@/blocks/schema";
 import type { photoTextDefinition } from "./definition";
 
 /** One photo beside a heading and paragraphs. The photo comes first on phones; on wide screens it takes the side the variant names. */
-export function PhotoTextBlock({ content, variant, anchor, headingId }: BlockProps<ContentOf<typeof photoTextDefinition.fields>>) {
+export function PhotoTextBlock({ content, variant, anchor, headingId, labelId }: BlockProps<ContentOf<typeof photoTextDefinition.fields>>) {
   const photoEnd = variant === "photo-end";
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-16">
           <Photo

@@ -6,6 +6,8 @@
 //   npm run check:busy                          everything: the checks, the page scans and Lighthouse, on both copies
 //   npm run check:busy -- --stage checks        what the `check` job runs on GitHub (worker/editor/busy-owner.test.ts)
 //   npm run check:busy -- --stage lighthouse    what the `lighthouse` job runs (scripts/test-lighthouse.mjs)
+//   npm run check:busy -- --stage lighthouse --all-pages
+//                                               every page of the busy copy, not only the four heaviest (docs/proposals/build-13/)
 //   npm run check:busy -- --copy spare --keep   one copy, kept afterwards (its folder is printed)
 //   npm run check:busy -- --copy busy --find "npm run build"
 //                                               which publish broke that check: the session is cut in half until one is left
@@ -26,19 +28,25 @@ const PICTURES = join(repo, "tests/fixtures/pictures");
 const HEAVIEST = 4;
 const PORTS = { busy: 4824, spare: 4825 };
 
-const npm = (script) => ["npm", "run", "--silent", script];
-/** The unit and content checks a copy must pass, then the build; `check:content` and `check:design` are part of the repo's own check. */
-const CHECKS = ["check:config", "typecheck", "test:worker", "check:content", "check:design", "build"].map((name) => ({ name: `npm run ${name}`, command: npm(name) }));
+const npm = (name) => ["npm", "run", "--silent", name];
+const script = (name) => ({ name: `npm run ${name}`, command: npm(name) });
+const BUILD = script("build");
+/**
+ * What the `check` job runs, and the repo's two content checks. The site's own type check is not run twice: the build makes it, on the same
+ * files, so only the Worker's is run by itself.
+ */
+const CHECKS = [script("check:config"), { name: "npm run typecheck (worker)", command: ["npx", "--no-install", "tsc", "--noEmit", "-p", "worker"] }, script("test:worker"), script("check:content"), script("check:design"), BUILD];
 const SCANS = { name: "the page scans", command: ["npx", "--no-install", "playwright", "test"] };
 
 /** Whether a stage runs after the job's own work: on GitHub, and never on an owner's own publish, which must not get slower. */
 export const onGitHubForCode = (env = process.env) => env.GITHUB_ACTIONS === "true" && !(env.GITHUB_HEAD_REF ?? "").startsWith("change/") && env.BUSY_OWNER_COPY !== "1";
 
 export function parseArgs(args) {
-  const out = { stage: "all", copies: [...SESSION_NAMES], keep: false, find: null };
+  const out = { stage: "all", copies: [...SESSION_NAMES], keep: false, allPages: false, find: null };
   for (let at = 0; at < args.length; at += 1) {
     const [name, value] = [args[at], args[at + 1]];
     if (name === "--keep") out.keep = true;
+    else if (name === "--all-pages") out.allPages = true;
     else if (name === "--stage" && ["checks", "scans", "lighthouse", "all"].includes(value)) [out.stage, at] = [value, at + 1];
     else if (name === "--copy" && SESSION_NAMES.includes(value)) [out.copies, at] = [[value], at + 1];
     else if (name === "--find" && value) [out.find, at] = [value, at + 1];
@@ -99,12 +107,11 @@ async function step(copy, { name, command }, env = {}) {
 
 const scanEnv = (copy) => ({ A11Y_GROUP: "site", A11Y_REPORTS: join(copy.folder, "playwright-report"), PW_PORT: String(PORTS[copy.name]), PW_NO_CAP: "1" });
 
-async function lighthouse(copy) {
+async function lighthouse(copy, allPages) {
   const { output } = await runIn(copy.folder, [process.execPath, ...ROUTES], copyEnv());
-  const routes = heaviest(join(copy.folder, "out"), JSON.parse(output));
+  const routes = heaviest(join(copy.folder, "out"), JSON.parse(output), allPages ? Infinity : HEAVIEST);
   const port = String(PORTS[copy.name]);
-  const passed = await step(copy, { name: `Lighthouse on ${routes.join(", ")}`, command: ["npx", "--no-install", "lhci", "autorun"] }, { LIGHTHOUSE_ROUTES: routes.join(","), LIGHTHOUSE_PORT: port, PORT: port });
-  return passed;
+  return step(copy, { name: `Lighthouse on ${routes.join(", ")}`, command: ["npx", "--no-install", "lhci", "autorun"] }, { LIGHTHOUSE_ROUTES: routes.join(","), LIGHTHOUSE_PORT: port, PORT: port });
 }
 
 /** Plays a session and writes what it published into a new copy. */
@@ -123,8 +130,7 @@ async function prepare(name, base, today) {
 /** Which publish broke a check: the state after half of them, and half of the half it is in, until one is left. */
 async function find(copy, base, name) {
   const { publishes } = copy.played.player;
-  const build = CHECKS.find((check) => check.name === "npm run build");
-  const wanted = name === SCANS.name ? [build, SCANS] : [CHECKS.find((check) => check.name === name) ?? { name, command: name.split(" ") }];
+  const wanted = name === SCANS.name ? [BUILD, SCANS] : [CHECKS.find((check) => check.name === name) ?? { name, command: name.split(" ") }];
   const breaksAt = async (count) => {
     writeState(copy.folder, copy.played, base, count);
     for (const check of wanted) if ((await runIn(copy.folder, check.command, copyEnv(check === SCANS ? scanEnv(copy) : {}))).code !== 0) return true;
@@ -144,7 +150,7 @@ async function find(copy, base, name) {
 
 /** `reports(folder)` is called with a copy once Lighthouse has been over it, before the copy goes. */
 export async function main(args = process.argv.slice(2), { reports } = {}) {
-  const { stage, copies: names, keep, find: wanted } = parseArgs(args);
+  const { stage, copies: names, keep, allPages, find: wanted } = parseArgs(args);
   const base = siteFiles(repo);
   const today = new Date();
   // Lighthouse asks how heavy a page can get, so it needs only the copy with everything added.
@@ -163,15 +169,14 @@ export async function main(args = process.argv.slice(2), { reports } = {}) {
     // The copies side by side, each one's checks in order: a runner has four cores, and the tests of one copy keep about two busy.
     await Promise.all(
       copies.map(async (copy) => {
-        let built = true;
-        if (stage === "checks" || stage === "all") for (const check of CHECKS) built = (await step(copy, check)) && built;
-        else built = await step(copy, CHECKS.at(-1));
+        let built = false;
+        for (const check of stage === "checks" || stage === "all" ? CHECKS : [BUILD]) built = await step(copy, check);
         if (built && stage !== "lighthouse") await step(copy, SCANS, scanEnv(copy));
       }),
     );
     // Lighthouse measures time, so it has the machine to itself.
     if (stage === "lighthouse" || stage === "all") for (const copy of copies) if (copy.name === "busy" && existsSync(join(copy.folder, "out/index.html"))) {
-      await lighthouse(copy);
+      await lighthouse(copy, allPages);
       reports?.(copy.folder);
     }
   }

@@ -32,7 +32,7 @@ function Attribution({ quote }: { quote: Quote }) {
 }
 
 /** Quotes from named clients, in the order the collection sets. `grid` boxes each one; `feature` sets the first large. */
-export function TestimonialsBlock({ content, variant, anchor, headingId, items }: BlockProps<ContentOf<typeof testimonialsDefinition.fields>>) {
+export function TestimonialsBlock({ content, variant, anchor, headingId, labelId, items }: BlockProps<ContentOf<typeof testimonialsDefinition.fields>>) {
   const quotes = items.slice(0, content.count ?? MAX_COUNT).flatMap((item): Quote[] => {
     const quote = itemText(item.data, "quote");
     const name = itemText(item.data, "name");
@@ -44,7 +44,7 @@ export function TestimonialsBlock({ content, variant, anchor, headingId, items }
   // Three columns only when there are three or more quotes, so two never sit beside an empty column.
   const three = quotes.length >= 3;
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")} {...arrive("rise")}>
           <Text>{content.heading}</Text>

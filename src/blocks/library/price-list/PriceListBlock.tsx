@@ -9,10 +9,10 @@ import type { priceListDefinition } from "./definition";
  * Things with a price each. A price never shrinks: the name wraps beside it, and a price too long to share the line with its name
  * drops under it, still at the right edge, so the prices keep one straight column. It breaks only when it is wider than the row.
  */
-export function PriceListBlock({ content, variant, anchor, headingId }: BlockProps<ContentOf<typeof priceListDefinition.fields>>) {
+export function PriceListBlock({ content, variant, anchor, headingId, labelId }: BlockProps<ContentOf<typeof priceListDefinition.fields>>) {
   const columns = variant === "two-column";
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container className={columns ? "" : "grid gap-10 split:grid-cols-[5fr_7fr] split:gap-14"}>
         <div>
           <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>

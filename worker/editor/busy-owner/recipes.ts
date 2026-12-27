@@ -19,7 +19,6 @@ export type Recipe = (player: Player) => Promise<void>;
 
 const BUTTON_TEXT = ": button text";
 const isButton = (field: { label: string }): boolean => field.label.endsWith(BUTTON_TEXT);
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 /** A page takes at most this many sections (src/blocks/validate.ts MAX_BLOCKS). */
 const SECTIONS_MAX = 20;
 
@@ -35,7 +34,7 @@ async function fieldsOn(player: Player, path: string): Promise<(EditorField & { 
   return blocks.flatMap((block) => block.fields.map((field) => ({ ...field, at: `/blocks/${block.index}/content${field.pointer}` })).filter((field) => player.worth(`${block.type} ${field.kind} ${field.pointer.replace(/\/\d+(?=\/|$)/g, "/*")}`)));
 }
 
-/** Every text at its longest, every day filled in. */
+/** Every text at its longest, every day filled in; then, on each page, one heading given the words of another. */
 const words: Recipe = async (player) => {
   for (const path of player.pages()) {
     for (const field of await fieldsOn(player, path)) {
@@ -43,6 +42,11 @@ const words: Recipe = async (player) => {
       if (field.kind === "date") await player.set(path, field.at, player.day(60), { kind: "date" });
       if (field.kind === "datetime") await player.set(path, field.at, `${player.day(60)}T18:30`, { kind: "datetime" });
     }
+  }
+  for (const path of player.pages()) {
+    const headings = (await player.outline(path)).blocks.flatMap((block) => block.fields.flatMap((field) => (field.kind === "text" && field.pointer === "/heading" ? [{ ...field, at: `/blocks/${block.index}/content/heading` }] : [])));
+    const [first, last] = [headings[0], headings[headings.length - 1]];
+    if (first && last && first !== last) for (const { at } of [first, last]) await player.set(path, at, "The same words twice", { kind: "text" });
   }
 };
 

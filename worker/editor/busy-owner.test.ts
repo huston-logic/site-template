@@ -26,7 +26,8 @@ describe("the busy owner", { skip: inCopy }, () => {
   }
 
   test("the site's own checks pass on a copy each session leaves", { skip: !slow, timeout: 14 * 60_000 }, () => {
-    const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
+    // The runner's own variable goes: with it, a test run inside would report to this one and print nothing.
+    const env = { ...process.env, NODE_TEST_CONTEXT: undefined };
     const run = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/busy-owner.mjs", "--stage", "checks"], { cwd: root, env, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
     console.log(run.stdout);
     assert.equal(run.status, 0, run.stderr);

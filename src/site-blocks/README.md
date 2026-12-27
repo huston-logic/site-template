@@ -9,9 +9,10 @@ To add one:
 2. In it, write `definition.ts`: call `defineBlock` with `source: "site"`, a `type` name that no library block uses, a
    title, a plain-words description, its fields with limits, its variants, where it may go on a page, its motion and an
    `example` that passes its own fields. Import only from `../../blocks/schema.ts`.
-3. In it, write the component (a PascalCase `.tsx` file). It receives `content`, `variant`, `anchor`, `headingId` and
+3. In it, write the component (a PascalCase `.tsx` file). It receives `content`, `variant`, `anchor`, `headingId`, `labelId` and
    `primary`. Use only the site's design tokens, put no padding on its `<section>` (the page adds the spacing) and give
-   its heading the `headingId`.
+   its heading the `headingId`. A `<section>` takes `aria-labelledby={labelId}`, never `headingId`: it is empty when an owner gives two
+   sections the same heading, so the second is not a second region with the same name (`src/blocks/sequence.test.ts` checks this).
 4. Add the definition to the list in `definitions.ts` and the component to the list in `components.tsx`.
 
 It then appears in the block catalog and on the `/blocks` showcase. `npm run check:content` and `npm run check:design`

@@ -38,9 +38,15 @@ export function runIn(cwd, [command, ...args], env, echo = false) {
 
 /** What of a long output is worth reading: for a test run the failures and what they say, for anything else its end. */
 export function essence(output) {
-  // eslint-disable-next-line no-control-regex -- the colors a command writes when it thinks it has a terminal
+  // Without the colors a command writes when it thinks it has a terminal.
   const lines = output.replace(/\u001b\[[0-9;]*m/g, "").split("\n").filter((line) => !/^\{"event":/.test(line));
-  const failures = lines.flatMap((line, at) => (/^\s*not ok /.test(line) && !/^\s*not ok .*# (?:SKIP|TODO)/.test(line) ? [...lines.slice(at, at + 14), "  ..."] : []));
+  const result = /^\s*(?:not )?ok \d|^\s*# Subtest/;
+  const failures = lines.flatMap((line, at) => {
+    if (!/^\s*not ok \d/.test(line) || /# (?:SKIP|TODO)/.test(line)) return [];
+    const said = lines.slice(at + 1, at + 16);
+    const next = said.findIndex((after) => result.test(after));
+    return [line, ...(next === -1 ? said : said.slice(0, next)), "  ..."];
+  });
   return (failures.length > 0 ? failures.slice(0, SHOWN_LINES) : lines.slice(-SHOWN_LINES)).join("\n").trim();
 }
 

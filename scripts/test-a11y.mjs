@@ -70,7 +70,8 @@ function snapshotCopy(folder, env) {
 }
 
 function main(args) {
-  if (!hasSnapshot(repo)) return playwright(repo, args, process.env);
+  // A11Y_GROUP names one part by hand (`A11Y_GROUP=site npm run test:a11y`): it runs on the build that is there.
+  if (!hasSnapshot(repo) || process.env.A11Y_GROUP) return playwright(repo, args, process.env);
   const env = cleanEnv();
   const folder = copyFolder("site-snapshot");
   try {
