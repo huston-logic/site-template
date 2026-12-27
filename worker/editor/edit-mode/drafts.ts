@@ -2205,6 +2205,12 @@ function build(deps: DraftDeps): Built {
    */
   async function problemsWith(owner: Owner, snapshot: Snapshot, content: Content, detail = false): Promise<string[] | null> {
     const operations = operationsFor(content, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
+    if (operations.length > MAX_OPERATIONS || pagesOf(operations).size > MAX_PAGES) {
+      // A draft already past a cap (changes put back on newer ones) must be able to shrink: taking back is never refused for it.
+      // Review checks what is left.
+      const held = operationsFor(await load(owner), firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
+      if ((held.length > MAX_OPERATIONS || pagesOf(held).size > MAX_PAGES) && operations.length < held.length) return null;
+    }
     if (operations.length > MAX_OPERATIONS) {
       return [`You have ${MAX_OPERATIONS} unpublished changes, the most one publish can hold. Review and publish these first, then keep going.`];
     }
@@ -3743,6 +3749,10 @@ function build(deps: DraftDeps): Built {
         if (stale.length > 0) return problemsOf(stale);
         const operations = operationsFor(draft, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
         if (operations.length === 0) return fail(NO_DRAFT, null);
+        // Every save keeps within these, so only changes put back on top of newer ones (settle) can be past them. The line says
+        // the way out: each row of Your changes has Take back.
+        if (operations.length > MAX_OPERATIONS) return problemsOf([`One publish holds at most ${MAX_OPERATIONS} changes. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
+        if (pagesOf(operations).size > MAX_PAGES) return problemsOf([`One publish can change at most ${MAX_PAGES} pages. Open Your changes, tap Take back on the changes for one page, tap Publish, then make those again.`]);
         await dropReview(draft);
         const summary = summaryFor(draft);
         let data: Record<string, unknown>;

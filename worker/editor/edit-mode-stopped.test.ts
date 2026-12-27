@@ -29,11 +29,11 @@ interface Rig extends TestEditor {
   mail: { ok: boolean };
 }
 
-function rig(): Rig {
+function rig(files: Record<string, string> = {}): Rig {
   const sent: StoppedChange[] = [];
   const mail = { ok: true };
   const t = makeTestEditor({
-    github: seedSite({ "src/content/pages/help.json": help }),
+    github: seedSite({ "src/content/pages/help.json": help, ...files }),
     deps: {
       notify: async (stopped) => {
         sent.push(stopped);
@@ -216,4 +216,58 @@ test("a change that was stopped and then passes goes live like any other", async
   t.github.merge(1);
   t.assets.commit = t.github.pulls[0].mergeCommitSha;
   assert.deepEqual((await state(t)).publishedDone, { change: 1, state: "live" });
+});
+
+const faqPage = (path: string, title: string) =>
+  page({
+    path,
+    title,
+    description: `Everything about ${title}, in one place, for the people who ask about it most often.`,
+    status: "live",
+    blocks: [
+      { type: "hero", content: { title } },
+      { type: "faq", content: { heading: "Questions", items: Array.from({ length: 12 }, (_, i) => ({ question: `Question ${i + 1}?`, answer: `Answer ${i + 1}.` })) } },
+    ],
+  });
+const answers = async (t: TestEditor, path: string, count: number): Promise<void> => {
+  for (let i = 0; i < count; i++) await edit(t, path, `/blocks/1/content/items/${i}/answer`, `A new answer, number ${i + 1}.`);
+  for (let i = 0; i < count; i++) await edit(t, path, `/blocks/1/content/items/${i}/question`, `A new question ${i + 1}?`);
+};
+
+test("changes put back on top of newer ones can be too many for one publish: the line says what to tap, and tapping it works", async () => {
+  const t = rig({ "src/content/pages/one.json": faqPage("/one", "One"), "src/content/pages/two.json": faqPage("/two", "Two") });
+  await answers(t, "/one", 12);
+  ok(await layout(t, { page: "/help", action: "move", block: "2", direction: "up" }));
+  await publish(t);
+  fail(t);
+  await state(t);
+  await answers(t, "/two", 10);
+  await withdraw(t);
+  const s = await state(t);
+  assert.equal(s.draft.count, 45, "nothing is left out");
+  const refused = await request(t, () => t.editor.editReview(owner));
+  assert.deepEqual((refused.data as { problems: string[] }).problems, ["One publish holds at most 40 changes. Open Your changes, tap Take back on a few, tap Publish, then make those again."]);
+  // Each Take back is accepted while the draft is still over, and Publish works once enough are taken.
+  const rows = (await state(t, "/two")).draft.changes ?? [];
+  // The moved section's row goes through the layout route, which also lets a smaller draft through.
+  const moved = rows.find((row) => row.back?.route === "layout");
+  ok(await layout(t, moved?.back?.body as Record<string, unknown>));
+  for (const row of rows.filter((row) => row.back?.route === "revert").slice(0, 4)) ok(await request(t, () => t.editor.editRevert(owner, row.back?.body as { page: string; pointer: string })));
+  assert.equal(await publish(t), 2);
+});
+
+test("changes put back on more than five pages say the same way out", async () => {
+  const pages = Object.fromEntries(["a", "b", "c", "d", "e", "f"].map((n) => [`src/content/pages/page-${n}.json`, faqPage(`/page-${n}`, `Page ${n}`)]));
+  const t = rig(pages);
+  for (const n of ["a", "b", "c"]) await edit(t, `/page-${n}`, TITLE, `New title ${n}`);
+  await publish(t);
+  fail(t);
+  await state(t);
+  for (const n of ["d", "e", "f"]) await edit(t, `/page-${n}`, TITLE, `New title ${n}`);
+  await withdraw(t);
+  await state(t);
+  const refused = await request(t, () => t.editor.editReview(owner));
+  assert.deepEqual((refused.data as { problems: string[] }).problems, ["One publish can change at most 5 pages. Open Your changes, tap Take back on the changes for one page, tap Publish, then make those again."]);
+  ok(await request(t, () => t.editor.editRevert(owner, { page: "/page-f", pointer: TITLE })));
+  assert.equal(await publish(t), 2);
 });
