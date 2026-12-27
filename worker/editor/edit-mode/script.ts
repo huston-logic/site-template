@@ -951,7 +951,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (Array.isArray(st.jobs)) st.jobs = st.jobs.filter(function (job) { return SITE_SCREENS.indexOf(job.go.screen) < 0; });
   }
   function ingest(res) {
-    if (st) ["docs", "layout", "newPage", "newPages", "pages", "menu", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business", "showsHours", "google", "jobs"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
+    if (st) ["docs", "layout", "newPage", "newPages", "pages", "menu", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business", "showsHours", "google", "jobs", "linkTo", "noButtons", "menuPages"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
     /* While a published change is stopped, sections wait for another reason, and the answer says it. */
@@ -4090,7 +4090,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var pieceAdd = addAct(host, cap(catWord()), function () { newPieceView(); }, "", "piece-add");
       if (!CAT.data) loadCatalog().then(function () { if (pieceAdd.isConnected) pieceAdd.textContent = cap(catWord()); }).catch(function () {});
     }
-    var lists = listsOf(ctx.sectionKey);
+    /* A row of buttons has its own Add, in the part's own screen and More (layers/buttons.ts). */
+    var lists = listsOf(ctx.sectionKey).filter(function (l) { return !l.row; });
     lists.forEach(function (l) {
       var label = lists.length === 1 ? "Item in this list" : "New " + itemOne(l);
       var noItems = why || (l.canAdd ? "" : "This section can show at most " + l.max + " " + itemMany(l) + ". Take one out before adding another.");
@@ -5201,6 +5202,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       });
       host.appendChild(meta);
     }
+    if (st && st.menuPages !== undefined) addAct(host, "Your menu", function () { menuScreen(""); }, "", "your-menu");
     if (EXTRA.ownerHome) addAct(host, "Owner home", function () { leaveTo("/owner"); }, "", "owner-home");
     var nodes = screenNodes(host);
     showView({ id: "page", title: "Switch page", nodes: nodes });
@@ -8157,6 +8159,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
 /*HL_LISTS*/
 /*HL_PHOTOS*/
 /*HL_POST*/
+/*HL_BUTTONS*/
 /*HL_NUDGES*/
 /*HL_LOOKS*/
   /* ---------- start ---------- */

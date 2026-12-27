@@ -203,12 +203,23 @@ export function partHeading(content: unknown): string {
 /** A section in the middle of a sentence: 'this part of the page: \u201cWhat the bakery makes\u201d'. */
 export const partOfPage = (heading: string): string => (heading === "" ? PART.charAt(0).toLowerCase() + PART.slice(1) : `${PART.charAt(0).toLowerCase()}${PART.slice(1)}: \u201c${heading}\u201d`);
 
-/** Where a button goes, as its owner would say it: a page by its name, "Calls 555 0142", "Emails hello@example.com", another site without its https://; the bare address only when no page has it. */
-export function placeName(href: string, pages: readonly { path: string; name: string }[]): string {
+/** What names a place that is not in the page list: an upload's name, and the words at the top of a page's section. */
+export type PlaceMore = { upload?: (src: string) => string | undefined; spot?: (path: string, anchor: string) => string | undefined };
+
+/** Where a button goes, as its owner would say it: a page by its name (and the section of it), "Calls 555 0142", "Emails hello@example.com", the booking link, a file, the demo, another site without its https://; the bare address only when no page has it. */
+export function placeName(href: string, pages: readonly { path: string; name: string }[], more: PlaceMore = {}): string {
   const [, scheme = "", rest = ""] = /^(tel|mailto):([^?]*)/i.exec(href) ?? [];
   if (scheme !== "") return `${scheme.toLowerCase() === "tel" ? "Calls" : "Emails"} ${rest.replace(/%20/g, " ")}`;
+  if (href === "@booking") return "Your booking link";
+  if (href.startsWith("/files/")) return `The file ${href.slice("/files/".length)}`;
+  if (href.startsWith("upload:")) return `The file ${more.upload?.(href) ?? "you added"}`;
   const path = href.replace(/[?#].*$/, "").replace(/(.)\/$/, "$1");
-  return pages.find((page) => page.path === path)?.name ?? (href.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/(.)\/$/, "$1") || href);
+  const page = pages.find((entry) => entry.path === path);
+  if (!page) return href.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/(.)\/$/, "$1") || href;
+  if (/\?try-it(=|$)/.test(href)) return `The demo of ${page.name}`;
+  const hash = href.indexOf("#");
+  const heading = hash === -1 ? undefined : more.spot?.(path, href.slice(hash + 1));
+  return heading === undefined ? page.name : `${page.name}, at \u201c${heading}\u201d`;
 }
 
 /** Why a spot is short, in one line. */

@@ -8,7 +8,7 @@ import { ACTION_STYLES, PAGE_PATH_RE } from "../../../src/blocks/schema.ts";
 import { vagueLinkProblem } from "../../../src/blocks/validate.ts";
 import { editableFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
 import { checkNewItem, needsPhoto, newItemFields, type NewItemField } from "../../../src/edit-mode/new-item.ts";
-import { EMPTY_LINE, UNFIT, itemWord, itemWords, distinctNames, ownerNames, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { UNFIT, itemWord, itemWords, distinctNames, ownerNames, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { isObject } from "../json.ts";
 import { has, isNewEntry, own, setPointer, type EditLike, type Layouts } from "./layout.ts";
 import { RULE_WORDS } from "./own-rules.ts";

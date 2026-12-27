@@ -35,7 +35,8 @@ import { MAX_ITEM_OPTIONS, type CatalogSettings, type PricingTable } from "../..
 import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type PageEntry, type Swatch } from "../../../src/edit-mode/site-view.ts";
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
-import { MENU, MENU_LABEL, MENU_ORDER, SPOT_POINTER_RE, anchorsOn, isMenuPointer, isSpotEdit, menuInOrder, menuOf, newAnchor, newMenuEntry, spotsOf, swapOrder, type MenuEntry, type PageLike, type Spot } from "./places.ts";
+import { MENU, MENU_LABEL, MENU_ORDER, isMenuPointer, isSpotEdit, menuInOrder, menuOf, newMenuEntry, swapOrder, type MenuEntry } from "./places.ts";
+import { anchorsOn, newAnchor, spotsOf, type PageLike, type Spot } from "../../../src/edit-mode/spots.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
 import { exampleWarnings, nameOnlyWarning, type AddedLine } from "../../../src/pristine/example.ts";
 import { tidyWords, wordsWarnings, type WordsWarning } from "../../../src/pristine/words.ts";
@@ -4061,7 +4062,8 @@ function build(deps: DraftDeps): Built {
       blocks.push({ index, type: fields.type, fields: fields.fields.map((field) => ({ ...field, value: valueAt(content, field.pointer) })) });
     });
     blocks.push(...newBlocksOf(draft, path));
-    return { path, name, isNew, blocks, layout: layoutView(snapshot, draft, path), lists: found ? listViews(found.blocks, registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [] };
+    // The AI's own steps for buttons come later (build 13, pull request 5): a row of them is not a list it may add to.
+    return { path, name, isNew, blocks, layout: layoutView(snapshot, draft, path), lists: found ? listViews(found.blocks, registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined).filter((list) => !list.row) : [] };
   }
 
   /** Runs `run` over one read of the site and makes what it landed one step of history. With `asAsk` it is also the "last ask". */
