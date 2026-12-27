@@ -10,7 +10,7 @@ import { siteConfig } from "../site.config.ts";
 import { SITE_SPECS, SITE_SPEC_RE, groupOf } from "../tests/a11y/groups.ts";
 import { cleanEnv, makeCopy } from "./site-copy.mjs";
 import { SNAPSHOT_DIR, SNAPSHOT_PLACES, writeSnapshot } from "./site-snapshot.mjs";
-import { argsIn, choosesTests, hasSnapshot, readList, runParts, scansFollow, secondsForScans, withoutShard } from "./test-a11y.mjs";
+import { argsIn, choosesTests, copiesToScan, hasSnapshot, readList, runParts, secondsForScans, withoutShard } from "./test-a11y.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "test-a11y-test-"));
@@ -125,12 +125,19 @@ describe("Playwright's list", () => {
 describe("the busy owner's page scans", () => {
   const code = { GITHUB_ACTIONS: "true", GITHUB_HEAD_REF: "feat/x" };
 
-  test("follow the first shard on GitHub, for code only, and never a run of chosen tests", () => {
-    for (const args of [["--shard=1/3"], ["--shard", "1/6"], []]) assert.equal(scansFollow(args, code), true, args.join(" "));
-    for (const args of [["--shard=2/3"], ["--shard", "3/3"], ["--shard=1/3", "--grep", "x"]]) assert.equal(scansFollow(args, code), false, args.join(" "));
-    assert.equal(scansFollow(["--shard=1/3"], { ...code, GITHUB_HEAD_REF: "change/owner-x" }), false);
-    assert.equal(scansFollow(["--shard=1/3"], { ...code, A11Y_GROUP: "site" }), false);
-    assert.equal(scansFollow(["--shard=1/3"], {}), false);
+  test("are shared between the first two shards on GitHub, for code only, and never follow a run of chosen tests", () => {
+    // One copy a shard: with both in the first, that shard took 13 min 54 s of its 15 (pull request 152's own run).
+    assert.deepEqual(copiesToScan(["--shard=1/3"], code), ["spare"]);
+    assert.deepEqual(copiesToScan(["--shard", "1/6"], code), ["spare"]);
+    assert.deepEqual(copiesToScan(["--shard=2/3"], code), ["busy"]);
+    assert.deepEqual(copiesToScan(["--shard", "2/6"], code), ["busy"]);
+    // The whole suite in one go, or a suite of one shard, scans both.
+    assert.deepEqual(copiesToScan([], code), ["busy", "spare"]);
+    assert.deepEqual(copiesToScan(["--shard=1/1"], code), ["busy", "spare"]);
+    for (const args of [["--shard=3/3"], ["--shard", "6/6"], ["--shard=1/3", "--grep", "x"], ["--shard=2/3", "tests/a11y/site.a11y.spec.ts"]]) assert.deepEqual(copiesToScan(args, code), [], args.join(" "));
+    assert.deepEqual(copiesToScan(["--shard=1/3"], { ...code, GITHUB_HEAD_REF: "change/owner-x" }), []);
+    assert.deepEqual(copiesToScan(["--shard=2/3"], { ...code, A11Y_GROUP: "site" }), []);
+    assert.deepEqual(copiesToScan(["--shard=1/3"], {}), []);
   });
 
   test("get what the job has left, and at most seven minutes", () => {

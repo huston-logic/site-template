@@ -5,7 +5,7 @@
 //
 //   npm run check:busy                          everything: the checks, the page scans and Lighthouse, on both copies
 //   npm run check:busy -- --stage checks        what the `check` job runs on GitHub (worker/editor/busy-owner.test.ts): all but a browser
-//   npm run check:busy -- --stage scans         what the `a11y` job runs in its first shard (scripts/test-a11y.mjs): the page scans
+//   npm run check:busy -- --stage scans         what the `a11y` job runs, one copy in each of its first two shards (scripts/test-a11y.mjs): the page scans
 //   npm run check:busy -- --stage checks,scans  both, on one build (`npm run check` on a computer)
 //   npm run check:busy -- --stage lighthouse    what the `lighthouse` job runs (scripts/test-lighthouse.mjs)
 //   npm run check:busy -- --stage lighthouse --all-pages
