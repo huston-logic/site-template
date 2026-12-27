@@ -4,28 +4,31 @@
 // repo's own checks on each. Busy has everything added and filled in; Spare has everything taken away.
 //
 //   npm run check:busy                          everything: the checks, the page scans and Lighthouse, on both copies
-//   npm run check:busy -- --stage checks        what the `check` job runs on GitHub (worker/editor/busy-owner.test.ts)
+//   npm run check:busy -- --stage checks        what the `check` job runs on GitHub (worker/editor/busy-owner.test.ts): all but a browser
+//   npm run check:busy -- --stage scans         what the `a11y` job runs in its first shard (scripts/test-a11y.mjs): the page scans
+//   npm run check:busy -- --stage checks,scans  both, on one build (`npm run check` on a computer)
 //   npm run check:busy -- --stage lighthouse    what the `lighthouse` job runs (scripts/test-lighthouse.mjs)
 //   npm run check:busy -- --stage lighthouse --all-pages
 //                                               every page of the busy copy, not only the four heaviest (docs/proposals/build-13/)
 //   npm run check:busy -- --copy spare --keep   one copy, kept afterwards (its folder is printed)
 //   npm run check:busy -- --copy busy --find "npm run build"
 //                                               which publish broke that check: the session is cut in half until one is left
+//   --limit <seconds>                           how long the whole run may take before it is stopped and fails (an hour if not said; --find has no limit)
 //
-// Nothing is ever written in the repo itself. Exit code 1 when a check fails on a copy, or when the editor refuses a publish it had
+// Nothing is ever written in the repo itself, and the copies go when it ends, however it ends, unless --keep. Exit code 1 when a check fails on a copy, or when the editor refuses a publish it had
 // taken every tap of.
+import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { IS_TEMPLATE, SESSION_NAMES, SessionFault, play, siteFiles, templateStart } from "../worker/editor/busy-owner/session.ts";
-import { copyEnv, failureText, runIn } from "./busy-owner/run.mjs";
-import { copyFolder, makeCopy } from "./site-copy.mjs";
+import { browserEnv, copyEnv, essence, failureText, freePorts, onGitHubForCode, runIn, stopAll } from "./busy-owner/run.mjs";
+import { cleanEnv, copyFolder, makeCopy } from "./site-copy.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const PICTURES = join(repo, "tests/fixtures/pictures");
 /** How many pages of the busy copy Lighthouse audits: the required job has 15 minutes, and the normal run comes first. */
 const HEAVIEST = 4;
-const PORTS = { busy: 4824, spare: 4825 };
 
 const npm = (name) => ["npm", "run", "--silent", name];
 const script = (name) => ({ name: `npm run ${name}`, command: npm(name) });
@@ -37,16 +40,19 @@ const BUILD = script("build");
 const CHECKS = [script("check:config"), { name: "npm run typecheck (worker)", command: ["npx", "--no-install", "tsc", "--noEmit", "-p", "worker"] }, script("test:worker"), script("check:content"), script("check:design"), BUILD];
 const SCANS = { name: "the page scans", command: ["npx", "--no-install", "playwright", "test"] };
 
-/** Whether a stage runs after the job's own work: on GitHub, and never on an owner's own publish, which must not get slower. */
-export const onGitHubForCode = (env = process.env) => env.GITHUB_ACTIONS === "true" && !(env.GITHUB_HEAD_REF ?? "").startsWith("change/") && env.BUSY_OWNER_COPY !== "1";
+export { onGitHubForCode };
+
+const STAGES = ["checks", "scans", "lighthouse"];
 
 export function parseArgs(args) {
-  const out = { stage: "all", copies: [...SESSION_NAMES], keep: false, allPages: false, find: null };
+  const out = { stages: [...STAGES], copies: [...SESSION_NAMES], keep: false, allPages: false, find: null, limit: 3600 };
   for (let at = 0; at < args.length; at += 1) {
     const [name, value] = [args[at], args[at + 1]];
     if (name === "--keep") out.keep = true;
     else if (name === "--all-pages") out.allPages = true;
-    else if (name === "--stage" && ["checks", "scans", "lighthouse", "all"].includes(value)) [out.stage, at] = [value, at + 1];
+    else if (name === "--stage" && value === "all") at += 1;
+    else if (name === "--stage" && value?.split(",").every((stage) => STAGES.includes(stage))) [out.stages, at] = [value.split(","), at + 1];
+    else if (name === "--limit" && Number(value) > 0) [out.limit, at] = [Number(value), at + 1];
     else if (name === "--copy" && SESSION_NAMES.includes(value)) [out.copies, at] = [[value], at + 1];
     else if (name === "--find" && value) [out.find, at] = [value, at + 1];
     else throw new Error(`Not understood: ${name}. See the top of scripts/busy-owner.mjs.`);
@@ -99,22 +105,37 @@ export function heaviest(out, routes, count = HEAVIEST) {
 
 const ROUTES = ["--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--input-type=module", "-e", 'const { auditRoutes } = await import("./src/lib/routes.ts"); process.stdout.write(JSON.stringify(auditRoutes));'];
 
-/** One command in a copy: its line in the table, and on a failure the report. */
+/** One command in a copy: its line in the table as soon as it ends, and on a failure the report. */
 async function step(copy, { name, command }, env = {}) {
-  const { code, output, seconds } = await runIn(copy.folder, command, copyEnv(env));
-  console.log(`  ${code === 0 ? "pass" : "FAIL"}  ${String(seconds).padStart(4)} s  ${copy.name}: ${name}`);
+  const { code, output, late, seconds } = await runIn(copy.folder, command, copyEnv(env), { limit: copy.clock.left() });
+  console.log(`  ${code === 0 ? "pass" : late ? "LATE" : "FAIL"}  ${String(seconds).padStart(4)} s  ${copy.name}: ${name}`);
   if (code === 0) return true;
   copy.failed = true;
-  console.error(`\n${failureText({ copy: copy.name, step: name, output, publishes: copy.played.player.publishes, folder: copy.folder })}\n`);
+  copy.late = late;
+  if (late) console.error(`\nTHE BUSY OWNER RAN OUT OF TIME, and that is a failure. The whole run may take ${copy.clock.limit} s. It was stopped in: ${copy.name}: ${name}, after ${seconds} s of it. The last it said:\n${essence(output)}\n`);
+  else console.error(`\n${failureText({ copy: copy.name, step: name, output, publishes: copy.played.player.publishes, kept: copy.kept ? copy.folder : undefined })}\n`);
   return false;
 }
 
-const scanEnv = (copy) => ({ A11Y_GROUP: "site", A11Y_REPORTS: join(copy.folder, "playwright-report"), PW_PORT: String(PORTS[copy.name]), PW_NO_CAP: "1" });
+async function scanEnv(copy) {
+  const [port] = await freePorts(1);
+  return { ...(await browserEnv()), A11Y_GROUP: "site", A11Y_REPORTS: join(copy.folder, "playwright-report"), PW_PORT: String(port), PW_NO_CAP: "1" };
+}
+
+async function scans(copy) {
+  try {
+    return await step(copy, SCANS, await scanEnv(copy));
+  } catch (error) {
+    copy.failed = true;
+    console.error(`\n${copy.name}: the page scans did not run. ${error.message}\n`);
+    return false;
+  }
+}
 
 async function lighthouse(copy, allPages) {
-  const { output } = await runIn(copy.folder, [process.execPath, ...ROUTES], copyEnv());
+  const { output } = await runIn(copy.folder, [process.execPath, ...ROUTES], copyEnv(), { limit: copy.clock.left() });
   const routes = heaviest(join(copy.folder, "out"), JSON.parse(output), allPages ? Infinity : HEAVIEST);
-  const port = String(PORTS[copy.name]);
+  const port = String((await freePorts(1))[0]);
   return step(copy, { name: `Lighthouse on ${routes.join(", ")}`, command: ["npx", "--no-install", "lhci", "autorun"] }, { LIGHTHOUSE_ROUTES: routes.join(","), LIGHTHOUSE_PORT: port, PORT: port });
 }
 
@@ -129,15 +150,19 @@ async function quietly(work) {
   }
 }
 
-/** Plays a session and writes what it published into a new copy. */
-async function prepare(name, base, today) {
+/** Plays a session and writes what it published into a new copy, whose folder is in `made` before anything is in it. */
+async function prepare(name, { base, today, made, clock, kept, tools }) {
   const started = Date.now();
-  const played = await quietly(() => play(name, IS_TEMPLATE ? templateStart(base) : base, { today }));
-  const folder = makeCopy({ from: repo, to: copyFolder(`busy-owner-${name}`) });
+  const played = await quietly(() => tools.play(name, IS_TEMPLATE ? templateStart(base) : base, { today }));
+  const folder = copyFolder(`busy-owner-${name}`);
+  made.add(folder);
+  await tools.makeCopy({ from: repo, to: folder });
   writeState(folder, played, base);
+  // A test may ask git which files the site has; the copy answers for itself.
+  for (const args of [["init", "-q"], ["add", "-A"]]) if (spawnSync("git", args, { cwd: folder, env: cleanEnv() }).status !== 0) throw new Error(`git ${args[0]} did not work in the ${name} copy.`);
   const taps = [...played.player.landed.values()].reduce((sum, count) => sum + count, 0);
   console.log(`  play  ${String(Math.round((Date.now() - started) / 1000)).padStart(4)} s  ${name}: ${taps} taps in ${played.player.publishes.length} publishes, ${played.player.refusals.length} refused, ${played.player.changedFiles().size} files changed`);
-  return { name, folder, played, failed: false };
+  return { name, folder, played, clock, kept, failed: false };
 }
 
 /** Which publish broke a check: the state after half of them, and half of the half it is in, until one is left. */
@@ -147,7 +172,7 @@ async function find(copy, base, name) {
   const wanted = name === SCANS.name ? [BUILD, SCANS] : [CHECKS.find((check) => check.name === name) ?? { name, command: name.split(" ") }];
   const breaksAt = async (count) => {
     writeState(copy.folder, copy.played, base, count);
-    for (const check of wanted) if ((await runIn(copy.folder, check.command, copyEnv(check === SCANS ? scanEnv(copy) : {}))).code !== 0) return true;
+    for (const check of wanted) if ((await runIn(copy.folder, check.command, copyEnv(check === SCANS ? await scanEnv(copy) : {}))).code !== 0) return true;
     return false;
   };
   if (!(await breaksAt(publishes.length))) return console.log(`"${name}" passes on the ${copy.name} copy.`);
@@ -162,17 +187,49 @@ async function find(copy, base, name) {
   console.log(`Change ${bad} breaks "${name}". What was tapped in it:\n${publishes[bad - 1].taps.map((tap) => `  ${tap.key} (${tap.what})`).join("\n")}`);
 }
 
-/** `reports(folder)` is called with a copy once Lighthouse has been over it, before the copy goes. */
-export async function main(args = process.argv.slice(2), { reports } = {}) {
-  const { stage, copies: names, keep, allPages, find: wanted } = parseArgs(args);
+/** What a test puts something else in place of. */
+const TOOLS = { play, makeCopy, checks: CHECKS };
+
+/**
+ * `reports(copy)` is called with a copy (its `name` and `folder`) once a browser has been over it, before the copy goes. The copies are
+ * removed however this ends: a failure, a throw, an interrupt.
+ */
+export async function main(args = process.argv.slice(2), { reports, tools } = {}) {
+  const asked = parseArgs(args);
+  const made = new Set();
+  const drop = () => {
+    for (const folder of made) {
+      if (asked.keep) console.log(`Kept: ${folder}`);
+      else rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+    made.clear();
+  };
+  const stopped = (signal) => {
+    stopAll();
+    drop();
+    process.exit(signal === "SIGINT" ? 130 : 143);
+  };
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, stopped);
+  try {
+    return await run(asked, made, { reports, tools: { ...TOOLS, ...tools } });
+  } finally {
+    stopAll();
+    drop();
+    for (const signal of ["SIGINT", "SIGTERM"]) process.off(signal, stopped);
+  }
+}
+
+async function run({ stages, copies: names, keep, allPages, find: wanted, limit }, made, { reports, tools }) {
+  const started = Date.now();
+  const clock = { limit, left: () => limit - (Date.now() - started) / 1000 };
   const base = siteFiles(repo);
   const today = new Date();
   // Lighthouse asks how heavy a page can get, so it needs only the copy with everything added.
-  const chosen = stage === "lighthouse" ? names.filter((name) => name === "busy") : names;
+  const chosen = stages.join() === "lighthouse" ? names.filter((name) => name === "busy") : names;
   console.log(`The busy owner: ${chosen.join(" and ")}`);
   const copies = [];
   try {
-    for (const name of chosen) copies.push(await prepare(name, base, today));
+    for (const name of chosen) copies.push(await prepare(name, { base, today, made, clock, kept: keep, tools }));
   } catch (fault) {
     if (!(fault instanceof SessionFault)) throw fault;
     console.error(`\nTHE BUSY OWNER COULD NOT PUBLISH.\n${fault.message}`);
@@ -183,20 +240,21 @@ export async function main(args = process.argv.slice(2), { reports } = {}) {
     // The copies side by side, each one's checks in order: a runner has four cores, and the tests of one copy keep about two busy.
     await Promise.all(
       copies.map(async (copy) => {
-        let built = false;
-        for (const check of stage === "checks" || stage === "all" ? CHECKS : [BUILD]) built = await step(copy, check);
-        if (built && stage !== "lighthouse") await step(copy, SCANS, scanEnv(copy));
+        for (const check of stages.includes("checks") ? tools.checks : [BUILD]) {
+          copy.built = await step(copy, check);
+          if (copy.late) return;
+        }
       }),
     );
-    // Lighthouse measures time, so it has the machine to itself.
-    if (stage === "lighthouse" || stage === "all") for (const copy of copies) if (copy.name === "busy" && existsSync(join(copy.folder, "out/index.html"))) {
-      await lighthouse(copy, allPages);
-      reports?.(copy.folder);
+    // A browser run fills the machine by itself, and Lighthouse measures time, so these go one after the other.
+    if (stages.includes("scans")) for (const copy of copies.filter(({ built }) => built)) {
+      await scans(copy);
+      reports?.(copy);
     }
-  }
-  for (const copy of copies) {
-    if (copy.failed || keep) console.log(`${copy.name}: ${copy.folder}`);
-    else rmSync(copy.folder, { recursive: true, force: true });
+    if (stages.includes("lighthouse")) for (const copy of copies.filter(({ name, built }) => name === "busy" && built)) {
+      await lighthouse(copy, allPages);
+      reports?.(copy);
+    }
   }
   return copies.some((copy) => copy.failed) ? 1 : 0;
 }

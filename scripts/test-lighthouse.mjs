@@ -9,6 +9,6 @@ const normal = spawnSync("npx", ["--no-install", "lhci", "autorun", ...process.a
 process.exitCode = normal;
 if (onGitHubForCode()) {
   // Its reports go beside the normal run's, in a folder of their own, so the job uploads both.
-  const code = await busyOwner(["--stage", "lighthouse"], { reports: (folder) => existsSync(`${folder}/.lighthouseci`) && cpSync(`${folder}/.lighthouseci`, ".lighthouseci/busy-owner", { recursive: true }) });
+  const code = await busyOwner(["--stage", "lighthouse", "--limit", "480"], { reports: ({ folder }) => existsSync(`${folder}/.lighthouseci`) && cpSync(`${folder}/.lighthouseci`, ".lighthouseci/busy-owner", { recursive: true }) });
   process.exitCode = normal === 0 ? code : normal;
 }
