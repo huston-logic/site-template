@@ -17,10 +17,10 @@ const LAYOUT = {
  * Edit mode takes the closest element around a pair's fields as the pair, and the words over the photos are the section's, not
  * the pair's, so a wrapper around that figure would never be found.
  */
-export function BeforeAfterBlock({ content, variant, anchor, headingId }: BlockProps<ContentOf<typeof beforeAfterDefinition.fields>>) {
+export function BeforeAfterBlock({ content, variant, anchor, headingId, labelId }: BlockProps<ContentOf<typeof beforeAfterDefinition.fields>>) {
   const layout = LAYOUT[variant === "stacked" ? "stacked" : "side-by-side"];
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

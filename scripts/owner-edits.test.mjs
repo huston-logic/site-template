@@ -4,17 +4,15 @@
 // template's own examples (worker/editor/fixtures), or a literal of its own.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { siteConfig } from "../site.config.ts";
 import { applyOwnerEdits } from "./owner-edits.mjs";
+import { copyFolder, makeCopy } from "./site-copy.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
-/** Left out of the copy: history, builds and the runs' own output. Everything else is copied, never linked, so a test that writes stays inside it. */
-const LEFT_OUT = new Set([".git", ".next", "out", "node_modules", "test-results", "playwright-report", "incoming", ".lighthouseci", ".wrangler"]);
 /** A line that opens a file of the live content: an import of its JSON, or a read or a copy of a path in it. */
 const READS_CONTENT = /^(?!.*fixtures).*(from "[./]+(src\/)?content\/[\w/-]+\.json"|(readFileSync|readdirSync|cpSync|new URL)\(.*(src|\.\.)\/content\b)/m;
 /** One editor test is always in: the editor's seed site (worker/editor/test-support.ts) must not come from the live content. */
@@ -29,8 +27,11 @@ const testFiles = () => {
   return [...new Set([...found, ...ALWAYS])];
 };
 
-describe("a site whose owner has changed everything the editor allows", () => {
-  const root = mkdtempSync(join(tmpdir(), "owner-edits-"));
+/** It runs in `npm run test:worker`, which the required `check` job runs; not a second time in `npm run test:scripts`, nor inside a copy the busy owner made. */
+const elsewhere = process.env.npm_lifecycle_event === "test:scripts" || process.env.BUSY_OWNER_COPY === "1";
+
+describe("a site whose owner has changed everything the editor allows", { skip: elsewhere }, () => {
+  const root = elsewhere ? "" : copyFolder("owner-edits");
   // The runner's own variable goes: with it, the inner run would report to this one and print nothing. Git's go too, so git works
   // on the copy even when this runs from a git hook.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "NODE_TEST_CONTEXT" && !name.startsWith("GIT_")));
@@ -41,13 +42,12 @@ describe("a site whose owner has changed everything the editor allows", () => {
   const node = (args) => spawn(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--disable-warning=ExperimentalWarning", ...args]);
 
   before(() => {
-    for (const name of readdirSync(repo)) if (!LEFT_OUT.has(name) && !name.startsWith("out-") && !name.startsWith(".env")) cpSync(join(repo, name), join(root, name), { recursive: true });
-    symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
+    makeCopy({ from: repo, to: root });
     applyOwnerEdits(root, siteConfig);
     // A test may ask git which files the site has; the copy answers for itself, never for this repo.
     for (const args of [["init", "-q"], ["add", "-A"]]) assert.equal(spawn("git", args).status, 0);
   });
-  after(() => rmSync(root, { recursive: true, force: true }));
+  after(() => root !== "" && rmSync(root, { recursive: true, force: true }));
 
   test("the content check accepts the edits", () => {
     const { status, stdout, trouble } = node(["scripts/check-content.mjs"]);

@@ -79,7 +79,7 @@ test("the runner takes every sample through the real service over the fake GitHu
 });
 
 test("every sample still reaches the AI when the owner has taken parts and a page out", async () => {
-  const files = sampleSiteFiles();
+  const files = sampleSiteFiles(FIXTURES);
   for (const [path, text] of Object.entries(files)) {
     if (!path.startsWith("src/content/pages/")) continue;
     const page = JSON.parse(text) as { path: string; status: string; blocks: unknown[] };

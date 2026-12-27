@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import { registry } from "./definitions.ts";
 import type { BlockInstance } from "./schema.ts";
@@ -44,5 +46,20 @@ describe("the sections a page is built from", () => {
     const lists = [block("hero"), block("team"), block("event-list"), block("post-index")];
     assert.deepEqual(run(lists, "2026-12-27", true).map((slot) => slot.type), ["hero", "event-list", "post-index"]);
     assert.deepEqual(run(lists, "2026-12-27", true, ["one"]).map((slot) => slot.type), ["hero", "team", "event-list", "post-index"]);
+  });
+  it("marks a section whose heading a section above it already has, as a screen reader hears them", () => {
+    const heading = (words: unknown, more: Partial<BlockInstance> = {}) => block("faq", { content: { heading: words }, ...more });
+    const repeats = (blocks: BlockInstance[]) =>
+      pageSequence(blocks, definitions, { today: "2026-12-27", marks: false, endedWord: "Ended", itemsOf: () => [] }).map((slot) => "shown" in slot && slot.shown.repeats === true);
+    assert.deepEqual(repeats([block("hero", { content: { title: "Our work" } }), heading("What we do"), heading("our  **Work**"), heading("What we do")]), [false, false, true, true]);
+    assert.deepEqual(repeats([heading("What we do", { hidden: true }), heading("What we do")]), [false], "a hidden one is not on the page");
+    assert.deepEqual(repeats([block("faq", { content: {} }), block("faq", { content: {} })]), [false, false], "no heading, no name to repeat");
+    assert.deepEqual(repeats([heading({ line1: "Two", line2: "parts" }), heading("Two parts")]), [false, true]);
+  });
+  it("every section takes its name from labelId, so two with one heading are never two regions with one name", () => {
+    const blocks = fileURLToPath(new URL("..", import.meta.url));
+    const files = ["blocks/library", "site-blocks"].flatMap((folder) => readdirSync(`${blocks}${folder}`, { recursive: true }).map((name) => `${folder}/${String(name)}`)).filter((name) => name.endsWith(".tsx"));
+    const wrong = files.filter((name) => /<section\b[^>]*aria-labelledby=\{headingId\}/.test(readFileSync(`${blocks}${name}`, "utf8")));
+    assert.deepEqual(wrong, [], "write aria-labelledby={labelId} on the block's own <section> (BlockProps, src/blocks/types.ts)");
   });
 });

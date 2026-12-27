@@ -12,10 +12,10 @@ const COLUMNS = {
 } as const;
 
 /** A grid of photos with optional captions. Nothing opens or moves: a list of figures, named by the heading. */
-export function GalleryBlock({ content, variant, anchor, headingId }: BlockProps<ContentOf<typeof galleryDefinition.fields>>) {
+export function GalleryBlock({ content, variant, anchor, headingId, labelId }: BlockProps<ContentOf<typeof galleryDefinition.fields>>) {
   const columns = COLUMNS[variant === "two-column" ? "two-column" : "three-column"];
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

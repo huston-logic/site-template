@@ -16,7 +16,7 @@ import type { businessDetailsDefinition } from "./definition";
 const labelClass = "font-ui text-small font-semibold uppercase tracking-wide text-ink-2";
 
 /** The business's address, contact lines and opening hours, read from business.json. Empty parts are left out. */
-export function BusinessDetailsBlock({ content, variant, anchor, headingId, business, marked }: BlockProps<ContentOf<typeof businessDetailsDefinition.fields>>) {
+export function BusinessDetailsBlock({ content, variant, anchor, headingId, labelId, business, marked }: BlockProps<ContentOf<typeof businessDetailsDefinition.fields>>) {
   const shown = business ?? getBusiness();
   const view = businessDetailsView(shown, todayIn(base.business.timeZone, new Date()));
   // The showcase passes example details, which are not the site's file, so only the site's own details (or a page's that says so, the sample page) carry Edit mode marks.
@@ -32,7 +32,7 @@ export function BusinessDetailsBlock({ content, variant, anchor, headingId, busi
   const columns = variant === "columns";
   const hasHours = view.hours.length > 0 || view.hoursNote !== null;
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

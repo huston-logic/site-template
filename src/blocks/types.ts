@@ -49,8 +49,14 @@ export type BlockProps<C> = {
   variant: string;
   /** The page-chosen anchor, or the block's fixed one; a block puts it on its section as the id. */
   anchor?: string;
-  /** The id for the block's heading, for `aria-labelledby`. */
+  /** The id for the block's heading. */
   headingId: string;
+  /**
+   * What the block's own `<section>` takes as its `aria-labelledby`: the heading's id, or nothing when a section above it on the page has
+   * the same heading. Two regions with one name cannot be told apart in a screen reader's list of them (axe: landmark-unique), and an
+   * owner may give two sections the same words; the second then keeps its heading and is no region of its own.
+   */
+  labelId?: string;
   /** True when this block holds the page's single H1 (the first block). */
   primary: boolean;
   /** The visible items of the block's collection (see `collection` in its definition), in the collection's order. Always passed; empty for a block that lists nothing. */

@@ -9,9 +9,9 @@ import type { ContentOf } from "@/blocks/schema";
 import type { contactFormDefinition } from "./definition";
 
 /** The booking column (the scheduler, or a note until one is set) beside the note form. */
-export function ContactFormBlock({ content, anchor, headingId }: BlockProps<ContentOf<typeof contactFormDefinition.fields>>) {
+export function ContactFormBlock({ content, anchor, headingId, labelId }: BlockProps<ContentOf<typeof contactFormDefinition.fields>>) {
   return (
-    <section aria-labelledby={headingId}>
+    <section aria-labelledby={labelId}>
       <Container className="grid items-start gap-12 split:grid-cols-[5fr_7fr] split:gap-12">
         <div id={anchor} className="scroll-mt-24">
           <h2 id={headingId} className="font-ui text-card-title font-bold" {...field("/heading")}>

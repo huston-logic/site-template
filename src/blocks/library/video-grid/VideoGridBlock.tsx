@@ -8,11 +8,11 @@ import { VideoFacade } from "@/components/hl/on-demand";
 import type { videoGridDefinition } from "./definition";
 
 /** Two to six videos, each behind its own play button. */
-export function VideoGridBlock({ content, variant, anchor, headingId }: BlockProps<ContentOf<typeof videoGridDefinition.fields>>) {
+export function VideoGridBlock({ content, variant, anchor, headingId, labelId }: BlockProps<ContentOf<typeof videoGridDefinition.fields>>) {
   // Three columns only when there are three or more videos, so two never sit beside an empty column.
   const three = variant === "three-column" && content.videos.length >= 3;
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

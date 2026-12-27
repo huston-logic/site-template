@@ -3,8 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { CONTACT_PATH } from "../../src/blocks/schema";
 import { builtRoutes } from "../../src/lib/built-routes";
-import { livePages } from "../../src/lib/page-files";
-import { auditRoutes, indexableRoutes, noindexRoutes, showcaseItemRoutes } from "../../src/lib/routes";
+import { auditRoutes, indexableRoutes, noindexRoutes, showcaseItemRoutes, showcaseRoute } from "../../src/lib/routes";
 import { KNOWN_ISSUES } from "./known-issues";
 
 // WCAG 2.0, 2.1 and 2.2 levels A and AA (axe tags are not cumulative), plus axe's best-practice rules
@@ -108,22 +107,24 @@ for (const path of pages) {
   });
 }
 
-// The owner may hide, move or remove the questions: the first live page that shows some is scanned, or else the showcase.
-const faqPath = livePages().find((page) => page.blocks.some((block) => block.type === "faq" && block.hidden !== true))?.path ?? "/blocks";
-
-test("a page with questions has no violations with every FAQ answer open", async ({ page }, testInfo) => {
-  await page.goto(faqPath, { waitUntil: "networkidle" });
-  const summaries = page.locator("details > summary");
-  const count = await summaries.count();
-  expect(count, `Expected FAQ <details> on ${faqPath}`).toBeGreaterThan(0);
-  for (let i = 0; i < count; i++) await summaries.nth(i).click();
-  await expect(page.locator("details[open]")).toHaveCount(count);
-  // Clicking the FAQs scrolled the page, so this is a scrolled pass: same single exception as above.
-  await expectNoViolations(page, `${faqPath} (all FAQs open)`, {
-    scrolled: true,
-    skipTargetSize: skipsTargetSizeWhenScrolled(faqPath, testInfo.project.name),
+// Every answer, note or detail a visitor can open, open at once, on each page that has any. Which pages do is the owner's to change; the
+// showcase holds one of every section, so there it always has some.
+for (const path of [...auditRoutes, showcaseRoute]) {
+  test(`${path} has no violations with everything on it that opens open`, async ({ page }, testInfo) => {
+    await page.goto(path, { waitUntil: "networkidle" });
+    const summaries = page.locator("main details > summary");
+    const count = await summaries.count();
+    if (path === showcaseRoute) expect(count, "Expected the showcase's FAQ to have <details>").toBeGreaterThan(0);
+    test.skip(count === 0, "Nothing on this page opens.");
+    for (let i = 0; i < count; i++) await summaries.nth(i).click();
+    await expect(page.locator("main details[open]")).toHaveCount(count);
+    // Clicking scrolled the page, so this is a scrolled pass: same single exception as above.
+    await expectNoViolations(page, `${path} (everything open)`, {
+      scrolled: true,
+      skipTargetSize: skipsTargetSizeWhenScrolled(path, testInfo.project.name),
+    });
   });
-});
+}
 
 test("the open mobile menu has no violations", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "The menu button only exists at phone width.");

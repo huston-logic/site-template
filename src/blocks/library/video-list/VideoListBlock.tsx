@@ -12,12 +12,12 @@ import type { videoListDefinition } from "./definition";
 const DEFAULT_COUNT = 12;
 
 /** The newest videos of the Videos collection, each behind its own play button. The renderer has already sorted and filtered them. */
-export function VideoListBlock({ content, variant, anchor, headingId, items }: BlockProps<ContentOf<typeof videoListDefinition.fields>>) {
+export function VideoListBlock({ content, variant, anchor, headingId, labelId, items }: BlockProps<ContentOf<typeof videoListDefinition.fields>>) {
   const shown = items.slice(0, content.count ?? DEFAULT_COUNT);
   // Three columns only when there are three or more videos, so two never sit beside an empty column.
   const three = variant === "three-column" && shown.length >= 3;
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

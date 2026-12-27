@@ -24,7 +24,7 @@ function Portrait({ member }: { member: Member }) {
 }
 
 /** The people of the Team collection, in the order the collection sets. `grid` has portraits; `list` is names and roles only. */
-export function TeamBlock({ content, variant, anchor, headingId, items }: BlockProps<ContentOf<typeof teamDefinition.fields>>) {
+export function TeamBlock({ content, variant, anchor, headingId, labelId, items }: BlockProps<ContentOf<typeof teamDefinition.fields>>) {
   const members = items.flatMap((item): Member[] => {
     const name = itemText(item.data, "name");
     const role = itemText(item.data, "role");
@@ -34,7 +34,7 @@ export function TeamBlock({ content, variant, anchor, headingId, items }: BlockP
   });
   const list = variant === "list";
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

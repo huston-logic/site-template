@@ -938,7 +938,8 @@ export const BRAND_TARGET = "settings:brand";
 const isTarget = (value: unknown): value is string => typeof value === "string" && (PAGE_PATH_RE.test(value) || value === BRAND_TARGET || parseDocKey(value) !== null);
 const isPageTarget = (target: string): boolean => PAGE_PATH_RE.test(target);
 
-const META_FIELDS: readonly EditableText[] = [
+/** Exported for the list of taps (tap-keys.ts), as BRAND_FIELDS, FACT_FIELDS and the two action lists below are. */
+export const META_FIELDS: readonly EditableText[] = [
   { pointer: "/title", kind: "text", label: "Title on Google", help: "The blue line people tap.", max: 60, min: 1, required: true, why: "Search results show about 60 characters of a title, so a longer one gets cut off." },
   {
     pointer: "/description",
@@ -961,7 +962,7 @@ const metaFieldsOf = (page: unknown): EditableText[] =>
   META_FIELDS.filter((field) => field.pointer !== "/menu/label" || (isObject(page) && isObject(page.menu) && typeof page.menu.label === "string"));
 
 type BrandField = { pointer: string; label: string; live: string } & ({ kind: "color"; role: "brand" | "accent" } | { kind: "font"; role: FontRole } | { kind: "logo" });
-const BRAND_FIELDS: readonly BrandField[] = [
+export const BRAND_FIELDS: readonly BrandField[] = [
   { pointer: "/colors/brand", label: "Brand color", live: "/colors/green", kind: "color", role: "brand" },
   { pointer: "/colors/accent", label: "Accent color", live: "/colors/rust", kind: "color", role: "accent" },
   { pointer: "/fonts/display", label: "Heading font", live: "/fonts/display", kind: "font", role: "display" },
@@ -1021,7 +1022,7 @@ function whereIs(target: string): string {
 const SPECIAL_POINTER = "/specialHours";
 
 /** The business facts that are not plain text fields: the owner changes each whole (build 8, V2). */
-const FACT_FIELDS = [
+export const FACT_FIELDS = [
   { pointer: "/hours", label: "Opening hours" },
   { pointer: SPECIAL_POINTER, label: "Days off and different hours" },
   { pointer: "/social", label: "Social links" },
@@ -1775,7 +1776,10 @@ function parseLayoutInput(input: LayoutInput): { page: string; action: LayoutAct
   }
 }
 
-const LIST_ACTIONS = new Set(["add-item", "remove-item", "restore-item", "move-item", "reset-order"]);
+export const LIST_ACTIONS: ReadonlySet<string> = new Set(["add-item", "remove-item", "restore-item", "move-item", "reset-order"]);
+/** The other actions of the layout route: a section's, then a collection item's. `satisfies` fails the type check when a section gets an action that is not here. */
+export const SECTION_ACTIONS: readonly string[] = Object.keys({ add: true, move: true, remove: true, restore: true } satisfies Record<LayoutAction["action"], true>);
+export const ITEM_ACTIONS = ["add-doc", "change-doc", "remove-doc", "restore-doc"] as const;
 const LIST_WHY = "Say which page, which section and which list.";
 
 /** One item action as a list action; or the plain reason it can't be read. */
