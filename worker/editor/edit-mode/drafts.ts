@@ -43,6 +43,7 @@ import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/ed
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
 import { log } from "../../env.ts";
 import { GitHubError } from "../github.ts";
+import { STOPPED_TOLD, STOPPED_UNTOLD, TAKEN_BACK, TAKEN_BACK_OWN, WAITING_LINE } from "../words.ts";
 import { isObject } from "../json.ts";
 import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
 import { ruleRefusal, type RuleSite } from "./own-rules.ts";
@@ -115,6 +116,8 @@ const DRAFT_TTL = 2_592_000;
 const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const NAME_MAX = 60;
 const PUBLISHING = "Wait until your last publish is live, then change the sections.";
+/** Why adding, moving and removing wait: a change is going live, or it was stopped before it got there. */
+const publishingWhy = (draft: Draft): string => (draft.published?.stuck === true ? WAITING_LINE : PUBLISHING);
 const UPLOAD_SRC_RE = /^upload:[a-z0-9]{8}$/;
 /** Every upload named anywhere in a piece of JSON. */
 const UPLOAD_SRCS_RE = /upload:[a-z0-9]{8}/g;
@@ -172,7 +175,7 @@ interface Draft {
   /** Collection items the owner added or took out (build 9, T1). */
   items: Items;
   review?: string;
-  published?: { change: number; edits: Edit[] };
+  published?: { change: number; edits: Edit[]; /** It was stopped before it went live (build 13, 4.4). */ stuck?: true };
   /** The last ask box answer's edits (and layout), so "Drop last ask" can put things back. Cleared by a discard or a publish. */
   lastAsk?: { items: AskItem[]; layout?: AskLayout; /** A plan (build 9): one history step, named by its time; Drop last ask undoes that step. */ plan?: { step: string; count: number } };
   /** The look being tried, when the owner tried one and has not changed a brand color or font by hand since. */
@@ -397,12 +400,16 @@ export interface EditStateData {
   timed: { auto: boolean };
   /** The date it is for the business (YYYY-MM-DD in its time zone), so a day picked or typed in the editor means the same day here. */
   today: string;
-  draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null; changes?: ChangeRow[] };
+  draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[]; stuck?: true } | null; lastAsk: { count: number } | null; changes?: ChangeRow[] };
   /** What Undo and Redo would do now, in plain words (build 9, F1); null when there is nothing to undo or redo. */
   history: HistoryLabels;
-  /** Set once, when a published change reaches live, stopped or stuck and its edits stop being shown as publishing. */
-  publishedDone: { change: number; state: string } | null;
-  change: { change: number; state: string; title: string } | null;
+  /**
+   * Set once, when a published change is done with: live, or closed before it got there. `restored` says its changes are back in
+   * the draft, and `line` is then what the owner reads. A stopped change that could still go live is not done with.
+   */
+  publishedDone: { change: number; state: string; line?: string; restored?: true } | null;
+  /** The newest change. While it is stopped, `line` is what the owner reads and `waiting` why sections cannot change. */
+  change: { change: number; state: string; title: string; line?: string; waiting?: string } | null;
   undoable: boolean;
   uploadsOn: boolean;
   /** The site's menu is fixed (`fixedMenu`): the new page form leaves out "Show it in the menu". */
@@ -880,7 +887,7 @@ function parseDraft(value: unknown): Draft {
   if (Object.keys(stamps).length > 0) draft.stamps = stamps;
   if (isObject(value.published) && typeof value.published.change === "number") {
     const held = parseEdits(value.published.edits);
-    if (held) draft.published = { change: value.published.change, edits: held };
+    if (held) draft.published = { change: value.published.change, edits: held, ...(value.published.stuck === true ? { stuck: true as const } : {}) };
   }
   if (isObject(value.lastAsk) && Array.isArray(value.lastAsk.items)) {
     const items: AskItem[] = [];
@@ -1811,6 +1818,36 @@ function restoreSnap(draft: Draft, snap: Draft): void {
   else delete draft.stamps;
 }
 
+/**
+ * Puts what a change held back into the draft (it was closed before it got there), under anything the owner did since: a newer
+ * edit of the same thing wins. A newer one was compared with the change's own words, which never went live, so it now starts
+ * from where the older one did; one that says what the site already says is dropped.
+ */
+function putBack(draft: Draft, kept: Draft): void {
+  const at = (edit: Edit): string => `${edit.page}\n${edit.pointer}`;
+  const newer = new Map(draft.edits.map((edit) => [at(edit), edit]));
+  const back: Edit[] = [];
+  for (const old of kept.edits) {
+    const now = newer.get(at(old));
+    if (!now) {
+      back.push(old);
+      continue;
+    }
+    newer.delete(at(old));
+    if (!deepEqual(now.value, old.before)) back.push({ ...now, before: old.before });
+  }
+  draft.edits = [...back, ...newer.values()];
+  draft.layouts = { ...kept.layouts, ...draft.layouts };
+  draft.base = { ...kept.base, ...draft.base };
+  draft.pages = { ...kept.pages, ...draft.pages };
+  draft.lists = { ...kept.lists, ...draft.lists };
+  draft.items = { ...kept.items, ...draft.items };
+  if (!draft.look && kept.look) draft.look = kept.look;
+  if (!draft.lastAsk && kept.lastAsk) draft.lastAsk = kept.lastAsk;
+  if (kept.stamps || draft.stamps) draft.stamps = { ...kept.stamps, ...draft.stamps };
+  delete draft.top;
+}
+
 /** A page's or document's name in the owner's words. `names` are the live pages' menu names or titles, when the site was read. */
 function whereWords(target: string, names: ReadonlyMap<string, string>): string {
   if (isPageTarget(target)) return names.get(target) ?? (target === "/" ? "Home" : upperFirst((target.split("/").pop() ?? "").replace(/-/g, " ")));
@@ -2036,6 +2073,8 @@ function build(deps: DraftDeps): Built {
   const targetOk = (value: unknown): value is string => isTarget(value) && (deps.catalog === true || !(isCatalogKey(value) || value === PRICING_KEY));
   const keyFor = async (owner: Owner): Promise<string> => `editdraft:${await ownerKey(owner.email)}`;
   const historyKeyFor = async (owner: Owner): Promise<string> => `edithist:${await ownerKey(owner.email)}`;
+  /** The whole draft as it was when a change was published, until that change is live (build 13, 4.4). */
+  const pendingKeyFor = async (owner: Owner): Promise<string> => `editpending:${await ownerKey(owner.email)}`;
 
   async function loadHistory(owner: Owner): Promise<History> {
     return parseHistory(await kv.get(await historyKeyFor(owner), "json")) ?? emptyHistory();
@@ -2057,6 +2096,45 @@ function build(deps: DraftDeps): Built {
     const empty = draft.edits.length === 0 && Object.keys(draft.layouts).length === 0 && Object.keys(draft.pages).length === 0 && Object.keys(draft.lists).length === 0 && Object.keys(draft.items).length === 0 && draft.look === undefined;
     if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined && draft.top === undefined) await kv.delete(key);
     else await kv.put(key, JSON.stringify(draft), { expirationTtl: DRAFT_TTL });
+  }
+
+  /**
+   * What the published change the draft holds has come to. Live: what was kept is dropped. Closed before it got there: it all
+   * comes back into the draft. Stopped: it stays held, so the page keeps showing it, and sections wait. Writes each key once.
+   */
+  async function settle(owner: Owner, draft: Draft, listed: ChangeView[]): Promise<EditStateData["publishedDone"]> {
+    const published = draft.published;
+    if (!published) return null;
+    const { change } = published;
+    const held = listed.find((entry) => entry.change === change);
+    if (held !== undefined && held.state !== "live" && held.state !== "stopped") {
+      const stuck = held.state === "stuck";
+      // "unknown" says nothing either way.
+      if (held.state !== "unknown" && (published.stuck === true) !== stuck) {
+        if (stuck) published.stuck = true;
+        else delete published.stuck;
+        await write(owner, draft);
+      }
+      return null;
+    }
+    delete draft.published;
+    if (held?.state !== "stopped") {
+      await write(owner, draft);
+      if (held?.state === "live") await kv.delete(await pendingKeyFor(owner));
+      return { change, state: held?.state ?? "unknown" };
+    }
+    const pending = await kv.get(await pendingKeyFor(owner), "json");
+    if (!isObject(pending) || pending.change !== change) {
+      await write(owner, draft);
+      return { change, state: "stopped" };
+    }
+    await dropReview(draft);
+    putBack(draft, parseDraft(pending.draft));
+    await write(owner, draft);
+    // The steps made meanwhile were taken on a draft without these changes: undoing one would lose them.
+    await saveHistory(owner, null);
+    await kv.delete(await pendingKeyFor(owner));
+    return { change, state: "stopped", line: held.closedByOther === true ? TAKEN_BACK : TAKEN_BACK_OWN, restored: true };
   }
 
   async function guarded<T>(work: () => Promise<ToolResult<T>>, onDown: T): Promise<ToolResult<T>> {
@@ -2206,7 +2284,7 @@ function build(deps: DraftDeps): Built {
       const word = ITEM_WORD[kind];
       if (word === undefined) return;
       const form = addFormFor(kind, deps);
-      const why = draft.published ? PUBLISHING : kind === "testimonials" && !form ? TESTIMONIAL_WHY : undefined;
+      const why = draft.published ? publishingWhy(draft) : kind === "testimonials" && !form ? TESTIMONIAL_WHY : undefined;
       out.push({ block, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), fields: form && why === undefined ? form.fields : [] });
     };
     blocks.forEach((block, index) => push(index, isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined));
@@ -2386,7 +2464,7 @@ function build(deps: DraftDeps): Built {
     return guarded<LayoutSaveData | { problems: string[] }>(async () => {
       const snapshot = await deps.readSite();
       const draft = await load(owner);
-      if (draft.published) return problemsOf([PUBLISHING]);
+      if (draft.published) return problemsOf([publishingWhy(draft)]);
       const stale = staleProblems(snapshot, draft);
       if (stale.length > 0) return problemsOf(stale);
       if (has(draft.pages, page)) return problemsOf(["Publish this new page first; then its lists can be changed."]);
@@ -2478,7 +2556,7 @@ function build(deps: DraftDeps): Built {
 
   /** A change to a piece the owner added in this draft (no file yet): judged like any piece, then merged into the piece the draft will add. */
   async function saveAddedPiece(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown, key: string, entry: { added: Record<string, unknown>; status?: "draft" }): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
-    if (draft.published) return problemsOf([PUBLISHING]);
+    if (draft.published) return problemsOf([publishingWhy(draft)]);
     const derived: Snapshot = { ...snapshot, items: new Map([...snapshot.items, [key, entry.added]]) };
     const located = locate(registry, derived, page, pointer, value, {}, {}, draft.edits);
     if (!located.ok) return problemsOf([located.problem]);
@@ -2508,7 +2586,7 @@ function build(deps: DraftDeps): Built {
     return guarded<ItemSaveData | { problems: string[] }>(async () => {
       const snapshot = await deps.readSite();
       const draft = await load(owner);
-      if (draft.published) return problemsOf([PUBLISHING]);
+      if (draft.published) return problemsOf([publishingWhy(draft)]);
       const stale = staleProblems(snapshot, draft, key);
       if (stale.length > 0) return problemsOf(stale);
       const entry = draft.items[key];
@@ -3031,6 +3109,8 @@ function build(deps: DraftDeps): Built {
         const [snapshot, listed, uploads] = await Promise.all([path === null ? Promise.resolve(null) : deps.readSite(), deps.changes(draft.published?.change), path === null ? Promise.resolve(null) : deps.uploadList()]);
         const changes = listed ?? [];
         const latest = changes[0];
+        // Before anything reads the draft: a change that was closed puts its changes back into it.
+        const publishedDone = listed === null ? null : await settle(owner, draft, changes);
         const blocks: NonNullable<EditStateData["page"]>["blocks"] = [];
         const found = snapshot !== null && typeof path === "string" && PAGE_PATH_RE.test(path) ? livePage(snapshot, path) : null;
         found?.blocks.forEach((block, index) => {
@@ -3064,16 +3144,6 @@ function build(deps: DraftDeps): Built {
           if (fields.length > 0) docs.push({ key: NOTICE_KEY, fields: fields.map((field) => ({ ...field, value: valueAt(notice, field.pointer) ?? missingValue(NOTICE_KEY, field.pointer) })) });
         }
         const businessNow = snapshot === null ? null : withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft));
-        let publishedDone: EditStateData["publishedDone"] = null;
-        if (draft.published && listed !== null) {
-          const held = changes.find((entry) => entry.change === draft.published?.change);
-          const state = held?.state ?? "unknown";
-          if (held === undefined || state === "live" || state === "stopped" || state === "stuck") {
-            publishedDone = { change: draft.published.change, state };
-            delete draft.published;
-            await write(owner, draft);
-          }
-        }
         const lastAsk = draft.lastAsk ? { count: draft.lastAsk.plan ? draft.lastAsk.plan.count : draft.lastAsk.items.length + (draft.lastAsk.layout ? 1 : 0) } : null;
         const data: EditStateData = {
           ...(path === null || snapshot === null
@@ -3103,7 +3173,7 @@ function build(deps: DraftDeps): Built {
           history: nextLabels(draft.top),
           files: filesState(snapshot, draft),
           publishedDone,
-          change: latest ? { change: latest.change, state: latest.state, title: latest.title } : null,
+          change: latest ? { change: latest.change, state: latest.state, title: latest.title, ...(latest.state === "stuck" ? { line: latest.told === true ? STOPPED_TOLD : STOPPED_UNTOLD, waiting: WAITING_LINE } : {}) } : null,
           undoable: latest !== undefined && latest.state !== "stopped",
           uploadsOn: deps.uploadsOn,
           fixedMenu: deps.fixedMenu,
@@ -3323,7 +3393,7 @@ function build(deps: DraftDeps): Built {
       return guarded<LayoutSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        if (draft.published) return problemsOf([PUBLISHING]);
+        if (draft.published) return problemsOf([publishingWhy(draft)]);
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const where = contextFor(snapshot, draft, page);
@@ -3377,7 +3447,7 @@ function build(deps: DraftDeps): Built {
       return guarded<{ count: number; path: string; first: string } | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        if (draft.published) return problemsOf([PUBLISHING]);
+        if (draft.published) return problemsOf([publishingWhy(draft)]);
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const taken = new Set([...snapshot.pages.keys(), ...Object.keys(draft.pages)]);
@@ -3404,7 +3474,7 @@ function build(deps: DraftDeps): Built {
       return guarded<ItemSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        if (draft.published) return problemsOf([PUBLISHING]);
+        if (draft.published) return problemsOf([publishingWhy(draft)]);
         const target = action === "add-doc" ? null : parseItemKey(input.item);
         const stale = staleProblems(snapshot, draft, target ? `${target.kind}/${target.slug}` : undefined);
         if (stale.length > 0) return problemsOf(stale);
@@ -3489,7 +3559,7 @@ function build(deps: DraftDeps): Built {
       return guarded<CatalogNewData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        if (draft.published) return problemsOf([PUBLISHING]);
+        if (draft.published) return problemsOf([publishingWhy(draft)]);
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
@@ -3528,7 +3598,7 @@ function build(deps: DraftDeps): Built {
       return guarded<CatalogStatusData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        if (draft.published) return problemsOf([PUBLISHING]);
+        if (draft.published) return problemsOf([publishingWhy(draft)]);
         const stale = staleProblems(snapshot, draft, key);
         if (stale.length > 0) return problemsOf(stale);
         const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
@@ -3623,7 +3693,7 @@ function build(deps: DraftDeps): Built {
 
     async pageDrop(owner, path) {
       const draft = await load(owner);
-      if (draft.published) return problemsOf([PUBLISHING]);
+      if (draft.published) return problemsOf([publishingWhy(draft)]);
       if (typeof path !== "string" || !has(draft.pages, path)) return fail("That isn't one of your new pages.", null);
       await dropReview(draft);
       delete draft.pages[path];
@@ -3703,6 +3773,8 @@ function build(deps: DraftDeps): Built {
       const held = draft.edits.filter((edit) => !restructured.has(edit.page) && isLive(edit, draft));
       // An announcement being taken down takes its last day with it, so an edit made meanwhile starts from none.
       const down = held.some((edit) => edit.page === NOTICE_KEY && edit.pointer === "/text" && edit.value === "");
+      // Everything as it was, for as long as the change is not live: whatever becomes of it, nothing the owner did is lost.
+      await kv.put(await pendingKeyFor(owner), JSON.stringify({ change, draft: snapOf(draft) }), { expirationTtl: DRAFT_TTL });
       draft.published = { change, edits: down ? [...held, { page: NOTICE_KEY, pointer: "/endsOn", value: null, before: null, label: "Last day" }] : held };
       draft.edits = [];
       draft.layouts = {};

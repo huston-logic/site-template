@@ -73,6 +73,8 @@ export interface EditorSiteConfig {
   workersSubdomain: string | null;
   dailyChangeLimit: number;
   ignoredChecks: string[];
+  /** Where "a change was stopped" is emailed; missing or null means the site's own address. */
+  agencyEmail?: string | null;
   /** Optional so an older fixture still compiles; missing means the spec defaults with `enabled` false. */
   uploads?: UploadsConfig;
   /** Optional so an older fixture still compiles; missing means Edit mode is off. */
@@ -114,6 +116,8 @@ export interface EditorConfig {
   workersSubdomain: string | null;
   dailyChangeLimit: number;
   ignoredChecks: string[];
+  /** `editor.agencyEmail`: where "a change was stopped" is emailed. Null or missing means the site's own address (stopped-email.ts). */
+  agencyEmail?: string | null;
   productionBranch: string;
   uploads: UploadsConfig;
   /** The `fixedBrand` setting: true means the editor refuses every brand change (colors, fonts, logo) and never writes brand.json, palette.css or fonts.ts. */
@@ -235,6 +239,7 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     workersSubdomain: editor?.workersSubdomain ?? null,
     dailyChangeLimit: editor?.dailyChangeLimit ?? 10,
     ignoredChecks: [...(editor?.ignoredChecks ?? [])],
+    agencyEmail: editor?.agencyEmail?.trim() || null,
     productionBranch: config.domain.productionBranch ?? "main",
     uploads: { ...DEFAULT_UPLOADS, ...(editor?.uploads ?? {}), types: [...(editor?.uploads?.types ?? DEFAULT_UPLOADS.types)] },
     fixedBrand: config.fixedBrand === true,

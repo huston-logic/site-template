@@ -34,6 +34,9 @@ export interface CheckRun {
   name: string;
   status: "queued" | "in_progress" | "completed";
   conclusion: string | null;
+  /** When it finished, and its page on GitHub; absent or null when GitHub does not say. */
+  completedAt?: string;
+  url?: string;
 }
 
 /** A file in a commit: text, or raw bytes (sent as a base64 blob first). */
@@ -491,6 +494,8 @@ export function createGitHub(opts: GitHubOptions): GitHub {
           name: str(run.name),
           status: run.status === "completed" || run.status === "in_progress" ? run.status : "queued",
           conclusion: strOrNull(run.conclusion),
+          ...(typeof run.completed_at === "string" ? { completedAt: run.completed_at } : {}),
+          ...(typeof run.html_url === "string" ? { url: run.html_url } : {}),
         };
       });
     },

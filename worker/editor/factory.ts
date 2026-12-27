@@ -14,6 +14,7 @@ import type { BigBuildRunner } from "./edit-mode/ask/big-build.ts";
 import { createAsk, type AskService } from "./edit-mode/ask/service.ts";
 import { createGitHub } from "./github.ts";
 import { createEditor } from "./service.ts";
+import { stoppedNotifier } from "./stopped-email.ts";
 import type { Editor } from "./types.ts";
 
 /**
@@ -92,6 +93,7 @@ export function buildEditor(config: WorkerConfig, env: EditorEnv, deps: { fetch?
     formSettings: config.forms,
     timedAuto: comesDownOnItsOwn(config, env),
     ...(certificates ? { certificates } : {}),
+    notify: stoppedNotifier(config, env),
     now,
     ...(store && env.UPLOADS ? { uploads: store, cardReader: (id: string) => store.card(id) } : {}),
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
