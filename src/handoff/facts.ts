@@ -45,7 +45,7 @@ const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(tex
 /** The AI credits a month from a plan's lines. "Everything in Standard" lines are skipped; the plan's own line wins. */
 export function creditsFromLines(lines: readonly string[]): number | null {
   for (const line of lines) {
-    const match = /(\d[\d,]*)\s+AI credits?/i.exec(line);
+    const match = /(\d[\d,]*)\s+(?:AI credits?|asks)\b/i.exec(line);
     if (match?.[1] !== undefined) return Number(match[1].replace(/,/g, ""));
   }
   return null;
@@ -100,7 +100,7 @@ export function resolveFacts(input: unknown): ResolvedFacts {
   if (fromBusiness === "") missing.push("Who the guide comes from (business)");
   // The Plus plan's first line points at Standard; its credits are on its own line, which creditsFromLines reads first.
   const credits = creditsFromLines(lines);
-  if (plan && credits === null && lines.length > 0) missing.push("How many AI credits a month the plan has");
+  if (plan && credits === null && lines.length > 0) missing.push("How many asks a month the plan has");
   return {
     planKey: plan ? planKey : "",
     planName,

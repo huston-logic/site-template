@@ -270,7 +270,7 @@ export const QUICK_SCRIPT = `
 
   function quickNothing(cols) {
     var told = cols.filter(function (c) { return !!c.why; })[0];
-    var send = button("Send this to Huston Logic", "act askrow", function () { sendView(sh.ctx); });
+    var send = personButton("act askrow", function () { sendView(sh.ctx); });
     send.setAttribute("data-act", "send");
     showView({ id: "quick-none", title: PART, sub: sh.ctx.sectionName, nodes: [el("p", "snote", told ? told.why : QUICK_NONE), send] });
     sh.base = "quick";

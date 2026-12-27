@@ -8,7 +8,7 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
   /* The tab holds each photo itself, so that is what is shown. */
   previewUrl = photosBasePreview;
   photosAskOk = function () { return true; };
-  askCost = function (n) { return "Sample. On your own site this uses " + n + " of your monthly AI asks."; };
+  askCost = function (n) { return "Sample. On your own site this uses " + n + " of your monthly asks."; };
   /* Said before the tap: people pressed expecting words about their own photos. */
   photosAskNote = function (n) { return "A sample: this fills in example words, not words about your photos. On your own site the AI writes them from your photos, for " + Math.max(1, Math.ceil(n / 6)) + " of your monthly AI asks."; };
   PHOTO_SAMPLE = "Sample answer";

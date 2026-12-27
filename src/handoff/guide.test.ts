@@ -109,7 +109,7 @@ test("example asks for a feature are shown only when the site has it", () => {
 });
 
 test("the credits come from the plan, and a fee override reads as a fee", () => {
-  assert.match(renderGuide({ ...complete, credits: 300 }, opts), /300 AI credits a month/);
+  assert.match(renderGuide({ ...complete, credits: 300 }, opts), /300 asks a month/);
   assert.match(renderGuide({ ...complete, facts: { ...complete.facts, priceText: "$5 a month", feeOverride: true } }, opts), /Your fee: \$5 a month\./);
   const free = renderGuide({ ...complete, facts: { ...complete.facts, priceText: "No charge", feeOverride: true, free: true } }, opts);
   assert.match(free, /This plan is included at no charge\./);

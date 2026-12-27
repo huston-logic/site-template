@@ -534,7 +534,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       await kv.delete(`askq:${key}`);
       const words = earlier ? `${earlier.ask}\n${body.ask}` : body.ask;
       await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: words, reason }), { expirationTtl: ASK_LIMITS.holdSeconds });
-      return reply(200, { ok: true, outcome: "needs-us", message: "That needs something Edit mode can't do yet.", reason });
+      return reply(200, { ok: true, outcome: "needs-us", message: "That needs something Edit mode can't do yet.", reason, words });
     }
 
     if (structure && (Object.values(ASK_SECTION_TOOLS) as string[]).includes(result.name)) return sectionOutcome(owner, key, body, result, structure);
@@ -727,7 +727,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         const seen = [found.line, `This changes the base price of ${found.touched} ${found.itemWord.plural}.`];
         const needs = `${found.line} (${found.touched} ${found.itemWord.plural}).${parsed.hustonPart === "" ? "" : ` Also: ${parsed.hustonPart}.`}`.slice(0, ASK_LIMITS.maxNeedsChars);
         await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: asked, understood: seen, needs, where: `${pageName} (${body.page}), the catalog's prices` }), { expirationTtl: ASK_LIMITS.holdSeconds });
-        return reply(200, { ok: true, outcome: "big", message: overMessage(found.itemWord), understood: seen, needs });
+        return reply(200, { ok: true, outcome: "big", message: overMessage(found.itemWord), words: asked, understood: seen, needs });
       }
       if (checked.isError || found.state !== "ok") return reject(found.state === "invalid" ? found.problem : found.state === "refused" ? (found.problems[0] ?? checked.text) : checked.text);
       const others = parsed.photos.length > 0 || parsed.hustonPart !== "" || parsed.pages.some((path) => path !== found.catalogPath);
@@ -742,7 +742,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const section = body.block === null ? undefined : (structure?.sections.find((entry) => entry.key === String(body.block))?.title ?? data.layout?.entries.find((entry) => entry.key === String(body.block))?.title);
     await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: asked, understood: parsed.understood, needs: parsed.needs, where: `${pageName} (${body.page})${section ? `, the ${section} section` : ""}` }), { expirationTtl: ASK_LIMITS.holdSeconds });
     const allowance = deps.big ? await deps.big.allowance() : null;
-    return reply(200, { ok: true, outcome: "big", message: "This needs Huston Logic to build.", understood: parsed.understood, ...(parsed.needs === "" ? {} : { needs: parsed.needs }), ...(allowance ? { bigBuild: allowance } : {}) });
+    return reply(200, { ok: true, outcome: "big", message: "This needs Huston Logic to build.", words: asked, understood: parsed.understood, ...(parsed.needs === "" ? {} : { needs: parsed.needs }), ...(allowance ? { bigBuild: allowance } : {}) });
   }
 
   const toBase64 = (bytes: Uint8Array): string => {

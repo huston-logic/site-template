@@ -383,7 +383,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     // The site never takes a [[placeholder]].
     await page.keyboard.type("[[Ask Sam]]");
     await press(card.getByRole("button", { name: "Done", exact: true }), touch);
-    await expect(card.getByRole("alert")).toHaveText("Something in this change doesn't fit. Send this to Huston Logic.");
+    await expect(card.getByRole("alert")).toHaveText("Something in this change doesn't fit. Send to a person.");
     await press(card.getByRole("button", { name: "Cancel", exact: true }), touch);
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(0);
   });

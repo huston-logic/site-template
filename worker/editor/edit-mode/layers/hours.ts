@@ -1067,7 +1067,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
         if (!sh.open) return;
         lineClear();
         if (Array.isArray(res.changed) && res.changed.length === 0) { lineSay("Your site already says that, so nothing changed."); return; }
-        lineSay("Done: " + res.closure + ". That one didn't use a credit." + (res.showsHours === false ? " " + NO_HOURS_SHOWN : ""), true);
+        lineSay("Done: " + res.closure + ". That one didn't use an ask." + (res.showsHours === false ? " " + NO_HOURS_SHOWN : ""), true);
         hr.undo = button("Undo", "", function () {
           stepHistory("undo").then(function (r) {
             if (!sh.open) return;
