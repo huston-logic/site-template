@@ -1,6 +1,7 @@
 import { Container } from "@/components/hl/Container";
 import { TextLink } from "@/components/hl/TextLink";
 import { Text } from "@/components/ui/Text";
+import { bookingIsOpen } from "@/booking/open";
 import { bookingWords } from "@/content/booking";
 import { lengthText, priceParts } from "@/lib/booking-flow";
 import { field } from "@/edit-mode/markers";
@@ -49,7 +50,7 @@ function GetInTouch({ contact }: { contact: BookingView["contact"] }) {
 export function BookingBlock({ content, anchor, headingId, labelId, booking }: BlockProps<ContentOf<typeof bookingDefinition.fields>>) {
   if (booking === undefined) return null;
   const { settings, currency, contact } = booking;
-  const open = settings.taking && settings.services.length > 0;
+  const open = bookingIsOpen(settings);
   return (
     <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>

@@ -233,6 +233,8 @@ export type BlockDefinition<F extends Fields = Fields> = {
   collection?: CollectionKind;
   /** A list block that shows its own empty text, so it stays on the page (and in the picker) with no items. */
   showsWhenEmpty?: true;
+  /** A block with a heading, title or headline that names no `<section>` of its own (no `labelId` in its component), so its words never count as a region's name. */
+  noRegion?: true;
   /**
    * For a site's own section: which of the owner's jobs it answers (`Need` in src/edit-mode/jobs.ts), such as `["faq"]` for a list of
    * questions, so Quick changes and New offer that job and bring the owner here. `"hours"` says it draws the business's opening hours, its
