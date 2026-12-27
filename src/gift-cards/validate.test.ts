@@ -15,8 +15,8 @@ describe("validateGiftCards", () => {
     assert.deepEqual(validateGiftCards(exampleGiftCards, on), []);
   });
 
-  test("the committed file passes with payments off (selling is false)", () => {
-    const data: unknown = JSON.parse(readFileSync(new URL("../content/gift-cards.json", import.meta.url), "utf8"));
+  test("the file a new site starts with passes with payments off (selling is false)", () => {
+    const data: unknown = JSON.parse(readFileSync(new URL("../../worker/editor/fixtures/src/content/gift-cards.json", import.meta.url), "utf8"));
     assert.deepEqual(validateGiftCards(data, off), []);
   });
 
