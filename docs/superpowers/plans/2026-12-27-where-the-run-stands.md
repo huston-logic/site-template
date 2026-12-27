@@ -14,7 +14,7 @@ Brief: Grant's message of 27 December. Design: `docs/superpowers/specs/2026-12-2
 - The questionnaire (hustonlogic.com, step 2B): design, plan and shared shapes pushed on
   `claude/start-questionnaire-1`.
 
-## In flight (10:00 UTC)
+## In flight (08:55 UTC)
 
 Another session ("Template port across three client sites") merged pull request 149 at 08:08 UTC: its guard
 (`scripts/owner-edits.mjs`) and its fixtures are in `main` and merged into this run's branches. This run's first
