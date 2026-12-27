@@ -1,6 +1,7 @@
 // The ask box (design A3 to A11): one owner ask in, one outcome out. The AI only ever picks offered field ids; the Worker maps them
 // to build 1's pointers and saves them through the draft path (`editApplyAsk`), so it has no route to publish, to another page, to a
 // pointer the field list did not offer or to any tool beyond the three. Credits are taken before the call and checked in code.
+import type { Mark } from "../../../../src/lib/marks.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
 import { formatDates, isDay } from "../../../../src/settings/special-hours.ts";
 import { todayIn } from "../../../../src/settings/notice.ts";
@@ -332,21 +333,21 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const data: EditStateData = state.data;
     if (!data.page) return refused(NO_PAGE);
     const removedKeys = new Set((data.layout?.entries ?? []).filter((entry) => entry.removed).map((entry) => entry.key));
-    let found: { label: string; kind: string; max: number; min: number; live: unknown } | null = null;
+    let found: { label: string; kind: string; max: number; min: number; live: unknown; marks?: readonly Mark[] } | null = null;
     for (const block of withoutTakenOut(data)) {
       if (removedKeys.has(String(block.index))) continue;
       for (const field of block.fields) {
         if (`/blocks/${block.index}/content${field.pointer}` !== pointer) continue;
-        found = { label: field.label, kind: field.kind, max: field.kind === "text" ? field.max : 0, min: field.kind === "text" ? field.min : 0, live: field.value };
+        found = { label: field.label, kind: field.kind, max: field.kind === "text" ? field.max : 0, min: field.kind === "text" ? field.min : 0, live: field.value, marks: field.kind === "text" ? field.format : undefined };
       }
     }
     if (found === null) return refused("Those words can't be changed here.");
     if (found.kind !== "text") return refused(SUGGEST_NOT_TEXT);
     const draft = data.draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
     const value = draft ? draft.value : found.live;
-    const current = typedWords(typed, found.max) ?? (typeof value === "string" ? value : "");
+    const current = typedWords(typed, found.max, found.marks) ?? (typeof value === "string" ? value : "");
     if (current.trim() === "") return refused(SUGGEST_EMPTY);
-    const field: SuggestField = { label: found.label, max: found.max, min: found.min, current };
+    const field: SuggestField = { label: found.label, max: found.max, min: found.min, current, marks: found.marks };
 
     const prompt = buildSuggestPrompt({ style: style as SuggestStyle, field, voice: await voiceGuide(), context: await editor.aiContext(owner) });
     const key = await ownerKey(owner.email);

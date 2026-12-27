@@ -134,7 +134,7 @@ test("the call has two strict tools, the ask's call shape and the field as data"
   assert.equal(body.temperature, undefined);
   assert.match(body.system[0].text, /one piece of text/);
   const data = JSON.parse(String(/<page_data>(.*)<\/page_data>/s.exec(body.messages[0].content)?.[1]));
-  assert.deepEqual(data, { field: { label: "Headline", kind: "text", max: data.field.max, min: 1, current: "Things done well" } });
+  assert.deepEqual(data, { field: { label: "Headline", kind: "text", max: data.field.max, min: 1, marks: ["bold", "accent"], current: "Things done well" } });
   assert.doesNotMatch(body.messages[0].content, /owner_ask/);
 });
 

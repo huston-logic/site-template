@@ -104,6 +104,9 @@ const HOURS_TOOL_TEXT = `- ${HOURS_TOOL}: use it when the owner says the busines
 /** The number of tools, in words, for the first paragraph. */
 const TOOL_COUNTS = ["", "", "", "three", "four", "five", "six", "seven", "eight"];
 
+/** Which formatting words may hold, said per field (build 13, Format): the data names each field's `marks`, as the content check will judge them. */
+export const MARKS_RULE = "Plain text only, except the formatting named in a field's \"marks\": bold is **words**, italic is *words*, accent is ==words==, link is [words](address), newline is a line break and list is lines that start with \"- \". A field with no \"marks\" takes plain words. Keep the formatting the words already have. Write a link only with an address that is already in the words or that the owner gave. No HTML and no [[double brackets]].";
+
 /** Said only when the ask names a tapped field (build 11): what "this" means. The mark is data, never an instruction. */
 export const TAPPED_RULE = "A field marked \"tapped\": true in <page_data> is the one the owner tapped before typing the ask, so \"this\" in the ask means that field.";
 
@@ -116,7 +119,7 @@ ${structural ? `${SECTION_TOOLS}\n${CANNOT_TOOL_WITH_SECTIONS}` : CANNOT_TOOL}${
 
 Rules for the words you write:
 - Change only the fields you were offered, by their ids. Change only what the ask needs; leave every other field alone.
-- Plain text only. The only formatting allowed is **bold** with two asterisks. No HTML, no markdown links, no line breaks, no [[double brackets]].
+- ${MARKS_RULE}
 - Never invent facts, prices, dollar amounts, statistics, credentials, client names or quotes. If the ask needs a fact you do not have, ask the owner for it.
 - Keep each field within its max length. Keep the meaning unless the owner asks you to change it.
 - Write as one person in the first person ("I"). Never "we", "our team" or "hundreds of clients". Avoid "digital transformation", "unlock", "leverage", "synergy" and "AI-powered".
@@ -160,7 +163,7 @@ export function buildPrompt(input: PromptInput): BuiltPrompt {
       const words = image ? (isObject(current) && typeof current.alt === "string" ? current.alt : "") : typeof current === "string" ? current : "";
       const tapped = input.tapped !== undefined && input.tapped === `/blocks/${block.index}/content${field.pointer}`;
       if (tapped) tappedSeen = true;
-      return { id, label: field.label, kind: image ? "photo description" : "text", max: image ? field.altMax : field.max, required: field.required, current: words, ...(tapped ? { tapped: true } : {}) };
+      return { id, label: field.label, kind: image ? "photo description" : "text", max: image ? field.altMax : field.max, required: field.required, ...(field.kind === "text" && field.format !== undefined ? { marks: field.format } : {}), current: words, ...(tapped ? { tapped: true } : {}) };
     }),
   }));
   const pageData = safe({ path: input.path, blocks });
