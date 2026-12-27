@@ -1,0 +1,36 @@
+name: Busy owner
+
+# Every page of the busy owner's copy under Lighthouse (docs/PROCESS.md rule 21). The required `lighthouse` job audits only its four
+# heaviest pages, because it has 15 minutes. NOT a required check: it reports. Not run for an owner's own publish (change/...), which
+# changes no code.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: busy-owner-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  busy-owner:
+    if: ${{ !startsWith(github.head_ref, 'change/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Uses the Google Chrome preinstalled on ubuntu-latest; no browser is downloaded.
+      - name: Lighthouse on every page a busy owner leaves
+        run: npm run check:busy -- --stage lighthouse --all-pages

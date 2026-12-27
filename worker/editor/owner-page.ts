@@ -6,6 +6,7 @@ import { escapeHtml } from "../html.ts";
 import type { ConnectionRow } from "./connections.ts";
 import type { AskUsage } from "./edit-mode/ask/contract.ts";
 import type { ChangeView, ProposalView, UploadView } from "./views.ts";
+import { STOPPED_TOLD, STOPPED_UNTOLD, TAKEN_BACK, TAKEN_BACK_NEUTRAL } from "./words.ts";
 import { NUDGE_SMALL, type Nudge } from "../../src/nudges/rules.ts";
 import { AGENCY_NAME } from "./words.ts";
 
@@ -52,6 +53,8 @@ export interface HomeData extends PageBase {
   /** null when the list could not be read. */
   proposals: ProposalView[] | null;
   changes: ChangeView[] | null;
+  /** The published change whose edits this owner still has in Edit mode, if any: only that one can be said to be in their changes. */
+  held?: number | null;
   /** Omitted: the page has no uploads section. */
   uploads?: UploadsSection;
   /** True while Edit mode is on: the page offers the "Edit this site" link. */
@@ -326,7 +329,7 @@ function postForm(action: string, fields: Record<string, string>, label: string,
 
 const STATE_WORDS: Record<ChangeView["state"], string> = {
   checking: "Being checked, not live yet",
-  stuck: "Stuck: a check found a problem, not live",
+  stuck: STOPPED_UNTOLD,
   "going live": "Passed its checks, going live",
   live: "Live",
   stopped: "Stopped before it went live",
@@ -377,20 +380,21 @@ function proposalCard(proposal: ProposalView): string {
 </li>`;
 }
 
-function changeItem(change: ChangeView): string {
+function changeItem(change: ChangeView, held: number | null): string {
   const times =
     change.state === "live" && change.liveAt
       ? `Published ${time(change.publishedAt)}, live ${time(change.liveAt)}.`
       : `Published ${time(change.publishedAt)}.`;
-  const failed = change.state === "stuck" && change.failedChecks && change.failedChecks.length > 0 ? `<p>Failed: ${e(change.failedChecks.join(", "))}</p>` : "";
+  // A stopped change is Huston Logic's to sort out, so the owner reads what happened and nothing to do; the button stays.
+  const words =
+    change.state === "stuck" && change.told === true ? STOPPED_TOLD : change.state === "stopped" && change.closedByOther === true && change.told !== undefined ? (change.change === held ? TAKEN_BACK : TAKEN_BACK_NEUTRAL) : STATE_WORDS[change.state];
   const label = changeAction(change);
   const action = label ? postForm("/owner/undo", { change: String(change.change) }, label, false) : "";
   return `<li class="row" data-state="${e(change.state.replace(" ", "-"))}">
 <h3>Change ${e(String(change.change))}: ${e(change.title)}</h3>
 <p><span class="tag">${e(STATE_TAGS[change.state])}</span></p>
-<p>${e(STATE_WORDS[change.state])}</p>
+<p>${e(words)}</p>
 <p class="muted">${times}</p>
-${failed}
 ${action ? `<div class="actions">${action}</div>` : ""}
 </li>`;
 }
@@ -562,7 +566,7 @@ export function renderOwnerHome(data: HomeData): string {
       ? `<p class="quiet">The list of changes could not be loaded right now. Try again in a minute.</p>`
       : data.changes.length === 0
         ? `<p class="quiet">No changes yet.</p>`
-        : `<div class="panel"><ol class="list" role="list">${data.changes.map(changeItem).join("\n")}</ol></div>`;
+        : `<div class="panel"><ol class="list" role="list">${data.changes.map((change) => changeItem(change, data.held ?? null)).join("\n")}</ol></div>`;
   const tiles = homeTiles(data.editMode === true, `${nudgeCard(data.nudges ?? [])}${data.editMode === true ? quickCard(data.jobs ?? []) : ""}`);
   const ask = data.ask ? askSection(data.ask) : "";
   const body = `<h1>Your site</h1>

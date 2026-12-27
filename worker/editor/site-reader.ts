@@ -1,4 +1,5 @@
 import { siteConfig } from "../../site.config.ts";
+import { isOwnerWritable } from "../../src/settings/owner-writable.ts";
 import { PAGE_FILE_RE, fileForPath, pathForFile, type AnyBlockDefinition } from "../../src/blocks/schema.ts";
 import type { PageFile } from "../../src/blocks/validate.ts";
 import type { Palette } from "../../src/brand/contrast-pairs.ts";
@@ -353,6 +354,7 @@ export function settingsFilesFor(after: ReadonlyMap<string, unknown>, touched: r
  */
 export function isCommittablePath(path: string, fixedBrand = false): boolean {
   if (fixedBrand && (path === settingsPath("brand") || GENERATED_BRAND_FILES.includes(path))) return false;
+  if (!isOwnerWritable(path)) return false;
   const item = ITEM_FILE.exec(path);
   if (item !== null) return SLUG_RE.test(item[2] ?? "");
   const form = FORM_FILE.exec(path);

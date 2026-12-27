@@ -1,0 +1,68 @@
+// The one list of what an owner can do (src/edit-mode/abilities.ts) against the draft code's own lists: a tap that is on no entry, or an
+// entry that says neither how the busy owner proves it nor why it does not, fails here.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { ABILITIES, abilitiesFor } from "../../src/edit-mode/abilities.ts";
+import { POINTER_FAMILIES } from "./edit-mode/drafts.ts";
+import { ASK_POSTS, POSTS } from "./edit-mode/routes.ts";
+import { DRAFT_BODY, FAMILY_TAPS, NOT_TAPS, TAP_KEYS, TAP_ROUTES, tapKeyOf } from "./edit-mode/tap-keys.ts";
+import { BY_CHAT } from "./busy-owner/recipes.ts";
+import { SESSIONS, SESSION_NAMES, recipesAsked } from "./busy-owner/session.ts";
+
+const HOW = "Add it to src/edit-mode/abilities.ts, with a recipe in worker/editor/busy-owner/recipes.ts or the reason it has none.";
+
+test("every tap the draft code takes is on the list of abilities", () => {
+  assert.deepEqual(TAP_KEYS.filter((key) => abilitiesFor(key).length === 0), [], HOW);
+  assert.deepEqual(ABILITIES.flatMap((ability) => ability.tap.filter((key) => !TAP_KEYS.includes(key))), [], "These taps are not in the draft code any more.");
+});
+
+test("every ability has a recipe that exists, or a reason of at least 20 letters", () => {
+  for (const ability of ABILITIES) {
+    assert.ok(ability.tap.length > 0 && ability.does.length > 0, ability.id);
+    if ("none" in ability.busy) assert.ok(ability.busy.none.length >= 20, `${ability.id}: say why the busy owner never does it.`);
+  }
+  assert.equal(new Set(ABILITIES.map((ability) => ability.id)).size, ABILITIES.length, "two abilities share an id");
+  for (const session of SESSION_NAMES) {
+    const played = SESSIONS[session].map(([name]) => name);
+    assert.deepEqual(recipesAsked(session).filter((name) => !played.includes(name)), [], `the ${session} session has no recipe of this name (recipes.ts, SESSIONS)`);
+    assert.deepEqual(played.filter((name) => name !== BY_CHAT && !recipesAsked(session).includes(name)), [], `no ability asks the ${session} session for this recipe`);
+  }
+});
+
+test("every route that takes a post is a tap, or says why it is not", () => {
+  const known = [...TAP_ROUTES, ...Object.keys(NOT_TAPS)];
+  assert.deepEqual([...POSTS].filter((route) => !known.includes(route)), [], "A new route: put it in TAP_ROUTES or NOT_TAPS (worker/editor/edit-mode/tap-keys.ts).");
+  assert.deepEqual(known.filter((route) => !POSTS.has(route)), []);
+  // An ask lands through the same draft methods as the taps.
+  assert.ok([...ASK_POSTS].every((route) => route === "ask" || route.startsWith("ask/")));
+});
+
+const sourceOf = (file: string): string => readFileSync(new URL(`./edit-mode/${file}`, import.meta.url), "utf8");
+
+test("the draft takes a pointer only through the table the taps are read from", () => {
+  assert.deepEqual(Object.keys(FAMILY_TAPS).sort(), Object.keys(POINTER_FAMILIES).sort(), "name the taps of the new kind of pointer in FAMILY_TAPS (worker/editor/edit-mode/tap-keys.ts)");
+  for (const [family, taps] of Object.entries(FAMILY_TAPS)) assert.ok(taps.length > 0, family);
+  const drafts = sourceOf("drafts.ts");
+  const locate = /^function locate\([\s\S]*?^}/m.exec(drafts)?.[0] ?? "";
+  assert.ok(locate.includes("POINTER_FAMILIES"));
+  assert.deepEqual(locate.match(/\bif\b/g), ["if"], "`locate` only goes through POINTER_FAMILIES: a new kind of pointer is an entry there, never a branch here");
+  const table = /^export const POINTER_FAMILIES = [\s\S]*?^} satisfies/m.exec(drafts)?.[0] ?? "";
+  for (const [, name] of drafts.matchAll(/^(?:async )?(?:function|const) (locate[A-Z]\w*)/gm)) {
+    const inside = ["locateBody", "locateLogo"].includes(name);
+    assert.ok(inside || table.includes(name), `${name} answers for a pointer but is not in POINTER_FAMILIES (drafts.ts)`);
+  }
+});
+
+test("every option of the draft route is named, with the tap it is", () => {
+  const route = /case "draft":[\s\S]*?case "closure":/.exec(sourceOf("routes.ts"))?.[0] ?? "";
+  const read = [...new Set([...route.matchAll(/\bbody\.(\w+)|"(\w+)" in body/g)].map((match) => match[1] ?? match[2]))];
+  assert.deepEqual(read.sort(), Object.keys(DRAFT_BODY).sort(), "name it in DRAFT_BODY (worker/editor/edit-mode/tap-keys.ts), with its tap or null");
+});
+
+test("a pointer that is not on the list is never given a name", () => {
+  assert.equal(tapKeyOf("/", "/blocks/2/content/items/0/title", "text"), "set section text");
+  assert.equal(tapKeyOf("/", "/blocks/2/content/items/0/hidden"), "set listed hidden");
+  assert.equal(tapKeyOf("settings:pricing", "/exact/a-ring"), "set pricing /exact/<piece>");
+  assert.throws(() => tapKeyOf("settings:business", "/founder"), /not on the list of taps/);
+});

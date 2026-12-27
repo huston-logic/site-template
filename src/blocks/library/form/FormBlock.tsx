@@ -12,7 +12,7 @@ import type { formDefinition } from "./definition";
  * One form in a panel. The client component gets `viewProps` only, so a download form's link never reaches the browser:
  * it is mailed after the submission (docs/superpowers/specs/2026-11-25-forms-and-downloads-design.md, R9).
  */
-export function FormBlock({ content, variant, anchor, headingId }: BlockProps<ContentOf<typeof formDefinition.fields>>) {
+export function FormBlock({ content, variant, anchor, headingId, labelId }: BlockProps<ContentOf<typeof formDefinition.fields>>) {
   const definition = formById(content.form);
   if (definition === null) return null;
   const beside = variant === "beside";
@@ -33,7 +33,7 @@ export function FormBlock({ content, variant, anchor, headingId }: BlockProps<Co
   const hasText = Boolean(content.heading || content.intro);
   const view = <FormView {...viewProps(content.form, definition)} noScriptEmail={providers.email} />;
   return (
-    <section id={anchor} aria-labelledby={content.heading ? headingId : undefined} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={content.heading ? labelId : undefined} className="scroll-mt-24">
       <Container>
         {beside ? (
           <div className="grid items-start gap-12 split:grid-cols-[5fr_7fr] split:gap-12">

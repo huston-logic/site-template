@@ -6,6 +6,7 @@ import type { UploadStore } from "../uploads/store.ts";
 import type { CertificateDesk } from "./certificates.ts";
 import type { DraftMethods } from "./edit-mode/drafts.ts";
 import type { GitHub } from "./github.ts";
+import type { Notify } from "./stopped-watch.ts";
 import type { ChangeView, ProposalView, UploadView } from "./views.ts";
 
 export type { ChangeView, ProposalView, UploadView };
@@ -40,6 +41,8 @@ export interface EditorDeps {
   paymentsCurrency?: PaymentCurrency | null;
   /** Whether the calendar is connected (`booking` in site.config.ts); missing means it follows site.config.ts. Booking can be turned on only while it is true. */
   calendarOn?: boolean;
+  /** Emails Huston Logic that a change was stopped (stopped-email.ts); absent where no email is ever sent. */
+  notify?: Notify;
   /** Reads and uses gift certificates; absent when the site does not accept certificates at booking (or has no Stripe key). */
   certificates?: CertificateDesk;
 }
@@ -62,6 +65,8 @@ export interface Editor extends DraftMethods {
   preview(proposalId: string): Promise<ToolResult>;
   publish(proposalId: string, confirmation: string, owner: Owner): Promise<ToolResult>;
   status(change: number): Promise<ToolResult>;
+  /** The 5-minute timer's look at the change in flight (watch.ts): GitHub is asked only while there is one. */
+  watchChange(): Promise<void>;
   recent(): Promise<ToolResult<ChangeView[]>>;
   /** `rows` adds `changes` to the data: what the undo does, one row per thing in the owner's words (Edit mode's review). The chat never asks for it. */
   undo(change: number, owner: Owner, options?: { rows?: boolean }): Promise<ToolResult>;

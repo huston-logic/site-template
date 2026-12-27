@@ -9,11 +9,11 @@ import type { ContentOf } from "@/blocks/schema";
 import type { highlightsDefinition } from "./definition";
 
 /** A titled list of items (docs/STYLE-GUIDE.md §7.21): a grid, fading dividers, no cards. */
-export function HighlightsBlock({ content, variant, anchor, headingId }: BlockProps<ContentOf<typeof highlightsDefinition.fields>>) {
+export function HighlightsBlock({ content, variant, anchor, headingId, labelId }: BlockProps<ContentOf<typeof highlightsDefinition.fields>>) {
   // Three columns only when there are three or more items, so two never sit beside an empty column.
   const three = variant === "three-column" && content.items.length >= 3;
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")} {...arrive("rise")}>
           <Text>{content.heading}</Text>

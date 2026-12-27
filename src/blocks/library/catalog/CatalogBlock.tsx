@@ -25,14 +25,14 @@ const FIRST_ROW = { grid: 4, showcase: 3 } as const;
  * the cards after the 24th are hidden by the stylesheet before first paint, so nothing shifts when the island starts.
  * The renderer leaves the block out while no piece is visible.
  */
-export function CatalogBlock({ content, variant, anchor, headingId, catalog }: BlockProps<ContentOf<typeof catalogDefinition.fields>>) {
+export function CatalogBlock({ content, variant, anchor, headingId, labelId, catalog }: BlockProps<ContentOf<typeof catalogDefinition.fields>>) {
   if (catalog === undefined || catalog.pagePath === null) return null;
   const kind = variant === "showcase" ? "showcase" : "grid";
   const { settings, pricing, pagePath } = catalog;
   const gridId = `${headingId}-grid`;
   const moreId = `${headingId}-more`;
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

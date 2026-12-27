@@ -14,11 +14,11 @@ import type { eventListDefinition } from "./definition";
  * The upcoming events of the Events collection, soonest first. Judged at build time in the site's time zone: an event
  * that has passed leaves at the next publish. With none coming up the block shows its own empty text.
  */
-export function EventListBlock({ content, variant, anchor, headingId, items }: BlockProps<ContentOf<typeof eventListDefinition.fields>>) {
+export function EventListBlock({ content, variant, anchor, headingId, labelId, items }: BlockProps<ContentOf<typeof eventListDefinition.fields>>) {
   const events = upcomingEvents(items, nowIn(siteConfig.business.timeZone, new Date()));
   const cards = variant === "cards";
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

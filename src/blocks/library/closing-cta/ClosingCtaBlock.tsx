@@ -7,9 +7,9 @@ import type { ContentOf } from "@/blocks/schema";
 import type { closingCtaDefinition } from "./definition";
 
 /** Closing call to action: not a band; the renderer's seam glow blends it into the page. Left-aligned. */
-export function ClosingCtaBlock({ content, anchor, headingId }: BlockProps<ContentOf<typeof closingCtaDefinition.fields>>) {
+export function ClosingCtaBlock({ content, anchor, headingId, labelId }: BlockProps<ContentOf<typeof closingCtaDefinition.fields>>) {
   return (
-    <section id={anchor} aria-labelledby={headingId} className="relative scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="relative scroll-mt-24">
       <Container className="relative z-10">
         <h2 id={headingId} className="max-w-heading font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

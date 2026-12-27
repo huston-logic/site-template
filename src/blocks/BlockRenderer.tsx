@@ -11,6 +11,8 @@ import { getCatalog } from "@/lib/catalog";
 import { getItems } from "@/lib/collections";
 import { getBooking } from "@/lib/booking";
 import { getGiftCards } from "@/lib/gift-cards";
+import { formById } from "@/lib/forms";
+import { bookingIsOpen } from "@/booking/open";
 import { chrome } from "@/content/chrome";
 import { todayIn } from "@/settings/notice";
 import { BOOKING_BLOCK } from "@/booking/schema";
@@ -20,6 +22,7 @@ import { WithArrive } from "@/motion/arrive-slot";
 import { EnterObserver } from "./EnterObserver";
 import { registry } from "./definitions";
 import { spacingFor } from "./rhythm";
+import { regionHeading } from "./region-heading";
 import { pageSequence } from "./sequence";
 import { siteConfig } from "../../site.config";
 import type { AnyBlockDefinition, BlockInstance } from "./schema";
@@ -51,6 +54,8 @@ type BlockViewProps = {
   giftCards?: GiftCardView;
   /** The settings the booking block reads: the renderer takes the site's, the showcase passes the example. */
   booking?: BookingView;
+  /** True when a section above this one has the same heading (sequence.ts): this one is then no landmark of its own. */
+  repeats?: boolean;
   /** The block's index in the page file (not its place on the rendered page); Edit mode marks it so an edit finds its block. */
   fileIndex?: number;
 };
@@ -59,7 +64,7 @@ type BlockViewProps = {
  * One block in its wrapper, which owns the spacing (rhythm.ts), the glows and the entrance motion, so a block's
  * component carries none of those. The page renderer and the /blocks showcase both build blocks with this.
  */
-export function BlockView({ block, index, previous, primary, items = [], page, business, marked, catalog, giftCards, booking, fileIndex }: BlockViewProps) {
+export function BlockView({ block, index, previous, primary, items = [], page, business, marked, catalog, giftCards, booking, repeats, fileIndex }: BlockViewProps) {
   const def = definitions.get(block.type);
   const Component = blockComponents[block.type] as ComponentType<AnyProps> | undefined;
   if (!def || !Component) throw new Error(`The block type "${block.type}" has no definition or component.`);
@@ -70,7 +75,7 @@ export function BlockView({ block, index, previous, primary, items = [], page, b
     <div className={`relative ${spacingFor(def, index, previous)}`} data-block={block.type} {...blockMark(fileIndex)} {...hidMark(hiddenLists(block.content))} data-motion={animated ? "enter" : undefined}>
       {def.placement.position === "first" ? <Glow variant="green" className="hl-glow-hero" /> : null}
       {def.placement.position === "last" ? <Glow variant="seam" className="hl-glow-closing" /> : null}
-      <Component content={withoutHidden(block.content)} variant={block.variant ?? def.variants[0]?.name ?? "default"} anchor={anchor} headingId={headingId} primary={primary} items={items} page={page} business={business} marked={marked} catalog={catalog} giftCards={giftCards} booking={booking} />
+      <Component content={withoutHidden(block.content)} variant={block.variant ?? def.variants[0]?.name ?? "default"} anchor={anchor} headingId={headingId} labelId={repeats ? undefined : headingId} primary={primary} items={items} page={page} business={business} marked={marked} catalog={catalog} giftCards={giftCards} booking={booking} />
     </div>
   );
 }
@@ -89,13 +94,19 @@ export function BlockRenderer({ blocks, page, path, own }: { blocks: readonly Bl
   const catalog = blocks.some((block) => isCatalogBlock(block.type)) ? getCatalog() : undefined;
   const giftCards = blocks.some((block) => block.type === GIFT_CARD_BLOCK) ? getGiftCards() : undefined;
   const booking = blocks.some((block) => block.type === BOOKING_BLOCK) ? (getBooking() ?? undefined) : undefined;
+  // What the sections that can show something else show in this build, so only a heading that is on the page counts as a name taken.
+  const shows = {
+    bookingOpen: booking && bookingIsOpen(booking.settings),
+    giftCardsOpen: giftCards?.settings.selling,
+    formDraws: (id: unknown) => typeof id === "string" && formById(id) !== null,
+  };
   // Which sections show, judged once at build time in the site's time zone (sequence.ts). A build that carries Edit mode marks keeps an empty stand-in for each section left out, for the editor's bar.
-  const sequence = pageSequence(blocks, definitions, { today: todayIn(siteConfig.business.timeZone, new Date()), marks: EDIT_MARKERS, endedWord: chrome.endedWord, itemsOf: own ? own.items : getItems });
+  const sequence = pageSequence(blocks, definitions, { today: todayIn(siteConfig.business.timeZone, new Date()), marks: EDIT_MARKERS, endedWord: chrome.endedWord, itemsOf: own ? own.items : getItems, headingOf: (block, def) => regionHeading(block, def, shows) });
   return (
     <div className="relative overflow-x-clip" {...(path === undefined ? {} : pageMark(path))}>
       {sequence.map((slot) => {
         if ("gone" in slot) return <div key={`gone-${slot.gone.fileIndex}`} {...goneMark(slot.gone.fileIndex, slot.gone.name, slot.gone.ended)} />;
-        const { block, items, fileIndex, index, previous } = slot.shown;
+        const { block, items, fileIndex, index, previous, repeats } = slot.shown;
         return (
           <BlockView
             key={index}
@@ -103,6 +114,7 @@ export function BlockRenderer({ blocks, page, path, own }: { blocks: readonly Bl
             index={index}
             fileIndex={fileIndex}
             previous={previous}
+            repeats={repeats}
             primary={index === 0}
             items={items}
             page={page}

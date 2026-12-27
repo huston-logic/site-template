@@ -43,6 +43,7 @@ import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/ed
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
 import { log } from "../../env.ts";
 import { GitHubError } from "../github.ts";
+import { LOOK_AGAIN, STOPPED_TOLD, STOPPED_UNTOLD, TAKEN_BACK, TAKEN_BACK_NEUTRAL, TAKEN_BACK_OWN, WAITING_LINE } from "../words.ts";
 import { isObject } from "../json.ts";
 import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
 import { ruleRefusal, type RuleSite } from "./own-rules.ts";
@@ -115,6 +116,8 @@ const DRAFT_TTL = 2_592_000;
 const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const NAME_MAX = 60;
 const PUBLISHING = "Wait until your last publish is live, then change the sections.";
+/** Why adding, moving and removing wait: a change is going live, or it was stopped before it got there. */
+const publishingWhy = (draft: Draft): string => (draft.published?.stuck === true ? WAITING_LINE : PUBLISHING);
 const UPLOAD_SRC_RE = /^upload:[a-z0-9]{8}$/;
 /** Every upload named anywhere in a piece of JSON. */
 const UPLOAD_SRCS_RE = /upload:[a-z0-9]{8}/g;
@@ -172,7 +175,7 @@ interface Draft {
   /** Collection items the owner added or took out (build 9, T1). */
   items: Items;
   review?: string;
-  published?: { change: number; edits: Edit[] };
+  published?: { change: number; edits: Edit[]; /** It was stopped before it went live (build 13, 4.4). */ stuck?: true };
   /** The last ask box answer's edits (and layout), so "Drop last ask" can put things back. Cleared by a discard or a publish. */
   lastAsk?: { items: AskItem[]; layout?: AskLayout; /** A plan (build 9): one history step, named by its time; Drop last ask undoes that step. */ plan?: { step: string; count: number } };
   /** The look being tried, when the owner tried one and has not changed a brand color or font by hand since. */
@@ -397,12 +400,19 @@ export interface EditStateData {
   timed: { auto: boolean };
   /** The date it is for the business (YYYY-MM-DD in its time zone), so a day picked or typed in the editor means the same day here. */
   today: string;
-  draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[] } | null; lastAsk: { count: number } | null; changes?: ChangeRow[] };
+  draft: { edits: Edit[]; count: number; review: string | null; published: { change: number; edits: Edit[]; stuck?: true } | null; lastAsk: { count: number } | null; changes?: ChangeRow[] };
   /** What Undo and Redo would do now, in plain words (build 9, F1); null when there is nothing to undo or redo. */
   history: HistoryLabels;
-  /** Set once, when a published change reaches live, stopped or stuck and its edits stop being shown as publishing. */
-  publishedDone: { change: number; state: string } | null;
-  change: { change: number; state: string; title: string } | null;
+  /**
+   * Set once, when a published change is done with: live, or closed before it got there. `restored` says its changes are back in
+   * the draft, and `line` is then what the owner reads. A stopped change that could still go live is not done with.
+   */
+  publishedDone: { change: number; state: string; line?: string; restored?: true } | null;
+  /**
+   * The newest change. While it is stopped, `line` is what the owner reads and `waiting` why sections cannot change. Once someone else
+   * closed it, `line` says so, and `restored` that its changes are in this owner's draft again (a second window learns it here).
+   */
+  change: { change: number; state: string; title: string; line?: string; waiting?: string; restored?: true } | null;
   undoable: boolean;
   uploadsOn: boolean;
   /** The site's menu is fixed (`fixedMenu`): the new page form leaves out "Show it in the menu". */
@@ -723,6 +733,10 @@ export interface DraftDeps {
   discardProposal: (id: string) => Promise<unknown>;
   /** The newest change and the change numbered `wanted`, with their states; null when GitHub cannot be reached. */
   changes: (wanted?: number) => Promise<ChangeView[] | null>;
+  /** That one change's state, in two calls at most; null when it cannot be told. */
+  change: (number: number) => Promise<ChangeView | null>;
+  /** Whether this request saw that change merged: what was kept for it is not needed any more. Missing means no. */
+  landed?: (change: number) => boolean;
   /** The owner's upload inbox for the state answer; null while uploads are off. */
   uploadList: () => Promise<StateUpload[] | null>;
   /** The most a photo upload may weigh, for the logo screen's own check (defaults to the template's). */
@@ -822,6 +836,10 @@ export interface DraftMethods {
   editReview(owner: Owner): Promise<ToolResult<EditReviewData | { problems: string[] } | null>>;
   /** Called after a successful publish: when it was the draft's reviewed proposal, its edits move to "publishing". */
   editPublished(owner: Owner, proposalId: string, change: number): Promise<void>;
+  /** The published change the owner's draft still waits on, when `proposalId` is that draft's own review: a publish must not pass it by if it was closed. */
+  editAwaits(owner: Owner, proposalId: string): Promise<number | null>;
+  /** The published change whose edits this owner still has: kept until it is live, or back in the draft. Null when there is none. */
+  editHeld(owner: Owner): Promise<number | null>;
 }
 
 const NO_DRAFT = "There are no unpublished changes to review.";
@@ -881,6 +899,13 @@ function parseAskLayout(value: Record<string, unknown>): AskLayout | null {
   return { page: value.page, entries, base };
 }
 
+/**
+ * How long after a change's edits were put back an older copy of the draft can still be read (Workers KV shows a write everywhere
+ * within about a minute). In that time the mark on what was kept stops a second restore; after it, a draft that still names the
+ * change is one a slower save wrote back over the restored one, and the edits are put back again.
+ */
+const RESTORE_SETTLES_MS = 120_000;
+
 function parseLook(value: unknown, depth: number): LookRecord | null {
   if (!isObject(value) || typeof value.id !== "string" || typeof value.name !== "string") return null;
   const before = parseEdits(value.before);
@@ -901,7 +926,7 @@ function parseDraft(value: unknown): Draft {
   if (Object.keys(stamps).length > 0) draft.stamps = stamps;
   if (isObject(value.published) && typeof value.published.change === "number") {
     const held = parseEdits(value.published.edits);
-    if (held) draft.published = { change: value.published.change, edits: held };
+    if (held) draft.published = { change: value.published.change, edits: held, ...(value.published.stuck === true ? { stuck: true as const } : {}) };
   }
   if (isObject(value.lastAsk) && Array.isArray(value.lastAsk.items)) {
     const items: AskItem[] = [];
@@ -931,7 +956,8 @@ export const BRAND_TARGET = "settings:brand";
 const isTarget = (value: unknown): value is string => typeof value === "string" && (PAGE_PATH_RE.test(value) || value === BRAND_TARGET || parseDocKey(value) !== null);
 const isPageTarget = (target: string): boolean => PAGE_PATH_RE.test(target);
 
-const META_FIELDS: readonly EditableText[] = [
+/** Exported for the list of taps (tap-keys.ts), as BRAND_FIELDS, FACT_FIELDS and the two action lists below are. */
+export const META_FIELDS: readonly EditableText[] = [
   { pointer: "/title", kind: "text", label: "Title on Google", help: "The blue line people tap.", max: 60, min: 1, required: true, why: "Search results show about 60 characters of a title, so a longer one gets cut off." },
   {
     pointer: "/description",
@@ -954,7 +980,7 @@ const metaFieldsOf = (page: unknown): EditableText[] =>
   META_FIELDS.filter((field) => field.pointer !== "/menu/label" || (isObject(page) && isObject(page.menu) && typeof page.menu.label === "string"));
 
 type BrandField = { pointer: string; label: string; live: string } & ({ kind: "color"; role: "brand" | "accent" } | { kind: "font"; role: FontRole } | { kind: "logo" });
-const BRAND_FIELDS: readonly BrandField[] = [
+export const BRAND_FIELDS: readonly BrandField[] = [
   { pointer: "/colors/brand", label: "Brand color", live: "/colors/green", kind: "color", role: "brand" },
   { pointer: "/colors/accent", label: "Accent color", live: "/colors/rust", kind: "color", role: "accent" },
   { pointer: "/fonts/display", label: "Heading font", live: "/fonts/display", kind: "font", role: "display" },
@@ -1014,7 +1040,7 @@ function whereIs(target: string): string {
 const SPECIAL_POINTER = "/specialHours";
 
 /** The business facts that are not plain text fields: the owner changes each whole (build 8, V2). */
-const FACT_FIELDS = [
+export const FACT_FIELDS = [
   { pointer: "/hours", label: "Opening hours" },
   { pointer: SPECIAL_POINTER, label: "Days off and different hours" },
   { pointer: "/social", label: "Social links" },
@@ -1543,48 +1569,76 @@ function endsTooSoon(page: string, pointer: string, value: unknown, doc: unknown
   return typeof start === "string" && typeof end === "string" && end < start;
 }
 
+/** What `locate` is asked: a target, a pointer in it and a new value, beside the draft so far. */
+type Asked = { registry: readonly AnyBlockDefinition[]; snapshot: Snapshot; page: string; pointer: string; value: unknown; layouts: Layouts; lists: Lists; edits: readonly Edit[]; today: string };
+type PointerFamily = { takes: (asked: Asked) => boolean; find: (asked: Asked) => Located | null };
+
+const isPieceTarget = (page: string): boolean => {
+  const named = parseDocKey(page);
+  return named?.type === "item" && named.kind === "catalog";
+};
+
+/** A video's or an episode's address. */
+function locateItemLink({ snapshot, page, pointer, value }: Asked): Located {
+  const doc = rootOf(snapshot, page);
+  const named = parseDocKey(page);
+  if (named?.type !== "item" || !isObject(doc) || doc.status !== "live") return { ok: false, problem: CANNOT };
+  const problem = linkProblem(named.kind, value);
+  if (problem) return { ok: false, problem };
+  const field: EditableText = { pointer, kind: "text", label: ITEM_LINK[named.kind]?.label ?? "Address", max: ITEM_LINK[named.kind]?.max ?? 300, min: 1, required: true };
+  return { ok: true, field, current: valueAt(doc, pointer), value: String(value).trim() };
+}
+
+/** A document's own field, one of `docEditableFields`. */
+function locateDocField({ snapshot, page, pointer, value, edits }: Asked): Located {
+  const doc = rootOf(snapshot, page);
+  if (isPieceTarget(page) && !isObject(doc)) return { ok: false, problem: PIECE_NOT_YET };
+  const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
+  if (!found || found.kind === "date") return { ok: false, problem: CANNOT };
+  const current = valueAt(doc, pointer);
+  if (found.kind === "body") return locateBody(found, value, current);
+  // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
+  if (isPieceTarget(page) && found.kind === "text") return checkedText(found, value, current);
+  const checked = checkedField(found, value, current);
+  return checked.ok && endsTooSoon(page, pointer, checked.value, doc, edits) ? { ok: false, problem: END_TOO_SOON } : checked;
+}
+
+/**
+ * Every kind of pointer the draft takes, and the only way in: `locate` asks each in turn, and the first that takes the pointer and finds
+ * something answers. A new kind of tap is a new entry here, and tap-keys.ts does not compile until it names that entry's taps, so none can
+ * ship without a line in src/edit-mode/abilities.ts.
+ */
+export const POINTER_FAMILIES = {
+  brand: { takes: ({ page }) => page === BRAND_TARGET, find: ({ snapshot, pointer, value }) => locateBrand(snapshot, pointer, value) },
+  voice: { takes: ({ page }) => page === VOICE_KEY, find: ({ snapshot, pointer, value }) => locateVoice(snapshot, pointer, value) },
+  businessFact: { takes: ({ page, pointer }) => page === BUSINESS_KEY && factField(pointer) !== undefined, find: ({ snapshot, pointer, value, today }) => locateFact(snapshot, pointer, value, today) },
+  notice: { takes: ({ page }) => page === NOTICE_KEY, find: ({ snapshot, pointer, value, today }) => locateNotice(snapshot, pointer, value, today) },
+  pricing: { takes: ({ page }) => page === PRICING_KEY, find: ({ snapshot, pointer, value }) => locatePricing(snapshot, pointer, value) },
+  pieceWhole: { takes: ({ page, pointer }) => isPieceTarget(page) && Boolean(pieceWholeField(pointer)), find: ({ snapshot, page, pointer, value, edits }) => locatePiece(snapshot, page, pointer, value, edits) },
+  itemLink: { takes: ({ page, pointer }) => !isPageTarget(page) && isLinkEdit(page, pointer), find: locateItemLink },
+  docField: { takes: ({ page }) => !isPageTarget(page), find: locateDocField },
+  pageMeta: { takes: () => true, find: ({ snapshot, page, pointer, value }) => locateMeta(snapshot, page, pointer, value) },
+  sectionDesign: { takes: ({ pointer }) => VARIANT_RE.test(pointer), find: ({ registry, snapshot, page, pointer, value }) => locateVariant(registry, snapshot, page, pointer, value) },
+  buttonLook: { takes: ({ pointer }) => pointer.endsWith("/style"), find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => locateStyle(registry, snapshot, page, pointer, value, layouts, lists) },
+  hidden: { takes: ({ pointer }) => isHiddenPointer(pointer), find: ({ registry, snapshot, page, pointer, value, layouts, lists, edits }) => locateHidden(registry, snapshot, page, pointer, value, layouts, lists, edits, CONTACT_PATH, catalogPathIn(snapshot)) },
+  buttonLink: { takes: ({ pointer }) => pointer.endsWith("/href"), find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => locateHref(registry, snapshot, page, pointer, value, layouts, lists) },
+  sectionField: {
+    takes: () => true,
+    find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => {
+      const where = pageField(registry, snapshot, page, pointer, layouts, lists);
+      return where && checkedField(where.field, value, where.current);
+    },
+  },
+} satisfies Record<string, PointerFamily>;
+
 /** The field a pointer names on a live page or in a live document, its current value, and the value checked for shape (build 1's per-field checks). */
 function locate(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts = {}, lists: Lists = {}, edits: readonly Edit[] = [], today = new Date().toISOString().slice(0, 10)): Located {
-  if (page === BRAND_TARGET) return locateBrand(snapshot, pointer, value);
-  if (page === VOICE_KEY) return locateVoice(snapshot, pointer, value);
-  if (page === BUSINESS_KEY && factField(pointer)) return locateFact(snapshot, pointer, value, today);
-  if (page === NOTICE_KEY) return locateNotice(snapshot, pointer, value, today);
-  if (page === PRICING_KEY) return locatePricing(snapshot, pointer, value);
-  if (!isPageTarget(page)) {
-    const doc = rootOf(snapshot, page);
-    const named = parseDocKey(page);
-    if (named?.type === "item" && named.kind === "catalog") {
-      if (pieceWholeField(pointer)) return locatePiece(snapshot, page, pointer, value, edits);
-      if (!isObject(doc)) return { ok: false, problem: PIECE_NOT_YET };
-    }
-    if (isLinkEdit(page, pointer) && named?.type === "item") {
-      if (!isObject(doc) || doc.status !== "live") return { ok: false, problem: CANNOT };
-      const problem = linkProblem(named.kind, value);
-      if (problem) return { ok: false, problem };
-      const link: EditableText = { pointer, kind: "text", label: ITEM_LINK[named.kind]?.label ?? "Address", max: ITEM_LINK[named.kind]?.max ?? 300, min: 1, required: true };
-      return { ok: true, field: link, current: valueAt(doc, pointer), value: String(value).trim() };
-    }
-    const found = docEditableFields(page, doc).find((entry) => entry.pointer === pointer);
-    if (!found || found.kind === "date") return { ok: false, problem: CANNOT };
-    const current = valueAt(doc, pointer);
-    if (found.kind === "body") return locateBody(found, value, current);
-    // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
-    if (named?.type === "item" && named.kind === "catalog" && found.kind === "text") return checkedText(found, value, current);
-    const checked = checkedField(found, value, current);
-    return checked.ok && endsTooSoon(page, pointer, checked.value, doc, edits) ? { ok: false, problem: END_TOO_SOON } : checked;
+  const asked: Asked = { registry, snapshot, page, pointer, value, layouts, lists, edits, today };
+  for (const family of Object.values<PointerFamily>(POINTER_FAMILIES)) {
+    const located = family.takes(asked) ? family.find(asked) : null;
+    if (located) return located;
   }
-  const meta = locateMeta(snapshot, page, pointer, value);
-  if (meta) return meta;
-  if (VARIANT_RE.test(pointer)) return locateVariant(registry, snapshot, page, pointer, value);
-  if (pointer.endsWith("/style")) {
-    const look = locateStyle(registry, snapshot, page, pointer, value, layouts, lists);
-    if (look) return look;
-  }
-  if (isHiddenPointer(pointer)) return locateHidden(registry, snapshot, page, pointer, value, layouts, lists, edits, CONTACT_PATH, catalogPathIn(snapshot));
-  if (pointer.endsWith("/href")) return locateHref(registry, snapshot, page, pointer, value, layouts, lists);
-  const where = pageField(registry, snapshot, page, pointer, layouts, lists);
-  if (!where) return { ok: false, problem: CANNOT };
-  return checkedField(where.field, value, where.current);
+  return { ok: false, problem: CANNOT };
 }
 
 /** The edits with one more field set. A value equal to where the field started drops the edit. */
@@ -1768,7 +1822,10 @@ function parseLayoutInput(input: LayoutInput): { page: string; action: LayoutAct
   }
 }
 
-const LIST_ACTIONS = new Set(["add-item", "remove-item", "restore-item", "move-item", "reset-order"]);
+export const LIST_ACTIONS: ReadonlySet<string> = new Set(["add-item", "remove-item", "restore-item", "move-item", "reset-order"]);
+/** The other actions of the layout route: a section's, then a collection item's. `satisfies` fails the type check when a section gets an action that is not here. */
+export const SECTION_ACTIONS: readonly string[] = Object.keys({ add: true, move: true, remove: true, restore: true } satisfies Record<LayoutAction["action"], true>);
+export const ITEM_ACTIONS = ["add-doc", "change-doc", "remove-doc", "restore-doc"] as const;
 const LIST_WHY = "Say which page, which section and which list.";
 
 /** One item action as a list action; or the plain reason it can't be read. */
@@ -1830,6 +1887,45 @@ function restoreSnap(draft: Draft, snap: Draft): void {
   else delete draft.look;
   if (snap.stamps) draft.stamps = snap.stamps;
   else delete draft.stamps;
+}
+
+const isLastDay = (edit: Edit): boolean => edit.page === NOTICE_KEY && edit.pointer === "/endsOn";
+/**
+ * A last day written while the announcement was being taken down was compared with no day at all, though the site still has the
+ * old one (the change never landed). True when the newer draft has a last day the kept one does not, so the site's own is read.
+ */
+const dayToReread = (draft: Draft, kept: Draft): boolean => draft.edits.some(isLastDay) && !kept.edits.some(isLastDay);
+
+/**
+ * Puts what a change held back into the draft (it was closed before it got there), under anything the owner did since: a newer
+ * edit of the same thing wins. A newer one was compared with the change's own words, which never went live, so it now starts
+ * from where the older one did; one that says what the site already says is dropped. `liveDay` is the site's own last day of the
+ * announcement, given when a newer edit of it needs it (`dayToReread`).
+ */
+function putBack(draft: Draft, kept: Draft, liveDay?: unknown): void {
+  const at = (edit: Edit): string => `${edit.page}\n${edit.pointer}`;
+  const newer = new Map(draft.edits.map((edit) => [at(edit), edit]));
+  const back: Edit[] = [];
+  for (const old of kept.edits) {
+    const now = newer.get(at(old));
+    if (!now) {
+      back.push(old);
+      continue;
+    }
+    newer.delete(at(old));
+    if (!deepEqual(now.value, old.before)) back.push({ ...now, before: old.before });
+  }
+  const added = [...newer.values()].map((edit) => (liveDay !== undefined && isLastDay(edit) ? { ...edit, before: liveDay } : edit));
+  draft.edits = [...back, ...added.filter((edit) => !isLastDay(edit) || !deepEqual(edit.value, edit.before))];
+  draft.layouts = { ...kept.layouts, ...draft.layouts };
+  draft.base = { ...kept.base, ...draft.base };
+  draft.pages = { ...kept.pages, ...draft.pages };
+  draft.lists = { ...kept.lists, ...draft.lists };
+  draft.items = { ...kept.items, ...draft.items };
+  if (!draft.look && kept.look) draft.look = kept.look;
+  if (!draft.lastAsk && kept.lastAsk) draft.lastAsk = kept.lastAsk;
+  if (kept.stamps || draft.stamps) draft.stamps = { ...kept.stamps, ...draft.stamps };
+  delete draft.top;
 }
 
 /** A page's or document's name in the owner's words. `names` are the live pages' menu names or titles, when the site was read. */
@@ -2057,6 +2153,8 @@ function build(deps: DraftDeps): Built {
   const targetOk = (value: unknown): value is string => isTarget(value) && (deps.catalog === true || !(isCatalogKey(value) || value === PRICING_KEY));
   const keyFor = async (owner: Owner): Promise<string> => `editdraft:${await ownerKey(owner.email)}`;
   const historyKeyFor = async (owner: Owner): Promise<string> => `edithist:${await ownerKey(owner.email)}`;
+  /** The whole draft as it was when a change was published, until that change is live (build 13, 4.4). */
+  const pendingKeyFor = async (owner: Owner): Promise<string> => `editpending:${await ownerKey(owner.email)}`;
 
   async function loadHistory(owner: Owner): Promise<History> {
     return parseHistory(await kv.get(await historyKeyFor(owner), "json")) ?? emptyHistory();
@@ -2078,6 +2176,72 @@ function build(deps: DraftDeps): Built {
     const empty = draft.edits.length === 0 && Object.keys(draft.layouts).length === 0 && Object.keys(draft.pages).length === 0 && Object.keys(draft.lists).length === 0 && Object.keys(draft.items).length === 0 && draft.look === undefined;
     if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined && draft.top === undefined) await kv.delete(key);
     else await kv.put(key, JSON.stringify(draft), { expirationTtl: DRAFT_TTL });
+  }
+
+  /**
+   * What the published change the draft holds has come to. Live: what was kept is dropped. Closed before it got there: it all
+   * comes back into the draft. Stopped: it stays held, so the page keeps showing it, and sections wait. Writes each key once.
+   *
+   * `seen` was loaded before GitHub was asked, so it is never written: the stored draft is loaded again after every slow read, and
+   * is changed only if it still waits on the same change. The answer goes on with the draft handed back. What was kept stays under
+   * its key with a `restored` time (the next publish replaces it); `waits` says that mark stopped a second restore.
+   */
+  async function settle(owner: Owner, seen: Draft, listed: ChangeView[]): Promise<{ draft: Draft; done: EditStateData["publishedDone"]; waits?: true }> {
+    if (!seen.published) return { draft: seen, done: null };
+    const { change } = seen.published;
+    const held = listed.find((entry) => entry.change === change);
+    const open = held !== undefined && held.state !== "live" && held.state !== "stopped";
+    const stuck = held?.state === "stuck";
+    // "unknown" says nothing either way.
+    if (open && (held.state === "unknown" || (seen.published.stuck === true) === stuck)) return { draft: seen, done: null };
+    const closed = held?.state === "stopped";
+    const stored = closed ? await kv.get(await pendingKeyFor(owner), "json") : null;
+    const pending = isObject(stored) && stored.change === change ? stored : null;
+    const kept = pending ? parseDraft(pending.draft) : null;
+
+    let draft = await load(owner);
+    let liveDay: unknown;
+    if (kept && draft.published?.change === change && dayToReread(draft, kept)) {
+      liveDay = valueAt(rootOf(await deps.readSite(), NOTICE_KEY), "/endsOn") ?? null;
+      draft = await load(owner);
+    }
+    if (draft.published?.change !== change) return { draft, done: null };
+    if (open) {
+      if (stuck) draft.published.stuck = true;
+      else delete draft.published.stuck;
+      await write(owner, draft);
+      return { draft, done: null };
+    }
+    const now = (deps.now?.() ?? new Date()).getTime();
+    if (typeof pending?.restored === "string" && now - Date.parse(pending.restored) < RESTORE_SETTLES_MS) return { draft, done: null, waits: true };
+    delete draft.published;
+    if (!closed) {
+      await write(owner, draft);
+      if (held?.state === "live") await kv.delete(await pendingKeyFor(owner));
+      return { draft, done: { change, state: held?.state ?? "unknown" } };
+    }
+    const byOther = held?.closedByOther === true;
+    if (!kept) {
+      await write(owner, draft);
+      return { draft, done: { change, state: "stopped", ...(byOther ? { line: TAKEN_BACK_NEUTRAL } : {}) } };
+    }
+    const { review } = draft;
+    delete draft.review;
+    putBack(draft, kept, liveDay);
+    await write(owner, draft);
+    // The steps made meanwhile were taken on a draft without these changes: undoing one would lose them.
+    await saveHistory(owner, null);
+    await kv.put(await pendingKeyFor(owner), JSON.stringify({ ...pending, restored: new Date(now).toISOString() }), { expirationTtl: DRAFT_TTL });
+    // Last, because it may ask GitHub: nothing is loaded before it and written after.
+    if (review !== undefined) await deps.discardProposal(review);
+    return { draft, done: { change, state: "stopped", line: byOther ? TAKEN_BACK : TAKEN_BACK_OWN, restored: true } };
+  }
+
+  /** The change whose edits this owner has: kept and not back yet, or back in a draft that still holds something. */
+  async function heldChange(owner: Owner, draft: Draft): Promise<number | null> {
+    const kept = await kv.get(await pendingKeyFor(owner), "json");
+    if (!isObject(kept) || typeof kept.change !== "number") return null;
+    return draft.published?.change === kept.change || (kept.restored !== undefined && countOf(draft) > 0) ? kept.change : null;
   }
 
   async function guarded<T>(work: () => Promise<ToolResult<T>>, onDown: T): Promise<ToolResult<T>> {
@@ -2148,6 +2312,12 @@ function build(deps: DraftDeps): Built {
    */
   async function problemsWith(owner: Owner, snapshot: Snapshot, content: Content, detail = false): Promise<string[] | null> {
     const operations = operationsFor(content, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
+    if (operations.length > MAX_OPERATIONS || pagesOf(operations).size > MAX_PAGES) {
+      // A draft already past a cap (changes put back on newer ones) must be able to shrink: taking back is never refused for it.
+      // Review checks what is left.
+      const held = operationsFor(await load(owner), firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
+      if ((held.length > MAX_OPERATIONS || pagesOf(held).size > MAX_PAGES) && operations.length < held.length) return null;
+    }
     if (operations.length > MAX_OPERATIONS) {
       return [`You have ${MAX_OPERATIONS} unpublished changes, the most one publish can hold. Review and publish these first, then keep going.`];
     }
@@ -2227,7 +2397,7 @@ function build(deps: DraftDeps): Built {
       const word = ITEM_WORD[kind];
       if (word === undefined) return;
       const form = addFormFor(kind, deps);
-      const why = draft.published ? PUBLISHING : kind === "testimonials" && !form ? TESTIMONIAL_WHY : undefined;
+      const why = draft.published ? publishingWhy(draft) : kind === "testimonials" && !form ? TESTIMONIAL_WHY : undefined;
       out.push({ block, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), fields: form && why === undefined ? form.fields : [] });
     };
     blocks.forEach((block, index) => push(index, isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined));
@@ -2407,7 +2577,7 @@ function build(deps: DraftDeps): Built {
     return guarded<LayoutSaveData | { problems: string[] }>(async () => {
       const snapshot = await deps.readSite();
       const draft = await load(owner);
-      if (draft.published) return problemsOf([PUBLISHING]);
+      if (draft.published) return problemsOf([publishingWhy(draft)]);
       const stale = staleProblems(snapshot, draft);
       if (stale.length > 0) return problemsOf(stale);
       if (has(draft.pages, page)) return problemsOf(["Publish this new page first; then its lists can be changed."]);
@@ -2499,7 +2669,7 @@ function build(deps: DraftDeps): Built {
 
   /** A change to a piece the owner added in this draft (no file yet): judged like any piece, then merged into the piece the draft will add. */
   async function saveAddedPiece(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown, key: string, entry: { added: Record<string, unknown>; status?: "draft" }): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
-    if (draft.published) return problemsOf([PUBLISHING]);
+    if (draft.published) return problemsOf([publishingWhy(draft)]);
     const derived: Snapshot = { ...snapshot, items: new Map([...snapshot.items, [key, entry.added]]) };
     const located = locate(registry, derived, page, pointer, value, {}, {}, draft.edits);
     if (!located.ok) return problemsOf([located.problem]);
@@ -2529,7 +2699,7 @@ function build(deps: DraftDeps): Built {
     return guarded<ItemSaveData | { problems: string[] }>(async () => {
       const snapshot = await deps.readSite();
       const draft = await load(owner);
-      if (draft.published) return problemsOf([PUBLISHING]);
+      if (draft.published) return problemsOf([publishingWhy(draft)]);
       const stale = staleProblems(snapshot, draft, key);
       if (stale.length > 0) return problemsOf(stale);
       const entry = draft.items[key];
@@ -3048,10 +3218,14 @@ function build(deps: DraftDeps): Built {
 
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
-        const draft = await load(owner);
-        const [snapshot, listed, uploads] = await Promise.all([path === null ? Promise.resolve(null) : deps.readSite(), deps.changes(draft.published?.change), path === null ? Promise.resolve(null) : deps.uploadList()]);
+        const seen = await load(owner);
+        const [snapshot, listed, uploads] = await Promise.all([path === null ? Promise.resolve(null) : deps.readSite(), deps.changes(seen.published?.change), path === null ? Promise.resolve(null) : deps.uploadList()]);
         const changes = listed ?? [];
         const latest = changes[0];
+        // Before anything reads the draft: a change that was closed puts its changes back into it.
+        const { draft, done: publishedDone } = listed === null ? { draft: seen, done: null } : await settle(owner, seen, changes);
+        const takenBack = latest?.state === "stopped" && latest.closedByOther === true && latest.told !== undefined;
+        const back = takenBack && (await heldChange(owner, draft)) === latest.change;
         const blocks: NonNullable<EditStateData["page"]>["blocks"] = [];
         const found = snapshot !== null && typeof path === "string" && PAGE_PATH_RE.test(path) ? livePage(snapshot, path) : null;
         found?.blocks.forEach((block, index) => {
@@ -3085,16 +3259,6 @@ function build(deps: DraftDeps): Built {
           if (fields.length > 0) docs.push({ key: NOTICE_KEY, fields: fields.map((field) => ({ ...field, value: valueAt(notice, field.pointer) ?? missingValue(NOTICE_KEY, field.pointer) })) });
         }
         const businessNow = snapshot === null ? null : withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft));
-        let publishedDone: EditStateData["publishedDone"] = null;
-        if (draft.published && listed !== null) {
-          const held = changes.find((entry) => entry.change === draft.published?.change);
-          const state = held?.state ?? "unknown";
-          if (held === undefined || state === "live" || state === "stopped" || state === "stuck") {
-            publishedDone = { change: draft.published.change, state };
-            delete draft.published;
-            await write(owner, draft);
-          }
-        }
         const lastAsk = draft.lastAsk ? { count: draft.lastAsk.plan ? draft.lastAsk.plan.count : draft.lastAsk.items.length + (draft.lastAsk.layout ? 1 : 0) } : null;
         const data: EditStateData = {
           ...(path === null || snapshot === null
@@ -3124,7 +3288,7 @@ function build(deps: DraftDeps): Built {
           history: nextLabels(draft.top),
           files: filesState(snapshot, draft),
           publishedDone,
-          change: latest ? { change: latest.change, state: latest.state, title: latest.title } : null,
+          change: latest ? { change: latest.change, state: latest.state, title: latest.title, ...(latest.state === "stuck" ? { line: latest.told === true ? STOPPED_TOLD : STOPPED_UNTOLD, waiting: WAITING_LINE } : {}), ...(takenBack ? { line: back ? TAKEN_BACK : TAKEN_BACK_NEUTRAL } : {}), ...(back ? { restored: true as const } : {}) } : null,
           undoable: latest !== undefined && latest.state !== "stopped",
           uploadsOn: deps.uploadsOn,
           fixedMenu: deps.fixedMenu,
@@ -3344,7 +3508,7 @@ function build(deps: DraftDeps): Built {
       return guarded<LayoutSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        if (draft.published) return problemsOf([PUBLISHING]);
+        if (draft.published) return problemsOf([publishingWhy(draft)]);
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const where = contextFor(snapshot, draft, page);
@@ -3398,7 +3562,7 @@ function build(deps: DraftDeps): Built {
       return guarded<{ count: number; path: string; first: string } | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        if (draft.published) return problemsOf([PUBLISHING]);
+        if (draft.published) return problemsOf([publishingWhy(draft)]);
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const taken = new Set([...snapshot.pages.keys(), ...Object.keys(draft.pages)]);
@@ -3425,7 +3589,7 @@ function build(deps: DraftDeps): Built {
       return guarded<ItemSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        if (draft.published) return problemsOf([PUBLISHING]);
+        if (draft.published) return problemsOf([publishingWhy(draft)]);
         const target = action === "add-doc" ? null : parseItemKey(input.item);
         const stale = staleProblems(snapshot, draft, target ? `${target.kind}/${target.slug}` : undefined);
         if (stale.length > 0) return problemsOf(stale);
@@ -3510,7 +3674,7 @@ function build(deps: DraftDeps): Built {
       return guarded<CatalogNewData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        if (draft.published) return problemsOf([PUBLISHING]);
+        if (draft.published) return problemsOf([publishingWhy(draft)]);
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
@@ -3549,7 +3713,7 @@ function build(deps: DraftDeps): Built {
       return guarded<CatalogStatusData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
-        if (draft.published) return problemsOf([PUBLISHING]);
+        if (draft.published) return problemsOf([publishingWhy(draft)]);
         const stale = staleProblems(snapshot, draft, key);
         if (stale.length > 0) return problemsOf(stale);
         const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
@@ -3644,7 +3808,7 @@ function build(deps: DraftDeps): Built {
 
     async pageDrop(owner, path) {
       const draft = await load(owner);
-      if (draft.published) return problemsOf([PUBLISHING]);
+      if (draft.published) return problemsOf([publishingWhy(draft)]);
       if (typeof path !== "string" || !has(draft.pages, path)) return fail("That isn't one of your new pages.", null);
       await dropReview(draft);
       delete draft.pages[path];
@@ -3669,6 +3833,9 @@ function build(deps: DraftDeps): Built {
 
     async editDiscard(owner) {
       const draft = await load(owner);
+      // Changes that came back from a closed change are discarded with the rest. One still on its way keeps what was kept for it.
+      const kept = await kv.get(await pendingKeyFor(owner), "json");
+      if (isObject(kept) && kept.restored !== undefined) await kv.delete(await pendingKeyFor(owner));
       await dropReview(draft);
       delete draft.lastAsk;
       delete draft.look;
@@ -3687,13 +3854,26 @@ function build(deps: DraftDeps): Built {
 
     async editReview(owner) {
       return guarded<EditReviewData | { problems: string[] } | null>(async () => {
-        const draft = await load(owner);
+        let draft = await load(owner);
+        // A published change that was closed comes back first, so it is reviewed with the rest: this publish replaces what was kept.
+        if (draft.published) {
+          const found = await deps.change(draft.published.change);
+          if (found === null) return fail(GITHUB_DOWN, null);
+          const settled = await settle(owner, draft, [found]);
+          if (settled.waits) return fail(LOOK_AGAIN, null);
+          draft = settled.draft;
+        }
         if (countOf(draft) === 0 && draft.edits.length === 0) return fail(NO_DRAFT, null);
         const snapshot = await deps.readSite();
         const stale = staleProblems(snapshot, draft);
         if (stale.length > 0) return problemsOf(stale);
         const operations = operationsFor(draft, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
         if (operations.length === 0) return fail(NO_DRAFT, null);
+        // Every save keeps within these, so only changes put back on top of newer ones (settle) can be past them. The line says
+        // the way out: each row of Your changes has Take back.
+        if (operations.length > MAX_OPERATIONS) return problemsOf([`One publish holds at most ${MAX_OPERATIONS} changes. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
+        if (pagesOf(operations).size > MAX_PAGES) return problemsOf([`One publish can change at most ${MAX_PAGES} pages. Open Your changes, tap Take back on the changes for one page, tap Publish, then make those again.`]);
+        if (draftFiles(snapshot, draft).size > NEW_FILES_PER_PUBLISH) return problemsOf([`One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
         await dropReview(draft);
         const summary = summaryFor(draft);
         let data: Record<string, unknown>;
@@ -3724,6 +3904,13 @@ function build(deps: DraftDeps): Built {
       const held = draft.edits.filter((edit) => !restructured.has(edit.page) && isLive(edit, draft));
       // An announcement being taken down takes its last day with it, so an edit made meanwhile starts from none.
       const down = held.some((edit) => edit.page === NOTICE_KEY && edit.pointer === "/text" && edit.value === "");
+      // The last change's own record goes only once that change is on the site, or back in the draft. A publish opens nothing while it is
+      // unsettled (service.ts), so this is the last line: if its record is still here and it was not seen merged, it comes back now.
+      const earlier = await kv.get(await pendingKeyFor(owner), "json");
+      const lost = isObject(earlier) && earlier.restored === undefined && typeof earlier.change === "number" && earlier.change !== change && deps.landed?.(earlier.change) !== true ? parseDraft(earlier.draft) : null;
+      if (lost) lost.edits = lost.edits.filter((old) => !draft.edits.some((edit) => edit.page === old.page && edit.pointer === old.pointer));
+      // Everything as it was, for as long as the change is not live: whatever becomes of it, nothing the owner did is lost.
+      await kv.put(await pendingKeyFor(owner), JSON.stringify({ change, draft: snapOf(draft) }), { expirationTtl: DRAFT_TTL });
       draft.published = { change, edits: down ? [...held, { page: NOTICE_KEY, pointer: "/endsOn", value: null, before: null, label: "Last day" }] : held };
       draft.edits = [];
       draft.layouts = {};
@@ -3736,9 +3923,17 @@ function build(deps: DraftDeps): Built {
       delete draft.review;
       delete draft.top;
       delete draft.stamps;
+      if (lost) putBack(draft, lost);
       await write(owner, draft);
       await saveHistory(owner, null);
     },
+
+    async editAwaits(owner, proposalId) {
+      const draft = await load(owner);
+      return draft.review === proposalId ? (draft.published?.change ?? null) : null;
+    },
+
+    editHeld: async (owner) => heldChange(owner, await load(owner)),
   };
 
   function outlinePage(snapshot: Snapshot, draft: Draft, path: string, name: string, isNew: boolean): PlanOutlinePage {
@@ -4020,6 +4215,15 @@ function build(deps: DraftDeps): Built {
         if (problems.length > 0) return problemsOf(problems.slice(0, 3));
         return { text: done.text, data: { count: done.data?.count ?? 0 } };
       }, { problems: [GITHUB_DOWN] });
+    },
+    // The review may put a closed change back into the draft before it is stored as reviewed: the draft key is still put once.
+    async editReview(owner) {
+      const buffer = new BufferedKv(kv);
+      try {
+        return await build({ ...deps, kv: buffer as unknown as DraftKv }).inner.editReview(owner);
+      } finally {
+        await buffer.flush();
+      }
     },
     editHistory: stepHistory,
     historyLabels: async (owner) => nextLabels((await load(owner)).top),

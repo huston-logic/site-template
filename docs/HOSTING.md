@@ -17,7 +17,7 @@ Forms add no rate-limit id. Each form counts on the site's existing contact pair
 | Site | Production | Preview | Editor | Notes |
 |---|---|---|---|---|
 | This template | 1001 | 1002 | 1003 | Only for the template itself. A site made from it must change them. |
-| Grant's site (hustonlogic.com) | 2101 | 2102 | 2103 (editor off) | Taken (its `site.config.ts`, read 2026-12-07). |
+| Grant's site (hustonlogic.com) | 2101 | 2102 | 2103 | Taken (its `site.config.ts`, read 2026-12-07). It also holds 2104 to 2107 for its client questionnaire (`start.rateLimitIds`, 2026-12-27). |
 | Dylan's site | 2201 | 2202 | 2203 (editor off) | Taken (its `site.config.ts`, read 2026-12-07). |
 | Pipeline app copies | picked at install | picked at install | | The Pipeline app picks its own ids when a copy is installed. Do not assign them here. |
 | Jewelry Creation Studios | 2001 | 2002 | 2003 (editor off) | Taken (its `site.config.ts`, read 2026-12-07). |

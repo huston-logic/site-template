@@ -6,13 +6,17 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { auditRoutes, showcaseRoute } = require("./src/lib/routes.ts");
 
-const origin = "http://localhost:4822";
+// Set by scripts/busy-owner.mjs for its copy of the site: the few addresses to audit there (split by commas) and the server's port. The
+// thresholds and the three runs are the same. Unset, as in the normal run, every page is audited.
+const only = process.env.LIGHTHOUSE_ROUTES;
+const routes = only ? only.split(",") : [...auditRoutes, showcaseRoute];
+const origin = `http://localhost:${process.env.LIGHTHOUSE_PORT ?? 4822}`;
 
 module.exports = {
   ci: {
     collect: {
       // The audited pages (the pages, the newest post and blog page 2) plus the block showcase (noindex, so it has its own assertions below). The 404 page returns an error status.
-      url: [...auditRoutes, showcaseRoute].map((route) => origin + route),
+      url: routes.map((route) => origin + route),
       numberOfRuns: 3,
       startServerCommand: "npm run preview",
       // preview.mjs prints "Previewing ./out at ..."; the default pattern ("listen|ready") would never match.

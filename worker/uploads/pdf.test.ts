@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { pdfActiveName, pdfNames, pdfPageCount } from "../../src/lib/pdf-scan.ts";
 import { checkPdf } from "./pdf.ts";
 
 const pdf = (body: string, tail = "\n%%EOF\n") => new TextEncoder().encode(`%PDF-1.7\n${body}${tail}`);
@@ -47,4 +48,12 @@ test("a #-escaped name is decoded before the check", () => {
 
 test("names are matched whole: /JSFoo and /AAPL are fine", () => {
   assert.deepEqual(checkPdf(pdf("<< /JSFoo 1 /AAPL 2 /Launcher 3 >>"), MAX), { ok: true, pages: 1 });
+});
+
+test("a name is kept only as far as any real one goes, so one endless name costs nothing", () => {
+  const bytes = pdf(`/${"a".repeat(100_000)} /JS`);
+  assert.equal(Math.max(...[...pdfNames(bytes)].map((name) => name.length)), 128);
+  assert.equal(pdfActiveName(bytes), "JS");
+  assert.equal(pdfPageCount(bytes), 1);
+  assert.equal(pdfActiveName(pdf(`/JS${"x".repeat(200)}`)), null);
 });

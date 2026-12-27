@@ -17,11 +17,11 @@ const DEFAULT_COUNT = 10;
  * The newest episodes of the Podcast episodes collection. `list` puts each episode's player in its row; `compact` has no
  * player and no frame, only a link to the episode on its own site.
  */
-export function EpisodeListBlock({ content, variant, anchor, headingId, items }: BlockProps<ContentOf<typeof episodeListDefinition.fields>>) {
+export function EpisodeListBlock({ content, variant, anchor, headingId, labelId, items }: BlockProps<ContentOf<typeof episodeListDefinition.fields>>) {
   const compact = variant === "compact";
   const shown = items.slice(0, content.count ?? DEFAULT_COUNT);
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>

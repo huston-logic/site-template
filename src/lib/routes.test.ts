@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { LoadedItem } from "../collections/schema.ts";
 import { pickItems } from "./collections.ts";
+import { livePages } from "./page-files.ts";
 import { exampleCatalog } from "../catalog/example.ts";
 import { auditRoutes, blogRoutes, catalogRoutes, exampleItemRoute, indexableRoutes, noindexRoutes, pageRoutes, postSlugs, sampleRoute, showcaseItemRoutes } from "./routes.ts";
 
@@ -53,7 +54,8 @@ describe("the route lists of this repo", () => {
     for (const route of auditRoutes) assert.ok(indexableRoutes.includes(route), route);
     for (const route of noindexRoutes) assert.ok(!indexableRoutes.includes(route), route);
   });
-  it("the blog page is a page route", () => {
-    assert.ok(pageRoutes.includes("/blog"));
+  it("every live page file is a page route", () => {
+    // The blog page among them, while the owner keeps it live.
+    for (const page of livePages()) assert.ok(pageRoutes.includes(page.path), page.path);
   });
 });

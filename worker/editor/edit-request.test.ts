@@ -109,8 +109,10 @@ test("a GET is a 405 and the route is a 404 while Edit mode is off", async () =>
   assert.equal(off.t.github.issues.length, 0);
 });
 
+// The template's own pages from the fixtures, never the site's: an owner's photo or link must not decide these two tests.
+const FIXTURE_PAGES = "worker/editor/fixtures/src/content/pages";
 const sitePages = (): Record<string, string> =>
-  Object.fromEntries(readdirSync("src/content/pages").filter((name) => name.endsWith(".json") && name !== "blog.json").map((name) => [`src/content/pages/${name}`, readFileSync(`src/content/pages/${name}`, "utf8")]));
+  Object.fromEntries(readdirSync(FIXTURE_PAGES).filter((name) => name.endsWith(".json") && name !== "blog.json").map((name) => [`src/content/pages/${name}`, readFileSync(`${FIXTURE_PAGES}/${name}`, "utf8")]));
 
 const post = async (rig: OwnerRig, path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
   const response = await rig.handle(

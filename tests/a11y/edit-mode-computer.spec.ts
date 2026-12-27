@@ -317,8 +317,8 @@ test.describe("the demo on a computer, at 1280 wide", () => {
     await page.keyboard.press("Escape");
     await clickMore(page, hero);
     await tile(sheet(page, "More"), "Switch page").click();
-    await sheet(page, "Switch page").getByRole("button", { name: "About", exact: true }).click();
-    await expect(page).toHaveURL(/\/about/);
+    await sheet(page, "Switch page").getByRole("button", { name: OTHER_PAGE.name, exact: true }).click();
+    await expect(page).toHaveURL(otherPageUrl("(\\?.*)?"));
     await expect(bar.getByText(/\d+ changes?/)).toBeVisible();
     await expect.poll(() => green(page)).toBe(brand);
     await clickMore(page, headline(page));

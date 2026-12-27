@@ -12,10 +12,10 @@ import { siteConfig } from "../../../../site.config";
 import type { offerDefinition } from "./definition";
 
 /** An offer, with its last day in plain sight when it has one. The renderer leaves the section out after that day (blocks/ends.ts). */
-export function OfferBlock({ content, variant, anchor, headingId }: BlockProps<ContentOf<typeof offerDefinition.fields>>) {
+export function OfferBlock({ content, variant, anchor, headingId, labelId }: BlockProps<ContentOf<typeof offerDefinition.fields>>) {
   const panel = variant !== "plain";
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <div className={panel ? "flex flex-col items-start gap-8 rounded-panel bg-tint p-6 md:p-10 split:flex-row split:items-center split:justify-between split:gap-14 split:p-14" : ""}>
           <div className="min-w-0">

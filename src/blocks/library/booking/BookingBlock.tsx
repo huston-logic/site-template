@@ -1,6 +1,7 @@
 import { Container } from "@/components/hl/Container";
 import { TextLink } from "@/components/hl/TextLink";
 import { Text } from "@/components/ui/Text";
+import { bookingIsOpen } from "@/booking/open";
 import { bookingWords } from "@/content/booking";
 import { lengthText, priceParts } from "@/lib/booking-flow";
 import { field } from "@/edit-mode/markers";
@@ -46,12 +47,12 @@ function GetInTouch({ contact }: { contact: BookingView["contact"] }) {
  * the showcase). Without JavaScript the panel lists the live services and says how to get in touch; with it the flow takes
  * the panel over. While visitors cannot book it shows only the closed note.
  */
-export function BookingBlock({ content, anchor, headingId, booking }: BlockProps<ContentOf<typeof bookingDefinition.fields>>) {
+export function BookingBlock({ content, anchor, headingId, labelId, booking }: BlockProps<ContentOf<typeof bookingDefinition.fields>>) {
   if (booking === undefined) return null;
   const { settings, currency, contact } = booking;
-  const open = settings.taking && settings.services.length > 0;
+  const open = bookingIsOpen(settings);
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <div className="mx-auto max-w-faq">
           {open ? (

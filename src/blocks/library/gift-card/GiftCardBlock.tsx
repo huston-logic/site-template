@@ -15,13 +15,13 @@ import { GiftCardFormSlot } from "@/blocks/library/gift-card/form-slot";
  * from the renderer (the site's gift-cards.json, or the example on the showcase). While selling is off the block shows only
  * the closed note.
  */
-export function GiftCardBlock({ content, variant, anchor, headingId, giftCards }: BlockProps<ContentOf<typeof giftCardDefinition.fields>>) {
+export function GiftCardBlock({ content, variant, anchor, headingId, labelId, giftCards }: BlockProps<ContentOf<typeof giftCardDefinition.fields>>) {
   if (giftCards === undefined) return null;
   const { settings, currency, payName } = giftCards;
   const beside = variant === "beside";
   if (!settings.selling) {
     return (
-      <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+      <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
         <Container>
           <div className="mx-auto max-w-faq rounded-panel bg-white p-6 shadow-card md:p-9">
             <h2 id={headingId} className="font-ui text-card-title font-bold">
@@ -78,7 +78,7 @@ export function GiftCardBlock({ content, variant, anchor, headingId, giftCards }
     </>
   );
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         {beside ? (
           <div className="grid items-start gap-10 split:grid-cols-[5fr_7fr] split:gap-14">

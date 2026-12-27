@@ -217,6 +217,16 @@ map to the catalog page and to the first three live pieces in gallery order (`CA
 `scripts/change-report.mjs`). `quote.json` maps to the catalog page and to the first piece. Only pages that hold a catalog
 block are photographed.
 
+## What the owner can write, and the tests
+
+`src/settings/owner-writable.ts` is the one list of what the site editor can write: page files, item files, form files (not
+the contact form's), the settings files, the generated palette, fonts and form registry, and uploads. The editor's commit
+allow-list ends there. No test may expect a value in one of them, or an owner's change could fail a required check.
+`src/content/no-content-pins.test.ts` reads every test's source and fails on a new read or import of them: a test brings its
+own fixture (`worker/editor/fixtures`), or is added to that file's short list with why it asks no more than that the files
+are valid or agree with each other. `scripts/owner-edits.test.mjs` is the other half: it edits a copy of the site as an owner
+would and runs the tests that read live content on it.
+
 ## Running it
 
 ```bash

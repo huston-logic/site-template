@@ -7,9 +7,9 @@ import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { faqDefinition } from "./definition";
 
-export function FaqBlock({ content, anchor, headingId }: BlockProps<ContentOf<typeof faqDefinition.fields>>) {
+export function FaqBlock({ content, anchor, headingId, labelId }: BlockProps<ContentOf<typeof faqDefinition.fields>>) {
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")} {...arrive("rise")}>
           <Text>{content.heading}</Text>

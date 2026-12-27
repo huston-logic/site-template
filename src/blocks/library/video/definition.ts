@@ -5,6 +5,7 @@ export const videoDefinition = defineBlock({
   title: "Video",
   description: "One video from YouTube or Vimeo, with a title and a short caption. It plays on the page when a visitor presses play.",
   source: "library",
+  noRegion: true,
   fields: {
     url: { kind: "video", label: "Video address", help: "A YouTube or Vimeo address." },
     title: { kind: "text", label: "Title", word: "Title", max: 80 },

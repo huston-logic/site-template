@@ -5,9 +5,9 @@ import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { proseDefinition } from "./definition";
 
-export function ProseBlock({ content, anchor, headingId }: BlockProps<ContentOf<typeof proseDefinition.fields>>) {
+export function ProseBlock({ content, anchor, headingId, labelId }: BlockProps<ContentOf<typeof proseDefinition.fields>>) {
   return (
-    <section id={anchor} aria-labelledby={headingId} className="scroll-mt-24">
+    <section id={anchor} aria-labelledby={labelId} className="scroll-mt-24">
       <Container>
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
