@@ -243,9 +243,10 @@ export const OPTIONAL_LINE: TappableText | null = (() => {
   return null;
 })();
 
-/** The next thing on Home with words of its own: the first later section's first required text field (the template's highlights heading). */
-const homeBlocks = (homeFile.blocks ?? []) as { type: string; variant?: string; content?: unknown }[];
-const secondBlock = homeBlocks.slice(1).find((b) => textFieldsOf(b.type).some(([, f]) => f.required !== false));
+/** The next thing on Home with words of its own: the first later section's first required text field (the template's highlights heading). One that is hidden, or that a link leads to, is passed over: the specs take it out, which the editor refuses while a link needs it. */
+const homeBlocks = (homeFile.blocks ?? []) as { type: string; variant?: string; anchor?: string; hidden?: boolean; content?: unknown }[];
+const pagesText = readdirSync("src/content/pages").filter((name) => name.endsWith(".json")).map((name) => readFileSync(`src/content/pages/${name}`, "utf8")).join("\n");
+const secondBlock = homeBlocks.slice(1).find((b) => b.hidden !== true && !(b.anchor !== undefined && pagesText.includes(`"/#${b.anchor}"`)) && textFieldsOf(b.type).some(([, f]) => f.required !== false));
 if (!secondBlock) throw new Error("src/content/pages/home.json needs a second section with a required text field for the specs to tap.");
 export const SECOND_TEXT: TappableText = firstTextOf(secondBlock.type);
 export const SECOND_LABEL = SECOND_TEXT.label;
