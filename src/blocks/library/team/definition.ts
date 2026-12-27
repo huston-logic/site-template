@@ -10,6 +10,7 @@ export const teamDefinition = defineBlock({
     heading: { kind: "text", label: "Heading", max: 90 },
     intro: { kind: "text", label: "Intro", max: 240, required: false },
   },
+  buttons: "row",
   variants: [
     { name: "grid", description: "A card per person with a tall photo (a tinted panel with their initials when there is no photo), name, role and bio." },
     { name: "list", description: "Names and roles in two columns, no photos." },

@@ -11,6 +11,7 @@ export const formDefinition = defineBlock({
     heading: { kind: "text", label: "Heading", max: 60, required: false },
     intro: { kind: "text", label: "Intro", max: 300, required: false },
   },
+  buttons: { none: "The form's own send button is the action; another button would compete with it." },
   variants: [
     { name: "stacked", description: "The heading and intro above the form panel, in one centred column." },
     { name: "beside", description: "The heading and intro on the left, the form panel on the right (stacked on phones)." },

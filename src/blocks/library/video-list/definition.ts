@@ -11,6 +11,7 @@ export const videoListDefinition = defineBlock({
     intro: { kind: "text", label: "Intro", max: 240, required: false },
     count: { kind: "number", label: "How many", min: 1, max: 24, required: false, help: "The newest this many videos are shown. Twelve when left empty." },
   },
+  buttons: "row",
   variants: [
     { name: "two-column", description: "The videos sit in two columns (one column on phones)." },
     { name: "three-column", description: "The videos sit in three columns on wide screens (with three or more videos), two on tablets, one on phones." },

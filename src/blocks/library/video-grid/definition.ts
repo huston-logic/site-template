@@ -24,6 +24,7 @@ export const videoGridDefinition = defineBlock({
       },
     },
   },
+  buttons: "row",
   variants: [
     { name: "two-column", description: "The videos sit in two columns (one column on phones)." },
     { name: "three-column", description: "The videos sit in three columns on wide screens (with three or more videos), two on tablets, one on phones." },

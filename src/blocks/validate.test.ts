@@ -166,6 +166,7 @@ const hero = (onlyOn?: string): AnyBlockDefinition => ({
   description: "A list.",
   source: "library",
   fields: { heading: { kind: "text", label: "Heading", max: 40 } },
+  buttons: { none: "A test block: it takes no row." },
   variants: [{ name: "a", description: "a" }],
   placement: { position: "any", maxPerPage: 1, rhythm: "section", ...(onlyOn === undefined ? {} : { onlyOn }) },
   motion: { entrance: "default" },

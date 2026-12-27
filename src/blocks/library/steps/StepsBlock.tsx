@@ -1,3 +1,4 @@
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { TextLink } from "@/components/hl/TextLink";
 import { Text } from "@/components/ui/Text";
@@ -33,16 +34,19 @@ export function StepsBlock({ content, anchor, headingId }: BlockProps<ContentOf<
             </li>
           ))}
         </ol>
-        {content.emailLabel ? (
-          <p className="mt-8 flex flex-wrap items-center gap-x-2 text-control">
-            <Text>{content.emailLabel}</Text>{" "}
-            {siteConfig.email ? (
-              <TextLink inline href={`mailto:${siteConfig.email}`}>
-                {siteConfig.email}
-              </TextLink>
-            ) : null}
-          </p>
-        ) : null}
+        {buttonsUnder(
+          content.emailLabel ? (
+            <p className="mt-8 flex flex-wrap items-center gap-x-2 text-control">
+              <Text>{content.emailLabel}</Text>{" "}
+              {siteConfig.email ? (
+                <TextLink inline href={`mailto:${siteConfig.email}`}>
+                  {siteConfig.email}
+                </TextLink>
+              ) : null}
+            </p>
+          ) : null,
+          content.buttons,
+        )}
       </Container>
     </section>
   );

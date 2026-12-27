@@ -12,7 +12,7 @@ import { livePages, pathForFile, readPageFiles } from "../src/lib/page-files.ts"
 import { rules } from "./change-scope-rules.mjs";
 
 const motion = { entrance: "default" };
-const base = { source: "library", motion, variants: [{ name: "plain", description: "The only look." }, { name: "wide", description: "Wider." }] };
+const base = { source: "library", motion, buttons: { none: "A test block: it takes no row." }, variants: [{ name: "plain", description: "The only look." }, { name: "wide", description: "Wider." }] };
 
 const hero = defineBlock({
   ...base,

@@ -12,6 +12,7 @@ export const latestPostsDefinition = defineBlock({
     count: { kind: "number", label: "How many posts", min: 1, max: 6, required: false, help: "From 1 to 6. Three when left empty." },
     action: { kind: "action", label: "Link to all posts", labelMax: 40, required: false },
   },
+  buttons: "row",
   variants: [
     { name: "cards", description: "Each post is a card with its photo on top (a tinted panel with the date when it has no photo), then the date, title and summary." },
     { name: "list", description: "Each post is a row with its date, title and summary, divided by soft lines." },

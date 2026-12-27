@@ -12,6 +12,7 @@ export const bookingDefinition = defineBlock({
     intro: { kind: "text", label: "Introduction", max: 280, required: false },
     service: { kind: "text", label: "Service to start with (its id in the booking settings)", max: 60, required: false, editInPlace: false },
   },
+  buttons: { none: "The booking panel's own button is the action; another would compete with it." },
   variants: [{ name: "panel", description: "One centred column: the heading and introduction above the booking panel, with the policy and the way to get in touch inside it." }],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
   notInPicker: "It needs booking set up first.",

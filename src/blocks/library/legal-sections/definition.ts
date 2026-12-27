@@ -22,6 +22,7 @@ export const legalSectionsDefinition = defineBlock({
     },
     footnote: { kind: "text", label: "Line at the end", max: 160, required: false },
   },
+  buttons: { none: "Policy text is read, not acted on; a button would distract from it." },
   variants: [{ name: "default", description: "Sections one after another in a comfortable reading width." }],
   placement: { position: "any", maxPerPage: 1, rhythm: "section", joinsHero: true },
   motion: { entrance: "default" },

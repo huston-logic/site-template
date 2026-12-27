@@ -1,3 +1,4 @@
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { parseVideoUrl } from "@/blocks/embeds";
 import { clientMarks, field } from "@/edit-mode/markers";
@@ -14,7 +15,10 @@ export function VideoBlock({ content, variant, anchor }: BlockProps<ContentOf<ty
     <div id={anchor} className="scroll-mt-24">
       <Container>
         <div className={variant === "inset" ? "mx-auto max-w-faq" : undefined}>
-          <VideoFacade video={video} title={content.title} caption={content.caption} poster={content.poster} large={variant !== "inset"} {...clientMarks({ title: field("/title"), caption: field("/caption"), poster: content.poster ? field("/poster") : {} })} />
+          {buttonsUnder(
+            <VideoFacade video={video} title={content.title} caption={content.caption} poster={content.poster} large={variant !== "inset"} {...clientMarks({ title: field("/title"), caption: field("/caption"), poster: content.poster ? field("/poster") : {} })} />,
+            content.buttons,
+          )}
         </div>
       </Container>
     </div>

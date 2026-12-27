@@ -11,6 +11,7 @@ export const giftCardDefinition = defineBlock({
     heading: { kind: "text", label: "Heading", max: 90 },
     intro: { kind: "text", label: "Introduction", max: 280, required: false },
   },
+  buttons: { none: "The buy button is the action; another button would compete with it." },
   variants: [
     { name: "panel", description: "One centred column: the heading and introduction above the form panel, the redeem wording and terms below it." },
     { name: "beside", description: "The heading, introduction, redeem wording and terms on the left, the form panel on the right (stacked on phones)." },
