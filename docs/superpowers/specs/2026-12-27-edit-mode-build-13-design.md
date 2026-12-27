@@ -83,6 +83,14 @@ a two-column section.
 
 ### 4.1 Fix F1 and sweep
 
+**Already in `main`:** while this design was being written, another session of Grant's merged pull request 149 ("An
+owner's own edit can no longer fail the site's checks", 27 December, 08:08 UTC). It fixes F1 in the unit tests, moves
+the tests that need exact content onto the template's own examples in `worker/editor/fixtures/`, makes four browser
+specs read what the site has now, and adds a guard, `scripts/owner-edits.mjs` with its test: a copy of the site gets
+hand-written owner edits, and the content check and every test that reads live content must pass on it. It runs in
+`npm run test:scripts`, which no required check runs, and by its own description does not cover sections taken out
+or moved. This build keeps that guard and builds around it: what follows is what is still to do.
+
 - `notice.test.ts` keeps "the shipped notice.json is valid" and tests "an empty notice shows nothing" on its own
   fixture. Every other pin found by the four sweeps of 27 December (one report per repo) is fixed the same way: the
   test brings its own fixture, or asserts consistency (the generated fonts file matches the brand file) instead of a
@@ -108,7 +116,8 @@ a two-column section.
 ### 4.3 The busy owner
 
 `scripts/busy-owner.mjs` makes two copies of the site as a busy owner would leave it, and runs the required checks on
-them.
+them. It is the fuller form of pull request 149's guard and shares its way of copying the site; that guard's
+hand-written edits stay as a fast first layer, for the things no tap does (booking settings, a form added by chat).
 
 - **How the copies are made.** The script seeds the editor's own rig with the repo's real files, plays a session
   through the real draft methods (the functions a tap calls), reviews and publishes through the editor's own build, and
