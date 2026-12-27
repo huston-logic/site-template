@@ -8,5 +8,7 @@ export const SITE_SPECS: readonly string[] = ["site.a11y.spec.ts"];
 
 export type SpecGroup = "site" | "editor";
 export const groupOf = (file: string): SpecGroup => (SITE_SPECS.includes(file) ? "site" : "editor");
+/** Every character that means something in a pattern, the backslash included, so a file name is only ever read as itself. */
+const literal = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** For Playwright's testMatch and testIgnore: any of the site specs, whatever the folder's path. */
-export const SITE_SPEC_RE = new RegExp(`(^|[\\\\/])(?:${SITE_SPECS.map((name) => name.replace(/\./g, "\\.")).join("|")})$`);
+export const SITE_SPEC_RE = new RegExp(`(^|[\\\\/])(?:${SITE_SPECS.map(literal).join("|")})$`);

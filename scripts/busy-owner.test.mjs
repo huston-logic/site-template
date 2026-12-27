@@ -61,8 +61,9 @@ const alive = (pid) => {
 
 test("a command that outlasts its limit is ended with all it started, and has failed", async () => {
   const note = join(work, "grandchild");
-  const code = `const c = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"]); require("fs").writeFileSync(${JSON.stringify(note)}, String(c.pid)); console.log("under way"); setTimeout(() => {}, 60000)`;
-  const { code: ended, late, output, seconds } = await runIn(work, [process.execPath, "-e", code], process.env, { limit: 2 });
+  // The program is fixed text; where to write comes in through the environment, never built into the code.
+  const code = 'const c = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"]); require("fs").writeFileSync(process.env.BUSY_TEST_NOTE, String(c.pid)); console.log("under way"); setTimeout(() => {}, 60000)';
+  const { code: ended, late, output, seconds } = await runIn(work, [process.execPath, "-e", code], { ...process.env, BUSY_TEST_NOTE: note }, { limit: 2 });
   assert.deepEqual([ended, late, output], [1, true, "under way\n"]);
   assert.ok(seconds < 20, `${seconds} s`);
   await until(() => !alive(Number(readFileSync(note, "utf8"))));
