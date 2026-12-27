@@ -1,4 +1,4 @@
-// The closure route and the ask box's special_hours tool (build 12, PR 4, Task 5), through the real /owner routes with the fake AI and a
+// The closure route and the ask box's set_closure tool (build 12, PR 4, Task 5), through the real /owner routes with the fake AI and a
 // store that refuses a second write to one key in a request.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -35,7 +35,7 @@ const ask = (rig: OwnerRig, words: string, extra: Record<string, unknown> = {}) 
 const closure = (rig: OwnerRig, body: unknown) => send(rig, "POST", "/owner/edit/closure", body);
 const stateOf = async (rig: OwnerRig): Promise<EditStateData> => (await send(rig, "GET", "/owner/edit/state?path=%2F")).body as unknown as EditStateData;
 const make = (hours?: unknown) => makeOwnerRig(files(hours), { ai: {}, strictKv: true });
-const tool = (input: Record<string, unknown>) => () => toolReply("special_hours", { from: dayAfter(TODAY, 3), to: dayAfter(TODAY, 3), closed: true, opens: null, closes: null, announce: false, ...input });
+const tool = (input: Record<string, unknown>) => () => toolReply("set_closure", { do: "set", from: dayAfter(TODAY, 3), to: dayAfter(TODAY, 3), closed: true, opens: "", closes: "", announce: false, ...input });
 
 test("POST closure: one step with both parts, the new Undo words in the answer, and Undo takes both back", async () => {
   const rig = await make();
@@ -70,15 +70,9 @@ test("the ask: the tool and today's date are offered in the first call, and the 
   assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
   assert.equal(done.body.credits?.left, 99);
   assert.equal(rig.requests.length, 1);
-  const sent = rig.requests[0] as { system: { text: string }[]; tools: { name: string; strict: boolean; input_schema: { required: string[]; properties: object; additionalProperties: boolean } }[] };
-  const offered = sent.tools.find((entry) => entry.name === "special_hours");
-  assert.equal(offered?.strict, true);
-  assert.equal(offered?.input_schema.additionalProperties, false);
-  assert.deepEqual([...(offered?.input_schema.required ?? [])].sort(), Object.keys(offered?.input_schema.properties ?? {}).sort());
+  const sent = rig.requests[0];
   assert.match(userMessageOf(sent), new RegExp(`<today>\\{"date":"${TODAY}","weekday":"[A-Z][a-z]+"\\}</today>`));
-  assert.match(sent.system[0].text, /exactly one of eight tools/);
-  assert.equal(sent.tools.length, 8);
-
+  assert.match(userMessageOf(sent), new RegExp(`<calendar>\\["[A-Z][a-z]+ ${TODAY}","[A-Z][a-z]+ ${dayAfter(TODAY, 1)}"`));
   assert.deepEqual(done.body.changed?.map((item) => item.pointer), ["settings:business/specialHours"]);
   assert.match(done.body.message, /^Changed: closed .+ to .+, not yet published\.$/);
   const state = await stateOf(rig);
@@ -98,32 +92,65 @@ test("the ask on a site that shows no hours sets the announcement too, and says 
   assert.match(said.body.message, /The announcement at the top of your site says so too\.$/);
 });
 
-test("different hours with no times ask back; the answer goes with the first ask", async () => {
+test("different hours with no time are said back with that one blank: four times from the regular hours, or any time typed", async () => {
   const rig = await make();
-  const asked = await ask(rig, "open late next week");
-  assert.equal(asked.body.outcome, "question");
-  assert.match(asked.body.question ?? "", /^What time do you open and close on [A-Z][a-z]+, .+ to .+\?$/);
+  rig.queue.push(tool({ from: dayAfter(TODAY, 8), to: dayAfter(TODAY, 8), closed: false, opens: "usual" }));
+  const said = await ask(rig, "we're closing early that day");
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  assert.deepEqual(said.body.lines?.map((line) => line.replace(/^.*: /, "")), ["a different closing time"]);
+  assert.match(said.body.blank?.question ?? "", /^What time do you close on [A-Z][a-z]+, January 9\?$/);
+  assert.deepEqual([said.body.blank?.kind, said.body.blank?.day, said.body.blank?.choices], ["time", dayAfter(TODAY, 8), ["13:00", "14:00", "15:00", "16:00"]]);
   assert.equal((await stateOf(rig)).draft.count, 0);
-  rig.queue.push(tool({ closed: false, opens: "10:00", closes: "14:00" }));
-  const done = await ask(rig, "10 to 2", { answering: true });
+  for (const answer of [undefined, "2 pm", "25:00"]) {
+    const bad = await send(rig, "POST", "/owner/edit/ask/do", answer === undefined ? {} : { answer });
+    assert.deepEqual([bad.status, bad.body.message], [400, "Pick a time first."]);
+  }
+  const done = await send(rig, "POST", "/owner/edit/ask/do", { answer: "14:30" });
   assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
-  assert.match(userMessageOf(rig.requests[1]), /<earlier>.*open late next week/);
-  assert.match(done.body.message, /^Changed: open .+, 10 am to 2 pm, not yet published\.$/);
-  assert.equal(done.body.credits?.left, 98);
+  assert.deepEqual((await stateOf(rig)).business?.facts.specialHours, [{ from: dayAfter(TODAY, 8), to: dayAfter(TODAY, 8), opens: "09:00", closes: "14:30" }]);
+  assert.equal(done.body.credits?.left, 99, "one ask in all");
+  assert.equal(rig.requests.length, 1);
 });
 
-test("days the rules refuse and input that is not the tool's are plain refusals: nothing changes, never an error, the credit is spent", async () => {
+test("both times empty: the owner's own words say which is meant, and when they do not it is asked", async () => {
+  const day = dayAfter(TODAY, 8);
+  const blank = async (words: string) => { const rig = await make(); rig.queue.push(tool({ from: day, to: day, closed: false })); return (await ask(rig, words)).body; };
+  assert.match((await blank("closing early that day")).blank?.question ?? "", /What time do you close/);
+  assert.deepEqual((await blank("closing later that day")).blank?.choices, ["18:00", "19:00", "20:00", "21:00"]);
+  assert.match((await blank("we open late that day")).blank?.question ?? "", /What time do you open/);
+  const both = await blank("different hours that day");
+  assert.equal(both.outcome, "question");
+  assert.match(both.question ?? "", /^What time do you open and close on /);
+});
+
+test("different hours in the coming week are also said at the top, which the say-back shows before it takes another announcement's place", async () => {
+  const rig = await makeOwnerRig({ ...files(), "src/content/notice.json": file({ text: "Now taking orders", endsOn: null }) }, { ai: {}, strictKv: true });
+  rig.queue.push(tool({ closed: false, opens: "10:00", closes: "14:00" }));
+  const said = await ask(rig, "we're open ten to two that day");
+  assert.equal(said.body.outcome, "say-back");
+  assert.match(said.body.lines?.[0] ?? "", /: open 10 am to 2 pm, and say so at the top of the site$/);
+});
+
+test("days the rules refuse are named in plain words, and an input that is not the tool's is no answer: nothing changes, the ask is spent", async () => {
   const rig = await make();
   rig.queue.push(tool({ from: "2020-01-01", to: "2020-01-02" }), tool({ from: "2026-02-30", to: "2026-02-30" }), tool({ closed: "yes" }));
   const past = await ask(rig, "closed one");
   assert.equal(past.status, 200);
-  assert.equal(past.body.outcome, "refused");
-  assert.deepEqual(past.body.problems, ["Pick today or a later day."]);
-  assert.deepEqual((await ask(rig, "closed two")).body.problems, ["Pick a real day."]);
+  assert.equal(past.body.outcome, "nothing");
+  assert.match(past.body.left?.[0].what ?? "", /\(Pick today or a later day\)$/);
+  assert.equal((await ask(rig, "closed two")).body.outcome, "unusable");
   const odd = await ask(rig, "closed three");
   assert.equal(odd.status, 200);
   assert.equal(odd.body.outcome, "unusable");
   assert.equal(odd.body.credits?.left, 97);
+  assert.equal((await stateOf(rig)).draft.count, 0);
+});
+
+test("days off can be taken back by asking", async () => {
+  const rig = await make();
+  await ask(rig, "we're closed");
+  rig.queue.push(tool({ do: "remove", from: dayAfter(TODAY, 7), to: dayAfter(TODAY, 7) }));
+  assert.equal((await ask(rig, "we're open after all")).body.outcome, "done");
   assert.equal((await stateOf(rig)).draft.count, 0);
 });
 

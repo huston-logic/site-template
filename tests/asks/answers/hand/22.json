@@ -1,0 +1,13 @@
+[
+  {
+    "name": "button",
+    "input": {
+      "do": "change",
+      "section": 0,
+      "button": "b2",
+      "words": "",
+      "goes_to": "hello@example.com",
+      "look": "same"
+    }
+  }
+]

@@ -1,0 +1,12 @@
+[
+  {
+    "name": "item",
+    "input": {
+      "list": "l6",
+      "item": 2,
+      "do": "move",
+      "to": 1,
+      "side": "before"
+    }
+  }
+]

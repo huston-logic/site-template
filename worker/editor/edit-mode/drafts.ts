@@ -23,6 +23,7 @@ import { ALL_MARKS, markProblems, tokenize, visibleLength } from "../../../src/l
 import { byItsWords, AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
+import { sectionTakes, type Resolved, type Take } from "./ask/new-words.ts";
 import { uploadUsage } from "./upload-usage.ts";
 import { FILES_FULL, FILES_FULL_MANY, itemsThatFit, NEW_FILES_PER_PUBLISH, newFiles, overFiles } from "./files-cap.ts";
 import { CONSENT_WHY, END_TOO_SOON, ITEM_LINK, ITEM_WORD, PICK_DAY, TESTIMONIAL_WHY, addFormFor, changedItem, formValuesOf, isDayAndTime, linkProblem, newItemFor, type AddField, type NewItem } from "../../../src/edit-mode/item-forms.ts";
@@ -566,6 +567,8 @@ export interface LayoutInput {
   index?: unknown;
   /** `add-item`: the whole new item as the owner filled it in; left out, the item starts as a copy of the last one. */
   content?: unknown;
+  /** `add` from an ask: the new section's own words (ask/new-words.ts), in place of its design's example. The layout route never passes it. */
+  words?: unknown;
   /** `add-item`: several whole new items in one step, in place of `content`. */
   items?: unknown;
   /** `remove-item`: the batch to take back (the change list's own row sends it), in place of `index`. */
@@ -682,6 +685,8 @@ export interface PageInput {
   title: unknown;
   description: unknown;
   menu: unknown;
+  /** An ask's words for the page's top section (its headline, the line above and the one under it). The page route never passes it. */
+  words?: { name: string; text: string }[];
 }
 
 /** One page of the plan call's outline (build 9, A3): where its words, sections and lists are, as a tap on it would find them. */
@@ -692,6 +697,64 @@ export interface PlanOutlinePage {
   blocks: { index: number | string; type: string; fields: EditorField[] }[];
   layout: LayoutView | null;
   lists: ListView[];
+  /** The page's search title and description (a new page's own are set when it is made). */
+  meta: EditorField[];
+  buttons: OutlineButton[];
+  /** Whether a section takes one more button of its row, by the section's key; a section the owner added takes none until it is published. */
+  rows: Record<string, { room: number; why?: string }>;
+  /** The collection each section shows, by the section's key, and how many of its items when the section says so. */
+  shows: Record<string, { kind: string; count?: number }>;
+  /** The designs of each section that has more than one, by the section's key. */
+  designs: Record<string, string[]>;
+  /** The kinds of section the page file holds, in order: a held ask is applied only while they are still these. */
+  types: string[];
+}
+
+/** A button of a section as the draft has it: its own, or one of its row. */
+export interface OutlineButton {
+  /** The section's key. */
+  section: string;
+  /** The action's own pointer on the page file: /blocks/<n>/content/action, or /blocks/<n>/content/buttons/<i>/action. */
+  pointer: string;
+  label: string;
+  max: number;
+  href: string;
+  style: string;
+  /** A button of the row: its list and item, as `remove-item` takes them. */
+  row?: { block: number; list: string; ref: number | string };
+  /** A section's own button that may be left out. */
+  optional: boolean;
+}
+
+/** A collection item as the asks may name it: every one that is on the site, was taken out, or is new in the draft. A review comes with no words. */
+export interface OutlineDoc {
+  /** "<kind>/<slug>". */
+  key: string;
+  kind: string;
+  word: string;
+  name: string;
+  state: "live" | "out" | "new";
+  /** What may be changed in a live one, with the draft applied; `address` is a video's or an episode's, `part` one text of a post's body. */
+  fields: (Pick<EditorField, "pointer" | "label"> & { kind: "text" | "image" | "date" | "datetime" | "address" | "part"; name: string; max: number; format?: readonly string[]; value: unknown })[];
+  /** A new one's answers, by the names its form gives them. */
+  values?: Record<string, string>;
+  /** A live post's whole body, for a change to one of its parts. */
+  body?: unknown[];
+  date: string;
+  order: number;
+}
+
+/** The site's own settings as the asks may change them, with the draft applied. */
+export interface OutlineSite {
+  linkTo: LinkTargets;
+  /** Null where the menu is fixed. */
+  menu: MenuPage[] | null;
+  /** Null where the brand is fixed or cannot be read. */
+  brand: { looks: { id: string; name: string }[]; colors: { brand: string; accent: string }; fonts: Record<FontRole, string>; options: FontOptions } | null;
+  notice: { text: string; endsOn: string | null };
+  business: Record<string, unknown>;
+  showsHours: boolean;
+  today: string;
 }
 
 /** One place that holds the same words (build 10, E1): the page path or document key, the pointer there, the field's name and where it is in the owner's words. */
@@ -711,13 +774,16 @@ export interface PlanOutline {
   draftEdits: Edit[];
   /** The owner's files with where each is used; null while uploads are off. */
   uploads: StateUpload[] | null;
+  docs: OutlineDoc[];
+  site: OutlineSite;
 }
 
 /** The draft methods a plan's steps go through: the ones every tap uses. */
-export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave" | "itemSave">;
+export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave" | "pageDrop" | "itemSave" | "saveClosure" | "editSavePost">;
 
-/** One section the owner may pick, one design of it: what the ask box is offered. */
+/** One section the owner may pick, one design of it: what the ask box is offered. `takes` are the lines a new one may be given. */
 export interface SectionChoice {
+  takes: Take[];
   type: string;
   variant: string;
   title: string;
@@ -851,7 +917,9 @@ export interface DraftMethods {
    * Runs a plan's steps through `ops` (the same methods a tap uses, over one read of the site) and makes them one step of history and one
    * "last ask". `run` says how many steps landed; with none, the draft and its history are left as they were.
    */
-  planApply<V>(owner: Owner, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number } | null>>;
+  planApply<V>(owner: Owner, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number; label?: string } | null>>;
+  /** The same run on a copy: what each step would do, with nothing stored and nothing of the draft's review touched. */
+  planTry<V>(owner: Owner, run: (ops: PlanOps) => Promise<V>): Promise<ToolResult<V | null>>;
   /**
    * Where else on the site the words `value` stand exactly (after trimming): the live pages' text fields as the draft has them, and the
    * business details. `page` and `pointer` name the place being changed, which is left out (build 10, E1). At most SAME_MAX places are
@@ -1283,6 +1351,21 @@ function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot,
   return checkedText(field, typeof value === "string" ? tidyAddress(value) : value, label.current);
 }
 
+const OWN_BUTTON_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content\/([A-Za-z][A-Za-z0-9_-]*)$/;
+/** Whether an edit takes a section's own button out: what is changed inside that button goes with it. */
+const takesButtonOut = (page: string, pointer: string, value: unknown): boolean => value === null && isPageTarget(page) && OWN_BUTTON_RE.test(pointer);
+
+/** A section's own button taken out, where its design may do without one. A row's button is a list item, and goes as one. Null for anything else. */
+function locateOwnButton(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string): Located | null {
+  const match = OWN_BUTTON_RE.exec(pointer);
+  const block = match ? livePage(snapshot, page)?.blocks[Number(match[1])] : undefined;
+  const field = match && isObject(block) ? registry.find((entry) => entry.type === block.type)?.fields[match[2]] : undefined;
+  if (field?.kind !== "action") return null;
+  if (field.required !== false) return { ok: false, problem: "This part needs its button. You can change its words and where it goes." };
+  const current = valueAt(snapshot.pages.get(page), pointer);
+  return isObject(current) ? { ok: true, field: { pointer, kind: "text", label: field.label, word: "Button", max: 0, min: 0, required: false }, current, value: null } : { ok: false, problem: CANNOT };
+}
+
 /** A button's look (build 10, T4): the action's `/style`, one of the site's `ACTION_STYLES`, set with the existing `set`. "" takes the key out, so the block's own look shows again. Null when the pointer is not an action's. */
 function locateStyle(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts, lists: Lists): Located | null {
   const label = pageField(registry, snapshot, page, pointer, layouts, lists, `${pointer.slice(0, -"/style".length)}/label`);
@@ -1673,6 +1756,7 @@ export const POINTER_FAMILIES = {
   docField: { takes: ({ page }) => !isPageTarget(page), find: locateDocField },
   pageMeta: { takes: () => true, find: ({ snapshot, page, pointer, value }) => locateMeta(snapshot, page, pointer, value) },
   sectionDesign: { takes: ({ pointer }) => VARIANT_RE.test(pointer), find: ({ registry, snapshot, page, pointer, value }) => locateVariant(registry, snapshot, page, pointer, value) },
+  ownButton: { takes: ({ pointer, value }) => OWN_BUTTON_RE.test(pointer) && value === null, find: ({ registry, snapshot, page, pointer }) => locateOwnButton(registry, snapshot, page, pointer) },
   buttonLook: { takes: ({ pointer }) => pointer.endsWith("/style"), find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => locateStyle(registry, snapshot, page, pointer, value, layouts, lists) },
   hidden: { takes: ({ pointer }) => isHiddenPointer(pointer), find: ({ registry, snapshot, page, pointer, value, layouts, lists, edits }) => locateHidden(registry, snapshot, page, pointer, value, layouts, lists, edits, CONTACT_PATH, catalogPathIn(snapshot)) },
   buttonLink: { takes: ({ pointer }) => pointer.endsWith("/href"), find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => locateHref(registry, snapshot, page, pointer, value, layouts, lists) },
@@ -1864,7 +1948,7 @@ function parseLayoutInput(input: LayoutInput): { page: string; action: LayoutAct
       const after = input.after ?? null;
       if (typeof input.type !== "string" || (after !== null && !key(after))) return ADD_WHY;
       if (input.variant !== undefined && input.variant !== null && typeof input.variant !== "string") return ADD_WHY;
-      return { page, action: { action: "add", after, type: input.type, ...(typeof input.variant === "string" ? { variant: input.variant } : {}) } };
+      return { page, action: { action: "add", after, type: input.type, ...(typeof input.variant === "string" ? { variant: input.variant } : {}), ...(Array.isArray(input.words) ? { words: input.words as Resolved[] } : {}) } };
     }
     case "move":
       if (!key(input.block)) return ADD_WHY;
@@ -2189,7 +2273,7 @@ class BufferedKv {
   }
 }
 
-type InnerMethods = Omit<DraftMethods, "editSavePost" | "editHistory" | "historyLabels" | "nudgeSite" | "planOutline" | "planApply" | "editSame" | "editSaveGroup" | "editWords">;
+type InnerMethods = Omit<DraftMethods, "editSavePost" | "editHistory" | "historyLabels" | "nudgeSite" | "planOutline" | "planApply" | "planTry" | "editSame" | "editSaveGroup" | "editWords">;
 
 interface Built {
   methods: DraftMethods;
@@ -2531,10 +2615,10 @@ function build(deps: DraftDeps): Built {
   }
 
   /** The hero a new page starts with: its headline is the page's name. */
-  function heroFor(name: string): LayoutEntry | null {
+  function heroFor(name: string, words: PageInput["words"] = []): LayoutEntry | null {
     const def = registry.find((item) => item.type === "hero" && item.placement.position === "first") ?? registry.find((item) => item.placement.position === "first" && item.placement.onlyOn === undefined);
     if (!def) return null;
-    const content = "title" in def.fields ? { title: name } : structuredClone(def.example);
+    const content = "title" in def.fields ? { title: name, ...Object.fromEntries(words.filter((word) => def.fields[word.name]?.kind === "text").map((word) => [word.name, tidyWords(word.text)])) } : structuredClone(def.example);
     return { id: freshId(), type: def.type, ...(def.variants[0] ? { variant: def.variants[0].name } : {}), content };
   }
 
@@ -2967,6 +3051,7 @@ function build(deps: DraftDeps): Built {
       edits = markLastDay(draft.edits, withEdit(edits, held, NOTICE_KEY, "/endsOn", day));
     }
     if (page === BUSINESS_KEY && pointer === SPECIAL_POINTER) edits = onItsOwn(edits);
+    if (takesButtonOut(page, pointer, located.value)) edits = edits.filter((edit) => !(edit.page === page && edit.pointer.startsWith(`${pointer}/`)));
     if (withEnd && more.end !== endMovedWith(page, located.value, rootOf(snapshot, page), edits)) {
       const ends = locate(registry, snapshot, page, "/end", more.end, draft.layouts, draft.lists, edits, todayNow());
       if (!ends.ok) return problemsOf([ends.problem]);
@@ -3813,7 +3898,7 @@ function build(deps: DraftDeps): Built {
         const taken = new Set([...snapshot.pages.keys(), ...Object.keys(draft.pages)]);
         const made = pathFromName(name.trim(), taken);
         if (!made.ok) return problemsOf([made.problem]);
-        const hero = heroFor(name.trim());
+        const hero = heroFor(name.trim(), input.words);
         if (!hero) return problemsOf(["This site has no top section to start a page with."]);
         const pages = { ...draft.pages, [made.path]: { name: name.trim(), title: title.trim(), description: description.trim(), menu } };
         const layouts = { ...draft.layouts, [made.path]: [hero] };
@@ -4076,7 +4161,7 @@ function build(deps: DraftDeps): Built {
     async editSections() {
       return guarded<SectionChoice[] | null>(async () => {
         const kinds = liveKindsOf(await deps.readSite());
-        const choices = registry.filter((def) => pickable(def, kinds)).flatMap((def) => def.variants.map((variant) => ({ type: def.type, variant: variant.name, title: def.title, description: `${def.description} ${variant.description}`.trim() })));
+        const choices = registry.filter((def) => pickable(def, kinds)).flatMap((def) => def.variants.map((variant) => ({ type: def.type, variant: variant.name, title: def.title, description: `${def.description} ${variant.description}`.trim(), takes: sectionTakes(def) })));
         return { text: "The sections that can be added.", data: choices };
       }, null);
     },
@@ -4196,12 +4281,102 @@ function build(deps: DraftDeps): Built {
       blocks.push({ index, type: fields.type, fields: fields.fields.map((field) => ({ ...field, value: valueAt(content, field.pointer) })) });
     });
     blocks.push(...newBlocksOf(draft, path));
-    // The AI's own steps for buttons come later (build 13, pull request 5): a row of them is not a list it may add to.
-    return { path, name, isNew, blocks, layout: layoutView(snapshot, draft, path), lists: found ? listViews(found.blocks, registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined).filter((list) => !list.row) : [] };
+    const lists = found ? listViews(found.blocks, registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [];
+    const rows: PlanOutlinePage["rows"] = {};
+    const shows: PlanOutlinePage["shows"] = {};
+    const designs: PlanOutlinePage["designs"] = {};
+    const seen = (key: string, type: unknown, content: unknown): void => {
+      const definition = registry.find((entry) => entry.type === type);
+      if (definition?.collection !== undefined) shows[key] = { kind: definition.collection, ...(isObject(content) && typeof content.count === "number" ? { count: content.count } : {}) };
+      if (definition && definition.variants.length > 1) designs[key] = definition.variants.map((variant) => variant.name);
+      if (typeof definition?.buttons === "object") rows[key] = { room: 0, why: definition.buttons.none };
+    };
+    found?.blocks.forEach((block, index) => isObject(block) && seen(String(index), block.type, block.content));
+    for (const entry of own(draft.layouts, path) ?? []) if (isNewEntry(entry)) seen(keyOf(entry), entry.type, entry.content);
+    for (const list of lists) if (list.row) rows[String(list.block)] = { room: list.canAdd ? list.max - list.refs.length : 0 };
+    return { path, name, isNew, blocks, layout: layoutView(snapshot, draft, path), lists: lists.filter((list) => !list.row), meta: metaState(snapshot, draft, path)?.fields.filter((field) => field.pointer !== MENU_LABEL) ?? [], buttons: outlineButtons(found, draft, path, blocks, lists), rows, shows, designs, types: (found?.blocks ?? []).map((block) => (isObject(block) ? String(block.type) : "")) };
+  }
+
+  /** Every button of a page as the draft has it, by the label field it is offered with. */
+  function outlineButtons(found: { blocks: unknown[] } | null, draft: Draft, path: string, blocks: PlanOutlinePage["blocks"], lists: ListView[]): OutlineButton[] {
+    const edit = (pointer: string): Edit | undefined => draft.edits.find((item) => item.page === path && item.pointer === pointer);
+    const out: OutlineButton[] = [];
+    for (const { index, type, fields } of blocks) {
+      const file = typeof index === "number" ? found?.blocks[index] : (own(draft.layouts, path) ?? []).find((entry) => isNewEntry(entry) && keyOf(entry) === index);
+      const content = isObject(file) ? file.content : undefined;
+      const definition = registry.find((entry) => entry.type === type);
+      for (const field of fields) {
+        if (field.kind !== "text" || !field.label.endsWith(BUTTON_TEXT)) continue;
+        const inside = field.pointer.slice(0, -"/label".length);
+        const pointer = `/blocks/${index}/content${inside}`;
+        const item = itemPointer(pointer);
+        const list = item ? lists.find((entry) => entry.row && entry.block === item.block && entry.pointer === item.list) : undefined;
+        if (edit(pointer)?.value === null || (list && item?.original !== undefined && list.removed.includes(item.original))) continue;
+        const now = (name: string): unknown => edit(`${pointer}/${name}`)?.value ?? valueAt(content, `${inside}/${name}`);
+        const declared = definition?.fields[inside.slice(1)];
+        out.push({ section: String(index), pointer, label: String(now("label") ?? ""), max: field.max, href: String(now("href") ?? ""), style: String(now("style") ?? ""), ...(list && item?.original !== undefined ? { row: { block: item.block, list: item.list, ref: item.original } } : {}), optional: declared?.kind === "action" && declared.required === false });
+      }
+    }
+    for (const list of lists) {
+      if (!list.row) continue;
+      for (const added of list.added) {
+        const label = added.fields[0];
+        if (label) out.push({ section: String(list.block), pointer: label.pointer.slice(0, -"/label".length), label: String(label.value ?? ""), max: label.kind === "text" ? label.max : 0, href: added.href ?? "", style: added.style ?? "", row: { block: list.block, list: list.pointer, ref: `@${added.id}` }, optional: false });
+      }
+    }
+    return out;
+  }
+
+  /** The collection items, for the asks: a review only by its name, never its words. */
+  function outlineDocs(snapshot: Snapshot, draft: Draft): OutlineDoc[] {
+    const out: OutlineDoc[] = [];
+    const edits = heldAndDraft(draft);
+    const place = (json: unknown) => ({ date: isObject(json) && typeof json.date === "string" ? json.date : isObject(json) && typeof json.start === "string" ? json.start : "", order: isObject(json) && typeof json.order === "number" ? json.order : 0 });
+    for (const [key, json] of snapshot.items) {
+      const named = parseItemKey(key);
+      const word = named ? ITEM_WORD[named.kind] : undefined;
+      if (!named || word === undefined || !isObject(json) || (json.status !== "live" && json.status !== "archived")) continue;
+      const held = draft.items[key];
+      const live = held && isStatusChange(held) ? held.status === "live" : held ? false : json.status === "live";
+      const doc = withDraftEdits(json, `item:${key}`, edits);
+      const fields: OutlineDoc["fields"] = [];
+      if (live && named.kind !== "testimonials") {
+        const offered = docFieldsAndBody(`item:${key}`, json);
+        for (const field of offered.fields) fields.push({ pointer: field.pointer, label: field.label, kind: field.kind, name: changeName(field), max: field.kind === "text" ? field.max : field.kind === "image" ? field.altMax : 16, ...(field.kind === "text" && field.format ? { format: field.format } : {}), value: valueAt(doc, field.pointer) });
+        const link = ITEM_LINK[named.kind];
+        if (link && isObject(doc) && typeof doc.url === "string") fields.push({ pointer: "/url", label: link.label, kind: "address", name: link.label, max: link.max, value: doc.url });
+        if (offered.body && isObject(doc) && Array.isArray(doc.body)) doc.body.forEach((part, at) => {
+          if (isObject(part) && (part.type === "paragraph" || part.type === "heading") && typeof part.text === "string") fields.push({ pointer: `/body/${at}/text`, label: part.type === "heading" ? "Heading in the post" : "Paragraph in the post", kind: "part", name: part.type === "heading" ? "Heading" : "Paragraph", max: part.type === "heading" ? 120 : 1200, ...(part.type === "heading" ? {} : { format: ["bold"] }), value: part.text });
+        });
+      }
+      out.push({ key, kind: named.kind, word, name: nameOfItem(doc) ?? named.slug, state: live ? "live" : "out", fields, ...(live && isObject(doc) && Array.isArray(doc.body) ? { body: doc.body } : {}), ...place(doc) });
+    }
+    for (const item of addedItems(draft)) {
+      const entry = draft.items[item.key];
+      const form = item.kind === "testimonials" ? [] : (addFormFor(item.kind, deps)?.fields ?? []);
+      out.push({ key: item.key, kind: item.kind, word: item.word, name: item.name, state: "new", fields: form.map((field) => ({ pointer: `/${field.name}`, label: field.label, kind: field.kind === "video" || field.kind === "audio" ? ("address" as const) : ("text" as const), name: field.label, max: field.max, value: item.values[field.name] ?? "" })), values: item.values, ...place(entry && isAdded(entry) ? entry.added : null) });
+    }
+    return out;
+  }
+
+  function outlineSite(snapshot: Snapshot, draft: Draft): OutlineSite {
+    const state = brandState(snapshot, draft, null);
+    const file = snapshot.settings.get("brand");
+    const offers = state && !state.fixed && isObject(file) && isObject(file.colors) && isObject(file.fonts) ? publishedOffers(file) : [];
+    const business = withDraftEdits(snapshot.settings.get("business"), BUSINESS_KEY, heldAndDraft(draft));
+    return {
+      linkTo: linkTargets(snapshot, draft),
+      menu: deps.fixedMenu ? null : menuPages(snapshot, draft),
+      brand: state && !state.fixed ? { looks: offers.map(({ id, name }) => ({ id, name })), colors: state.colors, fonts: state.fonts, options: state.fontOptions } : null,
+      notice: noticeWith(snapshot, heldAndDraft(draft)),
+      business: isObject(business) ? business : {},
+      showsHours: showsHours(snapshot, draft),
+      today: todayNow(),
+    };
   }
 
   /** Runs `run` over one read of the site and makes what it landed one step of history. With `asAsk` it is also the "last ask". A null `label` is an ask's: the step is named for what it changed. */
-  async function applyAsOne<V>(owner: Owner, label: string | null, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean): Promise<ToolResult<{ value: V; count: number } | null>> {
+  async function applyAsOne<V>(owner: Owner, label: string | null, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean): Promise<ToolResult<{ value: V; count: number; label?: string } | null>> {
     let snapshot: Snapshot;
     try {
       snapshot = await deps.readSite();
@@ -4212,7 +4387,9 @@ function build(deps: DraftDeps): Built {
     // The same methods as every tap, over the site as read once and a buffered store: the plan's many steps neither read the site
     // again nor write a KV key more than once (Workers KV refuses a second write to a key within a second).
     const buffer = new BufferedKv(kv);
-    const scoped = build({ ...deps, kv: buffer as unknown as DraftKv, readSite: async () => snapshot });
+    // A review the steps make stale is dropped only once something has landed.
+    const stale = new Set<string>();
+    const scoped = build({ ...deps, kv: buffer as unknown as DraftKv, readSite: async () => snapshot, discardProposal: async (id) => void stale.add(id) });
     const start = await scoped.load(owner);
     const startSnap = snapOf(start);
     const history = await scoped.loadHistory(owner);
@@ -4222,8 +4399,11 @@ function build(deps: DraftDeps): Built {
       // Nothing landed: the steps' own history entries are dropped with the buffer, and the stored draft and history stay as they were.
       return { text: "Nothing changed.", data: { value: done.value, count: countOf(after) } };
     }
+    for (const id of stale) await deps.discardProposal(id);
     const at = new Date().toISOString();
-    const named = label ?? planLabel(start, after, done.landed, snapshot);
+    // One step keeps the name its own tap would have given it; several are counted.
+    const only = done.landed === 1 ? (await scoped.loadHistory(owner)).undo.at(-1)?.label : undefined;
+    const named = label ?? (only === undefined ? planLabel(start, after, done.landed, snapshot) : askStepLabel(1, only));
     const kept = trimmedHistory({ undo: pushed(history.undo, { label: named.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
     after.top = topOf(kept);
     if (asAsk) after.lastAsk = { items: [], plan: { step: at, count: done.landed } };
@@ -4233,7 +4413,7 @@ function build(deps: DraftDeps): Built {
     await out.saveHistory(owner, kept);
     await notePhoto(flat, snapshot, start, after);
     await flat.flush();
-    return { text: countText(after), data: { value: done.value, count: countOf(after) } };
+    return { text: countText(after), data: { value: done.value, count: countOf(after), label: named } };
   }
 
   /** Every section a visitor can see on the live pages as the draft leaves them, with its text fields and their words: nothing hidden or taken out. */
@@ -4340,7 +4520,7 @@ function build(deps: DraftDeps): Built {
           ...listPages(snapshot.pages.values()).map((entry) => outlinePage(snapshot, draft, entry.path, entry.name, false)),
           ...Object.entries(draft.pages).map(([path, info]) => outlinePage(snapshot, draft, path, info.name, true)),
         ];
-        return { text: "The site's outline.", data: { pages, draftEdits: draft.edits, uploads: withUsage(uploads, snapshot, draft) } };
+        return { text: "The site's outline.", data: { pages, draftEdits: draft.edits, uploads: withUsage(uploads, snapshot, draft), docs: outlineDocs(snapshot, draft), site: outlineSite(snapshot, draft) } };
       }, null),
     nudgeSite: (owner) =>
       guarded<NudgeSite | null>(async () => {
@@ -4384,6 +4564,10 @@ function build(deps: DraftDeps): Built {
         return { text: "What the site's questions look at.", data: site };
       }, null),
     planApply: (owner, run) => applyAsOne(owner, null, run, true),
+    planTry: async (owner, run) => {
+      const tried = await applyAsOne(owner, null, async (ops) => ({ landed: 0, value: await run(ops) }), true);
+      return tried.isError || !tried.data ? fail(tried.text, null) : { text: tried.text, data: tried.data.value };
+    },
     async editWords(owner) {
       const draft = await load(owner);
       const worded = draftWords(registry, draft);

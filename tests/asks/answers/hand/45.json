@@ -1,0 +1,12 @@
+[
+  {
+    "name": "ask_owner",
+    "input": {
+      "question": "Which days next week are you closed?",
+      "choices": [
+        "Monday to Wednesday",
+        "Wednesday to Friday"
+      ]
+    }
+  }
+]

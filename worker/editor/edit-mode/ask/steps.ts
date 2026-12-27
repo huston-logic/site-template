@@ -1,0 +1,781 @@
+// The steps of an ask (build 13, 5.2): each tool call read against the request's own map, said back in the editor's words, and run through
+// the draft method its tap uses, inside one step of history (`planApply`). The AI only names things: an id that is not on the map, a value out
+// of range or a shape that is not the tool's is refused here, and what the draft refuses is refused there, by the same checks a tap meets. A
+// refused call is named and the others land. Nothing here publishes, and nothing here calls the AI.
+import { INLINE_MARKS, plainText } from "../../../../src/lib/marks.ts";
+import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
+import { ITEM_WORD } from "../../../../src/edit-mode/item-forms.ts";
+import { lookColorWord } from "../../../../src/edit-mode/looks.ts";
+import { aThing } from "../../../../src/edit-mode/owner-words.ts";
+import { SOCIAL_NETWORKS, WEEKDAYS, clockWords, formatHours, isEmail, type Hours, type Weekday } from "../../../../src/settings/business-facts.ts";
+import { closureNotice, currentSpecialHours, dayAfter, formatDates, isDay, weekdayName, type SpecialHours } from "../../../../src/settings/special-hours.ts";
+import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
+import { tidyAddress } from "../../../../src/settings/tidy-address.ts";
+import { isObject } from "../../json.ts";
+import type { Owner } from "../../types.ts";
+import type { PlanOps, PlanOutline } from "../drafts.ts";
+import { ASK_DOC_KINDS, ASK_LIMITS, type AskBlank, type AskTarget, type LeftPart } from "./contract.ts";
+import { regularHours, type AskMap, type ButtonRef, type DocRef, type FieldRef, type ListRef, type PhotoRef, type Place, type SectionRef } from "./context.ts";
+import { itemContent, type NewWord, type Resolved, type Take } from "./new-words.ts";
+import { LEAVE_TOOL, NEW_PAGE, STEP_TOOLS, USUAL, fits, schemaOf } from "./tools.ts";
+
+export interface Call {
+  name: string;
+  input: unknown;
+}
+
+interface Beside<T> { to: T; says: string; side: "before" | "after" }
+type ListTarget = Pick<ListRef, "page" | "where" | "section" | "block" | "pointer" | "word">;
+type Going = Place & { says: string };
+
+/** One checked step. It holds its real targets, so a held ask needs neither the AI nor the map again; plain data, so it can be stored. */
+export type Step =
+  | { do: "words"; ref: FieldRef; text: string }
+  | { do: "photo"; ref: PhotoRef; file: { id: string; name: string } | null; alt: string; shows: string }
+  | { do: "section-add"; page: string; where: string; after: { key: string; says: string }; type: string; variant: string; title: string; words: Resolved[]; spots: { name: string; spot: { page: string; block: number } }[] }
+  | { do: "section"; page: string; where: string; key: string; says: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "design"; next?: Beside<string>; design?: string }
+  | { do: "item-add"; list: ListTarget; words: Resolved[] }
+  | { do: "item"; list: ListTarget; ref: number | string; says: string; act: "move" | "hide" | "show" | "remove" | "put_back"; next?: Beside<number | string> }
+  | { do: "button-add"; page: string; where: string; section: string; says: string; words: string; goes: Going; look: string }
+  | { do: "button"; ref: ButtonRef; words: string; goes: Going | null; look: string }
+  | { do: "button-out"; ref: ButtonRef }
+  | { do: "doc-add"; kind: string; name: string; values: Record<string, unknown> }
+  | { do: "doc"; doc: DocRef; act: "take_out" | "put_back" }
+  | { do: "announce"; text: string | null; lastDay: string | null }
+  | { do: "announce-down" }
+  /** A time that is null is the blank the say-back asks for. `added`: the Worker put the announcement there, not the owner. */
+  | { do: "closure"; from: string; to: string; closed: boolean; opens: string | null; closes: string | null; announce: boolean; added: boolean }
+  | { do: "closure-out"; from: string; to: string }
+  | { do: "hours"; hours: Hours; days: Weekday[] }
+  | { do: "social"; network: string; label: string; url: string }
+  | { do: "menu"; page: string; name: string; act: "add" | "take_out" | "rename" | "move"; label: string; next?: Beside<string> }
+  | { do: "style"; pointer: string; value: string; line: string }
+  | { do: "page"; name: string; title: string; description: string; menu: boolean; words: NewWord[] };
+
+/** Steps on the page the plan's own `new_page` makes: its address is not known until it is made. */
+const onNew = (page: string): boolean => page === NEW_PAGE;
+
+export interface ReadCalls {
+  steps: Step[];
+  left: LeftPart[];
+  /** A step needs both of its times, or a time on a day with no regular hours: too much for one blank, so it is asked. */
+  question?: string;
+}
+
+const oneLine = (text: string, max: number): string => text.replace(/\s+/g, " ").trim().slice(0, max);
+const quote = (words: string, max = 80): string => { const said = oneLine(words.replaceAll("**", ""), 400); return `“${said.length > max ? `${said.slice(0, max - 1).trimEnd()}…` : said}”`; };
+const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+const person = (what: string): LeftPart => ({ what: /[.!?…)]$/.test(what) ? what : `${what}.`, kind: "person" });
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const PHONE = /^\+?[\d\s().-]{7,24}$/;
+
+/** Where the AI says a button goes, as a place the draft takes; null when it is none of this request's places, nor a number, an email or a web address. The draft judges it again, as it does a tap's. */
+export function placeOf(to: string, map: AskMap): Going | null {
+  const said = to.trim();
+  const known = map.places.get(said) ?? (said.startsWith("/") ? map.places.get(said.replace(/(.)\/$/, "$1")) : undefined);
+  if (known) return known;
+  const demo = /^demo:(\/.*)$/.exec(said);
+  if (demo && map.places.has("demo") && map.pages.has(demo[1])) return { href: `${demo[1]}?try-it`, says: `the demo of ${map.pages.get(demo[1])?.name ?? demo[1]}` };
+  const number = said.replace(/^tel:/i, "");
+  if (PHONE.test(number)) return { href: `tel:${number.startsWith("+") ? "+" : ""}${number.replace(/\D/g, "")}`, says: `calls ${number}` };
+  const address = said.replace(/^mailto:/i, "");
+  if (isEmail(address)) return { href: `mailto:${address}`, says: `emails ${address}` };
+  const web = tidyAddress(said);
+  return /^https:\/\/[^\s/]+\.[^\s]+$/.test(web) ? { href: web, says: web.replace(/^https:\/\/(?:www\.)?/, "").replace(/\/$/, "") } : null;
+}
+
+type Got<T> = T | string;
+const failed = <T>(got: Got<T>): got is string => typeof got === "string";
+
+/** Words for a line: one that takes no formatting gets them plain, never with the marks showing as letters. */
+const fitting = (text: string, marks: readonly string[] | undefined): string => (marks === undefined || marks.length === 0 ? plainText(text, INLINE_MARKS) : text).trim();
+
+/** The words of a new thing: each a line it takes, each photo one of the owner's files and each button a known place. A string is why not. */
+function wordsFor(given: NewWord[], takes: readonly Take[], map: AskMap): Got<{ words: Resolved[]; spots: { name: string; spot: { page: string; block: number } }[] }> {
+  const words: Resolved[] = [];
+  const spots: { name: string; spot: { page: string; block: number } }[] = [];
+  for (const raw of given) {
+    const take = takes.find((entry) => entry.name === raw.name.replace(/\/[1-9]\d?\//, "/n/"));
+    const word = { ...raw, text: fitting(raw.text, take?.marks) };
+    if (!take) return `it has no line called "${oneLine(word.name, 40)}"`;
+    if (word.text.trim() === "" && word.target.trim() === "") continue;
+    if (words.some((entry) => entry.name === word.name)) return "the same line was written twice";
+    if (take.kind === "photo") {
+      const file = map.files.get(word.target.trim());
+      if (file?.kind !== "photo") return "it needs a photo from your files";
+      words.push({ ...word, src: `upload:${word.target.trim()}` });
+    } else if (take.kind === "button") {
+      const goes = placeOf(word.target, map);
+      if (!goes) return "its button did not say where it goes";
+      if ("spot" in goes) spots.push({ name: word.name, spot: goes.spot });
+      words.push({ ...word, href: "href" in goes ? goes.href : "/" });
+    } else words.push(word);
+  }
+  return { words, spots };
+}
+
+/** What a regular day opens and closes at; null when it is closed or no hours are set. */
+const usualOn = (hours: Hours | null, day: string): { opens: string; closes: string } | null => {
+  const found = hours?.[weekdayName(day).toLowerCase() as Weekday];
+  return found === undefined || found === "closed" ? null : found;
+};
+
+function closureOf(input: Record<string, unknown>, map: AskMap, asked: string): Got<Step> | { question: string } {
+  const { from, to } = input as { from: string; to: string };
+  const { today } = map.site;
+  if (!isDay(from) || !isDay(to) || to < from) return "a day off that did not say which days";
+  if (input.do === "remove") return { do: "closure-out", from, to };
+  const soon = from <= dayAfter(today, 7);
+  if (input.closed === true) return { do: "closure", from, to, closed: true, opens: null, closes: null, announce: input.announce === true, added: false };
+  const hours = regularHours(map.site);
+  const usual = usualOn(hours, from);
+  for (let day = from; day < to; day = dayAfter(day, 1)) if (JSON.stringify(usualOn(hours, dayAfter(day, 1))) !== JSON.stringify(usual)) if (input.opens === USUAL || input.closes === USUAL) return { question: `What time do you open and close from ${formatDates(from, to, today)}?` };
+  let opens = input.opens as string;
+  let closes = input.closes as string;
+  // "Closing early" with both times empty still says which one is meant.
+  if (opens === "" && closes === "" && usual !== null) {
+    if (/\bclos/i.test(asked) && !/\bopen/i.test(asked)) opens = USUAL;
+    else if (/\bopen/i.test(asked) && !/\bclos/i.test(asked) && /\blate\b|\bearly\b/i.test(asked) && !/\bopen (?:till|until|to)\b|\bstay/i.test(asked)) closes = USUAL;
+  }
+  if ((opens === USUAL || closes === USUAL) && usual === null) return { question: `What time do you open and close on ${formatDates(from, to, today)}?` };
+  if (opens === USUAL) opens = usual?.opens ?? "";
+  if (closes === USUAL) closes = usual?.closes ?? "";
+  if (opens === "" && closes === "") return { question: `What time do you open and close on ${formatDates(from, to, today)}?` };
+  if ([opens, closes].some((time) => time !== "" && !TIME.test(time))) return "different hours with a time that is not one";
+  // Someone may already be on their way: different hours in the coming week are also said at the top of the site. The say-back shows it first.
+  return { do: "closure", from, to, closed: false, opens: opens === "" ? null : opens, closes: closes === "" ? null : closes, announce: input.announce === true || soon, added: input.announce !== true && soon };
+}
+
+/** One call as a step, or why it is not one, in plain words that go after "I couldn't do". */
+function readStep(name: string, input: Record<string, unknown>, map: AskMap, asked: string): Got<Step[]> | { question: string } {
+  const s = (key: string): string => String(input[key]).trim();
+  const n = (key: string): number => Number(input[key]);
+  const pagePath = typeof input.page === "string" && name !== "set_menu" ? s("page") : map.page;
+  const page = map.pages.get(pagePath);
+  const where = onNew(pagePath) ? "the new page" : (page?.name ?? pagePath);
+  const sectionAt = (number: number): SectionRef | undefined => (onNew(pagePath) ? { number, key: `${NEW_PAGE}${number}`, type: "", says: "", out: false, hidden: false, isNew: true, designs: [], design: "" } : page?.sections.find((section) => section.number === number));
+  const sided = (): "before" | "after" => (input.side === "before" ? "before" : "after");
+  switch (name) {
+    case "change_text": {
+      const changes = input.changes as { field: string; text: string }[];
+      const out: Step[] = [];
+      for (const change of changes) {
+        const ref = map.fields.get(change.field.trim());
+        const button = map.buttons.get(change.field.trim());
+        if (button) out.push({ do: "button", ref: button, words: fitting(change.text, undefined), goes: null, look: "same" });
+        else if (ref && !out.some((step) => step.do === "words" && step.ref === ref)) out.push({ do: "words", ref, text: fitting(change.text, ref.marks) });
+        else return "a change to words I could not find";
+      }
+      return out.length === 0 ? "a change that named no words" : out;
+    }
+    case "set_photo": {
+      const ref = map.photos.get(s("photo"));
+      if (!ref) return "a change to a photo I could not find";
+      if (s("file") === "") return s("shows") === "same" ? "a photo change that did not say what to change" : [{ do: "photo", ref, file: null, alt: String(ref.now.alt ?? ""), shows: s("shows") }];
+      const file = map.files.get(s("file"));
+      if (file?.kind !== "photo") return "a photo that is not in your files";
+      if (s("description") === "") return `the photo ${quote(file.name)}, which came with no description of what it shows`;
+      return [{ do: "photo", ref, file: { id: s("file"), name: file.name }, alt: s("description"), shows: s("shows") }];
+    }
+    case "add_section": {
+      const [type, variant] = s("design").split("/");
+      const choice = map.choices.find((entry) => entry.type === type && entry.variant === variant);
+      const after = sectionAt(n("after"));
+      if (!choice) return "a new part of a kind this site does not have";
+      if (!after || after.out) return `a new part on ${where} that did not say where it goes`;
+      const made = wordsFor(input.words as NewWord[], choice.takes, map);
+      if (failed(made)) return `a new part on ${where}: ${made}`;
+      return [{ do: "section-add", page: pagePath, where, after: { key: after.key, says: after.says }, type, variant, title: choice.title, ...made }];
+    }
+    case "section": {
+      const section = sectionAt(n("section"));
+      if (!section || onNew(pagePath)) return `a part of ${where} I could not find`;
+      const act = input.do as "move" | "hide" | "show" | "remove" | "put_back" | "design";
+      const base = { do: "section" as const, page: pagePath, where, key: section.key, says: section.says, act };
+      if (act === "design") return section.designs.includes(s("design")) ? [{ ...base, design: s("design") }] : `a design ${quote(section.says)} does not have`;
+      if (act !== "move") return [base];
+      const next = sectionAt(n("to"));
+      if (!next || next.out || next.key === section.key) return `moving ${quote(section.says)}, which did not say where to`;
+      return [{ ...base, next: { to: next.key, says: next.says, side: sided() } }];
+    }
+    case "add_item":
+    case "item": {
+      const list = map.lists.get(s("list"));
+      if (!list) return "a change to a list I could not find";
+      const target: ListTarget = { page: list.page, where: list.where, section: list.section, block: list.block, pointer: list.pointer, word: list.word };
+      if (name === "add_item") {
+        const made = wordsFor(input.words as NewWord[], list.takes, map);
+        return failed(made) ? `${aThing(list.word)} on ${list.where}: ${made}` : [{ do: "item-add", list: target, words: made.words }];
+      }
+      const item = list.items[n("item") - 1];
+      if (!item) return `${aThing(list.word)} on ${list.where} I could not find`;
+      const act = input.do as "move" | "hide" | "show" | "remove" | "put_back";
+      const base = { do: "item" as const, list: target, ref: item.ref, says: item.says, act };
+      if (act !== "move") return [base];
+      const next = list.items[n("to") - 1];
+      return !next || next.out || next === item ? `moving ${aThing(list.word)}, which did not say where to` : [{ ...base, next: { to: next.ref, says: next.says, side: sided() } }];
+    }
+    case "button": {
+      const goes = s("goes_to") === "" ? null : placeOf(s("goes_to"), map);
+      if (s("goes_to") !== "" && goes === null) return `a button to a place I could not find (${oneLine(s("goes_to"), 60)})`;
+      if (input.do === "add") {
+        const section = sectionAt(n("section"));
+        if (!section || section.out) return `a button on ${where} that did not say which part it goes in`;
+        if (goes === null) return `a button under ${quote(section.says)} that did not say where it goes`;
+        return [{ do: "button-add", page: pagePath, where, section: section.key, says: section.says, words: fitting(s("words"), undefined), goes, look: s("look") }];
+      }
+      const ref = map.buttons.get(s("button"));
+      if (!ref) return "a change to a button I could not find";
+      if (input.do === "remove") return [{ do: "button-out", ref }];
+      return s("words") === "" && goes === null && s("look") === "same" ? "a button change that did not say what to change" : [{ do: "button", ref, words: fitting(s("words"), undefined), goes, look: s("look") }];
+    }
+    case "add_doc": {
+      const kind = s("kind");
+      if (!(ASK_DOC_KINDS as readonly string[]).includes(kind)) return "an item I could not make";
+      const paragraphs = String(input.body).split(/\n\s*\n|\n/).map((text) => text.trim()).filter((text) => text !== "");
+      const values: Record<string, unknown> =
+        kind === "events" ? { name: s("name"), start: s("start"), end: s("end"), place: s("place"), description: s("description") }
+        : kind === "team" ? { name: s("name"), role: s("role") }
+        : kind === "posts" ? { title: s("name"), description: s("description"), body: paragraphs.map((text) => ({ type: "paragraph", text })) }
+        : { title: s("name"), url: s("url") };
+      return [{ do: "doc-add", kind, name: s("name"), values }];
+    }
+    case "doc": {
+      const doc = map.docs.get(s("doc"));
+      if (!doc) return "an item I could not find";
+      return [{ do: "doc", doc, act: input.do as "take_out" | "put_back" }];
+    }
+    case "set_announcement": {
+      if (input.do === "take_down") return [{ do: "announce-down" }];
+      const day = s("last_day");
+      if (day !== "" && !isDay(day)) return "an announcement with a last day that is not one";
+      if (s("text") === "" && day === "") return "an announcement with no words";
+      return [{ do: "announce", text: s("text") === "" ? null : s("text"), lastDay: day === "" ? null : day }];
+    }
+    case "set_closure": {
+      const made = closureOf(input, map, asked);
+      return failed(made) || "question" in made ? made : [made];
+    }
+    case "set_hours": {
+      const days = input.days as Weekday[];
+      const now = regularHours(map.site) ?? (Object.fromEntries(WEEKDAYS.map((day) => [day, "closed"])) as Hours);
+      const hours: Hours = { ...now };
+      if (days.length === 0) return "a change to your hours that named no day";
+      for (const day of days) {
+        const was = now[day];
+        const opens = s("opens") === USUAL || s("opens") === "" ? (was === "closed" ? "" : was.opens) : s("opens");
+        const closes = s("closes") === USUAL || s("closes") === "" ? (was === "closed" ? "" : was.closes) : s("closes");
+        if (input.closed === true) hours[day] = "closed";
+        else if (TIME.test(opens) && TIME.test(closes)) hours[day] = { opens, closes };
+        else return `your hours on ${upper(day)}, which need both an opening and a closing time`;
+      }
+      return [{ do: "hours", hours, days }];
+    }
+    case "set_social": {
+      const network = SOCIAL_NETWORKS.find((entry) => entry.id === input.network);
+      return network ? [{ do: "social", network: network.id, label: network.label, url: s("address") === "" ? "" : tidyAddress(s("address")) }] : "a social link of a kind this site does not show";
+    }
+    case "set_menu": {
+      const path = s("page").replace(/(.)\/$/, "$1");
+      const found = map.pages.get(path);
+      if (!found || !PAGE_PATH_RE.test(path)) return "a menu change for a page I could not find";
+      const act = input.do as "add" | "take_out" | "rename" | "move";
+      const base = { do: "menu" as const, page: path, name: found.name, act, label: s("name") === "" ? found.name : s("name") };
+      if (act !== "move") return act === "rename" && s("name") === "" ? "a new menu name that was empty" : [base];
+      const next = map.pages.get(s("next_to"));
+      return !next || s("next_to") === path ? `moving ${quote(found.name)} in the menu, which did not say where to` : [{ ...base, next: { to: s("next_to"), says: next.name, side: sided() } }];
+    }
+    case "set_style": {
+      const { brand } = map.site;
+      const what = s("what");
+      const value = s("value");
+      if (!brand) return "a change of look";
+      if (what === "look") {
+        const look = map.looks.get(value) ?? [...map.looks.values()].find((entry) => entry.name.toLowerCase() === value.toLowerCase());
+        return look ? [{ do: "style", pointer: "/look", value: look.id, line: `The look of the site: ${look.name}` }] : "a look this site does not have";
+      }
+      if (what === "main_color" || what === "accent_color") {
+        const hex = value.toLowerCase();
+        if (!/^#[0-9a-f]{6}$/.test(hex)) return "a color I could not read";
+        return [{ do: "style", pointer: what === "main_color" ? "/colors/brand" : "/colors/accent", value: hex, line: `The ${what === "main_color" ? "main" : "accent"} color of the site: ${lookColorWord(hex)}` }];
+      }
+      const role = what === "heading_font" ? "display" : what === "body_font" ? "body" : "accent";
+      const font = brand.options[role].find((entry) => entry.id === value || entry.name.toLowerCase() === value.toLowerCase());
+      return font ? [{ do: "style", pointer: `/fonts/${role}`, value: font.id, line: `The ${role === "display" ? "heading" : role} font: ${font.name}` }] : "a font this site does not have";
+    }
+    default:
+      return s("name") === "" ? "a new page with no name" : [{ do: "page", name: s("name"), title: s("title"), description: s("description"), menu: input.menu === true, words: input.words as NewWord[] }];
+  }
+}
+
+/** Reads a reply's step calls in order. A call that cannot be read, or names what is not on the map, is left out and named. */
+export function readCalls(calls: readonly Call[], tools: readonly unknown[], map: AskMap, asked: string): ReadCalls {
+  const out: ReadCalls = { steps: [], left: [] };
+  for (const call of calls) {
+    const schema = schemaOf(tools, call.name);
+    if (schema === undefined || !fits(schema, call.input) || !isObject(call.input)) {
+      out.left.push(person("A change I did not understand"));
+      continue;
+    }
+    if (call.name === LEAVE_TOOL) {
+      const what = oneLine(String(call.input.what), ASK_LIMITS.maxReasonChars);
+      if (what !== "") out.left.push({ what, kind: call.input.kind === "build" ? "build" : "person" });
+      continue;
+    }
+    if (!(STEP_TOOLS as readonly string[]).includes(call.name)) continue;
+    const read = readStep(call.name, call.input, map, asked);
+    if (typeof read === "string") out.left.push(person(upper(read)));
+    else if ("question" in read) out.question = read.question;
+    else out.steps.push(...read);
+  }
+  return out;
+}
+
+// ---- Said back ----
+
+const inList = (step: { list: ListTarget }): string => step.list.word.toLowerCase();
+const sideWords = (side: "before" | "after"): string => (side === "before" ? "just above" : "just below");
+
+function eventWhen(start: string, today: string): string {
+  if (!isDay(start.slice(0, 10))) return "";
+  return `, ${formatDates(start.slice(0, 10), start.slice(0, 10), today)}${TIME.test(start.slice(11)) ? ` at ${clockWords(start.slice(11))}` : ""}`;
+}
+
+/** What a step will do, in one line of the editor's own words: made from the step, never from what the AI said about it. */
+export function stepLine(step: Step, today: string): string {
+  switch (step.do) {
+    case "words": {
+      const what = `${step.ref.name}${step.ref.where === "" ? "" : step.ref.target.startsWith("/") ? ` on ${step.ref.where}` : ` of ${step.ref.where}`}`;
+      const said = step.ref.kind === "date" || step.ref.kind === "datetime" ? (isDay(step.text.slice(0, 10)) ? eventWhen(step.text, today).slice(2) : step.text) : quote(step.text, 120);
+      return step.text === "" ? `${upper(what)}: taken out` : `${upper(what)}: ${said}`;
+    }
+    case "photo": return `${upper(step.ref.name)} ${step.ref.target.startsWith("/") ? "on" : "of"} ${step.ref.where}: ${step.file ? `your photo ${quote(step.file.name)}` : `show ${step.shows === "center" ? "the middle" : step.shows === "left" || step.shows === "right" ? `the ${step.shows} side` : `the ${step.shows}`} of it`}`;
+    case "section-add": {
+      const heading = step.words.find((word) => word.name === "heading" || word.name === "title");
+      return `A new part on ${step.where}${step.after.says === "" ? "" : `, under ${quote(step.after.says)}`}: ${heading ? quote(heading.text) : step.title.toLowerCase()}`;
+    }
+    case "section": {
+      const it = quote(step.says);
+      if (step.act === "move") return `Move ${it} to ${sideWords(step.next?.side ?? "after")} ${quote(step.next?.says ?? "")}`;
+      if (step.act === "design") return `${it}: the ${(step.design ?? "").replaceAll("-", " ")} design`;
+      return { hide: `Hide ${it}`, show: `Show ${it} again`, remove: `Take out ${it}`, put_back: `Put back ${it}` }[step.act];
+    }
+    case "item-add": return `${upper(aThing(step.list.word))} more on ${step.list.where}: ${step.words.map((word) => quote(word.text, 90)).join(", ")}`.replace(/^(An?) (.*?) more on/, "A new $2 on");
+    case "item": {
+      const it = `the ${inList(step)}${step.says === "" ? "" : ` ${quote(step.says)}`}`;
+      if (step.act === "move") return `Move ${it} to ${sideWords(step.next?.side ?? "after")} ${quote(step.next?.says ?? "")}`;
+      return { hide: `Hide ${it}`, show: `Show ${it} again`, remove: `Take out ${it}`, put_back: `Put back ${it}` }[step.act];
+    }
+    case "button-add": return `A new button under ${quote(step.says)}: ${quote(step.words)}, going to ${step.goes.says}`.replace(/going to (calls|emails) /, (_, verb: string) => `which ${verb} `);
+    case "button": return `The button ${quote(step.ref.words)}: ${[step.words === "" ? "" : `says ${quote(step.words)}`, step.goes === null ? "" : /^(calls|emails) /.test(step.goes.says) ? step.goes.says : `goes to ${step.goes.says}`, step.look === "same" ? "" : step.look === "link" ? "shown as a link" : "shown as a filled button"].filter((part) => part !== "").join(", ")}`;
+    case "button-out": return `Take out the button ${quote(step.ref.words)}`;
+    case "doc-add": return `A new ${ITEM_WORD[step.kind] ?? "item"}: ${quote(step.name)}${step.kind === "events" ? eventWhen(String(step.values.start), today) : typeof step.values.role === "string" && step.values.role !== "" ? `, ${step.values.role}` : ""}`;
+    case "doc": return step.act === "put_back" ? `Put back the ${step.doc.word} ${quote(step.doc.name)}` : step.doc.state === "new page" ? `Drop the new page ${quote(step.doc.name)}` : `Take the ${step.doc.word} ${quote(step.doc.name)} off the site`;
+    case "announce": return `The announcement at the top${step.text === null ? "" : `: ${quote(step.text, 160)}`}${step.lastDay === null ? "" : `, until ${formatDates(step.lastDay, step.lastDay, today)}`}`;
+    case "announce-down": return "Take the announcement at the top down";
+    case "closure": {
+      const days = formatDates(step.from, step.to, today);
+      const how = step.closed ? "closed" : step.closes === null ? "a different closing time" : step.opens === null ? "a different opening time" : `open ${clockWords(step.opens)} to ${clockWords(step.closes)}`;
+      return `${days}: ${how}${step.announce ? ", and say so at the top of the site" : ""}`;
+    }
+    case "closure-out": return `${formatDates(step.from, step.to, today)}: back to the regular hours`;
+    case "hours": return `Your hours: ${formatHours(step.hours).filter((row) => row.time !== "closed").map((row) => `${row.days} ${row.time}`).join(", ")}`;
+    case "social": return step.url === "" ? `Take out the ${step.label} link` : `${step.label}: ${step.url.replace(/^https:\/\//, "")}`;
+    case "menu": return step.act === "add" ? `Put ${quote(step.name)} in the menu${step.label === step.name ? "" : ` as ${quote(step.label)}`}` : step.act === "take_out" ? `Take ${quote(step.name)} out of the menu` : step.act === "rename" ? `Call ${quote(step.name)} ${quote(step.label)} in the menu` : `Move ${quote(step.name)} ${step.next?.side ?? "after"} ${quote(step.next?.says ?? "")} in the menu`;
+    case "style": return step.line;
+    case "page": return `A new page: ${quote(step.name)}${step.menu ? ", in the menu" : ""}`;
+  }
+}
+
+/** The one time a say-back asks for, with four times made from the day's regular hours. */
+export function blankOf(steps: readonly Step[], map: AskMap, asked: string): AskBlank | null {
+  const step = steps.find((entry): entry is Extract<Step, { do: "closure" }> => entry.do === "closure" && !entry.closed && (entry.opens === null || entry.closes === null));
+  if (!step) return null;
+  const closing = step.closes === null;
+  const usual = usualOn(regularHours(map.site), step.from) ?? { opens: "09:00", closes: "17:00" };
+  const minutes = (time: string): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  const words = (at: number): string => `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`;
+  const low = minutes(step.opens ?? usual.opens);
+  const high = minutes(step.closes ?? usual.closes);
+  const at = closing ? minutes(usual.closes) : minutes(usual.opens);
+  // Closing early or opening late looks inside the usual day; closing late or opening early looks outside it.
+  const outside = closing ? /\blate\b|\blater\b/i.test(asked) : /\bearly\b|\bearlier\b/i.test(asked);
+  const step1 = closing === outside ? 1 : -1;
+  const from = step1 === 1 ? Math.floor(at / 60) * 60 : Math.ceil(at / 60) * 60;
+  const inDay = (time: number): boolean => time > 0 && time < 24 * 60 && time !== at && (closing ? time > low : time < high);
+  const hours = [1, 2, 3, 4].map((hour) => from + step1 * hour * 60).filter(inDay);
+  const halves = [1, 3, 5, 7].map((half) => from + step1 * half * 30).filter(inDay);
+  const choices = [...hours, ...halves].slice(0, 4).sort((a, b) => a - b).map(words);
+  return { kind: "time", day: step.from, question: `What time do you ${closing ? "close" : "open"} ${step.from === step.to ? "on" : "from"} ${formatDates(step.from, step.to, map.site.today)}?`, choices };
+}
+
+/** The steps with the blank filled in. */
+export const filled = (steps: readonly Step[], time: string): Step[] =>
+  steps.map((step) => (step.do === "closure" && !step.closed ? { ...step, opens: step.opens ?? time, closes: step.closes ?? time } : step));
+
+/** The page a step changes; null for a setting of the site, a document or the menu. A new page is one of its own. */
+export function pageOfStep(step: Step): string | null {
+  if (step.do === "words" || step.do === "photo") return step.ref.target.startsWith("/") ? step.ref.target : null;
+  if (step.do === "item-add" || step.do === "item") return step.list.page;
+  if (step.do === "button" || step.do === "button-out") return step.ref.page;
+  if (step.do === "section-add" || step.do === "section" || step.do === "button-add") return step.page === NEW_PAGE ? null : step.page;
+  return step.do === "page" ? `${NEW_PAGE}${step.name}` : null;
+}
+
+// ---- At once, or said back ----
+
+const TAKES_AWAY = (step: Step): boolean => step.do === "button-out" || step.do === "announce-down" || (step.do === "doc" && step.act === "take_out") || ((step.do === "section" || step.do === "item") && (step.act === "hide" || step.act === "remove"));
+
+/** Whether a step is about the thing the owner tapped: the same field, or something in the same section, or an item it shows. */
+function isAboutTap(step: Step, map: AskMap): boolean {
+  const { section, target } = map.tapped;
+  const inSection = (page: string, key: string | undefined): boolean => page === map.page && key !== undefined && key === section;
+  const shown = section === null ? undefined : map.shows.get(`${map.page}|${section}`);
+  const mine = (doc: string, pointer?: string): boolean => target !== null && target.startsWith(`${doc}|`) && (pointer === undefined || target === `${doc}|${pointer}`);
+  switch (step.do) {
+    case "words":
+    case "photo":
+      return step.ref.target.startsWith("/") ? inSection(step.ref.target, step.ref.section) : mine(step.ref.target) || (target === null && shown !== undefined && step.ref.target.startsWith(`item:${shown}/`));
+    case "section-add": return false;
+    case "section": return inSection(step.page, step.key);
+    case "item-add":
+    case "item": return inSection(step.list.page, step.list.section);
+    case "button-add": return inSection(step.page, step.section);
+    case "button":
+    case "button-out": return inSection(step.ref.page, step.ref.section);
+    case "doc-add": return step.kind === shown;
+    case "doc": return step.doc.kind === shown && (target === null || !target.startsWith("item:") || mine(`item:${step.doc.key}`));
+    case "announce":
+    case "announce-down": return mine("settings:notice");
+    default: return false;
+  }
+}
+
+/**
+ * Whether the steps are said back first (5.3): the Worker decides, never the AI. They land at once when each is about what was tapped, or, with
+ * nothing tapped, when there is one that takes nothing away. A blank is always asked, and so is an announcement the owner did not ask for that
+ * would take another one's place.
+ */
+export function saidBack(steps: readonly Step[], map: AskMap): boolean {
+  if (steps.some((step) => step.do === "closure" && ((!step.closed && (step.opens === null || step.closes === null)) || (step.added && map.site.notice.text !== "")))) return true;
+  if (steps.length > 0 && steps.every((step) => isAboutTap(step, map))) return false;
+  const whole = map.tapped.section === null && map.tapped.target === null;
+  return !(whole && steps.length === 1 && !TAKES_AWAY(steps[0]));
+}
+
+// ---- Run ----
+
+export interface Run {
+  landed: number;
+  changed: { pointer: string; label: string; page?: string }[];
+  /** What the steps did that is not one field, one plain line each. */
+  did: string[];
+  tour: AskTarget[];
+  left: LeftPart[];
+  /** Steps that asked for what is already so. */
+  already: number;
+  /** The places in the list of the steps the draft refused. */
+  refused: number[];
+  /** A closure's word about the announcement, for the line that says what changed. */
+  said?: string;
+  addedEvents?: boolean;
+}
+
+type Saved = { isError?: boolean; text: string; data: unknown };
+
+/** Runs checked steps in order through the draft's own methods, over the site as `outline` has it. What the draft refuses is named, and the rest go on. */
+export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[], outline: PlanOutline): Promise<Run> {
+  const run: Run = { landed: 0, changed: [], did: [], tour: [], left: [], already: 0, refused: [] };
+  const { site } = outline;
+  const orders = new Map(outline.pages.map((page) => [page.path, (page.layout?.entries ?? []).filter((entry) => !entry.removed).map((entry) => entry.key)]));
+  const lists = new Map<string, (number | string)[]>(outline.pages.flatMap((page) => page.lists.map((list) => [`${page.path}|${list.block}|${list.pointer}`, list.refs.filter((ref) => typeof ref === "string" || !list.hidden.includes(ref))] as const)));
+  const menu = (site.menu ?? []).filter((entry) => entry.inMenu).map((entry) => entry.path);
+  const photos = new Map<string, Record<string, unknown>>();
+  const answers = new Map(outline.docs.flatMap((doc) => (doc.values ? [[doc.key, { ...doc.values }] as const] : [])));
+  const bodies = new Map<string, unknown[]>(outline.docs.flatMap((doc) => (doc.body ? [[`item:${doc.key}`, [...doc.body]] as const] : [])));
+  let social: Record<string, unknown>[] = Array.isArray(site.business.social) ? site.business.social.filter(isObject) : [];
+  let special: SpecialHours[] = currentSpecialHours(site.business.specialHours, site.today);
+  let fresh: { path: string; name: string; keys: string[] } | null = null;
+
+  const why = (saved: Saved): string => {
+    const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems : [];
+    return oneLine(typeof problems[0] === "string" ? problems[0] : saved.text, 200);
+  };
+  const refuse = (step: Step, reason: string): void => {
+    run.refused.push(steps.indexOf(step));
+    run.left.push(person(`${stepLine(step, site.today)} (${reason.replace(/[.\s]+$/, "")})`));
+  };
+  const land = (step: Step, tour?: AskTarget): void => {
+    run.landed += 1;
+    if (step.do !== "words" && step.do !== "photo") run.did.push(stepLine(step, site.today));
+    if (tour) run.tour.push(tour);
+  };
+  /** Where a document's change shows, for the tour: on the first page that shows its kind, and nowhere while none does. */
+  const docStop = (target: string, pointer: string, label: string): AskTarget | undefined => {
+    const page = target.startsWith("item:") ? outline.pages.find((entry) => Object.values(entry.shows).some((shown) => target.startsWith(`item:${shown.kind}/`)))?.path : "/";
+    return page === undefined ? undefined : { page, pointer: `${target}${pointer}`, label };
+  };
+
+  for (const step of steps) {
+    const label = stepLine(step, site.today);
+    switch (step.do) {
+      case "words": {
+        const { ref, text } = step;
+        const photo = ref.image ? (photos.get(`${ref.target}|${ref.pointer}`) ?? ref.image) : null;
+        if (text === (photo ? photo.alt : ref.now)) { run.already += 1; break; }
+        const doc = ref.target.slice("item:".length);
+        const pointer = ref.pointer;
+        let saved: Saved;
+        if (ref.kind === "answer") {
+          const values = { ...(answers.get(doc) ?? {}), [pointer.slice(1)]: text };
+          saved = await ops.itemSave(owner, { action: "change-doc", key: doc, values });
+          if (!saved.isError) answers.set(doc, values);
+        } else if (ref.kind === "part") {
+          const at = Number(pointer.split("/")[2]);
+          const body = (bodies.get(ref.target) ?? []).map((part, index) => (index === at && isObject(part) ? { ...part, text } : part));
+          saved = await ops.editSavePost(owner, { page: ref.target, body });
+          if (!saved.isError) bodies.set(ref.target, body);
+        } else {
+          const value = photo ? { ...photo, alt: text } : ref.kind === "lines" ? text.split("\n").map((line) => line.trim()).filter((line) => line !== "") : text;
+          saved = await ops.editSave(owner, { page: ref.target, pointer, value });
+          if (!saved.isError && isObject(value)) photos.set(`${ref.target}|${pointer}`, value);
+        }
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        const page = ref.target.startsWith("/");
+        run.changed.push(page ? { page: ref.target, pointer, label: ref.name } : { pointer: `${ref.target}${pointer}`, label: `${ref.name}${ref.where === "" ? "" : ` of ${ref.where}`}` });
+        land(step, page ? { page: ref.target, pointer, label: ref.name } : docStop(ref.target, pointer, ref.name));
+        break;
+      }
+      case "photo": {
+        const { ref } = step;
+        const key = `${ref.target}|${ref.pointer}`;
+        const now = photos.get(key) ?? ref.now;
+        const { focus, ...rest } = step.file ? { ...now, src: `upload:${step.file.id}`, alt: step.alt } : now;
+        // A file's own size went with the old one.
+        const kept = step.file ? { src: rest.src, alt: rest.alt } : rest;
+        const shows = step.shows === "same" ? focus : step.shows;
+        const value = { ...kept, ...(shows === undefined || shows === "center" ? {} : { focus: shows }) };
+        const saved = await ops.editSave(owner, { page: ref.target, pointer: ref.pointer, value });
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        photos.set(key, value);
+        const page = ref.target.startsWith("/");
+        run.changed.push(page ? { page: ref.target, pointer: ref.pointer, label: ref.name } : { pointer: `${ref.target}${ref.pointer}`, label: ref.name });
+        land(step, page ? { page: ref.target, pointer: ref.pointer, label: ref.name } : docStop(ref.target, ref.pointer, ref.name));
+        break;
+      }
+      case "section-add": {
+        const mine = onNew(step.page) ? fresh : null;
+        if (onNew(step.page) && !mine) { refuse(step, "its page was not made"); break; }
+        const page = mine ? mine.path : step.page;
+        const after = mine ? mine.keys[Math.min(Math.max(Number(step.after.key.slice(NEW_PAGE.length)), 1), mine.keys.length) - 1] : step.after.key;
+        const saved: Saved = await ops.layoutSave(owner, { page, action: "add", after, type: step.type, variant: step.variant, words: step.words });
+        const id = isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : null;
+        if (saved.isError || id === null) { refuse(step, why(saved)); break; }
+        for (const { name, spot } of step.spots) await ops.editSave(owner, { page, pointer: `/blocks/${id}/content/${name}/href`, value: null, spot });
+        const order = mine ? mine.keys : orders.get(page);
+        order?.splice(order.indexOf(after) + 1, 0, id);
+        if (step.type === "event-list") run.addedEvents = true;
+        land(step, { page, section: id, label });
+        break;
+      }
+      case "section": {
+        const order = orders.get(step.page) ?? [];
+        let saved: Saved;
+        if (step.act === "move" && step.next) {
+          const rest = order.filter((key) => key !== step.key);
+          const at = rest.indexOf(step.next.to) + (step.next.side === "after" ? 1 : 0);
+          if (order.indexOf(step.key) === at) { run.already += 1; break; }
+          saved = await ops.layoutSave(owner, { page: step.page, action: "move", block: step.key, to: at + 1 });
+          if (!saved.isError) { rest.splice(at, 0, step.key); orders.set(step.page, rest); }
+        } else if (step.act === "remove" || step.act === "put_back") {
+          saved = await ops.layoutSave(owner, { page: step.page, action: step.act === "remove" ? "remove" : "restore", block: step.key });
+          const layout = isObject(saved.data) && isObject(saved.data.layout) && Array.isArray(saved.data.layout.entries) ? saved.data.layout.entries : null;
+          if (!saved.isError && layout) orders.set(step.page, layout.flatMap((entry: unknown) => (isObject(entry) && entry.removed !== true && typeof entry.key === "string" ? [entry.key] : [])));
+        } else {
+          saved = await ops.editSave(owner, { page: step.page, pointer: step.act === "design" ? `/blocks/${step.key}/variant` : `/blocks/${step.key}/hidden`, value: step.act === "design" ? step.design : step.act === "hide" ? true : null });
+        }
+        if (saved.isError) refuse(step, why(saved));
+        else land(step, { page: step.page, section: step.key, label });
+        break;
+      }
+      case "item-add": {
+        const { list } = step;
+        const saved: Saved = await ops.layoutSave(owner, { page: list.page, action: "add-item", block: list.block, list: list.pointer, content: itemContent(step.words) });
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        const id = isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : null;
+        if (id !== null) lists.get(`${list.page}|${list.block}|${list.pointer}`)?.push(id);
+        land(step, { page: list.page, section: String(list.block), label });
+        break;
+      }
+      case "item": {
+        const { list } = step;
+        const at = { page: list.page, block: list.block, list: list.pointer };
+        const key = `${list.page}|${list.block}|${list.pointer}`;
+        let saved: Saved | null = null;
+        if (step.act === "move" && step.next) {
+          const refs = lists.get(key) ?? [];
+          const rest = refs.filter((ref) => ref !== step.ref);
+          const place = rest.indexOf(step.next.to) + (step.next.side === "after" ? 1 : 0);
+          let now = refs.indexOf(step.ref);
+          if (now === -1 || rest.indexOf(step.next.to) === -1) { refuse(step, "it is hidden or taken out"); break; }
+          if (now === place) { run.already += 1; break; }
+          for (; now !== place && !saved?.isError; now += now < place ? 1 : -1) saved = await ops.layoutSave(owner, { ...at, action: "move-item", index: step.ref, direction: now < place ? "down" : "up" });
+          rest.splice(place, 0, step.ref);
+          lists.set(key, rest);
+        } else if (step.act === "hide" || step.act === "show") {
+          saved = await ops.editSave(owner, { page: list.page, pointer: `/blocks/${list.block}/content${list.pointer}/${step.ref}/hidden`, value: step.act === "hide" ? true : null });
+        } else {
+          saved = await ops.layoutSave(owner, { ...at, action: step.act === "remove" ? "remove-item" : "restore-item", index: step.ref });
+        }
+        if (saved?.isError) refuse(step, why(saved));
+        else land(step, { page: list.page, section: String(list.block), label });
+        break;
+      }
+      case "button-add": {
+        const block = Number(step.section);
+        if (!Number.isInteger(block)) { refuse(step, "Publish this new part first, then add a button to it"); break; }
+        const why1 = outline.pages.find((page) => page.path === step.page)?.rows[step.section]?.why;
+        if (why1 !== undefined) { refuse(step, why1); break; }
+        const saved = await ops.layoutSave(owner, { page: step.page, action: "add-item", block, list: "/buttons", content: { action: { label: step.words, ...("spot" in step.goes ? { spot: step.goes.spot } : { href: step.goes.href }), ...(step.look === "same" ? {} : { style: step.look }) } } });
+        if (saved.isError) refuse(step, why(saved));
+        else land(step, { page: step.page, section: step.section, label });
+        break;
+      }
+      case "button": {
+        const { ref } = step;
+        const at = { page: ref.page };
+        let saved: Saved | null = null;
+        if (step.goes !== null) saved = "spot" in step.goes ? await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/href`, value: null, spot: step.goes.spot }) : await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/href`, value: step.goes.href });
+        if (!saved?.isError && step.words !== "") saved = await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/label`, value: step.words });
+        if (!saved?.isError && step.look !== "same") saved = await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/style`, value: step.look });
+        if (saved === null || saved.isError) { refuse(step, saved === null ? "nothing to change" : why(saved)); break; }
+        run.changed.push({ page: ref.page, pointer: `${ref.pointer}/label`, label: "Button" });
+        land(step, { page: ref.page, pointer: `${ref.pointer}/label`, label });
+        break;
+      }
+      case "button-out": {
+        const { ref } = step;
+        const saved = ref.row ? await ops.layoutSave(owner, { page: ref.page, action: "remove-item", block: ref.row.block, list: ref.row.list, index: ref.row.ref }) : ref.optional ? await ops.editSave(owner, { page: ref.page, pointer: ref.pointer, value: null }) : null;
+        if (saved === null || saved.isError) refuse(step, saved === null ? "This part needs its button. Its words and where it goes can change" : why(saved));
+        else land(step, { page: ref.page, section: ref.section, label });
+        break;
+      }
+      case "doc-add": {
+        const saved: Saved = await ops.itemSave(owner, { action: "add-doc", kind: step.kind, values: step.values });
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        if (step.kind === "events") run.addedEvents = true;
+        const key = isObject(saved.data) && typeof saved.data.item === "string" ? saved.data.item : "";
+        land(step, docStop(`item:${key}`, "", label));
+        break;
+      }
+      case "doc": {
+        const { doc } = step;
+        const saved: Saved = doc.state === "new page" ? (step.act === "take_out" ? await ops.pageDrop(owner, doc.key) : { isError: true, text: "it is not on the site yet", data: null }) : await ops.itemSave(owner, { action: step.act === "take_out" ? "remove-doc" : "restore-doc", item: doc.key });
+        if (saved.isError) refuse(step, why(saved));
+        else land(step);
+        break;
+      }
+      case "announce":
+      case "announce-down": {
+        const saved =
+          step.do === "announce-down" ? await ops.editSave(owner, { page: "settings:notice", pointer: "/text", value: "" })
+          : step.text === null ? await ops.editSave(owner, { page: "settings:notice", pointer: "/endsOn", value: step.lastDay })
+          : await ops.editSave(owner, { page: "settings:notice", pointer: "/text", value: step.text, endsOn: step.lastDay });
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        run.changed.push({ pointer: "settings:notice/text", label: "Announcement" });
+        land(step);
+        break;
+      }
+      case "closure": {
+        const entry = step.closed ? { from: step.from, to: step.to, closed: true } : { from: step.from, to: step.to, opens: step.opens, closes: step.closes };
+        const saved = await ops.saveClosure(owner, { entry, ...(step.announce ? { announce: { text: closureNotice(entry as SpecialHours, site.today) } } : {}) });
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        special = [...special.filter((old) => old.from !== step.from || old.to !== step.to), entry as SpecialHours];
+        const said = saved.data !== null && "changed" in saved.data ? saved.data.changed : [];
+        run.changed.push(...said.filter((item) => item.pointer !== "/endsOn").map((item) => ({ pointer: `${item.page}${item.pointer}`, label: item.label })));
+        if (said.length === 0) { run.already += 1; break; }
+        if (saved.data !== null && "announced" in saved.data && saved.data.announced) run.said = saved.data.showsHours ? "The announcement at the top of your site says so too." : "Your site doesn't show opening hours, so the announcement at the top says it.";
+        land(step);
+        break;
+      }
+      case "closure-out": {
+        const rest = special.filter((entry) => entry.to < step.from || entry.from > step.to);
+        if (rest.length === special.length) { refuse(step, "nothing different is set for then"); break; }
+        const saved = await ops.editSave(owner, { page: "settings:business", pointer: "/specialHours", value: rest });
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        special = rest;
+        run.changed.push({ pointer: "settings:business/specialHours", label });
+        land(step);
+        break;
+      }
+      case "hours": {
+        const saved = await ops.editSave(owner, { page: "settings:business", pointer: "/hours", value: step.hours });
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        run.changed.push({ pointer: "settings:business/hours", label: "Opening hours" });
+        land(step);
+        break;
+      }
+      case "social": {
+        const at = social.findIndex((entry) => entry.network === step.network);
+        if (step.url === "" && at === -1) { run.already += 1; break; }
+        const next = step.url === "" ? social.filter((_, index) => index !== at) : at === -1 ? [...social, { network: step.network, url: step.url }] : social.map((entry, index) => (index === at ? { ...entry, url: step.url } : entry));
+        const saved = await ops.editSave(owner, { page: "settings:business", pointer: "/social", value: next });
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        social = next;
+        run.changed.push({ pointer: "settings:business/social", label: "Social links" });
+        land(step);
+        break;
+      }
+      case "menu": {
+        const at = { page: step.page };
+        let saved: Saved | null = null;
+        if (step.act === "add") saved = await ops.editSave(owner, { ...at, pointer: "/menu", value: { label: step.label } });
+        else if (step.act === "take_out") saved = await ops.editSave(owner, { ...at, pointer: "/menu", value: null });
+        else if (step.act === "rename") saved = await ops.editSave(owner, { ...at, pointer: "/menu/label", value: step.label });
+        else if (step.next) {
+          const rest = menu.filter((path) => path !== step.page);
+          const place = rest.indexOf(step.next.to) + (step.next.side === "after" ? 1 : 0);
+          let now = menu.indexOf(step.page);
+          if (now === -1 || rest.indexOf(step.next.to) === -1) { refuse(step, "both pages have to be in the menu"); break; }
+          if (now === place) { run.already += 1; break; }
+          for (; now !== place && !saved?.isError; now += now < place ? 1 : -1) saved = await ops.editSave(owner, { ...at, pointer: "/menu/order", value: now < place ? "later" : "earlier" });
+          if (!saved?.isError) { rest.splice(place, 0, step.page); menu.splice(0, menu.length, ...rest); }
+        }
+        if (saved === null || saved.isError) { refuse(step, saved === null ? "it did not say where to" : why(saved)); break; }
+        if (step.act === "add" && !menu.includes(step.page)) menu.push(step.page);
+        if (step.act === "take_out") menu.splice(0, menu.length, ...menu.filter((path) => path !== step.page));
+        land(step);
+        break;
+      }
+      case "style": {
+        let used = step.value;
+        let saved: Saved = await ops.editSave(owner, { page: "settings:brand", pointer: step.pointer, value: used });
+        // The contrast check stays the hard stop. A color it refuses comes with the nearest one that can be read, which is the same color to the eye.
+        const nearest = isObject(saved.data) ? saved.data.nearest : undefined;
+        if (saved.isError && typeof nearest === "string") {
+          used = nearest;
+          saved = await ops.editSave(owner, { page: "settings:brand", pointer: step.pointer, value: used });
+        }
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        run.changed.push({ pointer: `settings:brand${step.pointer}`, label: step.line });
+        land(step);
+        break;
+      }
+      case "page": {
+        const words = step.words.filter((word) => ["eyebrow", "title", "intro"].includes(word.name) && word.text.trim() !== "");
+        const asked = { name: step.name, title: step.title, description: step.description, words };
+        let saved = await ops.pageSave(owner, { ...asked, menu: step.menu });
+        const menuFixed = saved.isError === true && step.menu && saved.data !== null && "problems" in saved.data && saved.data.problems.includes(MENU_FIXED_MESSAGE);
+        if (menuFixed) saved = await ops.pageSave(owner, { ...asked, menu: false });
+        if (saved.isError || saved.data === null || !("path" in saved.data)) { refuse(step, why(saved)); break; }
+        const { path, first } = saved.data;
+        fresh = { path, name: oneLine(step.name, 60), keys: [first] };
+        if (menuFixed) run.left.push(person(`${quote(step.name)} in the menu (${MENU_FIXED_MESSAGE.replace(/\.$/, "")})`));
+        const added = menuFixed ? { ...step, menu: false } : step;
+        land(added, { page: path, label: stepLine(added, site.today) });
+        break;
+      }
+    }
+  }
+  return run;
+}

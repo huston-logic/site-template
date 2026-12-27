@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS } from "./edit-mode/ask/contract.ts";
-import { askBody, callAsk, parseAnswer } from "./edit-mode/ask/provider.ts";
+import { askBody, callAsk, demoTools, parseAnswer } from "./edit-mode/ask/provider.ts";
 import { anthropicReply, toolReply } from "./edit-mode-rig.ts";
 
-const input = { apiKey: "sk-test-key", model: "claude-haiku-5-5" as const, system: "SYSTEM", user: "USER", fieldIds: ["f1", "f2"] };
+const input = { apiKey: "sk-test-key", model: "claude-haiku-5-5" as const, system: "SYSTEM", user: "USER", tools: demoTools(["f1", "f2"]) };
 
-test("the request body: model, caps, cached system, three strict tools, auto tool choice, low effort, no sampling or thinking", () => {
+test("the request body: model, caps, cached system, the demo's three strict tools, auto tool choice, low effort, no sampling or thinking", () => {
   const body = askBody(input);
   assert.equal(body.model, "claude-haiku-5-5");
   assert.equal(body.max_tokens, ASK_LIMITS.maxOutputTokens);
@@ -27,6 +27,17 @@ test("the request body: model, caps, cached system, three strict tools, auto too
   assert.equal(changes.items.additionalProperties, false);
   assert.deepEqual((changes.items.properties as { field: unknown }).field, { type: "string", enum: ["f1", "f2"], description: "The id of the field." });
   assert.doesNotMatch(JSON.stringify(tools), /minLength|maxLength|maxItems|minItems|minimum|maximum/);
+});
+
+test("an owner's ask may be answered with several calls, read in order; a plan must be answered with calls", async () => {
+  assert.deepEqual(askBody({ ...input, several: true }).tool_choice, { type: "auto" });
+  assert.deepEqual(askBody({ ...input, several: true, mustCall: true }).tool_choice, { type: "any" });
+  const calls = [{ type: "tool_use", id: "a", name: "button", input: { x: 1 } }, { type: "text", text: "And then" }, { type: "tool_use", id: "b", name: "section", input: {} }];
+  const read = parseAnswer(await anthropicReply(calls, "tool_use").json(), true);
+  assert.deepEqual(read.kind === "tools" ? read.calls : null, [{ name: "button", input: { x: 1 } }, { name: "section", input: {} }]);
+  // A reply cut off at its limit may be missing a step, so none of it is used.
+  assert.equal(parseAnswer(await anthropicReply(calls, "max_tokens").json(), true).kind, "unusable");
+  assert.equal(parseAnswer(await anthropicReply([{ type: "text", text: "Sure" }], "end_turn").json(), true).kind, "unusable");
 });
 
 test("one POST with the key and version headers, and a timeout signal", async () => {

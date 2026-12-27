@@ -1,0 +1,25 @@
+[
+  {
+    "name": "set_closure",
+    "input": {
+      "do": "set",
+      "from": "2027-01-02",
+      "to": "2027-01-02",
+      "closed": false,
+      "opens": "usual",
+      "closes": "",
+      "announce": false
+    }
+  },
+  {
+    "name": "button",
+    "input": {
+      "do": "add",
+      "section": 14,
+      "button": "",
+      "words": "See the demo",
+      "goes_to": "demo",
+      "look": "same"
+    }
+  }
+]
