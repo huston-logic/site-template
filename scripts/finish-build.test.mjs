@@ -546,7 +546,7 @@ test("a local build writes site.json (home, then live pages by menu order) and b
   writeFileSync(join(pagesDir, "about.json"), page("/about", { menu: { label: "Who we are", order: 20, places: ["header"] } }));
   writeFileSync(join(pagesDir, "services.json"), page("/services", { menu: { label: "Services", order: 10, places: ["header"] } }));
   writeFileSync(join(pagesDir, "old.json"), page("/old", { status: "archived" }));
-  writeFileSync(join(contentDir, "brand.json"), readFileSync(new URL("../src/content/brand.json", import.meta.url), "utf8"));
+  writeFileSync(join(contentDir, "brand.json"), readFileSync(new URL("../worker/editor/fixtures/src/content/brand.json", import.meta.url), "utf8"));
   writeTryItFiles(outDir, siteConfig, false, pagesDir, undefined, contentDir);
   const site = readJson(join(tryItFiles(outDir), "site.json"));
   assert.deepEqual(site.pages.map((p) => [p.path, p.name, p.menuLabel]), [["/", "Home", null], ["/services", "Services", "Services"], ["/about", "Who we are", "Who we are"], ["/zeta", "Title /zeta", null]]);

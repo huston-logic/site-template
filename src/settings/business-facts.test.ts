@@ -5,7 +5,7 @@ import { aiFacts, aiVoice, FACTS_MAX_CHARS } from "../edit-mode/ai-context.ts";
 import { checkAddress, checkHours, checkSocial, formatHours, type Hours } from "./business-facts.ts";
 import { validateBusiness } from "./business.ts";
 import { VOICE_FIELDS, VOICE_KEYS, VOICE_LABELS, validateVoice } from "./voice.ts";
-import seedVoice from "../content/voice.json" with { type: "json" };
+import seedVoice from "../../worker/editor/fixtures/src/content/voice.json" with { type: "json" };
 
 const ctx: Context = { repo: { imageExists: () => true, fileExists: () => true }, pages: null };
 const open = { opens: "09:00", closes: "17:00" };

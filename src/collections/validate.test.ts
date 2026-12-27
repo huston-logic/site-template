@@ -136,7 +136,7 @@ describe("definitions", () => {
     for (const def of collections) {
       // The catalog ships no pieces (its examples are for the showcase only), so its folder has no example file.
       if (def.kind === "catalog") continue;
-      const path = itemFilePath(def.kind, "example");
+      const path = `worker/editor/fixtures/${itemFilePath(def.kind, "example")}`;
       const data: unknown = JSON.parse(readFileSync(path, "utf8"));
       const first = def.example[0] as LoadedItem;
       // The shipped post leads with text, not a lead photo: CI audits it, and a photo-led first screen fails Lighthouse on

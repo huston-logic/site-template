@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Context, PageIndex } from "../blocks/validate.ts";
-import seed from "../content/notice.json" with { type: "json" };
+import seed from "../../worker/editor/fixtures/src/content/notice.json" with { type: "json" };
 import { noticeShows, todayIn, validateNotice } from "./notice.ts";
 
 const pages: PageIndex = new Map([["/contact", { status: "live", anchors: new Set<string>() }]]);
 const ctx: Context = { repo: { imageExists: () => true, fileExists: () => true }, pages };
 
-test("the shipped notice.json passes and shows nothing", () => {
+test("the notice a new site starts with passes and shows nothing", () => {
   assert.deepEqual(validateNotice(seed, ctx), []);
   assert.equal(noticeShows({ text: seed.text, endsOn: seed.endsOn }, "2026-01-01"), false);
 });
