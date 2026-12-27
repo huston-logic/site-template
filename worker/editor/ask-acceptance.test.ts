@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ASK_MARKER, type AskAnswer } from "./edit-mode/ask/contract.ts";
 import { EDIT_SCRIPT } from "./edit-mode/script.ts";
-import { accessToken, anthropicReply, askTextOf, makeOwnerRig, pageOf, RIG_SITE, toolReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
+import { accessToken, askTextOf, makeOwnerRig, pageOf, RIG_SITE, toolReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
 import { handleOwner } from "./owner-routes.ts";
 
 const page = (value: object) => JSON.stringify(value, null, 2) + "\n";
