@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
 import { partHeading } from "../../src/edit-mode/owner-words";
-import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_TEXT, sheet, type OwnerRig, openMore, SECOND_PART, asText, fromChanges, toReview } from "./edit-sheet-support";
+import { activate, ADD, assets, axeClean, changeWords, HEADLINE, isTouch, NEW_PAGE_HEADLINE, openScreen, order, ownerSession, press, SECOND_INDEX, SECOND_LINKED, SECOND_TEXT, sheet, type OwnerRig, openMore, SECOND_PART, asText, fromChanges, toReview } from "./edit-sheet-support";
 
 // Edit mode's sections and new pages in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S9), at
 // phone width, as the sheet shows them since build 5: a tap on a section's words opens the sheet, whose "This section" and "This page"
@@ -90,15 +90,17 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
     await expect(dlg).toBeHidden();
 
     // Remove another section and take it back.
-    dlg = await sectionRows(page, secondOf(page), touch);
-    await press(dlg.getByRole("button", { name: "Remove", exact: true }), touch);
-    await expect(dlg).toBeHidden();
-    const gone = page.getByRole("group", { name: `Section removed, not published: ${SECOND_PART}` });
-    await expect(gone.getByRole("button", { name: `Take back: ${SECOND_PART}` })).toBeFocused();
-    await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(1);
-    await axeClean(page);
-    await press(gone.getByRole("button", { name: `Take back: ${SECOND_PART}` }), touch);
-    await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(0);
+    if (!SECOND_LINKED) {
+      dlg = await sectionRows(page, secondOf(page), touch);
+      await press(dlg.getByRole("button", { name: "Remove", exact: true }), touch);
+      await expect(dlg).toBeHidden();
+      const gone = page.getByRole("group", { name: `Section removed, not published: ${SECOND_PART}` });
+      await expect(gone.getByRole("button", { name: `Take back: ${SECOND_PART}` })).toBeFocused();
+      await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(1);
+      await axeClean(page);
+      await press(gone.getByRole("button", { name: `Take back: ${SECOND_PART}` }), touch);
+      await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(0);
+    }
 
     // The draft is the owner's: it is still there after a reload.
     await page.reload();

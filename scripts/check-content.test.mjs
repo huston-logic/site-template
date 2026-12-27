@@ -236,6 +236,14 @@ test("missing anchor", () => {
   assert.equal(validatePages([link("/#faq"), contact(), about], registry, repo).length, 1);
 });
 
+test("an archived page's link to a section that is gone waits without failing; live again, it is refused", () => {
+  const old = aboutWith([block("hero", { title: "Hi", action: { label: "See our work", href: "/#gone" } })], {});
+  old.data.status = "archived";
+  assert.deepEqual(validatePages([home([heroBlock()]), contact(), old], registry, repo), []);
+  old.data.status = "live";
+  assert.match(validatePages([home([heroBlock()]), contact(), old], registry, repo)[0], /points to #gone on \/, but that page has no section with that anchor/);
+});
+
 test("@booking accepted", () => {
   assert.deepEqual(checkHome([block("hero", { title: "Hi", action: { label: "Book", href: "@booking" } })]), []);
   assert.deepEqual(checkHome([heroBlock(), block("picture", { image: { src: "/images/a.jpg", alt: "The shop front" }, link: "@booking" })]), []);

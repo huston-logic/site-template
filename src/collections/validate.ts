@@ -36,7 +36,7 @@ export function validateItems(items: readonly ItemFile[], ctx: Context): string[
     const { status, ...fields } = data;
     if (status === undefined) out.push(`${where}: "status" is required (${ITEM_STATUSES.join(", ")}).`);
     else if (!(ITEM_STATUSES as readonly unknown[]).includes(status)) out.push(`${where}: "status" must be one of ${ITEM_STATUSES.join(", ")}.`);
-    out.push(...validateFields(def.fields, fields, where, ctx));
+    out.push(...validateFields(def.fields, fields, where, status === "live" ? ctx : { ...ctx, notLive: true }));
     const { start, end } = fields;
     if (typeof start === "string" && typeof end === "string" && end < start) out.push(`${where}: "end" is before "start"; it can only be the same time or later.`);
     const { date, updated } = fields;

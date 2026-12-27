@@ -47,6 +47,8 @@ export type PageIndex = ReadonlyMap<string, { status: string; anchors: ReadonlyS
 export type Context = {
   repo: Repo;
   pages: PageIndex | null;
+  /** The page or item being checked is not live: it is not built, so a link to a section a page no longer has waits until it is live. */
+  notLive?: true;
   /** Image src to the owner's upload name: alt text equal to that name is refused. */
   uploadNames?: ReadonlyMap<string, string>;
   /** Form id to status: what a `form` field may name. Missing or null means the site has no forms. */
@@ -177,7 +179,7 @@ export function linkProblem(href: string, ctx: Context): string | null {
     const page = ctx.pages.get(path);
     if (page === undefined) return `points to ${path}, which is not a page on this site`;
     if (page.status !== "live") return `points to ${path}, which is archived; link to a live page or restore it`;
-    if (anchor !== null && !page.anchors.has(anchor)) return `points to #${anchor} on ${path}, but that page has no section with that anchor`;
+    if (anchor !== null && !page.anchors.has(anchor) && ctx.notLive !== true) return `points to #${anchor} on ${path}, but that page has no section with that anchor`;
     return null;
   }
   return `is not a link this site allows. ${LINK_HELP}`;
@@ -854,7 +856,7 @@ export function validatePages(
       const menu = data["menu"];
       if (status === "live" && isRecord(menu) && Array.isArray(menu["places"]) && menu["places"].includes("header")) headerLinks += 1;
     }
-    if (data["blocks"] !== undefined) checkBlocks(file, path, data["blocks"], defs, ctx, out);
+    if (data["blocks"] !== undefined) checkBlocks(file, path, data["blocks"], defs, status === "archived" ? { ...ctx, notLive: true } : ctx, out);
   }
 
   out.push(...duplicateSeoProblems([], liveSeoEntries(files)));

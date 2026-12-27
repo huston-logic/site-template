@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, holdBack, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, ownerSession, otherPageUrl, OTHER_PAGE, press, SECOND_LABEL, SECOND_TEXT, sheet, openMore, fromChanges, closeChanges } from "./edit-sheet-support";
+import { activate, holdBack, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, ownerSession, otherPageUrl, OTHER_PAGE, press, SECOND_LABEL, SECOND_LINKED, SECOND_TEXT, sheet, openMore, fromChanges, closeChanges } from "./edit-sheet-support";
 
 // Edit mode, build 9 (F1 and F2) in a real browser at 390 wide, signed in as the owner: Undo and Redo for unpublished changes, named
 // by their step, and the bar's count as a button that opens the change list in the sheet (newest first, a link per row that outlines
@@ -155,6 +155,7 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
   });
 
   test("with a section removed: its row says so, and Take back puts the page as it was", async ({ page }, testInfo) => {
+    test.skip(SECOND_LINKED, "every part of Home the specs know is linked to, so none can be taken out");
     const touch = isTouch(testInfo);
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
