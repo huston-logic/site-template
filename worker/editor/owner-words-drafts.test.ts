@@ -191,3 +191,23 @@ test("a menu name that says nothing is refused in the owner's words", { skip: SI
   assert.equal(await refusal(t, "/menu/label", "More"), "A menu name like \u201cMore\u201d doesn't say where it goes. Use the page's own name.");
   assert.equal((await save(t, "/menu/label", "Questions")).isError, undefined);
 });
+
+test("a part another page's button leads to is not taken out, and the refusal names that page", async () => {
+  const link = (label: string, href: string) => ({ type: "hero", content: { title: "Hello", action: { label, href } } });
+  const other = { path: "/hours", title: "Hours", description: "When we are open, day by day, and how to reach us.", status: "live", menu: { label: "Opening hours", order: 90, places: ["footer"] }, blocks: [link("How it works", "/help#answers")] };
+  const linked = { ...page, blocks: [page.blocks[0], { ...page.blocks[1], anchor: "answers" }] };
+  const site = (more: Record<string, unknown>): UploadsEditor =>
+    makeUploadsEditor({ github: seedSite({ "src/content/pages/help.json": JSON.stringify(linked), ...Object.fromEntries(Object.entries(more).map(([name, data]) => [`src/content/pages/${name}.json`, JSON.stringify(data)])) }) });
+  const out = async (t: UploadsEditor) => t.editor.layoutSave(owner, { page: "/help", action: "remove", block: "1" });
+
+  const one = await out(site({ hours: other }));
+  assert.equal(one.text, "Another part of your site leads here, so taking this out would leave a dead link. Change it first: the page \u201cOpening hours\u201d.");
+  const two = await out(site({ hours: other, prices: { ...other, path: "/prices", title: "Prices", description: "What things cost here, in plain numbers and words.", menu: undefined } }));
+  assert.equal(two.text, "Another part of your site leads here, so taking this out would leave a dead link. Change it first: the pages \u201cOpening hours\u201d and \u201cPrices\u201d.");
+  // A new link to a part that never was is another matter.
+  const typo = await site({ hours: other }).editor.editSave(owner, { page: "/hours", pointer: "/blocks/0/content/action/href", value: "/help#answer" });
+  assert.equal(typo.isError, true);
+  assert.doesNotMatch(typo.text, /taking this out/);
+  // With no link to it, the same part comes out.
+  assert.notEqual((await out(site({}))).isError, true);
+});
