@@ -954,6 +954,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (st) ["docs", "layout", "newPage", "newPages", "pages", "menu", "meta", "brand", "lists", "collections", "items", "can", "uploads", "business", "showsHours", "google", "jobs"].forEach(function (k) { if (res[k] === undefined) res[k] = st[k]; });
     if (st && st.draft && res.draft && res.draft.changes === undefined) res.draft.changes = st.draft.changes;
     st = res;
+    /* While a published change is stopped, sections wait for another reason, and the answer says it. */
+    FROZEN = (res.change && res.change.waiting) || FROZEN_GOING;
     if (OWN_PAGE) ownPageOnly();
     edits = {};
     pubs = {};
@@ -1500,8 +1502,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.alert.appendChild(a);
     fitBody();
   }
+  /* The owner's own words for a change that was stopped (the Worker writes them), or "". */
+  function stoppedLine() {
+    var ch = st && st.change;
+    return (ch && ch.state === "stuck" && ch.line) || "";
+  }
   function statusText() {
     var ch = st && st.change;
+    if (stoppedLine()) return stoppedLine();
     if (!ch || !(watching || (st.draft && st.draft.published))) return "";
     return ch.state === "live" || ch.state === "stopped" || ch.state === "stuck" ? "" : GOING;
   }
@@ -1521,7 +1529,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* The count opens Your changes; with no change it does so only when something is waiting there (Redo, Undo last change, Drop last ask). */
     var waiting = n > 0 || !ui.hundo2.hidden || !ui.hredo.hidden || !ui.undo.hidden || !!(ui.drop && !ui.drop.hidden);
     var countWords = n === 0 ? "No changes yet" : plural(n, "change");
-    ui.count.hidden = n === 0 && going !== "";
+    /* While a change is stopped the count stays: Undo last change is behind it. */
+    var stopped = stoppedLine() !== "";
+    ui.count.hidden = n === 0 && going !== "" && !stopped;
     ui.countText.textContent = waiting ? "" : countWords;
     ui.changesBtn.textContent = waiting ? countWords : "";
     ui.changesBtn.hidden = !waiting;
@@ -1538,8 +1548,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.exit.hidden = n > 0;
     ui.more.hidden = !st || dead;
     /* With changes of their own waiting, the line about the one going live stands above the bar. */
-    ui.status.className = n > 0 ? "ol" : "note going";
-    if (n > 0) { if (ui.status.parentNode !== ui.over) ui.over.appendChild(ui.status); }
+    /* The long line about a stopped change stands there too. */
+    var above = n > 0 || stopped;
+    ui.status.className = above ? "ol" : "note going";
+    if (above) { if (ui.status.parentNode !== ui.over) ui.over.appendChild(ui.status); }
     else if (ui.status.parentNode !== ui.row) ui.row.insertBefore(ui.status, ui.row.firstChild);
     if (ui.status.textContent !== going) ui.status.textContent = going;
     hintPlace();
@@ -3029,7 +3041,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   /* ---------- the sheet's first screen: the tiles (build 6) ---------- */
 
-  var FROZEN = "This change is being published, so sections can't change until it is live.";
+  var FROZEN_GOING = "This change is being published, so sections can't change until it is live.";
+  var FROZEN = FROZEN_GOING;
 
   function addAct(parent, label, run, reason, key) {
     var b = button(label, "act", null);
@@ -6729,6 +6742,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   /* ---------- watching a published change ---------- */
 
+  /* What is said when a published change is done with and did not go live. */
+  function endedWords(done) {
+    return done.line || "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
+  }
   function startPolling() {
     if (timer) return;
     timer = window.setInterval(poll, 15000);
@@ -6745,7 +6762,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ingest(res);
       var done = res.publishedDone;
       var ch = res.change;
-      if (!done && ch && watching && !keepPub && (ch.state === "live" || ch.state === "stopped" || ch.state === "stuck")) done = { change: ch.change, state: ch.state };
+      /* A stopped change is not done with: the look goes on, and "It's live." comes when it does. */
+      if (!done && ch && watching && !keepPub && (ch.state === "live" || ch.state === "stopped")) done = { change: ch.change, state: ch.state };
       if (done) {
         stopPolling();
         watching = false;
@@ -6757,8 +6775,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
           window.setTimeout(reloadSoon, reduced() ? 0 : 1500);
           return;
         }
-        var ended = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
-        if (lay.published) {
+        var ended = endedWords(done);
+        /* Its changes are back in the draft: the page is drawn again with them. */
+        if (lay.published || done.restored) {
           try { sessionStorage.setItem("hl-edit-note", ended); } catch (e) { /* no storage */ }
           reloadSoon();
           return;
@@ -6766,6 +6785,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
         say(ended);
         drawFurniture();
       }
+      /* Nothing left to look for. */
+      else if (!watching && !keepPub && !stoppedLine()) stopPolling();
       paintAll();
       update();
     }).catch(function (err) { if (isSignin(err)) signedOut(); });
@@ -8203,10 +8224,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var done = res.publishedDone;
     if (done && done.state === "live") celebrate();
     else {
-      if (done) note = "Change " + done.change + " " + (STATUS[done.state] || "ended") + ". It did not go live, so the page is back to how visitors see it.";
+      if (done) note = endedWords(done);
       if (note) say(note, !done);
     }
-    if (res.draft.published) { watching = true; startPolling(); poll(); }
+    if (res.draft.published || stoppedLine()) { watching = !!res.draft.published; startPolling(); poll(); }
     showFirstHint();
     var wanted = null;
     try { wanted = JSON.parse(sessionStorage.getItem("hl-edit-show") || "null"); sessionStorage.removeItem("hl-edit-show"); } catch (e) { wanted = null; }

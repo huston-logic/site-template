@@ -9,7 +9,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CONTACT_PATH_FILE, brandGenerated, configProblems, contactPathSource, driftedFiles, fixedBrandFileProblems, wranglerText } from "./config-rules.mjs";
+import { CONTACT_PATH_FILE, brandGenerated, configProblems, configWarnings, contactPathSource, driftedFiles, fixedBrandFileProblems, wranglerText } from "./config-rules.mjs";
 import { headersText } from "./headers-text.mjs";
 import { SHARED_FILE, sharedSource } from "./shared-rules.mjs";
 
@@ -26,6 +26,8 @@ if (problems.length > 0) {
   console.error("");
   process.exit(1);
 }
+
+for (const warning of configWarnings(c)) console.warn(`Warning: ${warning}`);
 
 const wrangler = () => wranglerText(c);
 

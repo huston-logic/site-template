@@ -14,22 +14,33 @@ Brief: Grant's message of 27 December. Design: `docs/superpowers/specs/2026-12-2
 - The questionnaire (hustonlogic.com, step 2B): design, plan and shared shapes pushed on
   `claude/start-questionnaire-1`.
 
-## In flight
+## Paused at 09:34 UTC (Grant asked; resumes about 09:54)
 
-| What | Where | Who |
+Every builder was stopped and its unfinished work saved as a commit titled "Work in progress at the pause (not
+checked)" on its own branch, pushed. On resume each builder carries on from that commit.
+
+| What | Branch | State at the pause |
 | --- | --- | --- |
-| Pull request 1, the sweep and the rule | branch `claude/b13-a1` | a Sonnet builder |
-| Pull request 1, copies, the snapshot and the busy owner | branch `claude/b13-a3` | an Opus builder |
-| Pull request 1, a stopped change | branch `claude/b13-a2` (not started) | a Sonnet builder, next |
-| The questionnaire's Worker side | hustonlogic.com `claude/start-worker` | a Sonnet builder |
-| The questionnaire's screens | hustonlogic.com `claude/start-screens` | a Sonnet builder |
+| Pull request 1, the sweep and the rule | `claude/b13-a1` | done, merged into the session branch |
+| Pull request 1, a stopped change | `claude/b13-a2` | done (with its follow-up), merged into the session branch |
+| Pull request 1, copies, the snapshot and the busy owner | `claude/b13-a3` | an Opus builder, mid-work (docs and proposals left) |
+| Pull request 2, button rows in the sections | `claude/b13-pr2a` | a Sonnet builder, early |
+| Pull request 3, the Format marks (the site's side) | `claude/b13-pr3a` | a Sonnet builder, early (tests first) |
+| Pull request 4, a request reaches a person, one name for each thing | `claude/b13-pr4` | a Sonnet builder, mid-work |
+| Pull request 6, Build it for me | `claude/b13-pr6` | an Opus builder, mid-work |
+| The questionnaire (hustonlogic.com) | `claude/start-questionnaire-1` | integrated; a fix round, four of five items in |
+
+The session branch holds pull requests 149 and 150 from `main` (another session's), and the first two parts of pull
+request 1; `npm run check:fast` passed on it before 150 was merged in.
+
+Not started: the editor halves of pull requests 2 and 3, pull request 5 (ask for anything) and 7 (the proof round).
 
 ## Next, in order
 
 1. Merge the three builders of pull request 1 into `claude/sharp-ramanujan-45ld2c`, review, open it, port to the
    three sites at once (each gets a snapshot and its own sweep's fixes).
-2. Plans and builders for pull requests 2 (buttons, links, titles), 3 (Format), 4 (a request reaches a person, one
-   name for each thing) and 6 (Build it for me), side by side; then 5 (ask for anything) and its 40 asks; then 7.
+2. Builders for pull requests 2 (buttons, links, titles), 3 (Format) and 6 (Build it for me), side by side; then 5
+   (ask for anything) and its asks (`...-build-13-asks.md`: 48 and 5); then 7 (the proof round).
 3. hustonlogic.com: the port, its own sections' button rows, the showcase button; then the two client sites.
 4. The film, last.
 

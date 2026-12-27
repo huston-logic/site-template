@@ -49,6 +49,13 @@ const openChange = async (w: World): Promise<number> => {
   return w.github.pulls[w.github.pulls.length - 1]?.number ?? 0;
 };
 
+/** The 5-minute timer's look (watch.ts): no request, so the editor is built and asked. */
+const watched = async (w: World): Promise<Settled> => {
+  w.begin();
+  await w.build().editor.watchChange();
+  return { status: 200, body: {} };
+};
+
 /** A change that has merged and whose deploy is not confirmed yet (the worst case for a status read). */
 const mergedChange = async (w: World): Promise<number> => {
   const number = await openChange(w);
@@ -178,6 +185,8 @@ export const scenarios: Scenario[] = [
   { name: "mcp undo_change (merged change touching 20 files)", prep: bigChangeMerged, run: (w, number) => w.mcp("undo_change", { change: number }), ok: mcpOk },
   { name: "mcp publish_change (3 uploaded photos)", prep: proposeWithPhotos, run: (w, proposal) => w.mcp("publish_change", { proposal_id: proposal, owner_confirmation: "Yes, publish it." }), ok: mcpOk },
   { name: "mcp request_feature", run: (w) => w.mcp("request_feature", { request: "A map of the shop.", lane_reason: "A map is not a section." }), ok: mcpOk },
+  { name: "timer: watch (nothing in flight)", run: watched, ok: httpOk },
+  { name: "timer: watch (a change in flight)", prep: openChange, run: watched, ok: httpOk },
   { name: "mcp list_uploads", prep: uploaded, run: (w) => w.mcp("list_uploads"), ok: mcpOk },
   { name: "mcp view_upload", prep: uploaded, run: (w, upload) => w.mcp("view_upload", { upload_id: upload }), ok: mcpOk },
   { name: "mcp remove_upload", prep: uploaded, run: (w, upload) => w.mcp("remove_upload", { upload_id: upload }), ok: mcpOk },

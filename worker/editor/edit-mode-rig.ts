@@ -136,7 +136,8 @@ function planReply(body: unknown): Response {
   const outline: unknown = JSON.parse(/<site_outline>(.*?)<\/site_outline>/s.exec(user)?.[1] ?? "{}");
   const pages = isRecord(outline) && Array.isArray(outline.pages) ? outline.pages.filter(isRecord) : [];
   const home = pages.find((page) => page.page === "/") ?? pages[0] ?? {};
-  const sections = Array.isArray(home.sections) ? home.sections.filter(isRecord) : [];
+  // A hidden section is offered to the AI too, but its words are not on the page for a spec to see.
+  const sections = Array.isArray(home.sections) ? home.sections.filter(isRecord).filter((section) => section.hidden !== true) : [];
   const fields = sections.flatMap((section) => (Array.isArray(section.fields) ? section.fields.filter(isRecord) : [])).filter((field) => field.kind === "text");
   const none = { field: null, text: null, upload: null, section: null, after: null, to: null, type: null, variant: null, list: null, item: null, name: null, title: null, description: null, menu: null, kind: null, start: null, place: null, role: null, url: null, body: null };
   const step = (action: string, extra: Record<string, unknown>) => ({ action, page: "/", ...none, ...extra });

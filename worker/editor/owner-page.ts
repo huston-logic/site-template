@@ -6,6 +6,7 @@ import { escapeHtml } from "../html.ts";
 import type { ConnectionRow } from "./connections.ts";
 import type { AskUsage } from "./edit-mode/ask/contract.ts";
 import type { ChangeView, ProposalView, UploadView } from "./views.ts";
+import { STOPPED_TOLD, STOPPED_UNTOLD, TAKEN_BACK } from "./words.ts";
 import { NUDGE_SMALL, type Nudge } from "../../src/nudges/rules.ts";
 import { AGENCY_NAME } from "./words.ts";
 
@@ -326,7 +327,7 @@ function postForm(action: string, fields: Record<string, string>, label: string,
 
 const STATE_WORDS: Record<ChangeView["state"], string> = {
   checking: "Being checked, not live yet",
-  stuck: "Stuck: a check found a problem, not live",
+  stuck: STOPPED_UNTOLD,
   "going live": "Passed its checks, going live",
   live: "Live",
   stopped: "Stopped before it went live",
@@ -382,15 +383,16 @@ function changeItem(change: ChangeView): string {
     change.state === "live" && change.liveAt
       ? `Published ${time(change.publishedAt)}, live ${time(change.liveAt)}.`
       : `Published ${time(change.publishedAt)}.`;
-  const failed = change.state === "stuck" && change.failedChecks && change.failedChecks.length > 0 ? `<p>Failed: ${e(change.failedChecks.join(", "))}</p>` : "";
+  // A stopped change is Huston Logic's to sort out, so the owner reads what happened and nothing to do; the button stays.
+  const words =
+    change.state === "stuck" && change.told === true ? STOPPED_TOLD : change.state === "stopped" && change.closedByOther === true && change.told !== undefined ? TAKEN_BACK : STATE_WORDS[change.state];
   const label = changeAction(change);
   const action = label ? postForm("/owner/undo", { change: String(change.change) }, label, false) : "";
   return `<li class="row" data-state="${e(change.state.replace(" ", "-"))}">
 <h3>Change ${e(String(change.change))}: ${e(change.title)}</h3>
 <p><span class="tag">${e(STATE_TAGS[change.state])}</span></p>
-<p>${e(STATE_WORDS[change.state])}</p>
+<p>${e(words)}</p>
 <p class="muted">${times}</p>
-${failed}
 ${action ? `<div class="actions">${action}</div>` : ""}
 </li>`;
 }

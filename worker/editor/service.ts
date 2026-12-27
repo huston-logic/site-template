@@ -20,10 +20,11 @@ import { isObject } from "./json.ts";
 import { applyOperations, deepEqual, type BlockIds } from "./operations.ts";
 import { catalogResult, collectionResult, collectionsResult, formResult, formsResult, guideResult, itemResult, overviewResult, pageResult, settingsResult } from "./read-tools.ts";
 import { filesFor, formFilesFor, formKeyOf, isCommittablePath, isPageFile, itemFilesFor, itemKeyOf, createSiteReader, settingNameOf, settingsFilesFor, validateSet, type Pending, type Snapshot } from "./site-reader.ts";
-import { BRANCH_PREFIX, changeTitle, createStatusReader, deployedReader, editorPulls, isEditorPull, statusLine, type ChangeStatus } from "./status.ts";
+import { BRANCH_PREFIX, changeTitle, createStatusReader, deployedReader, editorPulls, isEditorPull, statusLine, withdrawnKey, type ChangeStatus } from "./status.ts";
+import { createStoppedWatch, FLIGHT_KEY, WATCH_TTL } from "./stopped-watch.ts";
 import { GITHUB_DOWN, type ChangeView, type Editor, type EditorDeps, type Owner, type ProposalView, type ToolResult, type UploadView } from "./types.ts";
 import { cardRepoPath, hasUploadRef, markCardUploads, MISSING_CARD, resolveUploads, type ProposalUpload } from "./uploads.ts";
-import { AGENCY_NAME } from "./words.ts";
+import { AGENCY_NAME, WAITING_LINE } from "./words.ts";
 
 /**
  * The code behind every owner chat tool. Proposals are drafts in KV; nothing reaches the repo until publish, and publish
@@ -148,6 +149,25 @@ export function createEditor(deps: EditorDeps): Editor {
   const doFetch = deps.fetch ?? fetch;
   const makeId = deps.randomId ?? newId;
   const statuses = createStatusReader({ config, github, kv, now });
+  const watch = createStoppedWatch({ kv, notify: deps.notify, now });
+  /** Where a change stands; a stopped one is told to Huston Logic the first time it is seen (stopped-watch.ts). */
+  const readChange = async (pull: Pull, deployedCommit: () => Promise<string | null>): Promise<ChangeStatus> => watch.look(await statuses.read(pull, deployedCommit), pull.url);
+  /** Before the editor closes a pull request itself, so nothing reads it as someone else's doing. Never throws. */
+  const markWithdrawn = async (change: number): Promise<void> => {
+    try {
+      await kv.put(withdrawnKey(change), now().toISOString(), { expirationTtl: WATCH_TTL });
+    } catch {
+      log("editor_stop_failed", { step: "mark" });
+    }
+  };
+  /** The change the timer keeps an eye on. Never throws: a publish that went through must not fail for this. */
+  const inFlightNow = async (change: number): Promise<void> => {
+    try {
+      await kv.put(FLIGHT_KEY, String(change), { expirationTtl: WATCH_TTL });
+    } catch {
+      log("editor_watch_failed", { change });
+    }
+  };
   const deployed = () => deployedReader(assets, config.siteUrl);
   const inbox = deps.uploads;
   /** One reader per editor, so every read in a request shares its trees and file texts (and KV, by blob sha). */
@@ -209,6 +229,7 @@ export function createEditor(deps: EditorDeps): Editor {
 
   /** Closes a pull request the editor opened and deletes its branch. Best effort: each step has its own try/catch. */
   async function stopPull(pull: Pull): Promise<void> {
+    await markWithdrawn(pull.number);
     try {
       await github.closePull(pull.number);
     } catch {
@@ -388,6 +409,7 @@ export function createEditor(deps: EditorDeps): Editor {
       await kv.delete(`proposal:${proposal.id}`);
       return error(`Change ${number} is no longer waiting, so there is nothing to withdraw.`);
     }
+    await markWithdrawn(number);
     await github.closePull(number);
     await github.deleteBranch(pull.headRef);
     await kv.delete(`proposal:${proposal.id}`);
@@ -400,12 +422,8 @@ export function createEditor(deps: EditorDeps): Editor {
     if (today >= config.dailyChangeLimit) return error(`This site has had ${today} changes today, the daily limit. Try again tomorrow, or ask ${AGENCY_NAME}.`);
     const [inFlight] = await editorPulls(github, config, "open");
     if (inFlight) {
-      const stuck = (await statuses.read(inFlight, deployed())).state === "stuck";
-      return error(
-        stuck
-          ? `Change ${inFlight.number} is stuck: a check found a problem, so it can't go live. Withdraw it first (ask me to undo change ${inFlight.number}), then publish this.`
-          : `Change ${inFlight.number} is still going live. Publish this when it is live.`,
-      );
+      const stuck = (await readChange(inFlight, deployed())).state === "stuck";
+      return error(stuck ? WAITING_LINE : `Change ${inFlight.number} is still going live. Publish this when it is live.`);
     }
 
     const snapshot = await site.read([]);
@@ -450,6 +468,7 @@ export function createEditor(deps: EditorDeps): Editor {
       if (queued === "clean") {
         // Merging by hand here would skip the checks, so the pull request stays open for the owner of the repository.
         await kv.delete(`proposal:${proposal.id}`);
+        await inFlightNow(pull.number);
         log("editor_no_required_checks", { change: pull.number });
         return error(`This site's required checks aren't set up, so the change was not published. It is waiting for ${AGENCY_NAME}.`, { change: pull.number });
       }
@@ -459,6 +478,7 @@ export function createEditor(deps: EditorDeps): Editor {
       throw caught;
     }
     await kv.delete(`proposal:${proposal.id}`);
+    await inFlightNow(pull.number);
     log("editor_publish", { change: pull.number });
     return {
       text: `Published as change ${pull.number}. It goes live after the site's checks pass, usually in about 5 minutes. It is not live yet.`,
@@ -551,7 +571,7 @@ export function createEditor(deps: EditorDeps): Editor {
           .filter((pull, index) => index === 0 || pull.number === wanted)
           .map(async (pull): Promise<ChangeView> => {
             try {
-              return await statuses.read(pull, read);
+              return await readChange(pull, read);
             } catch {
               log("editor_status_failed", { change: pull.number });
               return { change: pull.number, title: changeTitle(pull), state: "unknown", publishedAt: pull.createdAt };
@@ -615,7 +635,7 @@ export function createEditor(deps: EditorDeps): Editor {
       return guarded(async () => {
         const [snapshot, pulls] = await Promise.all([site.read(["pages", "items", "settings"]), editorPulls(github, config, "all")]);
         const open = pulls.find((pull) => pull.state === "open");
-        const inFlight = open ? { change: open.number, state: (await statuses.read(open, deployed())).state } : null;
+        const inFlight = open ? { change: open.number, state: (await readChange(open, deployed())).state } : null;
         const changesLeftToday = Math.max(0, config.dailyChangeLimit - madeToday(pulls));
         await sweep();
         return overviewResult({ snapshot, registry, site: { name: config.siteName, url: config.siteUrl }, inFlight, changesLeftToday });
@@ -725,8 +745,18 @@ export function createEditor(deps: EditorDeps): Editor {
       return guarded(async () => {
         const pull = await github.getPull(change);
         if (!pull || !isEditorPull(pull, config)) return noChange(change);
-        return statusResult(await statuses.read(pull, deployed()));
+        return statusResult(await readChange(pull, deployed()));
       }, () => "GitHub could not be reached right now, so I can't check. Try again in a minute.");
+    },
+
+    async watchChange() {
+      const flight = Number(await kv.get(FLIGHT_KEY, "text"));
+      if (!isCount(flight)) return;
+      const pull = await github.getPull(flight);
+      if (!pull || !isEditorPull(pull, config) || pull.merged) return kv.delete(FLIGHT_KEY);
+      const view = await watch.look(await statuses.read(pull, deployed()), pull.url, true);
+      // A closed one is done with, unless its email is still to be sent.
+      if (pull.state !== "open" && (view.closedByOther !== true || view.told !== false)) await kv.delete(FLIGHT_KEY);
     },
 
     async recent(): Promise<ToolResult<ChangeView[]>> {
@@ -736,7 +766,7 @@ export function createEditor(deps: EditorDeps): Editor {
         const changes: ChangeView[] = await Promise.all(
           pulls.map(async (pull): Promise<ChangeView> => {
             try {
-              return await statuses.read(pull, read);
+              return await readChange(pull, read);
             } catch {
               log("editor_status_failed", { change: pull.number });
               return { change: pull.number, title: changeTitle(pull), state: "unknown", publishedAt: pull.createdAt };

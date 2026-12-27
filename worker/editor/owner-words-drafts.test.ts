@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EditStateData } from "./edit-mode/drafts.ts";
-import { SITE, seedSite } from "./test-support.ts";
+import { SITE, makeTestEditor, registry, seedSite } from "./test-support.ts";
 import { makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
@@ -190,4 +190,47 @@ test("a menu name that says nothing is refused in the owner's words", { skip: SI
   const t = makeUploadsEditor({ github: seedSite({ "src/content/pages/help.json": JSON.stringify({ ...page, menu: { label: "Help", order: 97, places: ["header"] } }, null, 2) + "\n" }) });
   assert.equal(await refusal(t, "/menu/label", "More"), "A menu name like \u201cMore\u201d doesn't say where it goes. Use the page's own name.");
   assert.equal((await save(t, "/menu/label", "Questions")).isError, undefined);
+});
+
+test("a change that would leave a button leading to a part that is not there names the page the button is on", async () => {
+  const link = (label: string, href: string) => ({ type: "hero", content: { title: "Hello", action: { label, href } } });
+  const other = { path: "/hours", title: "Hours", description: "When we are open, day by day, and how to reach us.", status: "live", menu: { label: "Opening hours", order: 90, places: ["footer"] }, blocks: [link("How it works", "/help#answers")] };
+  const linked = { ...page, blocks: [page.blocks[0], { ...page.blocks[1], anchor: "answers" }] };
+  const site = (more: Record<string, unknown>): UploadsEditor =>
+    makeUploadsEditor({ github: seedSite({ "src/content/pages/help.json": JSON.stringify(linked), ...Object.fromEntries(Object.entries(more).map(([name, data]) => [`src/content/pages/${name}.json`, JSON.stringify(data)])) }) });
+  const out = async (t: UploadsEditor) => t.editor.layoutSave(owner, { page: "/help", action: "remove", block: "1" });
+
+  const one = await out(site({ hours: other }));
+  assert.equal(one.text, "This would leave a link on the page \u201cOpening hours\u201d leading nowhere. Change that link first.");
+  const two = await out(site({ hours: other, prices: { ...other, path: "/prices", title: "Prices", description: "What things cost here, in plain numbers and words.", menu: undefined } }));
+  assert.equal(two.text, "This would leave links on the pages \u201cOpening hours\u201d and \u201cPrices\u201d leading nowhere. Change those links first.");
+  // An archived page is not on the site: its link neither blocks the change nor is named.
+  const old = { ...other, path: "/old", title: "Old", description: "A page we no longer show, kept in case we want it back.", menu: undefined, status: "archived" };
+  assert.equal((await out(site({ hours: other, old }))).text, one.text);
+  assert.notEqual((await out(site({ old }))).isError, true);
+  // A link set to a part that is not there reads the same, and so does a review once a changed link is taken back.
+  const t = site({ hours: { ...other, blocks: [link("Call us", "/help")] } });
+  assert.notEqual((await out(t)).isError, true);
+  const set = await t.editor.editSave(owner, { page: "/hours", pointer: "/blocks/0/content/action/href", value: "/help#answers" });
+  assert.equal(set.text, one.text);
+  const back = site({ hours: other });
+  const href = { page: "/hours", pointer: "/blocks/0/content/action/href" };
+  assert.notEqual((await back.editor.editSave(owner, { ...href, value: "/help" })).isError, true);
+  assert.notEqual((await out(back)).isError, true);
+  await back.editor.editRevert(owner, href);
+  assert.equal((await back.editor.editReview(owner)).text, one.text);
+  // With no link to it, the same part comes out.
+  assert.notEqual((await out(site({}))).isError, true);
+});
+
+test("a part whose address is its section's own is named too, and a link only Huston Logic can change is sent to them", async () => {
+  const fixed = registry.find((def) => def.fixedAnchor !== undefined && def.placement.position !== "first");
+  assert.ok(fixed?.fixedAnchor);
+  const linked = { ...page, blocks: [page.blocks[0], { type: fixed.type, content: fixed.example }] };
+  const other = { ...page, path: "/hours", title: "Hours", description: "When we are open, day by day, and how to reach us.", blocks: [{ type: "hero", content: { title: "Hello", action: { label: "How it works", href: `/help#${fixed.fixedAnchor}` } } }] };
+  const files = { "src/content/pages/help.json": JSON.stringify(linked), "src/content/pages/hours.json": JSON.stringify(other) };
+  const out = (t: UploadsEditor) => t.editor.layoutSave(owner, { page: "/help", action: "remove", block: "1" });
+  assert.equal((await out(makeUploadsEditor({ github: seedSite(files) }))).text, "This would leave a link on the page \u201cHours\u201d leading nowhere. Change that link first.");
+  const thanks = makeTestEditor({ github: seedSite(files), deps: { thanksLinks: [{ where: 'contact.ts, thanks page "after" link', href: `/help#${fixed.fixedAnchor}` }] } });
+  assert.equal((await thanks.editor.layoutSave(owner, { page: "/help", action: "remove", block: "1" })).text, "This would leave links on your site leading nowhere. Send this to Huston Logic.");
 });

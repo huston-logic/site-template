@@ -188,7 +188,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     const touch = isTouch(testInfo);
     await ready(page);
     await page.evaluate(() => {
-      const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]")[1]!;
+      const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]:not([data-hl-gone])")[1]!;
       const img = document.createElement("img");
       img.id = "fixed-test-img";
       img.src = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
