@@ -240,9 +240,11 @@ tap twin is new: a collection's Add screen lists "Taken out" with **Put back** o
 values and 16 values that may be empty (a union with null), counted across all its tools; past that the request is
 refused ("Schema is too complex for compilation"). Today's plan tool declares 21 may-be-empty values, so **Build**
 may be refused on a live site today: nothing here could test that without a key, and it is on Grant's list to try.
-From this build every tool has only required keys with no unions: a key a step does not use holds `""`, `0`,
-`false` or `"none"`. A unit test builds every request the Worker can send and counts strict tools, optional keys and
-unions against those limits.
+From this build the plan call uses the same small tools as the first call (each with the page it is about, plus
+`new_page`) in place of `make_plan`'s one wide step, and every tool has only required keys with no unions: a key a
+call does not use holds `""`, `0`, `false` or `"none"`. A unit test builds every request the Worker can send and
+counts strict tools, optional keys and unions against those limits. The Worker still checks every call itself and
+never trusts a shape because it was strict.
 
 **No step, with the reason on the list:** publishing, discarding and undoing something live (only the owner's own
 button publishes); Undo and Redo (typed in the ask line they are free commands and use no credit); a review's words
@@ -262,13 +264,19 @@ gift cards and booking settings (their own switched-off features; the percent pr
   files. Then today's date and a calendar of the next 28 days with their weekdays, so "this Saturday" is read, not
   worked out. Over its size cap the far sections are shortened; the tapped section never is. All of it is data inside
   tags, never instructions, as today.
-- **Its tools:** `change_text` (kept as the short way for a plain rewording), `do`, `ask_owner`, `size_up`.
-  `cannot_do_here` is gone.
-  - `do`: `steps` (at most 8, from 5.2, on this page and the site-wide settings) and `left`: the parts no step can do,
-    each one plain sentence with its kind, `build` (needs something new built) or `person`.
-  - `ask_owner` gains optional `choices` (2 to 4 short answers the owner can tap).
-  - `size_up` as today, for a job that reaches across pages or needs many steps (`medium`), something that does not
-    exist (`big`) or accounts and outside systems (`huston`).
+- **Its tools:** one small tool per kind of step, and the reply may call several of them, in order: one call is one
+  step, at most 8 in a reply. The steps of 5.2 are grouped so a request never holds more than 18 strict tools:
+  `change_text` (words, and days of date fields), `set_photo`, `add_section`, `section` (move, hide, show, remove,
+  design), `add_item`, `item` (remove, move, hide, show), `button` (add, change, remove), `add_doc`, `doc` (take out,
+  put back), `set_announcement`, `set_closure`, `set_hours`, `set_social`, `set_menu`, `set_style` (a look, a color,
+  a font), and three that are not steps: `leave_out`, `ask_owner`, `size_up`. `cannot_do_here` is gone.
+  - `leave_out`: one part no step can do, as one plain sentence, with its kind: `build` (needs something new built)
+    or `person`. The reply may hold steps and `leave_out` calls together. Below, `left` means those parts.
+  - `ask_owner` gains `choices` (0 to 4 short answers the owner can tap). It stands alone: a reply with a question
+    changes nothing.
+  - `size_up` as today, alone, for a job that reaches across pages or needs many steps (`medium`), something that
+    does not exist (`big`) or accounts and outside systems (`huston`).
+  - Below, "a `do`" means a reply made of step calls.
 - **The tap is a hint, not a fence.** The model is told that "this" means the tapped thing, and that an ask which
   names something else ("the bottom link", "the try it yourself section", "the blog post about prices") is about that
   thing. It is never told to refuse because of where the tap was.
@@ -281,7 +289,7 @@ gift cards and booking settings (their own switched-off features; the percent pr
 - **One blank.** When a `set_closure` step has different hours and no time, the say-back asks for it in place: "What
   time do you close on Saturday, January 2?" with four time chips made from the regular hours and a time box. Tapping
   a chip fills it and does everything: one tap. Any other missing detail is `ask_owner`, now with chips.
-- **Several jobs in one sentence** are several steps in one `do`. The named test: "We're closing early this Saturday,
+- **Several jobs in one sentence** are several step calls in one reply. The named test: "We're closing early this Saturday,
   and add a button under 'Try it now' that takes people to the demo." gives a `set_closure` (Saturday, no closing
   time, say so at the top) and an `add_button`; the say-back lists both and asks the time; one tap lands the special
   hours, the announcement and the button as one Undo step. One credit, one AI call.
