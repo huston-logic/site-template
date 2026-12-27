@@ -1,6 +1,6 @@
 // Build 13, the taps joined: two words of a paragraph become a link through Format, Link and Where it goes, first to a page and then to a
 // spot on a page, and the link comes off again. Signed in over the Worker's real route code, and in the demo. A tap edit never asks the AI.
-// Phone width and 1280.
+// Phone width and 1280. A new list item's card has the same Format row as an item that is there already.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { activate, axeClean, expectNoWrites, isTouch, openOwnerDemo, openTryDemo, press, sheet, watch } from "./edit-sheet-support";
 
@@ -99,3 +99,45 @@ test("in the demo: the same, kept in the tab and sent nowhere", async ({ page, b
   noAsks(seen);
   expectNoWrites(seen);
 });
+
+for (const demo of [false, true]) {
+  test(`${demo ? "in the demo" : "signed in"}: a new question's lines have Format, and a bold word and a list are kept`, async ({ page, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    if (demo) await openTryDemo(page, browserName, ["faq"]);
+    else await openOwnerDemo(page, browserName, ["faq"], {});
+    const seen = watch(page);
+    const faq = page.locator('[data-block="faq"]');
+    await activate(page, page.getByRole("button", { name: "Add a question", exact: true }), touch);
+    const card = page.locator("dialog.card[open]");
+    const box = card.getByRole("textbox");
+    const format = card.getByRole("group", { name: "Format" });
+    const open = async (): Promise<void> => press(card.getByRole("button", { name: "Format", exact: true }), touch);
+    const choose = async (name: string): Promise<void> => press(format.getByRole("button", { name, exact: true }), touch);
+    await expect(box).toBeFocused();
+    await page.keyboard.type("Do you bake daily");
+    await open();
+    await expect(format.getByRole("button")).toHaveText(["Bold", "Italic"]);
+    // The word the caret stands in.
+    await choose("Bold");
+    await expect(box.locator("strong")).toHaveText("daily");
+    await axeClean(page);
+    await press(card.getByRole("button", { name: "Next", exact: true }), touch);
+    await expect(card.locator("#hl-card-label")).toHaveText("Answer");
+    await page.keyboard.type("We make:");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("sourdough");
+    await open();
+    // A link waits until the item is there: its words are saved nowhere yet.
+    await expect(format.getByRole("button")).toHaveText(["Bold", "Italic", "List", "New line"]);
+    await choose("List");
+    await expect(box.locator("ul li")).toHaveText(["sourdough"]);
+    await axeClean(page);
+    await press(card.getByRole("button", { name: "Done", exact: true }), touch);
+    await expect(card).toHaveCount(0);
+    const added = faq.locator('[data-hl-f$="/question"]').last();
+    await expect(added).toHaveText("Do you bake daily");
+    await expect(added.locator("strong")).toHaveText("daily");
+    await expect(faq.locator('[data-hl-f$="/answer"]').last().locator("ul li")).toHaveText(["sourdough"]);
+    noAsks(seen);
+  });
+}

@@ -41,7 +41,7 @@ const KINDS = ["change", "undo", "withdraw"];
 const PREVIEW_COUNT_TTL = 172_800;
 /** A safety stop so a bug cannot build hundreds of previews; it costs no AI money and is not the publish limit. */
 export const PREVIEW_SAFETY_CAP = 50;
-const PREVIEW_PAUSED = "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try again tomorrow, or send this to Huston Logic so they can look into it.";
+const PREVIEW_PAUSED = "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try again tomorrow. Huston Logic can look into it for you.";
 const SWEEP_LIMIT = 10;
 /** Binary files and leftover branches one preview has room for: Edit mode's review of a brand change makes 13 other calls, and no request makes more than 25 (call-budget.test.ts). */
 const PREVIEW_ROOM = 12;
@@ -199,7 +199,7 @@ export function createEditor(deps: EditorDeps): Editor {
       proposal.uploads.some((upload) => !isCommittablePath(upload.path) || (upload.card === true && !isCommittablePath(cardRepoPath(upload))))
     ) {
       log("editor_path_refused");
-      return error("This proposal would change a file the editor is not allowed to change, so nothing was written. Propose it again, or ask " + AGENCY_NAME + ".");
+      return error("This proposal would change a file the editor is not allowed to change, so nothing was written. Propose it again. " + AGENCY_NAME + " can help if it happens again.");
     }
     for (const upload of proposal.uploads) {
       const bytes = inbox ? await inbox.file(upload.id) : null;
@@ -348,7 +348,7 @@ export function createEditor(deps: EditorDeps): Editor {
 
   async function undoMerged(pull: Pull, owner: Owner, withRows: boolean): Promise<ToolResult> {
     const merge = pull.mergeCommitSha;
-    if (merge === null) return error(`I can't find where change ${pull.number} landed on the site, so I can't undo it. Ask ${AGENCY_NAME}.`);
+    if (merge === null) return error(`I can't find where change ${pull.number} landed on the site, so I can't undo it. ${AGENCY_NAME} can help.`);
     const snapshot = await site.read();
     const changed = (await github.pullFiles(pull.number)).map((file) => file.path);
     const parent = await github.commitParent(merge);
@@ -376,7 +376,7 @@ export function createEditor(deps: EditorDeps): Editor {
       }
       try {
         if (before === null && setting !== null) {
-          problems.push(`${name} did not exist before change ${pull.number}, so it cannot be put back. Ask ${AGENCY_NAME}.`);
+          problems.push(`${name} did not exist before change ${pull.number}, so it cannot be put back. ${AGENCY_NAME} can help.`);
           continue;
         }
         const restored: unknown = before === null ? { ...(JSON.parse(current) as Record<string, unknown>), status: "archived" } : JSON.parse(before);
@@ -385,7 +385,7 @@ export function createEditor(deps: EditorDeps): Editor {
         else if (setting !== null) settings.set(setting, restored);
         else after.set(isObject(restored) && typeof restored.path === "string" ? restored.path : pathForFile(path), restored);
       } catch {
-        problems.push(`${name} cannot be read, so it cannot be restored. Ask ${AGENCY_NAME}.`);
+        problems.push(`${name} cannot be read, so it cannot be restored. ${AGENCY_NAME} can help.`);
       }
     }
     if (problems.length > 0) return error(problems.join("\n"), { problems });
@@ -439,7 +439,7 @@ export function createEditor(deps: EditorDeps): Editor {
     const pulls = await editorPulls(github, config, "all");
     for (const pull of pulls) if (pull.merged) landed.add(pull.number);
     const today = madeToday(pulls);
-    if (today >= config.dailyChangeLimit) return error(`This site has had ${today} changes today, the daily limit. Try again tomorrow, or ask ${AGENCY_NAME}.`);
+    if (today >= config.dailyChangeLimit) return error(`This site has had ${today} changes today, the daily limit. Try again tomorrow. ${AGENCY_NAME} can help.`);
     const [inFlight] = await editorPulls(github, config, "open");
     if (inFlight) {
       const stuck = (await readChange(inFlight, deployed())).state === "stuck";
@@ -528,7 +528,7 @@ export function createEditor(deps: EditorDeps): Editor {
     let uploads: ProposalUpload[] = [];
     let pending: Pending | undefined;
     if (hasUploadRef(operations)) {
-      if (!inbox) return refused(error(`${NO_UPLOADS} Ask ${AGENCY_NAME}.`));
+      if (!inbox) return refused(error(`${NO_UPLOADS} ${AGENCY_NAME} can help.`));
       const resolved = await resolveUploads(combineDocuments(applied.after, applied.items, applied.settings, applied.forms), touchedKeys(touched.pages, touched.items, touched.settings, touched.forms), inbox, now());
       if (!resolved.ok) return refused(refusal(resolved.problems));
       const split = splitDocuments(resolved.after);

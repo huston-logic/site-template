@@ -84,12 +84,19 @@ async function look(page: Page): Promise<Surface | null> {
   return wide && { ...wide, wrapped: [...wide.wrapped, ...(narrow?.wrapped ?? []).map((name) => `${name} (at 320)`)] };
 }
 
+/** The line under each of the two, on a screen that has both (the demo says its own of the second). */
+const BOTH = [/^The AI changes your draft\. Nothing is live until you publish\.$/, /^(?:Goes to Grant at Huston Logic\.|On your own site, this sends your request)/];
+
 /** What is wrong with one screen, in words that say where it is. */
 function problems(where: string, s: Surface | null): string[] {
   if (!s) return [`${where}: nothing opened`];
   const out: string[] = [];
   if (!known(s.title)) out.push(`${where}: the title "${s.title}" is on neither list`);
   if (s.title !== "Switch page" && s.title !== "Files" && s.title !== DESIGNS) for (const b of s.buttons) if (!known(b)) out.push(`${where}, ${s.title}: the button "${b}" is on neither list`);
+  // One way to a person on a screen; beside the ask's own button, each has its line.
+  const people = s.buttons.filter((b) => b === "Send to a person").length;
+  if (people > 1) out.push(`${where}, ${s.title}: ${people} buttons that send to a person`);
+  if (people > 0 && s.buttons.includes("Ask AI")) for (const said of BOTH) if (!s.texts.some((text) => said.test(text))) out.push(`${where}, ${s.title}: Ask AI and Send to a person with no line ${String(said)}`);
   for (const b of s.wrapped) out.push(`${where}, ${s.title}: the button "${b}" takes two lines`);
   // A title of ours is found alone, or after "in", "after" or a colon: inside a sentence its words are plain English.
   for (const text of s.texts) for (const name of OURS) if (text === name || new RegExp(`(?:: |, in |^in |after |^About )${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.?$`, "i").test(text)) out.push(`${where}, ${s.title}: "${text}" shows our own name "${name}"`);
@@ -214,5 +221,8 @@ test("the sweep sees what it is for: a design's name, a field's label, an unknow
   expect(problems("x", screen({ title: "Hero" }))).toHaveLength(1);
   expect(problems("x", screen({ buttons: ["Do a thing"] }))).toHaveLength(1);
   expect(problems("x", screen({ wrapped: ["Choose what shows"] }))).toHaveLength(1);
+  expect(problems("x", screen({ buttons: ["Send to a person", "Send to a person"] }))).toHaveLength(1);
+  expect(problems("x", screen({ buttons: ["Ask AI", "Send to a person"] }))).toHaveLength(2);
+  expect(problems("x", screen({ buttons: ["Ask AI", "Send to a person"], texts: ["The AI changes your draft. Nothing is live until you publish.", "Goes to Grant at Huston Logic. He replies by email within two business days."] }))).toEqual([]);
   for (const text of ["Hero", "Headline, in Hero", "Removed: Highlights", "After: Questions and answers", labelsOf(registry.find((def) => def.type === "photo-text")!.fields).find((label) => OURS.includes(label))!]) expect(problems("x", screen({ texts: [text] })), text).not.toEqual([]);
 });

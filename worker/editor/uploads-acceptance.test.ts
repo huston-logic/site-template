@@ -239,7 +239,7 @@ test("without uploads set up, upload: refs and the three tools say so and the re
   const ai = aiApp(t);
   const proposed = await ai("propose_change", { summary: "x", operations: [set("/about", "/blocks/1/content/image", { src: "upload:abcd1234", alt: "A shop" })] });
   assert.equal(proposed.isError, true);
-  assert.equal(proposed.text, "Uploads aren't set up on this site yet. Ask Huston Logic.");
+  assert.equal(proposed.text, "Uploads aren't set up on this site yet. Huston Logic can help.");
   for (const [name, args] of [["list_uploads", {}], ["view_upload", { upload_id: "abcd1234" }], ["remove_upload", { upload_id: "abcd1234" }]] as const) {
     const said = await ai(name, args);
     assert.equal(said.text, "Uploads aren't set up on this site yet.", name);

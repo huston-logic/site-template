@@ -51,13 +51,15 @@ async function publish(t: UploadsEditor): Promise<{ blocks: { type: string; cont
 
 test("the state answer lists each list of objects in the live page's sections, with its limits", async () => {
   const s = await state(make());
+  const line = ["bold", "italic"] as const;
+  const long = ["bold", "italic", "link", "list", "newline"] as const;
   const question = [
-    { name: "question", word: "Question", kind: "text" as const, max: 140, required: true },
-    { name: "answer", word: "Answer", kind: "text" as const, max: 900, required: true },
+    { name: "question", word: "Question", kind: "text" as const, max: 140, format: line, required: true },
+    { name: "answer", word: "Answer", kind: "text" as const, max: 900, format: long, required: true },
   ];
   const oneStep = [
-    { name: "lead", word: "Name", kind: "text" as const, max: 80, required: true },
-    { name: "body", word: "Description", kind: "text" as const, max: 400, required: true },
+    { name: "lead", word: "Name", kind: "text" as const, max: 80, format: line, required: true },
+    { name: "body", word: "Description", kind: "text" as const, max: 400, format: long, required: true },
   ];
   // The rows of buttons are lists too (edit-mode-buttons.test.ts).
   assert.deepEqual(s.lists?.filter((entry) => !entry.row), [

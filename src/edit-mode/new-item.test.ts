@@ -24,12 +24,12 @@ const problem = (list: ItemList, word: string, content: unknown, others: unknown
 
 test("what a new item holds: its words and limits, and none of the design's example words, in the definition's order", () => {
   assert.deepEqual(newItemFields("faq", faq.list, faq.example), [
-    { name: "question", word: "Question", kind: "text", max: 140, required: true },
-    { name: "answer", word: "Answer", kind: "text", max: 900, required: true },
+    { name: "question", word: "Question", kind: "text", max: 140, format: ["bold", "italic"], required: true },
+    { name: "answer", word: "Answer", kind: "text", max: 900, format: ["bold", "italic", "link", "list", "newline"], required: true },
   ]);
   assert.deepEqual(newItemFields("gallery", gallery.list, gallery.example), [
     { name: "image", word: "Photo", kind: "image", shape: gallery.list.of.fields.image.kind === "image" ? gallery.list.of.fields.image.shape : undefined, required: true },
-    { name: "caption", word: "Caption", kind: "text", max: 140, required: false },
+    { name: "caption", word: "Caption", kind: "text", max: 140, format: ["bold", "italic"], required: false },
   ]);
   const prices = listOf("price-list", "items");
   assert.deepEqual(newItemFields("price-list", prices.list, prices.example).map((field) => [field.name, field.word]), [["name", "Name"], ["detail", "Description"], ["price", "Price"]]);
@@ -55,6 +55,18 @@ test("a filled item comes back clean: one line each, no spaces around, and nothi
   assert.deepEqual(checkNewItem("faq", faq.list, "Question", { question: " Do you\ndeliver? ", answer: "Yes." }, []), { ok: true, item: { question: "Do you deliver?", answer: "Yes." } });
   assert.deepEqual(checkNewItem("gallery", gallery.list, "Photo", { image: { ...photo, focus: "center" }, caption: "" }, []), { ok: true, item: { image: photo } });
   assert.deepEqual(checkNewItem("gallery", gallery.list, "Photo", { image: { ...photo, focus: "top" }, caption: null }, []), { ok: true, item: { image: { ...photo, focus: "top" } } });
+});
+
+test("a new item's words carry the marks its field takes, and no other", () => {
+  const answer = "We make:\n- **sourdough**\n- *rye*\n\nSee [our prices](/services).";
+  assert.deepEqual(checkNewItem("faq", faq.list, "Question", { question: "Do you *bake*?", answer: ` ${answer}\r\n` }, []), { ok: true, item: { question: "Do you *bake*?", answer } });
+  assert.equal(problem(faq.list, "Question", { question: "See [this](/services)?", answer: "Yes." }), "This line can't hold a link. Use plain words here.");
+  assert.match(problem(faq.list, "Question", { question: "Why?", answer: "See [our prices](javascript:x)." }), /^That link can't be used/);
+  // The limit counts what a visitor reads: neither the marks nor a link's address.
+  const long = `[${"a".repeat(890)}](/services/${"b".repeat(100)})`;
+  assert.equal(checkNewItem("faq", faq.list, "Question", { question: "Why?", answer: long }, []).ok, true);
+  const prices = listOf("price-list", "items");
+  assert.equal(problem(prices.list, "Item", { name: "**Loaf**", price: "$6" }), "This line can't hold bold words. Use plain words here.");
 });
 
 test("what is wrong is named by the owner's word", () => {

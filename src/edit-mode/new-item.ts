@@ -1,8 +1,9 @@
 // A new item of a list, whole (Edit mode build 12, section 7.1): what an item holds, as the new-item flow asks for it, and the check of
 // what the owner filled in, in the owner's words. The Worker and the demo's build share it.
 import { altProblem } from "../blocks/validate.ts";
-import { IMAGE_FOCUS } from "../blocks/schema.ts";
+import { IMAGE_FOCUS, presetMarks, textPreset } from "../blocks/schema.ts";
 import type { Field, ImageShape, ListField, ObjectField } from "../blocks/schema.ts";
+import { markProblems, visibleLength, type Mark } from "../lib/marks.ts";
 import { ALT_MAX } from "./fields.ts";
 import { VIDEO_WHY, isDay, linkProblem, PICK_DAY } from "./item-forms.ts";
 import { EMPTY_LINE, UNFIT, boxName, ownerWord, thisThing, tooLong } from "./owner-words.ts";
@@ -15,6 +16,8 @@ export interface NewItemField {
   box?: string;
   kind: "text" | "image" | "date";
   max?: number;
+  /** What the Format row offers for its words, as for an item that is there already (fields.ts). Missing where nothing is. */
+  format?: readonly Mark[];
   /** A photo's shape on the page, for the crop the editor picks. */
   shape?: ImageShape;
   required: boolean;
@@ -31,6 +34,9 @@ function kindOf(field: Field): NewItemField["kind"] | null {
   return field.kind === "image" || field.kind === "date" ? field.kind : null;
 }
 
+/** The marks a field's words may carry; none where it is not words on the page. */
+const marksOf = (name: string, field: Field): readonly Mark[] => (field.kind === "text" ? presetMarks(textPreset(name, field)) : []);
+
 /** The things an item of the list holds that the owner can fill in, in the definition's order. `type` is the section's type, `example` is the design's own example of the list: only how its values are written (a price) counts, no word of it is offered. */
 export function newItemFields(type: string, list: ListField & { of: ObjectField }, example: unknown): NewItemField[] {
   const first: unknown = Array.isArray(example) ? example[0] : undefined;
@@ -41,7 +47,8 @@ export function newItemFields(type: string, list: ListField & { of: ObjectField 
     const max = field.kind === "text" ? field.max : field.kind === "video" ? ADDRESS_MAX : undefined;
     const word = field.kind === "video" ? (field.word ?? "Link") : ownerWord({ kind, pointer: `/${name}`, label: field.label, word: field.word, value: sample, max });
     const box = field.word === undefined && field.kind !== "video" ? boxName(type, list.of.fields, name, word) : word;
-    return [{ name, word: kind === "image" ? word : box, ...(kind === "image" && box !== word ? { box } : {}), kind, ...(max === undefined ? {} : { max }), ...(field.kind === "image" ? { shape: field.shape } : {}), required: field.required !== false }];
+    const format = marksOf(name, field);
+    return [{ name, word: kind === "image" ? word : box, ...(kind === "image" && box !== word ? { box } : {}), kind, ...(max === undefined ? {} : { max }), ...(format.length === 0 ? {} : { format }), ...(field.kind === "image" ? { shape: field.shape } : {}), required: field.required !== false }];
   });
 }
 
@@ -68,14 +75,21 @@ function checkPhoto(value: unknown): Checked {
   return { ok: true, value: { src, alt: said, ...(focus === undefined || focus === "center" ? {} : { focus }) } };
 }
 
-function checkWords(field: Field, word: string, value: unknown): Checked {
+function checkWords(name: string, field: Field, word: string, value: unknown): Checked {
   if (typeof value !== "string") return no(`${thisThing(word)} only take${thisThing(word).startsWith("These") ? "" : "s"} words.`);
-  const text = value.replace(/[\r\n\u2028\u2029]+/g, " ").trim();
+  const marks = marksOf(name, field);
+  const lines = value.replace(/\r\n?|[\u2028\u2029]/g, "\n");
+  // A long text keeps its new lines and lists; every other line is one line.
+  const text = (marks.includes("newline") ? lines : lines.replace(/\n+/g, " ")).trim();
   if (field.kind === "video") return linkProblem("videos", text) === null ? { ok: true, value: text } : no(`That address isn't one this site can play. ${VIDEO_WHY}`);
   if (field.kind !== "text") return no(UNFIT);
-  const long = tooLong(word, text.length, field.max);
+  const wrong = markProblems(text, marks, () => null);
+  if (wrong.length > 0) return no(wrong[0]);
+  // The limit counts the words a visitor reads.
+  const read = visibleLength(text, marks);
+  const long = tooLong(word, read, field.max);
   if (long !== null) return no(long);
-  return text.length < (field.min ?? 1) ? no(`${thisThing(word)} needs at least ${field.min ?? 1} letters.`) : { ok: true, value: text };
+  return read < (field.min ?? 1) ? no(`${thisThing(word)} needs at least ${field.min ?? 1} letters.`) : { ok: true, value: text };
 }
 
 const isEmpty = (value: unknown): boolean => value === undefined || value === null || (typeof value === "string" && value.trim() === "");
@@ -99,7 +113,7 @@ export function checkNewItem(type: string, list: ListField & { of: ObjectField }
       continue;
     }
     if (kind === "image" && list.together?.includes(name) && others.length > 0 && !held.includes(name)) return no(`The other ${one}s here have no photo, so this one can't have one.`);
-    const checked: Checked = kind === "image" ? checkPhoto(value) : kind === "date" ? (typeof value === "string" && isDay(value) ? { ok: true, value } : no(PICK_DAY)) : checkWords(field, word, value);
+    const checked: Checked = kind === "image" ? checkPhoto(value) : kind === "date" ? (typeof value === "string" && isDay(value) ? { ok: true, value } : no(PICK_DAY)) : checkWords(name, field, word, value);
     if (!checked.ok) return checked;
     item[name] = checked.value;
   }

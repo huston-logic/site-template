@@ -298,7 +298,7 @@ page file's `menu` entry (docs/SITE-DIFFERENCES.md in Dylan's site, D7).
 
 What changes: the site editor refuses a page's `/menu/...` (the chat `set` operation and Edit mode's "Name in the menu"), and a
 new page with a menu entry (`add_page` with `menu`, Edit mode's "Show it in the menu"), with one message: "On this site the menu
-is set by Huston Logic, so it cannot be changed here. Ask Huston Logic." The sheet's page screen offers no menu name and the new
+is set by Huston Logic, so it cannot be changed here. Huston Logic can change it for you." The sheet's page screen offers no menu name and the new
 page form has no menu checkbox. Everything else (titles, descriptions, sections, new pages without a menu entry) works as usual.
 With `fixedMenu` false (the default) nothing changes. The editor tests and browser specs read `fixedMenu` and `fixedBrand` from
 `site.config.ts` and test the refusal there; no test is skipped (`worker/editor/test-support.ts`, `SITE`).

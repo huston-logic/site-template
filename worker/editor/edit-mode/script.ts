@@ -1838,8 +1838,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     tell("");
     clear(lim.list);
     lim.btn.setAttribute("aria-disabled", "true");
-    lim.list.appendChild(el("p", "help", "Working on it"));
-    announce("Working on it");
+    lim.list.appendChild(el("p", "help", "Asking the AI\u2026"));
+    announce("Asking the AI\u2026");
     if (!SHORTEN) EXTRA.nodes().forEach(function (n) { lim.list.appendChild(n); });
     place();
     var end = function () {
@@ -6033,7 +6033,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function suggestView(ctx, style, styleName) {
     var slot = ctx.slot;
-    var status = el("p", "snote", "Working on it");
+    var status = el("p", "snote", "Asking the AI\u2026");
     status.setAttribute("role", "status");
     var list = el("div", "");
     var err = el("p", "err");

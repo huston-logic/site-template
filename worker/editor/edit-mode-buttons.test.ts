@@ -167,7 +167,7 @@ test("a page goes into the menu, moves and comes out, each through the draft", a
 test("a fixed menu takes none of the menu changes", async () => {
   const t = make({}, { fixedMenu: true });
   for (const [pointer, value] of [["/menu", null], ["/menu/order", "earlier"], ["/menu/label", "Aid"]] as const) {
-    assert.deepEqual(said(await t.editor.editSave(owner, { page: "/help", pointer, value })), ["On this site the menu is set by Huston Logic, so it cannot be changed here. Ask Huston Logic."]);
+    assert.deepEqual(said(await t.editor.editSave(owner, { page: "/help", pointer, value })), ["On this site the menu is set by Huston Logic, so it cannot be changed here. Huston Logic can change it for you."]);
   }
 });
 

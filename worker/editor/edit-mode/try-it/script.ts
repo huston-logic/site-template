@@ -317,10 +317,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (i === 0 || e.position === "first") {
         up = "The top section stays at the top of the page.";
         down = up;
+      } else if (e.position === "last") {
+        up = "This section closes the page, so it stays last.";
+        down = up;
       } else {
         if (i === 1) up = "Nothing can go above the top section.";
-        if (e.position === "last") down = "This section closes the page, so it stays last.";
-        else if (i === live.length - 1) down = "It is already the last section.";
+        if (i === live.length - 1) down = "It is already the last section.";
         else if (live[i + 1].position === "last") down = "The closing section stays last.";
       }
       return { up: up, down: down };

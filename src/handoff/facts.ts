@@ -32,7 +32,7 @@ export interface ResolvedFacts {
   both: string[];
   fromName: string;
   fromBusiness: string;
-  /** The AI credits a month, read from the plan's lines ("100 AI credits a month"); null when no line says. */
+  /** The asks a month, read from the plan's lines ("100 asks a month"); null when no line says. */
   credits: number | null;
   /** Plain names of every blank fact. */
   missing: string[];
@@ -42,7 +42,7 @@ export interface ResolvedFacts {
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(text).filter((item) => item !== "") : []);
 
-/** The AI credits a month from a plan's lines. "Everything in Standard" lines are skipped; the plan's own line wins. */
+/** The asks a month from a plan's lines (an older plan says "AI credits"). "Everything in Standard" lines are skipped; the plan's own line wins. */
 export function creditsFromLines(lines: readonly string[]): number | null {
   for (const line of lines) {
     const match = /(\d[\d,]*)\s+(?:AI credits?|asks)\b/i.exec(line);

@@ -308,7 +308,7 @@ function nudgeTarget(reply: NudgeReply, answer: string): string {
 }
 
 const NOT_READY = {
-  guide: { title: "Your guide isn't ready yet", body: "Your guide is made when your site is built. Check back after your next update, or ask Huston Logic." },
+  guide: { title: "Your guide isn't ready yet", body: "Your guide is made when your site is built. Check back after your next update. Huston Logic can help if it isn't here then." },
   notes: { title: "No notes yet", body: "Your first monthly note will show up here. Notes are written once a month." },
 } as const;
 

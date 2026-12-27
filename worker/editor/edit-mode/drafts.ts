@@ -49,7 +49,7 @@ import { log } from "../../env.ts";
 import { GitHubError } from "../github.ts";
 import { LOOK_AGAIN, STOPPED_TOLD, STOPPED_UNTOLD, TAKEN_BACK, TAKEN_BACK_NEUTRAL, TAKEN_BACK_OWN, WAITING_LINE } from "../words.ts";
 import { isObject } from "../json.ts";
-import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
+import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual, itemsNamed } from "../operations.ts";
 import { RULE_WORDS, linkRefusal, ruleRefusal, type RuleSite } from "./own-rules.ts";
 import type { SeoEntry } from "../../../src/blocks/validate.ts";
 import { EVERY_PAGE_NOTE, shownAt, showsWhere, type ShownAt, type ShowsWhere } from "../../../src/edit-mode/shows-where.ts";
@@ -2381,17 +2381,21 @@ function build(deps: DraftDeps): Built {
    */
   async function problemsWith(owner: Owner, snapshot: Snapshot, content: Content, detail = false): Promise<string[] | null> {
     const operations = operationsFor(content, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
-    if (operations.length > MAX_OPERATIONS || pagesOf(operations).size > MAX_PAGES) {
+    const past = (ops: readonly unknown[]): boolean => ops.length > MAX_OPERATIONS || pagesOf(ops).size > MAX_PAGES || itemsNamed(ops).size > MAX_ITEMS;
+    if (past(operations)) {
       // A draft already past a cap (changes put back on newer ones) must be able to shrink: taking back is never refused for it.
       // Review checks what is left.
       const held = operationsFor(await load(owner), firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
-      if ((held.length > MAX_OPERATIONS || pagesOf(held).size > MAX_PAGES) && operations.length < held.length) return null;
+      if (past(held) && operations.length < held.length) return null;
     }
     if (operations.length > MAX_OPERATIONS) {
       return [`You have ${MAX_OPERATIONS} unpublished changes, the most one publish can hold. Review and publish these first, then keep going.`];
     }
     if (pagesOf(operations).size > MAX_PAGES) {
       return [`One publish can change at most ${MAX_PAGES} pages, counting new pages. Publish these first, then change the next page.`];
+    }
+    if (itemsNamed(operations).size > MAX_ITEMS) {
+      return [`One publish can change at most ${MAX_ITEMS} items, such as posts, events and people. Publish these first, then make this change.`];
     }
     if (operations.length === 0) return null;
     const files = newFiles(operations, snapshot.items);
@@ -4131,6 +4135,7 @@ function build(deps: DraftDeps): Built {
         // the way out: each row of Your changes has Take back.
         if (operations.length > MAX_OPERATIONS) return problemsOf([`One publish holds at most ${MAX_OPERATIONS} changes. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
         if (pagesOf(operations).size > MAX_PAGES) return problemsOf([`One publish can change at most ${MAX_PAGES} pages. Open Your changes, tap Take back on the changes for one page, tap Publish, then make those again.`]);
+        if (itemsNamed(operations).size > MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items, such as posts, events and people. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
         if (draftFiles(snapshot, draft).size > NEW_FILES_PER_PUBLISH) return problemsOf([`One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
         await dropReview(draft);
         const summary = summaryFor(draft);

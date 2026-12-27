@@ -26,6 +26,19 @@ export function mustKeep(input: KeepInput): string | null {
   return null;
 }
 
+const CLOSES = "This section closes the page, so it stays last.";
+
+/** Why a section of this type cannot go in at `at` (its place once it is in) among the sections a page shows, in plain words, or null when it can. The page's own check refuses the same (src/blocks/validate.ts). */
+export function addLimit(types: readonly string[], at: number, type: string, registry: readonly AnyBlockDefinition[]): string | null {
+  const placement = (name: string | undefined) => registry.find((def) => def.type === name)?.placement;
+  const most = placement(type)?.maxPerPage;
+  if (at === 0 && types.length > 0) return "Nothing can go above the top section.";
+  if (typeof most === "number" && types.filter((name) => name === type).length >= most) return "This page already has the most of that section it can hold.";
+  if (at > 0 && placement(types[at - 1])?.position === "last") return "This section closes the page, so nothing can go after it.";
+  if (placement(type)?.position === "last" && at < types.length) return "This section closes the page, so it can only go at the end.";
+  return null;
+}
+
 export type MoveLimit = { up: string | null; down: string | null };
 
 /** For each position: why Move up / Move down is not allowed (plain words), or null when it is. */
@@ -39,10 +52,12 @@ export function moveLimits(types: readonly string[], registry: readonly AnyBlock
       const why = "The top section stays at the top of the page.";
       up = why;
       down = why;
+    } else if (position === "last") {
+      up = CLOSES;
+      down = CLOSES;
     } else {
       if (i === 1) up = "Nothing can go above the top section.";
-      if (position === "last") down = "This section closes the page, so it stays last.";
-      else if (i === types.length - 1) down = "It is already the last section.";
+      if (i === types.length - 1) down = "It is already the last section.";
       else if (placement(types[i + 1]) === "last") down = "The closing section stays last.";
     }
     return { up, down };

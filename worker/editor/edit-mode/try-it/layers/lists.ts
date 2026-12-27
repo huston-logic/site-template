@@ -54,7 +54,7 @@ export const TRY_IT_LISTS_SCRIPT = String.raw`  /* Whether this demo site lets a
       /* The same place in an item the page has gives the line its name and its limits. */
       var like = null;
       known.forEach(function (k) { var m = ITEM_F.exec(k.pointer); if (m && m[1] === list.pointer && m[3] === "/" + f.name) like = k; });
-      var field = Object.assign({ label: f.word, word: f.word, max: f.max, min: 1, altMax: BOOT.altMax }, like || {}, { kind: f.kind, required: f.required, pointer: list.pointer + "/@" + id + "/" + f.name });
+      var field = Object.assign({ label: f.word, word: f.word, max: f.max, min: 1, format: f.format, altMax: BOOT.altMax }, like || {}, { kind: f.kind, required: f.required, pointer: list.pointer + "/@" + id + "/" + f.name });
       field.row = like && like.row ? like.row.replace(/ \d+(?=,|$)/, " " + place) : list.itemWord + " " + place + ", " + tryLower(f.word);
       var checked = tryCheck(Object.assign({}, field, { value: null }), v);
       if (checked.problems) { problem = checked.problems[0]; return; }
