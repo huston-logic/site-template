@@ -6,18 +6,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const isWords = (name: string): boolean => /\.(?:ts|tsx|json)$/.test(name) && !/\.(?:test|generated)\.ts$/.test(name) && !/-(?:test-)?support\.ts$/.test(name);
-/** Every file of words in a folder, its own folders included unless `deep` is false. */
-function wordsIn(dir: string, deep = true): string[] {
+/** Every file of words in a folder and in its own folders. */
+function wordsIn(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) return deep && entry.name !== "fixtures" ? wordsIn(path) : [];
+    if (entry.isDirectory()) return entry.name !== "fixtures" ? wordsIn(path) : [];
     return isWords(entry.name) ? [path] : [];
   });
 }
 
 const EDITOR = wordsIn("worker/editor");
-// Of src/content only the modules: its JSON files hold the owner's own words.
-const FILES = [...EDITOR, ...wordsIn("worker/reports"), ...["src/edit-mode", "src/settings", "src/pristine", "src/nudges", "src/handoff"].flatMap((dir) => wordsIn(dir)), ...wordsIn("src/content", false).filter((path) => path.endsWith(".ts")), "src/content/handoff.json"];
+// Of src/content only what the owner is sent or given: the rest is the site's own words.
+const FILES = [...EDITOR, ...wordsIn("worker/reports"), ...["src/edit-mode", "src/settings", "src/pristine", "src/nudges", "src/handoff"].flatMap(wordsIn), ...["request-emails.ts", "stopped-change-email.ts", "big-build-emails.ts", "handoff.json"].map((name) => `src/content/${name}`)];
 
 const RETIRED = ["Send this to Huston Logic", "send this to Huston Logic", "Send to Huston Logic", "Ask for a new look", "Ask Huston Logic", "ask Huston Logic", "Ask ${AGENCY_NAME}", "Anything else you want Grant to know", "AI asks", "Working on it"];
 
