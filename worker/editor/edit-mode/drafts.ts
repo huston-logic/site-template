@@ -1818,12 +1818,20 @@ function restoreSnap(draft: Draft, snap: Draft): void {
   else delete draft.stamps;
 }
 
+const isLastDay = (edit: Edit): boolean => edit.page === NOTICE_KEY && edit.pointer === "/endsOn";
+/**
+ * A last day written while the announcement was being taken down was compared with no day at all, though the site still has the
+ * old one (the change never landed). True when the newer draft has a last day the kept one does not, so the site's own is read.
+ */
+const dayToReread = (draft: Draft, kept: Draft): boolean => draft.edits.some(isLastDay) && !kept.edits.some(isLastDay);
+
 /**
  * Puts what a change held back into the draft (it was closed before it got there), under anything the owner did since: a newer
  * edit of the same thing wins. A newer one was compared with the change's own words, which never went live, so it now starts
- * from where the older one did; one that says what the site already says is dropped.
+ * from where the older one did; one that says what the site already says is dropped. `liveDay` is the site's own last day of the
+ * announcement, given when a newer edit of it needs it (`dayToReread`).
  */
-function putBack(draft: Draft, kept: Draft): void {
+function putBack(draft: Draft, kept: Draft, liveDay?: unknown): void {
   const at = (edit: Edit): string => `${edit.page}\n${edit.pointer}`;
   const newer = new Map(draft.edits.map((edit) => [at(edit), edit]));
   const back: Edit[] = [];
@@ -1836,7 +1844,8 @@ function putBack(draft: Draft, kept: Draft): void {
     newer.delete(at(old));
     if (!deepEqual(now.value, old.before)) back.push({ ...now, before: old.before });
   }
-  draft.edits = [...back, ...newer.values()];
+  const added = [...newer.values()].map((edit) => (liveDay !== undefined && isLastDay(edit) ? { ...edit, before: liveDay } : edit));
+  draft.edits = [...back, ...added.filter((edit) => !isLastDay(edit) || !deepEqual(edit.value, edit.before))];
   draft.layouts = { ...kept.layouts, ...draft.layouts };
   draft.base = { ...kept.base, ...draft.base };
   draft.pages = { ...kept.pages, ...draft.pages };
@@ -2128,8 +2137,10 @@ function build(deps: DraftDeps): Built {
       await write(owner, draft);
       return { change, state: "stopped" };
     }
+    const kept = parseDraft(pending.draft);
+    const liveDay = dayToReread(draft, kept) ? (valueAt(rootOf(await deps.readSite(), NOTICE_KEY), "/endsOn") ?? null) : undefined;
     await dropReview(draft);
-    putBack(draft, parseDraft(pending.draft));
+    putBack(draft, kept, liveDay);
     await write(owner, draft);
     // The steps made meanwhile were taken on a draft without these changes: undoing one would lose them.
     await saveHistory(owner, null);

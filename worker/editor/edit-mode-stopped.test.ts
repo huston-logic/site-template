@@ -271,3 +271,36 @@ test("changes put back on more than five pages say the same way out", async () =
   ok(await request(t, () => t.editor.editRevert(owner, { page: "/page-f", pointer: TITLE })));
   assert.equal(await publish(t), 2);
 });
+
+const noticeFile = (text: string, endsOn?: string) => ({ "src/content/notice.json": page({ text, ...(endsOn ? { endsOn } : {}) }) });
+const announce = async (t: TestEditor, text: string, endsOn: string): Promise<void> => ok(await request(t, () => t.editor.editSave(owner, { page: "settings:notice", pointer: "/text", value: text, endsOn })));
+/** Review works and the announcement that publishes is the owner's newest words and day. */
+async function publishesNotice(t: Rig, text: string, endsOn: string): Promise<void> {
+  const number = await publish(t);
+  const file = JSON.parse(t.github.filesOn(t.github.pulls[number - 1].headSha)["src/content/notice.json"]) as { text: string; endsOn?: string };
+  assert.deepEqual([file.text, file.endsOn], [text, endsOn]);
+}
+
+test("the announcement's last day changed while a change is stopped, then put back: the newer day publishes, with no 'changed since'", async () => {
+  const t = rig(noticeFile("Old words.", "2026-03-01"));
+  await announce(t, "Closed for a week.", "2026-04-01");
+  await publish(t);
+  fail(t);
+  await state(t);
+  await announce(t, "Closed for two weeks.", "2026-05-01");
+  await withdraw(t);
+  await state(t);
+  await publishesNotice(t, "Closed for two weeks.", "2026-05-01");
+});
+
+test("an announcement taken down in the stopped change, a new one with its own last day written meanwhile: the same", async () => {
+  const t = rig(noticeFile("Old words.", "2026-03-01"));
+  await edit(t, "settings:notice", "/text", "");
+  await publish(t);
+  fail(t);
+  await state(t);
+  await announce(t, "Open late on Friday.", "2026-05-01");
+  await withdraw(t);
+  await state(t, null);
+  await publishesNotice(t, "Open late on Friday.", "2026-05-01");
+});
