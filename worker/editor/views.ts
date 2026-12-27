@@ -23,6 +23,14 @@ export interface ChangeView {
   /** Minutes from publishing to going live; only set when the first sighting was close to the merge. */
   minutesToLive?: number;
   failedChecks?: string[];
+  /** Why a change was stopped, in plain words for Huston Logic (status.ts). */
+  reasons?: string[];
+  /** The first stopped check's page on GitHub. */
+  checkUrl?: string;
+  /** A stopped change that the owner did not take back, and the editor did not close: someone else closed it. */
+  closedByOther?: boolean;
+  /** Set for a stopped change once Huston Logic was to be told: true when the email was accepted. */
+  told?: boolean;
   /** True when the site does not report which commit it runs, so "live" cannot be confirmed. */
   unconfirmed?: boolean;
   /** True when a merged change has not shown up live for longer than expected. */

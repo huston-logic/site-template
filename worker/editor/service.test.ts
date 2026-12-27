@@ -1,3 +1,4 @@
+import type { CheckRun } from "./github.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FakeGitHub } from "./fake-github.ts";
@@ -209,7 +210,7 @@ test("status walks through checking, stuck, going live, live and stopped", async
   const stuck = await t.editor.status(change);
   assert.equal(
     stuck.text,
-    "Change 1 is stuck: a check found a problem (a11y, lighthouse). It is not live. Huston Logic can see it on the site's repo; you can withdraw it with undo.",
+    "Change 1 is stuck (a check failed: a11y; a check failed: lighthouse). It is not live, and nothing is needed from you.",
   );
   assert.equal((stuck.data as { state: string }).state, "stuck");
 
@@ -280,6 +281,75 @@ test("an open change with no check at all for 30 minutes is stuck, and says whic
   assert.deepEqual((stuck.data as { failedChecks: string[] }).failedChecks, ["required checks missing"]);
   t.github.setChecks(t.github.pulls[0].headSha, [{ name: "check", status: "queued", conclusion: null }]);
   assert.equal(((await t.editor.status(change)).data as { state: string }).state, "checking");
+});
+
+test("each of the five ways a change is stopped has a plain reason, on the clock of the fake GitHub", async () => {
+  const at = (count: number) => new Date(Date.parse(TEST_NOW) + count * 60_000).toISOString();
+  const seen = async (t: ReturnType<typeof makeTestEditor>, change: number) => (await t.editor.status(change)).data as { state: string; reasons?: string[]; checkUrl?: string; closedByOther?: boolean };
+  const open = async (runs: CheckRun[] | null, after: number) => {
+    const t = makeTestEditor();
+    const change = await ship(t, "Friday: 9 to 1", false);
+    if (runs) t.github.setChecks(t.github.pulls[0].headSha, runs);
+    t.now.value = minutes(after);
+    return seen(t, change);
+  };
+  const green = (name: string, done: number): CheckRun => ({ name, status: "completed", conclusion: "success", completedAt: at(done) });
+
+  // 1: a required check finished red, in every way GitHub says red.
+  for (const conclusion of ["failure", "timed_out", "cancelled", "action_required"]) {
+    const red = await open([green("check", 3), { name: "a11y", status: "completed", conclusion, url: "https://github.com/fake/fake/runs/2" }], 6);
+    assert.deepEqual([red.state, red.reasons, red.checkUrl], ["stuck", ["a check failed: a11y"], "https://github.com/fake/fake/runs/2"], conclusion);
+  }
+  // 2: no check started within 30 minutes.
+  assert.equal((await open(null, 30)).state, "checking");
+  assert.deepEqual((await open(null, 31)).reasons, ["no check started"]);
+  // 3: a check not finished after 45 minutes.
+  const waiting: CheckRun[] = [green("check", 5), { name: "lighthouse", status: "in_progress", conclusion: null }];
+  assert.equal((await open(waiting, 45)).state, "checking");
+  const never = await open(waiting, 46);
+  assert.deepEqual([never.state, never.reasons], ["stuck", ["a check never finished: lighthouse"]]);
+  // 4: every check green and the pull request still open 15 minutes after the last one finished.
+  assert.equal((await open([green("check", 5), green("a11y", 12)], 27)).state, "checking");
+  assert.deepEqual((await open([green("check", 5), green("a11y", 12)], 28)).reasons, ["passed but not merged"]);
+  // An ignored check never counts.
+  assert.equal((await open([green("check", 5), { name: "Workers Builds: x", status: "queued", conclusion: null }], 19)).state, "checking");
+  // 5: closed unmerged by someone else; the owner's own withdrawal is not that.
+  const other = makeTestEditor();
+  const closed = await ship(other, "Friday: 9 to 1", false);
+  other.github.close(closed);
+  const gone = await seen(other, closed);
+  assert.deepEqual([gone.state, gone.closedByOther, gone.reasons], ["stopped", true, ["closed by someone"]]);
+  const own = makeTestEditor();
+  const mine = await ship(own, "Friday: 9 to 1", false);
+  const withdrawal = await own.editor.undo(mine, OWNER);
+  await own.editor.publish((withdrawal.data as { proposal_id: string }).proposal_id, "Yes", OWNER);
+  const taken = await seen(own, mine);
+  assert.deepEqual([taken.state, taken.closedByOther], ["stopped", undefined]);
+});
+
+test("the timer's look asks GitHub only while a change is in flight, and forgets one that merged", async () => {
+  const sent: string[][] = [];
+  const t = makeTestEditor({ deps: { notify: async (stopped) => (sent.push(stopped.reasons), true) } });
+  let asked = 0;
+  const getPull = t.github.getPull.bind(t.github);
+  t.github.getPull = async (number) => (asked++, getPull(number));
+  await t.editor.watchChange();
+  assert.equal(asked, 0);
+  await ship(t, "Friday: 9 to 1", false);
+  t.github.merge(1);
+  await t.editor.watchChange();
+  await t.editor.watchChange();
+  assert.equal(asked, 1);
+  await ship(t, "Friday: 9 to 2", false);
+  t.github.setChecks(t.github.pulls[1].headSha, [{ name: "a11y", status: "completed", conclusion: "failure" }]);
+  await t.editor.watchChange();
+  await t.editor.watchChange();
+  assert.deepEqual(sent, [["a check failed: a11y"]]);
+  t.github.close(2);
+  await t.editor.watchChange();
+  await t.editor.watchChange();
+  assert.equal(asked, 4);
+  assert.equal(sent.length, 1, "one email for a change, however it ends");
 });
 
 test("an ignored check name matches the entry itself or the entry followed by a colon or space", async () => {
@@ -470,17 +540,14 @@ test("GitHub failures become plain errors that carry no detail", async () => {
   assert.throws(() => v.github.filesOn("change/owner-p0000001"), "the stopped change's branch is deleted");
 });
 
-test("a stuck change in flight says it is stuck and how to clear it", async () => {
+test("a stuck change in flight makes the next publish wait, and asks nothing of the owner", async () => {
   const t = makeTestEditor();
   const first = await propose(t, "Friday: 9 to 1");
   const second = await propose(t, "Friday: 9 to 2");
   await t.editor.publish(first, "Yes", OWNER);
   t.github.setChecks(t.github.pulls[0].headSha, [{ name: "a11y", status: "completed", conclusion: "failure" }]);
   const result = await t.editor.publish(second, "Yes", OWNER);
-  assert.equal(
-    result.text,
-    "Change 1 is stuck: a check found a problem, so it can't go live. Withdraw it first (ask me to undo change 1), then publish this.",
-  );
+  assert.equal(result.text, "Your last change isn't live yet. You can change words and photos now; adding and moving wait until it is.");
   assert.equal(result.isError, true);
 });
 

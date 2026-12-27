@@ -26,12 +26,22 @@ For Huston Logic and for the site owner. The first half says what the editor doe
 To check, the owner asks "is it live yet?" The AI asks the Worker, which answers with one of these words:
 
 - `checking`: the pull request is open and the checks are still running.
-- `stuck`: a check failed. The owner page and the answer say which one.
+- `stuck`: the change is open and will not merge on its own. See "If a change is stopped" below.
 - `going live`: merged, but the deploy has not reached the site yet. After 30 minutes the answer adds that this is taking longer than usual and that Huston Logic can see it.
 - `live`: the site shows the change.
 - `stopped`: the pull request was closed without merging.
 
 The first time a change is seen live, the Worker stores the time. Later answers say "live N minutes after your yes".
+
+### If a change is stopped
+
+A change is stopped when a required check finishes red; no check has started 30 minutes after publishing; a check has not finished after 45; every check is green and the pull request is still open 15 minutes after the last one finished; or someone other than the owner closed the pull request without merging it.
+
+- **The owner reads,** in Edit mode's bar and on `/owner`: "Saved. It isn't live yet. Something on our side stopped it, Huston Logic has been told, and you don't need to do anything." When no email could be sent it says only "Saved. It isn't live yet. Something on our side stopped it." The page looks as it does while a change is going live. Words and photos can still be changed; adding, moving and removing wait.
+- **Huston Logic is emailed once,** with the site, the change's number and title, why it stopped, and links to the pull request and the first stopped check. The email goes to `editor.agencyEmail`, or to the site's own address (`contact.siteEmail`) while that is `null`, from the site's own sender. It uses the contact form's `RESEND_API_KEY`: there is no new secret. A send that fails is tried again by the timer.
+- **Nothing is lost.** The whole draft as it was published is kept until the change is live (30 days at most). If the owner takes the change back (**Undo last change**, or **Withdraw** on `/owner`) or someone closes the pull request, every change in it comes back into the draft as unpublished changes. A newer edit of the same thing wins. A closed one reads: "Huston Logic took your last change back before it went live. It is in your changes again: publish when you like."
+- **With nobody watching,** a timer looks every 5 minutes while the editor is on (`npm run sync:config` writes it into `wrangler.jsonc`). It asks GitHub only while a change is in flight.
+- **When it is fixed** and merges, the bar says "It's live." as for any change.
 
 ## Edit mode
 
@@ -95,7 +105,7 @@ Every limit that stays, and why, is in the table in `docs/superpowers/specs/2026
 18a. The changes are one row each, in plain words. A change to something that shows on every page adds one line above them: "Shows on every page: <labels>." The old and new words fold under **See the old and new words**. "It takes about five minutes. You can close this."
 18b. **Show me** closes the screen and outlines the thing. "Back to the list" above the bar opens the screen again where it was; it goes at the next tap elsewhere.
 18c. After the first change of a session a small label above **Publish** says "Publish puts it on your site" (in the demo, "On your own site, Publish puts it live"). It goes at the next tap. An owner who has published from that browser does not see it again (`hl-edit-published` in the browser's storage).
-19. The bar says "Going live. About five minutes. You can close this." When the change is live it says "It's live." with a small burst of dots (none under reduced motion). If a check fails, the bar says the change stopped or is stuck, and the page is back to how visitors see it. The owner page says which check failed.
+19. The bar says "Going live. About five minutes. You can close this." When the change is live it says "It's live." with a small burst of dots (none under reduced motion). If the change is stopped, nothing is lost: the bar says "Saved. It isn't live yet...", names no check, and Huston Logic is emailed once.
 20. To take back the last change, open **Your changes** and press **Undo last change**. It shows the same **Ready to publish** screen. Press **Publish** to confirm it, as for any change.
 20a. To step back through changes you have not published, press **Undo** (and **Redo** to go forward again). To see everything waiting, press the count in the bar; **Take back** on a row reverses just that change. (**Redo** is in **Your changes**.)
 
@@ -181,7 +191,7 @@ Edit mode needs the editor. Do steps a to g in "Set up the editor on one site" f
 
 With uploads off, Edit mode still changes words, buttons and the rest. The photo actions stay hidden until uploads are set up (see "Set up uploads on one site").
 
-For tapping, nothing else is needed. There is no new secret and no new binding, and `wrangler.jsonc` does not change. There is no new Access application either: the Edit mode routes are under `/owner`, which Access already covers. The optional ask box is the one exception: it adds one secret, `ANTHROPIC_API_KEY`, and its setup is in "The ask box" below.
+For tapping, nothing else is needed. There is no new secret and no new binding, and Edit mode itself does not change `wrangler.jsonc`. There is no new Access application either: the Edit mode routes are under `/owner`, which Access already covers. The optional ask box is the one exception: it adds one secret, `ANTHROPIC_API_KEY`, and its setup is in "The ask box" below.
 
 ### What visitors get
 
@@ -1751,6 +1761,7 @@ Open `editor` in `site.config.ts` and fill in:
 - `kv.oauth` and `kv.editor`: the two ids from step c.
 - `rateLimitId`: the next free id in the Editor column of [docs/HOSTING.md](HOSTING.md). For the next new site it is `"2003"`.
 - `dailyChangeLimit`: only if it should not be 10.
+- `agencyEmail`: Huston Logic's address, where a stopped change is reported. Left `null`, the report goes to the site's own address, which on a client's site is the client's inbox; `npm run check:config` warns while it is `null`.
 - `signInLink`: `false` unless the owner wants it (see "The sign-in link" below).
 
 While `enabled` is `false`, nothing is checked. Once it is `true`, `npm run check:config` names each value that is still missing. Then run:
@@ -1759,7 +1770,7 @@ While `enabled` is `false`, nothing is checked. Once it is `true`, `npm run chec
 npm run sync:config
 ```
 
-It writes the editor's paths, bindings and secret name into `wrangler.jsonc`. Commit the result, open a pull request and merge it.
+It writes the editor's paths, bindings, secret name and 5-minute timer into `wrangler.jsonc`. Commit the result, open a pull request and merge it.
 
 ### f. Set the repository
 

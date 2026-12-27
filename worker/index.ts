@@ -12,6 +12,7 @@ import { editorActive, isEditorPath, missingBindings } from "./editor/gate.ts";
 import { plainText } from "./http.ts";
 import { handleMcp } from "./editor/mcp.ts";
 import { handleOwner } from "./editor/owner-routes.ts";
+import { scheduledTick } from "./editor/watch.ts";
 import { comesDownOnItsOwn } from "./timed.ts";
 
 type ProviderEnv = EditorEnv & { OAUTH_PROVIDER?: OAuthHelpers };
@@ -116,7 +117,7 @@ export { TryItMeter } from "./try-it/meter-object.ts";
 
 export default {
   async scheduled(controller: ScheduledController, env: ProviderEnv): Promise<void> {
-    await contactWorker.scheduled(controller, env);
+    await scheduledTick(controller, env, workerConfig, () => contactWorker.scheduled(controller, env));
   },
   async fetch(request: Request, env: ProviderEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
