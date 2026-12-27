@@ -74,3 +74,21 @@ test("the runner takes every sample through the real service over the fake GitHu
   const unusable = await runModel({ model: "claude-sonnet-5-5", apiKey: "test-key", samples: SAMPLE_ASKS.slice(0, 2), fetch: (async () => anthropicReply([{ type: "text", text: "no" }], "end_turn")) as typeof fetch });
   assert.deepEqual(unusable.rows.map((row) => row.got), ["unusable", "unusable"]);
 });
+
+test("every sample still reaches the AI when the owner has taken parts and a page out", async () => {
+  const files = sampleSiteFiles();
+  for (const [path, text] of Object.entries(files)) {
+    if (!path.startsWith("src/content/pages/")) continue;
+    const page = JSON.parse(text) as { path: string; status: string; blocks: unknown[] };
+    if (page.path === "/") page.blocks = page.blocks.slice(0, 1);
+    if (page.path === "/about") page.status = "archived";
+    files[path] = JSON.stringify(page);
+  }
+  let asked = 0;
+  const fake = (async () => {
+    asked += 1;
+    return toolReply("change_text", { changes: [{ field: "f1", text: "Words from the fake" }] });
+  }) as typeof fetch;
+  await runModel({ model: "claude-haiku-5-5", apiKey: "test-key", files, fetch: fake });
+  assert.equal(asked, SAMPLE_ASKS.length);
+});

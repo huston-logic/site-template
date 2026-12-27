@@ -108,7 +108,7 @@ test.describe("the tap sheet on the home page", () => {
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     // The template's sections draw no photo of their own, so one is put into the second section for the test.
     await page.evaluate(() => {
-      const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]")[1]!;
+      const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]:not([data-hl-gone])")[1]!;
       const img = document.createElement("img");
       img.id = "fixed-test-img";
       img.src = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
