@@ -6,8 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { siteConfig } from "../site.config.ts";
 import { siteFilesOf } from "./site-copy.mjs";
-import { inSnapshot, SNAPSHOT_DIR, SNAPSHOT_PLACES } from "./site-snapshot.mjs";
-import { hasSnapshot } from "./test-a11y.mjs";
+import { hasSnapshot, inSnapshot, SNAPSHOT_DIR, SNAPSHOT_PLACES } from "./site-snapshot.mjs";
 
 const NAMED = 20;
 
@@ -43,8 +42,11 @@ export function checkSnapshot({ root, env, editorOn }) {
   return { ok: false, message: [`check:snapshot: ${SNAPSHOT_DIR}/ is not the content:`, ...lines, "Run npm run snapshot:site in this change, then look at what the editor's browser specs see now."].join("\n") };
 }
 
+/** checkSnapshot on this repository as it is, for the command and for src/content/snapshot-fresh.test.ts. */
+export const checkThisSite = () => checkSnapshot({ root: fileURLToPath(new URL("..", import.meta.url)), env: process.env, editorOn: siteConfig.editor.enabled === true });
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { ok, message } = checkSnapshot({ root: fileURLToPath(new URL("..", import.meta.url)), env: process.env, editorOn: siteConfig.editor.enabled === true });
+  const { ok, message } = checkThisSite();
   (ok ? console.log : console.error)(message);
   if (!ok) process.exitCode = 1;
 }

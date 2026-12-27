@@ -114,7 +114,7 @@ npm run report:changes   # before and after screenshots of changed pages, render
 npm run strip:images   # removes hidden camera and location data from images added or changed on this branch (--check only reports, --all does every image)
 npm run test:a11y   # Playwright + axe; needs `npm run build` first and an installed Chromium; not part of `npm run check`
 npm run snapshot:site   # client sites: freezes the content the editor's browser specs run on (tests/site-snapshot/); run it after a port or a developer's change to content
-npm run check:snapshot   # client sites with the editor off: tests/site-snapshot/ is the content (an owner's change/ branch is not compared); part of check:fast
+npm run check:snapshot   # client sites with the editor off: tests/site-snapshot/ is the content (an owner's change/ branch is not compared); part of check:fast, and on GitHub inside test:worker, so in the required `check`
 npm run check:busy  # the busy owner (docs/PROCESS.md rule 21): everything an owner can tap, published into two copies of the site, and this repo's checks on each; `-- --stage checks,scans` is part of `npm run check`; on GitHub the `check` job runs the checks (inside `test:worker`, on code branches, never on an owner's own `change/` publish) and the first two `a11y` shards each scan one copy's pages, where the browser is installed
 npm run test:lighthouse   # Lighthouse CI; needs `npm run build` first and Google Chrome; not part of `npm run check`
 npm run test:sheet   # Edit mode's sheet specs at 390 wide in Chromium and WebKit (playwright.sheet.config.ts); needs `npm run build` first and `npx playwright install webkit` once; not part of CI
