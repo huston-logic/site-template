@@ -1,5 +1,6 @@
 // The demo's twins of the editor's layers (../../layers/index.ts), by marker.
 import type { LayerMarker } from "../../layers/index.ts";
+import { TRY_IT_FORMAT_SCRIPT } from "./format.ts";
 import { TRY_IT_HOURS_SCRIPT } from "./hours.ts";
 import { TRY_IT_LISTS_SCRIPT } from "./lists.ts";
 import { TRY_IT_LOOKS_SCRIPT } from "./looks.ts";
@@ -9,6 +10,7 @@ import { TRY_IT_POST_SCRIPT } from "./post.ts";
 import { TRY_IT_QUICK_SCRIPT } from "./quick.ts";
 
 export const TRY_IT_LAYERS: Readonly<Record<LayerMarker, string>> = {
+  "/*HL_FORMAT*/": TRY_IT_FORMAT_SCRIPT,
   "/*HL_QUICK*/": TRY_IT_QUICK_SCRIPT,
   "/*HL_HOURS*/": TRY_IT_HOURS_SCRIPT,
   "/*HL_LISTS*/": TRY_IT_LISTS_SCRIPT,

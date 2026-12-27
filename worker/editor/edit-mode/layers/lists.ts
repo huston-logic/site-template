@@ -1198,7 +1198,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
         var raw = readRaw(session.ta).trim();
         /* A number alone is written the way the list writes its other prices. */
         if (step.line.word === "Price") raw = HLPrice.newPrice(raw, neighborSign() || { before: "", after: "" }, neighborCents());
-        if (raw.length > room(slot)) { cardWrong(TOO_LONG, session.ta); return; }
+        if (HLMarks.visibleLength(raw, marksOf(slot.field)) > room(slot)) { cardWrong(TOO_LONG, session.ta); return; }
         if (step.line.word === "Price" && raw !== "" && !slot.nowhere) { typedIn(slot.node); renderText(slot.node, raw); }
         keepLine(step.line, raw, outside, next);
       };

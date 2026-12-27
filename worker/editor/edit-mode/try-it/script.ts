@@ -2633,7 +2633,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     /* The headline, shorter: its first clause, or its first words, cut at a word and never on a joining word. A placeholder or a short headline gets the prepared words or no sample. */
     function sampleShorter(text) {
-      var plain = String(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+      var plain = HLMarks.plainText(String(text)).replace(/\s+/g, " ").trim();
       if (plain.indexOf("[[") >= 0) return SAMPLE_SHORT.length < plain.length ? SAMPLE_SHORT : null;
       var count = plain.split(" ").length;
       if (count < 4) return null;
@@ -2890,7 +2890,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     SAMPLES = samplesNode;
     /* "Shorten it for me" with no AI: one prepared answer, the words cut at a word so they fit. */
     SHORTEN = function (slot, typed) {
-      var plain = String(typed).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+      var plain = HLMarks.plainText(String(typed)).replace(/\s+/g, " ").trim();
       var max = room(slot);
       var cut = plain.slice(0, max + 1);
       var at = cut.lastIndexOf(" ");

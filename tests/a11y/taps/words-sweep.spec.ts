@@ -13,7 +13,7 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 /** The editor's own words: its screens and its buttons. A new one is added here, where a review sees it. */
 const EDITOR_WORDS = new Set([
-  "Done", "Bold", "Cancel", "Ask", "More", "Back", "Close", "Quick changes", "Shorten it for me",
+  "Done", "Bold", "Cancel", "Format", "Italic", "Link", "Accent", "List", "New line", "Take the link off", "Ask", "More", "Back", "Close", "Quick changes", "Shorten it for me",
   "More things you can do", "Everything else",
   "Choose a photo", "Add photos", "Choose what shows", "Describe it", "Pick from your files",
   "Move up", "Move down", "Hide", "Remove", "Give it a last day", "Change the last day", "Next", "Save", "Take back", "Put them back in order", "How this part looks", "Change the address",
