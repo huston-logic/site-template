@@ -68,6 +68,7 @@ export class FakeGitHub implements GitHub {
   private readonly records: PullRecord[] = [];
   private readonly checks = new Map<string, CheckRun[]>();
   private commitCount = 0;
+  private proofCount = 0;
   private clock = Date.parse("2026-01-01T00:00:00.000Z");
 
   constructor(files: Record<string, string>) {
@@ -93,7 +94,7 @@ export class FakeGitHub implements GitHub {
     if (Object.keys(files).some((path) => this.filesOn("main")[path] === undefined)) this.commitToMain(files);
     const head = this.mainSha();
     const before = this.checks.get(head) ?? [];
-    this.checks.set(head, [...before, { name: "big-ask-ready", status: "completed", conclusion: "success", app: "github-actions", id: before.length + 1, ...run }]);
+    this.checks.set(head, [...before, { name: "big-ask-ready", status: "completed", conclusion: "success", app: "github-actions", id: ++this.proofCount, ...run }]);
     return head;
   }
 

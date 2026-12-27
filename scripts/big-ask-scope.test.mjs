@@ -170,42 +170,60 @@ test("every proposed workflow can be copied in as it is: nothing left to fill in
   }
 });
 
-test("big-ask-ready proves the setup: each missing thing fails with one line that names it, and no value is ever printed", () => {
-  const text = readFileSync(new URL("big-ask-ready.yml.proposed", PROPOSALS), "utf8");
-  assert.match(text, /^permissions: \{\}$/m);
+test("big-ask-ready proves the setup: each thing wrong fails with one line that names it, and no value is ever printed", () => {
+  const read = (name) => readFileSync(new URL(name, PROPOSALS), "utf8");
+  const text = read("big-ask-ready.yml.proposed");
   assert.match(text, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n/m);
-  assert.match(text, /^jobs:\n {2}big-ask-ready:\n {4}name: big-ask-ready\n/m, "the check's name is the one the site editor reads");
-  assert.doesNotMatch(text, /uses:/);
+  assert.match(text, /^permissions: \{\}\n\njobs:\n {2}big-ask-ready:\n {4}name: big-ask-ready\n {4}if: vars\.BIG_ASKS == 'on'\n/m, "the check's name is the one the site editor reads, and it is skipped while builds are switched off");
+  assert.deepEqual([...text.matchAll(/^ {4}permissions:\n((?: {6}.*\n)+)/gm)].map(([, body]) => body), ["      contents: read\n"]);
+  assert.deepEqual([...text.matchAll(/uses: ([\w./-]+)@/g)].map(([, action]) => action), ["actions/checkout"]);
+  assert.match(text, /persist-credentials: false\n {10}sparse-checkout: site\.config\.ts\n {10}sparse-checkout-cone-mode: false\n/);
+  // The model that is proved is the one that builds and the one that reviews.
+  const [proved, ...more] = [...text.matchAll(/"model":"([^"]+)"/g)].map(([, model]) => model);
+  assert.deepEqual(more, []);
+  for (const name of ["big-ask.yml.proposed", "design-review.yml.proposed"]) assert.deepEqual([...read(name).matchAll(/--model (\S+)/g)].map(([, model]) => model), [proved], name);
   const scripts = [...text.matchAll(/^ {8}run: \|\n((?: {10}.*\n)+)/gm)].map(([, body]) => body.replace(/^ {10}/gm, ""));
   assert.equal(scripts.length, 4);
   for (const script of scripts) assert.doesNotMatch(script, /\$\{\{/);
 
-  const bin = mkdtempSync(join(tmpdir(), "big-ask-ready-"));
+  const dir = mkdtempSync(join(tmpdir(), "big-ask-ready-"));
   try {
-    // Stands in for curl: answers with $CODE when the key came in through the pipe, and fails when told there is no answer.
-    writeFileSync(join(bin, "curl"), '#!/bin/bash\nread -r line\n[ "$line" = "x-api-key: sk-secret" ] || exit 9\nprintf %s "$CODE"\n[ "$CODE" != "000" ]\n');
-    chmodSync(join(bin, "curl"), 0o755);
+    writeFileSync(join(dir, "site.config.ts"), 'export const siteConfig = { editor: { github: {\n      botLogin: "example-bot[bot]" as string | null,\n} } };\n');
+    // Stands in for curl: answers with $CODE when the key came in through the pipe and the message is the one meant.
+    writeFileSync(join(dir, "curl"), `#!/bin/bash
+read -r line
+[ "$line" = "x-api-key: sk-secret" ] || exit 9
+case "$*" in *sk-secret*) exit 9;; esac
+case "$*" in *'--data {"model":"${proved}","max_tokens":1,"messages":[{"role":"user","content":"hi"}]} https://api.anthropic.com/v1/messages') ;; *) exit 9;; esac
+printf %s "$CODE"
+[ "$CODE" != "000" ]
+`);
+    chmodSync(join(dir, "curl"), 0o755);
     /** Runs the steps as GitHub does, in order, until one fails. */
     const run = (over) => {
-      const env = { PATH: `${bin}:${process.env.PATH}`, BIG_ASKS: "on", EDITOR_BOT_LOGIN: "example-bot[bot]", KEY: "sk-secret", CODE: "200", ...over };
+      const env = { PATH: `${dir}:${process.env.PATH}`, EDITOR_BOT_LOGIN: "example-bot[bot]", KEY: "sk-secret", CODE: "200", ...over };
       let out = "";
       for (const script of scripts) {
-        const done = spawnSync("bash", ["-e", "-c", script], { env, encoding: "utf8" });
+        const done = spawnSync("bash", ["-e", "-c", script], { cwd: dir, env, encoding: "utf8" });
         out += done.stdout + done.stderr;
         if (done.status !== 0) return { ok: false, out };
       }
       return { ok: true, out };
     };
     assert.deepEqual(run({}), { ok: true, out: "" });
+    const other = "The repository variable EDITOR_BOT_LOGIN must equal editor.github.botLogin in site.config.ts.";
+    const refused = (code) => `A test message with the repository secret ANTHROPIC_API_KEY failed: Anthropic answered ${code} (000 means no answer). Check the key, its workspace's credit and limits, and that it may use the builds' model.`;
     for (const [over, line] of [
-      [{ BIG_ASKS: "" }, "The repository variable BIG_ASKS is not set to on."],
-      [{ BIG_ASKS: "off" }, "The repository variable BIG_ASKS is not set to on."],
       [{ EDITOR_BOT_LOGIN: "" }, "The repository variable EDITOR_BOT_LOGIN is not set."],
+      [{ EDITOR_BOT_LOGIN: "example-bot" }, other],
+      [{ EDITOR_BOT_LOGIN: "other-bot[bot]" }, other],
+      [{ EDITOR_BOT_LOGIN: ".*" }, other],
       [{ KEY: "" }, "The repository secret ANTHROPIC_API_KEY is not set."],
-      [{ CODE: "401" }, "The repository secret ANTHROPIC_API_KEY did not work: Anthropic answered 401 (000 means no answer)."],
-      [{ CODE: "000" }, "The repository secret ANTHROPIC_API_KEY did not work: Anthropic answered 000 (000 means no answer)."],
+      [{ CODE: "400" }, refused("400")],
+      [{ CODE: "401" }, refused("401")],
+      [{ CODE: "000" }, refused("000")],
     ]) assert.deepEqual(run(over), { ok: false, out: `${line}\n` });
   } finally {
-    rmSync(bin, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -106,10 +106,44 @@ test("a new commit on main carries ready for 30 minutes while its proof is not i
   s.real.commitToMain({ "README.md": "w" });
   s.real.proveBuilds({ conclusion: "failure" });
   assert.equal(await s.fresh(), false);
+  // Switched off (the job is skipped) is an answer, not a wait: nothing is carried.
+  const off = site();
+  off.real.proveBuilds();
+  assert.equal(await off.fresh(), true);
+  off.real.commitToMain({ "README.md": "y" });
+  off.real.proveBuilds({ conclusion: "skipped" });
+  assert.equal(await off.fresh(), false);
   // A site that never was ready is not carried.
   const t = site();
   t.real.proveBuilds({ status: "queued", conclusion: null });
   assert.equal(await t.fresh(), false);
+});
+
+test("a proof that turned out wrong is not believed again: only a newer green one is", async () => {
+  const s = site();
+  s.real.proveBuilds();
+  assert.equal(await s.fresh(), true);
+  await s.lost();
+  assert.equal(await s.known(), false);
+  s.later(60);
+  assert.equal(await s.known(), false, "the same green run does not bring it back");
+  assert.equal(await s.fresh(), false);
+  // Nor does a new commit while its own proof is not in, a red one, or an older green one.
+  s.real.commitToMain({ "README.md": "y" });
+  assert.equal(await s.fresh(), false);
+  s.real.proveBuilds({ conclusion: "failure" });
+  assert.equal(await s.fresh(), false);
+  s.real.setChecks((await s.real.headOfMain()).commit, [{ name: "big-ask-ready", status: "completed", conclusion: "success", app: "github-actions", id: 1 }]);
+  assert.equal(await s.fresh(), false);
+  s.real.proveBuilds();
+  assert.equal(await s.fresh(), true, "run again after the fix");
+  // Carried over a new commit when the build was lost: the run that was trusted is the one remembered.
+  s.real.commitToMain({ "README.md": "z" });
+  assert.equal(await s.fresh(), true);
+  await s.lost();
+  assert.equal(await s.fresh(), false);
+  s.real.proveBuilds();
+  assert.equal(await s.fresh(), true);
 });
 
 test("an error from GitHub is not ready for this answer only, and the stored answer is not touched", async () => {
@@ -229,9 +263,16 @@ test("a build GitHub never picks up ends after 10 minutes, isn't counted, and ta
   assert.equal(issue.state, "closed");
   const found = await o.send<{ ask: { build: { message: string } } }>("GET", "status");
   assert.equal(found.body.ask.build.message, "Couldn't finish. Nothing changed and it wasn't counted.");
-  assert.deepEqual(JSON.parse(o.r.t.kv.store.get(`bigbuild:${issue.number}`)?.value ?? "{}").reasons, ["GitHub did not start the build. Check the variables BIG_ASKS and EDITOR_BOT_LOGIN and that big-ask.yml is on main."]);
+  assert.deepEqual(JSON.parse(o.r.t.kv.store.get(`bigbuild:${issue.number}`)?.value ?? "{}").reasons, ["GitHub did not start the build. Check the variables BIG_ASKS and EDITOR_BOT_LOGIN and that big-ask.yml is on main. Then run big-ask-ready under Actions: the offer stays hidden until it passes again."]);
   assert.equal((await o.send("GET", "ask/big/status")).body.bigBuild?.left, 2);
   assert.equal("bigBuild" in (await o.ask()).body, false);
+  // Nor 10 minutes later, on the same proof; a newer green one brings it back.
+  o.later(11);
+  assert.equal("bigBuild" in (await o.ask()).body, false);
+  assert.equal((await o.send("POST", "ask/big/start")).body.gone, true);
+  o.r.t.github.proveBuilds();
+  o.later(11);
+  assert.equal((await o.ask()).body.bigBuild?.left, 2);
 });
 
 test("a build that waits behind one dropped while it was being written is given its turn", async () => {
