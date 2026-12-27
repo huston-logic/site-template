@@ -10,7 +10,7 @@ import { scaleBase, scaleChoice } from "../src/catalog/scale.ts";
 import { aiFacts, aiVoice } from "../src/edit-mode/ai-context.ts";
 import { checkAddress, checkHours, checkSocial, formatHours } from "../src/settings/business-facts.ts";
 
-const palette = JSON.parse(readFileSync(new URL("../src/content/brand.json", import.meta.url), "utf8")).colors;
+const palette = JSON.parse(readFileSync(new URL("../worker/editor/fixtures/src/content/brand.json", import.meta.url), "utf8")).colors;
 
 // A small seeded generator (mulberry32), so a failure can be reproduced.
 function rng(seed) {

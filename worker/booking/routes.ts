@@ -50,8 +50,8 @@ export interface BuildInput {
 export function buildBookingDeps({ config, env, mode, url, options, save, tally }: BuildInput): BookingDeps | null {
   const { booking } = config;
   if (!booking) return null;
-  const entry = formFiles.find((file) => file.id === BOOKING_FORM_ID);
-  const form = entry ? parseForm(entry.data, config.forms, BOOKING_FORM_ID) : null;
+  const data = options.form ?? formFiles.find((file) => file.id === BOOKING_FORM_ID)?.data;
+  const form = data === undefined ? null : parseForm(data, config.forms, BOOKING_FORM_ID);
   if (!form) {
     log("booking_form_invalid");
     return null;

@@ -8,7 +8,8 @@ import { GENERATED_BRAND_FILES } from "../src/brand/generated.ts";
 import { brandFiles, driftedFiles, fixedBrandFileProblems } from "./config-rules.mjs";
 import { rules } from "./change-scope-rules.mjs";
 
-const brand = JSON.parse(readFileSync(new URL("../src/content/brand.json", import.meta.url), "utf8"));
+// The template's own brand, so the site's colors and fonts never decide what the generator tests below see.
+const brand = JSON.parse(readFileSync(new URL("../worker/editor/fixtures/src/content/brand.json", import.meta.url), "utf8"));
 const read = (files) => (path) => files[path] ?? null;
 
 describe("generated brand files", () => {
@@ -33,7 +34,8 @@ describe("generated brand files", () => {
       assert.deepEqual(fixedBrandFileProblems((path) => (existsSync(new URL(`../${path}`, import.meta.url)) ? committedText(path) : null)), []);
       return;
     }
-    const generated = brandFiles(brand);
+    // The site's own brand here, and only its agreement with the two files beside it: any color or font passes.
+    const generated = brandFiles(JSON.parse(readFileSync(new URL("../src/content/brand.json", import.meta.url), "utf8")));
     const committed = Object.fromEntries(Object.keys(generated).map((path) => [path, committedText(path)]));
     assert.deepEqual(driftedFiles(generated, read(committed)), []);
   });

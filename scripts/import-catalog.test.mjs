@@ -49,7 +49,8 @@ function setup(csvRows, { header = HEADER, map = mapping, table = pricing } = {}
   const dir = mkdtempSync(join(tmpdir(), "import-catalog-"));
   const root = join(dir, "site");
   mkdirSync(join(root, "src"), { recursive: true });
-  cpSync(join(repo, "src/content"), join(root, "src/content"), { recursive: true });
+  // The template's own settings and example items, so an owner's pieces and pages never change the counts here.
+  cpSync(join(repo, "worker/editor/fixtures/src/content"), join(root, "src/content"), { recursive: true });
   cpSync(join(repo, "public"), join(root, "public"), { recursive: true });
   writeFileSync(join(root, "src/content/catalog.json"), `${JSON.stringify(settings, null, 2)}\n`);
   writeFileSync(join(root, "src/content/pricing.json"), `${JSON.stringify(table, null, 2)}\n`);

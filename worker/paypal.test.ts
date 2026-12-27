@@ -13,6 +13,7 @@ import { resetBusyCache } from "./booking/events.ts";
 import { LockCore, memoryLock } from "./booking/lock.ts";
 import { buildWorkerConfig, type WorkerSiteConfig } from "./config.ts";
 import { createWorker } from "./contact.ts";
+import bookingForm from "./editor/fixtures/src/content/forms/booking.json" with { type: "json" };
 import type { ContactEnv } from "./env.ts";
 import { createCertificateDesk } from "./editor/certificates.ts";
 import { paymentProvider } from "./payments/provider.ts";
@@ -181,7 +182,7 @@ const env = (overrides: Partial<ContactEnv> = {}): ContactEnv => ({
 });
 
 function worker(site: WorkerSiteConfig = SITE, cards: GiftCardSettings = CARDS) {
-  return createWorker(buildWorkerConfig(site), [], false, { booking: BOOKING, calendar, lock: memoryLock(new LockCore(() => clock)), giftCards: cards, makeCertificate: async () => new TextEncoder().encode("%PDF-1.7 fake"), now: () => clock });
+  return createWorker(buildWorkerConfig(site), [], false, { booking: BOOKING, form: bookingForm, calendar, lock: memoryLock(new LockCore(() => clock)), giftCards: cards, makeCertificate: async () => new TextEncoder().encode("%PDF-1.7 fake"), now: () => clock });
 }
 type W = ReturnType<typeof worker>;
 
