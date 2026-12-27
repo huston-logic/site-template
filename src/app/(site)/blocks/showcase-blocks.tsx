@@ -11,7 +11,7 @@ import { GIFT_CARD_BLOCK } from "@/gift-cards/schema";
 import { getShowcaseCatalog } from "@/lib/catalog";
 import { getShowcaseBooking } from "@/lib/booking";
 import { getShowcaseGiftCards } from "@/lib/gift-cards";
-import { exampleBusiness, showcase } from "@/content/showcase";
+import { exampleBusiness, marksExample, showcase } from "@/content/showcase";
 
 const heroBlock: BlockInstance = { type: "hero", content: { title: showcase.title, intro: showcase.intro } };
 
@@ -25,6 +25,21 @@ function exampleFor(def: AnyBlockDefinition, variantName: string, seen: Set<stri
   const heading = seen.has(content.heading) ? `${content.heading} (${def.type}, ${variantName})` : content.heading;
   seen.add(content.heading);
   return { ...content, heading };
+}
+
+/** The text section once more, with every mark in it. Outside the numbered blocks, so no field test counts it twice. */
+function MarksExample() {
+  return (
+    <>
+      <Container className="mt-16">
+        <p className="text-small text-ink-2">
+          {showcase.blockWord}: prose · {showcase.marksWord}
+        </p>
+        <FadingDivider className="mt-2" />
+      </Container>
+      <BlockView block={{ type: "prose", anchor: "showcase-marks", content: marksExample }} index={1} primary={false} />
+    </>
+  );
 }
 
 /** Every registered block in every variant, built from its own example content by the same wrapper pages use. A list block shows its kind's example items, so the page does not change when real items are added. */
@@ -67,6 +82,7 @@ export function ShowcaseBlocks() {
                 giftCards={def.type === GIFT_CARD_BLOCK ? showcaseGiftCards : undefined}
                 booking={def.type === BOOKING_BLOCK ? showcaseBooking : undefined}
               />
+              {def.type === "prose" ? <MarksExample /> : null}
             </div>
           );
         }),

@@ -1,13 +1,20 @@
+import type { ReactNode } from "react";
 import { Container } from "@/components/hl/Container";
 import { TextLink } from "@/components/hl/TextLink";
+import { RichText } from "@/components/ui/RichText";
 import { Text } from "@/components/ui/Text";
 import { siteConfig } from "@/content/site";
 import { arrive } from "@/motion/attrs";
 import { field } from "@/edit-mode/markers";
-import { Marked } from "@/edit-mode/Marked";
+import { isStructured } from "@/lib/marks";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { stepsDefinition } from "./definition";
+
+/** A step's words beside its number: a box only when the text holds a list or an empty line, which a span cannot. */
+function StepWords({ structured, children }: { structured: boolean; children: ReactNode }) {
+  return structured ? <div>{children}</div> : <span>{children}</span>;
+}
 
 export function StepsBlock({ content, anchor, headingId }: BlockProps<ContentOf<typeof stepsDefinition.fields>>) {
   return (
@@ -22,14 +29,12 @@ export function StepsBlock({ content, anchor, headingId }: BlockProps<ContentOf<
               <span aria-hidden="true" className="w-6 shrink-0 font-ui text-item font-semibold text-green">
                 {index + 1}
               </span>
-              <span>
+              <StepWords structured={isStructured(step.body)}>
                 <strong {...field(`/steps/${index}/lead`)}>
                   <Text>{step.lead}</Text>
                 </strong>{" "}
-                <Marked mark={field(`/steps/${index}/body`)}>
-                  <Text>{step.body}</Text>
-                </Marked>
-              </span>
+                <RichText mark={field(`/steps/${index}/body`)}>{step.body}</RichText>
+              </StepWords>
             </li>
           ))}
         </ol>

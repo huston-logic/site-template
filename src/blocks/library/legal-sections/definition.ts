@@ -16,7 +16,7 @@ export const legalSectionsDefinition = defineBlock({
         label: "Section",
         fields: {
           heading: { kind: "text", label: "Section title", max: 90 },
-          body: { kind: "text", label: "Section text", max: 3000 },
+          body: { kind: "text", label: "Section text", max: 3000, format: "paragraph" },
         },
       },
     },

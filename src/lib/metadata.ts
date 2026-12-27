@@ -1,3 +1,4 @@
+import { plainText } from "./marks.ts";
 import type { Metadata } from "next";
 import { siteConfig } from "@/content/site";
 import { getBusiness } from "./settings";
@@ -31,7 +32,10 @@ export function absoluteUrl(path: string): string {
   return `${siteConfig.url}${path}`;
 }
 
-export function pageMetadata({ title, description, path, noindex = false, article, feed = false }: PageMetaInput): Metadata {
+export function pageMetadata({ title: titleWords, description: descriptionWords, path, noindex = false, article, feed = false }: PageMetaInput): Metadata {
+  // A post's title and summary may carry marks; search engines and link previews read the words.
+  const title = plainText(titleWords);
+  const description = plainText(descriptionWords);
   return {
     title: { absolute: title },
     description,

@@ -61,11 +61,11 @@ test("a look already in the page file is the starting value, so choosing it agai
   assert.equal(s.draft.edits[0].value, "button");
 });
 
-test("a block's text offers Format bold; a button's label does not", async () => {
+test("a block's text offers its Format marks; a button's label offers none", async () => {
   const t = make();
   const fields = (await state(t)).page?.blocks.flatMap((b) => b.fields) ?? [];
   const heading = fields.find((f) => f.pointer === "/heading" && f.label.includes("Heading"));
-  assert.deepEqual((heading as { format?: string[] } | undefined)?.format, ["bold"]);
+  assert.deepEqual((heading as { format?: string[] } | undefined)?.format, ["bold", "accent"]);
   const label = fields.find((f) => f.pointer === "/action/label");
   assert.equal((label as { format?: string[] } | undefined)?.format, undefined);
 });

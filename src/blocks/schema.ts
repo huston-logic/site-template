@@ -1,8 +1,10 @@
 // Block schema: what a block is, what fields it takes and how a page file is shaped. Import-free (plain Node and Next
 // both load it), so no aliases, enums or parameter properties. Content types are inferred from the field schema, so a
 // component's props and the content check can never disagree.
+import { HAS_SECOND_VOICE } from "../brand/second-voice.ts";
 import type { CollectionKind } from "../collections/schema.ts";
 import type { ServedNeed } from "../edit-mode/jobs.ts";
+import type { Mark } from "../lib/marks.ts";
 import { CONTACT_PATH, THANKS_PATH } from "./contact-path.generated.ts";
 
 export const MENU_PLACES = ["header", "footer", "legal"] as const;
@@ -74,6 +76,31 @@ type FieldBase = { label: string; help?: string; word?: string };
 /** A field is required unless it says `required: false`. */
 type Optionality = { required?: boolean };
 
+/** What a text field's words may carry: nothing, a heading's marks, one line's, or a long text's. */
+export type TextPreset = "heading" | "line" | "paragraph" | "none";
+
+const PRESET_MARKS: Record<TextPreset, readonly Mark[]> = {
+  heading: ["bold", "accent"],
+  line: ["bold", "italic"],
+  paragraph: ["bold", "italic", "link", "list", "newline"],
+  none: [],
+};
+/** Field names that are headings, and the one that holds a button's words. */
+const HEADING_NAMES = ["title", "heading", "headline"];
+const BUTTON_NAME = "buttonLabel";
+
+/** A text field's preset: its own, else none for a button's words and text that is not on the page, heading by its name, else line. */
+export function textPreset(name: string, field: { format?: TextPreset; editInPlace?: false }): TextPreset {
+  if (field.format !== undefined) return field.format;
+  if (field.editInPlace === false || name === BUTTON_NAME) return "none";
+  return HEADING_NAMES.includes(name) ? "heading" : "line";
+}
+
+/** The marks a preset allows on this site, in the order the editor's row shows them. */
+export function presetMarks(preset: TextPreset): readonly Mark[] {
+  return HAS_SECOND_VOICE ? PRESET_MARKS[preset] : PRESET_MARKS[preset].filter((mark) => mark !== "accent");
+}
+
 export type TextField = FieldBase &
   Optionality & {
     kind: "text";
@@ -84,6 +111,8 @@ export type TextField = FieldBase &
      * stored as text): Edit mode never offers it to tap, so no element carries its mark. Chat edits still change it.
      */
     editInPlace?: false;
+    /** What the words may carry (build 13, Format). Without one, `textPreset` decides. `paragraph` needs a component that draws with `RichText`. */
+    format?: TextPreset;
   };
 export type LinkField = FieldBase & Optionality & { kind: "link" };
 /** The looks a button may take: the filled Button and the green Text link. A site adds one here and in `actionLook` (src/blocks/action-look.ts). */
@@ -148,7 +177,7 @@ export type Field =
   | FormRefField;
 export type Fields = { readonly [name: string]: Field };
 
-/** Text with links in it: a string, or a list of strings and link objects. Text allows only **bold** and [[placeholder]]. */
+/** Text with links in it: a string, or a list of strings and link objects. Its strings take no link written as a mark. */
 export type Inline = string | (string | { text: string; href: string })[];
 
 export const BODY_HEADING_LEVELS = [2, 3] as const;
