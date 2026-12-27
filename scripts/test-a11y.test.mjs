@@ -1,15 +1,16 @@
 // The browser suite's runner: which specs run where, on a made-up repo with a snapshot. No browser is started.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { siteConfig } from "../site.config.ts";
 import { SITE_SPECS, SITE_SPEC_RE, groupOf } from "../tests/a11y/groups.ts";
-import { makeCopy } from "./site-copy.mjs";
+import { cleanEnv, makeCopy } from "./site-copy.mjs";
 import { SNAPSHOT_DIR, SNAPSHOT_PLACES, writeSnapshot } from "./site-snapshot.mjs";
-import { argsIn, choosesTests, hasSnapshot, runParts, withoutShard } from "./test-a11y.mjs";
+import { argsIn, choosesTests, hasSnapshot, readList, runParts, scansFollow, secondsForScans, withoutShard } from "./test-a11y.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "test-a11y-test-"));
@@ -46,13 +47,16 @@ describe("the arguments", () => {
 });
 
 describe("runParts", () => {
-  const parts = ({ args = [], lists = () => true, codes = {}, copy = "/copy" } = {}) => {
+  const parts = ({ args = [], lists = () => 5, codes = {}, copy = "/copy" } = {}) => {
     const ran = [];
     const code = runParts({
       root: "/repo",
       args,
       env: { PW_PORT: "4850" },
-      list: (_cwd, _args, env) => lists(env.A11Y_GROUP),
+      list: (_cwd, _args, env) => {
+        const found = lists(env.A11Y_GROUP);
+        return typeof found === "number" ? { tests: found } : found;
+      },
       run: (cwd, given, env) => {
         ran.push({ cwd, args: given, group: env.A11Y_GROUP, reports: env.A11Y_REPORTS, port: env.PW_PORT });
         return codes[env.A11Y_GROUP] ?? 0;
@@ -79,10 +83,58 @@ describe("runParts", () => {
 
   test("runs only the part that has the tests asked for; with none in either, Playwright says so itself", () => {
     const args = ["tests/a11y/try-it.spec.ts"];
-    assert.deepEqual(parts({ args, lists: (group) => group === "editor" }).ran.map((run) => run.group), ["editor"]);
-    assert.deepEqual(parts({ args, lists: (group) => group === "site" }).ran.map((run) => run.group), ["site"]);
-    const none = parts({ args: ["no-such"], lists: () => false, codes: { site: 1 } });
+    assert.deepEqual(parts({ args, lists: (group) => (group === "editor" ? 2 : 0) }).ran.map((run) => run.group), ["editor"]);
+    assert.deepEqual(parts({ args, lists: (group) => (group === "site" ? 2 : 0) }).ran.map((run) => run.group), ["site"]);
+    const none = parts({ args: ["no-such"], lists: () => 0, codes: { site: 1 } });
     assert.deepEqual([none.code, none.ran.map((run) => run.group)], [1, ["site"]]);
+  });
+
+  test("a part whose list fails is a failure with Playwright's words, never a part with no tests", (t) => {
+    const said = t.mock.method(console, "error", () => {});
+    for (const broken of ["site", "editor"]) {
+      const { code, ran } = parts({ args: ["--grep", "menu"], lists: (group) => (group === broken ? { error: "Cannot find module './gone'" } : 3) });
+      assert.deepEqual([code, ran], [1, []], broken);
+      assert.match(said.mock.calls.at(-1).arguments[0], new RegExp(`list the ${broken} specs[\\s\\S]*Cannot find module`));
+    }
+  });
+});
+
+describe("Playwright's list", () => {
+  test("only a clean list of none is no tests", () => {
+    assert.deepEqual(readList({ status: 0, stdout: "Listing tests:\nTotal: 0 tests in 0 files\n" }), { tests: 0 });
+    assert.deepEqual(readList({ status: 0, stdout: "Listing tests:\n  x\nTotal: 1 test in 1 file\n" }), { tests: 1 });
+    // What a spec that cannot be loaded gives: the same total, and exit code 1.
+    assert.match(readList({ status: 1, stdout: "Listing tests:\nTotal: 0 tests in 0 files\n", stderr: "Error: Cannot find module './gone'" }).error, /Cannot find module/);
+    assert.match(readList({ status: 0, stdout: "" }).error, /said nothing/);
+    assert.match(readList({ status: null, error: new Error("spawn npx ENOENT") }).error, /ENOENT/);
+  });
+
+  test("the installed Playwright says it that way", () => {
+    const folder = join(work, "project");
+    mkdirSync(join(folder, "node_modules"), { recursive: true });
+    for (const name of ["@playwright", "playwright", "playwright-core"]) symlinkSync(join(repo, "node_modules", name), join(folder, "node_modules", name));
+    writeFileSync(join(folder, "package.json"), "{}");
+    writeFileSync(join(folder, "fine.spec.ts"), 'import { test } from "@playwright/test"; test("menu", () => {});');
+    const list = (...args) => readList(spawnSync(process.execPath, [join(repo, "node_modules/@playwright/test/cli.js"), "test", "--list", "--pass-with-no-tests", ...args], { cwd: folder, encoding: "utf8" }));
+    assert.deepEqual([list("--grep", "menu"), list("--grep", "nothing")], [{ tests: 1 }, { tests: 0 }]);
+    writeFileSync(join(folder, "broken.spec.ts"), 'import "./gone";');
+    assert.match(list("--grep", "nothing").error, /gone/);
+  });
+});
+
+describe("the busy owner's page scans", () => {
+  const code = { GITHUB_ACTIONS: "true", GITHUB_HEAD_REF: "feat/x" };
+
+  test("follow the first shard on GitHub, for code only, and never a run of chosen tests", () => {
+    for (const args of [["--shard=1/3"], ["--shard", "1/6"], []]) assert.equal(scansFollow(args, code), true, args.join(" "));
+    for (const args of [["--shard=2/3"], ["--shard", "3/3"], ["--shard=1/3", "--grep", "x"]]) assert.equal(scansFollow(args, code), false, args.join(" "));
+    assert.equal(scansFollow(["--shard=1/3"], { ...code, GITHUB_HEAD_REF: "change/owner-x" }), false);
+    assert.equal(scansFollow(["--shard=1/3"], { ...code, A11Y_GROUP: "site" }), false);
+    assert.equal(scansFollow(["--shard=1/3"], {}), false);
+  });
+
+  test("get what the job has left, and at most seven minutes", () => {
+    assert.deepEqual([secondsForScans(480), secondsForScans(60), secondsForScans(900)], [320, 420, 1]);
   });
 });
 
@@ -94,6 +146,7 @@ describe("the snapshot", () => {
       writeFileSync(join(root, path), text);
     };
     write("src/content/pages/home.json", "then");
+    assert.equal(spawnSync("git", ["init", "-q"], { cwd: root, env: cleanEnv() }).status, 0);
     write("src/content/forms/contact.json", "form");
     write("src/content/notice.json", "then");
     write("src/content/nav.ts", "code");

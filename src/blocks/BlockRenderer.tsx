@@ -11,6 +11,8 @@ import { getCatalog } from "@/lib/catalog";
 import { getItems } from "@/lib/collections";
 import { getBooking } from "@/lib/booking";
 import { getGiftCards } from "@/lib/gift-cards";
+import { formById } from "@/lib/forms";
+import { bookingIsOpen } from "@/booking/open";
 import { chrome } from "@/content/chrome";
 import { todayIn } from "@/settings/notice";
 import { BOOKING_BLOCK } from "@/booking/schema";
@@ -20,6 +22,7 @@ import { WithArrive } from "@/motion/arrive-slot";
 import { EnterObserver } from "./EnterObserver";
 import { registry } from "./definitions";
 import { spacingFor } from "./rhythm";
+import { regionHeading } from "./region-heading";
 import { pageSequence } from "./sequence";
 import { siteConfig } from "../../site.config";
 import type { AnyBlockDefinition, BlockInstance } from "./schema";
@@ -91,8 +94,14 @@ export function BlockRenderer({ blocks, page, path, own }: { blocks: readonly Bl
   const catalog = blocks.some((block) => isCatalogBlock(block.type)) ? getCatalog() : undefined;
   const giftCards = blocks.some((block) => block.type === GIFT_CARD_BLOCK) ? getGiftCards() : undefined;
   const booking = blocks.some((block) => block.type === BOOKING_BLOCK) ? (getBooking() ?? undefined) : undefined;
+  // What the sections that can show something else show in this build, so only a heading that is on the page counts as a name taken.
+  const shows = {
+    bookingOpen: booking && bookingIsOpen(booking.settings),
+    giftCardsOpen: giftCards?.settings.selling,
+    formDraws: (id: unknown) => typeof id === "string" && formById(id) !== null,
+  };
   // Which sections show, judged once at build time in the site's time zone (sequence.ts). A build that carries Edit mode marks keeps an empty stand-in for each section left out, for the editor's bar.
-  const sequence = pageSequence(blocks, definitions, { today: todayIn(siteConfig.business.timeZone, new Date()), marks: EDIT_MARKERS, endedWord: chrome.endedWord, itemsOf: own ? own.items : getItems });
+  const sequence = pageSequence(blocks, definitions, { today: todayIn(siteConfig.business.timeZone, new Date()), marks: EDIT_MARKERS, endedWord: chrome.endedWord, itemsOf: own ? own.items : getItems, headingOf: (block, def) => regionHeading(block, def, shows) });
   return (
     <div className="relative overflow-x-clip" {...(path === undefined ? {} : pageMark(path))}>
       {sequence.map((slot) => {

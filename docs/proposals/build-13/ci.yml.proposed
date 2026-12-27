@@ -87,12 +87,13 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      # An owner's publish (a change/ branch the site editor's own GitHub App opened) that touches content only runs the site specs, which
+      # An owner's publish (a change/ branch the site editor's own GitHub App opened: the repository variable SITE_EDITOR_BOT names it, and
+      # without that variable this lane never opens) that touches content only runs the site specs, which
       # scan every page it could change. The editor's specs test code, and this pull request has none: the scope check says so first, and
       # fails the job when it does. Any other pull request, and every push to main, runs all of them.
       - name: Content only (an owner's publish)
         id: lane
-        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'change/') && endsWith(github.event.pull_request.user.login, '[bot]')
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'change/') && github.event.pull_request.head.repo.full_name == github.repository && vars.SITE_EDITOR_BOT != '' && github.event.pull_request.user.login == vars.SITE_EDITOR_BOT
         run: |
           node scripts/check-change-scope.mjs --ci
           echo "group=site" >> "$GITHUB_OUTPUT"

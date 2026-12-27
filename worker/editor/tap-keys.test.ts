@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ABILITIES, abilitiesFor } from "../../src/edit-mode/abilities.ts";
+import { POINTER_FAMILIES } from "./edit-mode/drafts.ts";
 import { ASK_POSTS, POSTS } from "./edit-mode/routes.ts";
-import { LOCATORS, NOT_TAPS, TAP_KEYS, TAP_ROUTES, tapKeyOf } from "./edit-mode/tap-keys.ts";
+import { DRAFT_BODY, FAMILY_TAPS, NOT_TAPS, TAP_KEYS, TAP_ROUTES, tapKeyOf } from "./edit-mode/tap-keys.ts";
 import { BY_CHAT } from "./busy-owner/recipes.ts";
 import { SESSIONS, SESSION_NAMES, recipesAsked } from "./busy-owner/session.ts";
 
@@ -37,10 +38,26 @@ test("every route that takes a post is a tap, or says why it is not", () => {
   assert.ok([...ASK_POSTS].every((route) => route === "ask" || route.startsWith("ask/")));
 });
 
-test("a new kind of pointer in the draft code is put on the list", () => {
-  const source = readFileSync(new URL("./edit-mode/drafts.ts", import.meta.url), "utf8");
-  const found = [...source.matchAll(/^function (locate\w*)\(/gm)].map((match) => match[1]);
-  assert.deepEqual(found.sort(), Object.keys(LOCATORS).sort(), "drafts.ts has a new locate function: add its pointers to TAP_KEYS and its name to LOCATORS (worker/editor/edit-mode/tap-keys.ts).");
+const sourceOf = (file: string): string => readFileSync(new URL(`./edit-mode/${file}`, import.meta.url), "utf8");
+
+test("the draft takes a pointer only through the table the taps are read from", () => {
+  assert.deepEqual(Object.keys(FAMILY_TAPS).sort(), Object.keys(POINTER_FAMILIES).sort(), "name the taps of the new kind of pointer in FAMILY_TAPS (worker/editor/edit-mode/tap-keys.ts)");
+  for (const [family, taps] of Object.entries(FAMILY_TAPS)) assert.ok(taps.length > 0, family);
+  const drafts = sourceOf("drafts.ts");
+  const locate = /^function locate\([\s\S]*?^}/m.exec(drafts)?.[0] ?? "";
+  assert.ok(locate.includes("POINTER_FAMILIES"));
+  assert.deepEqual(locate.match(/\bif\b/g), ["if"], "`locate` only goes through POINTER_FAMILIES: a new kind of pointer is an entry there, never a branch here");
+  const table = /^export const POINTER_FAMILIES = [\s\S]*?^} satisfies/m.exec(drafts)?.[0] ?? "";
+  for (const [, name] of drafts.matchAll(/^(?:async )?(?:function|const) (locate[A-Z]\w*)/gm)) {
+    const inside = ["locateBody", "locateLogo"].includes(name);
+    assert.ok(inside || table.includes(name), `${name} answers for a pointer but is not in POINTER_FAMILIES (drafts.ts)`);
+  }
+});
+
+test("every option of the draft route is named, with the tap it is", () => {
+  const route = /case "draft":[\s\S]*?case "closure":/.exec(sourceOf("routes.ts"))?.[0] ?? "";
+  const read = [...new Set([...route.matchAll(/\bbody\.(\w+)|"(\w+)" in body/g)].map((match) => match[1] ?? match[2]))];
+  assert.deepEqual(read.sort(), Object.keys(DRAFT_BODY).sort(), "name it in DRAFT_BODY (worker/editor/edit-mode/tap-keys.ts), with its tap or null");
 });
 
 test("a pointer that is not on the list is never given a name", () => {

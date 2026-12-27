@@ -13,12 +13,16 @@ owner's change cannot fail a check already runs inside the required `check` and 
 An owner's publish holds content only. The browser specs that test the editor run on the site's snapshot, which that content is not
 part of, so on such a pull request they repeat what passed when the code merged. Leaving them out is the longest wait an owner has now:
 each shard builds the site twice and runs the whole suite. Three things must be true before they are left out: the branch starts with
-`change/`, the site editor's own GitHub App opened the pull request, and the scope check (`scripts/check-change-scope.mjs --ci`) finds
+`change/`, the site editor's own GitHub App opened the pull request (its login is exactly the repository variable `SITE_EDITOR_BOT`; any
+other App's pull request, and every one while the variable is not set, runs the whole suite), and the scope check (`scripts/check-change-scope.mjs --ci`) finds
 nothing but content. If the scope check finds code, the job fails.
 
 The job names stay, so the "Protect main" ruleset does not change. No threshold, axe rule or required check changes.
 
 ## Copying them
+
+For `ci.yml`, first add the variable: on GitHub, Settings, Secrets and variables, Actions, Variables, New repository variable, name
+`SITE_EDITOR_BOT`, value the `editor.github.botLogin` of `site.config.ts` (it ends in `[bot]`). It is a name, not a secret.
 
 ```bash
 cp docs/proposals/build-13/busy-owner.yml.proposed .github/workflows/busy-owner.yml

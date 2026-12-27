@@ -1,7 +1,8 @@
 // The busy owner's script around its sessions: the arguments, what it says when a check breaks, which pages are the heaviest. The sessions
 // themselves are played by worker/editor/busy-owner.test.ts. No browser, no build.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -9,17 +10,17 @@ import { fileURLToPath } from "node:url";
 import { cleanWebp } from "../worker/uploads/webp-clean.ts";
 import { MAX_CARD_BYTES, MAX_WEB_BYTES } from "../worker/uploads/convert.ts";
 import { PICTURE } from "../worker/editor/busy-owner/player.ts";
-import { heaviest, onGitHubForCode, parseArgs } from "./busy-owner.mjs";
-import { copyEnv, essence, failureText, runIn, tapsNamed } from "./busy-owner/run.mjs";
+import { heaviest, main, onGitHubForCode, parseArgs } from "./busy-owner.mjs";
+import { browserEnv, copyEnv, essence, failureText, freePorts, runIn, tapsNamed } from "./busy-owner/run.mjs";
 
 const work = mkdtempSync(join(tmpdir(), "busy-owner-test-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 test("the arguments: everything by default, one stage or one copy when asked, never a guess", () => {
-  assert.deepEqual(parseArgs([]), { stage: "all", copies: ["busy", "spare"], keep: false, allPages: false, find: null });
-  assert.deepEqual(parseArgs(["--stage", "checks", "--copy", "spare", "--keep"]), { stage: "checks", copies: ["spare"], keep: true, allPages: false, find: null });
+  assert.deepEqual(parseArgs([]), { stages: ["checks", "scans", "lighthouse"], copies: ["busy", "spare"], keep: false, allPages: false, find: null, limit: 3600 });
+  assert.deepEqual(parseArgs(["--stage", "checks,scans", "--copy", "spare", "--keep", "--limit", "9"]), { stages: ["checks", "scans"], copies: ["spare"], keep: true, allPages: false, find: null, limit: 9 });
   assert.equal(parseArgs(["--copy", "busy", "--find", "npm run build"]).find, "npm run build");
-  for (const wrong of [["--stage", "fast"], ["--copy"], ["--all"]]) assert.throws(() => parseArgs(wrong), /Not understood/);
+  for (const wrong of [["--stage", "fast"], ["--stage", "checks,fast"], ["--limit", "soon"], ["--copy"], ["--all"]]) assert.throws(() => parseArgs(wrong), /Not understood/);
 });
 
 test("the slow stages run on GitHub for code, never on an owner's publish or inside a copy", () => {
@@ -43,6 +44,121 @@ test("a command's output and exit code come back, and one that is not there is a
   assert.equal((await runIn(work, ["no-such-command"], process.env)).code, 1);
 });
 
+/** Waits for something another process does. */
+const until = async (true_) => {
+  for (let tries = 0; tries < 1200 && !true_(); tries += 1) await new Promise((done) => setTimeout(done, 50));
+  assert.ok(true_(), "it never happened");
+};
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    // A killed process nobody has collected yet still answers.
+    return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
+  } catch {
+    return false;
+  }
+};
+
+test("a command that outlasts its limit is ended with all it started, and has failed", async () => {
+  const note = join(work, "grandchild");
+  const code = `const c = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"]); require("fs").writeFileSync(${JSON.stringify(note)}, String(c.pid)); console.log("under way"); setTimeout(() => {}, 60000)`;
+  const { code: ended, late, output, seconds } = await runIn(work, [process.execPath, "-e", code], process.env, { limit: 2 });
+  assert.deepEqual([ended, late, output], [1, true, "under way\n"]);
+  assert.ok(seconds < 20, `${seconds} s`);
+  await until(() => !alive(Number(readFileSync(note, "utf8"))));
+});
+
+test("the ports are free and different", async () => {
+  const ports = await freePorts(3);
+  assert.equal(new Set(ports).size, 3);
+  assert.ok(ports.every((port) => port > 1023));
+});
+
+test("the page scans take Playwright's browser, then the machine's Chrome; with neither they are an error, never a pass", async () => {
+  assert.deepEqual(await browserEnv({ PW_CHROME: "/mine" }, () => false), { PW_CHROME: "/mine" });
+  assert.deepEqual(await browserEnv({}, () => true), {});
+  assert.deepEqual(await browserEnv({}, (path) => path === "/usr/bin/google-chrome"), { PW_CHROME: "/usr/bin/google-chrome" });
+  await assert.rejects(browserEnv({}, () => false), /There is no browser to scan the pages with/);
+});
+
+test("the proposed short lane for an owner's publish opens for the site editor's own App and no other", () => {
+  const lane = readFileSync(new URL("../docs/proposals/build-13/ci.yml.proposed", import.meta.url), "utf8").match(/id: lane\n\s+if: (.*)/)?.[1] ?? "";
+  for (const part of ["startsWith(github.head_ref, 'change/')", "vars.SITE_EDITOR_BOT != ''", "github.event.pull_request.user.login == vars.SITE_EDITOR_BOT"]) assert.ok(lane.split(" && ").includes(part), part);
+  assert.doesNotMatch(lane, /endsWith|\|\|/);
+});
+
+describe("the copies", () => {
+  /** A session that taps nothing, a copy that is one file, and one check, so a run takes no time. */
+  const played = { player: { landed: new Map(), publishes: [], refusals: [], changedFiles: () => new Map() } };
+  const folders = [];
+  const makeCopy = ({ to }) => {
+    folders.push(to);
+    writeFileSync(join(to, "a-file"), "");
+  };
+  const quiet = (t) => {
+    t.mock.method(console, "log", () => {});
+    return t.mock.method(console, "error", () => {});
+  };
+  const gone = () => folders.splice(0).map((folder) => existsSync(folder));
+  const slow = [{ name: "a check that hangs", command: [process.execPath, "-e", "setTimeout(() => {}, 60000)"] }];
+
+  test("go when a session throws, when a copy cannot be made and when a check fails", async (t) => {
+    quiet(t);
+    const spareThrows = (name) => {
+      if (name === "spare") throw new Error("the session broke");
+      return played;
+    };
+    await assert.rejects(main(["--stage", "checks"], { tools: { play: spareThrows, makeCopy } }), /the session broke/);
+    assert.deepEqual(gone(), [false]);
+    const failsMidway = (options) => {
+      makeCopy(options);
+      throw new Error("the disk is full");
+    };
+    await assert.rejects(main(["--stage", "checks"], { tools: { play: () => played, makeCopy: failsMidway } }), /the disk is full/);
+    assert.deepEqual(gone(), [false]);
+    assert.equal(await main(["--stage", "checks"], { tools: { play: () => played, makeCopy, checks: [{ name: "x", command: [process.execPath, "-e", "process.exit(1)"] }] } }), 1);
+    assert.deepEqual(gone(), [false, false]);
+  });
+
+  test("stay only with --keep", async (t) => {
+    quiet(t);
+    assert.equal(await main(["--stage", "checks", "--copy", "busy", "--keep"], { tools: { play: () => played, makeCopy, checks: [{ name: "x", command: [process.execPath, "-e", ""] }] } }), 0);
+    const [kept] = folders;
+    assert.deepEqual(gone(), [true]);
+    rmSync(kept, { recursive: true, force: true });
+  });
+
+  test("the time limit is a failure that names the copy, the check and the seconds", async (t) => {
+    const errors = quiet(t);
+    const started = Date.now();
+    assert.equal(await main(["--stage", "checks", "--copy", "busy", "--limit", "3"], { tools: { play: () => played, makeCopy, checks: slow } }), 1);
+    assert.ok(Date.now() - started < 30_000);
+    assert.match(errors.mock.calls.map((call) => call.arguments[0]).join("\n"), /RAN OUT OF TIME, and that is a failure\. The whole run may take 3 s\. It was stopped in: busy: a check that hangs, after \d+ s/);
+    assert.deepEqual(gone(), [false]);
+  });
+
+  test("go when the run is interrupted, and so do the checks under way", async () => {
+    for (const [signal, ended] of [["SIGTERM", 143], ["SIGINT", 130]]) {
+      const temp = mkdtempSync(join(work, "tmp-"));
+      const pid = join(work, `pid-${signal}`);
+      const hangs = [process.execPath, "-e", `require("fs").writeFileSync(${JSON.stringify(pid)}, String(process.pid)); setTimeout(() => {}, 60000)`];
+      const text = `
+        import { writeFileSync } from "node:fs";
+        const { main } = await import(${JSON.stringify(new URL("./busy-owner.mjs", import.meta.url).href)});
+        const played = { player: { landed: new Map(), publishes: [], refusals: [], changedFiles: () => new Map() } };
+        await main(["--stage", "checks", "--copy", "busy"], { tools: { play: () => played, makeCopy: ({ to }) => writeFileSync(to + "/a-file", ""), checks: [{ name: "x", command: ${JSON.stringify(hangs)} }] } });`;
+      const child = spawn(process.execPath, ["--input-type=module", "-e", text], { cwd: fileURLToPath(new URL("..", import.meta.url)), env: { ...process.env, TMPDIR: temp }, stdio: "ignore" });
+      const over = new Promise((done) => child.on("close", done));
+      await until(() => existsSync(pid) && readFileSync(pid, "utf8") !== "");
+      assert.equal(readdirSync(temp).filter((name) => name.startsWith("busy-owner-")).length, 1);
+      child.kill(signal);
+      assert.equal(await over, ended);
+      assert.deepEqual(readdirSync(temp).filter((name) => name.startsWith("busy-owner-")), []);
+      await until(() => !alive(Number(readFileSync(pid, "utf8"))));
+    }
+  });
+});
+
 describe("what it says when a check breaks", () => {
   const publishes = [
     { change: 1, taps: [{ key: "set section text", what: "/about /blocks/0/content/title" }] },
@@ -64,9 +180,10 @@ describe("what it says when a check breaks", () => {
   });
 
   test("names the copy, the check, the change and how to find the one that broke it", () => {
-    const text = failureText({ copy: "busy", step: "npm run build", output: "about.json, block 2: wrong", publishes, folder: "/tmp/x" });
+    const text = failureText({ copy: "busy", step: "npm run build", output: "about.json, block 2: wrong", publishes, kept: "/tmp/x" });
     for (const part of ["Copy: busy. Check: npm run build.", "about.json, block 2: wrong", "change 2: layout add", "/tmp/x", '--copy busy --find "npm run build"']) assert.ok(text.includes(part), part);
-    assert.match(failureText({ copy: "busy", step: "x", output: "?", publishes, folder: "/tmp/x" }), /The last change of the session: layout add-doc \(posts\)/);
+    assert.match(failureText({ copy: "busy", step: "x", output: "?", publishes }), /To keep the copy for a look: npm run check:busy -- --copy busy --keep/);
+    assert.match(failureText({ copy: "busy", step: "x", output: "?", publishes }), /The last change of the session: layout add-doc \(posts\)/);
   });
 });
 
