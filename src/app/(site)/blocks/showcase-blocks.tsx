@@ -62,7 +62,7 @@ export function ShowcaseBlocks() {
   // The strip carries no fileIndex: it is not one of the examples the marks test and the editor count.
   const rowStrip = (
     <div key="row-strip" data-row-strip="">
-      <Container className="mt-24">
+      <Container className="mt-16">
         <h2 className="font-ui text-h2 font-bold">{showcase.rowsHeading}</h2>
         <p className="mt-4 max-w-intro text-blurb">{showcase.rowsIntro}</p>
       </Container>

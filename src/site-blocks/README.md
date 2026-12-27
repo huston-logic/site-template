@@ -99,7 +99,7 @@ field, `buttons`, of at most two, or one where the section already has an `actio
 In the component, wrap the section's last element with `buttonsUnder` from `@/components/hl/ButtonRow`:
 
 ```tsx
-{buttonsUnder(<div className="mt-8">...</div>, content.buttons)}
+{buttonsUnder(<ul>...</ul>, content.buttons)}
 ```
 
 It hands back that element untouched when there are no buttons, so put it on an element inside the text column, not after the
