@@ -234,8 +234,11 @@ test.describe("an ask that goes to a person, signed in, at 390 wide", () => {
 
   test("Send to a person opens one screen with the words; sending gives way to the sent line, and it takes the keyboard", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
-    await bigAsk(page, touch);
-    await activate(page, sheet(page).getByRole("button", { name: "Send to a person", exact: true }), touch);
+    const say = await bigAsk(page, touch);
+    // Both ways are on this screen, so each has its line, and only one button reaches a person.
+    await expect(say.getByText("The AI changes your draft. Nothing is live until you publish.")).toBeVisible();
+    await expect(say.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(1);
+    await activate(page, say.getByRole("button", { name: "Send to a person", exact: true }), touch);
     const view = sheet(page, "Send to a person");
     const box = view.getByLabel("What do you need? Say it in your own words.");
     await expect(box).toHaveValue("add a calculator that works out my prices");

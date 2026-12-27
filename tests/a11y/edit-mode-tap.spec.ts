@@ -382,7 +382,7 @@ test.describe("typing, signed in", () => {
     const held = await holdBack(page, "**/owner/edit/ask/suggest");
     await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
     // The wait is said, not only shown.
-    await expect(page.locator("[aria-live=polite]").getByText("Asking the AI…", { exact: true }).first()).toBeAttached();
+    await expect(page.locator("[aria-live=polite]").getByText("Working on it", { exact: true }).first()).toBeAttached();
     held.letGo();
     expect((await sent).postDataJSON()).toMatchObject({ style: "shorter", typed: LONG });
     const versions = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");

@@ -17,7 +17,7 @@ const FILES = [
   "worker/editor/owner-page.ts",
 ];
 
-const RETIRED = ["Send this to Huston Logic", "Send to Huston Logic", "Ask for a new look", "Ask Huston Logic to do the rest", "Ask Huston Logic to connect my calendar", "Anything else you want Grant to know"];
+const RETIRED = ["Send this to Huston Logic", "Send to Huston Logic", "Ask for a new look", "Ask Huston Logic to do the rest", "Ask Huston Logic to connect my calendar", "Anything else you want Grant to know", "AI asks"];
 
 /** A comment's own words are not read by anyone using the editor. */
 const code = (path: string): string => readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");

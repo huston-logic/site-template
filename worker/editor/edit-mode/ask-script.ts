@@ -287,10 +287,11 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       row.appendChild(button("Change my ask", "", function () { forget(); showActs(); }));
       sayBox.appendChild(row);
       sayBox.appendChild(el("p", "help", PERSON_LINE));
-      lineBoth(true);
       sayBox.hidden = false;
       sayUp = true;
       lock(true);
+      /* After the lock: the line's own words take the note away. */
+      lineBoth(true);
       head.focus();
     }
     /* A big build: queued, building, checks running, then a preview to open, accept or drop. Polled while the sheet is open. */
