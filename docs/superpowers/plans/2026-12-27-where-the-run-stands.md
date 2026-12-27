@@ -14,7 +14,7 @@ Brief: Grant's message of 27 December. Design: `docs/superpowers/specs/2026-12-2
 - The questionnaire (hustonlogic.com, step 2B): design, plan and shared shapes pushed on
   `claude/start-questionnaire-1`.
 
-## Paused at 09:20 UTC (Grant asked; resumes about 09:40)
+## Paused at 09:34 UTC (Grant asked; resumes about 09:54)
 
 Every builder was stopped and its unfinished work saved as a commit titled "Work in progress at the pause (not
 checked)" on its own branch, pushed. On resume each builder carries on from that commit.
