@@ -10,7 +10,7 @@ import { createFakeImages } from "../../uploads/fake-images.ts";
 import { createFakeR2 } from "../../uploads/fake-r2.ts";
 import { createUploadStore } from "../../uploads/store.ts";
 import type { EditStateData, PlanOutlinePage } from "../edit-mode/drafts.ts";
-import { TAP_KEYS, tapKeyOf } from "../edit-mode/tap-keys.ts";
+import { TAP_KEYS, carriedBy, tapKeyOf } from "../edit-mode/tap-keys.ts";
 import { FakeGitHub } from "../fake-github.ts";
 import { readSite, validateSet } from "../site-reader.ts";
 import { FakeKv, makeTestEditor, registry, type TestEditor } from "../test-support.ts";
@@ -42,7 +42,7 @@ export interface PlayerOptions {
   /** The day the copy will be built and checked on: what has a last day still shows then. */
   today: Date;
   /** What this site's editor may do (site.config.ts); the template plays with everything on. */
-  allow: { catalog: boolean; reviews: boolean; fixedBrand: boolean; fixedMenu: boolean };
+  allow: { catalog: boolean; reviews: boolean; fixedBrand: boolean; fixedMenu: boolean; bookingLink: boolean; tryIt: boolean };
   /** The quick stage: of the same thing in the same design of section (the answers of every FAQ), each recipe changes two and leaves the rest. */
   sample?: boolean;
 }
@@ -69,6 +69,7 @@ export class Player {
   private pending: Tap[] = [];
   private seeds = 0;
   private photosAsked = 0;
+  private file: string | null = null;
 
   constructor(files: Record<string, string>, options: PlayerOptions) {
     this.start = files;
@@ -197,11 +198,23 @@ export class Player {
   }
 
   /** The draft route's plain save: one field of a page or a document. */
-  async set(page: string, pointer: string, value: unknown, more: { kind?: string; end?: string | null; consent?: boolean; endsOn?: string } = {}): Promise<boolean> {
+  async set(page: string, pointer: string, value: unknown, more: { kind?: string; end?: string | null; consent?: boolean; endsOn?: string; spot?: { page: string; block: number } } = {}): Promise<boolean> {
     const { kind, ...extra } = more;
     const before = this.refusals.length;
     await this.tap(tapKeyOf(page, pointer, kind), `${page} ${pointer}`, () => this.editor.editSave(this.owner, { page, pointer, value, ...extra }));
-    return this.refusals.length === before;
+    const landed = this.refusals.length === before;
+    if (landed) this.carried(carriedBy(pointer, value, extra.spot !== undefined));
+    return landed;
+  }
+
+  /** One of the owner's PDFs, the same one each time: "upload:<id>". */
+  async pdf(): Promise<string> {
+    if (this.file === null) {
+      const added = await this.store.add(new TextEncoder().encode("%PDF-1.4\n<< /Type /Page >>\n%%EOF\n"), "Price list.pdf");
+      if (!added.ok) throw new SessionFault("The upload inbox took no PDF.");
+      this.file = `upload:${added.upload.id}`;
+    }
+    return this.file;
   }
 
   /**

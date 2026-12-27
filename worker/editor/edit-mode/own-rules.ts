@@ -48,6 +48,18 @@ export interface LinkSite {
   demo: boolean;
 }
 
+/** Every kind of place a button or a link in words can go: a row each on the Where it goes screen (layers/buttons.ts, whereView). */
+export const PLACE_KINDS = ["page", "spot", "demo", "phone", "email", "file", "website", "booking"] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+export function placeKindOf(href: string): PlaceKind {
+  if (href === "@booking") return "booking";
+  if (/^tel:/i.test(href)) return "phone";
+  if (/^mailto:/i.test(href)) return "email";
+  if (/^(?:upload:|\/files\/)/.test(href)) return "file";
+  if (!href.startsWith("/")) return "website";
+  return href.includes("?try-it") ? "demo" : href.includes("#") ? "spot" : "page";
+}
+
 const HAS_PLACEHOLDER = /\[\[[^\]]+\]\]/;
 
 /** Where a button or a link may go: one of the site's pages or a spot on one, the demo, a number, an address, a file, another website or the booking link. */

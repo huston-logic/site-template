@@ -74,7 +74,7 @@ const photos: Recipe = async (player) => {
 const buttons: Recipe = async (player) => {
   const pages = player.pages();
   const other = pages[1] ?? "/";
-  const places = ["https://www.example.com/tickets?day=friday", other, "tel:+13035550142", "mailto:hello@example.com", "@booking"];
+  const places = ["https://www.example.com/tickets?day=friday", other, "tel:+13035550142", "mailto:hello@example.com", ...(player.allow.bookingLink ? ["@booking"] : [])];
   const looks = ["link", "button", ""];
   let turn = 0;
   for (const path of pages) {
@@ -85,6 +85,123 @@ const buttons: Recipe = async (player) => {
       turn += 1;
     }
   }
+};
+
+/** Every section's row of buttons filled, each button sent to another kind of place, and the two of a row changed over. */
+const buttonRows: Recipe = async (player) => {
+  const pages = player.pages();
+  const spots = (await player.state("/")).linkTo?.spots ?? [];
+  const spot = spots.find((entry) => entry.page !== "/") ?? spots[0];
+  const places: { kind: string; to: () => Promise<Record<string, unknown>> | Record<string, unknown> }[] = [
+    { kind: "page", to: () => ({ href: pages[1] ?? "/" }) },
+    { kind: "phone", to: () => ({ href: "tel:+13035550142" }) },
+    { kind: "email", to: () => ({ href: "mailto:hello@example.com" }) },
+    { kind: "website", to: () => ({ href: "https://www.example.com/tickets?day=friday" }) },
+    { kind: "file", to: async () => ({ href: await player.pdf() }) },
+    ...(spot ? [{ kind: "spot", to: () => ({ spot: { page: spot.page, block: spot.block } }) }] : []),
+    ...(player.allow.tryIt ? [{ kind: "demo", to: () => ({ href: "/?try-it" }) }] : []),
+    ...(player.allow.bookingLink ? [{ kind: "booking", to: () => ({ href: "@booking" }) }] : []),
+  ];
+  let turn = 0;
+  for (const path of pages) {
+    for (const start of ((await player.state(path)).lists ?? []).filter((entry) => entry.row)) {
+      // The quick stage stops at a few rows, but not before every kind of place has had its button.
+      if (!start.canAdd || (!player.worth(`row of ${start.max}`) && turn >= places.length)) continue;
+      // The row in one publish: one in between would give its new buttons other names.
+      await player.room(5);
+      let row = start;
+      const act = async (action: "add-item" | "move-item", key: string, extra: Record<string, unknown>): Promise<boolean> => {
+        const done = await player.tap(`layout ${action}`, `the buttons of section ${row.block} on ${path}`, () => player.editor.layoutSave(player.owner, { page: path, action, block: row.block, list: row.pointer, ...extra } as Parameters<Player["editor"]["layoutSave"]>[1]));
+        if (!done || !("list" in done) || !done.list) return false;
+        row = done.list;
+        player.carried([key]);
+        return true;
+      };
+      while (row.canAdd) {
+        const place = places[turn % places.length];
+        turn += 1;
+        if (!(await act("add-item", "button add", { content: { action: { label: wordsFor(player.seed(), 40), ...(await place.to()) } } }))) break;
+        player.carried([`goes to ${place.kind}`]);
+      }
+      const second = row.refs[1];
+      if (second !== undefined) await act("move-item", "button move", { index: second, direction: "up" });
+    }
+  }
+  // The section's own button may go to a spot too.
+  const own = (await fieldsOn(player, "/")).find(isButton);
+  if (own && spot) await player.set("/", `${own.at.slice(0, -"/label".length)}/href`, null, { spot: { page: spot.page, block: spot.block } });
+};
+
+/** Every button of every row taken out. */
+const bareButtons: Recipe = async (player) => {
+  for (const path of player.pages()) {
+    for (const row of ((await player.state(path)).lists ?? []).filter((entry) => entry.row)) {
+      // The last first: what is taken out renumbers only what comes after it.
+      for (const ref of [...row.refs].reverse()) {
+        if (await player.tap("layout remove-item", `a button of section ${row.block} on ${path}`, () => player.editor.layoutSave(player.owner, { page: path, action: "remove-item", block: row.block, list: row.pointer, index: ref } as Parameters<Player["editor"]["layoutSave"]>[1]))) player.carried(["button remove"]);
+      }
+    }
+    await player.publish();
+  }
+};
+
+/** Every mark a field's words may carry, in a few of each design's fields: the rest keep the long words they have. */
+const formats: Recipe = async (player) => {
+  const seen = new Map<string, number>();
+  const pages = player.pages();
+  const other = pages[1] ?? "/";
+  for (const path of pages) {
+    for (const block of (await player.outline(path)).blocks) {
+      for (const field of block.fields) {
+        if (field.kind !== "text" || !field.format?.length || field.max < 24) continue;
+        const kind = `${block.type} ${field.pointer.replace(/\/\d+(?=\/|$)/g, "/*")}`;
+        seen.set(kind, (seen.get(kind) ?? 0) + 1);
+        if ((seen.get(kind) ?? 0) > 2) continue;
+        const has = (mark: NonNullable<typeof field.format>[number]): boolean => field.format?.includes(mark) === true;
+        const short = ["Warm", has("accent") ? "==bread==" : has("italic") ? "*bread*" : "bread", has("bold") ? "**daily**" : "daily"].join(" ");
+        const long = `${short}. See [the other page](${other}) or [the maker's guide](https://www.example.com/guide).\nA line of its own.\n- the first thing\n- the **second** thing`;
+        // What a visitor reads of the long one is about 110 letters.
+        const words = !has("list") ? short : field.max >= 260 ? `${wordsFor(player.seed(), field.max - 130, { long: true })} ${long}` : field.max >= 130 ? long : short;
+        await player.set(path, `/blocks/${block.index}/content${field.pointer}`, words, { kind: "text" });
+      }
+    }
+  }
+};
+
+/** A page put into the menu, and one moved each way there. */
+const menu: Recipe = async (player) => {
+  const now = async () => (await player.state("/")).menuPages ?? [];
+  const act = (key: string, page: string, pointer: string, value: unknown) => player.tap(key, `${page} in the menu`, () => player.editor.editSave(player.owner, { page, pointer, value }));
+  const out = (await now()).find((page) => !page.inMenu);
+  if (out) {
+    // A menu with no room for one more says so; the owner then takes one out first, as it says.
+    const added = await act("menu in", out.path, "/menu", { label: "One more page" });
+    const last = (await now()).findLast((page) => page.inMenu);
+    if (added === null && last && (await act("menu out", last.path, "/menu", null)) !== null) await act("menu in", out.path, "/menu", { label: "One more page" });
+  }
+  const later = (await now()).find((page) => page.later);
+  if (later) await act("menu move", later.path, "/menu/order", "later");
+  const earlier = (await now()).findLast((page) => page.earlier);
+  if (earlier) await act("menu move", earlier.path, "/menu/order", "earlier");
+};
+
+/** Every page out of the menu. */
+const noMenu: Recipe = async (player) => {
+  for (const page of (await player.state("/")).menuPages ?? []) if (page.inMenu) await player.tap("menu out", `${page.path} in the menu`, () => player.editor.editSave(player.owner, { page: page.path, pointer: "/menu", value: null }));
+  await player.publish();
+};
+
+/** One of each kind taken out, published, and put back from the Taken out list. */
+const putBack: Recipe = async (player) => {
+  const gone: string[] = [];
+  for (const kind of await kindsShown(player)) {
+    const live = player.items(kind);
+    if (live.length < 2) continue;
+    const item = `${kind}/${live[live.length - 1]}`;
+    if (await player.tap("layout remove-doc", item, () => player.editor.itemSave(player.owner, { action: "remove-doc", item }))) gone.push(item);
+  }
+  await player.publish();
+  for (const item of gone) await player.tap("item put back", item, () => player.editor.itemSave(player.owner, { action: "restore-doc", item }));
 };
 
 /** The same words put in two places, then changed in both at once. */
@@ -552,11 +669,15 @@ export const SESSIONS: Readonly<Record<"busy" | "spare", readonly (readonly [nam
     ["designs", designs],
     ["shown-again", shownAgain],
     ["words", words],
+    ["formats", formats],
     ["buttons", buttons],
+    ["button-rows", buttonRows],
     ["photos", photos],
     ["everywhere", everywhere],
     ["page-words", pageWords],
+    ["menu", menu],
     ["item-words", itemWords],
+    ["put-back", putBack],
     ["facts", facts],
     ["second-thoughts", secondThoughts],
     ["announcement", announcement],
@@ -567,9 +688,11 @@ export const SESSIONS: Readonly<Record<"busy" | "spare", readonly (readonly [nam
   spare: [
     ["sections", sections],
     ["short-lists", shortLists],
+    ["bare-buttons", bareButtons],
     ["emptied", emptied],
     ["no-items", noItems],
     ["facts", noFacts],
+    ["no-menu", noMenu],
     ["catalog", noPieces],
     ["bare-pages", barePages],
     [BY_CHAT, chatLess],
