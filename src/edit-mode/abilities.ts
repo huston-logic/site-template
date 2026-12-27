@@ -36,6 +36,7 @@ export const ABILITIES: readonly Ability[] = [
   { id: "change-day", does: "Set a section's last day", tap: ["set section date"], busy: busy("words"), ask: tool("change_text") },
   { id: "button-link", does: "Change where a button goes", tap: ["set section href"], busy: busy("buttons"), ask: tool("button", "change") },
   { id: "button-look", does: "Change how a button looks", tap: ["set section style"], busy: busy("buttons"), ask: tool("button", "change") },
+  { id: "button-move", does: "Swap the two buttons of a section", tap: ["layout move-item"], busy: { none: "A row of buttons moves by the same tap as any list, which the lists recipe plays." }, ask: tool("button", "move") },
   { id: "button-out", does: "Take a button out of a section", tap: ["set section button"], busy: { none: "No button on the screen does this yet; the tap that will brings its recipe." }, ask: tool("button", "remove") },
   { id: "same-words", does: "Change the same words everywhere", tap: ["draft everywhere"], busy: busy("everywhere"), ask: tool("change_text") },
   // Sections

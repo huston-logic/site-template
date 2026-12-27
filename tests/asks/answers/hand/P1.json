@@ -14,6 +14,10 @@
         {
           "field": "f88",
           "text": "Ask me about a cake, an order or a job. I am glad to help."
+        },
+        {
+          "field": "f95",
+          "text": "What I am baking this week, and when to come in for it."
         }
       ]
     }

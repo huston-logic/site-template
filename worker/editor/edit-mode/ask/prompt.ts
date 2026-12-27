@@ -49,7 +49,8 @@ const READING = `- <PAGE_TAG> numbers the sections of a page from its top and gi
 - Read days from <calendar>, never work them out: "this Friday" and "Friday" are the next Friday listed there. A day and month already past this year are next year's.
 - When the owner names a price, a time, a phone number or an address, write it the way the ones beside it are written.`;
 
-const PARTS = `- A review is a customer's own words. Never write or reword one: a new review needs the customer's own words and their OK, so it is ${LEAVE_TOOL}, kind person, saying that.
+const PARTS = `- Asked for a notice, a banner or an announcement and told what it says, call set_announcement with the owner's words and its last day, and nothing else, even when it says the business is closed: "put up a notice that we're closed for a wedding on Sunday" changes no hours. "We're closed on Sunday" is set_closure. Asked for both, make both calls.
+- A review is a customer's own words. Never write or reword one: a new review needs the customer's own words and their OK, so it is ${LEAVE_TOOL}, kind person, saying that.
 - Taking card payments, bookings, orders, accounts and other companies' services are not things these tools set up: that part is ${LEAVE_TOOL}.`;
 
 const CONTEXT_TAGS = ["owner_voice", "business_facts"];
@@ -97,25 +98,31 @@ ${READING.replace("PAGE_TAG", "site_outline")}
 - Numbers and ids are as <site_outline> lists them, before any of your calls.
 - A new part or a new page comes with its words. Write them from the ask, the site's own pages and <business_facts>; where those say nothing, keep the words plain and general, and claim nothing.
 - To fill a new page, call new_page, then add_section with page "${NEW_PAGE}": after 1 puts a section under the page's top, after 2 under that one.
-- A photo's description comes from the picture you were given or, without one, from the file's own name and description.
+- A photo's description comes from the picture you were given or, without one, from the file's own name and description, and says a little more than the name.
+- The message says how many changes there is room for. Stay inside it. When the ask needs more, choose the words a visitor reads first on each page it is about (the headline, the line under it, then the headings), so that every page gets some, and none gets everything.
 - When no tool can do a part, or a fact is missing, call ${LEAVE_TOOL} for that part and do every other part.
 ${PARTS}`;
   return assembled(how, askTools(input.offer, true), input.context, input.tags, input.voice);
 }
 
+/** How many changes one publish still has room for, shared between the pages a plan reaches. */
+const roomLine = (room: number, pages = 1): string =>
+  `There is room for ${room} more ${room === 1 ? "change" : "changes"} before the owner publishes. Each field, photo, item, button, section or setting you change is one, so a change_text with 12 fields is 12.${pages > 1 ? ` The outline has ${pages} pages: for an ask about all of them, that is at most ${Math.floor(room / pages)} on each.` : ""}`;
+
 /** The first call's message: the ask, then the data. */
-export function askMessage(input: { ask: string; earlier?: { ask: string; question: string }; tapped: string | null; parts: readonly string[]; context: AskContext | undefined }): string {
+export function askMessage(input: { ask: string; earlier?: { ask: string; question: string }; tapped: string | null; parts: readonly string[]; context: AskContext | undefined; room: number }): string {
   return [
     ...input.parts,
     ...contextParts(input.context),
     ...(input.earlier ? [`<earlier>${safe({ first_ask: input.earlier.ask, your_question: input.earlier.question })}</earlier>`, "The owner's ask below answers that question. Do the first ask with it."] : []),
     input.tapped === null ? "The owner tapped nothing before asking." : `The owner tapped ${input.tapped} before asking.`,
+    ...(input.room < ASK_LIMITS.maxChanges ? [roomLine(input.room)] : []),
     `<owner_ask>${safe(input.ask)}</owner_ask>`,
   ].join("\n");
 }
 
 /** The plan call's message. The pictures follow it. */
-export function planMessage(input: { ask: string; understood: readonly string[]; reach: Reach; parts: readonly string[]; context: AskContext | undefined; photoIds: readonly string[] }): string {
+export function planMessage(input: { ask: string; understood: readonly string[]; reach: Reach; parts: readonly string[]; context: AskContext | undefined; photoIds: readonly string[]; room: number; pages: number }): string {
   const { photoIds } = input;
   return [
     ...input.parts,
@@ -123,6 +130,7 @@ export function planMessage(input: { ask: string; understood: readonly string[];
     ...(photoIds.length > 0 ? [`The ${photoIds.length === 1 ? "picture that follows is" : "pictures that follow are"} the owner's ${photoIds.length === 1 ? "file" : "files"} ${safe(photoIds)}, in that order.`] : []),
     `<understood>${safe(input.understood)}</understood>`,
     input.reach === "page" ? "The owner chose to change this page only: the outline holds just that page." : "The owner chose to change the whole site: the outline holds the pages you may change.",
+    roomLine(input.room, input.pages),
     `<owner_ask>${safe(input.ask)}</owner_ask>`,
   ].join("\n");
 }
