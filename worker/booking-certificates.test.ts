@@ -15,6 +15,7 @@ import { ledgerCells } from "./booking/ledger.ts";
 import { LockCore, memoryLock, type Lease, type SlotLock } from "./booking/lock.ts";
 import { bookingMetadata, cardMinor, laterMinor, parseBooking, type BookingInput } from "./booking/metadata.ts";
 import { createWorker } from "./contact.ts";
+import bookingForm from "./editor/fixtures/src/content/forms/booking.json" with { type: "json" };
 import type { ContactEnv } from "./env.ts";
 import { openAccount, readBalance, type LedgerContext } from "./gift-cards/redemption.ts";
 import { copyCertificateUse } from "./gift-cards/sheet-copy.ts";
@@ -402,7 +403,7 @@ afterEach(() => {
 });
 
 function worker(site: WorkerSiteConfig = ON, settings: BookingSettings = SETTINGS, extra: Record<string, unknown> = {}) {
-  return createWorker(buildWorkerConfig(site), [], false, { booking: settings, calendar, lock: memoryLock(new LockCore(() => clock)), giftCards: GIFT, now: () => clock, ...extra });
+  return createWorker(buildWorkerConfig(site), [], false, { booking: settings, form: bookingForm, calendar, lock: memoryLock(new LockCore(() => clock)), giftCards: GIFT, now: () => clock, ...extra });
 }
 
 function env(overrides: Partial<ContactEnv> = {}): ContactEnv {

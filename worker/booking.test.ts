@@ -17,6 +17,7 @@ import type { CalendarClient, CalendarEvent, EventChanges, NewEvent } from "./bo
 import { resetBusyCache } from "./booking/events.ts";
 import { LockCore, memoryLock, type Claim, type SlotLock } from "./booking/lock.ts";
 import { createWorker } from "./contact.ts";
+import bookingForm from "./editor/fixtures/src/content/forms/booking.json" with { type: "json" };
 import type { ContactEnv } from "./env.ts";
 import type { Outcome } from "./payments/types.ts";
 import { signStripePayload } from "./payments/webhook.ts";
@@ -369,7 +370,7 @@ afterEach(() => {
 });
 
 function worker(site: WorkerSiteConfig = BASE, settings: BookingSettings = SETTINGS, extra: Record<string, unknown> = {}) {
-  return createWorker(buildWorkerConfig(site), [], false, { booking: settings, calendar, lock: memoryLock(new LockCore(() => clock)), giftCards: GIFT, now: () => clock, ...extra });
+  return createWorker(buildWorkerConfig(site), [], false, { booking: settings, form: bookingForm, calendar, lock: memoryLock(new LockCore(() => clock)), giftCards: GIFT, now: () => clock, ...extra });
 }
 
 function env(overrides: Partial<ContactEnv> = {}): ContactEnv {
@@ -880,7 +881,7 @@ describe("refused with nothing written", () => {
   });
 
   test("no lock binding fails closed; a lock that cannot be had is unavailable; nothing is written either way", async () => {
-    const none = createWorker(buildWorkerConfig(BASE), [], false, { booking: SETTINGS, calendar, giftCards: GIFT, now: () => clock });
+    const none = createWorker(buildWorkerConfig(BASE), [], false, { booking: SETTINGS, form: bookingForm, calendar, giftCards: GIFT, now: () => clock });
     const failed = await checkout(none, baseBody([FIRST(), SECOND()]));
     assert.equal(failed.status, 502);
     assert.deepEqual(failed.body, { ok: false, error: "failed" });

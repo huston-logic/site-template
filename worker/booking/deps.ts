@@ -12,6 +12,8 @@ import type { SlotLock } from "./lock.ts";
 export interface BookingOptions {
   /** The booking settings. Default: the bundled `src/content/booking.json`, like the form files. */
   booking?: BookingSettings;
+  /** The details form file's content. Default: the bundled `src/content/forms/booking.json`, which the site's owner can change. */
+  form?: unknown;
   /** The calendar client. Default: Google Calendar through the site's service account. */
   calendar?: CalendarClient;
   /** The slot lock. Default: the `BOOKING_LOCK` Durable Object; without the binding the routes fail closed. */
@@ -26,7 +28,7 @@ export interface BookingDeps {
   /** `payments` in site.config.ts: null means no service that takes money can be offered. */
   payments: PaymentsConfig | null;
   settings: BookingSettings;
-  /** The booking details form (src/content/forms/booking.json), read from the registry directly. */
+  /** The booking details form (src/content/forms/booking.json unless `BookingOptions.form` gives another), read from the registry directly. */
   form: FormDefinition;
   env: ContactEnv;
   mode: Mode;

@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { CONTACT_PATH } from "../../src/blocks/schema";
 import { builtRoutes } from "../../src/lib/built-routes";
+import { livePages } from "../../src/lib/page-files";
 import { auditRoutes, indexableRoutes, noindexRoutes, showcaseItemRoutes } from "../../src/lib/routes";
 import { KNOWN_ISSUES } from "./known-issues";
 
@@ -107,17 +108,20 @@ for (const path of pages) {
   });
 }
 
-test("/services has no violations with every FAQ answer open", async ({ page }, testInfo) => {
-  await page.goto("/services", { waitUntil: "networkidle" });
+// The owner may hide, move or remove the questions: the first live page that shows some is scanned, or else the showcase.
+const faqPath = livePages().find((page) => page.blocks.some((block) => block.type === "faq" && block.hidden !== true))?.path ?? "/blocks";
+
+test("a page with questions has no violations with every FAQ answer open", async ({ page }, testInfo) => {
+  await page.goto(faqPath, { waitUntil: "networkidle" });
   const summaries = page.locator("details > summary");
   const count = await summaries.count();
-  expect(count, "Expected FAQ <details> on /services").toBeGreaterThan(0);
+  expect(count, `Expected FAQ <details> on ${faqPath}`).toBeGreaterThan(0);
   for (let i = 0; i < count; i++) await summaries.nth(i).click();
   await expect(page.locator("details[open]")).toHaveCount(count);
   // Clicking the FAQs scrolled the page, so this is a scrolled pass: same single exception as above.
-  await expectNoViolations(page, "/services (all FAQs open)", {
+  await expectNoViolations(page, `${faqPath} (all FAQs open)`, {
     scrolled: true,
-    skipTargetSize: skipsTargetSizeWhenScrolled("/services", testInfo.project.name),
+    skipTargetSize: skipsTargetSizeWhenScrolled(faqPath, testInfo.project.name),
   });
 });
 
